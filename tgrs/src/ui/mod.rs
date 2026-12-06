@@ -22,6 +22,7 @@ pub mod chat_actions;
 pub mod chat_list_window;
 /// The chat pane: the open chat's messages.
 pub mod chat_window;
+pub mod clock;
 /// The command guide: every key binding.
 pub mod command_guide;
 /// The names the components are known by.
@@ -32,6 +33,7 @@ pub mod component_traits;
 pub mod core_window;
 pub mod downloads;
 pub mod edit_profile;
+pub mod events;
 /// The built-in file explorer for files to send.
 pub mod file_upload_explorer;
 pub mod find_chat;

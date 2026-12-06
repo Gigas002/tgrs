@@ -414,7 +414,7 @@ impl ChatWindow {
             spans.push(Span::raw(topic.name));
         }
         // Like Telegram, what they're doing takes the status' place
-        if let Some(activity) = store.open_chat_activity(std::time::Instant::now()) {
+        if let Some(activity) = store.open_chat_activity(self.app_context.now()) {
             spans.push(Span::styled(
                 format!(" · {activity}"),
                 theme.style(HighlightGroup::Shortcut),

@@ -46,7 +46,7 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **UI** (§4.1): each screen splits into state (`mod.rs`), `view_model/` and `view/`; widgets become `Props` + `props(...)` + `render`; the loop takes its clock and key source as ports; UI tests by layer (§7.8).
+- **UI** (§4.1): each screen splits into state (`mod.rs`), `view_model/` and `view/`; widgets become `Props` + `props(...)` + `render`; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 - **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
 

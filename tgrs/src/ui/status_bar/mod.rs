@@ -168,7 +168,7 @@ impl Component for StatusBar {
             }
             Action::StatusMessage(msg) => {
                 self.status_message = Some(msg);
-                self.status_message_set_at = Some(Instant::now());
+                self.status_message_set_at = Some(self.app_context.now());
             }
             _ => {}
         }
@@ -178,7 +178,8 @@ impl Component for StatusBar {
     /// hints for the help and quit keys.
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
         if let Some(set_at) = self.status_message_set_at
-            && set_at.elapsed() >= std::time::Duration::from_secs(STATUS_MESSAGE_DURATION_SECS)
+            && self.app_context.now().saturating_duration_since(set_at)
+                >= std::time::Duration::from_secs(STATUS_MESSAGE_DURATION_SECS)
         {
             self.status_message = None;
             self.status_message_set_at = None;

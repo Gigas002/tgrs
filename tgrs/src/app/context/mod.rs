@@ -10,7 +10,10 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use crate::{
     app::action::Action,
     settings::{App, Dirs, HighlightGroup, Keymap, Media, Notifications, Privacy, Settings, Theme},
-    ui::component_name::ComponentName,
+    ui::{
+        clock::{Clock, SystemClock},
+        component_name::ComponentName,
+    },
 };
 
 /// Generates a getter for the style of a [`HighlightGroup`].
@@ -54,11 +57,18 @@ pub struct AppContext {
     typing: AtomicBool,
     /// Rows the prompt's text takes, wrapped, beyond the first one.
     prompt_extra_rows: AtomicU16,
+    /// Where the time comes from.
+    clock: Arc<dyn Clock>,
 }
 
 impl AppContext {
-    /// The context for `settings`, over `store`.
+    /// The context for `settings`, over `store`, on the system's clock.
     pub fn new(settings: &Settings, store: Arc<Store>) -> Self {
+        Self::with_clock(settings, store, Arc::new(SystemClock))
+    }
+
+    /// The context for `settings`, over `store`, reading the time from `clock`.
+    pub fn with_clock(settings: &Settings, store: Arc<Store>, clock: Arc<dyn Clock>) -> Self {
         let (action_tx, action_rx) = tokio::sync::mpsc::unbounded_channel::<Action>();
         Self {
             app: settings.app.clone(),
@@ -77,7 +87,13 @@ impl AppContext {
             focused_component: AtomicU8::new(0),
             typing: AtomicBool::new(false),
             prompt_extra_rows: AtomicU16::new(0),
+            clock,
         }
+    }
+
+    /// Now, from the context's clock.
+    pub fn now(&self) -> std::time::Instant {
+        self.clock.now()
     }
 
     /// `[app]`.
@@ -319,9 +335,15 @@ impl AppContext {
 impl AppContext {
     /// A context with default settings and an empty store.
     pub(crate) fn for_tests() -> Arc<Self> {
-        Arc::new(Self::new(
+        Self::for_tests_with_clock(Arc::new(crate::ui::clock::ManualClock::default()))
+    }
+
+    /// A context with default settings and an empty store, on `clock`.
+    pub(crate) fn for_tests_with_clock(clock: Arc<crate::ui::clock::ManualClock>) -> Arc<Self> {
+        Arc::new(Self::with_clock(
             &Settings::for_tests(),
             Arc::new(Store::default()),
+            clock,
         ))
     }
 }

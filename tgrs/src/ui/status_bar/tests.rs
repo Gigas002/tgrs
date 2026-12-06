@@ -42,3 +42,31 @@ fn the_hints_follow_the_focus() {
     // Popups show their own keys
     assert_eq!(hints_with_focus(Some(ComponentName::Sessions)), "");
 }
+
+/// A status message shows for 5 seconds by the context's clock, then the hints come back.
+#[test]
+fn a_status_message_expires_after_five_seconds() {
+    let clock = std::sync::Arc::new(crate::ui::clock::ManualClock::default());
+    let app_context = AppContext::for_tests_with_clock(std::sync::Arc::clone(&clock));
+    app_context.set_focused_component(Some(ComponentName::Chat));
+    let mut bar = StatusBar::new(app_context);
+    let mut terminal = Terminal::new(TestBackend::new(100, 1)).unwrap();
+    let mut line = |bar: &mut StatusBar| {
+        terminal
+            .draw(|frame| bar.draw(frame, frame.area()).unwrap())
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    bar.update(Action::StatusMessage("Sent".to_owned()));
+    assert!(line(&mut bar).starts_with(" Sent "));
+    clock.advance(std::time::Duration::from_millis(4999));
+    assert!(line(&mut bar).starts_with(" Sent "));
+    clock.advance(std::time::Duration::from_millis(1));
+    assert!(line(&mut bar).contains("q quit"));
+}

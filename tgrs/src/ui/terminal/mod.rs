@@ -310,3 +310,13 @@ pub fn set_window_title(title: &str) {
 pub fn restore_window_title() {
     let _ = io::Write::write_all(&mut std::io::stderr(), b"\x1b[23;0t");
 }
+
+impl crate::ui::events::Events for TuiBackend {
+    async fn next(&mut self) -> Option<Event> {
+        TuiBackend::next(self).await
+    }
+
+    fn try_next(&mut self) -> Option<Event> {
+        TuiBackend::try_next(self)
+    }
+}

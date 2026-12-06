@@ -105,3 +105,13 @@ ratatui-explorer is built without its crossterm feature. **Why**: crossterm is t
 frontend's; the design system knows no terminal input. **Cost**: a key ratatui-explorer
 adds later isn't picked up until the mapping is.
 
+## 2026-12-06 The UI's clock lives in the app context
+
+**Decision**: the app context holds a `Clock` (the system's, or a `ManualClock` in tests);
+components read the time from it (`AppContext::now`) instead of the system. **Why**: every
+component already gets the context, so the clock reaches them without changing the
+`Component` trait's thirty implementations; tests move the time by hand. **Alternatives**:
+the time passed into `update` and `draw` (every component's signature changes; the screens
+split, step 1.5, can still do it). **Cost**: a component could still call
+`Instant::now()`; the clock's tests and review catch it.
+

@@ -62,7 +62,7 @@ Unchanged: [README.md](../README.md), [docs/USAGE.md](USAGE.md).
       as sibling `tests.rs`; crate READMEs.
 - [x] 1.3 `tgrs-tui-ui`: tokens, atoms, molecules, the preview and the explorer; tgrs
       draws with them. Done when the golden is identical.
-- [ ] 1.4 The loop over `Events` and `Clock`; no component reads the clock.
+- [x] 1.4 The loop over `Events` and `Clock`; no component reads the clock.
 - [ ] 1.5 The screens: state, view model, view; the shared widgets. Done when the golden
       is identical.
 - [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
@@ -90,4 +90,13 @@ before the last.
   did. `image` added to the crate's row in CRATES.md (DECISIONS.md). The golden, now with
   the file explorer (baseline re-recorded from step 1.2's commit), is identical but for the
   explorer's working directory, which differs between the two trees.
+- 1.4: `ui::clock` (`Clock`, `SystemClock`, `ManualClock`) in the app context, which the
+  status bar, the chat's activity line and the typing notice read; `ui::events::Events`,
+  which `TuiBackend` implements and the loop and key sequences read. New tests: a status
+  message expires at 5 s, not at 4.999; key sequences complete, drop other keys, and give
+  up at the first key after 2 s (`as_secs() > 1`, as before; it still waits for that key).
+  Golden identical.
+- 9dec258 (found by the gates): the editor tests' fake editor was executed right after it
+  was written, and failed with "Text file busy" when another test forked meanwhile (2 in
+  144 parallel runs); it runs through `sh` now (0 in 240).
 
