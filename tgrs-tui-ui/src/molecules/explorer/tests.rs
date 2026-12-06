@@ -1,0 +1,72 @@
+use std::fs;
+
+use ratatui::{Terminal, backend::TestBackend};
+
+use super::*;
+
+fn folder() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("photos")).unwrap();
+    fs::write(dir.path().join("photos/cat.jpg"), b"").unwrap();
+    fs::write(dir.path().join("notes.txt"), b"").unwrap();
+    fs::write(dir.path().join(".hidden"), b"").unwrap();
+    dir
+}
+
+#[test]
+fn keys_move_through_the_folders() {
+    let dir = folder();
+    let mut explorer = Explorer::new(dir.path().to_owned(), &Theme::default()).unwrap();
+    assert_eq!(explorer.current().name, "../");
+    explorer.handle(Key::Down).unwrap();
+    let photos = explorer.current();
+    assert!(photos.is_dir, "{photos:?}");
+    assert_eq!(photos.path, dir.path().join("photos"));
+    explorer.handle(Key::Right).unwrap();
+    explorer.handle(Key::End).unwrap();
+    assert_eq!(explorer.current().path, dir.path().join("photos/cat.jpg"));
+    explorer.handle(Key::Left).unwrap();
+    explorer.handle(Key::End).unwrap();
+    assert_eq!(
+        explorer.current().name,
+        "notes.txt",
+        "hidden files are hidden"
+    );
+    explorer.handle(Key::ToggleHidden).unwrap();
+    explorer.handle(Key::Home).unwrap();
+    explorer.handle(Key::Down).unwrap();
+    explorer.handle(Key::Down).unwrap();
+    assert_eq!(
+        explorer.current().name,
+        ".hidden",
+        "folders first, then files"
+    );
+}
+
+#[test]
+fn a_folder_that_cant_be_read_leaves_it_where_it_was() {
+    let dir = folder();
+    let mut explorer = Explorer::new(dir.path().to_owned(), &Theme::default()).unwrap();
+    assert!(explorer.set_cwd(dir.path().join("missing")).is_err());
+    explorer.handle(Key::Down).unwrap();
+    assert_eq!(explorer.current().path, dir.path().join("photos"));
+}
+
+#[test]
+fn it_shows_the_folder_and_how_many_entries() {
+    let dir = folder();
+    let explorer = Explorer::new(dir.path().to_owned(), &Theme::default()).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(60, 6)).unwrap();
+    terminal
+        .draw(|frame| explorer.render(frame, frame.area()))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let row = |y: u16| -> String { (0..60).map(|x| buffer[(x, y)].symbol()).collect() };
+    assert!(
+        row(0).contains(&dir.path().display().to_string()),
+        "{}",
+        row(0)
+    );
+    assert!(row(1).contains("> ../"), "{}", row(1));
+    assert!(row(5).contains("[3 entries]"), "{}", row(5));
+}

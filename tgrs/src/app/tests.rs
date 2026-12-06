@@ -432,3 +432,96 @@ fn typing_is_told_every_few_seconds_per_chat() {
     app_context.reset_typing();
     assert!(app_context.should_send_typing(2, Some(5), now + context::TYPING_INTERVAL * 2));
 }
+
+/// Key sequences (`keys = ["w", "w"]`): the run loop reads the rest from its `Events`.
+mod key_sequences {
+    use std::time::Duration;
+
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use libtgrs::store::Store;
+
+    use super::*;
+    use crate::{
+        config::{KeymapFile, keymap as keymap_file},
+        settings::Keymap,
+        ui::{clock::ManualClock, events::tests::ScriptedEvents},
+    };
+
+    fn context(clock: &Arc<ManualClock>) -> Arc<AppContext> {
+        let mut settings = Settings::for_tests();
+        let user: KeymapFile = toml::from_str(
+            r#"
+            [chat]
+            keymap = [{ keys = ["w", "w"], command = "quit" }]
+            "#,
+        )
+        .unwrap();
+        settings.keymap = Keymap::resolve(&keymap_file::bundled(), Some(&user)).unwrap();
+        let clock: Arc<ManualClock> = Arc::clone(clock);
+        Arc::new(AppContext::with_clock(
+            &settings,
+            Arc::new(Store::default()),
+            clock,
+        ))
+    }
+
+    fn key(c: char) -> Event {
+        Event::Key(KeyCode::Char(c), KeyModifiers::NONE)
+    }
+
+    fn sent(context: &AppContext) -> Vec<Action> {
+        let mut rx = context.action_rx();
+        std::iter::from_fn(|| rx.try_recv().ok()).collect()
+    }
+
+    async fn press(context: &Arc<AppContext>, events: &mut ScriptedEvents, first: char) {
+        let mut tui = Tui::new(Arc::clone(context));
+        // The new screen focuses the chat list
+        context.set_focused_component(Some(ComponentName::Chat));
+        handle_tui_backend_one_event(Arc::clone(context), &mut tui, events, key(first))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_second_key_runs_the_command() {
+        let clock = Arc::new(ManualClock::default());
+        let context = context(&clock);
+        let mut events =
+            ScriptedEvents::new(Arc::clone(&clock), [(Duration::from_millis(500), key('w'))]);
+        press(&context, &mut events, 'w').await;
+        assert_eq!(sent(&context), [Action::Quit]);
+    }
+
+    #[tokio::test]
+    async fn other_keys_are_dropped_until_one_completes_it() {
+        let clock = Arc::new(ManualClock::default());
+        let context = context(&clock);
+        // 1.5 s is still "1 second" in whole seconds
+        let mut events = ScriptedEvents::new(
+            Arc::clone(&clock),
+            [
+                (Duration::from_millis(1500), key('x')),
+                (Duration::ZERO, key('w')),
+            ],
+        );
+        press(&context, &mut events, 'w').await;
+        assert_eq!(sent(&context), [Action::Quit]);
+    }
+
+    #[tokio::test]
+    async fn it_gives_up_at_the_first_key_after_two_seconds() {
+        let clock = Arc::new(ManualClock::default());
+        let context = context(&clock);
+        let mut events = ScriptedEvents::new(
+            Arc::clone(&clock),
+            [
+                (Duration::from_secs(2), key('x')),
+                (Duration::ZERO, key('w')),
+            ],
+        );
+        press(&context, &mut events, 'w').await;
+        assert!(sent(&context).is_empty());
+        assert_eq!(events.left(), 1, "the next key is left for the loop");
+    }
+}

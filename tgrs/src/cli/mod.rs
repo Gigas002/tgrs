@@ -46,10 +46,12 @@ pub struct Cli {
     pub quiet: bool,
 
     #[command(subcommand)]
+    #[allow(missing_docs)] // clap would print a doc comment in `--help`
     pub command: Option<Command>,
 }
 
 #[derive(Debug, Subcommand)]
+#[allow(missing_docs)] // clap would print a doc comment in `--help`
 pub enum Command {
     /// Log out of Telegram.
     Logout,

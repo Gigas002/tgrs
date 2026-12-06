@@ -1,0 +1,137 @@
+//! The status bar: a short message for a few seconds, otherwise the keys worth knowing
+//! where the focus is.
+//!
+//! ```text
+//!  Enter message actions · i write · Space menu · ? help · q quit
+//! ```
+
+use {
+    crate::{
+        app::action::Action,
+        app::context::AppContext,
+        ui::component_traits::{Component, HandleFocus},
+    },
+    ratatui::layout::Rect,
+    std::sync::Arc,
+    std::time::Instant,
+    tokio::sync::mpsc::UnboundedSender,
+};
+
+/// `StatusBar` is a struct that represents a status bar.
+/// It is responsible for managing the layout and rendering of the status bar.
+pub struct StatusBar {
+    /// The application configuration.
+    app_context: Arc<AppContext>,
+    /// The name of the `StatusBar`.
+    name: String,
+    /// An unbounded sender that send action for processing.
+    command_tx: Option<UnboundedSender<Action>>,
+    /// Indicates whether the `StatusBar` is focused or not.
+    focused: bool,
+    /// Optional short status message; cleared after STATUS_MESSAGE_DURATION or on next key press.
+    status_message: Option<String>,
+    /// When the status message was set (for 5s auto-clear).
+    status_message_set_at: Option<Instant>,
+}
+
+/// How long a status message is shown before the hints come back.
+const STATUS_MESSAGE_DURATION_SECS: u64 = 5;
+/// Implementation of `StatusBar` struct.
+impl StatusBar {
+    /// Create a new instance of the `StatusBar` struct.
+    ///
+    /// # Arguments
+    /// * `app_context` - An Arc wrapped AppContext struct.
+    ///
+    /// # Returns
+    /// * `Self` - The new instance of the `StatusBar` struct.
+    pub fn new(app_context: Arc<AppContext>) -> Self {
+        let command_tx = None;
+        let name = "".to_string();
+        let focused = false;
+        let status_message = None;
+        let status_message_set_at = None;
+
+        StatusBar {
+            app_context,
+            command_tx,
+            name,
+            focused,
+            status_message,
+            status_message_set_at,
+        }
+    }
+    /// Set the name of the `StatusBar`.
+    ///
+    /// # Arguments
+    /// * `name` - The name of the `StatusBar`.
+    ///
+    /// # Returns
+    /// * `Self` - The modified instance of the `StatusBar`.
+    pub fn with_name(mut self, name: impl AsRef<str>) -> Self {
+        self.name = name.as_ref().to_string();
+        self
+    }
+
+    /// Drops the status message once it has shown for
+    /// [`STATUS_MESSAGE_DURATION_SECS`] by the context's clock.
+    fn expire_message(&mut self) {
+        if let Some(set_at) = self.status_message_set_at
+            && self.app_context.now().saturating_duration_since(set_at)
+                >= std::time::Duration::from_secs(STATUS_MESSAGE_DURATION_SECS)
+        {
+            self.status_message = None;
+            self.status_message_set_at = None;
+        }
+    }
+}
+
+/// Implement the `HandleFocus` trait for the `StatusBar` struct.
+/// This trait allows the `StatusBar` to be focused or unfocused.
+impl HandleFocus for StatusBar {
+    /// Set the `focused` flag for the `StatusBar`.
+    fn focus(&mut self) {
+        self.focused = true;
+    }
+    /// Set the `focused` flag for the `StatusBar`.
+    fn unfocus(&mut self) {
+        self.focused = false;
+    }
+}
+
+/// Implement the `Component` trait for the `ChatListWindow` struct.
+impl Component for StatusBar {
+    fn register_action_handler(&mut self, tx: UnboundedSender<Action>) -> std::io::Result<()> {
+        self.command_tx = Some(tx);
+        Ok(())
+    }
+
+    fn update(&mut self, action: Action) {
+        match action {
+            Action::Key(..) => {
+                self.status_message = None;
+                self.status_message_set_at = None;
+            }
+            Action::StatusMessage(msg) => {
+                self.status_message = Some(msg);
+                self.status_message_set_at = Some(self.app_context.now());
+            }
+            _ => {}
+        }
+    }
+
+    /// One line: the latest status message for a few seconds, otherwise
+    /// hints for the help and quit keys.
+    fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
+        self.expire_message();
+        let vm = view_model::build(self);
+        view::draw(frame, area, self.app_context.theme(), &vm);
+        Ok(())
+    }
+}
+
+pub mod view;
+pub mod view_model;
+
+#[cfg(test)]
+mod tests;

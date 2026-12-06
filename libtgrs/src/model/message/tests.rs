@@ -1,0 +1,593 @@
+use crate::model::message::*;
+use tdlib_rs::enums::{MessageContent, MessageSender, TextEntityType};
+use tdlib_rs::types::{FormattedText, Message, MessageSenderUser, MessageText, TextEntity};
+
+fn message_with_entities(text: &str, entities: Vec<TextEntity>) -> Message {
+    Message {
+        id: 1,
+        sender_id: MessageSender::User(MessageSenderUser { user_id: 1 }),
+        receiver_id: None,
+        chat_id: 1,
+        sending_state: None,
+        scheduling_state: None,
+        is_outgoing: false,
+        is_pinned: false,
+        is_from_offline: false,
+        can_be_saved: false,
+        has_timestamped_media: false,
+        is_channel_post: false,
+        is_paid_star_suggested_post: false,
+        is_paid_gram_suggested_post: false,
+        contains_unread_mention: false,
+        contains_unread_poll_votes: false,
+        date: 0,
+        edit_date: 0,
+        forward_info: None,
+        import_info: None,
+        interaction_info: None,
+        unread_reactions: vec![],
+        fact_check: None,
+        suggested_post_info: None,
+        reply_to: None,
+        topic_id: None,
+        self_destruct_type: None,
+        self_destruct_in: 0.0,
+        auto_delete_in: 0.0,
+        via_bot_user_id: 0,
+        guest_bot_caller_id: None,
+        sender_business_bot_user_id: 0,
+        sender_boost_count: 0,
+        sender_tag: String::new(),
+        paid_message_star_count: 0,
+        author_signature: String::new(),
+        media_album_id: 0,
+        effect_id: 0,
+        restriction_info: None,
+        summary_language_code: String::new(),
+        content: MessageContent::MessageText(MessageText {
+            text: FormattedText {
+                text: text.to_string(),
+                entities,
+            },
+            link_preview: None,
+            link_preview_options: None,
+        }),
+        ephemeral_content: None,
+        reply_markup: None,
+    }
+}
+
+#[test]
+fn protected_content_can_t_be_forwarded() {
+    let mut message = message_with_entities("hi", vec![]);
+    message.can_be_saved = false;
+    assert!(!MessageEntry::from(&message).can_be_forwarded());
+    message.can_be_saved = true;
+    assert!(MessageEntry::from(&message).can_be_forwarded());
+}
+
+/// No duplicate or overlapping spans: output must equal the original text.
+#[test]
+fn format_message_content_single_entity_no_duplicate() {
+    let msg = message_with_entities(
+        "hello",
+        vec![TextEntity {
+            offset: 0,
+            length: 5,
+            r#type: TextEntityType::Bold,
+        }],
+    );
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "hello");
+}
+
+/// Two adjacent entities: output must be exact text, no duplicate segments.
+#[test]
+fn format_message_content_two_adjacent_entities_no_duplicate() {
+    let msg = message_with_entities(
+        "ab",
+        vec![
+            TextEntity {
+                offset: 0,
+                length: 1,
+                r#type: TextEntityType::Bold,
+            },
+            TextEntity {
+                offset: 1,
+                length: 1,
+                r#type: TextEntityType::Italic,
+            },
+        ],
+    );
+    let entry = MessageEntry::from(&msg);
+    // Adjacent entities stay on same line (no newline between them)
+    assert_eq!(entry.message_content_to_string(), "ab");
+}
+
+/// Two non-overlapping entities: output is exact text, all on same line.
+#[test]
+fn format_message_content_two_non_overlapping_no_duplicate() {
+    let msg = message_with_entities(
+        "hello world",
+        vec![
+            TextEntity {
+                offset: 0,
+                length: 5,
+                r#type: TextEntityType::Bold,
+            },
+            TextEntity {
+                offset: 6,
+                length: 5,
+                r#type: TextEntityType::Italic,
+            },
+        ],
+    );
+    let entry = MessageEntry::from(&msg);
+    // All spans on same line (no newlines in original text)
+    assert_eq!(entry.message_content_to_string(), "hello world");
+}
+
+/// Empty entities: plain text.
+#[test]
+fn format_message_content_empty_entities() {
+    let msg = message_with_entities("plain", vec![]);
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "plain");
+}
+
+/// Multiline plain text: newlines should be preserved.
+#[test]
+fn format_message_content_multiline_plain() {
+    let msg = message_with_entities("line1\nline2\nline3", vec![]);
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "line1\nline2\nline3");
+}
+
+/// Multiline text with entities: newlines should be preserved.
+#[test]
+fn format_message_content_multiline_with_entities() {
+    let msg = message_with_entities(
+        "hello\nworld",
+        vec![TextEntity {
+            offset: 0,
+            length: 5,
+            r#type: TextEntityType::Bold,
+        }],
+    );
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "hello\nworld");
+}
+
+/// Multiline text with entity spanning newline.
+#[test]
+fn format_message_content_entity_spans_newline() {
+    let msg = message_with_entities(
+        "hello\nworld",
+        vec![TextEntity {
+            offset: 0,
+            length: 11, // Spans the entire text including newline
+            r#type: TextEntityType::Bold,
+        }],
+    );
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "hello\nworld");
+}
+
+fn entity(offset: i32, length: i32, r#type: TextEntityType) -> TextEntity {
+    TextEntity {
+        offset,
+        length,
+        r#type,
+    }
+}
+
+/// Text links and mentions keep their text; links remember their target.
+#[test]
+fn links_and_mentions_keep_their_text() {
+    use tdlib_rs::types::{TextEntityTypeMentionName, TextEntityTypeTextUrl};
+    let msg = message_with_entities(
+        "see docs, ask Ann or https://a.example",
+        vec![
+            entity(
+                4,
+                4,
+                TextEntityType::TextUrl(TextEntityTypeTextUrl {
+                    url: "https://docs.example".into(),
+                }),
+            ),
+            entity(
+                14,
+                3,
+                TextEntityType::MentionName(TextEntityTypeMentionName { user_id: 42 }),
+            ),
+            entity(21, 17, TextEntityType::Url),
+        ],
+    );
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(
+        entry.message_content_to_string(),
+        "see docs, ask Ann or https://a.example"
+    );
+    let spans = &entry.content()[0];
+    let docs = spans.iter().find(|span| span.text == "docs").unwrap();
+    assert!(docs.style.link);
+    let ann = spans.iter().find(|span| span.text == "Ann").unwrap();
+    assert!(ann.style.mention && ann.link_target().is_none());
+    assert_eq!(entry.links(), ["https://docs.example", "https://a.example"]);
+}
+
+/// Offsets are UTF-16: an emoji before an entity takes two units.
+#[test]
+fn entity_offsets_are_utf16() {
+    let msg = message_with_entities("😀 bold", vec![entity(3, 4, TextEntityType::Bold)]);
+    let entry = MessageEntry::from(&msg);
+    let spans = &entry.content()[0];
+    let bold = spans.iter().find(|span| span.style.bold).unwrap();
+    assert_eq!(bold.text, "bold");
+    assert_eq!(entry.message_content_to_string(), "😀 bold");
+}
+
+/// Code is marked as code, not just dimmed like quotes.
+#[test]
+fn code_and_quotes_are_told_apart() {
+    let msg = message_with_entities(
+        "run x said",
+        vec![
+            entity(4, 1, TextEntityType::Code),
+            entity(6, 4, TextEntityType::BlockQuote),
+        ],
+    );
+    let entry = MessageEntry::from(&msg);
+    let spans = &entry.content()[0];
+    assert!(spans.iter().any(|span| span.text == "x" && span.style.code));
+    assert!(
+        spans
+            .iter()
+            .any(|span| span.text == "said" && span.style.dim)
+    );
+}
+
+/// Reactions keep their order and count; non-emoji ones get a symbol.
+#[test]
+fn reactions_come_from_interaction_info() {
+    use tdlib_rs::enums::ReactionType;
+    use tdlib_rs::types::{
+        MessageInteractionInfo, MessageReaction, MessageReactions, ReactionTypeCustomEmoji,
+        ReactionTypeEmoji,
+    };
+    let reaction = |r#type, total_count, is_chosen| MessageReaction {
+        r#type,
+        total_count,
+        is_chosen,
+        used_sender_id: None,
+        recent_sender_ids: vec![],
+    };
+    let info = MessageInteractionInfo {
+        reactions: Some(MessageReactions {
+            reactions: vec![
+                reaction(
+                    ReactionType::Emoji(ReactionTypeEmoji {
+                        emoji: "👍".into()
+                    }),
+                    3,
+                    true,
+                ),
+                reaction(
+                    ReactionType::CustomEmoji(ReactionTypeCustomEmoji { custom_emoji_id: 1 }),
+                    1,
+                    false,
+                ),
+            ],
+            ..MessageReactions::default()
+        }),
+        ..MessageInteractionInfo::default()
+    };
+    let mut entry = MessageEntry::from(&message_with_entities("hi", vec![]));
+    assert!(entry.reactions().is_empty());
+    entry.set_interaction_info(Some(&info));
+    let reactions = entry.reactions();
+    assert_eq!(reactions.len(), 2);
+    assert_eq!((reactions[0].emoji.as_str(), reactions[0].count), ("👍", 3));
+    assert!(reactions[0].chosen && reactions[0].is_emoji());
+    assert_eq!(reactions[1].emoji, crate::model::Reaction::CUSTOM);
+    assert!(!reactions[1].is_emoji());
+    entry.set_interaction_info(None);
+    assert!(entry.reactions().is_empty());
+}
+
+/// Call messages should display with duration.
+#[test]
+fn format_message_content_call_with_duration() {
+    use tdlib_rs::enums::CallDiscardReason;
+    use tdlib_rs::types::MessageCall;
+
+    let msg = Message {
+        id: 1,
+        sender_id: MessageSender::User(MessageSenderUser { user_id: 1 }),
+        receiver_id: None,
+        chat_id: 1,
+        sending_state: None,
+        scheduling_state: None,
+        is_outgoing: false,
+        is_pinned: false,
+        is_from_offline: false,
+        can_be_saved: false,
+        has_timestamped_media: false,
+        is_channel_post: false,
+        is_paid_star_suggested_post: false,
+        is_paid_gram_suggested_post: false,
+        contains_unread_mention: false,
+        contains_unread_poll_votes: false,
+        date: 0,
+        edit_date: 0,
+        forward_info: None,
+        import_info: None,
+        interaction_info: None,
+        unread_reactions: vec![],
+        fact_check: None,
+        suggested_post_info: None,
+        reply_to: None,
+        topic_id: None,
+        self_destruct_type: None,
+        self_destruct_in: 0.0,
+        auto_delete_in: 0.0,
+        via_bot_user_id: 0,
+        guest_bot_caller_id: None,
+        sender_business_bot_user_id: 0,
+        sender_boost_count: 0,
+        sender_tag: String::new(),
+        paid_message_star_count: 0,
+        author_signature: String::new(),
+        media_album_id: 0,
+        effect_id: 0,
+        restriction_info: None,
+        summary_language_code: String::new(),
+        content: MessageContent::MessageCall(MessageCall {
+            unique_id: 0,
+            is_video: false,
+            discard_reason: CallDiscardReason::Declined,
+            duration: 123,
+        }),
+        ephemeral_content: None,
+        reply_markup: None,
+    };
+
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "📞 Call (123s)");
+}
+
+/// Video call messages should display correctly.
+#[test]
+fn format_message_content_video_call() {
+    use tdlib_rs::enums::CallDiscardReason;
+    use tdlib_rs::types::MessageCall;
+
+    let msg = Message {
+        id: 1,
+        sender_id: MessageSender::User(MessageSenderUser { user_id: 1 }),
+        receiver_id: None,
+        chat_id: 1,
+        sending_state: None,
+        scheduling_state: None,
+        is_outgoing: false,
+        is_pinned: false,
+        is_from_offline: false,
+        can_be_saved: false,
+        has_timestamped_media: false,
+        is_channel_post: false,
+        is_paid_star_suggested_post: false,
+        is_paid_gram_suggested_post: false,
+        contains_unread_mention: false,
+        contains_unread_poll_votes: false,
+        date: 0,
+        edit_date: 0,
+        forward_info: None,
+        import_info: None,
+        interaction_info: None,
+        unread_reactions: vec![],
+        fact_check: None,
+        suggested_post_info: None,
+        reply_to: None,
+        topic_id: None,
+        self_destruct_type: None,
+        self_destruct_in: 0.0,
+        auto_delete_in: 0.0,
+        via_bot_user_id: 0,
+        guest_bot_caller_id: None,
+        sender_business_bot_user_id: 0,
+        sender_boost_count: 0,
+        sender_tag: String::new(),
+        paid_message_star_count: 0,
+        author_signature: String::new(),
+        media_album_id: 0,
+        effect_id: 0,
+        restriction_info: None,
+        summary_language_code: String::new(),
+        content: MessageContent::MessageCall(MessageCall {
+            unique_id: 0,
+            is_video: true,
+            discard_reason: CallDiscardReason::HungUp,
+            duration: 0,
+        }),
+        ephemeral_content: None,
+        reply_markup: None,
+    };
+
+    let entry = MessageEntry::from(&msg);
+    assert_eq!(entry.message_content_to_string(), "📹 Video Call");
+}
+
+fn with_content(content: MessageContent) -> MessageEntry {
+    let mut msg = message_with_entities("", vec![]);
+    msg.content = content;
+    MessageEntry::from(&msg)
+}
+
+fn td_file(id: i32, size: i64, path: &str, downloaded: bool) -> tdlib_rs::types::File {
+    tdlib_rs::types::File {
+        id,
+        size,
+        local: tdlib_rs::types::LocalFile {
+            path: path.to_owned(),
+            is_downloading_completed: downloaded,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+#[test]
+fn document_becomes_media_with_caption() {
+    use tdlib_rs::types::{Document, MessageDocument};
+    let entry = with_content(MessageContent::MessageDocument(MessageDocument {
+        document: Document {
+            file_name: "backup.tar.gz".into(),
+            mime_type: "application/gzip".into(),
+            minithumbnail: None,
+            thumbnail: None,
+            document: td_file(9, 3 * 1024 * 1024, "", false),
+        },
+        caption: FormattedText {
+            text: "weekly".into(),
+            entities: vec![],
+        },
+    }));
+    let media = entry.media().expect("document is media");
+    assert_eq!(media.kind, MediaKind::Document);
+    assert_eq!(media.file.id, 9);
+    assert_eq!(media.suggested_file_name(), "backup.tar.gz");
+    assert_eq!(media.file.downloaded_path(), None);
+    assert_eq!(
+        entry.message_content_to_string(),
+        "📄 backup.tar.gz (3.0 MiB)\nweekly"
+    );
+    // Editing it edits the caption alone
+    assert_eq!(entry.caption().as_deref(), Some("weekly"));
+}
+
+#[test]
+fn only_media_messages_have_a_caption() {
+    let text = MessageEntry::plain(1, crate::model::TdMessageSender::User(1), "hi", 0);
+    assert_eq!(text.caption(), None);
+    assert!(MediaKind::Photo.has_caption() && MediaKind::Document.has_caption());
+    assert!(!MediaKind::Sticker.has_caption() && !MediaKind::VideoNote.has_caption());
+}
+
+#[test]
+fn video_preview_is_its_still_thumbnail_only() {
+    use tdlib_rs::enums::ThumbnailFormat;
+    use tdlib_rs::types::{MessageVideo, Thumbnail, Video};
+    let video = |format| {
+        with_content(MessageContent::MessageVideo(MessageVideo {
+            video: Video {
+                duration: 75,
+                width: 320,
+                height: 180,
+                file_name: String::new(),
+                mime_type: "video/mp4".into(),
+                has_stickers: false,
+                supports_streaming: true,
+                minithumbnail: None,
+                thumbnail: Some(Thumbnail {
+                    format,
+                    width: 320,
+                    height: 180,
+                    file: td_file(2, 10, "", false),
+                }),
+                video: td_file(1, 100, "", false),
+            },
+            alternative_videos: vec![],
+            storyboards: vec![],
+            cover: None,
+            start_timestamp: 0,
+            caption: FormattedText::default(),
+            show_caption_above_media: false,
+            has_spoiler: false,
+            is_secret: false,
+        }))
+    };
+    let entry = video(ThumbnailFormat::Jpeg);
+    let media = entry.media().unwrap();
+    assert_eq!(media.kind, MediaKind::Video);
+    assert_eq!(media.preview.as_ref().map(|f| f.id), Some(2));
+    assert_eq!(media.suggested_file_name(), "video_1.mp4");
+    assert_eq!(entry.message_content_to_string(), "🎥 Video (1:15)");
+
+    // Animated MPEG-4 thumbnails can't be shown as a still image
+    assert_eq!(video(ThumbnailFormat::Mpeg4).media().unwrap().preview, None);
+}
+
+#[test]
+fn photo_previews_itself() {
+    use tdlib_rs::types::{MessagePhoto, Photo, PhotoSize};
+    let size = |id, width| PhotoSize {
+        photo: td_file(id, 0, "", false),
+        width,
+        height: width * 3 / 4,
+        ..Default::default()
+    };
+    let entry = with_content(MessageContent::MessagePhoto(MessagePhoto {
+        photo: Photo {
+            sizes: vec![size(1, 90), size(3, 800), size(4, 320), size(2, 1280)],
+            ..Default::default()
+        },
+        video: None,
+        caption: FormattedText::default(),
+        show_caption_above_media: false,
+        has_spoiler: false,
+        is_secret: false,
+    }));
+    let media = entry.media().unwrap();
+    // The largest size is the last one
+    assert_eq!(media.file.id, 2);
+    assert_eq!(media.preview, Some(media.file.clone()));
+    // The chat shows the smallest sharp size
+    assert_eq!(media.inline_preview().map(|f| f.id), Some(4));
+    assert_eq!(media.suggested_file_name(), "photo_2.jpg");
+    assert_eq!(entry.pinned_strip_preview(50), "📷 Photo");
+}
+
+#[test]
+fn downloaded_path_requires_a_complete_file_on_disk() {
+    let dir = std::env::temp_dir();
+    let file = dir.join(format!("libtgrs-media-test-{}", std::process::id()));
+    std::fs::write(&file, "x").unwrap();
+    let path = file.to_str().unwrap();
+
+    assert_eq!(
+        MediaFile::from(&td_file(1, 1, path, true)).downloaded_path(),
+        Some(path)
+    );
+    assert_eq!(
+        MediaFile::from(&td_file(1, 1, path, false)).downloaded_path(),
+        None
+    );
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(
+        MediaFile::from(&td_file(1, 1, path, true)).downloaded_path(),
+        None
+    );
+    // The original name of a downloaded file without one is its cache name
+    let media = Media {
+        kind: MediaKind::Voice,
+        file: MediaFile::from(&td_file(4, 1, "/cache/voice/file_4.oga", true)),
+        file_name: String::new(),
+        mime_type: "audio/ogg".into(),
+        duration_secs: 3,
+        preview: None,
+        thumbnail: None,
+    };
+    assert_eq!(media.suggested_file_name(), "file_4.oga");
+}
+
+#[test]
+fn sizes_and_durations_are_human_readable() {
+    assert_eq!(format_size(0), "0 B");
+    assert_eq!(format_size(1023), "1023 B");
+    assert_eq!(format_size(1536), "1.5 KiB");
+    assert_eq!(format_size(5 * 1024 * 1024 * 1024), "5.0 GiB");
+    assert_eq!(format_duration(5), "0:05");
+    assert_eq!(format_duration(75), "1:15");
+    assert_eq!(format_duration(3725), "1:02:05");
+    assert_eq!(format_duration(-1), "0:00");
+}

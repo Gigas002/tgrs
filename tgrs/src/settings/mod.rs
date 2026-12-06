@@ -17,6 +17,7 @@ use crate::{
     utils::{self, AppDirs, PathsError, XdgDirs},
 };
 
+/// The key bindings, resolved from `keymap.toml` over the bundled ones.
 pub mod keymap;
 pub mod theme;
 
@@ -28,9 +29,13 @@ pub use theme::{BorderSurface, HighlightGroup, Theme};
 
 /// tgrs's public Telegram API credentials, from <https://my.telegram.org>.
 pub const DEFAULT_API_ID: i32 = 94575;
+/// The API hash that goes with [`DEFAULT_API_ID`].
 pub const DEFAULT_API_HASH: &str = "a3406de8d171bb422bb6ddf3bbd800e2";
+/// Rotated log files kept unless `logger.keep` says otherwise.
 pub const DEFAULT_LOG_KEEP: usize = 7;
+/// TDLib's log verbosity unless `telegram.log_verbosity` says otherwise.
 pub const DEFAULT_TDLIB_VERBOSITY: i32 = 2;
+/// A proxy's port unless `telegram.proxy.port` says otherwise.
 pub const DEFAULT_PROXY_PORT: i32 = 1080;
 
 /// Values taken from the command line, already converted from `clap` types.
@@ -39,10 +44,15 @@ pub struct CliOverrides {
     /// `config.toml`, `keymap.toml` and `theme.toml`; None for the ones in
     /// the config directory.
     pub config: Option<PathBuf>,
+    /// `--keymap`.
     pub keymap: Option<PathBuf>,
+    /// `--theme`.
     pub theme: Option<PathBuf>,
+    /// `--log-dir`.
     pub log_dir: Option<PathBuf>,
+    /// `--log-level`, `-v` or `-q`.
     pub log_level: Option<LogLevel>,
+    /// The subcommand.
     pub command: Command,
 }
 
@@ -56,39 +66,60 @@ pub enum Command {
     Logout,
 }
 
+/// Everything tgrs runs with: the command line over `config.toml` over the defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// The directories files are kept in.
     pub dirs: Dirs,
+    /// `[app]`.
     pub app: App,
+    /// `[logger]`.
     pub logging: Logging,
+    /// `[telegram]`: what TDLib starts with.
     pub telegram: TdParams,
+    /// TDLib's own log.
     pub tdlib_log: TdLogging,
+    /// The key bindings.
     pub keymap: Keymap,
+    /// The theme.
     pub theme: Theme,
     /// Problems in `theme.toml` that were skipped, to report after logging starts.
     pub warnings: Vec<String>,
     /// Where the key of the encrypted TDLib database is kept.
     pub credentials: CredentialStore,
+    /// `[notifications]`.
     pub notifications: Notifications,
+    /// `[media]`.
     pub media: Media,
+    /// `[privacy]`.
     pub privacy: Privacy,
+    /// What to do.
     pub command: Command,
 }
 
+/// The platform's directories, from the environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dirs {
+    /// The home directory, for `~` in paths.
     pub home: PathBuf,
+    /// `$XDG_DATA_HOME`: the TDLib database's parent.
     pub data: PathBuf,
+    /// `$XDG_STATE_HOME`: the logs' parent.
     pub state: PathBuf,
 }
 
 /// `[app]`, resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct App {
+    /// Mouse support in the terminal.
     pub mouse_support: bool,
+    /// Bracketed paste support in the terminal.
     pub paste_support: bool,
+    /// Show the status bar.
     pub show_status_bar: bool,
+    /// Show the title bar.
     pub show_title_bar: bool,
+    /// Emoji for a message's status instead of ASCII.
     pub use_emoji_icons: bool,
     /// Where downloaded media is saved.
     pub download_dir: PathBuf,
@@ -101,6 +132,7 @@ pub struct App {
 /// `[notifications]`, resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notifications {
+    /// Desktop notifications for new messages.
     pub enabled: bool,
     /// Include the message text.
     pub show_preview: bool,
@@ -201,41 +233,64 @@ impl Media {
     }
 }
 
+/// `[logger]`, resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Logging {
+    /// How much the log records.
     pub level: LogLevel,
+    /// The log directory.
     pub dir: PathBuf,
+    /// How often the log file rotates.
     pub rotation: Rotation,
     /// Rotated log files to keep.
     pub keep: usize,
 }
 
+/// Settings that couldn't be resolved.
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
+    /// The platform's directories couldn't be found.
     #[error(transparent)]
     Paths(#[from] PathsError),
 
+    /// A config file couldn't be loaded.
     #[error(transparent)]
     Config(#[from] ConfigError),
 
+    /// `keymap.toml` names an unknown key or command.
     #[error(transparent)]
     Keymap(#[from] KeymapError),
 
+    /// A path couldn't be made absolute.
     #[error("failed to resolve {}: {source}", path.display())]
     Absolute {
+        /// The path.
         path: PathBuf,
+        /// Why.
         source: std::io::Error,
     },
 
     #[error("config.toml: `{key}` must be an absolute path (or start with `~`), got {}", path.display())]
-    RelativePath { key: &'static str, path: PathBuf },
+    /// A config path is relative.
+    RelativePath {
+        /// The config key.
+        key: &'static str,
+        /// The path.
+        path: PathBuf,
+    },
 
     #[error("{} does not exist", path.display())]
-    MissingFile { path: PathBuf },
+    /// A file given on the command line doesn't exist.
+    MissingFile {
+        /// The file.
+        path: PathBuf,
+    },
 
+    /// `logger.keep` is 0.
     #[error("config.toml: `logger.keep` must be at least 1")]
     LogKeep,
 
+    /// `notifications.quiet_hours` isn't `HH:MM-HH:MM`.
     #[error("config.toml: `notifications.quiet_hours` must look like \"22:00-07:30\", got {0:?}")]
     QuietHours(String),
 }
@@ -309,7 +364,7 @@ impl Settings {
             config::theme::load,
         )?
         .unwrap_or_default();
-        let theme = Theme::resolve(&theme_file, &mut warnings);
+        let theme = theme::resolve(&theme_file, &mut warnings);
 
         Ok(Self {
             dirs,

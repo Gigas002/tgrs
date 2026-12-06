@@ -11,15 +11,21 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - Messages can be written and edited in your editor: `alt+e` in the prompt opens its text (a new message, a reply, an edit or a caption), `E` on one of your messages edits it there. The editor is `app.editor`, else `$EDITOR`, else `$VISUAL`, else `vi`.
 - Files to send (`alt+u`) are picked in the desktop's own file dialog, through the XDG desktop portal, several at once (`file-chooser` feature, on by default). Without a portal the built-in explorer is shown, as it is with `app.file_chooser = "builtin"`.
 - Sending images asks whether to send them as photos (compressed) or as files (original quality), in a popup with its own `[send_as]` keymap section. Other files are sent as files either way.
+- libtgrs: `format_timestamp_on` and `format_short_timestamp_on`, which format a time as seen on a given day, are public.
 
 ### Changed
 
+- Release binaries are stripped of debug symbols (smaller).
+- Dependencies updated: ratatui-image 12; dependabot groups its updates into one weekly
+  pull request.
 - `alt+v` attaches files copied in a file manager, and images in the format they were copied in: PNG, JPEG, WebP, JPEG XL or GIF. It only read PNG images before, so an image copied as JPEG XL alone (or anything but PNG) gave "No image on the clipboard". On Wayland this no longer needs the `media-preview` feature.
 - Dates and times are handled by jiff instead of chrono, which is no longer maintained (RUSTSEC-2026-0543). Timestamps look the same.
 - Built for TDLib 1.8.70 (tdlib-rs updated): the system `tdjson` must be 1.8.70.
 
 ### Fixed
 
+- A popup's title or hint that names one of several keys for an action (Privacy's "Enter
+  changes") names the same key every run; it could show "Space" instead.
 - Messages you sent could show twice in the chat: the copy shown while sending stayed next to the sent message once the history was loaded again.
 
 ## [0.1.0] - 2026-11-09

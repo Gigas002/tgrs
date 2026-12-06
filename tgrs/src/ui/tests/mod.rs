@@ -140,3 +140,42 @@ pub fn draw_component(component: &mut dyn Component, width: u16, height: u16) {
         .draw(|frame| component.draw(frame, frame.area()).unwrap())
         .unwrap();
 }
+
+/// A popup list's title and rows as text: each row's key and label, `-` before a disabled
+/// one, `>` before the selected one.
+pub fn popup_text(props: &tgrs_tui_ui::molecules::popup_list::Props) -> (String, Vec<String>) {
+    let rows = props
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let label: String = row.label.iter().map(|span| span.content.as_ref()).collect();
+            let mark = if i == props.selected {
+                ">"
+            } else if row.disabled {
+                "-"
+            } else {
+                " "
+            };
+            if row.key.is_empty() {
+                format!("{mark} {label}")
+            } else {
+                format!("{mark} {} {label}", row.key)
+            }
+        })
+        .collect();
+    (props.title.clone(), rows)
+}
+
+/// Each row of a terminal's buffer as text, right-trimmed.
+pub fn buffer_lines(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
+    (0..buffer.area.height)
+        .map(|y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        })
+        .collect()
+}

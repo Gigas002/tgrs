@@ -1,9 +1,13 @@
 //! Application orchestration: runs the chosen command and the TUI event loop.
 
+/// What the keys and the client ask the app and the UI to do.
 pub mod action;
 pub mod auth;
+/// The state shared between the run loop and the UI.
 pub mod context;
+/// Why the app stopped.
 pub mod error;
+/// Terminal input.
 pub mod event;
 pub mod keychain;
 pub mod media;
@@ -11,12 +15,7 @@ pub mod media;
 #[cfg(test)]
 mod tests;
 
-use std::{
-    collections::HashMap,
-    io,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, io, sync::Arc, time::Duration};
 
 use crossterm::event::KeyCode;
 use libtgrs::{
@@ -41,11 +40,12 @@ use crate::{
     },
     config::FileChooser,
     editor, notifier,
+    screens::{chat_actions, find_chat, leader_menu::LeaderMenu},
     settings::{ActionBinding, Command, Settings, is_plain_char},
     ui::component_name::ComponentName,
     ui::{
-        Tui, chat_actions, find_chat,
-        leader_menu::LeaderMenu,
+        Tui,
+        events::Events,
         terminal::{self, TuiBackend},
     },
 };
@@ -225,7 +225,7 @@ async fn run_tui(
         {
             let mut action_rx = app_context.action_rx();
             tokio::select! {
-                e = tui_backend.next() => event = e,
+                e = Events::next(&mut tui_backend) => event = e,
                 n = notify_rx.recv() => notification = n,
                 a = action_rx.recv() => action = a,
                 _ = clock.tick() => app_context.mark_dirty(),
@@ -233,7 +233,7 @@ async fn run_tui(
         }
         let step = async {
             let mut event = event;
-            while let Some(ev) = event.take().or_else(|| tui_backend.try_next()) {
+            while let Some(ev) = event.take().or_else(|| Events::try_next(&mut tui_backend)) {
                 handle_tui_backend_one_event(
                     Arc::clone(&app_context),
                     &mut tui,
@@ -432,7 +432,7 @@ fn handle_notification(
 async fn handle_tui_backend_one_event(
     app_context: Arc<AppContext>,
     tui: &mut Tui,
-    tui_backend: &mut TuiBackend,
+    events: &mut impl Events,
     event: Event,
 ) -> Result<(), AppError> {
     // Input is answered on screen right away
@@ -475,8 +475,8 @@ async fn handle_tui_backend_one_event(
                         }
                         ActionBinding::Multiple(map_event_action) => {
                             consume_until_single_action(
-                                app_context.action_tx(),
-                                tui_backend,
+                                &app_context,
+                                events,
                                 map_event_action.clone(),
                             )
                             .await;
@@ -502,31 +502,24 @@ async fn handle_tui_backend_one_event(
 }
 
 #[allow(clippy::await_holding_lock)]
-/// Consume events until a single action is produced.
-/// This function is used to consume events until a single action is produced
-/// from a map of events to actions.
-/// This is useful for handling multiple key bindings that produce the same
-/// action, or simply to consume events until a single action is produced.
-/// The time limit for consuming events is 1 second.
-///
-/// # Arguments
-/// * `action_tx` - An unbounded sender that can send actions.
-/// * `tui_backend` - A mutable reference to the `TuiBackend` struct.
-/// * `map_event_action` - A map of events to actions.
+/// The rest of a key sequence: reads `events` until one completes a binding of
+/// `map_event_action`, and sends its action. Keys that don't are dropped. It gives up at
+/// the first key read once the whole seconds since it started exceed 1 (by `app_context`'s
+/// clock); it doesn't stop waiting for that key on its own.
 async fn consume_until_single_action(
-    action_tx: &UnboundedSender<Action>,
-    tui_backend: &mut TuiBackend,
+    app_context: &AppContext,
+    events: &mut impl Events,
     map_event_action: HashMap<Event, ActionBinding>,
 ) {
-    let start = Instant::now();
+    let start = app_context.now();
     loop {
-        if let Some(event) = tui_backend.next().await
+        if let Some(event) = events.next().await
             && let Some(ActionBinding::Single { action, .. }) = map_event_action.get(&event)
         {
-            action_tx.send(action.clone()).unwrap();
+            app_context.action_tx().send(action.clone()).unwrap();
             break;
         }
-        if start.elapsed().as_secs() > 1 {
+        if app_context.now().duration_since(start).as_secs() > 1 {
             break;
         }
     }
@@ -743,7 +736,7 @@ async fn handle_app_actions(
                     && app_context.should_send_typing(
                         chat_id,
                         store.open_topic_id(),
-                        std::time::Instant::now(),
+                        app_context.now(),
                     )
                 {
                     let requests = client.requests();

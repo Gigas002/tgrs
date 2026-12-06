@@ -10,6 +10,7 @@ use std::{
 
 use serde::Deserialize;
 
+/// `keymap.toml`: key bindings.
 pub mod keymap;
 pub mod theme;
 
@@ -19,6 +20,7 @@ mod tests;
 pub use keymap::KeymapFile;
 pub use theme::ThemeFile;
 
+/// The config file's name, in tgrs's config directory.
 pub const FILE_NAME: &str = "config.toml";
 
 /// Built-in defaults, relative to the config directory; used when a file is
@@ -32,12 +34,19 @@ pub const BUNDLED_FILES: &[(&str, &str)] = &[
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct FileConfig {
+    /// `[app]`.
     pub app: AppFile,
+    /// `[logger]`.
     pub logger: LoggerFile,
+    /// `[telegram]`.
     pub telegram: TelegramFile,
+    /// `[credentials]`.
     pub credentials: CredentialsFile,
+    /// `[notifications]`.
     pub notifications: NotificationsFile,
+    /// `[media]`.
     pub media: MediaFile,
+    /// `[privacy]`.
     pub privacy: PrivacyFile,
 }
 
@@ -45,10 +54,15 @@ pub struct FileConfig {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct AppFile {
+    /// Mouse support in the terminal.
     pub mouse_support: Option<bool>,
+    /// Bracketed paste support in the terminal.
     pub paste_support: Option<bool>,
+    /// Show the status bar at the bottom.
     pub show_status_bar: Option<bool>,
+    /// Show the title bar at the top.
     pub show_title_bar: Option<bool>,
+    /// Emoji for a message's status (edited, reply, sent, seen) instead of ASCII.
     pub use_emoji_icons: Option<bool>,
     /// Where downloaded media is saved.
     pub download_dir: Option<PathBuf>,
@@ -62,9 +76,13 @@ pub struct AppFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct LoggerFile {
+    /// How much the log records; `--log-level`, `-v` and `-q` override it.
     pub level: Option<LogLevel>,
+    /// The log directory; `--log-dir` overrides it.
     pub dir: Option<PathBuf>,
+    /// How often the log file rotates.
     pub rotation: Option<Rotation>,
+    /// How many rotated log files are kept.
     pub keep: Option<usize>,
 }
 
@@ -72,18 +90,31 @@ pub struct LoggerFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct TelegramFile {
+    /// The Telegram API id, from my.telegram.org.
     pub api_id: Option<i32>,
+    /// The Telegram API hash, from my.telegram.org.
     pub api_hash: Option<String>,
+    /// The TDLib database directory.
     pub database_dir: Option<PathBuf>,
+    /// Keep information about downloaded and uploaded files between restarts.
     pub use_file_database: Option<bool>,
+    /// Keep users, groups, channels and secret chats between restarts.
     pub use_chat_info_database: Option<bool>,
+    /// Keep chats and messages between restarts.
     pub use_message_database: Option<bool>,
+    /// Use Telegram's test servers.
     pub use_test_dc: Option<bool>,
+    /// IETF language tag of the system language.
     pub system_language_code: Option<String>,
+    /// The device model reported to Telegram.
     pub device_model: Option<String>,
+    /// TDLib's log verbosity: 0 fatal to 5 verbose.
     pub log_verbosity: Option<i32>,
+    /// TDLib's log file.
     pub log_path: Option<PathBuf>,
+    /// Also redirect stderr to TDLib's log.
     pub log_redirect_stderr: Option<bool>,
+    /// `[telegram.proxy]`: a proxy to Telegram, ignored without `server`.
     pub proxy: Option<ProxyFile>,
 }
 
@@ -91,12 +122,19 @@ pub struct TelegramFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ProxyFile {
+    /// `type`: the proxy's protocol.
     pub r#type: Option<ProxyType>,
+    /// The proxy's host.
     pub server: Option<String>,
+    /// The proxy's port.
     pub port: Option<i32>,
+    /// SOCKS5 or HTTP user name.
     pub username: Option<String>,
+    /// SOCKS5 or HTTP password.
     pub password: Option<String>,
+    /// HTTP only: the proxy handles only HTTP requests (no CONNECT).
     pub http_only: Option<bool>,
+    /// MTProto only: the hex-encoded secret.
     pub secret: Option<String>,
 }
 
@@ -104,6 +142,7 @@ pub struct ProxyFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct CredentialsFile {
+    /// Where the database key is kept.
     pub store: Option<CredentialStore>,
 }
 
@@ -111,11 +150,17 @@ pub struct CredentialsFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct NotificationsFile {
+    /// Desktop notifications for new messages.
     pub enabled: Option<bool>,
+    /// Include the message's text.
     pub show_preview: Option<bool>,
+    /// A sound from the freedesktop sound theme; empty for silence.
     pub sound: Option<String>,
+    /// Daily hours without notifications, `HH:MM-HH:MM` in local time.
     pub quiet_hours: Option<String>,
+    /// Clicking a notification opens its chat.
     pub open_on_click: Option<bool>,
+    /// The number of unread messages in the terminal's title.
     pub unread_in_title: Option<bool>,
 }
 
@@ -123,7 +168,9 @@ pub struct NotificationsFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct PrivacyFile {
+    /// Show you online while tgrs runs.
     pub appear_online: Option<bool>,
+    /// Tell chats when you're typing.
     pub send_typing: Option<bool>,
 }
 
@@ -131,9 +178,13 @@ pub struct PrivacyFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct MediaFile {
+    /// Load previews of photos, videos and stickers without being asked.
     pub auto_download_previews: Option<bool>,
+    /// Previews bigger than this (MiB) aren't loaded automatically; 0 for no limit.
     pub max_preview_size_mb: Option<u64>,
+    /// At start-up, trim the file cache to this size (MiB); 0 keeps it all.
     pub cache_max_size_mb: Option<u64>,
+    /// At start-up, delete cached files unused for this many days; 0 keeps them.
     pub cache_max_age_days: Option<u64>,
 }
 
@@ -150,17 +201,25 @@ pub enum CredentialStore {
     Plain,
 }
 
+/// A proxy's protocol.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyType {
+    /// SOCKS5.
     #[default]
     Socks5,
+    /// HTTP.
     Http,
+    /// MTProto.
     Mtproto,
 }
 
+/// How much a log records: `off`, `error`, `warn`, `info`, `debug` or `trace`.
+///
+/// The variants have no doc comments: clap would print them in `--help` (docs/DECISIONS.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
+#[allow(missing_docs)]
 pub enum LogLevel {
     Off,
     Error,
@@ -183,24 +242,39 @@ pub enum FileChooser {
     Builtin,
 }
 
+/// How often the log file rotates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Rotation {
+    /// Every minute.
     Minutely,
+    /// Every hour.
     Hourly,
+    /// Every day.
     #[default]
     Daily,
+    /// Never: one file.
     Never,
 }
 
+/// A config file that couldn't be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("failed to read {}: {source}", path.display())]
-    Io { path: PathBuf, source: io::Error },
+    /// It couldn't be read.
+    Io {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: io::Error,
+    },
 
+    /// It isn't valid TOML or has wrong values.
     #[error("invalid {}: {source}", path.display())]
     Parse {
+        /// The file.
         path: PathBuf,
+        /// Why.
         source: toml::de::Error,
     },
 }

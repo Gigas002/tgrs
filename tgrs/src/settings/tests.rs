@@ -515,7 +515,7 @@ fn link_cycles_are_reported_not_fatal() {
     let (file, parse_warnings) = crate::config::theme::parse(&table);
     assert!(parse_warnings.is_empty());
     let mut warnings = Vec::new();
-    let theme = Theme::resolve(&file, &mut warnings);
+    let theme = theme::resolve(&file, &mut warnings);
     assert!(warnings.iter().any(|w| w.contains("cycle")), "{warnings:?}");
     assert_eq!(theme.style(HighlightGroup::Normal).fg, Some(Color::Reset));
 }
@@ -668,4 +668,39 @@ fn the_editor_setting_is_read_from_the_config() {
     env.write_config("config.toml", "[app]\neditor = \"hx --vsplit\"\n");
     let settings = env.resolve(CliOverrides::default()).unwrap();
     assert_eq!(settings.app.editor, ["hx", "--vsplit"]);
+}
+
+/// Hints show one of the keys bound to an action; the map's order must not pick it.
+#[test]
+fn keys_of_an_action_come_sorted() {
+    let keymap = Keymap::resolve(&keymap_file::bundled(), None).unwrap();
+    let keys: Vec<String> = keymap
+        .get_key_of_single_action(ComponentName::Privacy, Action::PrivacyCycle)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(keys, ["Enter", "Space"]);
+
+    let user = user_keymap(
+        r#"
+        [privacy]
+        keymap = [
+          { keys = ["h"], command = "privacy_next" },
+          { keys = ["g"], command = "privacy_next" },
+          { keys = ["f"], command = "privacy_next" },
+          { keys = ["e"], command = "privacy_next" },
+          { keys = ["d"], command = "privacy_next" },
+          { keys = ["c"], command = "privacy_next" },
+          { keys = ["b"], command = "privacy_next" },
+          { keys = ["a"], command = "privacy_next" },
+        ]
+        "#,
+    );
+    let keymap = Keymap::resolve(&keymap_file::bundled(), Some(&user)).unwrap();
+    let keys: Vec<String> = keymap
+        .get_key_of_single_action(ComponentName::Privacy, Action::PrivacyNext)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(keys, ["a", "b", "c", "d", "e", "f", "g", "h"]);
 }

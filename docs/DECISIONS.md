@@ -1,0 +1,129 @@
+# Decisions
+
+Why tgrs is the way it is. One entry per decision: dependencies above all
+(ARCHITECTURE.md §10.2), but also layouts, formats and trade-offs a newcomer would
+question. Newest last. When a decision is reversed, add a new entry and point the old one
+to it; don't delete history.
+
+Format:
+
+```markdown
+## <YYYY-MM-DD> <short title>
+
+**Decision**: <what>. **Why**: <the reason, the constraint>. **Alternatives**: <what else
+was considered, and why not>. **Cost**: <weight, binary size, lock-in>, if any.
+```
+
+---
+
+## 2026-12-05 The target architecture, from the rust template
+
+### Layers and crate rules
+
+**Decision** (the user, through the QA selector): tgrs follows the rust template's layers
+(ARCHITECTURE.md §1.1): `libtgrs` holds the domain and the use cases together (one
+frontend shares them, so a separate use-case crate would add nothing yet); the look is the
+design system `tgrs-tui-ui`. The crate rules are [CRATES.md](CRATES.md), checked by the
+template's `scripts/check_crates.py`; the crates stay at the repository root and keep
+their names. **Why**: the frontends only read input and draw, so behaviour is the same
+everywhere and tested without a UI; the compiler enforces the boundaries.
+**Alternatives**: moving every crate into `crates/` (path churn for CI and packaging), a
+use-case crate in every repository (busywork for one frontend). **Cost**: the refactor in
+ARCHITECTURE.md §0.
+
+### UI: design system, screens as state + view model + view
+
+**Decision** (the user): the UI's look lives in its own design system crate (tokens, atoms,
+molecules; plain values, no domain), and each screen is state, a pure view model and a pure
+view; widgets are props and render (ARCHITECTURE.md §4.1). **Why**: what a screen says is
+tested without a terminal, its layout from a view model built by hand; the look is set in
+one place. **Alternatives**: a design-system module inside the frontend (nothing stops
+domain types leaking in), draw functions reading state directly (every test through the
+screen).
+
+### Fakes at ports, no mock library
+
+**Decision**: what tests can't use for real (time, input, a terminal, a service) sits behind
+a port with a hand-written fake (ARCHITECTURE.md §7.7). **Why**: mocks pin how code works
+inside and break on every refactor; fakes are asserted on results.
+
+### Questions through the QA selector, up front
+
+**Decision** (the user): agents ask every open question before a job, in the question
+selector, each option with its pros and cons, the recommended one first (AGENTS.md rule
+9); a point enters the docs only once agreed there (rule 12). **Why**: the user decides
+what matters once, with the trade-offs in view, instead of finding a guess in the code.
+
+### Dependabot: one grouped pull request
+
+**Decision** (the user): dependabot groups every Cargo update, majors included, into one
+weekly pull request, and every GitHub Actions update into another. **Why**: one pull
+request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
+pull requests of their own (more pull requests). **Cost**: a major that breaks the build
+holds the whole group until it's fixed in that pull request.
+
+## 2026-12-06 `unsafe` is denied, allowed only at TDLib's synchronous call
+
+**Decision**: the workspace sets `unsafe_code = "deny"`; `libtgrs::client::execute`, which
+calls TDLib's `td_execute` (C) because tdlib-rs binds only the asynchronous calls, allows it
+for that module. **Why**: that call has no safe binding, and `forbid` can't be allowed
+anywhere. **Alternatives**: `forbid` (needs the call in another crate or in tdlib-rs).
+**Cost**: an `allow` in a new place would also compile; review catches it.
+
+## 2026-12-06 Clap's definitions stay undocumented where a doc would show in `--help`
+
+**Decision**: `cli::Cli::command`, `cli::Command` and the variants of `config::LogLevel`
+(a clap value) allow `missing_docs`; every other public item is documented. **Why**: clap
+prints those doc comments in `--help`, and the refactor changes nothing a user sees.
+**Alternatives**: documenting them (changes `--help`). **Cost**: a new clap item without a
+doc comment isn't flagged there.
+
+## 2026-12-06 The design system owns the theme's defaults; `theme.toml` stays in the frontend
+
+**Decision**: `tgrs_tui_ui::tokens` holds the highlight groups and border surfaces (with
+their `theme.toml` names), the built-in definitions, link inheritance and the border
+defaults, and builds the `Theme`; `tgrs::settings::theme` reads `theme.toml` (colours,
+`"none"`, modifiers) and lays its overrides over the defaults. **Why**: the look is set in
+one place, the design system, and the design system reads no file. **Alternatives**: the
+whole theme in the frontend (the design system would take every style as an argument).
+**Cost**: the group names are part of the design system's API.
+
+## 2026-12-06 `image` is allowed in the design system
+
+**Decision**: `tgrs-tui-ui` may depend on `image` (CRATES.md), behind its `image` feature,
+which tgrs's `media-preview` turns on. **Why**: the table already gives the image previews
+to the design system, and ratatui-image takes only an `image::DynamicImage`; the row left
+`image` out. **Alternatives**: previews in the frontend (needs `ratatui-image` there,
+against the table). **Cost**: none; tgrs still decodes the images.
+
+## 2026-12-06 The file explorer's keys cross as plain values
+
+**Decision**: `tgrs_tui_ui::molecules::explorer` takes its own `Key`s; tgrs maps the
+terminal's keys to them exactly as ratatui-explorer's crossterm mapping did (`j`/`k`, the
+arrows, `h`/`l`, Backspace, Enter, Home/End, PageUp/PageDown, Ctrl+H for hidden files), and
+ratatui-explorer is built without its crossterm feature. **Why**: crossterm is the
+frontend's; the design system knows no terminal input. **Cost**: a key ratatui-explorer
+adds later isn't picked up until the mapping is.
+
+## 2026-12-06 The UI's clock lives in the app context
+
+**Decision**: the app context holds a `Clock` (the system's, or a `ManualClock` in tests);
+components read the time from it (`AppContext::now`) instead of the system. **Why**: every
+component already gets the context, so the clock reaches them without changing the
+`Component` trait's thirty implementations; tests move the time by hand. **Alternatives**:
+the time passed into `update` and `draw` (every component's signature changes; the screens
+split, step 1.5, can still do it). **Cost**: a component could still call
+`Instant::now()`; the clock's tests and review catch it.
+
+## 2026-12-06 A list popup's view model is the popup list's props
+
+**Decision**: the screens that are one popup list (blocked list, chat and message actions,
+downloads, notification settings, picker, privacy, send-as, sessions, storage) build
+`tgrs_tui_ui::molecules::popup_list::Props` as their view model, and their view renders
+it. Labels that carry a highlight group's style (a muted reason, a warning) get it from
+the `Theme` passed to `build`. **Why**: the popup list already takes plain values; a
+struct per screen that only copies them would add code and nothing else. The theme is a
+value built at start-up, so `build` stays pure. **Alternatives**: a view model per
+screen naming the highlight group of each span, resolved in the view (more types, and
+the same output). **Cost**: these view models depend on the design system's types.
+

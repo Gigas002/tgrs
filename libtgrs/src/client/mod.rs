@@ -64,6 +64,7 @@ pub struct Requests {
     store: Arc<Store>,
 }
 
+/// A TDLib client: logs in, receives updates into the store and sends requests.
 pub struct Client {
     requests: Requests,
     params: TdParams,
@@ -98,6 +99,7 @@ impl Client {
         }
     }
 
+    /// The store the updates go to.
     pub fn store(&self) -> &Arc<Store> {
         &self.store
     }
@@ -107,10 +109,12 @@ impl Client {
         self.requests.clone()
     }
 
+    /// TDLib's id for this client.
     pub fn client_id(&self) -> i32 {
         self.client_id
     }
 
+    /// Whether the user is logged in.
     pub fn is_authorized(&self) -> bool {
         self.have_authorization
     }
@@ -341,6 +345,7 @@ impl Client {
         }
     }
 
+    /// Logs out of Telegram.
     pub async fn log_out(&mut self) {
         match functions::log_out(self.client_id).await {
             Ok(()) => tracing::info!("Logged out"),
@@ -348,6 +353,7 @@ impl Client {
         }
     }
 
+    /// Asks for the logged-in user; the answer goes to the store.
     pub async fn get_me(&self) {
         match functions::get_me(self.client_id).await {
             Ok(User::User(me)) => self.store.set_me(me.id),
@@ -355,6 +361,7 @@ impl Client {
         }
     }
 
+    /// Loads up to `limit` more chats of `chat_list`.
     pub async fn load_chats(&mut self, chat_list: ChatList, limit: i32) {
         let list = TdChatList::from(chat_list.clone());
         if self.full_chat_lists.contains(&list) {
@@ -367,6 +374,7 @@ impl Client {
         }
     }
 
+    /// Loads every chat of the main list.
     pub async fn load_all_chats(&mut self) {
         while !self.full_chat_lists.contains(&TdChatList::Main) {
             self.load_chats(ChatList::Main, HISTORY_BATCH).await;
@@ -390,6 +398,7 @@ impl Requests {
         }
     }
 
+    /// Chats whose title matches `query`.
     pub async fn search_chats(&self, query: &str) -> Result<tdlib_rs::types::Chats, TdError> {
         match functions::search_chats(query.to_owned(), None, 50, self.client_id).await {
             Ok(enums::Chats::Chats(chats)) => Ok(chats),
@@ -1391,6 +1400,7 @@ impl Requests {
         }
     }
 
+    /// Deletes messages of `chat_id`; `revoke` deletes them for everyone.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: Vec<i64>, revoke: bool) {
         match functions::delete_messages(chat_id, message_ids, revoke, self.client_id).await {
             Ok(()) => tracing::info!("Messages deleted"),
@@ -1484,18 +1494,22 @@ impl Requests {
         Ok(link.link)
     }
 
+    /// Lets TDLib acknowledge sent messages early.
     pub async fn use_quick_ack(&self) {
         self.set_bool_option("use_quick_ack", true).await;
     }
 
+    /// Shows the user online.
     pub async fn online(&self) {
         self.set_bool_option("online", true).await;
     }
 
+    /// Shows the user offline.
     pub async fn offline(&self) {
         self.set_bool_option("online", false).await;
     }
 
+    /// Turns animated emoji off or on.
     pub async fn disable_animated_emoji(&self, disable: bool) {
         self.set_bool_option("disable_animated_emoji", disable)
             .await;

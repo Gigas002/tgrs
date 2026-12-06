@@ -34,6 +34,7 @@ pub const ARCHIVE_NAME: &str = "Archived chats";
 /// Archived chats named in the archive row's preview at most.
 const ARCHIVE_PREVIEW_CHATS: usize = 10;
 
+/// What TDLib told the client, shared with the UI: chats, users and the open chat.
 #[derive(Debug)]
 pub struct Store {
     /// Downloads the user started, by file ID.
@@ -93,33 +94,43 @@ pub struct Store {
 }
 
 impl Store {
+    /// Users by id.
     pub fn users(&self) -> MutexGuard<'_, HashMap<i64, User>> {
         self.users.lock().unwrap()
     }
+    /// Basic groups by id.
     pub fn basic_groups(&self) -> MutexGuard<'_, HashMap<i64, BasicGroup>> {
         self.basic_groups.lock().unwrap()
     }
+    /// Supergroups and channels by id.
     pub fn supergroups(&self) -> MutexGuard<'_, HashMap<i64, Supergroup>> {
         self.supergroups.lock().unwrap()
     }
+    /// Secret chats by id.
     pub fn secret_chats(&self) -> MutexGuard<'_, HashMap<i32, SecretChat>> {
         self.secret_chats.lock().unwrap()
     }
+    /// Chats by id.
     pub fn chats(&self) -> MutexGuard<'_, HashMap<i64, Chat>> {
         self.chats.lock().unwrap()
     }
+    /// The main chat list, in order.
     pub fn chats_index(&self) -> MutexGuard<'_, BTreeSet<OrderedChat>> {
         self.chats_index.lock().unwrap()
     }
+    /// The archive, in order.
     pub fn archive_index(&self) -> MutexGuard<'_, BTreeSet<OrderedChat>> {
         self.archive_index.lock().unwrap()
     }
+    /// Users' full info by id.
     pub fn users_full_info(&self) -> MutexGuard<'_, HashMap<i64, UserFullInfo>> {
         self.users_full_info.lock().unwrap()
     }
+    /// Basic groups' full info by id.
     pub fn basic_groups_full_info(&self) -> MutexGuard<'_, HashMap<i64, BasicGroupFullInfo>> {
         self.basic_groups_full_info.lock().unwrap()
     }
+    /// Supergroups' full info by id.
     pub fn supergroups_full_info(&self) -> MutexGuard<'_, HashMap<i64, SupergroupFullInfo>> {
         self.supergroups_full_info.lock().unwrap()
     }
@@ -132,22 +143,28 @@ impl Store {
     pub fn open_chat_id_i64(&self) -> i64 {
         self.open_chat_id().as_i64()
     }
+    /// The open chat's loaded messages.
     pub fn open_chat_messages(&self) -> MutexGuard<'_, OpenChatMessageStore> {
         self.open_chat_messages.lock().unwrap()
     }
+    /// The logged-in user's id.
     pub fn me(&self) -> i64 {
         self.me.load(Ordering::Relaxed)
     }
+    /// Where the next history load starts.
     pub fn from_message_id(&self) -> i64 {
         self.from_message_id.load(Ordering::Relaxed)
     }
+    /// The other party of the open private chat.
     pub fn open_chat_user(&self) -> MutexGuard<'_, Option<User>> {
         self.open_chat_user.lock().unwrap()
     }
+    /// The last message Telegram acknowledged receiving.
     pub fn last_acknowledged_message_id(&self) -> i64 {
         self.last_acknowledged_message_id.load(Ordering::Relaxed)
     }
 
+    /// Sets the open private chat's other party.
     pub fn set_open_chat_user(&self, user: Option<User>) {
         *self.open_chat_user() = user;
     }
@@ -162,6 +179,7 @@ impl Store {
         self.set_open_chat_id(ChatId::new(chat_id));
     }
 
+    /// Forgets the open chat's messages.
     pub fn clear_open_chat_messages(&self) {
         let open_id = self.open_chat_id.load(Ordering::Relaxed);
         tracing::debug!(
@@ -171,6 +189,7 @@ impl Store {
         self.open_chat_messages().clear();
     }
 
+    /// Sets where the next history load starts.
     pub fn set_from_message_id(&self, from_message_id: i64) {
         self.from_message_id
             .store(from_message_id, Ordering::Relaxed);
@@ -246,10 +265,12 @@ impl Store {
         self.set_jump_target_message_id(MessageId::new(message_id));
     }
 
+    /// Sets the logged-in user's id.
     pub fn set_me(&self, me: i64) {
         self.me.store(me, Ordering::Relaxed);
     }
 
+    /// Sets the last message Telegram acknowledged receiving.
     pub fn set_last_acknowledged_message_id(&self, message_id: i64) {
         self.last_acknowledged_message_id
             .store(message_id, Ordering::Relaxed);
@@ -278,6 +299,7 @@ impl Store {
         self.send_silently.swap(false, Ordering::Relaxed)
     }
 
+    /// Clears the message being replied to.
     pub fn clear_reply_message(&self) {
         self.set_reply_message(MessageId::NONE, String::new());
     }
@@ -287,11 +309,13 @@ impl Store {
         self.set_reply_message(MessageId::new(message_id), text);
     }
 
+    /// Removes a message from the open chat.
     pub fn delete_message(&self, message_id: i64) {
         tracing::info!(message_id, "delete_message (local, user-initiated)");
         self.open_chat_messages().remove_message(message_id);
     }
 
+    /// The open private chat's other party's status, e.g. `Online`; empty otherwise.
     pub fn open_chat_user_status(&self) -> String {
         if let Some(user) = self.open_chat_user().as_ref() {
             return match &user.status {
@@ -308,6 +332,7 @@ impl Store {
         "".to_string()
     }
 
+    /// The open chat's loaded messages newer than the last read one.
     pub fn unread_messages(&self) -> Vec<i64> {
         let mut unread_messages: Vec<i64> = Vec::new();
         let last_read_id = self.last_read_inbox_message_id();
@@ -321,6 +346,7 @@ impl Store {
         unread_messages
     }
 
+    /// The last read incoming message of the open chat or topic; -1 when unknown.
     pub fn last_read_inbox_message_id(&self) -> i64 {
         if let Some(topic) = self.open_topic() {
             return topic.last_read_inbox_message_id;
@@ -332,6 +358,7 @@ impl Store {
         -1
     }
 
+    /// The last read outgoing message of the open chat; -1 when unknown.
     pub fn last_read_outbox_message_id(&self) -> i64 {
         let opened_chat = self.chats().get(&self.open_chat_id().as_i64()).cloned();
         if let Some(opened_chat) = opened_chat {
@@ -340,6 +367,7 @@ impl Store {
         -1
     }
 
+    /// A chat's title, or else a user's first username or first name.
     pub fn try_name_from_chats_or_users(&self, user_id: i64) -> Option<String> {
         if self.name_from_chats(user_id).is_some() {
             return self.name_from_chats(user_id);
@@ -359,6 +387,7 @@ impl Store {
         None
     }
 
+    /// A chat's title.
     pub fn name_from_chats(&self, chat_id: i64) -> Option<String> {
         if let Some(chat) = self.chats().get(&chat_id) {
             return Some(chat.title.clone());
@@ -376,6 +405,7 @@ impl Store {
         self.reply_message_id().as_i64()
     }
 
+    /// The text of the message being replied to.
     pub fn reply_message_text(&self) -> MutexGuard<'_, String> {
         self.reply_message_text.lock().unwrap()
     }
@@ -451,6 +481,7 @@ impl Store {
         }
     }
 
+    /// The open chat's title.
     pub fn name_of_open_chat_id(&self) -> Option<String> {
         if let Some(chat) = self.chats().get(&self.open_chat_id().as_i64()) {
             return Some(chat.title.clone());
@@ -469,6 +500,7 @@ impl Store {
             .is_some_and(|group| group.is_forum)
     }
 
+    /// Whether the open chat is a forum.
     pub fn open_chat_is_forum(&self) -> bool {
         self.open_chat_is_forum.load(Ordering::Relaxed)
     }
@@ -500,6 +532,7 @@ impl Store {
             .store(topic_id.unwrap_or(0), Ordering::Relaxed);
     }
 
+    /// The open topic of a forum.
     pub fn open_topic(&self) -> Option<TopicEntry> {
         let topic_id = self.open_topic_id()?;
         self.open_chat_topics

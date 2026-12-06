@@ -116,6 +116,7 @@ pub fn show(
     });
 }
 
+/// Does nothing: built without the `notifications` feature.
 #[cfg(not(feature = "notifications"))]
 pub fn show(
     alert: MessageAlert,
