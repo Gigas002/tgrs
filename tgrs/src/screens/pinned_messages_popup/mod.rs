@@ -2,8 +2,8 @@ use crate::{
     app::action::Action,
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
-    ui::message,
     ui::mouse::{self, MouseHit},
+    widgets::message,
 };
 use crossterm::event::MouseEvent;
 use libtgrs::model::MessageEntry;

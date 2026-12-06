@@ -7,8 +7,8 @@ use crate::{
     app::context::AppContext,
     settings::{BorderSurface, HighlightGroup},
     ui::component_traits::{Component, HandleFocus},
-    ui::message,
     ui::text_input::{self, TextInput},
+    widgets::message,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{ReportOption, ReportStep};

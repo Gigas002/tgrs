@@ -2,10 +2,10 @@
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
-use crate::settings::HighlightGroup;
-use crate::ui::chat_list_window::{
+use crate::screens::chat_list_window::{
     CHAT_LIST_ITEM_ROWS, badge_spans, draft_spans, name_and_time, preview_spans, spread,
 };
+use crate::settings::HighlightGroup;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crossterm::event::{MouseButton, MouseEventKind};

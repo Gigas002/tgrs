@@ -3,11 +3,9 @@ use crate::{
     app::context::AppContext,
     app::error::AppError,
     app::event::Event,
+    screens::{core_window::CoreWindow, status_bar::StatusBar, title_bar::TitleBar},
     ui::component_name::ComponentName,
-    ui::{
-        SMALL_AREA_HEIGHT, SMALL_AREA_WIDTH, component_traits::Component, core_window::CoreWindow,
-        status_bar::StatusBar, title_bar::TitleBar,
-    },
+    ui::{SMALL_AREA_HEIGHT, SMALL_AREA_WIDTH, component_traits::Component},
 };
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use std::{collections::HashMap, sync::Arc};

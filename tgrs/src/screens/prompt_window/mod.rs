@@ -2,8 +2,8 @@ use crate::{
     app::action::{Action, Modifiers},
     app::context::AppContext,
     app::event::Event,
+    screens::attachment,
     settings::HighlightGroup,
-    ui::attachment,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
 };

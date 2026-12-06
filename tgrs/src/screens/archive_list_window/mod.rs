@@ -2,9 +2,9 @@
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
+use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
+use crate::screens::chat_list_window::{CHAT_LIST_ITEM_ROWS, chat_list_item_text, open_chat};
 use crate::settings::HighlightGroup;
-use crate::ui::chat_actions::{chat_command_action, move_pinned_action};
-use crate::ui::chat_list_window::{CHAT_LIST_ITEM_ROWS, chat_list_item_text, open_chat};
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crossterm::event::{MouseButton, MouseEventKind};

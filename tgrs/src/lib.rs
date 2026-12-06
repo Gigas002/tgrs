@@ -10,7 +10,9 @@ pub mod logger;
 pub mod media;
 pub mod notifier;
 pub mod photo;
+pub mod screens;
 pub mod settings;
 /// The terminal UI: the components, their layout and the terminal.
 pub mod ui;
 pub mod utils;
+pub mod widgets;

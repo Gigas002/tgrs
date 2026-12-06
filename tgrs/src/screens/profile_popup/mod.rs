@@ -6,7 +6,7 @@ use crate::{
     app::context::AppContext,
     settings::{BorderSurface, HighlightGroup, Theme},
     ui::component_traits::{Component, HandleFocus},
-    ui::message,
+    widgets::message,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{ChatKind, Profile};

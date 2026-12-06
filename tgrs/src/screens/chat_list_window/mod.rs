@@ -1,11 +1,11 @@
 use crate::app::action::Action;
 use crate::app::context::AppContext;
+use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
 use crate::settings::{HighlightGroup, Theme};
-use crate::ui::chat_actions::{chat_command_action, move_pinned_action};
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_name::ComponentName::Prompt;
 use crate::ui::component_traits::{Component, HandleFocus};
-use crate::ui::message;
+use crate::widgets::message;
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use libtgrs::model::{ChatKind, ChatListEntry, MessageEntry, format_short_timestamp};
 use libtgrs::tdlib_rs::enums::{ChatList, UserStatus};

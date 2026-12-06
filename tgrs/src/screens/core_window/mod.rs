@@ -3,20 +3,13 @@ use crate::{
     app::context::AppContext,
     app::error::AppError,
     app::event::Event,
-    settings::ActionBinding,
-    ui::component_name::ComponentName,
-    ui::{
-        MAX_CHAT_LIST_SIZE, MAX_PROMPT_SIZE, MAX_SIDE_PANES_SIZE, MIN_CHAT_LIST_SIZE,
-        MIN_PROMPT_SIZE,
-    },
-    ui::{
+    screens::{
         archive_list_window::ArchiveListWindow,
         blocked_list::BlockedList,
         chat_actions::{ChatActions, chat_command_action},
         chat_list_window::{ChatListWindow, open_chat},
         chat_window::ChatWindow,
         command_guide::CommandGuide,
-        component_traits::{Component, HandleFocus},
         downloads::Downloads,
         edit_profile::EditProfile,
         file_upload_explorer::FileUploadExplorer,
@@ -37,6 +30,13 @@ use crate::{
         sticker_picker::StickerPicker,
         storage::Storage,
         topic_list_window::TopicListWindow,
+    },
+    settings::ActionBinding,
+    ui::component_name::ComponentName,
+    ui::component_traits::{Component, HandleFocus},
+    ui::{
+        MAX_CHAT_LIST_SIZE, MAX_PROMPT_SIZE, MAX_SIDE_PANES_SIZE, MIN_CHAT_LIST_SIZE,
+        MIN_PROMPT_SIZE,
     },
 };
 use crossterm::event::{MouseButton, MouseEventKind};

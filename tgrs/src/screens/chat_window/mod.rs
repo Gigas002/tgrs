@@ -4,7 +4,7 @@ use crate::{
     settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    ui::message::{self, MessageRow},
+    widgets::message::{self, MessageRow},
 };
 use arboard::Clipboard;
 use crossterm::event::{KeyCode, MouseEventKind};

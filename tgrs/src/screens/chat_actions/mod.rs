@@ -5,7 +5,7 @@ use crate::{
     settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    ui::message,
+    widgets::message,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::{

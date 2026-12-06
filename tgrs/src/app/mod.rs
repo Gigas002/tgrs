@@ -40,13 +40,12 @@ use crate::{
     },
     config::FileChooser,
     editor, notifier,
+    screens::{chat_actions, find_chat, leader_menu::LeaderMenu},
     settings::{ActionBinding, Command, Settings, is_plain_char},
     ui::component_name::ComponentName,
     ui::{
-        Tui, chat_actions,
+        Tui,
         events::Events,
-        find_chat,
-        leader_menu::LeaderMenu,
         terminal::{self, TuiBackend},
     },
 };
