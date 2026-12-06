@@ -116,4 +116,8 @@ before the last.
   `chat_props`/`topic_props` (from the entry, the store and the day) and `render` (the
   layout by width, the styles); the 12 row tests moved to the widget, unchanged but for
   the calls. Golden identical.
+- 1.5, the list panes: the chat list, the archive and the topic list split; their view
+  models are `list_row::PaneProps` (the chat list's with its search bar), drawn by
+  `list_row::render_pane`. The chat list still lays out only the rows it can reach, from
+  `view::rows_area`. Golden identical.
 

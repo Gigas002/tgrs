@@ -1,8 +1,15 @@
 //! The topics of the open forum chat, in a pane right of the chat list.
+//!
+//! ```text
+//! ┌ Topics ────────────────────────┐
+//! │                                │
+//! │▸ # General                12:30│
+//! │     Ferris: hello          @ 2 │
+//! └────────────────────────────────┘
+//! ```
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
-use crate::settings::HighlightGroup;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::list_row;
@@ -10,8 +17,7 @@ use crossterm::event::{MouseButton, MouseEventKind};
 use libtgrs::model::TopicEntry;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::Line;
-use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
+use ratatui::widgets::ListState;
 use std::sync::Arc;
 use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
@@ -176,50 +182,24 @@ impl Component for TopicListWindow {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> std::io::Result<()> {
         let app_context = Arc::clone(&self.app_context);
-        let theme = app_context.theme();
         self.refresh();
-
-        let block = pane::list_block(theme, pane::title("Topics"), self.focused);
-        let inner = block.inner(area);
-        self.last_list_area = Some(inner);
-        if self.visible_topics.is_empty() {
-            let placeholder = Paragraph::new(Line::styled(
-                "Loading topics…",
-                theme.style(HighlightGroup::Placeholder),
-            ))
-            .block(block);
-            frame.render_widget(placeholder, area);
-            return Ok(());
+        let vm = view_model::build(self);
+        self.last_list_area = Some(view::draw(
+            frame,
+            area,
+            app_context.theme(),
+            &vm,
+            &mut self.topic_list_state,
+        ));
+        if !self.visible_topics.is_empty() {
+            self.last_list_offset = Some(self.topic_list_state.offset());
         }
-
-        let width = usize::from(inner.width);
-        let selected = self.topic_list_state.selected();
-        let open = app_context.store().open_topic_id();
-        let items = self
-            .visible_topics
-            .iter()
-            .enumerate()
-            .map(|(index, topic)| {
-                list_row::render(
-                    &list_row::topic_props(
-                        topic,
-                        app_context.store(),
-                        app_context.today(),
-                        open == Some(topic.topic_id),
-                    ),
-                    app_context.theme(),
-                    width,
-                    selected == Some(index),
-                )
-            });
-        let list = List::new(items)
-            .block(block)
-            .direction(ListDirection::TopToBottom);
-        frame.render_stateful_widget(list, area, &mut self.topic_list_state);
-        self.last_list_offset = Some(self.topic_list_state.offset());
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

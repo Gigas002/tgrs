@@ -284,3 +284,69 @@ fn a_topic_s_draft_shows_unless_it_is_open() {
     assert!(second_line(false).contains("Draft: unsent"));
     assert!(!second_line(true).contains("Draft:"));
 }
+
+#[test]
+fn an_empty_pane_says_so_in_its_frame() {
+    use ratatui::{Terminal, backend::TestBackend, widgets::ListState};
+
+    let theme = Theme::default();
+    let props = PaneProps {
+        title: "Topics".to_owned(),
+        focused: false,
+        empty: Some("Loading topics…".to_owned()),
+        rows: vec![],
+    };
+    let mut terminal = Terminal::new(TestBackend::new(24, 4)).unwrap();
+    let mut inner = None;
+    terminal
+        .draw(|frame| {
+            inner = Some(render_pane(
+                frame,
+                frame.area(),
+                &theme,
+                &props,
+                &mut ListState::default(),
+            ));
+        })
+        .unwrap();
+    let lines = crate::ui::tests::buffer_lines(terminal.backend().buffer());
+    assert!(lines[0].contains("Topics"), "{lines:?}");
+    // A blank line under the title, as above the rows
+    assert_eq!(lines[1], "│                      │");
+    assert_eq!(lines[2], "│Loading topics…       │");
+    assert_eq!(inner.map(|rect| rect.y), Some(2));
+}
+
+#[test]
+fn a_pane_lays_its_rows_out_at_its_width_and_scrolls() {
+    use ratatui::{Terminal, backend::TestBackend, widgets::ListState};
+
+    let app_context = create_test_app_context();
+    let theme = app_context.theme();
+    let rows: Vec<Props> = (1..=3)
+        .map(|id| {
+            chat_props(
+                &create_mock_chat(id, &format!("Chat {id}")),
+                app_context.store(),
+                app_context.today(),
+            )
+        })
+        .collect();
+    let props = PaneProps {
+        title: "Chats".to_owned(),
+        focused: true,
+        empty: None,
+        rows,
+    };
+    let mut state = ListState::default().with_selected(Some(2));
+    let mut terminal = Terminal::new(TestBackend::new(30, 6)).unwrap();
+    terminal
+        .draw(|frame| {
+            render_pane(frame, frame.area(), theme, &props, &mut state);
+        })
+        .unwrap();
+    let lines = crate::ui::tests::buffer_lines(terminal.backend().buffer());
+    // Three rows to a chat: only the selected one fits under the title
+    assert!(lines[2].contains("Chat 3"), "{lines:?}");
+    assert_eq!(state.offset(), 2);
+}

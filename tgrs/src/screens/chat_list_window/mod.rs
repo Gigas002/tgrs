@@ -1,3 +1,17 @@
+//! The chat list pane: every chat, the archive first, with a search bar on top while
+//! searching.
+//!
+//! ```text
+//! ┌ Search chats ──────────────────┐
+//! │rus_                            │
+//! └────────────────────────────────┘
+//! ┌ Chats ─────────────────────────┐
+//! │                                │
+//! │▸ 👥 Rust                  12:30│
+//! │     Ferris: hello          @ 2 │
+//! └────────────────────────────────┘
+//! ```
+
 use crate::app::action::Action;
 use crate::app::context::AppContext;
 use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
@@ -10,8 +24,8 @@ use libtgrs::model::{ChatKind, ChatListEntry};
 use libtgrs::tdlib_rs::enums::ChatList;
 use nucleo_matcher::{Matcher, Utf32Str};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
-use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
+use ratatui::layout::Rect;
+use ratatui::widgets::ListState;
 use std::sync::Arc;
 use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
@@ -519,73 +533,35 @@ impl Component for ChatListWindow {
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> std::io::Result<()> {
         let app_context = Arc::clone(&self.app_context);
         let theme = app_context.theme();
-
-        // Split area to include search bar if in search mode
-        let (list_area, search_area) = if self.search_mode {
-            let layout = Layout::default()
-                .direction(Direction::Vertical)
-                .constraints([Constraint::Length(3), Constraint::Fill(1)])
-                .split(area);
-            (layout[1], Some(layout[0]))
-        } else {
-            (area, None)
-        };
         // Lazy init: populate visible_chats on first draw when data is available (initial LoadChats
         // may run before TDLib has delivered chat list updates).
         if self.visible_chats.is_empty() {
             self.rebuild_visible_chats();
         }
-
-        // Draw only from visible_chats (filter/sort done in update() via rebuild_visible_chats).
-        // Draw search bar if in search mode
-        if let Some(search_rect) = search_area {
-            let search_block = pane::block(theme, pane::title("Search chats"), self.focused);
-            let search_text = format!("{}_", self.search_input);
-            let search_paragraph = Paragraph::new(search_text).block(search_block);
-            frame.render_widget(search_paragraph, search_rect);
-
-            // Set cursor position in search bar
-            if self.focused && self.search_mode {
-                frame.set_cursor_position(Position {
-                    x: search_rect.x + self.search_input.len() as u16 + 1,
-                    y: search_rect.y + 1,
-                });
-            }
-        }
-
-        let block = pane::list_block(theme, pane::title("Chats"), self.focused);
-        let inner = block.inner(list_area);
-        self.last_list_area = Some(inner);
-        let width = usize::from(inner.width);
-        let selected = self.chat_list_state.selected();
         // Only the rows the list can show from its offset (or the selection) are laid out
-        let reach = self.chat_list_state.offset().max(selected.unwrap_or(0))
-            + usize::from(inner.height)
+        let rows = view::rows_area(area, theme, self.search_mode);
+        let reach = self
+            .chat_list_state
+            .offset()
+            .max(self.chat_list_state.selected().unwrap_or(0))
+            + usize::from(rows.height)
             + 1;
-        let items = self
-            .visible_chats
-            .iter()
-            .take(reach)
-            .enumerate()
-            .map(|(index, item)| {
-                list_row::render(
-                    &list_row::chat_props(item, self.app_context.store(), self.app_context.today()),
-                    self.app_context.theme(),
-                    width,
-                    selected == Some(index),
-                )
-            });
-        // The selection is drawn by the rows: marker and highlighted background
-        let list = List::new(items)
-            .block(block)
-            .direction(ListDirection::TopToBottom);
-
-        frame.render_stateful_widget(list, list_area, &mut self.chat_list_state);
+        let vm = view_model::build(self, reach);
+        self.last_list_area = Some(view::draw(
+            frame,
+            area,
+            theme,
+            &vm,
+            &mut self.chat_list_state,
+        ));
         // Store first visible item index for click-to-item (List updates state.offset on render).
         self.last_list_offset = Some(self.chat_list_state.offset());
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

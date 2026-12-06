@@ -13,7 +13,12 @@ use libtgrs::{
     store::Store,
     tdlib_rs::enums::UserStatus,
 };
-use ratatui::text::{Line, Span, Text};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    text::{Line, Span, Text},
+    widgets::{List, ListDirection, ListState, Paragraph},
+};
 use tgrs_tui_ui::atoms::pane;
 use unicode_width::UnicodeWidthStr;
 
@@ -256,6 +261,56 @@ pub fn render(props: &Props, theme: &Theme, width: usize, selected: bool) -> Tex
     }
     lines.push(Line::default());
     Text::from(lines)
+}
+
+/// A framed pane of rows, as plain values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaneProps {
+    /// The frame's title.
+    pub title: String,
+    /// Whether the pane has the focus.
+    pub focused: bool,
+    /// What to say when there are no rows; nothing when None.
+    pub empty: Option<String>,
+    /// The rows, top to bottom.
+    pub rows: Vec<Props>,
+}
+
+/// Draws `props` framed in `area`, scrolled by `state`, which the list updates and whose
+/// selection is highlighted; where the rows go, for the mouse.
+pub fn render_pane(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    theme: &Theme,
+    props: &PaneProps,
+    state: &mut ListState,
+) -> Rect {
+    let block = pane::list_block(theme, pane::title(&props.title), props.focused);
+    let inner = block.inner(area);
+    if props.rows.is_empty()
+        && let Some(empty) = &props.empty
+    {
+        let placeholder = Paragraph::new(Line::styled(
+            empty.clone(),
+            theme.style(HighlightGroup::Placeholder),
+        ))
+        .block(block);
+        frame.render_widget(placeholder, area);
+        return inner;
+    }
+    let width = usize::from(inner.width);
+    let selected = state.selected();
+    let items = props
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| render(row, theme, width, selected == Some(index)));
+    // The selection is drawn by the rows: marker and highlighted background
+    let list = List::new(items)
+        .block(block)
+        .direction(ListDirection::TopToBottom);
+    frame.render_stateful_widget(list, area, state);
+    inner
 }
 
 /// `left`, then `right` aligned to the end of a `width` columns wide row.

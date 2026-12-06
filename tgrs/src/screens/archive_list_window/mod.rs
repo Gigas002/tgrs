@@ -1,10 +1,17 @@
 //! The archived chats, in a pane right of the chat list.
+//!
+//! ```text
+//! ┌ Archive ───────────────────────┐
+//! │                                │
+//! │▸ 👥 Old group             12:30│
+//! │     Ferris: see you      📌  3 │
+//! └────────────────────────────────┘
+//! ```
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
 use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
 use crate::screens::chat_list_window::open_chat;
-use crate::settings::HighlightGroup;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::list_row;
@@ -13,8 +20,7 @@ use libtgrs::model::ChatListEntry;
 use libtgrs::tdlib_rs::enums::ChatList;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::Line;
-use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
+use ratatui::widgets::ListState;
 use std::sync::Arc;
 use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
@@ -194,40 +200,24 @@ impl Component for ArchiveListWindow {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> std::io::Result<()> {
         let app_context = Arc::clone(&self.app_context);
-        let theme = app_context.theme();
         self.refresh();
-
-        let block = pane::list_block(theme, pane::title("Archive"), self.focused);
-        let inner = block.inner(area);
-        self.last_list_area = Some(inner);
-        if self.visible_chats.is_empty() {
-            let placeholder = Paragraph::new(Line::styled(
-                "No archived chats",
-                theme.style(HighlightGroup::Placeholder),
-            ))
-            .block(block);
-            frame.render_widget(placeholder, area);
-            return Ok(());
+        let vm = view_model::build(self);
+        self.last_list_area = Some(view::draw(
+            frame,
+            area,
+            app_context.theme(),
+            &vm,
+            &mut self.chat_list_state,
+        ));
+        if !self.visible_chats.is_empty() {
+            self.last_list_offset = Some(self.chat_list_state.offset());
         }
-
-        let width = usize::from(inner.width);
-        let selected = self.chat_list_state.selected();
-        let items = self.visible_chats.iter().enumerate().map(|(index, chat)| {
-            list_row::render(
-                &list_row::chat_props(chat, app_context.store(), app_context.today()),
-                app_context.theme(),
-                width,
-                selected == Some(index),
-            )
-        });
-        let list = List::new(items)
-            .block(block)
-            .direction(ListDirection::TopToBottom);
-        frame.render_stateful_widget(list, area, &mut self.chat_list_state);
-        self.last_list_offset = Some(self.chat_list_state.offset());
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;
