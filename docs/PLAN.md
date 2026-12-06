@@ -136,4 +136,7 @@ before the last.
   A second scratch golden (replies in and out of the chat, to a story and to a message not
   loaded, edits, read receipts, pins, reactions, the pinned popup paged) is identical to
   the previous commit's, as is the first.
+- 1.5, the pinned messages popup split: which of how many, the heading, the message's
+  `FullProps` and the keys in its view model; it had no tests, and has 3 now. Both goldens
+  identical.
 

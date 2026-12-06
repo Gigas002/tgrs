@@ -1,19 +1,25 @@
+//! The pinned messages of the open chat, one at a time in a popup, newest first: older
+//! and newer with the arrows, Enter jumps to it in the chat.
+//!
+//! ```text
+//! ┌──────────────── 1/3 ────────────────┐
+//! │Pinned messages:                     │
+//! │Ada   12:30                          │
+//! │the pinned message                   │
+//! │                                     │
+//! │ ↑/k older  ↓/j newer  Enter jump  … │
+//! └─────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::Action,
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
     ui::mouse::{self, MouseHit},
-    widgets::message,
 };
 use crossterm::event::MouseEvent;
 use libtgrs::model::MessageEntry;
-use ratatui::{
-    Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Style,
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
-};
+use ratatui::{Frame, layout::Rect};
 use std::io;
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
@@ -155,85 +161,12 @@ impl Component for PinnedMessagesPopup {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible || self.messages.is_empty() {
-            return Ok(());
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, self.app_context.theme(), &vm));
         }
-
-        let popup_width = (area.width as f32 * 0.85).max(20.0).min(area.width as f32) as u16;
-        let popup_height = (area.height as f32 * 0.7).max(8.0).min(area.height as f32) as u16;
-        let popup_x = (area.width.saturating_sub(popup_width)) / 2;
-        let popup_y = (area.height.saturating_sub(popup_height)) / 2;
-        let popup_area = Rect::new(
-            area.x + popup_x,
-            area.y + popup_y,
-            popup_width,
-            popup_height,
-        );
-
-        frame.render_widget(Clear, popup_area);
-        self.last_popup = Some(popup_area);
-
-        let title = format!("{}/{}", self.index + 1, self.messages.len());
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .title(title)
-            .title_alignment(Alignment::Center)
-            .border_style(self.app_context.style_border_component_focused())
-            .style(self.app_context.style_chat());
-
-        let inner = block.inner(popup_area);
-        frame.render_widget(block, popup_area);
-
-        let entry = &self.messages[self.index];
-        let myself = entry.sender_id() == self.app_context.store().me();
-        let wrap_width = inner.width.saturating_sub(2) as i32;
-        let alignment = if myself {
-            Alignment::Right
-        } else {
-            Alignment::Left
-        };
-        let text = message::render_full(
-            &message::full_props(entry, myself, &self.app_context, true),
-            self.app_context.theme(),
-            wrap_width,
-        );
-        let body_style: Style = self.app_context.style_chat();
-        let paragraph = Paragraph::new(text)
-            .alignment(alignment)
-            .style(body_style)
-            .wrap(Wrap { trim: true });
-
-        let footer_h = 2u16;
-        let header_h = 1u16;
-        let main = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(header_h),
-                Constraint::Min(1),
-                Constraint::Length(footer_h),
-            ])
-            .split(inner);
-
-        let header_para = Paragraph::new(Line::from(vec![Span::styled(
-            "Pinned messages:",
-            self.app_context.style_chat_chat_name(),
-        )]))
-        .style(self.app_context.style_chat());
-
-        frame.render_widget(header_para, main[0]);
-        frame.render_widget(paragraph, main[1]);
-
-        let footer_area = main[2];
-
-        let hint = Line::from(vec![Span::styled(
-            "↑/k older  ↓/j newer  Enter jump  o open media  Esc close",
-            self.app_context.style_timestamp(),
-        )]);
-        frame.render_widget(
-            Paragraph::new(hint).alignment(Alignment::Center),
-            footer_area,
-        );
-
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
