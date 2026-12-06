@@ -16,7 +16,7 @@ May depend on: `libtgrs`, `tgrs-tui-ui`; restricted libraries: `clap`, `crosster
 | `app` | The run loop: actions, the shared context, logging in, media |
 | `ui` | The loop's plumbing: the terminal, its events and the clock as ports, mouse input on lists, the component traits, the text input, image previews' cache |
 | `screens` | The panes and popups, one folder each |
-| `widgets` | Pieces of screens that know the domain: a message |
+| `widgets` | Pieces of screens that know the domain: a message, a row of the chat, archive and topic lists |
 | `credentials` | The database key in the system keychain (`keychain` feature) |
 | `editor` | Writing a message in an external editor |
 | `file_chooser` | The desktop's file dialog (`file-chooser` feature) |

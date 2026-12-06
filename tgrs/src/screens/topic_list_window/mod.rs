@@ -2,103 +2,19 @@
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
-use crate::screens::chat_list_window::{
-    CHAT_LIST_ITEM_ROWS, badge_spans, draft_spans, name_and_time, preview_spans, spread,
-};
 use crate::settings::HighlightGroup;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
+use crate::widgets::list_row;
 use crossterm::event::{MouseButton, MouseEventKind};
-use libtgrs::model::{TopicEntry, format_short_timestamp_on, local_time};
+use libtgrs::model::TopicEntry;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span, Text};
+use ratatui::text::Line;
 use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
 use std::sync::Arc;
 use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
-use unicode_width::UnicodeWidthStr;
-
-/// The topic list row, like a chat list row: the selection marker, the
-/// topic's icon and name with the time of its last message, then a preview of
-/// that message with the badges, and a blank spacer.
-pub(crate) fn topic_list_item_text(
-    topic: &TopicEntry,
-    app_context: &AppContext,
-    width: usize,
-    selected: bool,
-    open: bool,
-) -> Text<'static> {
-    let theme = app_context.theme();
-    let marker = pane::selection_marker(theme, selected);
-    let icon = format!("{} ", topic.icon());
-    let indent = marker.width() + icon.width();
-
-    // Line 1: icon, name, lock ... time
-    let time: Vec<Span<'static>> = topic
-        .last_message
-        .as_ref()
-        .map(|message| {
-            vec![Span::styled(
-                format_short_timestamp_on(&local_time(message.timestamp()), app_context.today()),
-                theme.style(HighlightGroup::Timestamp),
-            )]
-        })
-        .unwrap_or_default();
-    let lock_width = if topic.is_closed { 3 } else { 0 };
-    let name_group = if topic.is_muted {
-        HighlightGroup::MutedChat
-    } else if topic.unread_count > 0 {
-        HighlightGroup::NavigationUnread
-    } else if open {
-        HighlightGroup::Strong
-    } else {
-        HighlightGroup::Normal
-    };
-    let (name, time) = name_and_time(&topic.name, time, width.saturating_sub(indent + lock_width));
-    let mut first = vec![
-        marker,
-        Span::styled(icon, theme.style(HighlightGroup::ChatTypeMarker)),
-        Span::styled(name, theme.style(name_group)),
-    ];
-    if topic.is_closed {
-        first.push(Span::styled(" 🔒", theme.style(HighlightGroup::Muted)));
-    }
-
-    // Line 2: preview ... badges
-    let badges = badge_spans(
-        theme,
-        topic.is_pinned,
-        topic.unread_mention_count,
-        topic.unread_count,
-        topic.is_muted,
-    );
-    let badges_width: usize = badges.iter().map(Span::width).sum();
-    let preview_width = width.saturating_sub(indent + badges_width + 1).max(1);
-    let mut second = vec![Span::raw(" ".repeat(indent))];
-    // An unsent message shows instead of the last one, except in the open
-    // topic, where it's in the prompt
-    if !open && !topic.draft.trim().is_empty() {
-        second.extend(draft_spans(theme, &topic.draft, preview_width));
-    } else {
-        second.extend(preview_spans(
-            topic.last_message.as_ref(),
-            true,
-            app_context,
-            preview_width,
-        ));
-    }
-
-    let mut lines = vec![spread(first, time, width), spread(second, badges, width)];
-    if selected {
-        // Not the spacer, so the highlight stays on the topic itself
-        for line in &mut lines {
-            line.style = theme.style(HighlightGroup::SelectedRow);
-        }
-    }
-    lines.push(Line::default());
-    Text::from(lines)
-}
 
 /// `TopicListWindow` lists the topics of the open forum chat; opening one
 /// shows its messages in the chat.
@@ -234,8 +150,7 @@ impl Component for TopicListWindow {
                     return Ok(None);
                 };
                 let offset = self.last_list_offset.unwrap_or(0);
-                let index =
-                    pane::item_at(area, mouse.column, mouse.row, offset, CHAT_LIST_ITEM_ROWS);
+                let index = pane::item_at(area, mouse.column, mouse.row, offset, list_row::ROWS);
                 match index {
                     Some(index) if index < self.visible_topics.len() => {
                         self.select(Some(index));
@@ -285,12 +200,16 @@ impl Component for TopicListWindow {
             .iter()
             .enumerate()
             .map(|(index, topic)| {
-                topic_list_item_text(
-                    topic,
-                    &app_context,
+                list_row::render(
+                    &list_row::topic_props(
+                        topic,
+                        app_context.store(),
+                        app_context.today(),
+                        open == Some(topic.topic_id),
+                    ),
+                    app_context.theme(),
                     width,
                     selected == Some(index),
-                    open == Some(topic.topic_id),
                 )
             });
         let list = List::new(items)

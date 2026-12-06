@@ -112,4 +112,8 @@ before the last.
   list, the topic list, the search overlay and the message widget format with libtgrs's
   `format_*_on` and the context's day. New test: a message's time reads "Yesterday" by the
   clock's day; it fails with the system's day.
+- 1.5, `widgets/list_row`: the chat, archive and topic rows as `Props` (plain values),
+  `chat_props`/`topic_props` (from the entry, the store and the day) and `render` (the
+  layout by width, the styles); the 12 row tests moved to the widget, unchanged but for
+  the calls. Golden identical.
 

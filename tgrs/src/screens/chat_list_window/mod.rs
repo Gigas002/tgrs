@@ -1,265 +1,20 @@
 use crate::app::action::Action;
 use crate::app::context::AppContext;
 use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
-use crate::settings::{HighlightGroup, Theme};
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_name::ComponentName::Prompt;
 use crate::ui::component_traits::{Component, HandleFocus};
-use crate::widgets::message;
+use crate::widgets::list_row;
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-use libtgrs::model::{
-    ChatKind, ChatListEntry, MessageEntry, format_short_timestamp_on, local_time,
-};
-use libtgrs::tdlib_rs::enums::{ChatList, UserStatus};
+use libtgrs::model::{ChatKind, ChatListEntry};
+use libtgrs::tdlib_rs::enums::ChatList;
 use nucleo_matcher::{Matcher, Utf32Str};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
-use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
 use std::sync::Arc;
 use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
-use unicode_width::UnicodeWidthStr;
-
-/// `left`, then `right` aligned to the end of a `width` columns wide row.
-pub(crate) fn spread(
-    mut left: Vec<Span<'static>>,
-    right: Vec<Span<'static>>,
-    width: usize,
-) -> Line<'static> {
-    let used: usize = left.iter().chain(&right).map(Span::width).sum();
-    let gap = width.saturating_sub(used);
-    // At least a space between the sides, none needed without a right one
-    let gap = if right.is_empty() { gap } else { gap.max(1) };
-    left.push(Span::raw(" ".repeat(gap)));
-    left.extend(right);
-    Line::from(left)
-}
-
-/// The name and time of a row's first line, `width` columns for both and the
-/// space between them. The name wins: the time only shows when the whole name
-/// fits next to it, otherwise it's dropped and the name gets all the width.
-pub(crate) fn name_and_time(
-    name: &str,
-    time: Vec<Span<'static>>,
-    width: usize,
-) -> (String, Vec<Span<'static>>) {
-    let time_width: usize = time.iter().map(Span::width).sum();
-    let fits = name.width() + 1 + time_width <= width;
-    let time = if fits { time } else { Vec::new() };
-    (message::truncate_display_width(name, width.max(1)), time)
-}
-
-/// Rows each chat takes in the list: its two lines and a blank spacer.
-pub(crate) const CHAT_LIST_ITEM_ROWS: u16 = 3;
-
-/// Before the text of an unsent message in the chat and topic lists.
-pub(crate) const DRAFT_LABEL: &str = "Draft:";
-
-/// An unsent message as a preview `width` wide: `Draft:` and its text on
-/// one line.
-pub(crate) fn draft_spans(theme: &Theme, draft: &str, width: usize) -> Vec<Span<'static>> {
-    let label = format!("{DRAFT_LABEL} ");
-    let rest = width.saturating_sub(label.width()).max(1);
-    vec![
-        Span::styled(label, theme.style(HighlightGroup::Warning)),
-        Span::styled(
-            message::truncate_display_width(&draft.replace('\n', " "), rest),
-            theme.style(HighlightGroup::ChatPreview),
-        ),
-    ]
-}
-
-/// The chat list row, like concord's channel list: the selection marker, the
-/// chat's icon and name with the time of its last message, then a preview of
-/// that message with the badges (pinned, mentions, unread), and a blank line
-/// that keeps it apart from the next chat.
-pub(crate) fn chat_list_item_text(
-    entry: &ChatListEntry,
-    app_context: &AppContext,
-    width: usize,
-    selected: bool,
-) -> Text<'static> {
-    let theme = app_context.theme();
-    let marker = pane::selection_marker(theme, selected);
-    let icon = format!("{} ", entry.kind.icon());
-    let indent = marker.width() + icon.width();
-    let unread = entry.unread_count > 0 || entry.is_marked_as_unread;
-
-    // Line 1: icon, name, online dot ... time
-    let time: Vec<Span<'static>> = entry
-        .last_message
-        .as_ref()
-        .map(|message| {
-            vec![Span::styled(
-                format_short_timestamp_on(&local_time(message.timestamp()), app_context.today()),
-                theme.style(HighlightGroup::Timestamp),
-            )]
-        })
-        .unwrap_or_default();
-    let online = entry
-        .user
-        .as_ref()
-        .is_some_and(|user| matches!(user.status, UserStatus::Online(_)));
-    let online_width = if online { 2 } else { 0 };
-    let name_group = if entry.is_muted {
-        HighlightGroup::MutedChat
-    } else if unread {
-        HighlightGroup::NavigationUnread
-    } else {
-        HighlightGroup::Normal
-    };
-    let (name, time) = name_and_time(
-        &entry.chat_name,
-        time,
-        width.saturating_sub(indent + online_width),
-    );
-    let mut first = vec![
-        marker,
-        Span::styled(icon, theme.style(HighlightGroup::ChatTypeMarker)),
-        Span::styled(name, theme.style(name_group)),
-    ];
-    if online {
-        first.push(Span::styled(
-            " ●",
-            theme.style(HighlightGroup::PresenceOnline),
-        ));
-    }
-
-    // Line 2: preview ... badges
-    let mut badges = badge_spans(
-        theme,
-        entry.is_pinned,
-        entry.unread_mention_count,
-        entry.unread_count,
-        entry.is_muted,
-    );
-    // Marked as unread without unread messages: an empty unread badge
-    if entry.is_marked_as_unread && entry.unread_count == 0 {
-        let group = if entry.is_muted {
-            HighlightGroup::MutedChat
-        } else {
-            HighlightGroup::NotificationBadge
-        };
-        if !badges.is_empty() {
-            badges.push(Span::raw(" "));
-        }
-        badges.push(Span::styled("  ", theme.style(group)));
-    }
-    let badges_width: usize = badges.iter().map(Span::width).sum();
-    let preview_width = width.saturating_sub(indent + badges_width + 1).max(1);
-    let mut second = vec![Span::raw(" ".repeat(indent))];
-    // An unsent message shows instead of the last one, like in Telegram,
-    // except in the open chat, where it's in the prompt
-    let open_id = app_context.store().open_chat_id().as_i64();
-    let draft =
-        (!entry.draft.trim().is_empty() && entry.chat_id != open_id).then(|| entry.draft.clone());
-    match (&entry.summary, draft) {
-        (Some(summary), _) => second.push(Span::styled(
-            message::truncate_display_width(summary, preview_width),
-            theme.style(HighlightGroup::ChatPreview),
-        )),
-        (None, Some(draft)) => second.extend(draft_spans(theme, &draft, preview_width)),
-        (None, None) => second.extend(preview_spans(
-            entry.last_message.as_ref(),
-            entry.kind.is_group(),
-            app_context,
-            preview_width,
-        )),
-    }
-
-    let mut lines = vec![spread(first, time, width), spread(second, badges, width)];
-    if selected {
-        // Not the spacer, so the highlight stays on the chat itself
-        for line in &mut lines {
-            line.style = theme.style(HighlightGroup::SelectedRow);
-        }
-    }
-    lines.push(Line::default());
-    Text::from(lines)
-}
-
-/// The badges at the end of a row: pinned, mentions and the unread count,
-/// a space apart.
-pub(crate) fn badge_spans(
-    theme: &Theme,
-    is_pinned: bool,
-    unread_mention_count: i32,
-    unread_count: i32,
-    is_muted: bool,
-) -> Vec<Span<'static>> {
-    let mut badges: Vec<Span<'static>> = Vec::new();
-    if is_pinned {
-        badges.push(Span::styled("📌", theme.style(HighlightGroup::PinnedBadge)));
-    }
-    if unread_mention_count > 0 {
-        badges.push(Span::styled("@", theme.style(HighlightGroup::MentionBadge)));
-    }
-    if unread_count > 0 {
-        let group = if is_muted {
-            HighlightGroup::MutedChat
-        } else {
-            HighlightGroup::NotificationBadge
-        };
-        badges.push(Span::styled(
-            format!(" {unread_count} "),
-            theme.style(group),
-        ));
-    }
-    badges
-        .into_iter()
-        .enumerate()
-        .flat_map(|(index, badge)| {
-            let gap = (index > 0).then(|| Span::raw(" "));
-            gap.into_iter().chain(std::iter::once(badge))
-        })
-        .collect()
-}
-
-/// `You: text`, `Name: text` in groups, or the text of the last message,
-/// on one line of `width` columns.
-pub(crate) fn preview_spans(
-    last_message: Option<&MessageEntry>,
-    is_group: bool,
-    app_context: &AppContext,
-    width: usize,
-) -> Vec<Span<'static>> {
-    let theme = app_context.theme();
-    let text = last_message
-        .map(|message| message.message_content_to_string())
-        .unwrap_or_default();
-    let first_line = text.lines().map(str::trim).find(|line| !line.is_empty());
-    let (Some(message), Some(first_line)) = (last_message, first_line) else {
-        return vec![Span::styled(
-            "No messages",
-            theme.style(HighlightGroup::Placeholder),
-        )];
-    };
-    let store = app_context.store();
-    let author = if message.sender_id() == store.me() {
-        Some("You".to_owned())
-    } else if is_group {
-        store.try_name_from_chats_or_users(message.sender_id())
-    } else {
-        None
-    };
-    let mut spans = Vec::new();
-    let mut left = width;
-    // The name gives way, the `: ` after it stays; with no room for a few
-    // letters of it, the text alone
-    let name_width = (left / 2).saturating_sub(2);
-    if let Some(author) = author.filter(|author| !author.is_empty() && name_width >= 3) {
-        let name = message::truncate_display_width(&author, name_width);
-        let author = format!("{name}: ");
-        left = left.saturating_sub(author.width());
-        spans.push(Span::styled(author, theme.style(HighlightGroup::Muted)));
-    }
-    spans.push(Span::styled(
-        message::truncate_display_width(first_line, left.max(1)),
-        theme.style(HighlightGroup::ChatPreview),
-    ));
-    spans
-}
 
 /// Opens `chat`, from the chat list or the archived chats: its messages are
 /// loaded and the prompt focused, or for a forum the topic list. An already
@@ -658,13 +413,8 @@ impl Component for ChatListWindow {
                 };
                 // Use actual first visible item index from last draw (not inferred from selected).
                 let offset = self.last_list_offset.unwrap_or(0);
-                let item_index = pane::item_at(
-                    list_area,
-                    mouse.column,
-                    mouse.row,
-                    offset,
-                    CHAT_LIST_ITEM_ROWS,
-                );
+                let item_index =
+                    pane::item_at(list_area, mouse.column, mouse.row, offset, list_row::ROWS);
                 if let Some(item_index) = item_index
                     && item_index < self.visible_chats.len()
                 {
@@ -818,7 +568,12 @@ impl Component for ChatListWindow {
             .take(reach)
             .enumerate()
             .map(|(index, item)| {
-                chat_list_item_text(item, &self.app_context, width, selected == Some(index))
+                list_row::render(
+                    &list_row::chat_props(item, self.app_context.store(), self.app_context.today()),
+                    self.app_context.theme(),
+                    width,
+                    selected == Some(index),
+                )
             });
         // The selection is drawn by the rows: marker and highlighted background
         let list = List::new(items)

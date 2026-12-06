@@ -32,18 +32,6 @@ fn selected_name(window: &TopicListWindow) -> Option<String> {
     window.visible_topics.get(index).map(|t| t.name.clone())
 }
 
-fn row_text(text: &Text<'_>) -> Vec<String> {
-    text.lines
-        .iter()
-        .map(|line| {
-            line.spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect()
-        })
-        .collect()
-}
-
 #[test]
 fn moving_stops_at_the_ends() {
     let mut window = create_test_topic_list();
@@ -88,42 +76,4 @@ fn opening_a_topic_makes_it_the_open_one() {
     window.update(Action::LoadForumTopics);
     window.refresh();
     assert_eq!(selected_name(&window).as_deref(), Some("General"));
-}
-
-#[test]
-fn rows_show_the_icon_name_and_badges() {
-    let app_context = create_test_app_context();
-    let mut entry = topic(2, "Rust", 0);
-    entry.is_pinned = true;
-    entry.is_closed = true;
-    entry.unread_count = 4;
-
-    let text = topic_list_item_text(&entry, &app_context, 30, false, false);
-    let rows = row_text(&text);
-
-    assert_eq!(text.lines.len(), usize::from(CHAT_LIST_ITEM_ROWS));
-    assert!(rows[0].contains("💬 Rust 🔒"), "{rows:?}");
-    assert!(rows[1].contains("No messages"), "{rows:?}");
-    assert!(rows[1].ends_with("📌  4 "), "{rows:?}");
-    assert!(
-        row_text(&topic_list_item_text(
-            &topic(1, "General", 0),
-            &app_context,
-            30,
-            false,
-            false
-        ))[0]
-            .contains("# General")
-    );
-}
-
-#[test]
-fn a_topic_s_draft_shows_unless_it_is_open() {
-    let app_context = create_test_app_context();
-    let mut entry = topic(3, "Rust", 1);
-    entry.draft = "unsent".to_owned();
-    let second_line =
-        |open| row_text(&topic_list_item_text(&entry, &app_context, 50, false, open))[1].clone();
-    assert!(second_line(false).contains("Draft: unsent"));
-    assert!(!second_line(true).contains("Draft:"));
 }

@@ -3,10 +3,11 @@
 use crate::app::action::Action;
 use crate::app::context::AppContext;
 use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
-use crate::screens::chat_list_window::{CHAT_LIST_ITEM_ROWS, chat_list_item_text, open_chat};
+use crate::screens::chat_list_window::open_chat;
 use crate::settings::HighlightGroup;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
+use crate::widgets::list_row;
 use crossterm::event::{MouseButton, MouseEventKind};
 use libtgrs::model::ChatListEntry;
 use libtgrs::tdlib_rs::enums::ChatList;
@@ -149,8 +150,7 @@ impl Component for ArchiveListWindow {
                     return Ok(None);
                 };
                 let offset = self.last_list_offset.unwrap_or(0);
-                let index =
-                    pane::item_at(area, mouse.column, mouse.row, offset, CHAT_LIST_ITEM_ROWS);
+                let index = pane::item_at(area, mouse.column, mouse.row, offset, list_row::ROWS);
                 match index {
                     Some(index) if index < self.visible_chats.len() => {
                         self.select(Some(index));
@@ -213,7 +213,12 @@ impl Component for ArchiveListWindow {
         let width = usize::from(inner.width);
         let selected = self.chat_list_state.selected();
         let items = self.visible_chats.iter().enumerate().map(|(index, chat)| {
-            chat_list_item_text(chat, &app_context, width, selected == Some(index))
+            list_row::render(
+                &list_row::chat_props(chat, app_context.store(), app_context.today()),
+                app_context.theme(),
+                width,
+                selected == Some(index),
+            )
         });
         let list = List::new(items)
             .block(block)
