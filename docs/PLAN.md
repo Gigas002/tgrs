@@ -154,4 +154,10 @@ before the last.
   text wraps to it, carries the title (mode, attached files, silent sending), the count
   and the rows in view as selected or plain runs with the cursor; the screen still tells
   the layout the extra rows. Both goldens identical.
+- 1.5, the chat pane (`chat_window`) split: the selection's bookkeeping is a state method
+  (`sync_selection`); the view model, built for the list's area, carries the title, the
+  pinned strip and the reachable messages as `message::Props`; the view gives the areas
+  and draws, returning each item's height and preview row, from which the screen draws
+  the previews it caches. Both goldens identical; they show no image previews, which the
+  screen's preview tests cover.
 

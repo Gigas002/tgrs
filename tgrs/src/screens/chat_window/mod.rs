@@ -1,21 +1,27 @@
+//! The chat pane: the open chat's messages, newest at the bottom, with the pinned strip on
+//! top and image previews under media messages.
+//!
+//! ```text
+//! ┌ 👤 Ferris · online ─────────────────────┐
+//! │📌 Pinned  Shift+Tab to browse            │
+//! │the latest pinned message                 │
+//! │──────────── 2026-12-06 ────────────      │
+//! │  Ferris 12:30                            │
+//! │  hello there                             │
+//! └──────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::{Action, MessageCommand, PickerKind},
     app::context::AppContext,
-    settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    widgets::message::{self, MessageRow},
 };
 use arboard::Clipboard;
 use crossterm::event::{KeyCode, MouseEventKind};
 use libtgrs::model::{MessageEntry, TdMessageReplyTo};
-use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    text::{Line, Span},
-    widgets::{List, ListDirection, ListItem, ListState, Padding, Paragraph},
-};
+use ratatui::{layout::Rect, widgets::ListState};
 use std::sync::Arc;
-use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `ChatWindow` is a struct that represents a window for displaying a chat.
@@ -87,34 +93,6 @@ impl ChatWindow {
     /// TOCTOU: another thread clearing the store between ordered_message_ids() and get_message().
     fn refresh_message_list_from_store(&mut self) {
         self.message_list = self.app_context.store().ordered_messages_snapshot();
-    }
-
-    fn pinned_preview_text(&self) -> String {
-        let pins = self.app_context.store().open_chat_pinned_snapshot();
-        let Some(latest) = pins.first() else {
-            return String::new();
-        };
-        let preview = latest.pinned_strip_preview(200);
-        if pins.len() > 1 {
-            format!("{} · +{} pinned", preview, pins.len() - 1)
-        } else {
-            preview
-        }
-    }
-
-    /// Chords from the merged `[chat]` keymap that open the pinned popup (shown on the pin strip).
-    fn pinned_messages_popup_keys_hint(&self) -> String {
-        use std::collections::BTreeSet;
-        let keys = self
-            .app_context
-            .keymap_config()
-            .get_key_of_single_action(ComponentName::Chat, Action::ShowPinnedMessagesPopup);
-        let labels: BTreeSet<String> = keys.into_iter().map(|e| e.to_string()).collect();
-        if labels.is_empty() {
-            "Shift+Tab".to_string()
-        } else {
-            labels.into_iter().collect::<Vec<_>>().join(" / ")
-        }
     }
 
     /// Select the next message item in the list (down = towards newer messages).
@@ -390,47 +368,71 @@ impl ChatWindow {
         0
     }
 
-    /// ` 👥 Name · status ` or ` 👥 Name › 💬 Topic `, like concord's channel
-    /// pane title.
-    fn pane_title(&self) -> Line<'static> {
-        let store = self.app_context.store();
-        let theme = self.app_context.theme();
-        let Some(name) = store.name_of_open_chat_id() else {
-            return Line::from(pane::title("Chat"));
-        };
-        let mut spans = vec![Span::raw(" ")];
-        if let Some(kind) = store.open_chat_kind() {
-            spans.push(Span::styled(
-                format!("{} ", kind.icon()),
-                theme.style(HighlightGroup::ChatTypeMarker),
-            ));
+    /// Refreshes the messages from the store and places the selection: on the message it
+    /// was on, on a message jumped to, or on the newest one when there was none, when asked
+    /// for, or when it was on the newest and newer ones came.
+    fn sync_selection(&mut self) {
+        // Capture selection by ID before any clear, so we can restore viewport on redraw (e.g. when unfocused)
+        let selected_message_id_before = self
+            .message_list_state
+            .selected()
+            .and_then(|idx| self.message_list.get(idx).map(|m| m.id()));
+
+        if !self.focused {
+            self.message_list_state.select(None);
         }
-        spans.push(Span::raw(name));
-        if let Some(topic) = store.open_topic() {
-            spans.push(Span::styled(
-                format!(" › {} ", topic.icon()),
-                theme.style(HighlightGroup::ChatTypeMarker),
-            ));
-            spans.push(Span::raw(topic.name));
+
+        // Always refresh message list from store (no local filtering; search is server-side).
+        let selected_message_id = selected_message_id_before;
+        let prev_len = self.message_list.len();
+        self.refresh_message_list_from_store();
+
+        // After jump-to-message: select the target and clear the flag
+        let jump_target = self.app_context.store().jump_target_message_id().as_i64();
+        if jump_target != 0 {
+            self.app_context.store().set_jump_target_message_id_i64(0);
+            if let Some(idx) = self.message_list.iter().position(|m| m.id() == jump_target) {
+                self.message_list_state.select(Some(idx));
+            }
+        } else {
+            // Alt+C restore order: jump to latest message
+            if self.request_jump_to_latest {
+                self.request_jump_to_latest = false;
+                if !self.message_list.is_empty()
+                    && let Some(newest_id) = self.app_context.store().newest_message_id()
+                    && let Some(new_idx) =
+                        self.message_list.iter().position(|m| m.id() == newest_id)
+                {
+                    self.message_list_state.select(Some(new_idx));
+                }
+            } else {
+                // Restore selection by message ID when possible
+                let selection_restored = selected_message_id.and_then(|id| {
+                    self.message_list
+                        .iter()
+                        .position(|m| m.id() == id)
+                        .map(|idx| {
+                            self.message_list_state.select(Some(idx));
+                            id
+                        })
+                });
+                // When we have no valid selection (e.g. just entered chat), jump to latest by ID.
+                // When list grew and we were at bottom (selected was newest), stay at bottom.
+                let at_bottom = selection_restored
+                    .zip(self.app_context.store().newest_message_id())
+                    .is_some_and(|(sel_id, newest_id)| sel_id == newest_id);
+                let should_jump_to_latest = selection_restored.is_none()
+                    || (at_bottom && prev_len < self.message_list.len());
+                if should_jump_to_latest
+                    && !self.message_list.is_empty()
+                    && let Some(newest_id) = self.app_context.store().newest_message_id()
+                    && let Some(new_idx) =
+                        self.message_list.iter().position(|m| m.id() == newest_id)
+                {
+                    self.message_list_state.select(Some(new_idx));
+                }
+            }
         }
-        // Like Telegram, what they're doing takes the status' place
-        if let Some(activity) = store.open_chat_activity(self.app_context.now()) {
-            spans.push(Span::styled(
-                format!(" · {activity}"),
-                theme.style(HighlightGroup::Shortcut),
-            ));
-            spans.push(Span::raw(" "));
-            return Line::from(spans);
-        }
-        let status = store.open_chat_user_status();
-        if !status.trim().is_empty() {
-            spans.push(Span::styled(
-                format!(" · {}", status.trim()),
-                theme.style(HighlightGroup::Description),
-            ));
-        }
-        spans.push(Span::raw(" "));
-        Line::from(spans)
     }
 
     /// Draws the previews of the messages fully on screen, loading missing
@@ -444,7 +446,12 @@ impl ChatWindow {
         heights: &[u16],
         slots: &[PreviewSlot],
     ) {
-        use crate::ui::preview::{CHAT_PREVIEW_COLUMNS, CHAT_PREVIEW_ROWS};
+        use crate::{
+            settings::HighlightGroup,
+            ui::preview::{CHAT_PREVIEW_COLUMNS, CHAT_PREVIEW_ROWS},
+            widgets::message,
+        };
+        use ratatui::layout::Alignment;
 
         let indent = message::MESSAGE_PREFIX_WIDTH;
         let width = CHAT_PREVIEW_COLUMNS.min(inner.width.saturating_sub(2 * indent));
@@ -571,237 +578,52 @@ impl Component for ChatWindow {
     }
 
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
-        // Capture selection by ID before any clear, so we can restore viewport on redraw (e.g. when unfocused)
-        let selected_message_id_before = self
-            .message_list_state
-            .selected()
-            .and_then(|idx| self.message_list.get(idx).map(|m| m.id()));
-
-        if !self.focused {
-            self.message_list_state.select(None);
-        }
-
-        // Always refresh message list from store (no local filtering; search is server-side).
-        let selected_message_id = selected_message_id_before;
-        let prev_len = self.message_list.len();
-        self.refresh_message_list_from_store();
-
-        // After jump-to-message: select the target and clear the flag
-        let jump_target = self.app_context.store().jump_target_message_id().as_i64();
-        if jump_target != 0 {
-            self.app_context.store().set_jump_target_message_id_i64(0);
-            if let Some(idx) = self.message_list.iter().position(|m| m.id() == jump_target) {
-                self.message_list_state.select(Some(idx));
-            }
-        } else {
-            // Alt+C restore order: jump to latest message
-            if self.request_jump_to_latest {
-                self.request_jump_to_latest = false;
-                if !self.message_list.is_empty()
-                    && let Some(newest_id) = self.app_context.store().newest_message_id()
-                    && let Some(new_idx) =
-                        self.message_list.iter().position(|m| m.id() == newest_id)
-                {
-                    self.message_list_state.select(Some(new_idx));
-                }
-            } else {
-                // Restore selection by message ID when possible
-                let selection_restored = selected_message_id.and_then(|id| {
-                    self.message_list
-                        .iter()
-                        .position(|m| m.id() == id)
-                        .map(|idx| {
-                            self.message_list_state.select(Some(idx));
-                            id
-                        })
-                });
-                // When we have no valid selection (e.g. just entered chat), jump to latest by ID.
-                // When list grew and we were at bottom (selected was newest), stay at bottom.
-                let at_bottom = selection_restored
-                    .zip(self.app_context.store().newest_message_id())
-                    .is_some_and(|(sel_id, newest_id)| sel_id == newest_id);
-                let should_jump_to_latest = selection_restored.is_none()
-                    || (at_bottom && prev_len < self.message_list.len());
-                if should_jump_to_latest
-                    && !self.message_list.is_empty()
-                    && let Some(newest_id) = self.app_context.store().newest_message_id()
-                    && let Some(new_idx) =
-                        self.message_list.iter().position(|m| m.id() == newest_id)
-                {
-                    self.message_list_state.select(Some(new_idx));
-                }
-            }
-        }
-
-        let has_pins = !self
-            .app_context
-            .store()
-            .open_chat_pinned_snapshot()
-            .is_empty();
-        // One pane titled with the chat; the pinned strip (label and preview rows) on top
+        self.sync_selection();
         let app_context = Arc::clone(&self.app_context);
         let theme = app_context.theme();
-        // Padded on top like the gap under the newest message
-        let block = pane::block(theme, self.pane_title(), self.focused).padding(Padding::top(1));
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        if app_context.store().open_chat_id().as_i64() == 0 {
-            frame.render_widget(
-                Paragraph::new(Line::from(Span::styled(
-                    "Select a chat to start messaging",
-                    theme.style(HighlightGroup::Placeholder),
-                )))
-                .alignment(Alignment::Center),
-                Rect::new(
-                    inner.x,
-                    inner.y + inner.height / 2,
-                    inner.width,
-                    1.min(inner.height),
-                ),
-            );
-            return Ok(());
-        }
-        let pin_h = if has_pins { 2u16 } else { 0u16 };
-        let chat_layout = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(pin_h), Constraint::Min(1)])
-            .split(inner);
-        let list_area = chat_layout[1];
-        let list_inner = list_area;
-        let store = self.app_context.store();
-        let reply_message_id = store.reply_message_id().as_i64();
-        let me = store.me();
-        let last_read_inbox = store.last_read_inbox_message_id();
-        let first_unread = (last_read_inbox != 0)
-            .then(|| {
-                self.message_list
-                    .iter()
-                    .position(|m| m.sender_id() != me && m.id() > last_read_inbox)
-            })
-            .flatten();
+        let areas = view::areas(area, view_model::has_pins(self));
+        let vm = view_model::build(self, areas.list);
+        // The list widget counts from the newest message; the screen, from the oldest
+        let item_count = self.message_list.len() + usize::from(vm.loading.is_some());
+        let from_oldest = |i: usize| item_count.saturating_sub(1).saturating_sub(i);
         let selected = self.message_list_state.selected();
-        let loading = self.app_context.store().is_history_loading();
-        // Every item, newest first in the list widget: the loading row, then the messages
-        let item_count = self.message_list.len() + usize::from(loading);
-        // Only the messages the list can reach from its offset (or the selection)
-        // are laid out: each takes at least one row
-        let reach = self
-            .message_list_state
-            .offset()
-            .max(selected.map_or(0, |i| item_count.saturating_sub(1).saturating_sub(i)))
-            + usize::from(list_inner.height)
-            + 1;
-        let first_laid_out = item_count
-            .saturating_sub(reach)
-            .min(self.message_list.len());
-        let mut items: Vec<ListItem<'_>> = Vec::with_capacity(reach.min(item_count));
-        #[cfg(feature = "media-preview")]
-        let mut slots: Vec<PreviewSlot> = Vec::with_capacity(reach.min(item_count));
-        for (index, entry) in self.message_list.iter().enumerate().skip(first_laid_out) {
-            let previous = index
-                .checked_sub(1)
-                .and_then(|index| self.message_list.get(index));
-            let next = self.message_list.get(index + 1);
-            let row = MessageRow {
-                show_header: message::starts_author_group(previous, entry),
-                bottom_gap: next.is_none_or(|next| message::starts_author_group(Some(entry), next)),
-                new_day: message::starts_new_day(previous, entry),
-                first_unread: first_unread == Some(index),
-                selected: selected == Some(index),
-                reply_target: reply_message_id != 0 && entry.id() == reply_message_id,
-                preview_rows: Self::preview_rows(self.app_context.media(), entry),
-            };
-            let laid_out = message::render(
-                &message::props(entry, row, &self.app_context, list_inner.width),
-                self.app_context.theme(),
-                list_inner.width,
-            );
-            #[cfg(feature = "media-preview")]
-            slots.push(
-                laid_out
-                    .preview_row
-                    .zip(Self::preview_file(self.app_context.media(), entry))
-                    .map(|(row, file)| (entry.id(), file.clone(), row)),
-            );
-            items.push(ListItem::new(laid_out.lines));
-        }
-        if loading {
-            items.push(ListItem::new(Line::from(Span::styled(
-                "Loading…",
-                self.app_context.style(HighlightGroup::Loading),
-            ))));
-        }
-
-        #[cfg(feature = "media-preview")]
-        let heights: Vec<u16> = {
-            slots.resize(items.len(), None);
-            slots.reverse();
-            items
-                .iter()
-                .rev()
-                .map(|item| item.height() as u16)
-                .collect()
+        self.message_list_state.select(selected.map(from_oldest));
+        let Some(drawn) = view::draw(frame, &areas, theme, &vm, &mut self.message_list_state)
+        else {
+            // No chat open: nothing was laid out
+            self.message_list_state.select(selected);
+            return Ok(());
         };
-
-        // Render from bottom to top so content sits at the bottom (above the prompt) when
-        // there are fewer messages than fit in the area. Reverse items so the list's
-        // "first" item is newest; with BottomToTop that draws at the bottom, keeping
-        // visual order: oldest at top, newest at bottom.
-        items.reverse();
-
-        // Selection is stored as index into message_list (oldest=0). In reversed list,
-        // newest=0, oldest=len-1. Convert to list index for the widget, then back after render.
-        let orig_selected = self.message_list_state.selected();
-        let list_selected = orig_selected.map(|i| item_count.saturating_sub(1).saturating_sub(i));
-        self.message_list_state.select(list_selected);
-
-        // The selected message is framed by a card instead of a highlight
-        let list = List::new(items)
-            .repeat_highlight_symbol(true)
-            .direction(ListDirection::BottomToTop);
-
-        if pin_h > 0 {
-            let pin_inner = chat_layout[0];
-            let pin_rows = Layout::default()
-                .direction(Direction::Vertical)
-                .constraints([Constraint::Length(1), Constraint::Length(1)])
-                .split(pin_inner);
-
-            let open_keys = self.pinned_messages_popup_keys_hint();
-            let pin_title = Paragraph::new(Line::from(vec![
-                Span::styled("📌 Pinned", theme.style(HighlightGroup::PinnedBadge)),
-                Span::styled(
-                    format!("  {open_keys} to browse"),
-                    theme.style(HighlightGroup::Hint),
-                ),
-            ]));
-
-            let pin_preview = self.pinned_preview_text();
-            let pin_line = Line::from(Span::styled(
-                if pin_preview.is_empty() {
-                    "(no preview)".to_string()
-                } else {
-                    pin_preview
-                },
-                theme.style(HighlightGroup::ChatPreview),
-            ));
-            let pin_preview_para = Paragraph::new(pin_line);
-
-            frame.render_widget(pin_title, pin_rows[0]);
-            frame.render_widget(pin_preview_para, pin_rows[1]);
-        }
-        frame.render_stateful_widget(list, list_area, &mut self.message_list_state);
         #[cfg(feature = "media-preview")]
-        self.draw_previews(frame, list_inner, &heights, &slots);
-
-        // Restore selection to message_list index (oldest=0) for next/previous and other logic.
-        let list_sel = self.message_list_state.selected();
-        self.message_list_state
-            .select(list_sel.map(|i| item_count.saturating_sub(1).saturating_sub(i)));
-
+        {
+            // Newest first, as the list stacks them up from the bottom
+            let entries = &self.message_list[vm.first_laid_out..];
+            let media = app_context.media();
+            let (mut heights, mut slots): (Vec<u16>, Vec<PreviewSlot>) = drawn
+                .iter()
+                .enumerate()
+                .map(|(index, (height, row))| {
+                    let slot = entries.get(index).and_then(|entry| {
+                        row.zip(Self::preview_file(media, entry))
+                            .map(|(row, file)| (entry.id(), file.clone(), row))
+                    });
+                    (*height, slot)
+                })
+                .unzip();
+            heights.reverse();
+            slots.reverse();
+            self.draw_previews(frame, areas.list, &heights, &slots);
+        }
+        #[cfg(not(feature = "media-preview"))]
+        let _ = drawn;
+        let shown = self.message_list_state.selected();
+        self.message_list_state.select(shown.map(from_oldest));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;
