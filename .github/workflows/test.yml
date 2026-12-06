@@ -38,7 +38,7 @@ jobs:
           key: test-${{ matrix.name }}
 
       - name: Run tests (${{ matrix.name }})
-        run: cargo test ${{ matrix.cargo_args }} -- --test-threads=1
+        run: cargo test ${{ matrix.cargo_args }}
         timeout-minutes: 10
 
   codecov:
@@ -70,7 +70,7 @@ jobs:
           tool: cargo-llvm-cov
 
       - name: Generate coverage report
-        run: cargo llvm-cov --all-features -p ${{ matrix.package }} --lcov --output-path lcov-${{ matrix.package }}.info -- --test-threads=1
+        run: cargo llvm-cov --all-features -p ${{ matrix.package }} --lcov --output-path lcov-${{ matrix.package }}.info
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
