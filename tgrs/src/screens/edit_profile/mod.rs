@@ -3,25 +3,15 @@
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    settings::{BorderSurface, HighlightGroup},
     ui::component_traits::{Component, HandleFocus},
     ui::text_input::TextInput,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{ProfileEdit, ProfileField};
-use ratatui::{
-    Frame,
-    layout::{Position, Rect},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
-};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
 use tokio::sync::mpsc::UnboundedSender;
-use unicode_width::UnicodeWidthStr;
 
-const TITLE: &str = "Edit your profile";
-/// Widest the popup gets, borders included.
-const MAX_WIDTH: u16 = 64;
 /// Shown under the fields until something else is.
 const HINT: &str = "tab next field, enter saves, esc closes";
 
@@ -249,89 +239,14 @@ impl Component for EditProfile {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        let theme = self.app_context.theme();
-        let width = MAX_WIDTH.min(area.width);
-        // A row per field and the status, inside the borders
-        let height = (ProfileField::ALL.len() as u16 + 4).min(area.height);
-        let popup = Rect::new(
-            area.x + area.width.saturating_sub(width) / 2,
-            area.y + area.height.saturating_sub(height) / 2,
-            width,
-            height,
-        );
-        frame.render_widget(Clear, popup);
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .border_type(theme.border_type(BorderSurface::Modal))
-            .border_style(theme.style(HighlightGroup::ModalBorder))
-            .title(Span::styled(
-                format!(" {TITLE} "),
-                theme.style(HighlightGroup::ModalTitle),
-            ))
-            .style(theme.style(HighlightGroup::Normal));
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
-        // A column of padding on both sides, like the other modals
-        let content = Rect::new(
-            inner.x + 1,
-            inner.y,
-            inner.width.saturating_sub(2),
-            inner.height,
-        );
-        let label_width = ProfileField::ALL
-            .iter()
-            .map(|f| f.label().width())
-            .max()
-            .unwrap_or(0);
-        // The label, two spaces, and `@` before the username
-        let prefix_width = label_width + 2;
-        let input_width = usize::from(content.width).saturating_sub(prefix_width + 1);
-        let mut lines = Vec::new();
-        let mut cursor = None;
-        for (row, field) in ProfileField::ALL.into_iter().enumerate() {
-            let active = field == self.field;
-            let label_style = theme.style(if active {
-                HighlightGroup::ActiveField
-            } else {
-                HighlightGroup::FieldLabel
-            });
-            let (shown, column) = self.inputs[row].visible(input_width);
-            let at = if field == ProfileField::Username {
-                "@"
-            } else {
-                " "
-            };
-            lines.push(Line::from(vec![
-                Span::styled(format!("{:>label_width$}  ", field.label()), label_style),
-                Span::styled(at, theme.style(HighlightGroup::Muted)),
-                Span::raw(shown),
-            ]));
-            if active {
-                cursor = Some((row as u16, prefix_width + 1 + column));
-            }
-        }
-        let status = match &self.status {
-            Status::Loading => Span::styled("Loading…", theme.style(HighlightGroup::Loading)),
-            Status::Hint => Span::styled(HINT, theme.style(HighlightGroup::Hint)),
-            Status::Saving => Span::styled("Saving…", theme.style(HighlightGroup::Loading)),
-            Status::Error(message) => {
-                Span::styled(message.clone(), theme.style(HighlightGroup::Warning))
-            }
-        };
-        lines.push(Line::from(""));
-        lines.push(Line::from(status));
-        frame.render_widget(Paragraph::new(lines), content);
-        if self.focused
-            && self.editable()
-            && let Some((row, column)) = cursor
-        {
-            let x = (content.x + column as u16).min(content.right());
-            frame.set_cursor_position(Position::new(x, content.y + row));
-        }
-        self.last_popup = Some(popup);
+        let vm = view_model::build(self);
+        self.last_popup = Some(view::draw(frame, area, self.app_context.theme(), &vm));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

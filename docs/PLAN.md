@@ -120,4 +120,8 @@ before the last.
   models are `list_row::PaneProps` (the chat list's with its search bar), drawn by
   `list_row::render_pane`. The chat list still lays out only the rows it can reach, from
   `view::rows_area`. Golden identical.
+- 1.5, the leader menu, report, forward and the profile editor split: the leader menu's
+  two-column layout and the report's message popup moved to their views; the wording
+  (titles, hints, the forward option, field labels) to their view models. Golden
+  identical.
 

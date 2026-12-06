@@ -4,25 +4,16 @@
 use crate::{
     app::action::{Action, ForwardRequest},
     app::context::AppContext,
-    settings::{BorderSurface, HighlightGroup},
     ui::component_traits::{Component, HandleFocus},
     ui::text_input::TextInput,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::ChatListEntry;
 use nucleo_matcher::{Config, Matcher, Utf32Str};
-use ratatui::{
-    Frame,
-    layout::{Position, Rect},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
-};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
 use tokio::sync::mpsc::UnboundedSender;
-use unicode_width::UnicodeWidthStr;
 
-/// Widest the popup gets, borders included.
-const MAX_WIDTH: u16 = 60;
 /// Most chats shown at once.
 const MAX_ROWS: usize = 12;
 const HINT: &str = "enter forwards, tab toggles the author, esc closes";
@@ -165,13 +156,6 @@ impl Forward {
         self.send(Action::ForwardMessages(request));
     }
 
-    fn title(&self) -> String {
-        match self.message_ids.len() {
-            1 => "Forward message".to_owned(),
-            n => format!("Forward {n} messages"),
-        }
-    }
-
     #[cfg(test)]
     fn shown_names(&self) -> Vec<&str> {
         self.shown
@@ -250,84 +234,16 @@ impl Component for Forward {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        if let Some(vm) = view_model::build(self) {
+            let (popup, list_y) = view::draw(frame, area, self.app_context.theme(), &vm);
+            self.last_popup = Some((popup, list_y, vm.offset));
         }
-        let theme = self.app_context.theme();
-        let width = MAX_WIDTH.min(area.width);
-        // Input, option, a blank line, the chats, a blank line and the hint
-        let rows = self.shown.len().clamp(1, MAX_ROWS);
-        let height = (rows as u16 + 7).min(area.height);
-        let popup = Rect::new(
-            area.x + area.width.saturating_sub(width) / 2,
-            area.y + area.height.saturating_sub(height) / 2,
-            width,
-            height,
-        );
-        frame.render_widget(Clear, popup);
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .border_type(theme.border_type(BorderSurface::Modal))
-            .border_style(theme.style(HighlightGroup::ModalBorder))
-            .title(Span::styled(
-                format!(" {} ", self.title()),
-                theme.style(HighlightGroup::ModalTitle),
-            ))
-            .style(theme.style(HighlightGroup::Normal));
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
-        let content = Rect::new(
-            inner.x + 1,
-            inner.y,
-            inner.width.saturating_sub(2),
-            inner.height,
-        );
-        let prompt = "To: ";
-        let (shown_text, column) = self
-            .input
-            .visible(usize::from(content.width).saturating_sub(prompt.width()));
-        let check = if self.send_copy { "[x]" } else { "[ ]" };
-        let mut lines = vec![
-            Line::from(vec![
-                Span::styled(prompt, theme.style(HighlightGroup::FieldLabel)),
-                Span::raw(shown_text),
-            ]),
-            Line::from(Span::styled(
-                format!("{check} without the original author"),
-                theme.style(HighlightGroup::Description),
-            )),
-            Line::from(""),
-        ];
-        let offset = (self.selected + 1).saturating_sub(MAX_ROWS);
-        if self.shown.is_empty() {
-            lines.push(Line::styled(
-                "No chat matches",
-                theme.style(HighlightGroup::Placeholder),
-            ));
-        }
-        for (row, index) in self.shown.iter().enumerate().skip(offset).take(MAX_ROWS) {
-            let chat = &self.chats[*index];
-            let style = if row == self.selected {
-                theme.style(HighlightGroup::SelectedRow)
-            } else {
-                theme.style(HighlightGroup::Normal)
-            };
-            lines.push(Line::styled(
-                format!("{} {}", chat.kind.icon(), chat.chat_name),
-                style,
-            ));
-        }
-        lines.push(Line::from(""));
-        lines.push(Line::styled(HINT, theme.style(HighlightGroup::Hint)));
-        frame.render_widget(Paragraph::new(lines), content);
-        if self.focused {
-            let x = content.x + (prompt.width() + column) as u16;
-            frame.set_cursor_position(Position::new(x.min(content.right()), content.y));
-        }
-        self.last_popup = Some((popup, content.y + 3, offset));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

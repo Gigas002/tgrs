@@ -5,27 +5,15 @@
 use crate::{
     app::action::{Action, ReportRequest},
     app::context::AppContext,
-    settings::{BorderSurface, HighlightGroup},
     ui::component_traits::{Component, HandleFocus},
-    ui::text_input::{self, TextInput},
-    widgets::message,
+    ui::text_input::TextInput,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{ReportOption, ReportStep};
-use ratatui::{
-    Frame,
-    layout::Rect,
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
-};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
-/// Widest the chat's name gets in the popup title.
-const TITLE_NAME_WIDTH: usize = 30;
-/// Widest a message popup gets, borders included.
-const MESSAGE_WIDTH: u16 = 56;
 /// Told when Telegram wants messages along with a chat report.
 pub const NEEDS_MESSAGES: &str =
     "This chat can only be reported with its messages: select one in the chat and report it.";
@@ -172,63 +160,6 @@ impl Report {
             Stage::Sending | Stage::Failed(_) => {}
         }
     }
-
-    /// What's reported, for the popup title.
-    fn subject(&self) -> String {
-        let Some((chat_id, message_ids)) = self.target.as_ref() else {
-            return "Report".to_owned();
-        };
-        let name = self
-            .app_context
-            .store()
-            .name_from_chats(*chat_id)
-            .map(|name| message::truncate_display_width(&name, TITLE_NAME_WIDTH))
-            .unwrap_or_default();
-        match (message_ids.len(), name.is_empty()) {
-            (0, false) => format!("Report {name}"),
-            (0, true) => "Report chat".to_owned(),
-            (1, _) => "Report message".to_owned(),
-            (n, _) => format!("Report {n} messages"),
-        }
-    }
-
-    /// Draws a popup with just `text` in it.
-    fn draw_message(&self, frame: &mut Frame<'_>, area: Rect, text: Span<'static>) -> Rect {
-        let theme = self.app_context.theme();
-        let width = MESSAGE_WIDTH.min(area.width);
-        let inner_width = usize::from(width.saturating_sub(4)).max(1);
-        let rows = text.content.chars().count().div_ceil(inner_width).max(1) as u16;
-        let height = (rows + 2).min(area.height);
-        let popup = Rect::new(
-            area.x + area.width.saturating_sub(width) / 2,
-            area.y + area.height.saturating_sub(height) / 2,
-            width,
-            height,
-        );
-        frame.render_widget(Clear, popup);
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .border_type(theme.border_type(BorderSurface::Modal))
-            .border_style(theme.style(HighlightGroup::ModalBorder))
-            .title(Span::styled(
-                format!(" {} ", self.subject()),
-                theme.style(HighlightGroup::ModalTitle),
-            ))
-            .style(theme.style(HighlightGroup::Normal));
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
-        let content = Rect::new(
-            inner.x + 1,
-            inner.y,
-            inner.width.saturating_sub(2),
-            inner.height,
-        );
-        frame.render_widget(
-            Paragraph::new(Line::from(text)).wrap(Wrap { trim: true }),
-            content,
-        );
-        popup
-    }
 }
 
 impl HandleFocus for Report {
@@ -326,79 +257,15 @@ impl Component for Report {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if self.target.is_none() {
-            return Ok(());
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, self.app_context.theme(), &vm));
         }
-        let theme = self.app_context.theme();
-        let popup = match &self.stage {
-            Stage::Sending => (
-                self.draw_message(
-                    frame,
-                    area,
-                    Span::styled("Sending…", theme.style(HighlightGroup::Loading)),
-                ),
-                0,
-            ),
-            Stage::Failed(message) => (
-                self.draw_message(
-                    frame,
-                    area,
-                    Span::styled(message.clone(), theme.style(HighlightGroup::Warning)),
-                ),
-                0,
-            ),
-            Stage::Choose {
-                title,
-                options,
-                selected,
-            } => {
-                let rows: Vec<PopupRow> = options
-                    .iter()
-                    .enumerate()
-                    .map(|(index, option)| PopupRow {
-                        key: if index < 9 {
-                            (index + 1).to_string()
-                        } else {
-                            String::new()
-                        },
-                        label: vec![Span::raw(option.text.clone())],
-                        disabled: false,
-                    })
-                    .collect();
-                let title = if title.is_empty() {
-                    self.subject()
-                } else {
-                    title.clone()
-                };
-                popup_list::draw(frame, area, theme, &title, &rows, *selected, 36)
-            }
-            Stage::Write {
-                optional, input, ..
-            } => {
-                let hint = if *optional {
-                    "optional; enter sends the report"
-                } else {
-                    "enter sends the report"
-                };
-                (
-                    text_input::draw_modal(
-                        frame,
-                        area,
-                        theme,
-                        &self.subject(),
-                        "Details: ",
-                        input,
-                        Span::styled(hint, theme.style(HighlightGroup::Hint)),
-                        self.focused,
-                    ),
-                    0,
-                )
-            }
-        };
-        self.last_popup = Some(popup);
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;
