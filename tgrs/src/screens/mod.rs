@@ -1,7 +1,6 @@
 //! The screens: the panes and popups, each its state, view model and view.
 
 pub mod archive_list_window;
-pub mod attachment;
 pub mod blocked_list;
 /// The chat actions popup.
 pub mod chat_actions;

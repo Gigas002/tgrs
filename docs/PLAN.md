@@ -139,4 +139,6 @@ before the last.
 - 1.5, the pinned messages popup split: which of how many, the heading, the message's
   `FullProps` and the keys in its view model; it had no tests, and has 3 now. Both goldens
   identical.
+- 1.5, `attachment` moved from `screens/` to the integrations: it draws nothing, and reads
+  the clipboard and the file system.
 

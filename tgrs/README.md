@@ -18,6 +18,7 @@ May depend on: `libtgrs`, `tgrs-tui-ui`; restricted libraries: `clap`, `crosster
 | `screens` | The panes and popups, one folder each |
 | `widgets` | Pieces of screens that know the domain: a message, a row of the chat, archive and topic lists |
 | `credentials` | The database key in the system keychain (`keychain` feature) |
+| `attachment` | Files attached to the prompt: dropped paths, the clipboard's files and images |
 | `editor` | Writing a message in an external editor |
 | `file_chooser` | The desktop's file dialog (`file-chooser` feature) |
 | `media`, `photo` | Opening and saving files; images to send as photos (`jxl` feature) |

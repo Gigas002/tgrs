@@ -798,7 +798,7 @@ mod attachments {
         assert_eq!(typed(&window), format!("'{}'", spaced.display()));
         // Pasting that text again attaches the same file
         assert_eq!(
-            crate::screens::attachment::dropped_files(&typed(&window)),
+            crate::attachment::dropped_files(&typed(&window)),
             Some(vec![spaced])
         );
         window.update(Action::PromptSendMessage);

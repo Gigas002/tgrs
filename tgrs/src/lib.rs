@@ -1,6 +1,7 @@
 //! tgrs binary internals, exposed as a library for integration tests.
 
 pub mod app;
+pub mod attachment;
 pub mod cli;
 pub mod config;
 pub mod credentials;
