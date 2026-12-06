@@ -1,13 +1,13 @@
-use std::os::unix::fs::PermissionsExt;
-
 use super::*;
 
-/// A fake editor: a shell script running `body` with the file as `$1`.
+/// A fake editor: `sh` running a script of `body` with the file as `$1`. `sh` reads the
+/// script rather than running it as a program: a file just written can't be executed
+/// while a process forked meanwhile by another test still holds it open for writing
+/// ("Text file busy").
 fn editor(dir: &Path, body: &str) -> Vec<String> {
     let path = dir.join("editor.sh");
-    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
-    vec![path.display().to_string()]
+    fs::write(&path, format!("{body}\n")).unwrap();
+    vec!["/bin/sh".to_owned(), path.display().to_string()]
 }
 
 fn temp_files(dir: &Path) -> Vec<PathBuf> {
