@@ -1,6 +1,14 @@
 //! Popup reporting a chat or a message to Telegram's moderators, step by
 //! step as Telegram asks: a reason (maybe narrowed down a few times), then
 //! maybe a comment.
+//!
+//! ```text
+//! ┌ Report Ferris ─────────────────────────────┐
+//! │ ▸ Spam                                     │
+//! │   Violence                                 │
+//! │   Other                                    │
+//! └────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::{Action, ReportRequest},

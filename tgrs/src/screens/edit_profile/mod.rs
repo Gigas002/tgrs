@@ -1,4 +1,15 @@
 //! Popup to edit your own profile: first and last name, bio and username.
+//!
+//! ```text
+//! ┌ Edit your profile ───────────────────────────┐
+//! │ First name  Ferris                           │
+//! │  Last name                                   │
+//! │        Bio  Rustacean                        │
+//! │   Username  @ferris                          │
+//! │                                              │
+//! │ tab next field, enter saves, esc closes      │
+//! └──────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

@@ -1,5 +1,14 @@
 //! Popup showing a chat's profile: a user's name, usernames, phone and bio,
 //! or a group's or channel's description and member count. Read only.
+//!
+//! ```text
+//! ┌ 👤 Ferris ─────────────────────────────────────┐
+//! │ Username  @ferris                              │
+//! │      Bio  A crab who writes Rust, wrapped      │
+//! │           under its label                      │
+//! │       ID  5                                    │
+//! └────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

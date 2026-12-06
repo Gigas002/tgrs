@@ -1,6 +1,15 @@
 //! Popup with Telegram's notification settings: the open chat's own ones,
 //! and the defaults of private chats, groups and channels. They're kept by
 //! Telegram, so they apply on every device.
+//!
+//! ```text
+//! ┌ Notifications · enter toggles · saved in Telegram for every device ┐
+//! │   This chat · Ferris                                               │
+//! │ ▸   Notifications         default (on)                             │
+//! │   Private chats                                                    │
+//! │     Notifications         on                                       │
+//! └────────────────────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

@@ -1,4 +1,11 @@
 //! Popup listing the people and chats you've blocked, to unblock them.
+//!
+//! ```text
+//! ┌ Blocked (2) ───────────────────┐
+//! │ ▸ 👤 Ferris                    │
+//! │   👥 Spam group                │
+//! └────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

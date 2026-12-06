@@ -1,3 +1,18 @@
+//! The command guide: every key binding, by pane and popup, then how media, the mouse
+//! and the keymap file work. Scrolls; closes with Esc.
+//!
+//! ```text
+//! ┌──────────────── Command Guide ────────────────┐
+//! │Command Guide - Keybindings                    │
+//! │                                               │
+//! │Scroll: ↑/↓ PgUp/PgDn  |  Close: Esc or Alt+F1 │
+//! │                                               │
+//! │[Everywhere]                                   │
+//! │                                               │
+//! │Alt+1                - Focus the chat list     │
+//! └───────────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::Action,
     app::context::AppContext,

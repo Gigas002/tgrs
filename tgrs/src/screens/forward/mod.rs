@@ -1,5 +1,17 @@
 //! Popup to forward messages: pick the chat to send them to, found by name,
 //! and whether to keep the original author.
+//!
+//! ```text
+//! ┌ Forward message ────────────────────────────────────┐
+//! │ To: ru                                              │
+//! │ [ ] without the original author                     │
+//! │                                                     │
+//! │ 👥 Rust                                             │
+//! │ 👤 Rustacean                                        │
+//! │                                                     │
+//! │ enter forwards, tab toggles the author, esc closes  │
+//! └─────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::{Action, ForwardRequest},

@@ -1,3 +1,17 @@
+//! What can be done with a chat (mute, archive, pin, block, report, clear, delete), with
+//! the chat list key of each. Leaving or deleting the chat runs only when picked a second
+//! time; actions the chat doesn't allow say why.
+//!
+//! ```text
+//! ┌ 👤 Ferris ────────────────────────────────────┐
+//! │ ▸ m mute                                      │
+//! │   A archive                                   │
+//! │   P pin chat                                  │
+//! │   X clear history (not allowed here)          │
+//! │   D delete chat                               │
+//! └───────────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::{Action, ChatCommand},
     app::context::AppContext,

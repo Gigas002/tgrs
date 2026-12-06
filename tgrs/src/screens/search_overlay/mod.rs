@@ -1,4 +1,15 @@
 //! Server-side search overlay: query input and results list; jump to message on select.
+//!
+//! ```text
+//! ┌ Search messages (server) ─────────────────────┐
+//! │┌ Query (Enter to search) ────────────────────┐│
+//! ││rust_                                        ││
+//! │└─────────────────────────────────────────────┘│
+//! │┌ Results (Enter to jump) ────────────────────┐│
+//! ││[12:30] the rust book · chapter 4            ││
+//! │└─────────────────────────────────────────────┘│
+//! └───────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

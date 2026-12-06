@@ -63,7 +63,7 @@ Unchanged: [README.md](../README.md), [docs/USAGE.md](USAGE.md).
 - [x] 1.3 `tgrs-tui-ui`: tokens, atoms, molecules, the preview and the explorer; tgrs
       draws with them. Done when the golden is identical.
 - [x] 1.4 The loop over `Events` and `Clock`; no component reads the clock.
-- [ ] 1.5 The screens: state, view model, view; the shared widgets. Done when the golden
+- [x] 1.5 The screens: state, view model, view; the shared widgets. Done when the golden
       is identical.
 - [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
@@ -166,4 +166,8 @@ before the last.
 - 1.5, the root screen (`core_window`) split: its view model is the panes' sizes, its view
   the pure layout of their areas; it draws its children there and keeps the areas for
   click-to-focus. Both goldens identical.
+- 1.5, done: every screen's `mod.rs` starts with its sketch (the 18 that lacked one, drawn
+  from the golden's frames and the view models' wording); every `view/` and `view_model/`
+  has tests; §0's UI item removed, and the data flow names `tgrs::screens` as the store's
+  reader.
 

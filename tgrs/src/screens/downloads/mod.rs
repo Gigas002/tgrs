@@ -1,5 +1,12 @@
 //! Popup listing the downloads started from messages, with their progress,
 //! to pause, resume, cancel or open them.
+//!
+//! ```text
+//! ┌ Downloads · p pause/resume · x cancel · enter open · c clear ┐
+//! │ ▸ ⬇ report.pdf · 1.2 MiB / 2.0 MiB · downloading             │
+//! │   ✓ video.mp4 · 40.0 MiB · done                              │
+//! └──────────────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

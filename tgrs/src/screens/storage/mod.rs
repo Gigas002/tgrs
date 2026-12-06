@@ -1,5 +1,12 @@
 //! Popup showing how much disk space Telegram's files and database take,
 //! with the chats that have the most files, to clear the cache.
+//!
+//! ```text
+//! ┌ Storage · 1.2 GiB ────────────────────────────────────────────┐
+//! │   Files 1.0 GiB (812 files) · Database 200.0 MiB · Log 1.0 MiB│
+//! │ ▸ Rust · 800.0 MiB · 640 files                                │
+//! └───────────────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

@@ -1,6 +1,17 @@
 //! Popup to pick a sticker to send: the sticker sets as tabs (the recent
 //! stickers first) over a grid of their stickers, drawn as images with the
 //! `media-preview` feature and as their emoji otherwise.
+//!
+//! ```text
+//! ┌ Stickers ──────────────────────────────────────┐
+//! │  Recent  ·  Cats  ·  Ferris                    │
+//! │                                                │
+//! │ ┌──────────┐                                   │
+//! │ │    😀    │    😂          🐱                 │
+//! │ └──────────┘                                   │
+//! │                    😀  1/3                     │
+//! └────────────────────────────────────────────────┘
+//! ```
 
 use std::{collections::HashSet, io, sync::Arc};
 

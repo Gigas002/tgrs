@@ -1,3 +1,14 @@
+//! The leader menu: Space, then a key from `[leader_menu]`, like `1` to hide the chat
+//! list. Its entries in one column, or two when they don't fit.
+//!
+//! ```text
+//! ┌ Space ───────────────────────────────────────────────────────┐
+//! │ ▸     1 Toggle the chat list          d Active sessions      │
+//! │       2 Toggle the topic list         e Edit your profile    │
+//! │       / Search messages           Space Search chats         │
+//! └──────────────────────────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::Action,
     app::context::AppContext,

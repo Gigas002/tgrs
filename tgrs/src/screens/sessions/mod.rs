@@ -1,5 +1,12 @@
 //! Popup listing your active sessions, to log other devices out or confirm
 //! a new sign-in as yours.
+//!
+//! ```text
+//! ┌ Sessions (2) ───────────────────────────────────────┐
+//! │ ▸ 💻 tgrs · Linux · Berlin · online (this app)      │
+//! │   📱 Telegram Android · Pixel · Berlin · yesterday  │
+//! └─────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

@@ -1,5 +1,12 @@
 //! Asks whether images are sent as photos (compressed by Telegram) or as
 //! files (untouched), like Telegram's own apps do.
+//!
+//! ```text
+//! ┌ Send 2 images as ──────────────────┐
+//! │ ▸ p as photos (compressed)         │
+//! │   d as files (original quality)    │
+//! └────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,

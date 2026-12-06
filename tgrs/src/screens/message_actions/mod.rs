@@ -1,3 +1,17 @@
+//! What can be done with one message (copy, react, reply, forward, edit, delete, open
+//! its link or media, pin, report), with the chat key of each. Unavailable actions are
+//! dimmed and say why.
+//!
+//! ```text
+//! ┌ Message actions ──────────────────────────┐
+//! │ ▸ y copy message                          │
+//! │   r react                                 │
+//! │   R reply                                 │
+//! │   o open URL (no links)                   │
+//! │   ! report message (your message)         │
+//! └───────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::{Action, MessageCommand},
     app::context::AppContext,

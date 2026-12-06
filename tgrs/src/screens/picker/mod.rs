@@ -1,3 +1,13 @@
+//! Picks a reaction to toggle on a message, or one of its links to open.
+//!
+//! ```text
+//! ┌ Choose reaction ──┐
+//! │ ▸ 👍              │
+//! │   ❤               │
+//! │   🎉              │
+//! └───────────────────┘
+//! ```
+
 use crate::{
     app::action::{Action, PickerKind},
     app::context::AppContext,

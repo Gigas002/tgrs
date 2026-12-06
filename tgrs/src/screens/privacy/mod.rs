@@ -1,6 +1,14 @@
 //! Popup with your privacy settings: who sees your last seen time, phone
 //! number, profile photo and more, with the person of the open private
 //! chat as an exception, and whether others see when you read messages.
+//!
+//! ```text
+//! ┌ Privacy · Enter changes ──────────────────────────────┐
+//! │ ▸ Last seen & online  My contacts · Ferris: always    │
+//! │   Phone number        Nobody                          │
+//! │   Read time           Shown                           │
+//! └───────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,
