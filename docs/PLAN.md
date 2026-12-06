@@ -1,0 +1,78 @@
+# Plan: tgrs
+
+## Goal
+
+Bring tgrs onto the layered architecture of [ARCHITECTURE.md](ARCHITECTURE.md) (§0,
+"Migration pending") without changing anything a user sees: the same screens cell for cell
+and style for style, the same keys, config, files and exit codes. Done when §0 lists no
+pending item and `scripts/gates.sh`, with the `crates` gate, passes.
+
+## Decisions
+
+Asked (the user, 2026-12-05, QA selector): the full migration, not boundaries only;
+dependencies to their latest versions, majors included; dependabot groups all updates
+into one pull request.
+
+Chosen (details in [DECISIONS.md](DECISIONS.md)):
+
+- `tgrs-tui-ui` holds the look: `tokens/` (the highlight groups and the theme's styles by
+  group, with the defaults; `config.toml`'s theme overrides them), atoms and molecules
+  from plain values, and the two widgets built on restricted libraries: the image preview
+  (`ratatui-image`) and the file explorer (`ratatui-explorer`).
+- The loop takes its key source and clock as ports (`Events`, `Clock`); the components
+  that read the time (the status message's expiry, the chat's activity line) get it from
+  the loop.
+- Each component becomes a screen: `screens/<name>/` with its state and keys (`mod.rs`), a
+  `view_model/` built from the state and the store, and a `view/` that draws only the view
+  model. Pieces that know the domain and appear in several screens (a message, the reply
+  line) become `widgets/`. The component tests move to sibling `tests.rs` files and split
+  by layer as their screen does.
+
+## Interface
+
+Unchanged: [README.md](../README.md), [docs/USAGE.md](USAGE.md).
+
+## Architecture
+
+| Crate | Module | Responsibility |
+| ----- | ------ | -------------- |
+| libtgrs | as today | The Telegram client on TDLib, the store, the model |
+| tgrs-tui-ui | `tokens/` | Highlight groups, the theme (styles by group) and its defaults |
+| tgrs-tui-ui | `atoms/`, `molecules/` | Plain-value pieces: a titled pane, a hint line, a list popup, a text input, the image preview, the file explorer |
+| tgrs | `ui/` | The loop over `Events` and `Clock`; input |
+| tgrs | `screens/<name>/` | One per component today: state + `view_model/` + `view/` |
+| tgrs | `widgets/<name>/` | Domain pieces shared by screens: a message, the reply line |
+| tgrs | `app/`, `settings/`, the integrations | As today; settings build the theme's tokens |
+
+**Crate rules**: [CRATES.md](CRATES.md) as agreed; no change.
+
+## Risks and unknowns
+
+| Risk | Check | Decides |
+| ---- | ----- | ------- |
+| The split changes what a screen draws | A scratch golden test driving the whole `Tui` through scripted keys and actions over a populated store, at 3 sizes, every frame's cells and styles, before and after each step; the 308 component tests | Nothing ships until they're identical |
+| The real app can't be driven without a Telegram account | The golden covers the screens from the store; the binary is run without a terminal and to the login screen | What isn't covered is said in the report |
+
+## Milestones and steps
+
+### 1. The layered architecture
+
+- [x] 1.1 Dependencies updated (ratatui-image 12), dependabot grouped (6e9cc45).
+- [ ] 1.2 Workspace lints; public items documented; module folders, the component tests
+      as sibling `tests.rs`; crate READMEs.
+- [ ] 1.3 `tgrs-tui-ui`: tokens, atoms, molecules, the preview and the explorer; tgrs
+      draws with them. Done when the golden is identical.
+- [ ] 1.4 The loop over `Events` and `Clock`; no component reads the clock.
+- [ ] 1.5 The screens: state, view model, view; the shared widgets. Done when the golden
+      is identical.
+- [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
+      Migration pending emptied.
+
+## Verification
+
+The golden at every step, `scripts/gates.sh` at every commit, and `scripts/stress.sh 20`
+before the last.
+
+## Progress
+
+- 1.1 6e9cc45: ratatui-image 11 → 12 with no code change; the lockfile.
