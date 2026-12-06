@@ -163,4 +163,7 @@ before the last.
 - 06e2926's message says the preview tests cover an item cut by the top of the pane; none
   did. New test: such an item's image is neither asked for nor drawn. Without the check in
   `draw_previews` it fails (the top row's subtraction overflows).
+- 1.5, the root screen (`core_window`) split: its view model is the panes' sizes, its view
+  the pure layout of their areas; it draws its children there and keeps the areas for
+  click-to-focus. Both goldens identical.
 

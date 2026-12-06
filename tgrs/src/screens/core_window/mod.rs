@@ -1,3 +1,16 @@
+//! The root screen: the side panes (the chat list, the archive, a forum's topics) left of
+//! the chat, the reply line and the composer under it, and the open popup over them all.
+//! It draws nothing itself: it lays the panes out and draws their screens.
+//!
+//! ```text
+//! ┌ Chats ───┐┌ Topics ┐┌ Ferris ─────────────────┐
+//! │          ││        ││                         │
+//! │          ││        │└─────────────────────────┘
+//! │          ││        │ Replying to: hello
+//! │          ││        │┌ Message Ferris ─────────┐
+//! └──────────┘└────────┘└─────────────────────────┘
+//! ```
+
 use crate::{
     app::action::Action,
     app::context::AppContext,
@@ -41,7 +54,7 @@ use crate::{
 };
 use crossterm::event::{MouseButton, MouseEventKind};
 use libtgrs::model::ChatListEntry;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::Rect;
 use std::{collections::HashMap, io, sync::Arc};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -689,6 +702,19 @@ impl CoreWindow {
         } else {
             self.show_popup(popup, action);
         }
+    }
+
+    /// Draws the screen `name` in `area`; every screen is made in [`CoreWindow::new`].
+    fn draw_child(
+        &mut self,
+        name: ComponentName,
+        frame: &mut ratatui::Frame<'_>,
+        area: Rect,
+    ) -> io::Result<()> {
+        self.components
+            .get_mut(&name)
+            .unwrap_or_else(|| panic!("Failed to get component: {name}"))
+            .draw(frame, area)
     }
 }
 /// Implement the `HandleFocus` trait for the `CoreWindow` struct.
@@ -1385,101 +1411,40 @@ impl Component for CoreWindow {
 
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> io::Result<()> {
         self.fit_side_panes();
-        let size_archive_list = self.side_pane_width(ComponentName::ArchiveList);
-        let size_topic_list = self.side_pane_width(ComponentName::TopicList);
-        let core_layout = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Percentage(self.size_chat_list),
-                Constraint::Percentage(size_archive_list),
-                Constraint::Percentage(size_topic_list),
-                Constraint::Fill(1),
-            ])
-            .split(area);
-
-        let sub_core_layout = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Fill(1),
-                {
-                    if self.show_reply_message {
-                        Constraint::Length(self.size_message_reply)
-                    } else {
-                        Constraint::Length(0)
-                    }
-                },
-                // Taller as its text wraps, up to the most rows a prompt takes
-                Constraint::Length(
-                    (self.size_prompt
-                        + self.prompt_extra_rows
-                        + self.app_context.prompt_extra_rows())
-                    .min(MAX_PROMPT_SIZE.max(self.size_prompt + self.prompt_extra_rows)),
-                ),
-            ])
-            .split(core_layout[3]);
-
-        // Store areas for click-to-focus (chat list, archive, topic list, chat window, prompt)
-        self.last_focusable_areas
-            .insert(ComponentName::ChatList, core_layout[0]);
-        self.last_focusable_areas
-            .insert(ComponentName::ArchiveList, core_layout[1]);
-        self.last_focusable_areas
-            .insert(ComponentName::TopicList, core_layout[2]);
-        self.last_focusable_areas
-            .insert(ComponentName::Chat, sub_core_layout[0]);
-        self.last_focusable_areas
-            .insert(ComponentName::Prompt, sub_core_layout[2]);
-
-        self.components
-            .get_mut(&ComponentName::ChatList)
-            .unwrap_or_else(|| panic!("Failed to get component: {}", ComponentName::ChatList))
-            .draw(frame, core_layout[0])?;
-
-        if size_archive_list > 0 {
-            self.components
-                .get_mut(&ComponentName::ArchiveList)
-                .unwrap_or_else(|| {
-                    panic!("Failed to get component: {}", ComponentName::ArchiveList)
-                })
-                .draw(frame, core_layout[1])?;
+        let vm = view_model::build(self);
+        let areas = view::layout(area, &vm);
+        // For click-to-focus
+        for (pane, pane_area) in [
+            (ComponentName::ChatList, areas.chat_list),
+            (ComponentName::ArchiveList, areas.archive_list),
+            (ComponentName::TopicList, areas.topic_list),
+            (ComponentName::Chat, areas.chat),
+            (ComponentName::Prompt, areas.prompt),
+        ] {
+            self.last_focusable_areas.insert(pane, pane_area);
         }
-
-        if size_topic_list > 0 {
-            self.components
-                .get_mut(&ComponentName::TopicList)
-                .unwrap_or_else(|| panic!("Failed to get component: {}", ComponentName::TopicList))
-                .draw(frame, core_layout[2])?;
+        self.draw_child(ComponentName::ChatList, frame, areas.chat_list)?;
+        if vm.archive_list > 0 {
+            self.draw_child(ComponentName::ArchiveList, frame, areas.archive_list)?;
         }
-
-        self.components
-            .get_mut(&ComponentName::Chat)
-            .unwrap_or_else(|| panic!("Failed to get component: {}", ComponentName::Chat))
-            .draw(frame, sub_core_layout[0])?;
-
-        if self.show_reply_message {
-            self.components
-                .get_mut(&ComponentName::ReplyMessage)
-                .unwrap_or_else(|| {
-                    panic!("Failed to get component: {}", ComponentName::ReplyMessage)
-                })
-                .draw(frame, sub_core_layout[1])?;
+        if vm.topic_list > 0 {
+            self.draw_child(ComponentName::TopicList, frame, areas.topic_list)?;
         }
-        self.components
-            .get_mut(&ComponentName::Prompt)
-            .unwrap_or_else(|| panic!("Failed to get component: {}", ComponentName::Prompt))
-            .draw(frame, sub_core_layout[2])?;
-
-        // Draw the popup on top of everything
+        self.draw_child(ComponentName::Chat, frame, areas.chat)?;
+        if vm.reply_rows.is_some() {
+            self.draw_child(ComponentName::ReplyMessage, frame, areas.reply)?;
+        }
+        self.draw_child(ComponentName::Prompt, frame, areas.prompt)?;
+        // The popup over everything
         if let Some(popup) = self.active_popup {
-            self.components
-                .get_mut(&popup)
-                .unwrap_or_else(|| panic!("Failed to get component: {popup}"))
-                .draw(frame, area)?;
+            self.draw_child(popup, frame, area)?;
         }
-
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;
