@@ -6,7 +6,6 @@ use crate::{
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
     ui::message,
-    ui::popup_list::{self, PopupRow},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::{
@@ -15,6 +14,7 @@ use libtgrs::{
 };
 use ratatui::{Frame, layout::Rect, text::Span};
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Widest the chat's name gets in the menu title.

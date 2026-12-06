@@ -7,12 +7,12 @@ use crate::{
     app::context::AppContext,
     settings::HighlightGroup,
     ui::component_traits::{Component, HandleFocus},
-    ui::popup_list::{self, PopupRow},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{NotificationOption, NotificationSettings, NotificationTarget};
 use ratatui::{Frame, layout::Rect, text::Span};
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Notifications · enter toggles · saved in Telegram for every device";

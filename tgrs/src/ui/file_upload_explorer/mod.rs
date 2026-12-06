@@ -2,18 +2,18 @@ use crate::{
     app::action::Action,
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
-    ui::popup_list::{self, MouseHit},
+    ui::mouse::{self, MouseHit},
 };
-use crossterm::event::{Event as CrosstermEvent, KeyCode, KeyEvent, KeyModifiers, MouseEvent};
-use ratatui::widgets::FrameExt as _;
+use crossterm::event::{KeyCode, MouseEvent};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Modifier,
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, HighlightSpacing, Paragraph},
+    widgets::{Block, Borders, Clear, Paragraph},
 };
-use ratatui_explorer::{FileExplorer, FileExplorerBuilder, Input as ExplorerInput, Theme};
+use tgrs_tui_ui::molecules::explorer::{Explorer, Key};
+
+use crate::app::action::Modifiers;
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -24,7 +24,7 @@ pub struct FileUploadExplorer {
     action_tx: Option<UnboundedSender<Action>>,
     focused: bool,
     visible: bool,
-    explorer: FileExplorer,
+    explorer: Explorer,
     /// Files attached with `a` since the explorer opened, sent together.
     attached: usize,
     /// Where the popup was drawn, for mouse clicks.
@@ -34,20 +34,11 @@ pub struct FileUploadExplorer {
 impl FileUploadExplorer {
     /// The file explorer, closed, reading `app_context`.
     pub fn new(app_context: Arc<AppContext>) -> Self {
-        let theme = Self::build_explorer_theme(Arc::clone(&app_context));
-
         let home_dir = app_context.dirs().home.clone();
-
-        let explorer = FileExplorerBuilder::default()
-            .working_dir(home_dir)
-            .theme(theme)
-            .build()
-            .unwrap_or_else(|_| {
-                FileExplorerBuilder::build_with_theme(Self::build_explorer_theme(Arc::clone(
-                    &app_context,
-                )))
-                .unwrap()
-            });
+        // Like ratatui-explorer, which tgrs used directly: a working directory that can't
+        // be read either is a bug of the start-up, not an input
+        let explorer = Explorer::new(home_dir, app_context.theme())
+            .expect("the working directory can be read");
 
         FileUploadExplorer {
             app_context,
@@ -65,49 +56,6 @@ impl FileUploadExplorer {
     pub fn with_name(mut self, name: impl AsRef<str>) -> Self {
         self.name = name.as_ref().to_string();
         self
-    }
-
-    /// Full explorer chrome (block, list, highlights) uses the active tgrs theme.
-    /// Title lines resolve styles on each paint via `Arc<AppContext>` so they stay in sync.
-    fn build_explorer_theme(app_context: Arc<AppContext>) -> Theme {
-        let style_chat = app_context.style_chat();
-        let border = app_context.style_border_component_focused();
-        let item_file = app_context.style_chat_message_other_content();
-        let dir_style = app_context.style_item_reply_target();
-        let highlight_item = app_context.style_item_selected();
-        let highlight_dir = highlight_item.add_modifier(Modifier::BOLD);
-
-        let ac_title = Arc::clone(&app_context);
-        let ac_footer = Arc::clone(&app_context);
-
-        Theme::new()
-            .with_block(
-                Block::new()
-                    .borders(Borders::ALL)
-                    .border_style(border)
-                    .style(style_chat),
-            )
-            .with_title_top(move |fe: &FileExplorer| {
-                Line::from(vec![Span::styled(
-                    fe.cwd().display().to_string(),
-                    ac_title.style_timestamp(),
-                )])
-            })
-            .with_title_bottom(move |fe: &FileExplorer| {
-                let n = fe.files().len();
-                Line::from(vec![Span::styled(
-                    format!("[{n} entries]"),
-                    ac_footer.style_timestamp(),
-                )])
-                .alignment(Alignment::Right)
-            })
-            .with_style(style_chat)
-            .with_item_style(item_file)
-            .with_dir_style(dir_style)
-            .with_highlight_item_style(highlight_item)
-            .with_highlight_dir_style(highlight_dir)
-            .with_highlight_symbol("> ")
-            .with_highlight_spacing(HighlightSpacing::Always)
     }
 
     fn current_selected_label(&self) -> String {
@@ -143,8 +91,7 @@ impl Component for FileUploadExplorer {
                 self.focused = true;
                 self.attached = 0;
 
-                self.explorer
-                    .set_theme(Self::build_explorer_theme(Arc::clone(&self.app_context)));
+                self.explorer.set_theme(self.app_context.theme());
 
                 // Reset browsing location when the popup is opened.
                 let home_dir = self.app_context.dirs().home.clone();
@@ -166,7 +113,7 @@ impl Component for FileUploadExplorer {
                     KeyCode::Enter => {
                         let current = self.explorer.current();
                         if current.is_dir {
-                            let _ = self.explorer.handle(ExplorerInput::Right);
+                            let _ = self.explorer.handle(Key::Right);
                         } else {
                             let path = current.path.display().to_string();
                             let filename = current.name.clone();
@@ -213,9 +160,9 @@ impl Component for FileUploadExplorer {
                         }
                     }
                     _ => {
-                        let key_event = KeyEvent::new(key_code, KeyModifiers::from(modifiers));
-                        let ev = CrosstermEvent::Key(key_event);
-                        let _ = self.explorer.handle(&ev);
+                        if let Some(key) = explorer_key(key_code, modifiers) {
+                            let _ = self.explorer.handle(key);
+                        }
                     }
                 }
             }
@@ -228,9 +175,9 @@ impl Component for FileUploadExplorer {
         let Some(popup) = self.last_popup else {
             return Ok(None);
         };
-        match popup_list::mouse_hit(mouse, popup, 0) {
-            MouseHit::Previous => self.explorer.handle(ExplorerInput::Up)?,
-            MouseHit::Next => self.explorer.handle(ExplorerInput::Down)?,
+        match mouse::list_hit(mouse, popup, 0) {
+            MouseHit::Previous => self.explorer.handle(Key::Up)?,
+            MouseHit::Next => self.explorer.handle(Key::Down)?,
             MouseHit::Outside => return Ok(Some(Action::HideFileUploadExplorer)),
             MouseHit::Line(_) | MouseHit::None => {}
         }
@@ -244,8 +191,7 @@ impl Component for FileUploadExplorer {
 
         // Theme can change while the app runs; title callbacks read fresh styles each paint,
         // but list/block colors are snapshotted in Theme — refresh each draw when visible.
-        self.explorer
-            .set_theme(Self::build_explorer_theme(Arc::clone(&self.app_context)));
+        self.explorer.set_theme(self.app_context.theme());
 
         // Centered overlay.
         let popup_w = area.width.min(100);
@@ -274,7 +220,7 @@ impl Component for FileUploadExplorer {
             .constraints([Constraint::Min(3), Constraint::Length(instructions_height)])
             .split(inner);
 
-        frame.render_widget_ref(self.explorer.widget(), layout[0]);
+        self.explorer.render(frame, layout[0]);
 
         let selected_label = self.current_selected_label();
         let hint = vec![Line::from(vec![
@@ -300,3 +246,23 @@ impl Component for FileUploadExplorer {
         Ok(())
     }
 }
+
+/// What a key does in the explorer, as ratatui-explorer maps a terminal's keys.
+fn explorer_key(code: KeyCode, modifiers: Modifiers) -> Option<Key> {
+    Some(match code {
+        KeyCode::Char('j') | KeyCode::Down => Key::Down,
+        KeyCode::Char('k') | KeyCode::Up => Key::Up,
+        KeyCode::Left | KeyCode::Backspace => Key::Left,
+        KeyCode::Char('h') if modifiers.control => Key::ToggleHidden,
+        KeyCode::Char('h') => Key::Left,
+        KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => Key::Right,
+        KeyCode::Home => Key::Home,
+        KeyCode::End => Key::End,
+        KeyCode::PageUp => Key::PageUp,
+        KeyCode::PageDown => Key::PageDown,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests;

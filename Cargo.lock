@@ -3057,11 +3057,10 @@ dependencies = [
  "nucleo-matcher",
  "qrcode",
  "ratatui",
- "ratatui-explorer",
- "ratatui-image",
  "serde",
  "signal-hook 0.4.6",
  "tempfile",
+ "tgrs-tui-ui",
  "thiserror 2.0.21",
  "tokio",
  "toml",
@@ -3070,6 +3069,18 @@ dependencies = [
  "tracing-subscriber",
  "unicode-width",
  "wl-clipboard-rs",
+]
+
+[[package]]
+name = "tgrs-tui-ui"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "ratatui",
+ "ratatui-explorer",
+ "ratatui-image",
+ "tempfile",
+ "unicode-width",
 ]
 
 [[package]]

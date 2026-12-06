@@ -26,7 +26,7 @@ keychain = [
     "dep:getrandom",
 ]
 # Image previews of photos, videos, GIFs and stickers in the chat.
-media-preview = ["dep:image", "dep:ratatui-image", "arboard/image-data"]
+media-preview = ["dep:image", "tgrs-tui-ui/image", "arboard/image-data"]
 # Send JPEG XL images as photos: converted to JPEG first, as Telegram takes none.
 jxl = ["dep:jxl", "dep:image"]
 # Desktop notifications for new messages.
@@ -34,6 +34,7 @@ notifications = ["dep:notify-rust"]
 
 [dependencies]
 libtgrs = { path = "../libtgrs", version = "0.2.0" }
+tgrs-tui-ui = { path = "../tgrs-tui-ui", version = "0.2.0" }
 arboard.workspace = true
 jiff.workspace = true
 clap.workspace = true
@@ -49,8 +50,6 @@ notify-rust = { workspace = true, optional = true }
 nucleo-matcher.workspace = true
 qrcode.workspace = true
 ratatui.workspace = true
-ratatui-explorer.workspace = true
-ratatui-image = { workspace = true, optional = true }
 serde.workspace = true
 signal-hook.workspace = true
 thiserror.workspace = true

@@ -77,3 +77,31 @@ anywhere. **Alternatives**: `forbid` (needs the call in another crate or in tdli
 prints those doc comments in `--help`, and the refactor changes nothing a user sees.
 **Alternatives**: documenting them (changes `--help`). **Cost**: a new clap item without a
 doc comment isn't flagged there.
+
+## 2026-12-06 The design system owns the theme's defaults; `theme.toml` stays in the frontend
+
+**Decision**: `tgrs_tui_ui::tokens` holds the highlight groups and border surfaces (with
+their `theme.toml` names), the built-in definitions, link inheritance and the border
+defaults, and builds the `Theme`; `tgrs::settings::theme` reads `theme.toml` (colours,
+`"none"`, modifiers) and lays its overrides over the defaults. **Why**: the look is set in
+one place, the design system, and the design system reads no file. **Alternatives**: the
+whole theme in the frontend (the design system would take every style as an argument).
+**Cost**: the group names are part of the design system's API.
+
+## 2026-12-06 `image` is allowed in the design system
+
+**Decision**: `tgrs-tui-ui` may depend on `image` (CRATES.md), behind its `image` feature,
+which tgrs's `media-preview` turns on. **Why**: the table already gives the image previews
+to the design system, and ratatui-image takes only an `image::DynamicImage`; the row left
+`image` out. **Alternatives**: previews in the frontend (needs `ratatui-image` there,
+against the table). **Cost**: none; tgrs still decodes the images.
+
+## 2026-12-06 The file explorer's keys cross as plain values
+
+**Decision**: `tgrs_tui_ui::molecules::explorer` takes its own `Key`s; tgrs maps the
+terminal's keys to them exactly as ratatui-explorer's crossterm mapping did (`j`/`k`, the
+arrows, `h`/`l`, Backspace, Enter, Home/End, PageUp/PageDown, Ctrl+H for hidden files), and
+ratatui-explorer is built without its crossterm feature. **Why**: crossterm is the
+frontend's; the design system knows no terminal input. **Cost**: a key ratatui-explorer
+adds later isn't picked up until the mapping is.
+

@@ -8,7 +8,10 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-use crate::settings::{BorderSurface, HighlightGroup, Theme};
+use crate::tokens::{
+    groups::{BorderSurface, HighlightGroup},
+    theme::Theme,
+};
 
 /// The frame of a pane titled `title`.
 pub fn block<'a>(theme: &Theme, title: impl Into<Line<'a>>, focused: bool) -> Block<'a> {
@@ -81,3 +84,6 @@ pub fn selection_marker(theme: &Theme, selected: bool) -> Span<'static> {
         Span::raw(" ".repeat(marker.width()))
     }
 }
+
+#[cfg(test)]
+mod tests;

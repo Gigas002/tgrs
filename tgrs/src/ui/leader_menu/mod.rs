@@ -4,7 +4,7 @@ use crate::{
     settings::ActionBinding,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    ui::popup_list::{self, MouseHit, PopupRow},
+    ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
 use ratatui::{
@@ -13,6 +13,7 @@ use ratatui::{
     text::{Line, Span},
 };
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// One entry of the menu: a `[leader_menu]` key and what it runs.
@@ -186,7 +187,7 @@ impl Component for LeaderMenu {
         let Some(layout) = self.last_layout else {
             return Ok(None);
         };
-        match popup_list::mouse_hit(mouse, layout.popup, layout.offset) {
+        match mouse::list_hit(mouse, layout.popup, layout.offset) {
             MouseHit::Previous => self.move_selection(false),
             MouseHit::Next => self.move_selection(true),
             MouseHit::Outside => return Ok(Some(Action::HideLeaderMenu)),

@@ -60,7 +60,7 @@ Unchanged: [README.md](../README.md), [docs/USAGE.md](USAGE.md).
 - [x] 1.1 Dependencies updated (ratatui-image 12), dependabot grouped (6e9cc45).
 - [x] 1.2 Workspace lints; public items documented; module folders, the component tests
       as sibling `tests.rs`; crate READMEs.
-- [ ] 1.3 `tgrs-tui-ui`: tokens, atoms, molecules, the preview and the explorer; tgrs
+- [x] 1.3 `tgrs-tui-ui`: tokens, atoms, molecules, the preview and the explorer; tgrs
       draws with them. Done when the golden is identical.
 - [ ] 1.4 The loop over `Events` and `Clock`; no component reads the clock.
 - [ ] 1.5 The screens: state, view model, view; the shared widgets. Done when the golden
@@ -83,3 +83,11 @@ before the last.
   level documented, except 9 clap prints in `--help` (DECISIONS.md); 74 single-file modules became folders, the component tests moved from
   `ui/tests/<x>.rs` to `ui/<x>/tests.rs` and 15 blocks of the parents' `tests.rs` to their
   modules (548 tests before and after); crate READMEs. Golden and `--help` identical.
+- 1.3: `tgrs-tui-ui` with `tokens` (groups, theme: defaults, links, borders), `atoms`
+  (`pane`, `image`) and `molecules` (`popup_list`, `explorer`), 21 tests of its own; tgrs
+  keeps `theme.toml`'s overrides (`settings::theme::resolve`), mouse input on lists
+  (`ui::mouse`) and the preview cache, and maps keys to the explorer's as ratatui-explorer
+  did. `image` added to the crate's row in CRATES.md (DECISIONS.md). The golden, now with
+  the file explorer (baseline re-recorded from step 1.2's commit), is identical but for the
+  explorer's working directory, which differs between the two trees.
+

@@ -7,7 +7,6 @@ use crate::ui::chat_actions::{chat_command_action, move_pinned_action};
 use crate::ui::chat_list_window::{CHAT_LIST_ITEM_ROWS, chat_list_item_text, open_chat};
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
-use crate::ui::pane;
 use crossterm::event::{MouseButton, MouseEventKind};
 use libtgrs::model::ChatListEntry;
 use libtgrs::tdlib_rs::enums::ChatList;
@@ -16,6 +15,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
 use std::sync::Arc;
+use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Archived chats loaded per request once the selection nears the end.

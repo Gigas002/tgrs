@@ -5,12 +5,12 @@ use crate::{
     app::action::Action,
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
-    ui::popup_list::{self, PopupRow},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{Transfer, TransferPurpose, TransferState};
 use ratatui::{Frame, layout::Rect, text::Span};
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Downloads · p pause/resume · x cancel · enter open · c clear";

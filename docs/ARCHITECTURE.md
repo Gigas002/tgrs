@@ -11,7 +11,7 @@ onto this repository, and what doesn't follow them yet.
 | Crate | Layer | Status | Owns |
 | ----- | ----- | ------ | ---- |
 | `libtgrs` | Domain and use cases | exists | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model |
-| `tgrs-tui-ui` | Design system | planned | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget |
+| `tgrs-tui-ui` | Design system | exists | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget |
 | `tgrs` | Frontend | exists | The binary: cli, config, settings, logger, app, desktop integrations (credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
@@ -32,10 +32,8 @@ Files live in XDG directories: config in `$XDG_CONFIG_HOME/tgrs`, the TDLib data
 `$XDG_DATA_HOME/tgrs/tdlib` (encrypted with a key from the keychain), logs in `$XDG_STATE_HOME/tgrs`.
 Settings are only changed by editing these files; the UI never writes them.
 
-Today, UI component tests need access to private component state, so they are child
-modules of each component, kept in `ui/tests/<element>.rs` (attached with `#[path]`);
-shared test helpers are in `ui/tests/mod.rs`. With the screens split (§4.1) they become
-sibling `tests.rs` files (§1.3).
+UI component tests are each component's sibling `tests.rs` (§1.3); the helpers they share
+are in `ui/tests/mod.rs`.
 
 Native libraries are linked from the system: TDLib (`tdjson`, found with `pkg-config`)
 and libdbus (`keychain`). Media is played by external programs through `xdg-open`. CI builds TDLib at
@@ -48,11 +46,7 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **New crates** to create: `tgrs-tui-ui`.
-- **Manifests against [CRATES.md](CRATES.md)** (`check_crates.py`, run 2026-12-05 on the code as it was):
-  - `tgrs` depends on `ratatui-explorer`, restricted to other crates
-  - `tgrs` depends on `ratatui-image`, restricted to other crates
-- **UI** (§4.1): the look moves into the design system crate (tokens, atoms, molecules); each screen splits into state (`mod.rs`), `view_model/` and `view/`; widgets become `Props` + `props(...)` + `render`; the loop takes its clock and key source as ports; UI tests by layer (§7.8).
+- **UI** (§4.1): each screen splits into state (`mod.rs`), `view_model/` and `view/`; widgets become `Props` + `props(...)` + `render`; the loop takes its clock and key source as ports; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 - **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
 

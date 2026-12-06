@@ -3,9 +3,9 @@ use crate::{
     app::context::AppContext,
     app::event::Event,
     settings::HighlightGroup,
+    ui::attachment,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    ui::{attachment, pane},
 };
 use arboard::Clipboard;
 use crossterm::event::KeyCode;
@@ -22,6 +22,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 use unicode_width::UnicodeWidthChar;
 

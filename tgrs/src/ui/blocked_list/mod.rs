@@ -5,12 +5,12 @@ use crate::{
     app::context::AppContext,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    ui::popup_list::{self, PopupRow},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{BlockedSender, ChatKind, TdMessageSender};
 use ratatui::{Frame, layout::Rect, text::Span};
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The blocked list popup.

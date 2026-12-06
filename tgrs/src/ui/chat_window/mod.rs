@@ -5,7 +5,6 @@ use crate::{
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
     ui::message::{self, MessageRow},
-    ui::pane,
 };
 use arboard::Clipboard;
 use crossterm::event::{KeyCode, MouseEventKind};
@@ -16,6 +15,7 @@ use ratatui::{
     widgets::{List, ListDirection, ListItem, ListState, Padding, Paragraph},
 };
 use std::sync::Arc;
+use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `ChatWindow` is a struct that represents a window for displaying a chat.

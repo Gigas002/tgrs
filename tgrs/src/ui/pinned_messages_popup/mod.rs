@@ -3,7 +3,7 @@ use crate::{
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
     ui::message,
-    ui::popup_list::{self, MouseHit},
+    ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
 use libtgrs::model::MessageEntry;
@@ -145,7 +145,7 @@ impl Component for PinnedMessagesPopup {
         let Some(popup) = self.last_popup else {
             return Ok(None);
         };
-        match popup_list::mouse_hit(mouse, popup, 0) {
+        match mouse::list_hit(mouse, popup, 0) {
             MouseHit::Previous => self.go_previous(),
             MouseHit::Next => self.go_next(),
             MouseHit::Outside => return Ok(Some(Action::HidePinnedMessagesPopup)),

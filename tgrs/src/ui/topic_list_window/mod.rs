@@ -8,7 +8,6 @@ use crate::ui::chat_list_window::{
 };
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
-use crate::ui::pane;
 use crossterm::event::{MouseButton, MouseEventKind};
 use libtgrs::model::{TopicEntry, format_short_timestamp};
 use ratatui::Frame;
@@ -16,6 +15,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
 use std::sync::Arc;
+use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 use unicode_width::UnicodeWidthStr;
 

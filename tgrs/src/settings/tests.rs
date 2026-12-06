@@ -515,7 +515,7 @@ fn link_cycles_are_reported_not_fatal() {
     let (file, parse_warnings) = crate::config::theme::parse(&table);
     assert!(parse_warnings.is_empty());
     let mut warnings = Vec::new();
-    let theme = Theme::resolve(&file, &mut warnings);
+    let theme = theme::resolve(&file, &mut warnings);
     assert!(warnings.iter().any(|w| w.contains("cycle")), "{warnings:?}");
     assert_eq!(theme.style(HighlightGroup::Normal).fg, Some(Color::Reset));
 }

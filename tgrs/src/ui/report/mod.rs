@@ -8,7 +8,6 @@ use crate::{
     settings::{BorderSurface, HighlightGroup},
     ui::component_traits::{Component, HandleFocus},
     ui::message,
-    ui::popup_list::{self, PopupRow},
     ui::text_input::{self, TextInput},
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
@@ -20,6 +19,7 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
 };
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Widest the chat's name gets in the popup title.

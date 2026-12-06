@@ -5,12 +5,13 @@ use crate::{
     settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    ui::popup_list::{self, MouseHit, PopupRow},
+    ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
 use libtgrs::model::{MessageEntry, TdMessageReplyTo};
 use ratatui::{Frame, layout::Rect, text::Span};
 use std::{io, sync::Arc};
+use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// One row of the menu.
@@ -237,7 +238,7 @@ impl Component for MessageActions {
         let Some((popup, offset)) = self.last_popup else {
             return Ok(None);
         };
-        match popup_list::mouse_hit(mouse, popup, offset) {
+        match mouse::list_hit(mouse, popup, offset) {
             MouseHit::Previous => self.move_selection(false),
             MouseHit::Next => self.move_selection(true),
             MouseHit::Outside => return Ok(Some(Action::HideMessageActions)),

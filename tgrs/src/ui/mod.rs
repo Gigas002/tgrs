@@ -41,13 +41,13 @@ pub mod leader_menu;
 pub mod message;
 /// The message actions popup.
 pub mod message_actions;
+/// Mouse input on lists.
+pub mod mouse;
 pub mod notification_settings;
-pub mod pane;
 /// A popup to pick from a list.
 pub mod picker;
 /// The pinned messages popup.
 pub mod pinned_messages_popup;
-pub mod popup_list;
 #[cfg(feature = "media-preview")]
 pub mod preview;
 pub mod privacy;

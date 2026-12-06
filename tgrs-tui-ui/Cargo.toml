@@ -1,0 +1,25 @@
+[package]
+name = "tgrs-tui-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "tgrs's terminal design system: tokens, atoms, molecules; no domain logic"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+image = { workspace = true, optional = true }
+ratatui.workspace = true
+ratatui-explorer = { workspace = true, default-features = false }
+ratatui-image = { workspace = true, optional = true }
+unicode-width.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+# Images drawn in the terminal's graphics protocol (or half blocks).
+image = ["dep:image", "dep:ratatui-image"]
+
+[lints]
+workspace = true

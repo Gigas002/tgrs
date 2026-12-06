@@ -55,14 +55,3 @@ fn the_cache_drops_the_oldest_previews() {
     assert!(previews.request(1, &file(0)).is_some());
     assert!(previews.request(1, &file(39)).is_none());
 }
-
-#[test]
-fn images_fit_their_area() {
-    let area = Rect::new(0, 0, 40, 8);
-    let (width, height) = fit(area, 4000, 3000);
-    assert!(width <= 40 && height <= 8);
-    assert!(
-        width == 40 || height == 8,
-        "fills one side: {width}x{height}"
-    );
-}

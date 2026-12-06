@@ -5,7 +5,7 @@ use crate::ui::chat_actions::{chat_command_action, move_pinned_action};
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_name::ComponentName::Prompt;
 use crate::ui::component_traits::{Component, HandleFocus};
-use crate::ui::{message, pane};
+use crate::ui::message;
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use libtgrs::model::{ChatKind, ChatListEntry, MessageEntry, format_short_timestamp};
 use libtgrs::tdlib_rs::enums::{ChatList, UserStatus};
@@ -15,6 +15,7 @@ use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListDirection, ListState, Paragraph};
 use std::sync::Arc;
+use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 use unicode_width::UnicodeWidthStr;
 

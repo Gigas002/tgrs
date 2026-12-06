@@ -1,5 +1,5 @@
 [workspace]
-members = ["libtgrs", "tgrs"]
+members = ["libtgrs", "tgrs", "tgrs-tui-ui"]
 resolver = "3"
 
 [workspace.package]

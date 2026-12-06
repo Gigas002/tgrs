@@ -36,7 +36,7 @@ flowchart TD
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
 | `libtgrs` |  |  | `serde_json`, `tdlib-rs` |
-| `tgrs-tui-ui` |  |  | `ratatui`, `ratatui-explorer`, `ratatui-image` |
+| `tgrs-tui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs` | `libtgrs`, `tgrs-tui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
@@ -58,7 +58,7 @@ flowchart TD
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
 | `libtgrs` | Domain and use cases | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model | the terminal, rendering |
-| `tgrs-tui-ui` (planned) | Design system | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
+| `tgrs-tui-ui` | Design system | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
 | `tgrs` | Frontend | The binary: cli, config, settings, logger, app, desktop integrations (credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets | TDLib calls outside libtgrs |
 
 **Headless first**: everything tgrs does runs without a UI, so every frontend and the

@@ -1,10 +1,10 @@
+use tgrs_tui_ui::atoms::pane;
 use {
     crate::{
         app::action::Action,
         app::context::AppContext,
         settings::HighlightGroup,
         ui::component_traits::{Component, HandleFocus},
-        ui::pane,
     },
     ratatui::{
         layout::Rect,

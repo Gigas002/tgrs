@@ -364,7 +364,7 @@ impl Settings {
             config::theme::load,
         )?
         .unwrap_or_default();
-        let theme = Theme::resolve(&theme_file, &mut warnings);
+        let theme = theme::resolve(&theme_file, &mut warnings);
 
         Ok(Self {
             dirs,

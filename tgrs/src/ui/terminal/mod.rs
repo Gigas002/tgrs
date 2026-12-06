@@ -119,7 +119,7 @@ impl TuiBackend {
         // Ask the terminal how it draws images now, before the event reader
         // takes stdin: a query racing it loses the answer or eats keys
         #[cfg(feature = "media-preview")]
-        let _ = crate::ui::preview::picker();
+        tgrs_tui_ui::atoms::image::query_terminal();
         self.start();
         Ok(())
     }

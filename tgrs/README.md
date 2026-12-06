@@ -14,7 +14,7 @@ May depend on: `libtgrs`, `tgrs-tui-ui`; restricted libraries: `clap`, `crosster
 | `settings` | The resolved settings: command line over files over defaults; the keymap and the theme |
 | `logger` | The log file |
 | `app` | The run loop: actions, the shared context, logging in, media |
-| `ui` | The terminal UI: the components, their layout, the terminal |
+| `ui` | The terminal UI: the components, their layout, mouse input on lists, the terminal |
 | `credentials` | The database key in the system keychain (`keychain` feature) |
 | `editor` | Writing a message in an external editor |
 | `file_chooser` | The desktop's file dialog (`file-chooser` feature) |
