@@ -69,3 +69,20 @@ fn links_mentions_and_code_use_their_theme_groups() {
         Style::default().add_modifier(Modifier::UNDERLINED)
     );
 }
+
+/// A message's time reads against the context's day, not the system's.
+#[test]
+fn the_timestamp_reads_against_the_clocks_day() {
+    use std::sync::Arc;
+
+    use crate::{app::context::AppContext, ui::clock::ManualClock};
+
+    let day = local_time(NOON).date();
+    let time = local_time(NOON).strftime("%H:%M").to_string();
+    let shown = |today| {
+        let app_context = AppContext::for_tests_with_clock(Arc::new(ManualClock::on(today)));
+        timestamp_span(NOON, &app_context).content.into_owned()
+    };
+    assert_eq!(shown(day), time);
+    assert_eq!(shown(day.tomorrow().unwrap()), format!("Yesterday {time}"));
+}

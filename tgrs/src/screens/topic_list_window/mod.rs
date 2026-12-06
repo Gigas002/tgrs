@@ -9,7 +9,7 @@ use crate::settings::HighlightGroup;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crossterm::event::{MouseButton, MouseEventKind};
-use libtgrs::model::{TopicEntry, format_short_timestamp};
+use libtgrs::model::{TopicEntry, format_short_timestamp_on, local_time};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span, Text};
@@ -40,7 +40,7 @@ pub(crate) fn topic_list_item_text(
         .as_ref()
         .map(|message| {
             vec![Span::styled(
-                format_short_timestamp(message.timestamp()),
+                format_short_timestamp_on(&local_time(message.timestamp()), app_context.today()),
                 theme.style(HighlightGroup::Timestamp),
             )]
         })

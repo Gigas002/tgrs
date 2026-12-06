@@ -7,7 +7,9 @@ use crate::ui::component_name::ComponentName::Prompt;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::message;
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-use libtgrs::model::{ChatKind, ChatListEntry, MessageEntry, format_short_timestamp};
+use libtgrs::model::{
+    ChatKind, ChatListEntry, MessageEntry, format_short_timestamp_on, local_time,
+};
 use libtgrs::tdlib_rs::enums::{ChatList, UserStatus};
 use nucleo_matcher::{Matcher, Utf32Str};
 use ratatui::Frame;
@@ -90,7 +92,7 @@ pub(crate) fn chat_list_item_text(
         .as_ref()
         .map(|message| {
             vec![Span::styled(
-                format_short_timestamp(message.timestamp()),
+                format_short_timestamp_on(&local_time(message.timestamp()), app_context.today()),
                 theme.style(HighlightGroup::Timestamp),
             )]
         })

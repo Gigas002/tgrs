@@ -23,7 +23,7 @@ mod timestamps {
     use jiff::civil::{Date, date};
     use jiff::tz::TimeZone;
 
-    use crate::model::message::{format_short_timestamp_on, format_timestamp_on};
+    use crate::model::{format_short_timestamp_on, format_timestamp_on};
 
     const TODAY: Date = date(2026, 3, 2);
 

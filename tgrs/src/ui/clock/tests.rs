@@ -15,3 +15,11 @@ fn the_system_clock_goes_forward() {
     let first = clock.now();
     assert!(clock.now() >= first);
 }
+
+#[test]
+fn a_manual_clock_keeps_its_day() {
+    let day = jiff::civil::date(2026, 3, 2);
+    let clock = ManualClock::on(day);
+    clock.advance(Duration::from_secs(3 * 24 * 3600));
+    assert_eq!(clock.today(), day);
+}

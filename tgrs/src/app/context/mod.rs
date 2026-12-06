@@ -96,6 +96,11 @@ impl AppContext {
         self.clock.now()
     }
 
+    /// Today, from the context's clock.
+    pub fn today(&self) -> jiff::civil::Date {
+        self.clock.today()
+    }
+
     /// `[app]`.
     pub fn app_config(&self) -> &App {
         &self.app

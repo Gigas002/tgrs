@@ -107,4 +107,9 @@ before the last.
   view models carry the wording and the kind of each part, their views pick the styles;
   each `mod.rs` starts with its sketch. The status bar's message expiry is a state method
   its `draw` calls first, as before. Golden identical.
+- 1.4, missed then: timestamps were formatted against today's date read from the system
+  inside libtgrs. `Clock::today` gives the day (`ManualClock::on` fixes it); the chat
+  list, the topic list, the search overlay and the message widget format with libtgrs's
+  `format_*_on` and the context's day. New test: a message's time reads "Yesterday" by the
+  clock's day; it fails with the system's day.
 

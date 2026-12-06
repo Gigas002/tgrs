@@ -6,7 +6,7 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::KeyCode;
-use libtgrs::model::{MessageEntry, format_timestamp};
+use libtgrs::model::{MessageEntry, format_timestamp_on, local_time};
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -228,7 +228,8 @@ impl Component for SearchOverlay {
             .results
             .iter()
             .map(|m| {
-                let ts_str = format_timestamp(m.timestamp());
+                let ts_str =
+                    format_timestamp_on(&local_time(m.timestamp()), self.app_context.today());
                 // One line: a caption follows its media label
                 let preview = m
                     .message_content_to_string()

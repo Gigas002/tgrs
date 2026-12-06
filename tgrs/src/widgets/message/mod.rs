@@ -3,7 +3,7 @@
 use jiff::civil::Date;
 use libtgrs::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
-    TextLine, TextStyle, format_duration, format_size, format_timestamp, local_time,
+    TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
 };
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span, Text};
@@ -21,7 +21,10 @@ pub const AUTHOR_GROUP_MAX_GAP_SECS: i32 = 7 * 60;
 
 /// A message's time, styled.
 pub fn timestamp_span(timestamp: i32, app_context: &AppContext) -> Span<'static> {
-    Span::styled(format_timestamp(timestamp), app_context.style_timestamp())
+    Span::styled(
+        format_timestamp_on(&local_time(timestamp), app_context.today()),
+        app_context.style_timestamp(),
+    )
 }
 
 /// How message text is drawn: the base style, and the theme's styles for

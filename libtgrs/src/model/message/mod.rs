@@ -29,7 +29,7 @@ pub fn format_timestamp(timestamp: i32) -> String {
 }
 
 /// [`format_timestamp`] as seen on `today`.
-pub(crate) fn format_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
+pub fn format_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
     let format = if time.date() == today {
         "%H:%M"
     } else if today
@@ -50,7 +50,7 @@ pub fn format_short_timestamp(timestamp: i32) -> String {
 }
 
 /// [`format_short_timestamp`] as seen on `today`.
-pub(crate) fn format_short_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
+pub fn format_short_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
     let format = match time.date().duration_until(today).as_hours() / 24 {
         0 => "%H:%M",
         1..=6 => "%a",

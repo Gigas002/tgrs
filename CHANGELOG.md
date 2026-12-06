@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - Messages can be written and edited in your editor: `alt+e` in the prompt opens its text (a new message, a reply, an edit or a caption), `E` on one of your messages edits it there. The editor is `app.editor`, else `$EDITOR`, else `$VISUAL`, else `vi`.
 - Files to send (`alt+u`) are picked in the desktop's own file dialog, through the XDG desktop portal, several at once (`file-chooser` feature, on by default). Without a portal the built-in explorer is shown, as it is with `app.file_chooser = "builtin"`.
 - Sending images asks whether to send them as photos (compressed) or as files (original quality), in a popup with its own `[send_as]` keymap section. Other files are sent as files either way.
+- libtgrs: `format_timestamp_on` and `format_short_timestamp_on`, which format a time as seen on a given day, are public.
 
 ### Changed
 
