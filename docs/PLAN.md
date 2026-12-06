@@ -150,4 +150,8 @@ before the last.
   sticker's image through a callback, as the previews' cache is the screen's. The scratch
   message golden gained a sticker walk (tabs scrolled, a set loading, an empty set), its
   baseline recorded at the previous commit; both goldens identical.
+- 1.5, the composer (`prompt_window`) split: its view model, built for the area as the
+  text wraps to it, carries the title (mode, attached files, silent sending), the count
+  and the rows in view as selected or plain runs with the cursor; the screen still tells
+  the layout the extra rows. Both goldens identical.
 

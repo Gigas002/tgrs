@@ -21,21 +21,6 @@ fn reply_message_action_sets_reply_mode() {
 }
 
 #[test]
-fn reply_title_handles_multibyte_preview_at_byte_cutoff() {
-    let preview = "й".repeat(21);
-    assert_eq!(
-        PromptWindow::reply_title(&preview),
-        format!("Replying to: {preview}")
-    );
-
-    let long_preview = "й".repeat(41);
-    assert_eq!(
-        PromptWindow::reply_title(&long_preview),
-        format!("Replying to: {}...", "й".repeat(39))
-    );
-}
-
-#[test]
 fn edit_message_action_sets_edit_mode() {
     let mut window = create_test_prompt_window();
     let (tx, _rx) = unbounded_channel();

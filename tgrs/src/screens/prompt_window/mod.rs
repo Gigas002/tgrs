@@ -1,9 +1,17 @@
+//! The composer under the chat: what you write, with its mode in the title (a message, a
+//! reply, an edit, a search), the attached files, and the characters left.
+//!
+//! ```text
+//! ┌ Message Ferris ──────────────────────────── 12 / 4096 ┐
+//! │hello there, a draft message█                           │
+//! └────────────────────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::{Action, Modifiers},
     app::context::AppContext,
     app::event::Event,
     attachment,
-    settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
 };
@@ -11,23 +19,14 @@ use arboard::Clipboard;
 use crossterm::event::KeyCode;
 use libtgrs::client::SendAs;
 use libtgrs::model::td_enums::TdMessageReplyToMessage;
-use ratatui::{
-    Frame,
-    layout::{Position, Rect},
-    text::{Line, Span},
-    widgets::Paragraph,
-};
+use ratatui::{Frame, layout::Rect};
 use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tgrs_tui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 use unicode_width::UnicodeWidthChar;
-
-/// Longest text message Telegram accepts, in characters.
-const MESSAGE_MAX_CHARS: usize = 4096;
 
 /// `DirSelection` is an enum that represents the direction of the selection.
 /// It is used to keep track of the direction of the selection when the user
@@ -878,28 +877,6 @@ impl PromptWindow {
         &self.input.mode
     }
 
-    fn reply_title(preview: &str) -> String {
-        if preview.is_empty() {
-            return "Replying to message".into();
-        }
-
-        const MAX_TITLE_CHARS: usize = 40;
-        const PREVIEW_CHARS: usize = MAX_TITLE_CHARS - 1;
-
-        let mut cutoff = None;
-        for (char_index, (byte_index, _)) in preview.char_indices().enumerate() {
-            if char_index == PREVIEW_CHARS {
-                cutoff = Some(byte_index);
-            }
-
-            if char_index == MAX_TITLE_CHARS {
-                let cutoff = cutoff.unwrap_or(byte_index);
-                return format!("Replying to: {}...", &preview[..cutoff]);
-            }
-        }
-
-        format!("Replying to: {preview}")
-    }
     /// Update the input area of the `PromptWindow`.
     /// It is used to update the input area of the `PromptWindow` when a new
     /// line is inserted or deleted.
@@ -1290,133 +1267,18 @@ impl Component for PromptWindow {
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
         self.sync_draft();
         self.update_input(area);
-
-        let app_context = Arc::clone(&self.app_context);
-        let theme = app_context.theme();
-        let character_count: usize = self.input.text().iter().map(Vec::len).sum::<usize>()
-            + self.input.text().len().saturating_sub(1);
-        // Inside the borders
-        let width = usize::from(area.width.saturating_sub(2));
-        let visible_rows = usize::from(area.height.saturating_sub(2)).max(1);
-        let (rows, cursor_row, cursor_col) = self.input.rows(width);
-        // The cursor's row stays in view
-        let scroll = cursor_row.saturating_sub(visible_rows - 1);
-
-        let (text, style_text, extra_rows) = if self.focused {
-            let normal = self.app_context.style_prompt_message_text();
-            let selected = self.app_context.style_prompt_message_text_selected();
-            let lines = rows
-                .iter()
-                .skip(scroll)
-                .take(visible_rows)
-                .map(|&(line, start, end)| {
-                    // One span per run of selected or unselected text
-                    let cells = &self.input.text()[line][start..end];
-                    let mut spans: Vec<Span> = Vec::new();
-                    for run in cells.chunk_by(|a, b| a.selected == b.selected) {
-                        let style = if run[0].selected { selected } else { normal };
-                        spans.push(Span::styled(
-                            run.iter().map(|cell| cell.c).collect::<String>(),
-                            style,
-                        ));
-                    }
-                    Line::from(spans)
-                })
-                .collect::<Vec<Line>>();
-            let extra_rows = u16::try_from(rows.len() - 1).unwrap_or(u16::MAX);
-            (lines, self.app_context.style_prompt(), extra_rows)
-        } else {
-            (
-                vec![Line::from(format!(
-                    "Press {} to write a message",
-                    self.focused_keys
-                        .iter()
-                        .map(|e| e.to_string())
-                        .collect::<Vec<String>>()
-                        .join(" or ")
-                ))],
-                theme.style(HighlightGroup::Placeholder),
-                0,
-            )
-        };
+        let vm = view_model::build(self, area);
         // The layout makes room for the wrapped text from the next frame on
-        if self.app_context.set_prompt_extra_rows(extra_rows) {
+        if self.app_context.set_prompt_extra_rows(vm.extra_rows) {
             self.app_context.mark_dirty();
         }
-
-        // Set title based on mode (sending, editing, replying, search)
-        let title: String = match &self.input.mode {
-            Mode::SearchChatList => "Search chats".into(),
-            Mode::SearchChatMessages => "Search messages".into(),
-            Mode::Edit(_) => "Editing message".into(),
-            Mode::Reply(_) => {
-                let tg_context = self.app_context.store();
-                let preview = tg_context.reply_message_text();
-                Self::reply_title(&preview)
-            }
-            Mode::Normal => {
-                let store = self.app_context.store();
-                match (store.name_of_open_chat_id(), store.open_topic()) {
-                    (Some(name), Some(topic)) => format!("Message {name} › {}", topic.name),
-                    (Some(name), None) => format!("Message {name}"),
-                    (None, _) => "Message".into(),
-                }
-            }
-        };
-
-        // Attached files come first: they go with the next message
-        let title = if self.attachments.is_empty() || !self.can_attach() {
-            title
-        } else {
-            format!(
-                "📎 {} · enter sends, esc makes it text · {title}",
-                attachment::names(&self.attachments)
-            )
-        };
-
-        // Edits and searches aren't sent
-        let title = if self.app_context.store().sends_silently()
-            && matches!(self.input.mode, Mode::Normal | Mode::Reply(_))
-        {
-            format!("🔕 without sound · {title}")
-        } else {
-            title
-        };
-
-        let counter_style = if character_count > MESSAGE_MAX_CHARS {
-            theme.style(HighlightGroup::Error)
-        } else {
-            theme.style(HighlightGroup::MessageSecondary)
-        };
-        let mut block = pane::composer_block(theme, pane::title(&title), self.focused);
-        if self.focused
-            && matches!(
-                self.input.mode,
-                Mode::Normal | Mode::Edit(_) | Mode::Reply(_)
-            )
-        {
-            block = block.title(
-                Line::from(Span::styled(
-                    format!(" {character_count} / {MESSAGE_MAX_CHARS} "),
-                    counter_style,
-                ))
-                .right_aligned(),
-            );
-        }
-
-        let input = Paragraph::new(text).style(style_text).block(block);
-
-        frame.render_widget(input, area);
-
-        if self.focused {
-            frame.set_cursor_position(Position {
-                x: area.x + cursor_col as u16 + 1,
-                y: area.y + (cursor_row - scroll) as u16 + 1,
-            });
-        }
+        view::draw(frame, area, self.app_context.theme(), &vm);
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;
