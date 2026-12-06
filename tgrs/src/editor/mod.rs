@@ -16,14 +16,29 @@ mod tests;
 /// Why the text couldn't be edited; it's left as it was.
 #[derive(Debug, thiserror::Error)]
 pub enum EditorError {
+    /// No editor is configured.
     #[error("no editor: set app.editor or $EDITOR")]
     NoEditor,
+    /// The temporary file couldn't be written.
     #[error("can't write the text to edit: {0}")]
     TempFile(io::Error),
     #[error("can't run {program}: {source}")]
-    Spawn { program: String, source: io::Error },
+    /// The editor couldn't be started.
+    Spawn {
+        /// The editor.
+        program: String,
+        /// Why.
+        source: io::Error,
+    },
     #[error("{program} exited with {status}: the text is unchanged")]
-    Failed { program: String, status: String },
+    /// The editor failed.
+    Failed {
+        /// The editor.
+        program: String,
+        /// How it exited.
+        status: String,
+    },
+    /// The edited file couldn't be read.
     #[error("can't read the edited text: {0}")]
     Read(io::Error),
 }

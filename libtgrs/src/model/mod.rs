@@ -1,21 +1,28 @@
 //! Client-side data model: identifiers, messages and chat list rows.
 
 pub mod activity;
+/// Messages that should alert the user.
 pub mod alert;
+/// Chat list rows and chat kinds.
 pub mod chat;
 pub mod draft;
 pub mod ids;
+/// Messages, their text and media.
 pub mod message;
 pub mod moderation;
 pub mod notification_settings;
+/// A chat's place in a chat list.
 pub mod ordered_chat;
 pub mod privacy;
 pub mod profile;
 pub mod profile_edit;
 pub mod session;
+/// Stickers and sticker sets.
 pub mod sticker;
 pub mod storage;
+/// Plain copies of TDLib's enums.
 pub mod td_enums;
+/// Forum topics.
 pub mod topic;
 pub mod transfer;
 pub mod username;

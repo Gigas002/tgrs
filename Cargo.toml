@@ -70,3 +70,7 @@ wl-clipboard-rs = "0.9.5"
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]
 opt-level = 3
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"

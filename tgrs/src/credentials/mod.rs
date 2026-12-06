@@ -12,16 +12,20 @@ mod tests;
 /// Keychain service name of tgrs's entries.
 pub const SERVICE: &str = "tgrs";
 
+/// Why the database key couldn't be kept or found.
 #[derive(Debug, thiserror::Error)]
 pub enum CredentialsError {
+    /// The keychain failed.
     #[cfg(feature = "keychain")]
     #[error("keychain: {0}")]
     Keychain(#[from] keyring_core::Error),
 
+    /// tgrs was built without the `keychain` feature.
     #[cfg(not(feature = "keychain"))]
     #[error("tgrs was built without keychain support (the `keychain` feature)")]
     Unsupported,
 
+    /// No random key could be generated.
     #[cfg(feature = "keychain")]
     #[error("failed to generate a database key: {0}")]
     Random(getrandom::Error),
@@ -68,6 +72,7 @@ impl Keychain {
         }
     }
 
+    /// Keeps `key` as the key of the database in `database_dir`.
     pub fn save_database_key(
         &self,
         database_dir: &Path,
@@ -91,18 +96,22 @@ impl Keychain {
 
 #[cfg(not(feature = "keychain"))]
 impl Keychain {
+    /// Always [`CredentialsError::Unsupported`]: built without the `keychain` feature.
     pub fn system() -> Result<Self, CredentialsError> {
         Err(CredentialsError::Unsupported)
     }
 
+    /// Always [`CredentialsError::Unsupported`].
     pub fn load_database_key(&self, _: &Path) -> Result<Option<String>, CredentialsError> {
         Err(CredentialsError::Unsupported)
     }
 
+    /// Always [`CredentialsError::Unsupported`].
     pub fn save_database_key(&self, _: &Path, _: &str) -> Result<(), CredentialsError> {
         Err(CredentialsError::Unsupported)
     }
 
+    /// Always [`CredentialsError::Unsupported`].
     pub fn delete_database_key(&self, _: &Path) -> Result<(), CredentialsError> {
         Err(CredentialsError::Unsupported)
     }

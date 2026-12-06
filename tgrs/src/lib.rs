@@ -11,5 +11,6 @@ pub mod media;
 pub mod notifier;
 pub mod photo;
 pub mod settings;
+/// The terminal UI: the components, their layout and the terminal.
 pub mod ui;
 pub mod utils;

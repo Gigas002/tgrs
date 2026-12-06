@@ -1,9 +1,13 @@
 //! Application orchestration: runs the chosen command and the TUI event loop.
 
+/// What the keys and the client ask the app and the UI to do.
 pub mod action;
 pub mod auth;
+/// The state shared between the run loop and the UI.
 pub mod context;
+/// Why the app stopped.
 pub mod error;
+/// Terminal input.
 pub mod event;
 pub mod keychain;
 pub mod media;

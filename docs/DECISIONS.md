@@ -61,3 +61,19 @@ weekly pull request, and every GitHub Actions update into another. **Why**: one 
 request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
 pull requests of their own (more pull requests). **Cost**: a major that breaks the build
 holds the whole group until it's fixed in that pull request.
+
+## 2026-12-06 `unsafe` is denied, allowed only at TDLib's synchronous call
+
+**Decision**: the workspace sets `unsafe_code = "deny"`; `libtgrs::client::execute`, which
+calls TDLib's `td_execute` (C) because tdlib-rs binds only the asynchronous calls, allows it
+for that module. **Why**: that call has no safe binding, and `forbid` can't be allowed
+anywhere. **Alternatives**: `forbid` (needs the call in another crate or in tdlib-rs).
+**Cost**: an `allow` in a new place would also compile; review catches it.
+
+## 2026-12-06 Clap's definitions stay undocumented where a doc would show in `--help`
+
+**Decision**: `cli::Cli::command`, `cli::Command` and the variants of `config::LogLevel`
+(a clap value) allow `missing_docs`; every other public item is documented. **Why**: clap
+prints those doc comments in `--help`, and the refactor changes nothing a user sees.
+**Alternatives**: documenting them (changes `--help`). **Cost**: a new clap item without a
+doc comment isn't flagged there.

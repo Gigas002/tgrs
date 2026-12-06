@@ -24,16 +24,21 @@ mod tests;
 
 /// Log files are `tgrs.<date>.log` in the log directory.
 pub const FILE_PREFIX: &str = "tgrs";
+/// Log files' extension.
 pub const FILE_SUFFIX: &str = "log";
 
+/// The logger couldn't start.
 #[derive(Debug, thiserror::Error)]
 pub enum LoggerError {
+    /// The log directory couldn't be created.
     #[error("failed to create log directory: {0}")]
     CreateDir(#[source] io::Error),
 
+    /// The rolling log file couldn't be opened.
     #[error(transparent)]
     Appender(#[from] InitError),
 
+    /// Another logger was set already.
     #[error(transparent)]
     SetGlobal(#[from] tracing::subscriber::SetGlobalDefaultError),
 }
@@ -101,6 +106,7 @@ pub fn stderr_filter(level: LogLevel) -> LevelFilter {
     }
 }
 
+/// `tracing`'s filter for `level`.
 pub fn level_filter(level: LogLevel) -> LevelFilter {
     match level {
         LogLevel::Off => LevelFilter::OFF,

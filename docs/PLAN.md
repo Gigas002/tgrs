@@ -58,7 +58,7 @@ Unchanged: [README.md](../README.md), [docs/USAGE.md](USAGE.md).
 ### 1. The layered architecture
 
 - [x] 1.1 Dependencies updated (ratatui-image 12), dependabot grouped (6e9cc45).
-- [ ] 1.2 Workspace lints; public items documented; module folders, the component tests
+- [x] 1.2 Workspace lints; public items documented; module folders, the component tests
       as sibling `tests.rs`; crate READMEs.
 - [ ] 1.3 `tgrs-tui-ui`: tokens, atoms, molecules, the preview and the explorer; tgrs
       draws with them. Done when the golden is identical.
@@ -76,3 +76,10 @@ before the last.
 ## Progress
 
 - 1.1 6e9cc45: ratatui-image 11 → 12 with no code change; the lockfile.
+- 59707fb (found by the golden): hints named one of several keys in the hash map's order,
+  so the Privacy title said "Enter" or "Space" from run to run; the keys come sorted.
+- 1.2: `missing_docs` warns and `unsafe_code` is denied in the workspace (allowed at
+  `client::execute`'s FFI call); the 645 undocumented public items found at every feature
+  level documented, except 9 clap prints in `--help` (DECISIONS.md); 74 single-file modules became folders, the component tests moved from
+  `ui/tests/<x>.rs` to `ui/<x>/tests.rs` and 15 blocks of the parents' `tests.rs` to their
+  modules (548 tests before and after); crate READMEs. Golden and `--help` identical.

@@ -1,3 +1,6 @@
+//! The `tgrs` binary: parses the command line, resolves the settings and runs the app.
+//! The modules are in the crate's library (`lib.rs`).
+
 use std::process::ExitCode;
 
 use clap::Parser;
