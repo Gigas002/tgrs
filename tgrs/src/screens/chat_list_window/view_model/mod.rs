@@ -3,6 +3,7 @@
 
 use super::ChatListWindow;
 use crate::widgets::list_row::{self, PaneProps};
+use unicode_width::UnicodeWidthStr;
 
 /// The chat list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +21,7 @@ pub struct SearchVm {
     pub title: String,
     /// What was typed, then the cursor's mark.
     pub text: String,
-    /// Where the cursor goes: the length of what was typed.
+    /// Where the cursor goes: the width of what was typed, in columns.
     pub cursor: usize,
 }
 
@@ -32,7 +33,7 @@ pub fn build(list: &ChatListWindow, reach: usize) -> ChatListVm {
         search: list.search_mode.then(|| SearchVm {
             title: "Search chats".to_owned(),
             text: format!("{}_", list.search_input),
-            cursor: list.search_input.len(),
+            cursor: list.search_input.width(),
         }),
         list: PaneProps {
             title: "Chats".to_owned(),
