@@ -99,4 +99,8 @@ before the last.
 - 9dec258 (found by the gates): the editor tests' fake editor was executed right after it
   was written, and failed with "Text file busy" when another test forked meanwhile (2 in
   144 parallel runs); it runs through `sh` now (0 in 240).
+- 1.5, 200359b: the components moved to `screens/`, the message lines to `widgets/message/`.
+- 1.5, list popups: the ten popups that are one popup list split into state (`mod.rs`),
+  `view_model::build` (to `popup_list::Props`, with the wording helpers it alone used) and
+  `view::draw`; 27 view model tests and 10 view tests. Golden identical.
 

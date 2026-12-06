@@ -2,23 +2,17 @@ use crate::{
     app::action::{Action, ChatCommand},
     app::context::AppContext,
     app::event::Event,
-    settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
-    widgets::message,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::{
     model::{ChatKind, ChatState, PinMoveError, move_pinned},
     store::Store,
 };
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
-
-/// Widest the chat's name gets in the menu title.
-const TITLE_NAME_WIDTH: usize = 30;
 
 /// What running `command` on `chat_id` from a key does: commands that need a
 /// confirmation open the menu waiting for it, others run right away.
@@ -247,16 +241,6 @@ impl ChatActions {
         keys
     }
 
-    fn title(&self) -> String {
-        match self.chat.as_ref() {
-            Some(chat) if !chat.title.is_empty() => {
-                let name = message::truncate_display_width(&chat.title, TITLE_NAME_WIDTH);
-                format!("{} {name}", chat.kind.icon())
-            }
-            _ => "Chat actions".to_owned(),
-        }
-    }
-
     #[cfg(test)]
     fn labels(&self) -> Vec<&'static str> {
         self.items.iter().map(|item| item.label).collect()
@@ -348,50 +332,17 @@ impl Component for ChatActions {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if self.chat.is_none() || self.items.is_empty() {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self, theme) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let rows: Vec<PopupRow> = self
-            .items
-            .iter()
-            .map(|item| {
-                let mut label = vec![Span::raw(item.label)];
-                if let Some(reason) = item.disabled {
-                    label.push(Span::styled(
-                        format!(" ({reason})"),
-                        theme.style(HighlightGroup::Muted),
-                    ));
-                }
-                if self.armed == Some(item.command) {
-                    label.push(Span::styled(
-                        "  again to confirm",
-                        theme.style(HighlightGroup::Warning),
-                    ));
-                }
-                PopupRow {
-                    key: self
-                        .chat_list_keys(item.command)
-                        .first()
-                        .map(ToString::to_string)
-                        .unwrap_or_default(),
-                    label,
-                    disabled: item.disabled.is_some(),
-                }
-            })
-            .collect();
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            &self.title(),
-            &rows,
-            self.selected,
-            28,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

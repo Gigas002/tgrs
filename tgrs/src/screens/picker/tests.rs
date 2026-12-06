@@ -7,18 +7,18 @@ use crossterm::event::KeyModifiers;
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn picker() -> (Picker, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn picker() -> (Picker, mpsc::UnboundedReceiver<Action>) {
     let mut picker = Picker::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     picker.register_action_handler(tx).unwrap();
     (picker, rx)
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn reactions() -> PickerKind {
+pub(super) fn reactions() -> PickerKind {
     PickerKind::Reactions {
         message_id: 7,
         reactions: vec![

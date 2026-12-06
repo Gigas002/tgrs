@@ -4,7 +4,7 @@ use libtgrs::model::{Audience, PrivacyRules};
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn popup() -> (Privacy, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn popup() -> (Privacy, mpsc::UnboundedReceiver<Action>) {
     let mut popup = Privacy::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     popup.register_action_handler(tx).unwrap();
@@ -12,7 +12,7 @@ fn popup() -> (Privacy, mpsc::UnboundedReceiver<Action>) {
     (popup, rx)
 }
 
-fn rules(audience: Audience) -> PrivacyRules {
+pub(super) fn rules(audience: Audience) -> PrivacyRules {
     PrivacyRules {
         audience,
         ..PrivacyRules::default()
@@ -21,7 +21,7 @@ fn rules(audience: Audience) -> PrivacyRules {
 
 /// Last seen for contacts, with Ferris (5) always; the phone number for
 /// nobody; finding by number for everybody; read time shown.
-fn loaded() -> Action {
+pub(super) fn loaded() -> Action {
     let mut last_seen = rules(Audience::Contacts);
     last_seen.always_users = vec![5];
     Action::PrivacyLoaded(PrivacySettings {
@@ -34,11 +34,11 @@ fn loaded() -> Action {
     })
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn screen(popup: &mut Privacy) -> String {
+pub(super) fn screen(popup: &mut Privacy) -> String {
     let (width, height) = (110, 12);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal

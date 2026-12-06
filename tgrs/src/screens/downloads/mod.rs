@@ -8,9 +8,8 @@ use crate::{
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{Transfer, TransferPurpose, TransferState};
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Downloads · p pause/resume · x cancel · enter open · c clear";
@@ -205,46 +204,21 @@ impl Component for Downloads {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        if self.visible {
+            // Progress comes in from TDLib all the time
+            self.refresh();
         }
-        // Progress comes in from TDLib all the time
-        self.refresh();
-        let theme = self.app_context.theme();
-        let rows: Vec<PopupRow> = if self.entries.is_empty() {
-            vec![PopupRow {
-                key: String::new(),
-                label: vec![Span::raw(
-                    "No downloads yet: s or x on a message starts one",
-                )],
-                disabled: true,
-            }]
-        } else {
-            self.entries
-                .iter()
-                .map(|transfer| PopupRow {
-                    key: String::new(),
-                    label: vec![Span::raw(format!(
-                        "{} {} · {}",
-                        state_icon(&transfer.state),
-                        transfer.name,
-                        transfer.status_text()
-                    ))],
-                    disabled: transfer.is_finished() && transfer.state != TransferState::Done,
-                })
-                .collect()
-        };
-        let selected = if self.entries.is_empty() {
-            usize::MAX
-        } else {
-            self.selected
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame, area, theme, TITLE, &rows, selected, 56,
-        ));
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
+        }
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

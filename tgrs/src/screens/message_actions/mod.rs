@@ -2,16 +2,14 @@ use crate::{
     app::action::{Action, MessageCommand},
     app::context::AppContext,
     app::event::Event,
-    settings::HighlightGroup,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
 use libtgrs::model::{MessageEntry, TdMessageReplyTo};
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// One row of the menu.
@@ -184,13 +182,6 @@ impl MessageActions {
         });
         keys
     }
-
-    fn shortcut_label(&self, command: MessageCommand) -> String {
-        self.chat_keys(command)
-            .first()
-            .map(ToString::to_string)
-            .unwrap_or_default()
-    }
 }
 
 impl HandleFocus for MessageActions {
@@ -250,40 +241,17 @@ impl Component for MessageActions {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible || self.items.is_empty() {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self, theme) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let rows: Vec<PopupRow> = self
-            .items
-            .iter()
-            .map(|item| {
-                let mut label = vec![Span::raw(item.label)];
-                if let Some(reason) = item.disabled {
-                    label.push(Span::styled(
-                        format!(" ({reason})"),
-                        theme.style(HighlightGroup::Muted),
-                    ));
-                }
-                PopupRow {
-                    key: self.shortcut_label(item.command),
-                    label,
-                    disabled: item.disabled.is_some(),
-                }
-            })
-            .collect();
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            "Message actions",
-            &rows,
-            self.selected,
-            28,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

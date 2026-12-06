@@ -68,3 +68,29 @@ fn the_popup_is_centered_and_titled() {
     assert_eq!(line(2), "│   a One │");
     assert_eq!(line(3), "│ ▸ b Two │");
 }
+
+#[test]
+fn render_draws_the_props_as_draw_does() {
+    let theme = Theme::default();
+    let props = Props {
+        title: "Pick".to_owned(),
+        rows: vec![row("a", "One"), row("b", "Two")],
+        selected: 1,
+        min_width: 0,
+    };
+    let frame_of = |by_props: bool| {
+        let mut terminal = Terminal::new(TestBackend::new(30, 7)).unwrap();
+        let mut drawn = None;
+        terminal
+            .draw(|frame| {
+                drawn = Some(if by_props {
+                    render(frame, frame.area(), &theme, &props)
+                } else {
+                    draw(frame, frame.area(), &theme, "Pick", &props.rows, 1, 0)
+                });
+            })
+            .unwrap();
+        (drawn, terminal.backend().buffer().clone())
+    };
+    assert_eq!(frame_of(true), frame_of(false));
+}

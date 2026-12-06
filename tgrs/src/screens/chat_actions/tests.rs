@@ -3,7 +3,7 @@ use crate::{app::action::Modifiers, ui::tests::create_test_app_context};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tokio::sync::mpsc;
 
-fn group() -> ChatState {
+pub(super) fn group() -> ChatState {
     ChatState {
         chat_id: 7,
         title: "Rust".to_owned(),
@@ -13,7 +13,7 @@ fn group() -> ChatState {
 }
 
 /// The menu shown for `state`, as `show` would for a chat in the store.
-fn menu_for(state: ChatState) -> (ChatActions, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn menu_for(state: ChatState) -> (ChatActions, mpsc::UnboundedReceiver<Action>) {
     let mut menu = ChatActions::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     menu.register_action_handler(tx).unwrap();
@@ -22,11 +22,11 @@ fn menu_for(state: ChatState) -> (ChatActions, mpsc::UnboundedReceiver<Action>) 
     (menu, rx)
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn select(menu: &mut ChatActions, command: ChatCommand) {
+pub(super) fn select(menu: &mut ChatActions, command: ChatCommand) {
     menu.selected = menu
         .items
         .iter()

@@ -3,7 +3,7 @@ use crate::ui::tests::create_test_app_context;
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn popup() -> (Storage, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn popup() -> (Storage, mpsc::UnboundedReceiver<Action>) {
     let mut popup = Storage::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     popup.register_action_handler(tx).unwrap();
@@ -11,7 +11,7 @@ fn popup() -> (Storage, mpsc::UnboundedReceiver<Action>) {
     (popup, rx)
 }
 
-fn chat(chat_id: i64, title: &str, size: i64) -> ChatStorage {
+pub(super) fn chat(chat_id: i64, title: &str, size: i64) -> ChatStorage {
     ChatStorage {
         chat_id,
         title: title.to_owned(),
@@ -21,7 +21,7 @@ fn chat(chat_id: i64, title: &str, size: i64) -> ChatStorage {
 }
 
 /// Two chats with files and some files of no chat.
-fn loaded() -> Action {
+pub(super) fn loaded() -> Action {
     Action::StorageLoaded(StorageUsage {
         files_size: 6 * 1024 * 1024,
         file_count: 9,
@@ -35,11 +35,11 @@ fn loaded() -> Action {
     })
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn screen(popup: &mut Storage) -> String {
+pub(super) fn screen(popup: &mut Storage) -> String {
     let (width, height) = (100, 12);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal

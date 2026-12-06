@@ -10,7 +10,9 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use libtgrs::model::{TdMessageSender, TextSpan, TextStyle};
 use tokio::sync::mpsc;
 
-fn menu_with(messages: Vec<MessageEntry>) -> (MessageActions, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn menu_with(
+    messages: Vec<MessageEntry>,
+) -> (MessageActions, mpsc::UnboundedReceiver<Action>) {
     let app_context = create_test_app_context();
     app_context
         .store()
@@ -22,11 +24,11 @@ fn menu_with(messages: Vec<MessageEntry>) -> (MessageActions, mpsc::UnboundedRec
     (menu, rx)
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn disabled(menu: &MessageActions, command: MessageCommand) -> Option<&'static str> {
+pub(super) fn disabled(menu: &MessageActions, command: MessageCommand) -> Option<&'static str> {
     menu.items
         .iter()
         .find(|item| item.command == command)
@@ -167,7 +169,7 @@ fn unknown_message_does_not_open() {
     assert!(!menu.visible);
 }
 
-fn label(menu: &MessageActions, command: MessageCommand) -> &'static str {
+pub(super) fn label(menu: &MessageActions, command: MessageCommand) -> &'static str {
     menu.items
         .iter()
         .find(|item| item.command == command)
@@ -175,7 +177,7 @@ fn label(menu: &MessageActions, command: MessageCommand) -> &'static str {
         .label
 }
 
-fn message_with_link(id: i64) -> MessageEntry {
+pub(super) fn message_with_link(id: i64) -> MessageEntry {
     let link = TextStyle {
         link: true,
         ..TextStyle::default()

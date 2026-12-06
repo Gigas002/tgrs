@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// One row of a popup list.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PopupRow {
     /// The key that picks the row, shown before the label.
     pub key: String,
@@ -27,6 +27,33 @@ pub struct PopupRow {
     pub label: Vec<Span<'static>>,
     /// Dimmed, still selectable so pressing it can say why it's unavailable.
     pub disabled: bool,
+}
+
+/// A whole popup list, as plain values.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Props {
+    /// The title on the frame.
+    pub title: String,
+    /// The rows, top to bottom.
+    pub rows: Vec<PopupRow>,
+    /// The highlighted row; out of range for none.
+    pub selected: usize,
+    /// The popup's least width, frame included.
+    pub min_width: u16,
+}
+
+/// Draws `props` centered in `area`, scrolled to keep the selected row in view; the
+/// popup's bounds and its first visible row, for mouse input.
+pub fn render(frame: &mut Frame<'_>, area: Rect, theme: &Theme, props: &Props) -> (Rect, usize) {
+    draw(
+        frame,
+        area,
+        theme,
+        &props.title,
+        &props.rows,
+        props.selected,
+        props.min_width,
+    )
 }
 
 /// The first row shown so that `selected` is visible in `height` rows.

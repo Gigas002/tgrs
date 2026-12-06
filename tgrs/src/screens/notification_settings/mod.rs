@@ -5,14 +5,12 @@
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    settings::HighlightGroup,
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{NotificationOption, NotificationSettings, NotificationTarget};
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Notifications · enter toggles · saved in Telegram for every device";
@@ -35,10 +33,6 @@ fn next_chat_value(current: Option<bool>, default: bool) -> Option<bool> {
         Some(value) if value != default => Some(default),
         Some(_) => None,
     }
-}
-
-fn on_off(on: bool) -> &'static str {
-    if on { "on" } else { "off" }
 }
 
 /// The notification settings popup.
@@ -173,46 +167,18 @@ impl NotificationSettingsPopup {
         self.send(Action::SetNotificationOption(target, option, value));
     }
 
-    fn header_text(&self, scope: Option<libtgrs::model::NotificationScope>) -> String {
-        match scope {
-            Some(scope) => scope.label().to_owned(),
-            None => match self.settings.as_ref().and_then(|s| s.chat.as_ref()) {
-                Some(chat) if !chat.title.is_empty() => format!("This chat · {}", chat.title),
-                _ => "This chat".to_owned(),
-            },
-        }
-    }
-
-    /// The value shown for an option, e.g. `on` or `default (off)`.
-    fn value_text(&self, target: NotificationTarget, option: NotificationOption) -> String {
-        let Some(settings) = self.settings.as_ref() else {
-            return String::new();
-        };
-        match target {
-            NotificationTarget::Scope(scope) => settings
-                .scope(scope)
-                .map_or("?", |scope| on_off(scope.get(option)))
-                .to_owned(),
-            NotificationTarget::Chat(_) => {
-                let Some(chat) = settings.chat.as_ref() else {
-                    return String::new();
-                };
-                match chat.get(option) {
-                    Some(on) => on_off(on).to_owned(),
-                    None => format!("default ({})", on_off(settings.effective(chat, option))),
-                }
-            }
-        }
-    }
-
     #[cfg(test)]
     fn shown(&self) -> Vec<String> {
         self.rows
             .iter()
             .map(|row| match row {
-                Row::Header(scope) => self.header_text(*scope),
+                Row::Header(scope) => view_model::header_text(self, *scope),
                 Row::Option(target, option) => {
-                    format!("{}: {}", option.label(), self.value_text(*target, *option))
+                    format!(
+                        "{}: {}",
+                        option.label(),
+                        view_model::value_text(self, *target, *option)
+                    )
                 }
             })
             .collect()
@@ -297,50 +263,17 @@ impl Component for NotificationSettingsPopup {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self, theme) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let rows: Vec<PopupRow> = if self.settings.is_none() {
-            vec![PopupRow {
-                key: String::new(),
-                label: vec![Span::raw("Loading…")],
-                disabled: true,
-            }]
-        } else {
-            self.rows
-                .iter()
-                .map(|row| match row {
-                    Row::Header(scope) => PopupRow {
-                        key: String::new(),
-                        label: vec![Span::styled(
-                            self.header_text(*scope),
-                            theme.style(HighlightGroup::ModalTitle),
-                        )],
-                        disabled: false,
-                    },
-                    Row::Option(target, option) => PopupRow {
-                        key: String::new(),
-                        label: vec![
-                            Span::raw(format!("  {:LABEL_WIDTH$}", option.label())),
-                            Span::raw(self.value_text(*target, *option)),
-                        ],
-                        disabled: false,
-                    },
-                })
-                .collect()
-        };
-        let selected = if self.is_option(self.selected) {
-            self.selected
-        } else {
-            usize::MAX
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame, area, theme, TITLE, &rows, selected, 56,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

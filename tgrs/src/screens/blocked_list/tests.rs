@@ -1,9 +1,10 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
+use libtgrs::model::TdMessageSender;
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn list() -> (BlockedList, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn list() -> (BlockedList, mpsc::UnboundedReceiver<Action>) {
     let mut list = BlockedList::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     list.register_action_handler(tx).unwrap();
@@ -11,14 +12,14 @@ fn list() -> (BlockedList, mpsc::UnboundedReceiver<Action>) {
     (list, rx)
 }
 
-fn blocked(sender: TdMessageSender, name: &str) -> BlockedSender {
+pub(super) fn blocked(sender: TdMessageSender, name: &str) -> BlockedSender {
     BlockedSender {
         sender,
         name: name.to_owned(),
     }
 }
 
-fn loaded() -> Action {
+pub(super) fn loaded() -> Action {
     Action::BlockedListLoaded(vec![
         blocked(TdMessageSender::User(1), "Spammer"),
         blocked(TdMessageSender::Chat(-2), "Ads Channel"),
@@ -26,11 +27,11 @@ fn loaded() -> Action {
     ])
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn screen(list: &mut BlockedList) -> String {
+pub(super) fn screen(list: &mut BlockedList) -> String {
     let (width, height) = (60, 12);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal

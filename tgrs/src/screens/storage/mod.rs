@@ -8,10 +8,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{ChatStorage, StorageUsage, format_size};
-use ratatui::{Frame, layout::Rect, text::Span};
+use libtgrs::model::{ChatStorage, StorageUsage};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// What a second press of the same key will delete.
@@ -126,40 +125,6 @@ impl Storage {
         keys.first().map(ToString::to_string)
     }
 
-    fn title(&self) -> String {
-        let again = |key: Option<String>, what: &str| match key {
-            Some(key) => format!("Press {key} again to {what}"),
-            None => format!("Press again to {what}"),
-        };
-        match self.armed {
-            Some(Armed::All) => again(
-                self.key_of(Action::StorageClearAll),
-                "delete all cached files",
-            ),
-            Some(Armed::Chat(_)) => again(
-                self.key_of(Action::StorageClearChat),
-                "delete this chat's files",
-            ),
-            None => {
-                let mut title = match self.usage.as_ref() {
-                    Some(usage) => format!("Storage · {}", format_size(usage.total())),
-                    None => "Storage".to_owned(),
-                };
-                if self.usage.is_some() {
-                    if let Some(key) = self.key_of(Action::StorageClearAll) {
-                        title.push_str(&format!(" · {key} clear all"));
-                    }
-                    if !self.chats().is_empty()
-                        && let Some(key) = self.key_of(Action::StorageClearChat)
-                    {
-                        title.push_str(&format!(" · {key} clear chat"));
-                    }
-                }
-                title
-            }
-        }
-    }
-
     #[cfg(test)]
     fn chat_ids(&self) -> Vec<i64> {
         self.chats().iter().map(|chat| chat.chat_id).collect()
@@ -241,42 +206,17 @@ impl Component for Storage {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let info = |text: String| PopupRow {
-            key: String::new(),
-            label: vec![Span::raw(text)],
-            disabled: true,
-        };
-        let rows: Vec<PopupRow> = match self.usage.as_ref() {
-            None => vec![info("Loading…".to_owned())],
-            Some(usage) => std::iter::once(info(usage.summary()))
-                .chain(usage.chats.iter().map(|chat| PopupRow {
-                    key: String::new(),
-                    label: vec![Span::raw(chat.summary())],
-                    disabled: false,
-                }))
-                .collect(),
-        };
-        let selected = if self.chats().is_empty() {
-            usize::MAX
-        } else {
-            self.selected + 1
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            &self.title(),
-            &rows,
-            selected,
-            60,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

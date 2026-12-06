@@ -3,14 +3,12 @@
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{BlockedSender, ChatKind, TdMessageSender};
-use ratatui::{Frame, layout::Rect, text::Span};
+use libtgrs::model::BlockedSender;
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The blocked list popup.
@@ -75,27 +73,6 @@ impl BlockedList {
         self.selected = self.selected.min(entries.len().saturating_sub(1));
         if let Some(tx) = self.action_tx.as_ref() {
             let _ = tx.send(Action::UnblockSender(entry.sender));
-        }
-    }
-
-    /// The key that unblocks, for the title.
-    fn unblock_key(&self) -> Option<String> {
-        let mut keys = self
-            .app_context
-            .keymap_config()
-            .get_key_of_single_action(ComponentName::BlockedList, Action::BlockedListUnblock);
-        keys.sort_by_key(|key| key.to_string().len());
-        keys.first().map(ToString::to_string)
-    }
-
-    fn title(&self) -> String {
-        let count = match self.entries.as_ref() {
-            Some(entries) if !entries.is_empty() => format!(" ({})", entries.len()),
-            _ => String::new(),
-        };
-        match self.unblock_key() {
-            Some(key) if self.len() > 0 => format!("Blocked{count} · {key} unblocks"),
-            _ => format!("Blocked{count}"),
         }
     }
 
@@ -175,50 +152,17 @@ impl Component for BlockedList {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let placeholder = |text: &'static str| PopupRow {
-            key: String::new(),
-            label: vec![Span::raw(text)],
-            disabled: true,
-        };
-        let rows: Vec<PopupRow> = match self.entries.as_ref() {
-            None => vec![placeholder("Loading…")],
-            Some(entries) if entries.is_empty() => vec![placeholder("No one is blocked")],
-            Some(entries) => entries
-                .iter()
-                .map(|entry| {
-                    let icon = match entry.sender {
-                        TdMessageSender::User(_) => ChatKind::Private.icon(),
-                        TdMessageSender::Chat(_) => ChatKind::Channel.icon(),
-                    };
-                    PopupRow {
-                        key: String::new(),
-                        label: vec![Span::raw(format!("{icon} {}", entry.name))],
-                        disabled: false,
-                    }
-                })
-                .collect(),
-        };
-        let selected = if self.len() > 0 {
-            self.selected
-        } else {
-            usize::MAX
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            &self.title(),
-            &rows,
-            selected,
-            36,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

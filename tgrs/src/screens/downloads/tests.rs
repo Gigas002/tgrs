@@ -4,7 +4,7 @@ use libtgrs::model::{Media, MediaFile, MediaKind};
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn media(id: i32, name: &str) -> Media {
+pub(super) fn media(id: i32, name: &str) -> Media {
     Media {
         kind: MediaKind::Document,
         file: MediaFile {
@@ -22,7 +22,7 @@ fn media(id: i32, name: &str) -> Media {
 
 /// Downloads of `c.mp3` (done), `b.pdf` (paused) and `a.zip`
 /// (downloading), latest first.
-fn popup() -> (Downloads, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn popup() -> (Downloads, mpsc::UnboundedReceiver<Action>) {
     let app_context = create_test_app_context();
     let store = app_context.store();
     store.start_transfer(&media(1, "a.zip"), TransferPurpose::Save);
@@ -37,11 +37,11 @@ fn popup() -> (Downloads, mpsc::UnboundedReceiver<Action>) {
     (popup, rx)
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn screen(popup: &mut Downloads) -> String {
+pub(super) fn screen(popup: &mut Downloads) -> String {
     let (width, height) = (90, 10);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal

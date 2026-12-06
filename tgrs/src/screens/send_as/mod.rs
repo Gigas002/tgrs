@@ -4,15 +4,13 @@
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
 use libtgrs::client::SendAs;
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The choices, in the order shown.
@@ -57,41 +55,6 @@ impl SendAsPopup {
     pub fn with_name(mut self, name: impl AsRef<str>) -> Self {
         self.name = name.as_ref().to_string();
         self
-    }
-
-    /// The popup's title, e.g. `Send 2 images as` or, with other files,
-    /// `Send 2 images (and 1 other file) as`.
-    fn title(&self) -> String {
-        let plural = |n: usize, one: &str, many: &str| {
-            if n == 1 {
-                format!("{n} {one}")
-            } else {
-                format!("{n} {many}")
-            }
-        };
-        let images = if self.images == 1 && self.others == 0 {
-            "the image".to_owned()
-        } else {
-            plural(self.images, "image", "images")
-        };
-        match self.others {
-            0 => format!("Send {images} as"),
-            n => format!(
-                "Send {images} (and {}) as",
-                plural(n, "other file", "other files")
-            ),
-        }
-    }
-
-    /// The shortest key of the popup bound to sending `send_as`, e.g. `p`.
-    fn key_label(&self, send_as: SendAs) -> String {
-        self.app_context
-            .keymap_config()
-            .get_key_of_single_action(ComponentName::SendAs, Action::SendAsChosen(send_as))
-            .iter()
-            .map(ToString::to_string)
-            .min_by_key(|key| (key.chars().count(), key.clone()))
-            .unwrap_or_default()
     }
 
     fn move_selection(&mut self, forward: bool) {
@@ -168,30 +131,17 @@ impl Component for SendAsPopup {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let rows: Vec<PopupRow> = CHOICES
-            .iter()
-            .map(|(send_as, label)| PopupRow {
-                key: self.key_label(*send_as),
-                label: vec![Span::raw(*label)],
-                disabled: false,
-            })
-            .collect();
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            &self.title(),
-            &rows,
-            self.selected,
-            32,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

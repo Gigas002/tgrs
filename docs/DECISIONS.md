@@ -115,3 +115,15 @@ the time passed into `update` and `draw` (every component's signature changes; t
 split, step 1.5, can still do it). **Cost**: a component could still call
 `Instant::now()`; the clock's tests and review catch it.
 
+## 2026-12-06 A list popup's view model is the popup list's props
+
+**Decision**: the screens that are one popup list (blocked list, chat and message actions,
+downloads, notification settings, picker, privacy, send-as, sessions, storage) build
+`tgrs_tui_ui::molecules::popup_list::Props` as their view model, and their view renders
+it. Labels that carry a highlight group's style (a muted reason, a warning) get it from
+the `Theme` passed to `build`. **Why**: the popup list already takes plain values; a
+struct per screen that only copies them would add code and nothing else. The theme is a
+value built at start-up, so `build` stays pure. **Alternatives**: a view model per
+screen naming the highlight group of each span, resolved in the view (more types, and
+the same output). **Cost**: these view models depend on the design system's types.
+

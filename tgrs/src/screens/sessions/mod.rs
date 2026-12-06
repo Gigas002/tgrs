@@ -9,9 +9,8 @@ use crate::{
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::SessionEntry;
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Said when trying to end this app's own session here.
@@ -159,45 +158,6 @@ impl Sessions {
         keys.first().map(ToString::to_string)
     }
 
-    fn title(&self) -> String {
-        let count = match self.entries.as_ref() {
-            Some(entries) if !entries.is_empty() => format!(" ({})", entries.len()),
-            _ => String::new(),
-        };
-        let terminate = self.key_of(Action::SessionsTerminate);
-        let others = self.key_of(Action::SessionsTerminateOthers);
-        match self.armed {
-            Some(Armed::One(_)) => match terminate {
-                Some(key) => format!("Press {key} again to log it out"),
-                None => "Press again to log it out".to_owned(),
-            },
-            Some(Armed::AllOthers) => match others {
-                Some(key) => format!("Press {key} again to log out all others"),
-                None => "Press again to log out all others".to_owned(),
-            },
-            None if self.len() > 1 => {
-                let mut title = format!("Sessions{count}");
-                if let Some(key) = terminate {
-                    title.push_str(&format!(" · {key} logs out"));
-                }
-                if let Some(key) = others {
-                    title.push_str(&format!(" · {key} all others"));
-                }
-                let unconfirmed = self
-                    .entries
-                    .iter()
-                    .flatten()
-                    .nth(self.selected)
-                    .is_some_and(|entry| entry.is_unconfirmed);
-                if unconfirmed && let Some(key) = self.key_of(Action::SessionsConfirm) {
-                    title.push_str(&format!(" · {key} confirms it's you"));
-                }
-                title
-            }
-            None => format!("Sessions{count}"),
-        }
-    }
-
     #[cfg(test)]
     fn ids(&self) -> Vec<i64> {
         self.entries
@@ -280,48 +240,17 @@ impl Component for Sessions {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let placeholder = |text: &'static str| PopupRow {
-            key: String::new(),
-            label: vec![Span::raw(text)],
-            disabled: true,
-        };
-        let rows: Vec<PopupRow> = match self.entries.as_ref() {
-            None => vec![placeholder("Loading…")],
-            Some(entries) if entries.is_empty() => vec![placeholder("No sessions")],
-            Some(entries) => entries
-                .iter()
-                .map(|entry| PopupRow {
-                    key: String::new(),
-                    label: vec![Span::raw(format!(
-                        "{} {}",
-                        entry.device_kind.icon(),
-                        entry.summary()
-                    ))],
-                    disabled: false,
-                })
-                .collect(),
-        };
-        let selected = if self.len() > 0 {
-            self.selected
-        } else {
-            usize::MAX
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            &self.title(),
-            &rows,
-            selected,
-            48,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

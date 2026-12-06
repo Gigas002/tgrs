@@ -4,7 +4,7 @@ use libtgrs::model::{ChatSettings, NotificationScope, ScopeSettings};
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn popup() -> (NotificationSettingsPopup, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn popup() -> (NotificationSettingsPopup, mpsc::UnboundedReceiver<Action>) {
     let mut popup = NotificationSettingsPopup::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     popup.register_action_handler(tx).unwrap();
@@ -12,7 +12,7 @@ fn popup() -> (NotificationSettingsPopup, mpsc::UnboundedReceiver<Action>) {
     (popup, rx)
 }
 
-fn scope(scope: NotificationScope, alerts: bool) -> ScopeSettings {
+pub(super) fn scope(scope: NotificationScope, alerts: bool) -> ScopeSettings {
     ScopeSettings {
         scope,
         alerts,
@@ -23,7 +23,7 @@ fn scope(scope: NotificationScope, alerts: bool) -> ScopeSettings {
 }
 
 /// Muted channels, and a private chat with its preview hidden.
-fn loaded(with_chat: bool) -> Action {
+pub(super) fn loaded(with_chat: bool) -> Action {
     Action::NotificationSettingsLoaded(NotificationSettings {
         scopes: vec![
             scope(NotificationScope::PrivateChats, true),
@@ -42,11 +42,11 @@ fn loaded(with_chat: bool) -> Action {
     })
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn screen(popup: &mut NotificationSettingsPopup) -> String {
+pub(super) fn screen(popup: &mut NotificationSettingsPopup) -> String {
     let (width, height) = (100, 24);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal

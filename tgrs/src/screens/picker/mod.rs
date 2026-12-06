@@ -1,14 +1,12 @@
 use crate::{
     app::action::{Action, PickerKind},
     app::context::AppContext,
-    settings::HighlightGroup,
     ui::component_traits::{Component, HandleFocus},
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::{KeyCode, MouseEvent};
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The key that picks the entry at `index` directly: 1-9, then 0.
@@ -91,60 +89,6 @@ impl Picker {
         let _ = tx.send(action);
     }
 
-    fn title(&self) -> &'static str {
-        match self.kind {
-            Some(PickerKind::Reactions { .. }) => "Choose reaction",
-            Some(PickerKind::Links(_)) => "Open URL",
-            None => "",
-        }
-    }
-
-    fn rows(&self) -> Vec<PopupRow> {
-        let theme = self.app_context.theme();
-        let key = |index| {
-            indexed_shortcut(index)
-                .map(String::from)
-                .unwrap_or_default()
-        };
-        match &self.kind {
-            Some(PickerKind::Reactions { reactions, .. }) => reactions
-                .iter()
-                .enumerate()
-                .map(|(index, reaction)| {
-                    let mut label = vec![Span::styled(
-                        reaction.emoji.clone(),
-                        theme.style(if reaction.chosen {
-                            HighlightGroup::SelfReaction
-                        } else {
-                            HighlightGroup::Reaction
-                        }),
-                    )];
-                    if reaction.chosen {
-                        label.push(Span::styled("  remove", theme.style(HighlightGroup::Muted)));
-                    }
-                    PopupRow {
-                        key: key(index),
-                        label,
-                        disabled: false,
-                    }
-                })
-                .collect(),
-            Some(PickerKind::Links(links)) => links
-                .iter()
-                .enumerate()
-                .map(|(index, link)| PopupRow {
-                    key: key(index),
-                    label: vec![Span::styled(
-                        link.clone(),
-                        theme.style(HighlightGroup::MessageLink),
-                    )],
-                    disabled: false,
-                })
-                .collect(),
-            None => Vec::new(),
-        }
-    }
-
     /// What is being picked, while open.
     #[cfg(test)]
     pub fn kind(&self) -> Option<&PickerKind> {
@@ -209,26 +153,17 @@ impl Component for Picker {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if self.kind.is_none() {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let rows = self.rows();
-        let min_width = match self.kind {
-            Some(PickerKind::Links(_)) => 54,
-            _ => 28,
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            self.app_context.theme(),
-            self.title(),
-            &rows,
-            self.selected,
-            min_width,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

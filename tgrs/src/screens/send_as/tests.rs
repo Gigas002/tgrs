@@ -2,14 +2,14 @@ use super::*;
 use crate::ui::tests::{click, create_test_app_context, draw_component, wheel};
 use tokio::sync::mpsc;
 
-fn popup() -> (SendAsPopup, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn popup() -> (SendAsPopup, mpsc::UnboundedReceiver<Action>) {
     let mut popup = SendAsPopup::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     popup.register_action_handler(tx).unwrap();
     (popup, rx)
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
@@ -54,26 +54,6 @@ fn a_hidden_popup_sends_nothing() {
     let (mut popup, mut rx) = popup();
     popup.update(Action::SendAsConfirm);
     assert!(sent(&mut rx).is_empty());
-}
-
-#[test]
-fn the_title_counts_the_files() {
-    let (mut popup, _rx) = popup();
-    popup.update(Action::ShowSendAs(1, 0));
-    assert_eq!(popup.title(), "Send the image as");
-    popup.update(Action::ShowSendAs(3, 0));
-    assert_eq!(popup.title(), "Send 3 images as");
-    popup.update(Action::ShowSendAs(1, 1));
-    assert_eq!(popup.title(), "Send 1 image (and 1 other file) as");
-    popup.update(Action::ShowSendAs(2, 3));
-    assert_eq!(popup.title(), "Send 2 images (and 3 other files) as");
-}
-
-#[test]
-fn the_keys_come_from_the_keymap() {
-    let (popup, _rx) = popup();
-    assert_eq!(popup.key_label(SendAs::Photos), "p");
-    assert_eq!(popup.key_label(SendAs::Files), "d");
 }
 
 #[test]

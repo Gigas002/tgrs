@@ -10,15 +10,12 @@ use crate::{
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{Exception, PrivacySetting, PrivacySettings};
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_tui_ui::molecules::popup_list::{self, PopupRow};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Width of the setting labels, to line the values up.
 const LABEL_WIDTH: usize = 20;
-/// The row after the settings.
-const READ_TIME: &str = "Read time";
 
 /// The privacy popup.
 pub struct Privacy {
@@ -175,62 +172,9 @@ impl Privacy {
         keys.first().map(ToString::to_string)
     }
 
-    fn title(&self) -> String {
-        let mut title = "Privacy".to_owned();
-        if let Some(key) = self.key_of(Action::PrivacyCycle) {
-            title.push_str(&format!(" · {key} changes"));
-        }
-        if let Some((_, name)) = &self.person {
-            let keys: Vec<String> = [
-                Action::PrivacyAlways,
-                Action::PrivacyNever,
-                Action::PrivacyFollow,
-            ]
-            .into_iter()
-            .filter_map(|action| self.key_of(action))
-            .collect();
-            if keys.len() == 3 {
-                title.push_str(&format!(
-                    " · {}/{}/{} {name} always/never/default",
-                    keys[0], keys[1], keys[2]
-                ));
-            }
-        }
-        title
-    }
-
-    /// The row texts, label and value.
-    fn texts(&self) -> Vec<(String, String)> {
-        let Some(settings) = self.settings.as_ref() else {
-            return Vec::new();
-        };
-        let mut texts: Vec<(String, String)> = settings
-            .rules
-            .iter()
-            .map(|(setting, rules)| {
-                let mut value = rules.summary();
-                if let Some((user_id, name)) = &self.person {
-                    match rules.exception(*user_id) {
-                        Some(Exception::Always) => value.push_str(&format!(" · {name}: always")),
-                        Some(Exception::Never) => value.push_str(&format!(" · {name}: never")),
-                        None => {}
-                    }
-                }
-                (setting.label().to_owned(), value)
-            })
-            .collect();
-        let read = if settings.show_read_date {
-            "Shown"
-        } else {
-            "Hidden (and others' from you)"
-        };
-        texts.push((READ_TIME.to_owned(), read.to_owned()));
-        texts
-    }
-
     #[cfg(test)]
     fn shown(&self) -> Vec<String> {
-        self.texts()
+        view_model::texts(self)
             .into_iter()
             .map(|(label, value)| format!("{label}: {value}"))
             .collect()
@@ -316,43 +260,17 @@ impl Component for Privacy {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        let app_context = Arc::clone(&self.app_context);
+        let theme = app_context.theme();
+        if let Some(vm) = view_model::build(self) {
+            self.last_popup = Some(view::draw(frame, area, theme, &vm));
         }
-        let theme = self.app_context.theme();
-        let rows: Vec<PopupRow> = if self.settings.is_none() {
-            vec![PopupRow {
-                key: String::new(),
-                label: vec![Span::raw("Loading…")],
-                disabled: true,
-            }]
-        } else {
-            self.texts()
-                .into_iter()
-                .map(|(label, value)| PopupRow {
-                    key: String::new(),
-                    label: vec![Span::raw(format!("{label:LABEL_WIDTH$}")), Span::raw(value)],
-                    disabled: false,
-                })
-                .collect()
-        };
-        let selected = if self.settings.is_some() {
-            self.selected
-        } else {
-            usize::MAX
-        };
-        self.last_popup = Some(popup_list::draw(
-            frame,
-            area,
-            theme,
-            &self.title(),
-            &rows,
-            selected,
-            56,
-        ));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

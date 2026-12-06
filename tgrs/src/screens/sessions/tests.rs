@@ -4,7 +4,7 @@ use libtgrs::model::DeviceKind;
 use ratatui::{Terminal, backend::TestBackend};
 use tokio::sync::mpsc;
 
-fn list() -> (Sessions, mpsc::UnboundedReceiver<Action>) {
+pub(super) fn list() -> (Sessions, mpsc::UnboundedReceiver<Action>) {
     let mut list = Sessions::new(create_test_app_context());
     let (tx, rx) = mpsc::unbounded_channel();
     list.register_action_handler(tx).unwrap();
@@ -12,7 +12,7 @@ fn list() -> (Sessions, mpsc::UnboundedReceiver<Action>) {
     (list, rx)
 }
 
-fn session(id: i64, application: &str) -> SessionEntry {
+pub(super) fn session(id: i64, application: &str) -> SessionEntry {
     SessionEntry {
         id,
         application: application.to_owned(),
@@ -25,7 +25,7 @@ fn session(id: i64, application: &str) -> SessionEntry {
 }
 
 /// This app, a phone and a new sign-in from a browser.
-fn loaded() -> Action {
+pub(super) fn loaded() -> Action {
     let mut current = session(1, "tgrs 1.0");
     current.is_current = true;
     current.device_kind = DeviceKind::Computer;
@@ -35,11 +35,11 @@ fn loaded() -> Action {
     Action::SessionsLoaded(vec![current, session(2, "Telegram Android"), new])
 }
 
-fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+pub(super) fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
     std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
-fn screen(list: &mut Sessions) -> String {
+pub(super) fn screen(list: &mut Sessions) -> String {
     let (width, height) = (100, 10);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal
