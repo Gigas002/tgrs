@@ -1,15 +1,16 @@
+//! The title bar: the program and its version, then who is signed in.
+//!
+//! ```text
+//!  tgrs - v0.2.0  Connected as Ferris
+//! ```
+
 use {
     crate::{
         app::action::Action,
         app::context::AppContext,
-        settings::HighlightGroup,
         ui::component_traits::{Component, HandleFocus},
     },
-    ratatui::{
-        layout::Rect,
-        text::{Line, Span},
-        widgets::Paragraph,
-    },
+    ratatui::layout::Rect,
     std::{io, sync::Arc},
     tokio::sync::mpsc,
 };
@@ -76,31 +77,12 @@ impl Component for TitleBar {
 
     /// One line like concord's header: ` tgrs - v1.2.3 ` and who is logged in.
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> io::Result<()> {
-        let theme = self.app_context.theme();
-        let mut spans = vec![Span::styled(
-            format!(" tgrs - v{} ", env!("CARGO_PKG_VERSION")),
-            theme.style(HighlightGroup::HeaderTitle),
-        )];
-        match self.app_context.store().my_name() {
-            Some(name) => {
-                spans.push(Span::styled(
-                    " Connected as ",
-                    theme.style(HighlightGroup::HeaderLabel),
-                ));
-                spans.push(Span::styled(
-                    format!("{name} "),
-                    theme.style(HighlightGroup::Strong),
-                ));
-            }
-            None => spans.push(Span::styled(
-                " Loading... ",
-                theme.style(HighlightGroup::HeaderWarning),
-            )),
-        }
-        frame.render_widget(
-            Paragraph::new(Line::from(spans)).style(theme.style(HighlightGroup::Normal)),
-            area,
-        );
+        let my_name = self.app_context.store().my_name();
+        let vm = view_model::build(env!("CARGO_PKG_VERSION"), my_name.as_deref());
+        view::draw(frame, area, self.app_context.theme(), &vm);
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;

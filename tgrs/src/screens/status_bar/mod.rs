@@ -1,16 +1,17 @@
+//! The status bar: a short message for a few seconds, otherwise the keys worth knowing
+//! where the focus is.
+//!
+//! ```text
+//!  Enter message actions · i write · Space menu · ? help · q quit
+//! ```
+
 use {
     crate::{
         app::action::Action,
         app::context::AppContext,
-        settings::{HighlightGroup, is_plain_char},
-        ui::component_name::ComponentName,
         ui::component_traits::{Component, HandleFocus},
     },
-    ratatui::{
-        layout::Rect,
-        text::{Line, Span},
-        widgets::Paragraph,
-    },
+    ratatui::layout::Rect,
     std::sync::Arc,
     std::time::Instant,
     tokio::sync::mpsc::UnboundedSender,
@@ -72,71 +73,16 @@ impl StatusBar {
         self
     }
 
-    /// The first key bound to `action` in `component` (or everywhere). In
-    /// the prompt plain characters type text, so they don't count.
-    fn first_key(&self, component: ComponentName, action: Action) -> Option<String> {
-        let keymap = self.app_context.keymap_config();
-        let mut keys = keymap.get_key_of_single_action(component, action);
-        if component == ComponentName::Prompt {
-            keys.retain(|key| !is_plain_char(key));
+    /// Drops the status message once it has shown for
+    /// [`STATUS_MESSAGE_DURATION_SECS`] by the context's clock.
+    fn expire_message(&mut self) {
+        if let Some(set_at) = self.status_message_set_at
+            && self.app_context.now().saturating_duration_since(set_at)
+                >= std::time::Duration::from_secs(STATUS_MESSAGE_DURATION_SECS)
+        {
+            self.status_message = None;
+            self.status_message_set_at = None;
         }
-        // The shortest to read, `q` before `Ctrl+c`
-        let mut keys: Vec<String> = keys.iter().map(ToString::to_string).collect();
-        keys.sort_by_key(|key| (key.chars().count(), key.clone()));
-        keys.into_iter().next()
-    }
-}
-
-/// The keys worth a hint where the focus is: what Enter does there first.
-fn hints(focused: Option<ComponentName>) -> (ComponentName, Vec<(Action, &'static str)>) {
-    let menu = (Action::ShowLeaderMenu, "menu");
-    let help = (Action::ShowCommandGuide, "help");
-    let quit = (Action::TryQuit, "quit");
-    match focused {
-        Some(ComponentName::Prompt) => (
-            ComponentName::Prompt,
-            vec![
-                (Action::PromptSendMessage, "send"),
-                (Action::UnfocusComponent, "leave"),
-                help,
-            ],
-        ),
-        Some(ComponentName::ChatList) => (
-            ComponentName::ChatList,
-            vec![
-                (Action::ChatListOpen, "open"),
-                (Action::ShowChatActions, "chat actions"),
-                menu,
-                help,
-                quit,
-            ],
-        ),
-        Some(ComponentName::ArchiveList) => (
-            ComponentName::ArchiveList,
-            vec![
-                (Action::ArchiveListOpen, "open"),
-                (Action::ShowChatActions, "chat actions"),
-                menu,
-                help,
-                quit,
-            ],
-        ),
-        Some(ComponentName::TopicList) => (
-            ComponentName::TopicList,
-            vec![(Action::TopicListOpen, "open"), menu, help, quit],
-        ),
-        // Popups show their own keys
-        Some(component) if component != ComponentName::Chat => (component, Vec::new()),
-        _ => (
-            ComponentName::Chat,
-            vec![
-                (Action::ShowMessageActions, "message actions"),
-                (Action::FocusComponent(ComponentName::Prompt), "write"),
-                menu,
-                help,
-                quit,
-            ],
-        ),
     }
 }
 
@@ -177,45 +123,15 @@ impl Component for StatusBar {
     /// One line: the latest status message for a few seconds, otherwise
     /// hints for the help and quit keys.
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
-        if let Some(set_at) = self.status_message_set_at
-            && self.app_context.now().saturating_duration_since(set_at)
-                >= std::time::Duration::from_secs(STATUS_MESSAGE_DURATION_SECS)
-        {
-            self.status_message = None;
-            self.status_message_set_at = None;
-        }
-        let theme = self.app_context.theme();
-        let line = match &self.status_message {
-            Some(message) => Line::from(Span::styled(
-                format!(" {message}"),
-                theme.style(HighlightGroup::Info),
-            )),
-            None => {
-                let mut spans = vec![Span::raw(" ")];
-                let (component, hints) = hints(self.app_context.focused_component());
-                for (action, label) in hints {
-                    let Some(key) = self.first_key(component, action) else {
-                        continue;
-                    };
-                    if spans.len() > 1 {
-                        spans.push(Span::styled(" · ", theme.style(HighlightGroup::Decoration)));
-                    }
-                    spans.push(Span::styled(key, theme.style(HighlightGroup::Shortcut)));
-                    spans.push(Span::styled(
-                        format!(" {label}"),
-                        theme.style(HighlightGroup::Hint),
-                    ));
-                }
-                Line::from(spans)
-            }
-        };
-        frame.render_widget(
-            Paragraph::new(line).style(theme.style(HighlightGroup::Normal)),
-            area,
-        );
+        self.expire_message();
+        let vm = view_model::build(self);
+        view::draw(frame, area, self.app_context.theme(), &vm);
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

@@ -1,22 +1,25 @@
 //! Popup to open a chat by its public username: a person's, bot's, group's
 //! or channel's, whether or not it's in the chat list yet.
+//!
+//! ```text
+//! ┌ Open chat by username ─────────────────────────────┐
+//! │ @ ferris▏                                          │
+//! │ enter opens the chat, esc closes                   │
+//! └────────────────────────────────────────────────────┘
+//! ```
 
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    settings::HighlightGroup,
     ui::component_traits::{Component, HandleFocus},
-    ui::text_input::{self, TextInput},
+    ui::text_input::TextInput,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::parse_username;
-use ratatui::{Frame, layout::Rect, text::Span};
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
 use tokio::sync::mpsc::UnboundedSender;
 
-const TITLE: &str = "Open chat by username";
-/// Shown under the input until something else is.
-const HINT: &str = "enter opens the chat, esc closes";
 /// Shown when what was typed can't be a username.
 pub const INVALID: &str = "A username has 4-32 letters, digits or _";
 
@@ -147,27 +150,14 @@ impl Component for FindChat {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        let theme = self.app_context.theme();
-        let status = match &self.status {
-            Status::Hint => Span::styled(HINT, theme.style(HighlightGroup::Hint)),
-            Status::Searching => Span::styled("Searching…", theme.style(HighlightGroup::Loading)),
-            Status::Error(message) => {
-                Span::styled(message.clone(), theme.style(HighlightGroup::Warning))
-            }
-        };
-        self.last_popup = Some(text_input::draw_modal(
-            frame,
-            area,
-            theme,
-            TITLE,
-            "@ ",
-            &self.input,
-            status,
-            self.focused,
-        ));
+        let vm = view_model::build(self);
+        self.last_popup = Some(view::draw(frame, area, self.app_context.theme(), &vm));
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

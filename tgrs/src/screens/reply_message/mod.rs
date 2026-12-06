@@ -1,16 +1,18 @@
-use tgrs_tui_ui::atoms::pane;
+//! The line naming the message being replied to, over the composer.
+//!
+//! ```text
+//! ┌ Replying to ───────────────────┐
+//! │↪ The message's text            │
+//! └────────────────────────────────┘
+//! ```
+
 use {
     crate::{
         app::action::Action,
         app::context::AppContext,
-        settings::HighlightGroup,
         ui::component_traits::{Component, HandleFocus},
     },
-    ratatui::{
-        layout::Rect,
-        text::{Line, Span, Text},
-        widgets::{Paragraph, Wrap},
-    },
+    ratatui::layout::Rect,
     std::{io, sync::Arc},
     tokio::sync::mpsc,
 };
@@ -75,20 +77,11 @@ impl Component for ReplyMessage {
     }
 
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> io::Result<()> {
-        let theme = self.app_context.theme();
-        // `↪ text` with the reply-target bar's color, like the message it marks
-        let text = Text::from(Line::from(vec![
-            Span::styled("↪ ", theme.style(HighlightGroup::ReplyTargetBorder)),
-            Span::styled(
-                (*self.app_context.store().reply_message_text()).to_string(),
-                theme.style(HighlightGroup::ChatPreview),
-            ),
-        ]));
-        let block = pane::block(theme, pane::title("Replying to"), false);
-        let paragraph = Paragraph::new(text).block(block).wrap(Wrap { trim: true });
-
-        frame.render_widget(paragraph, area);
-
+        let vm = view_model::build(&self.app_context.store().reply_message_text());
+        view::draw(frame, area, self.app_context.theme(), &vm);
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;

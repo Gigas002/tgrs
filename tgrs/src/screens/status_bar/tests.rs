@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::component_name::ComponentName;
 use crate::ui::tests::create_test_app_context;
 use ratatui::{Terminal, backend::TestBackend};
 

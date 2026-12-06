@@ -103,4 +103,8 @@ before the last.
 - 1.5, list popups: the ten popups that are one popup list split into state (`mod.rs`),
   `view_model::build` (to `popup_list::Props`, with the wording helpers it alone used) and
   `view::draw`; 27 view model tests and 10 view tests. Golden identical.
+- 1.5, the bars and find chat: title bar, reply line, status bar and find chat split; their
+  view models carry the wording and the kind of each part, their views pick the styles;
+  each `mod.rs` starts with its sketch. The status bar's message expiry is a state method
+  its `draw` calls first, as before. Golden identical.
 
