@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- A popup's title or hint that names one of several keys for an action (Privacy's "Enter
+  changes") names the same key every run; it could show "Space" instead.
 - Messages you sent could show twice in the chat: the copy shown while sending stayed next to the sent message once the history was loaded again.
 
 ## [0.1.0] - 2026-11-09

@@ -178,14 +178,20 @@ impl Keymap {
     }
 
     /// Keys bound directly (not as a sequence) to `value` in a component.
+    ///
+    /// Sorted by how the keys read, so a caller that picks one (the shortest, say) picks the
+    /// same key every run: the map's own order changes from run to run.
     pub fn get_key_of_single_action(&self, component: ComponentName, value: Action) -> Vec<Event> {
-        self.get_map_of(Some(component))
+        let mut keys: Vec<Event> = self
+            .get_map_of(Some(component))
             .iter()
             .filter_map(|(key, binding)| match binding {
                 ActionBinding::Single { action, .. } if *action == value => Some(key.clone()),
                 _ => None,
             })
-            .collect()
+            .collect();
+        keys.sort_by_cached_key(ToString::to_string);
+        keys
     }
 }
 
