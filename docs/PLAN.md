@@ -127,4 +127,7 @@ before the last.
 - 1.5, the profile popup and the command guide split: the profile's title and fields,
   and the guide's lines with how each reads (heading, note, code), in their view models;
   the label column, wrapping and scrolling in their views. Golden identical.
+- 1.5, the search overlay split: the boxes' titles, the query and a line per result (time,
+  one-line preview) in its view model; it had no tests, and has 3 now. The golden opens it
+  empty only; the result lines are covered by the new tests. Golden identical.
 

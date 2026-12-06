@@ -6,13 +6,8 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::KeyCode;
-use libtgrs::model::{MessageEntry, format_timestamp_on, local_time};
-use ratatui::{
-    Frame,
-    layout::{Constraint, Direction, Layout, Rect},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
-};
+use libtgrs::model::MessageEntry;
+use ratatui::{Frame, layout::Rect, widgets::ListState};
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -188,79 +183,18 @@ impl Component for SearchOverlay {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> std::io::Result<()> {
-        if !self.visible {
-            return Ok(());
+        if let Some(vm) = view_model::build(self) {
+            view::draw(
+                frame,
+                area,
+                self.app_context.theme(),
+                &vm,
+                &mut self.list_state,
+            );
         }
-
-        // Centered overlay
-        let overlay_w = area.width.min(80);
-        let overlay_h = area.height.min(24);
-        let overlay_x = area.x + area.width.saturating_sub(overlay_w) / 2;
-        let overlay_y = area.y + area.height.saturating_sub(overlay_h) / 2;
-        let overlay_rect = Rect::new(overlay_x, overlay_y, overlay_w, overlay_h);
-
-        // Clear background
-        let clear = Clear;
-        frame.render_widget(clear, overlay_rect);
-
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(3), Constraint::Min(4)])
-            .split(overlay_rect);
-
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .title(" Search messages (server) ")
-            .style(self.app_context.style_chat());
-        frame.render_widget(block, overlay_rect);
-
-        let query_text = format!("{}_", self.query);
-        let query_para = Paragraph::new(query_text)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(" Query (Enter to search) "),
-            )
-            .style(self.app_context.style_chat());
-        frame.render_widget(query_para, chunks[0]);
-
-        let items: Vec<ListItem<'_>> = self
-            .results
-            .iter()
-            .map(|m| {
-                let ts_str =
-                    format_timestamp_on(&local_time(m.timestamp()), self.app_context.today());
-                // One line: a caption follows its media label
-                let preview = m
-                    .message_content_to_string()
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                let preview = if preview.chars().count() > 50 {
-                    format!("{}…", preview.chars().take(47).collect::<String>())
-                } else {
-                    preview
-                };
-                ListItem::new(Line::from(vec![
-                    Span::styled(format!("[{}] ", ts_str), self.app_context.style_timestamp()),
-                    Span::raw(preview),
-                ]))
-            })
-            .collect();
-
-        let list = List::new(items)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(" Results (Enter to jump) "),
-            )
-            .style(self.app_context.style_chat())
-            .highlight_style(self.app_context.style_item_selected())
-            .repeat_highlight_symbol(true);
-        frame.render_stateful_widget(list, chunks[1], &mut self.list_state);
-
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
