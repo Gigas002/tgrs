@@ -4,15 +4,15 @@ How tgrs is structured, and what must hold before any change is committed. These
 rules, not suggestions: "must" means a reviewer (or an audit) treats a violation as a
 defect. When a rule doesn't fit, change this document in the same commit and record why in
 [`DECISIONS.md`](DECISIONS.md). The rules come from the rust template; §0 says how they map
-onto this repository, and what doesn't follow them yet.
+onto this repository.
 
 ## 0. This repository
 
-| Crate | Layer | Status | Owns |
-| ----- | ----- | ------ | ---- |
-| `libtgrs` | Domain and use cases | exists | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model |
-| `tgrs-tui-ui` | Design system | exists | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget |
-| `tgrs` | Frontend | exists | The binary: cli, config, settings, logger, app, desktop integrations (credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets |
+| Crate | Layer | Owns |
+| ----- | ----- | ---- |
+| `libtgrs` | Domain and use cases | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model |
+| `tgrs-tui-ui` | Design system | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget |
+| `tgrs` | Frontend | The binary: cli, config, settings, logger, app, desktop integrations (attachment, credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
 repository root, not in `crates/` (§2).
@@ -32,22 +32,14 @@ Files live in XDG directories: config in `$XDG_CONFIG_HOME/tgrs`, the TDLib data
 `$XDG_DATA_HOME/tgrs/tdlib` (encrypted with a key from the keychain), logs in `$XDG_STATE_HOME/tgrs`.
 Settings are only changed by editing these files; the UI never writes them.
 
-UI component tests are each component's sibling `tests.rs` (§1.3); the helpers they share
-are in `ui/tests/mod.rs`.
+Each screen's state, view model and view, and each widget, have their tests in a sibling
+`tests.rs` (§1.3, §7.8); the helpers they share are in `ui/tests/mod.rs`.
 
 Native libraries are linked from the system: TDLib (`tdjson`, found with `pkg-config`)
 and libdbus (`keychain`). Media is played by external programs through `xdg-open`. CI builds TDLib at
-the pinned commit with `.github/actions/setup-tdlib`. Tests run with
-`--test-threads=1`.
-
-### Migration pending
-
-The code predates these rules; the refactor that brings it here comes next (the user,
-2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
-new code follows the rules, and a change that touches an item below moves it toward them.
-
-- **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
-- **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
+the pinned commit with `.github/actions/setup-tdlib`. CI runs the tests with
+`--test-threads=1`, as the old CI did; they don't need it (`scripts/stress.sh` runs them in
+parallel).
 
 ---
 

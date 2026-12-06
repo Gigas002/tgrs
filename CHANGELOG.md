@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- Release binaries are stripped of debug symbols (smaller).
 - Dependencies updated: ratatui-image 12; dependabot groups its updates into one weekly
   pull request.
 - `alt+v` attaches files copied in a file manager, and images in the format they were copied in: PNG, JPEG, WebP, JPEG XL or GIF. It only read PNG images before, so an image copied as JPEG XL alone (or anything but PNG) gave "No image on the clipboard". On Wayland this no longer needs the `media-preview` feature.

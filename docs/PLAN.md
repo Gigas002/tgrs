@@ -65,7 +65,7 @@ Unchanged: [README.md](../README.md), [docs/USAGE.md](USAGE.md).
 - [x] 1.4 The loop over `Events` and `Clock`; no component reads the clock.
 - [x] 1.5 The screens: state, view model, view; the shared widgets. Done when the golden
       is identical.
-- [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
+- [x] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
 
 ## Verification
@@ -170,4 +170,8 @@ before the last.
   from the golden's frames and the view models' wording); every `view/` and `view_model/`
   has tests; §0's UI item removed, and the data flow names `tgrs::screens` as the store's
   reader.
+- 1.6: `scripts/` from the template; the crates job in `lint.yml`; release binaries
+  stripped; §0 and AGENTS.md updated (CRATES.md's graph no longer calls `tgrs-tui-ui`
+  planned). `scripts/stress.sh 20`: 5 binaries, 0 failures, each binary's tests in
+  parallel, so CI's `--test-threads=1` (kept from the old CI) isn't needed; CI unchanged.
 

@@ -71,6 +71,9 @@ wl-clipboard-rs = "0.9.5"
 [profile.dev.package.jxl]
 opt-level = 3
 
+[profile.release]
+strip = true
+
 [workspace.lints.rust]
 missing_docs = "warn"
 unsafe_code = "deny"
