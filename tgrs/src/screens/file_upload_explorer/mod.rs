@@ -1,3 +1,17 @@
+//! The file explorer: browse from your home directory and send the file under the cursor,
+//! or attach several with `a` and send them together.
+//!
+//! ```text
+//! ┌──────────────── File Upload ────────────────┐
+//! │ /home/you                                   │
+//! │ ../                                         │
+//! │ Documents/                                  │
+//! │ photo.jpg                                   │
+//! │                                             │
+//! │ Selected: photo.jpg (file)  Enter=upload  … │
+//! └─────────────────────────────────────────────┘
+//! ```
+
 use crate::{
     app::action::Action,
     app::context::AppContext,
@@ -5,12 +19,7 @@ use crate::{
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::{KeyCode, MouseEvent};
-use ratatui::{
-    Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
-};
+use ratatui::{Frame, layout::Rect};
 use tgrs_tui_ui::molecules::explorer::{Explorer, Key};
 
 use crate::app::action::Modifiers;
@@ -56,15 +65,6 @@ impl FileUploadExplorer {
     pub fn with_name(mut self, name: impl AsRef<str>) -> Self {
         self.name = name.as_ref().to_string();
         self
-    }
-
-    fn current_selected_label(&self) -> String {
-        let f = self.explorer.current();
-        if f.is_dir {
-            format!("Selected: {} (dir)", f.name)
-        } else {
-            format!("Selected: {} (file)", f.name)
-        }
     }
 }
 
@@ -185,64 +185,18 @@ impl Component for FileUploadExplorer {
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> std::io::Result<()> {
-        if !self.visible {
+        let Some(vm) = view_model::build(self) else {
             return Ok(());
-        }
-
-        // Theme can change while the app runs; title callbacks read fresh styles each paint,
-        // but list/block colors are snapshotted in Theme — refresh each draw when visible.
+        };
+        // The theme can change while the app runs; the explorer keeps a copy of its styles
         self.explorer.set_theme(self.app_context.theme());
-
-        // Centered overlay.
-        let popup_w = area.width.min(100);
-        let popup_h = area.height.min(28);
-        let popup_x = area.x + area.width.saturating_sub(popup_w) / 2;
-        let popup_y = area.y + area.height.saturating_sub(popup_h) / 2;
-        let popup_area = Rect::new(popup_x, popup_y, popup_w, popup_h);
-
-        frame.render_widget(Clear, popup_area);
-        self.last_popup = Some(popup_area);
-
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .title("File Upload")
-            .title_alignment(Alignment::Center)
-            .border_style(self.app_context.style_border_component_focused())
-            .style(self.app_context.style_chat());
-
-        let inner = block.inner(popup_area);
-        frame.render_widget(block, popup_area);
-
-        // Split: explorer + instructions footer.
-        let instructions_height = 3;
-        let layout = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Min(3), Constraint::Length(instructions_height)])
-            .split(inner);
-
-        self.explorer.render(frame, layout[0]);
-
-        let selected_label = self.current_selected_label();
-        let hint = vec![Line::from(vec![
-            Span::styled(selected_label, self.app_context.style_timestamp()),
-            Span::raw("  "),
-            Span::styled(
-                match self.attached {
-                    0 => "Enter=upload  a=attach more  Esc/q=cancel".to_owned(),
-                    n => format!("Enter=upload with the {n} attached  a=attach more  Esc/q=close"),
-                },
-                self.app_context.style_timestamp(),
-            ),
-        ])];
-
-        let instructions_area = layout[1];
-        frame.render_widget(
-            Paragraph::new(hint)
-                .style(self.app_context.style_chat())
-                .alignment(Alignment::Center),
-            instructions_area,
-        );
-
+        self.last_popup = Some(view::draw(
+            frame,
+            area,
+            self.app_context.theme(),
+            &vm,
+            &self.explorer,
+        ));
         Ok(())
     }
 }
@@ -263,6 +217,9 @@ fn explorer_key(code: KeyCode, modifiers: Modifiers) -> Option<Key> {
         _ => return None,
     })
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

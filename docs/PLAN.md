@@ -141,4 +141,7 @@ before the last.
   identical.
 - 1.5, `attachment` moved from `screens/` to the integrations: it draws nothing, and reads
   the clipboard and the file system.
+- 1.5, the file explorer split: the title, the selection and the keys in its view model;
+  the view draws them around the explorer molecule, which keeps its own state. Both
+  goldens identical.
 
