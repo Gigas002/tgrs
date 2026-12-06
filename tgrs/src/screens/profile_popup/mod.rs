@@ -4,108 +4,13 @@
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    settings::{BorderSurface, HighlightGroup, Theme},
     ui::component_traits::{Component, HandleFocus},
-    widgets::message,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{ChatKind, Profile};
-use ratatui::{
-    Frame,
-    layout::Rect,
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
-};
+use libtgrs::model::Profile;
+use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
 use tokio::sync::mpsc::UnboundedSender;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-
-/// Widest the popup gets, borders included.
-const MAX_WIDTH: u16 = 64;
-/// Widest the name gets in the popup title.
-const TITLE_NAME_WIDTH: usize = 40;
-
-/// The title of the popup: the chat's icon and name.
-pub fn title(profile: &Profile) -> String {
-    let icon = if profile.is_me {
-        ChatKind::Private.icon()
-    } else {
-        profile.kind.icon()
-    };
-    let name = if profile.name.is_empty() {
-        "Profile".to_owned()
-    } else {
-        message::truncate_display_width(&profile.name, TITLE_NAME_WIDTH)
-    };
-    if profile.is_me {
-        format!("{icon} {name} (you)")
-    } else {
-        format!("{icon} {name}")
-    }
-}
-
-/// Splits `text` into lines at most `width` wide, at spaces where it can and
-/// at its own line breaks.
-pub fn wrap(text: &str, width: usize) -> Vec<String> {
-    let width = width.max(1);
-    let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut line = String::new();
-        for word in paragraph.split(' ') {
-            let sep = usize::from(!line.is_empty());
-            if line.width() + sep + word.width() <= width {
-                if sep == 1 {
-                    line.push(' ');
-                }
-                line.push_str(word);
-                continue;
-            }
-            if !line.is_empty() {
-                lines.push(std::mem::take(&mut line));
-            }
-            // A word wider than a line is cut
-            for c in word.chars() {
-                if line.width() + c.width().unwrap_or(0) > width {
-                    lines.push(std::mem::take(&mut line));
-                }
-                line.push(c);
-            }
-        }
-        lines.push(line);
-    }
-    lines
-}
-
-/// The rows of `profile`, labels in a column before values wrapped to `width`.
-pub fn profile_lines(theme: &Theme, profile: &Profile, width: usize) -> Vec<Line<'static>> {
-    let fields = profile.fields();
-    let label_width = fields
-        .iter()
-        .map(|(label, _)| label.width())
-        .max()
-        .unwrap_or(0);
-    let value_width = width.saturating_sub(label_width + 2).max(8);
-    let mut lines = Vec::new();
-    for (label, value) in fields {
-        for (index, part) in wrap(&value, value_width).into_iter().enumerate() {
-            let label = if index == 0 { label } else { "" };
-            lines.push(Line::from(vec![
-                Span::styled(
-                    format!("{label:>label_width$}  "),
-                    theme.style(HighlightGroup::FieldLabel),
-                ),
-                Span::raw(part),
-            ]));
-        }
-    }
-    if !profile.is_loaded {
-        lines.push(Line::styled(
-            "Loading…",
-            theme.style(HighlightGroup::Loading),
-        ));
-    }
-    lines
-}
 
 /// The profile popup.
 pub struct ProfilePopup {
@@ -224,49 +129,20 @@ impl Component for ProfilePopup {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
         self.refresh();
-        let Some(profile) = self.profile.as_ref() else {
+        let Some(vm) = view_model::build(self) else {
             return Ok(());
         };
-        let theme = self.app_context.theme();
-        let title = title(profile);
-        let width = MAX_WIDTH.max(title.width() as u16 + 6).min(area.width);
-        // Borders and a column of padding on both sides
-        let lines = profile_lines(theme, profile, usize::from(width.saturating_sub(4)));
-        let height = (lines.len() as u16 + 2).min(area.height);
-        let popup = Rect::new(
-            area.x + area.width.saturating_sub(width) / 2,
-            area.y + area.height.saturating_sub(height) / 2,
-            width,
-            height,
-        );
-        let visible = usize::from(height.saturating_sub(2));
-        self.max_scroll = lines.len().saturating_sub(visible);
-        self.scroll = self.scroll.min(self.max_scroll);
-
-        frame.render_widget(Clear, popup);
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .border_type(theme.border_type(BorderSurface::Modal))
-            .border_style(theme.style(HighlightGroup::ModalBorder))
-            .title(Span::styled(
-                format!(" {title} "),
-                theme.style(HighlightGroup::ModalTitle),
-            ))
-            .style(theme.style(HighlightGroup::Normal));
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
-        let content = Rect::new(
-            inner.x + 1,
-            inner.y,
-            inner.width.saturating_sub(2),
-            inner.height,
-        );
-        let shown: Vec<Line<'static>> = lines.into_iter().skip(self.scroll).collect();
-        frame.render_widget(Paragraph::new(shown), content);
+        let (popup, max_scroll) =
+            view::draw(frame, area, self.app_context.theme(), &vm, self.scroll);
+        self.max_scroll = max_scroll;
+        self.scroll = self.scroll.min(max_scroll);
         self.last_popup = Some(popup);
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;

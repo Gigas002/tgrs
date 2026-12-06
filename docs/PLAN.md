@@ -124,4 +124,7 @@ before the last.
   two-column layout and the report's message popup moved to their views; the wording
   (titles, hints, the forward option, field labels) to their view models. Golden
   identical.
+- 1.5, the profile popup and the command guide split: the profile's title and fields,
+  and the guide's lines with how each reads (heading, note, code), in their view models;
+  the label column, wrapping and scrolling in their views. Golden identical.
 

@@ -3,31 +3,6 @@ use crate::ui::tests::create_test_app_context;
 use crossterm::event::KeyModifiers;
 use ratatui::{Terminal, backend::TestBackend};
 
-fn person() -> Profile {
-    Profile {
-        chat_id: 5,
-        kind: ChatKind::Private,
-        name: "Ada Lovelace".to_owned(),
-        usernames: vec!["ada".to_owned()],
-        bio: "Poet of science".to_owned(),
-        id: 5,
-        is_loaded: true,
-        ..Profile::default()
-    }
-}
-
-fn text(lines: &[Line<'_>]) -> Vec<String> {
-    lines
-        .iter()
-        .map(|line| {
-            line.spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect()
-        })
-        .collect()
-}
-
 /// A popup showing your own profile (user 9), known only by its ID.
 fn my_profile_popup() -> ProfilePopup {
     let app_context = create_test_app_context();
@@ -49,63 +24,6 @@ fn screen(popup: &mut ProfilePopup, width: u16, height: u16) -> Vec<String> {
         .chunks(usize::from(width))
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect()
-}
-
-#[test]
-fn wrap_breaks_at_spaces_line_breaks_and_long_words() {
-    assert_eq!(wrap("one two three", 7), ["one two", "three"]);
-    assert_eq!(wrap("first\nsecond", 20), ["first", "second"]);
-    assert_eq!(wrap("abcdefgh", 3), ["abc", "def", "gh"]);
-    assert_eq!(wrap("", 5), [""]);
-}
-
-#[test]
-fn labels_line_up_before_wrapped_values() {
-    let app_context = create_test_app_context();
-    let profile = Profile {
-        bio: "a bio that goes on".to_owned(),
-        ..person()
-    };
-    // Labels are 8 wide ("Username") with two spaces, leaving 10 for values
-    let lines = profile_lines(app_context.theme(), &profile, 20);
-    assert_eq!(
-        text(&lines),
-        [
-            "Username  @ada",
-            "     Bio  a bio that",
-            "          goes on",
-            "      ID  5",
-        ]
-    );
-}
-
-#[test]
-fn a_profile_still_loading_says_so() {
-    let app_context = create_test_app_context();
-    let profile = Profile {
-        is_loaded: false,
-        ..person()
-    };
-    let lines = text(&profile_lines(app_context.theme(), &profile, 40));
-    assert_eq!(lines.last().map(String::as_str), Some("Loading…"));
-}
-
-#[test]
-fn the_title_names_the_chat_and_you() {
-    assert_eq!(title(&person()), "👤 Ada Lovelace");
-    let group = Profile {
-        kind: ChatKind::Group,
-        name: "Rust".to_owned(),
-        ..person()
-    };
-    assert_eq!(title(&group), "👥 Rust");
-    let me = Profile {
-        kind: ChatKind::Saved,
-        is_me: true,
-        ..person()
-    };
-    assert_eq!(title(&me), "👤 Ada Lovelace (you)");
-    assert_eq!(title(&Profile::default()), "👤 Profile");
 }
 
 #[test]
