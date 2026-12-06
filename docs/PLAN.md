@@ -144,4 +144,10 @@ before the last.
 - 1.5, the file explorer split: the title, the selection and the keys in its view model;
   the view draws them around the explorer molecule, which keeps its own state. Both
   goldens identical.
+- 1.5, the sticker picker split: the tabs, the stickers' emoji, why there are none and the
+  footer in its view model; the view's `layout` gives the parts' places (and the mouse's
+  hit data), its `draw` the frame, tabs, grid and footer, asking the screen for each
+  sticker's image through a callback, as the previews' cache is the screen's. The scratch
+  message golden gained a sticker walk (tabs scrolled, a set loading, an empty set), its
+  baseline recorded at the previous commit; both goldens identical.
 

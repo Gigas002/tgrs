@@ -6,19 +6,12 @@ use std::{collections::HashSet, io, sync::Arc};
 
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use libtgrs::model::{StickerEntry, StickerSetEntry};
-use ratatui::{
-    Frame,
-    layout::{Alignment, Margin, Rect},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
-};
+use ratatui::{Frame, layout::Rect};
 use tokio::sync::mpsc::UnboundedSender;
-use unicode_width::UnicodeWidthStr;
 
 use crate::{
     app::action::Action,
     app::context::AppContext,
-    settings::{BorderSurface, HighlightGroup},
     ui::component_traits::{Component, HandleFocus},
 };
 
@@ -26,9 +19,6 @@ use crate::{
 pub const CELL_WIDTH: u16 = 12;
 /// Rows a sticker takes in the grid, its frame included.
 pub const CELL_HEIGHT: u16 = 6;
-/// The popup's widest and tallest size.
-const MAX_WIDTH: u16 = 4 * 2 + 6 * CELL_WIDTH;
-const MAX_HEIGHT: u16 = 6 + 4 * CELL_HEIGHT;
 /// Sticker images kept decoded: a few sets' worth.
 #[cfg(feature = "media-preview")]
 const PREVIEW_CACHE_SIZE: usize = 160;
@@ -207,48 +197,6 @@ impl StickerPicker {
         self.send(Action::SendSticker(sticker));
     }
 
-    /// The set titles on one line of `width` columns, scrolled to show the
-    /// current one.
-    fn tabs(&self, width: usize) -> Line<'static> {
-        let theme = self.app_context.theme();
-        let Some(sets) = self.sets.as_ref() else {
-            return Line::default();
-        };
-        let separator = " · ";
-        let titles: Vec<String> = sets.iter().map(|set| format!(" {} ", set.title)).collect();
-        // Drop sets on the left until the current one fits
-        let mut first = 0;
-        while first < self.set_index {
-            let used: usize = titles[first..=self.set_index]
-                .iter()
-                .map(|title| title.width() + separator.width())
-                .sum();
-            if used <= width {
-                break;
-            }
-            first += 1;
-        }
-        let mut spans = Vec::new();
-        if first > 0 {
-            spans.push(Span::styled("‹ ", theme.style(HighlightGroup::Muted)));
-        }
-        for (index, title) in titles.iter().enumerate().skip(first) {
-            if index > first {
-                spans.push(Span::styled(
-                    separator,
-                    theme.style(HighlightGroup::Decoration),
-                ));
-            }
-            let group = if index == self.set_index {
-                HighlightGroup::SelectedRow
-            } else {
-                HighlightGroup::Muted
-            };
-            spans.push(Span::styled(title.clone(), theme.style(group)));
-        }
-        Line::from(spans)
-    }
-
     /// Keeps the selected sticker's row among the `rows` shown.
     fn scroll_to_selection(&mut self, rows: usize) {
         let row = self.selected / self.columns;
@@ -259,54 +207,39 @@ impl StickerPicker {
         }
     }
 
-    /// Draws the sticker at `index` in `cell`.
-    fn draw_sticker(&mut self, frame: &mut Frame<'_>, index: usize, cell: Rect) {
-        let theme = self.app_context.theme();
-        let Some(sticker) = self.stickers().get(index).cloned() else {
-            return;
-        };
-        if index == self.selected {
-            frame.render_widget(
-                Block::new()
-                    .borders(Borders::ALL)
-                    .border_type(theme.border_type(BorderSurface::Modal))
-                    .border_style(theme.style(HighlightGroup::FocusedPaneBorder)),
-                cell,
-            );
-        }
-        let inner = cell.inner(Margin::new(1, 1));
+    /// Draws the image of the sticker at `index` in `inner`, asking for it to be loaded;
+    /// false when it has none loaded yet.
+    fn draw_image(&mut self, frame: &mut Frame<'_>, index: usize, inner: Rect) -> bool {
         #[cfg(feature = "media-preview")]
-        if let Some(file) = sticker.preview.as_ref() {
+        if let Some(sticker) = self.stickers().get(index).cloned()
+            && let Some(file) = sticker.preview.as_ref()
+        {
             if self.previews.is_failed(file.id)
                 && let Some(fallback) = sticker.preview_fallback.as_ref()
             {
                 if let Some(action) = self.previews.request(0, fallback) {
                     self.send(action);
                 }
-                if self
-                    .previews
-                    .draw_loaded(frame, fallback.id, inner, Alignment::Center)
-                {
-                    return;
-                }
-            } else {
-                if let Some(action) = self.previews.request(0, file) {
-                    self.send(action);
-                }
-                if self
-                    .previews
-                    .draw_loaded(frame, file.id, inner, Alignment::Center)
-                {
-                    return;
-                }
+                return self.previews.draw_loaded(
+                    frame,
+                    fallback.id,
+                    inner,
+                    ratatui::layout::Alignment::Center,
+                );
             }
+            if let Some(action) = self.previews.request(0, file) {
+                self.send(action);
+            }
+            return self.previews.draw_loaded(
+                frame,
+                file.id,
+                inner,
+                ratatui::layout::Alignment::Center,
+            );
         }
-        // No image (yet): the sticker's emoji
-        let middle = Rect::new(inner.x, inner.y + inner.height / 2, inner.width, 1);
-        frame.render_widget(
-            Paragraph::new(sticker.emoji).alignment(Alignment::Center),
-            middle,
-        );
+        #[cfg(not(feature = "media-preview"))]
+        let _ = (frame, index, inner);
+        false
     }
 
     /// The sticker sets, once loaded.
@@ -423,127 +356,34 @@ impl Component for StickerPicker {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
         let app_context = Arc::clone(&self.app_context);
-        let theme = app_context.theme();
-        let width = MAX_WIDTH.min(area.width);
-        let height = MAX_HEIGHT.min(area.height);
-        let popup = Rect::new(
-            area.x + (area.width - width) / 2,
-            area.y + (area.height - height) / 2,
-            width,
-            height,
+        let vm = view_model::build(self);
+        let layout = view::layout(area, &vm);
+        self.last_popup = Some(layout.popup);
+        if let Some(parts) = &layout.parts {
+            self.last_tabs = Some(parts.tabs);
+            self.last_grid = Some(parts.grid);
+            self.last_tab_ranges.clone_from(&parts.tab_ranges);
+            if vm.placeholder.is_none() {
+                self.columns = parts.columns;
+                self.last_grid_left = parts.grid_left;
+                self.scroll_to_selection(parts.rows);
+            }
+        }
+        let scroll_row = self.scroll_row;
+        view::draw(
+            frame,
+            app_context.theme(),
+            &vm,
+            &layout,
+            scroll_row,
+            &mut |frame, index, inner| self.draw_image(frame, index, inner),
         );
-        self.last_popup = Some(popup);
-        frame.render_widget(Clear, popup);
-        let block = Block::new()
-            .borders(Borders::ALL)
-            .border_type(theme.border_type(BorderSurface::Modal))
-            .border_style(theme.style(HighlightGroup::ModalBorder))
-            .title(Span::styled(
-                " Stickers ",
-                theme.style(HighlightGroup::ModalTitle),
-            ))
-            .style(theme.style(HighlightGroup::Normal));
-        // A column of padding on both sides, like concord's modals
-        let inner = block.inner(popup).inner(Margin::new(1, 0));
-        frame.render_widget(block, popup);
-        if inner.height < 3 {
-            return Ok(());
-        }
-
-        // Tabs, a blank row, the grid, and the selected sticker's emoji
-        let tabs = Rect::new(inner.x, inner.y, inner.width, 1);
-        let footer = Rect::new(inner.x, inner.bottom() - 1, inner.width, 1);
-        let grid = Rect::new(
-            inner.x,
-            inner.y + 2,
-            inner.width,
-            inner.height.saturating_sub(3),
-        );
-        self.last_tabs = Some(tabs);
-        self.last_grid = Some(grid);
-        self.last_tab_ranges.clear();
-        if let Some(sets) = self.sets.as_ref() {
-            let separator = " · ";
-            let titles: Vec<String> = sets.iter().map(|set| format!(" {} ", set.title)).collect();
-            let mut first = 0;
-            while first < self.set_index {
-                let used: usize = titles[first..=self.set_index]
-                    .iter()
-                    .map(|title| title.width() + separator.width())
-                    .sum();
-                if used <= usize::from(inner.width) {
-                    break;
-                }
-                first += 1;
-            }
-            let mut x = tabs.x + if first > 0 { 2 } else { 0 };
-            for (index, title) in titles.iter().enumerate().skip(first) {
-                if index > first {
-                    x = x.saturating_add(separator.width() as u16);
-                }
-                let end = x.saturating_add(title.width() as u16).min(tabs.right());
-                self.last_tab_ranges.push((x, end, index));
-                x = end;
-            }
-        }
-        frame.render_widget(Paragraph::new(self.tabs(usize::from(inner.width))), tabs);
-
-        let placeholder = match self.current_set() {
-            None if self.sets.is_none() => Some("Loading sticker sets…"),
-            None => Some("No sticker sets installed"),
-            Some(set) if set.stickers.is_empty() && !set.is_loaded() => Some("Loading stickers…"),
-            Some(set) if set.stickers.is_empty() => Some("This set has no stickers"),
-            Some(_) => None,
-        };
-        if let Some(placeholder) = placeholder {
-            frame.render_widget(
-                Paragraph::new(placeholder)
-                    .style(theme.style(HighlightGroup::Placeholder))
-                    .alignment(Alignment::Center),
-                Rect::new(grid.x, grid.y + grid.height / 2, grid.width, 1),
-            );
-            return Ok(());
-        }
-
-        self.columns = usize::from((grid.width / CELL_WIDTH).max(1));
-        let rows = usize::from(grid.height / CELL_HEIGHT);
-        self.scroll_to_selection(rows);
-        // Center the grid in the popup
-        let left = grid.x + (grid.width - (self.columns as u16 * CELL_WIDTH).min(grid.width)) / 2;
-        self.last_grid_left = left;
-        let len = self.stickers().len();
-        for row in 0..rows {
-            for column in 0..self.columns {
-                let index = (self.scroll_row + row) * self.columns + column;
-                if index >= len {
-                    break;
-                }
-                let cell = Rect::new(
-                    left + column as u16 * CELL_WIDTH,
-                    grid.y + row as u16 * CELL_HEIGHT,
-                    CELL_WIDTH.min(grid.width),
-                    CELL_HEIGHT,
-                );
-                self.draw_sticker(frame, index, cell);
-            }
-        }
-
-        if let Some(sticker) = self.selected_sticker() {
-            let footer_line = Line::from(vec![
-                Span::raw(sticker.emoji.clone()),
-                Span::styled(
-                    format!("  {}/{}", self.selected + 1, len),
-                    theme.style(HighlightGroup::Muted),
-                ),
-            ]);
-            frame.render_widget(
-                Paragraph::new(footer_line).alignment(Alignment::Center),
-                footer,
-            );
-        }
         Ok(())
     }
 }
+
+pub mod view;
+pub mod view_model;
 
 #[cfg(test)]
 mod tests;
