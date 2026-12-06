@@ -160,4 +160,7 @@ before the last.
   and draws, returning each item's height and preview row, from which the screen draws
   the previews it caches. Both goldens identical; they show no image previews, which the
   screen's preview tests cover.
+- 06e2926's message says the preview tests cover an item cut by the top of the pane; none
+  did. New test: such an item's image is neither asked for nor drawn. Without the check in
+  `draw_previews` it fails (the top row's subtraction overflows).
 

@@ -275,6 +275,29 @@ mod previews {
         );
     }
 
+    /// An item that doesn't fit at the top of the pane (the list leaves its rows blank)
+    /// gets no image: it is neither asked for nor drawn over the rows above.
+    #[test]
+    fn a_preview_cut_by_the_top_of_the_pane_is_skipped() {
+        let mut window = create_test_chat_window();
+        let mut rx = with_action_rx(&mut window);
+        // The photo, then seven messages of three rows each (name, text, gap): 21 of the
+        // pane's 27 rows, leaving the photo 6 of the 11 it needs
+        let mut messages = vec![create_mock_photo_message(1, 30)];
+        messages.extend((2..=8).map(|id| {
+            MessageEntry::plain(
+                id,
+                libtgrs::model::TdMessageSender::User(2 + id % 2),
+                "text",
+                0,
+            )
+        }));
+        setup_messages(&mut window, messages);
+        let screen = draw(&mut window);
+        assert!(!screen.contains("loading preview"), "{screen}");
+        assert!(sent(&mut rx).is_empty(), "the cut photo isn't asked for");
+    }
+
     #[test]
     fn messages_without_images_get_no_preview() {
         let mut window = create_test_chat_window();
