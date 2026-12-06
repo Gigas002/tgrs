@@ -711,7 +711,11 @@ impl Component for ChatWindow {
                 reply_target: reply_message_id != 0 && entry.id() == reply_message_id,
                 preview_rows: Self::preview_rows(self.app_context.media(), entry),
             };
-            let laid_out = message::message_lines(entry, row, &self.app_context, list_inner.width);
+            let laid_out = message::render(
+                &message::props(entry, row, &self.app_context, list_inner.width),
+                self.app_context.theme(),
+                list_inner.width,
+            );
             #[cfg(feature = "media-preview")]
             slots.push(
                 laid_out

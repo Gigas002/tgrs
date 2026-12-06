@@ -81,8 +81,123 @@ fn the_timestamp_reads_against_the_clocks_day() {
     let time = local_time(NOON).strftime("%H:%M").to_string();
     let shown = |today| {
         let app_context = AppContext::for_tests_with_clock(Arc::new(ManualClock::on(today)));
-        timestamp_span(NOON, &app_context).content.into_owned()
+        full_props(&message(1, NOON), false, &app_context, true).time
     };
     assert_eq!(shown(day), time);
     assert_eq!(shown(day.tomorrow().unwrap()), format!("Yesterday {time}"));
+}
+
+fn row() -> MessageRow {
+    MessageRow {
+        show_header: true,
+        ..MessageRow::default()
+    }
+}
+
+#[test]
+fn your_message_carries_its_receipt_and_a_media_message_its_label() {
+    let app_context = crate::ui::tests::create_test_app_context();
+    app_context.store().set_me(1);
+    let props = props(&message(1, NOON), row(), &app_context, 40);
+    let header = props.header.expect("a header");
+    assert!(header.mine);
+    assert_eq!(header.read, Some(false));
+    assert_eq!(props.attachment, None);
+    assert_eq!(props.card, None);
+
+    let media = create_mock_media_message(2, "report.zip");
+    let media_props = super::props(
+        &media,
+        MessageRow {
+            selected: true,
+            ..MessageRow::default()
+        },
+        &app_context,
+        40,
+    );
+    assert_eq!(
+        media_props.attachment.as_deref(),
+        Some("[file: report.zip] 2.0 KiB")
+    );
+    // The media summary line is replaced by the label
+    assert_eq!(media_props.text, media.content()[1..]);
+    assert!(media_props.header.is_none());
+    assert!(media_props.card.is_some());
+}
+
+fn plain(text: &str) -> Props {
+    Props {
+        date: None,
+        unread_divider: false,
+        header: None,
+        reply: None,
+        attachment: None,
+        text: vec![vec![libtgrs::model::TextSpan {
+            text: text.to_owned(),
+            style: TextStyle::default(),
+            url: None,
+        }]],
+        preview_rows: 0,
+        pinned: false,
+        reactions: Vec::new(),
+        reply_target: false,
+        card: None,
+        bottom_gap: false,
+    }
+}
+
+fn text_of(lines: &[Line<'_>]) -> Vec<String> {
+    lines.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn the_date_and_unread_lines_come_before_the_message() {
+    let props = Props {
+        date: Some(" 2026-12-06 ".to_owned()),
+        unread_divider: true,
+        preview_rows: 2,
+        ..plain("hi")
+    };
+    let laid_out = render(&props, &Theme::default(), 20);
+    let lines = text_of(&laid_out.lines);
+    assert_eq!(lines[0], "──── 2026-12-06 ────");
+    assert_eq!(lines[1], "─────────────── New ");
+    assert_eq!(lines[2], "  hi");
+    // After the two separators and the text
+    assert_eq!(laid_out.preview_row, Some(3));
+}
+
+#[test]
+fn a_selected_message_without_header_is_framed_with_its_time_below() {
+    let props = Props {
+        card: Some("12:00".to_owned()),
+        preview_rows: 1,
+        ..plain("hi")
+    };
+    let laid_out = render(&props, &Theme::default(), 20);
+    let lines = text_of(&laid_out.lines);
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert!(
+        lines[0].starts_with('╭') || lines[0].starts_with('┌'),
+        "{lines:?}"
+    );
+    assert!(lines[1].contains("hi"), "{lines:?}");
+    assert!(lines[3].contains(" 12:00 "), "{lines:?}");
+    // The top border pushes the preview down a row
+    assert_eq!(laid_out.preview_row, Some(2));
+}
+
+#[test]
+fn a_message_in_full_says_whether_yours_was_seen() {
+    let app_context = crate::ui::tests::create_test_app_context();
+    let shown = |is_unread| full_props(&message(1, NOON), true, &app_context, is_unread);
+    let sent = shown(true);
+    let seen = shown(false);
+    assert_ne!(sent.status, seen.status);
+    assert!(!sent.status.is_empty());
+    assert!(
+        full_props(&message(1, NOON), false, &app_context, true)
+            .status
+            .is_empty()
+    );
 }

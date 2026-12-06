@@ -130,4 +130,10 @@ before the last.
 - 1.5, the search overlay split: the boxes' titles, the query and a line per result (time,
   one-line preview) in its view model; it had no tests, and has 3 now. The golden opens it
   empty only; the result lines are covered by the new tests. Golden identical.
+- 1.5, `widgets/message`: the chat's message as `Props` (date line, unread divider, author
+  line, reply, media label, text, reactions, card) from `props` and drawn by `render`; the
+  pinned popup's message in full as `FullProps`/`full_props`/`render_full`. 5 new tests.
+  A second scratch golden (replies in and out of the chat, to a story and to a message not
+  loaded, edits, read receipts, pins, reactions, the pinned popup paged) is identical to
+  the previous commit's, as is the first.
 

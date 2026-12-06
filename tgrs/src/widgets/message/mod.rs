@@ -1,4 +1,16 @@
-//! Rendering of [`MessageEntry`] values with the active theme.
+//! A message, as the chat lays it out and as the pinned messages popup shows it in full.
+//!
+//! [`props`] and [`full_props`] read the message, the store and the settings into plain
+//! values; [`render`] and [`render_full`] draw those with the theme.
+//!
+//! ```text
+//! ─────────────── 2026-12-06 ───────────────
+//!   Ferris 12:30 (edited) ✓✓
+//!   ↪ Ada first line of the replied message
+//!   [photo] 1.2 MiB
+//!   the caption, wrapped
+//!   👍 3  ❤ 1
+//! ```
 
 use jiff::civil::Date;
 use libtgrs::model::{
@@ -18,14 +30,6 @@ use crate::{
 pub const MESSAGE_PREFIX_WIDTH: u16 = 2;
 /// Messages from the same sender closer than this share one header.
 pub const AUTHOR_GROUP_MAX_GAP_SECS: i32 = 7 * 60;
-
-/// A message's time, styled.
-pub fn timestamp_span(timestamp: i32, app_context: &AppContext) -> Span<'static> {
-    Span::styled(
-        format_timestamp_on(&local_time(timestamp), app_context.today()),
-        app_context.style_timestamp(),
-    )
-}
 
 /// How message text is drawn: the base style, and the theme's styles for
 /// links, mentions and code when they're shown in full (not in previews).
@@ -88,120 +92,133 @@ impl ContentStyle {
     }
 }
 
-/// The lines of a message: its header, text, media and reactions.
-pub fn message_text(
+/// A message in full, as plain values: the pinned messages popup's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FullProps {
+    /// Who sent it.
+    pub sender: String,
+    /// Whether you sent it.
+    pub mine: bool,
+    /// The edited mark, or nothing.
+    pub edited: String,
+    /// Sent or seen, for your messages; nothing for others'.
+    pub status: String,
+    /// When it was sent, read against today.
+    pub time: String,
+    /// What it replies to.
+    pub reply: Option<FullReply>,
+    /// Its text.
+    pub text: Vec<TextLine>,
+}
+
+/// What a message in full replies to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FullReply {
+    /// Before the name.
+    pub prefix: String,
+    /// Who sent the original, or `Story`.
+    pub name: String,
+    /// The original's text; none for a story.
+    pub lines: Option<Vec<TextLine>>,
+}
+
+/// `entry` in full. `is_unread`, for your messages, says whether it was seen.
+pub fn full_props(
     entry: &MessageEntry,
     myself: bool,
     app_context: &AppContext,
-    is_unread: bool, // When myself is false, is_unread is useless
-    name_style: Style,
-    content_style: Style,
-    wrap_width: i32,
-) -> Text<'static> {
+    is_unread: bool,
+) -> FullProps {
+    let store = app_context.store();
     let use_emoji = app_context.app_config().use_emoji_icons;
     let (reply_prefix, edited_str, sent_str, seen_str) = if use_emoji {
         ("↩️ Reply to: ", "✏️", "📤", "👀")
     } else {
         ("<-- Reply to: ", "[edited]", "[✓]", "[o o]")
     };
-    let (message_reply_name, message_reply_content) = if myself {
-        (
-            app_context.style_chat_message_myself_reply_name(),
-            app_context.style_chat_message_myself_reply_content(),
-        )
-    } else {
-        (
-            app_context.style_chat_message_other_reply_name(),
-            app_context.style_chat_message_other_reply_content(),
-        )
-    };
-
-    let reply_text = match entry.reply_to() {
-        Some(reply_to) => match reply_to {
-            TdMessageReplyTo::Message(message) => {
-                if app_context.store().open_chat_id().as_i64() == message.chat_id {
-                    let mut reply = Text::default();
-                    reply.extend(vec![Line::from(vec![
-                        Span::styled(reply_prefix, app_context.style_chat_message_reply_text()),
-                        Span::styled(
-                            app_context
-                                .store()
-                                .try_name_from_chats_or_users(
-                                    app_context
-                                        .store()
-                                        .get_message(message.message_id)
-                                        .map(|m| m.sender_id())
-                                        .unwrap_or(-1),
-                                )
-                                .unwrap_or_default(),
-                            message_reply_name,
-                        ),
-                    ])]);
-                    reply.extend(match app_context.store().get_message(message.message_id) {
-                        Some(m) => content_lines(&m, message_reply_content, wrap_width),
-                        None => vec![Line::from("")],
-                    });
-                    Some(reply)
-                } else {
-                    None
+    let reply = entry.reply_to().and_then(|reply_to| match reply_to {
+        TdMessageReplyTo::Message(message) => {
+            (store.open_chat_id().as_i64() == message.chat_id).then(|| {
+                let original = store.get_message(message.message_id);
+                FullReply {
+                    prefix: reply_prefix.to_owned(),
+                    name: store
+                        .try_name_from_chats_or_users(
+                            original.as_ref().map(|m| m.sender_id()).unwrap_or(-1),
+                        )
+                        .unwrap_or_default(),
+                    // A blank line when the original isn't loaded
+                    lines: Some(match original {
+                        Some(original) => original.content().to_vec(),
+                        None => vec![TextLine::new()],
+                    }),
                 }
-            }
-            TdMessageReplyTo::Story(_) => {
-                let mut reply = Text::default();
-                reply.extend(vec![Line::from(vec![
-                    Span::styled(reply_prefix, app_context.style_chat_message_reply_text()),
-                    Span::styled("Story", message_reply_name),
-                ])]);
-                Some(reply)
-            }
-        },
-        None => None,
-    };
-
-    let edited_display = if entry.is_edited() { edited_str } else { "" };
-    let status_display = match (myself, is_unread) {
+            })
+        }
+        TdMessageReplyTo::Story(_) => Some(FullReply {
+            prefix: reply_prefix.to_owned(),
+            name: "Story".to_owned(),
+            lines: None,
+        }),
+    });
+    let status = match (myself, is_unread) {
         (true, true) => sent_str,
         (true, false) => seen_str,
         (false, _) => "",
     };
+    FullProps {
+        sender: match entry.sender() {
+            TdMessageSender::User(user_id) => store.try_name_from_chats_or_users(user_id),
+            TdMessageSender::Chat(chat_id) => store.name_from_chats(chat_id),
+        }
+        .unwrap_or_default(),
+        mine: myself,
+        edited: if entry.is_edited() { edited_str } else { "" }.to_owned(),
+        status: status.to_owned(),
+        time: format_timestamp_on(&local_time(entry.timestamp()), app_context.today()),
+        reply,
+        text: entry.content().to_vec(),
+    }
+}
+
+/// The lines of a message in full: its header, what it replies to, and its text wrapped to
+/// `wrap_width` (-1 only splits on newlines).
+pub fn render_full(props: &FullProps, theme: &Theme, wrap_width: i32) -> Text<'static> {
+    let name_style = theme.style(if props.mine {
+        HighlightGroup::SelfMessageAuthor
+    } else {
+        HighlightGroup::MessageAuthor
+    });
+    let secondary = theme.style(HighlightGroup::MessageSecondary);
     let mut text = Text::default();
     text.extend(vec![Line::from(vec![
-        Span::styled(
-            match entry.sender() {
-                TdMessageSender::User(user_id) => app_context
-                    .store()
-                    .try_name_from_chats_or_users(user_id)
-                    .unwrap_or_default(),
-                TdMessageSender::Chat(chat_id) => app_context
-                    .store()
-                    .name_from_chats(chat_id)
-                    .unwrap_or_default(),
-            },
-            name_style,
-        ),
+        Span::styled(props.sender.clone(), name_style),
         Span::raw(" "),
-        Span::raw(edited_display),
+        Span::raw(props.edited.clone()),
         Span::raw(" "),
-        Span::raw(status_display),
+        Span::raw(props.status.clone()),
         Span::raw(" "),
-        timestamp_span(entry.timestamp(), app_context),
+        Span::styled(props.time.clone(), theme.style(HighlightGroup::Timestamp)),
     ])]);
-    text.extend(reply_text.unwrap_or_default());
-    text.extend(content_lines(entry, content_style, wrap_width));
+    if let Some(reply) = &props.reply {
+        text.extend(vec![Line::from(vec![
+            Span::styled(reply.prefix.clone(), secondary),
+            Span::styled(reply.name.clone(), secondary),
+        ])]);
+        if let Some(lines) = &reply.lines {
+            text.extend(wrap_text_lines(lines, &secondary.into(), wrap_width));
+        }
+    }
+    text.extend(wrap_text_lines(
+        &props.text,
+        &theme.style(HighlightGroup::MessageBody).into(),
+        wrap_width,
+    ));
     text
 }
 
-/// Message content as styled lines. `wrap_width` -1 only splits on newlines;
-/// otherwise lines wrap by display width (so emoji/CJK don't overflow).
-pub fn content_lines(
-    entry: &MessageEntry,
-    content_style: Style,
-    wrap_width: i32,
-) -> Vec<Line<'static>> {
-    wrap_text_lines(entry.content(), &content_style.into(), wrap_width)
-}
-
-/// [`content_lines`] for any formatted lines.
+/// Formatted lines as styled lines. `wrap_width` -1 only splits on newlines; otherwise
+/// lines wrap by display width (so emoji/CJK don't overflow).
 fn wrap_text_lines(
     content: &[TextLine],
     content_style: &ContentStyle,
@@ -338,69 +355,197 @@ fn local_date(timestamp: i32) -> Date {
     local_time(timestamp).date()
 }
 
-/// A message laid out like concord's: an author line, the content indented
-/// under it, then the preview rows. The selected message is framed by a card.
-/// `width` is the list's inner width.
-pub fn message_lines(
-    entry: &MessageEntry,
-    row: MessageRow,
-    app_context: &AppContext,
-    width: u16,
-) -> MessageLines {
-    let theme = app_context.theme();
+/// A message as the chat lays it out, as plain values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Props {
+    /// The date line before it, on a new day.
+    pub date: Option<String>,
+    /// Whether the unread divider comes before it.
+    pub unread_divider: bool,
+    /// The author line, first in a sender's group.
+    pub header: Option<Header>,
+    /// What it replies to.
+    pub reply: Option<Reply>,
+    /// The media's label.
+    pub attachment: Option<String>,
+    /// Its text (a media message's caption).
+    pub text: Vec<TextLine>,
+    /// Rows left blank for the image preview, drawn over them later.
+    pub preview_rows: u16,
+    /// Whether it's pinned.
+    pub pinned: bool,
+    /// Its reactions.
+    pub reactions: Vec<Chip>,
+    /// Whether the composer replies to it.
+    pub reply_target: bool,
+    /// When selected, framed by a card with this time.
+    pub card: Option<String>,
+    /// Whether a blank line follows it, last in its group.
+    pub bottom_gap: bool,
+}
+
+/// A message's author line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Header {
+    /// Who sent it.
+    pub author: String,
+    /// Whether you did.
+    pub mine: bool,
+    /// The time it was sent.
+    pub time: String,
+    /// Whether it was edited.
+    pub edited: bool,
+    /// For your messages, whether it was read.
+    pub read: Option<bool>,
+}
+
+/// The line about what a message replies to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    /// Who sent the original; empty when unknown.
+    pub name: String,
+    /// Its first line.
+    pub preview: String,
+}
+
+/// A reaction, like `👍 3`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chip {
+    /// The emoji and the count.
+    pub label: String,
+    /// Whether it's yours.
+    pub chosen: bool,
+}
+
+/// `entry` as the chat lays it out in `width` columns (the list's inner width), placed
+/// among its neighbors by `row`.
+pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, width: u16) -> Props {
+    let store = app_context.store();
     let width = usize::from(width).max(8);
     // Room for the card's borders on both sides
     let content_width = width.saturating_sub(2 * usize::from(MESSAGE_PREFIX_WIDTH));
-    let store = app_context.store();
     let myself = entry.sender_id() == store.me();
+    let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
+    let (attachment, text) = match entry.content_type() {
+        // The first line is the media summary, replaced by the label
+        MessageContentType::Media(media) => (
+            Some(attachment_label(media)),
+            entry.content().get(1..).unwrap_or_default().to_vec(),
+        ),
+        _ => (None, entry.content().to_vec()),
+    };
+    Props {
+        date: row.new_day.then(|| {
+            local_time(entry.timestamp())
+                .strftime(" %Y-%m-%d ")
+                .to_string()
+        }),
+        unread_divider: row.first_unread,
+        header: row.show_header.then(|| Header {
+            author: sender_name(entry, app_context),
+            mine: myself,
+            time: time.clone(),
+            edited: entry.is_edited(),
+            read: myself.then(|| entry.id() <= store.last_read_outbox_message_id()),
+        }),
+        reply: reply(entry, app_context, content_width),
+        attachment,
+        text,
+        preview_rows: row.preview_rows,
+        pinned: entry.is_pinned(),
+        reactions: entry
+            .reactions()
+            .iter()
+            .map(|reaction| Chip {
+                label: format!("{} {}", reaction.emoji, reaction.count),
+                chosen: reaction.chosen,
+            })
+            .collect(),
+        reply_target: row.reply_target,
+        card: row.selected.then_some(time),
+        bottom_gap: row.bottom_gap,
+    }
+}
+
+fn sender_name(entry: &MessageEntry, app_context: &AppContext) -> String {
+    let store = app_context.store();
+    match entry.sender() {
+        TdMessageSender::User(user_id) => store.try_name_from_chats_or_users(user_id),
+        TdMessageSender::Chat(chat_id) => store.name_from_chats(chat_id),
+    }
+    .filter(|name| !name.is_empty())
+    .unwrap_or_else(|| "Unknown".to_owned())
+}
+
+/// What `entry` replies to, its preview at most `width` characters; none for a message in
+/// another chat.
+fn reply(entry: &MessageEntry, app_context: &AppContext, width: usize) -> Option<Reply> {
+    let store = app_context.store();
+    let (name, preview) = match entry.reply_to()? {
+        TdMessageReplyTo::Message(reply) => {
+            if store.open_chat_id().as_i64() != reply.chat_id {
+                return None;
+            }
+            match store.get_message(reply.message_id) {
+                Some(original) => (
+                    sender_name(&original, app_context),
+                    original.pinned_strip_preview(width),
+                ),
+                None => (String::new(), "Original message".to_owned()),
+            }
+        }
+        TdMessageReplyTo::Story(_) => (String::new(), "Story".to_owned()),
+    };
+    Some(Reply { name, preview })
+}
+
+/// A message laid out like concord's: an author line, the content indented under it, then
+/// the preview rows. The selected message is framed by a card. `width` is the list's inner
+/// width.
+pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
+    let width = usize::from(width).max(8);
+    // Room for the card's borders on both sides
+    let content_width = width.saturating_sub(2 * usize::from(MESSAGE_PREFIX_WIDTH));
 
     let mut separators = Vec::new();
-    if row.new_day {
-        let date = local_time(entry.timestamp())
-            .strftime(" %Y-%m-%d ")
-            .to_string();
+    if let Some(date) = &props.date {
         separators.push(separator_line(
-            &date,
+            date,
             width,
             theme.style(HighlightGroup::DateDivider),
         ));
     }
-    if row.first_unread {
-        separators.push(unread_divider_line(width, app_context));
+    if props.unread_divider {
+        separators.push(unread_divider_line(width, theme));
     }
 
     let mut body: Vec<Vec<Span<'static>>> = Vec::new();
-    if row.show_header {
-        body.push(header_spans(entry, myself, app_context, content_width));
+    if let Some(header) = &props.header {
+        body.push(header_spans(header, theme, content_width));
     }
-    if let Some(reply) = reply_spans(entry, app_context, content_width) {
-        body.push(reply);
+    if let Some(reply) = &props.reply {
+        body.push(reply_spans(reply, theme, content_width));
     }
-    let caption: &[TextLine] = match entry.content_type() {
-        MessageContentType::Media(media) => {
-            body.push(vec![Span::styled(
-                attachment_label(media),
-                theme.style(HighlightGroup::MessageAttachment),
-            )]);
-            // The first line is the media summary, replaced by the label
-            entry.content().get(1..).unwrap_or_default()
-        }
-        _ => entry.content(),
-    };
+    if let Some(attachment) = &props.attachment {
+        body.push(vec![Span::styled(
+            attachment.clone(),
+            theme.style(HighlightGroup::MessageAttachment),
+        )]);
+    }
     body.extend(
         wrap_text_lines(
-            caption,
+            &props.text,
             &ContentStyle::message_body(theme),
             content_width as i32,
         )
         .into_iter()
         .map(|line| line.spans),
     );
-    let preview_row = (row.preview_rows > 0).then_some(body.len());
-    body.extend(std::iter::repeat_with(Vec::new).take(usize::from(row.preview_rows)));
-    body.extend(reaction_lines(entry, theme, content_width));
+    let preview_row = (props.preview_rows > 0).then_some(body.len());
+    body.extend(std::iter::repeat_with(Vec::new).take(usize::from(props.preview_rows)));
+    body.extend(reaction_lines(props, theme, content_width));
 
-    let prefix = if row.reply_target {
+    let prefix = if props.reply_target {
         Span::styled("▎ ", theme.style(HighlightGroup::ReplyTargetBorder))
     } else {
         Span::raw(" ".repeat(usize::from(MESSAGE_PREFIX_WIDTH)))
@@ -413,23 +558,15 @@ pub fn message_lines(
             Line::from(line)
         })
         .collect();
-    if row.bottom_gap {
+    if props.bottom_gap {
         lines.push(Line::default());
     }
 
     let mut preview_row = preview_row;
-    if row.selected {
-        let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
-        let extra_top = !row.show_header;
-        lines = card_lines(
-            lines,
-            &time,
-            width,
-            row.bottom_gap,
-            row.show_header,
-            app_context,
-        );
-        if extra_top {
+    if let Some(time) = &props.card {
+        let has_header = props.header.is_some();
+        lines = card_lines(lines, time, width, props.bottom_gap, has_header, theme);
+        if !has_header {
             preview_row = preview_row.map(|row| row + 1);
         }
     }
@@ -443,21 +580,18 @@ pub fn message_lines(
 
 /// The pin badge and reaction chips like `👍 3`, wrapped to `width`; ours
 /// are highlighted.
-fn reaction_lines(entry: &MessageEntry, theme: &Theme, width: usize) -> Vec<Vec<Span<'static>>> {
+fn reaction_lines(props: &Props, theme: &Theme, width: usize) -> Vec<Vec<Span<'static>>> {
     let mut chips: Vec<Span<'static>> = Vec::new();
-    if entry.is_pinned() {
+    if props.pinned {
         chips.push(Span::styled("📌", theme.style(HighlightGroup::PinnedBadge)));
     }
-    for reaction in entry.reactions() {
-        let group = if reaction.chosen {
+    for chip in &props.reactions {
+        let group = if chip.chosen {
             HighlightGroup::SelfReaction
         } else {
             HighlightGroup::Reaction
         };
-        chips.push(Span::styled(
-            format!("{} {}", reaction.emoji, reaction.count),
-            theme.style(group),
-        ));
+        chips.push(Span::styled(chip.label.clone(), theme.style(group)));
     }
     let mut lines: Vec<Vec<Span<'static>>> = Vec::new();
     let mut used = 0;
@@ -478,27 +612,22 @@ fn reaction_lines(entry: &MessageEntry, theme: &Theme, width: usize) -> Vec<Vec<
     lines
 }
 
-fn header_spans(
-    entry: &MessageEntry,
-    myself: bool,
-    app_context: &AppContext,
-    width: usize,
-) -> Vec<Span<'static>> {
-    let theme = app_context.theme();
-    let store = app_context.store();
-    let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
+/// The author, cut to leave room for the time, the edited mark and the read receipt.
+fn header_spans(header: &Header, theme: &Theme, width: usize) -> Vec<Span<'static>> {
     let mut trailer = vec![
         Span::raw(" "),
-        Span::styled(time, theme.style(HighlightGroup::MessageTimestamp)),
+        Span::styled(
+            header.time.clone(),
+            theme.style(HighlightGroup::MessageTimestamp),
+        ),
     ];
-    if entry.is_edited() {
+    if header.edited {
         trailer.push(Span::styled(
             " (edited)",
             theme.style(HighlightGroup::Edited),
         ));
     }
-    if myself {
-        let read = entry.id() <= store.last_read_outbox_message_id();
+    if let Some(read) = header.read {
         let (mark, group) = if read {
             (" ✓✓", HighlightGroup::ReadReceipt)
         } else {
@@ -507,58 +636,24 @@ fn header_spans(
         trailer.push(Span::styled(mark, theme.style(group)));
     }
     let trailer_width: usize = trailer.iter().map(Span::width).sum();
-    let author_group = if myself {
+    let author_group = if header.mine {
         HighlightGroup::SelfMessageAuthor
     } else {
         HighlightGroup::MessageAuthor
     };
-    let author = truncate_display_width(
-        &sender_name(entry, app_context),
-        width.saturating_sub(trailer_width).max(1),
-    );
+    let author = truncate_display_width(&header.author, width.saturating_sub(trailer_width).max(1));
     let mut spans = vec![Span::styled(author, theme.style(author_group))];
     spans.extend(trailer);
     spans
 }
 
-fn sender_name(entry: &MessageEntry, app_context: &AppContext) -> String {
-    let store = app_context.store();
-    match entry.sender() {
-        TdMessageSender::User(user_id) => store.try_name_from_chats_or_users(user_id),
-        TdMessageSender::Chat(chat_id) => store.name_from_chats(chat_id),
-    }
-    .filter(|name| !name.is_empty())
-    .unwrap_or_else(|| "Unknown".to_owned())
-}
-
 /// `↪ Name  first line of the replied message`, muted, on one line.
-fn reply_spans(
-    entry: &MessageEntry,
-    app_context: &AppContext,
-    width: usize,
-) -> Option<Vec<Span<'static>>> {
-    let theme = app_context.theme();
-    let store = app_context.store();
-    let (name, preview) = match entry.reply_to()? {
-        TdMessageReplyTo::Message(reply) => {
-            if store.open_chat_id().as_i64() != reply.chat_id {
-                return None;
-            }
-            match store.get_message(reply.message_id) {
-                Some(original) => (
-                    sender_name(&original, app_context),
-                    original.pinned_strip_preview(width),
-                ),
-                None => (String::new(), "Original message".to_owned()),
-            }
-        }
-        TdMessageReplyTo::Story(_) => (String::new(), "Story".to_owned()),
-    };
+fn reply_spans(reply: &Reply, theme: &Theme, width: usize) -> Vec<Span<'static>> {
     let secondary = theme.style(HighlightGroup::MessageSecondary);
     let mut spans = vec![Span::styled("↪ ", secondary)];
     let mut used = 2;
-    if !name.is_empty() {
-        let name = truncate_display_width(&name, width.saturating_sub(used).max(1));
+    if !reply.name.is_empty() {
+        let name = truncate_display_width(&reply.name, width.saturating_sub(used).max(1));
         used += name.width() + 1;
         spans.push(Span::styled(
             name,
@@ -567,10 +662,10 @@ fn reply_spans(
         spans.push(Span::raw(" "));
     }
     spans.push(Span::styled(
-        truncate_display_width(&preview, width.saturating_sub(used).max(1)),
+        truncate_display_width(&reply.preview, width.saturating_sub(used).max(1)),
         secondary,
     ));
-    Some(spans)
+    spans
 }
 
 /// `[photo] 1.2 MiB`, `[file: report.pdf] 2.0 KiB`, `[video] 1:15 · 3.4 MiB`.
@@ -613,9 +708,8 @@ fn card_lines(
     width: usize,
     has_bottom_gap: bool,
     has_header: bool,
-    app_context: &AppContext,
+    theme: &Theme,
 ) -> Vec<Line<'static>> {
-    let theme = app_context.theme();
     let border = theme.border_set(BorderSurface::Message);
     let border_style = theme.style(HighlightGroup::MessageSelectedBorder);
     let time_style = theme.style(HighlightGroup::MessageTimestamp);
@@ -711,9 +805,8 @@ fn separator_line(label: &str, width: usize, style: Style) -> Line<'static> {
 }
 
 /// A red rule with a `New` tag on the right, before the first unread message.
-fn unread_divider_line(width: usize, app_context: &AppContext) -> Line<'static> {
+fn unread_divider_line(width: usize, theme: &Theme) -> Line<'static> {
     const TAG: &str = " New ";
-    let theme = app_context.theme();
     let style = theme.style(HighlightGroup::UnreadDivider);
     if width <= TAG.width() + 2 {
         return Line::from(Span::styled("─".repeat(width), style));

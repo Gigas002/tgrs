@@ -187,26 +187,14 @@ impl Component for PinnedMessagesPopup {
         let entry = &self.messages[self.index];
         let myself = entry.sender_id() == self.app_context.store().me();
         let wrap_width = inner.width.saturating_sub(2) as i32;
-        let (name_style, content_style, alignment) = if myself {
-            (
-                self.app_context.style_chat_message_myself_name(),
-                self.app_context.style_chat_message_myself_content(),
-                Alignment::Right,
-            )
+        let alignment = if myself {
+            Alignment::Right
         } else {
-            (
-                self.app_context.style_chat_message_other_name(),
-                self.app_context.style_chat_message_other_content(),
-                Alignment::Left,
-            )
+            Alignment::Left
         };
-        let text = message::message_text(
-            entry,
-            myself,
-            &self.app_context,
-            true,
-            name_style,
-            content_style,
+        let text = message::render_full(
+            &message::full_props(entry, myself, &self.app_context, true),
+            self.app_context.theme(),
             wrap_width,
         );
         let body_style: Style = self.app_context.style_chat();
