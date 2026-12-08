@@ -1463,7 +1463,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "libtgrs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "jiff 1.1.0",
  "serde_json",
@@ -3039,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "arboard",
  "clap",
@@ -3073,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-tui-ui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "image",
  "ratatui",
