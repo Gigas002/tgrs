@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
 - JPEG XL images can be sent as photos (`jxl` feature, on by default). Telegram takes none, so tgrs converts them to JPEG first, as Telegram Desktop does: the first frame, transparency over white, scaled to 2560 pixels on the long side, keeping the image's color profile. A file that can't be decoded is sent as a file, and the status bar says why. Sending as files keeps the `.jxl` as it is.
