@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- The chat search's cursor stands after the text typed in Cyrillic, CJK or other non-ASCII
+  scripts; it was placed by the text's length in bytes, past the end.
+- A private chat's header says "Last seen within a week" (or a month), as the profile does;
+  it showed "Last seen LastWeek", and "Empty" for an unknown status.
 - A popup's title or hint that names one of several keys for an action (Privacy's "Enter
   changes") names the same key every run; it could show "Space" instead.
 - Messages you sent could show twice in the chat: the copy shown while sending stayed next to the sent message once the history was loaded again.

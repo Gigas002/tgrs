@@ -42,3 +42,19 @@ fn the_search_bar_shows_what_was_typed_while_searching() {
         })
     );
 }
+
+/// The cursor went at the search text's length in bytes, so after Cyrillic or CJK text it
+/// stood past the end. It goes at the text's width in columns.
+#[test]
+fn the_search_cursor_follows_the_texts_width() {
+    let mut list = list_of(&["Rust"]);
+    list.update(Action::ChatListSearch);
+    for (typed, columns) in [("Привет", 6), ("日本", 4), ("ru", 2)] {
+        list.search_input = typed.to_owned();
+        assert_eq!(
+            build(&list, 1).search.map(|s| s.cursor),
+            Some(columns),
+            "{typed}"
+        );
+    }
+}

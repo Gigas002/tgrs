@@ -814,3 +814,43 @@ mod send_silently {
         assert!(!store.take_send_silently());
     }
 }
+
+mod chat_status {
+    use tdlib_rs::enums::UserStatus;
+    use tdlib_rs::types::{
+        UserStatusLastMonth, UserStatusLastWeek, UserStatusOnline, UserStatusRecently,
+    };
+
+    use super::profile::user;
+    use crate::store::Store;
+
+    /// The chat header read "Last seen LastWeek", "Last seen LastMonth " and "Empty":
+    /// enum names, and a stray space. It says what the profile says.
+    #[test]
+    fn a_private_chats_status_reads_as_words() {
+        let store = Store::default();
+        assert_eq!(store.open_chat_user_status(), "");
+        let cases = [
+            (UserStatus::Empty, ""),
+            (UserStatus::Online(UserStatusOnline::default()), "Online"),
+            (
+                UserStatus::Recently(UserStatusRecently::default()),
+                "Last seen recently",
+            ),
+            (
+                UserStatus::LastWeek(UserStatusLastWeek::default()),
+                "Last seen within a week",
+            ),
+            (
+                UserStatus::LastMonth(UserStatusLastMonth::default()),
+                "Last seen within a month",
+            ),
+        ];
+        for (status, text) in cases {
+            let mut ferris = user(2, "Ferris", "ferris", false);
+            ferris.status = status;
+            store.set_open_chat_user(Some(ferris));
+            assert_eq!(store.open_chat_user_status(), text);
+        }
+    }
+}

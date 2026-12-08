@@ -37,9 +37,8 @@ Each screen's state, view model and view, and each widget, have their tests in a
 
 Native libraries are linked from the system: TDLib (`tdjson`, found with `pkg-config`)
 and libdbus (`keychain`). Media is played by external programs through `xdg-open`. CI builds TDLib at
-the pinned commit with `.github/actions/setup-tdlib`. CI runs the tests with
-`--test-threads=1`, as the old CI did; they don't need it (`scripts/stress.sh` runs them in
-parallel).
+the pinned commit with `.github/actions/setup-tdlib`. CI runs the tests in parallel, as
+`scripts/gates.sh` and `scripts/stress.sh` do.
 
 ---
 

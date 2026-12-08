@@ -17,7 +17,7 @@ use tdlib_rs::{
 use crate::model::{
     ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, Media, MessageAlert,
     MessageEntry, OrderedChat, Profile, ProfileEdit, ProfileSource, TdMessageSender, TopicEntry,
-    Transfer, TransferPurpose, TransferState, draft_text, format_timestamp,
+    Transfer, TransferPurpose, TransferState, draft_text,
     ids::{AtomicChatId, AtomicMessageId, ChatId, MessageId},
     profile::{birthdate_text, member_count_text, user_status_text},
 };
@@ -318,15 +318,11 @@ impl Store {
     /// The open private chat's other party's status, e.g. `Online`; empty otherwise.
     pub fn open_chat_user_status(&self) -> String {
         if let Some(user) = self.open_chat_user().as_ref() {
+            // The profile's wording (`user_status_text`), after "Last seen".
             return match &user.status {
-                UserStatus::Empty => "Empty".to_string(),
+                UserStatus::Empty => String::new(),
                 UserStatus::Online(_) => "Online".to_string(),
-                UserStatus::Offline(offline) => {
-                    format!("Last seen {}", format_timestamp(offline.was_online))
-                }
-                UserStatus::Recently(_) => "Last seen recently ".to_string(),
-                UserStatus::LastWeek(_) => "Last seen LastWeek".to_string(),
-                UserStatus::LastMonth(_) => "Last seen LastMonth ".to_string(),
+                status => format!("Last seen {}", user_status_text(status)),
             };
         }
         "".to_string()
