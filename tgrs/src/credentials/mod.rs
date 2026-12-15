@@ -48,7 +48,7 @@ impl Keychain {
     /// The system keychain, through the Secret Service D-Bus API.
     pub fn system() -> Result<Self, CredentialsError> {
         Ok(Self {
-            store: dbus_secret_service_keyring_store::Store::new()?,
+            store: zbus_secret_service_keyring_store::Store::new()?,
         })
     }
 

@@ -18,11 +18,11 @@ path = "src/main.rs"
 [features]
 default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
 # Pick files to send in the desktop's file dialog (XDG desktop portal).
-file-chooser = ["dep:dbus"]
+file-chooser = ["ashpd/file_chooser"]
 # Keep the key of the encrypted TDLib database in the system keychain (Secret Service).
 keychain = [
     "dep:keyring-core",
-    "dep:dbus-secret-service-keyring-store",
+    "dep:zbus-secret-service-keyring-store",
     "dep:getrandom",
 ]
 # Image previews of photos, videos, GIFs and stickers in the chat.
@@ -36,11 +36,11 @@ notifications = ["dep:notify-rust"]
 libtgrs = { path = "../libtgrs", version = "0.2.1" }
 tgrs-tui-ui = { path = "../tgrs-tui-ui", version = "0.2.1" }
 arboard.workspace = true
+ashpd.workspace = true
 jiff.workspace = true
 clap.workspace = true
 crossterm.workspace = true
-dbus = { workspace = true, optional = true }
-dbus-secret-service-keyring-store = { workspace = true, optional = true }
+zbus-secret-service-keyring-store = { workspace = true, optional = true }
 futures.workspace = true
 getrandom = { workspace = true, optional = true }
 image = { workspace = true, optional = true }

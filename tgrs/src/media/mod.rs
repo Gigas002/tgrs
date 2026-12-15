@@ -2,17 +2,12 @@
 //! application and saving them to the download directory.
 
 use std::{
-    ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
 #[cfg(test)]
 mod tests;
-
-/// Opens files with the application associated with their type.
-pub const OPENER: &str = "xdg-open";
 
 /// Extensions of programs, scripts and installers, which the default
 /// application may run instead of showing.
@@ -113,39 +108,39 @@ fn phone_url(target: &str) -> Option<String> {
     })
 }
 
-/// Opens `url` in the default browser (or mail/phone application).
-pub fn open_url(url: &str) -> io::Result<()> {
-    run_opener(url.as_ref())
+/// Opens `url` in the default browser (or mail/phone application) via the
+/// XDG desktop portal (`org.freedesktop.portal.OpenURI`).
+pub async fn open_url(url: &str) -> io::Result<()> {
+    let uri = ashpd::Uri::parse(url)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("invalid URI: {e}")))?;
+    ashpd::desktop::open_uri::OpenFileRequest::default()
+        .send_uri(&uri)
+        .await
+        .map_err(|e| io::Error::other(format!("XDG portal OpenURI failed: {e}")))?
+        .response()
+        .map_err(|e| io::Error::other(format!("XDG portal OpenURI failed: {e}")))?;
+    Ok(())
 }
 
 /// Opens `path` with the default application (e.g. mpv for videos, an image
-/// viewer for photos). Blocks until the opener hands the file over.
+/// viewer for photos) via the XDG desktop portal (`org.freedesktop.portal.OpenURI`).
 /// Programs and scripts are refused: received files must not run with a
 /// single key press.
-pub fn open_with_default_app(path: &Path) -> io::Result<()> {
+pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
     if is_executable_type(path) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "programs and scripts aren't opened, download the file instead",
         ));
     }
-    run_opener(path.as_os_str())
-}
-
-/// Runs the opener on `target` and waits for it to hand it over.
-fn run_opener(target: &OsStr) -> io::Result<()> {
-    let status = Command::new(OPENER)
-        .arg(target)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| io::Error::new(e.kind(), format!("failed to run {OPENER}: {e}")))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!("{OPENER} exited with {status}")))
-    }
+    let file = fs::File::open(path)?;
+    ashpd::desktop::open_uri::OpenFileRequest::default()
+        .send_file(&file)
+        .await
+        .map_err(|e| io::Error::other(format!("XDG portal OpenFile failed: {e}")))?
+        .response()
+        .map_err(|e| io::Error::other(format!("XDG portal OpenFile failed: {e}")))?;
+    Ok(())
 }
 
 /// Copies `source` into `dir` as `file_name`, without replacing existing

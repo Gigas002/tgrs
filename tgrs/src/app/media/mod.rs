@@ -56,13 +56,9 @@ fn open_media(app_context: &Arc<AppContext>, files: Files, media: Media) {
             return;
         };
         status(&app_context, format!("Opening {name}…"));
-        let result =
-            tokio::task::spawn_blocking(move || media::open_with_default_app(Path::new(&path)))
-                .await;
-        match result {
-            Ok(Ok(())) => status(&app_context, format!("Opened {name}")),
-            Ok(Err(e)) => status(&app_context, format!("Failed to open {name}: {e}")),
-            Err(e) => tracing::error!("open task failed: {e}"),
+        match media::open_with_default_app(Path::new(&path)).await {
+            Ok(()) => status(&app_context, format!("Opened {name}")),
+            Err(e) => status(&app_context, format!("Failed to open {name}: {e}")),
         }
     });
 }
@@ -77,10 +73,9 @@ pub fn open_url(app_context: &Arc<AppContext>, target: &str) {
     let app_context = Arc::clone(app_context);
     tokio::spawn(async move {
         let shown = url.clone();
-        match tokio::task::spawn_blocking(move || media::open_url(&url)).await {
-            Ok(Ok(())) => status(&app_context, format!("Opened {shown}")),
-            Ok(Err(e)) => status(&app_context, format!("Failed to open {shown}: {e}")),
-            Err(e) => tracing::error!("open URL task failed: {e}"),
+        match media::open_url(&url).await {
+            Ok(()) => status(&app_context, format!("Opened {shown}")),
+            Err(e) => status(&app_context, format!("Failed to open {shown}: {e}")),
         }
     });
 }
@@ -242,18 +237,15 @@ pub fn pick_files(app_context: &Arc<AppContext>, dialog: &Arc<FileDialog>) {
     let dialog = Arc::clone(dialog);
     tokio::spawn(async move {
         let ctx = Arc::clone(&app_context);
-        let picked = tokio::task::spawn_blocking(move || {
-            // Quitting closes the dialog
-            file_chooser::pick_files(&title, &|| ctx.quit_acquire())
-        })
-        .await;
+        // Quitting closes the dialog
+        let picked = file_chooser::pick_files(&title, || ctx.quit_acquire()).await;
         dialog.open.store(false, Ordering::Release);
         let action_tx = app_context.action_tx();
         match picked {
-            Ok(Ok(Answer::Picked(paths))) if paths.is_empty() => {
+            Ok(Answer::Picked(paths)) if paths.is_empty() => {
                 status(&app_context, "Only local files can be sent.".to_owned());
             }
-            Ok(Ok(Answer::Picked(paths))) => {
+            Ok(Answer::Picked(paths)) => {
                 // Not to another chat opened while picking
                 if app_context.store().open_chat_id().as_i64() == chat_id {
                     let paths = paths.iter().map(|p| p.display().to_string()).collect();
@@ -265,8 +257,8 @@ pub fn pick_files(app_context: &Arc<AppContext>, dialog: &Arc<FileDialog>) {
                     );
                 }
             }
-            Ok(Ok(Answer::Cancelled)) => {}
-            Ok(Err(e @ ChooserError::Unavailable(_))) => {
+            Ok(Answer::Cancelled) => {}
+            Err(e @ ChooserError::Unavailable(_)) => {
                 tracing::warn!("{e}");
                 dialog.unavailable.store(true, Ordering::Release);
                 status(
@@ -275,8 +267,7 @@ pub fn pick_files(app_context: &Arc<AppContext>, dialog: &Arc<FileDialog>) {
                 );
                 let _ = action_tx.send(Action::ShowFileUploadExplorer);
             }
-            Ok(Err(e)) => status(&app_context, format!("Can't pick files: {e}")),
-            Err(e) => tracing::error!("file dialog task failed: {e}"),
+            Err(e) => status(&app_context, format!("Can't pick files: {e}")),
         }
         app_context.mark_dirty();
     });
