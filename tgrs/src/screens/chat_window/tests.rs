@@ -490,6 +490,9 @@ fn photo_with_preview(size: i64, local_path: Option<&std::path::Path>) -> Messag
         file_name: String::new(),
         mime_type: "image/jpeg".to_owned(),
         duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
         preview: None,
         thumbnail: Some(thumbnail),
     };

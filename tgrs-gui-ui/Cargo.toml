@@ -1,0 +1,15 @@
+[package]
+name = "tgrs-gui-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Xilem/Masonry design system for tgrs-gui: tokens, atoms, and molecules"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+usvg.workspace = true
+xilem.workspace = true
+
+[lints]
+workspace = true

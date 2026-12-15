@@ -1,5 +1,5 @@
 [workspace]
-members = ["libtgrs", "tgrs", "tgrs-tui-ui"]
+members = ["libtgrs", "tgrs-app", "tgrs", "tgrs-tui-ui", "tgrs-gui-ui", "tgrs-gui"]
 resolver = "3"
 
 [workspace.package]
@@ -68,11 +68,35 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
     "std",
 ] }
 unicode-width = "0.2"
+usvg = "0.47"
 wl-clipboard-rs = "0.9.5"
+xilem = "0.5"
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]
 opt-level = 3
+
+# Keep Xilem/Masonry/Vello/Parley rendering and text shaping snappy in dev builds.
+[profile.dev.package.vello]
+opt-level = 2
+[profile.dev.package.vello_encoding]
+opt-level = 2
+[profile.dev.package.parley]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 2
+[profile.dev.package.skrifa]
+opt-level = 2
+[profile.dev.package.masonry]
+opt-level = 2
+[profile.dev.package.masonry_core]
+opt-level = 2
+[profile.dev.package.xilem]
+opt-level = 2
+[profile.dev.package.xilem_masonry]
+opt-level = 2
+[profile.dev.package.usvg]
+opt-level = 2
 
 [profile.release]
 strip = true

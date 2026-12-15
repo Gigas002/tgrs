@@ -190,6 +190,7 @@ mod archive {
             has_protected_content: false,
             is_translatable: false,
             is_marked_as_unread: false,
+            is_marked_as_spam: false,
             view_as_topics: false,
             has_scheduled_messages: false,
             has_welcome_messages: false,
@@ -219,6 +220,7 @@ mod archive {
             pending_join_requests: None,
             reply_markup_message_id: 0,
             draft_message: None,
+            text_composition_parameters: None,
             client_data: String::new(),
         }
     }
@@ -611,6 +613,9 @@ mod transfers {
             file_name: name.into(),
             mime_type: String::new(),
             duration_secs: 0,
+            width: 0,
+            height: 0,
+            minithumbnail: None,
             preview: None,
             thumbnail: None,
         }
@@ -852,5 +857,23 @@ mod chat_status {
             store.set_open_chat_user(Some(ferris));
             assert_eq!(store.open_chat_user_status(), text);
         }
+    }
+
+    #[test]
+    fn switching_chats_or_clearing_messages_resets_history_cursor() {
+        let store = Store::default();
+        store.set_open_chat_id_i64(10);
+        store.set_from_message_id(999_001);
+        store.set_history_loading(true);
+
+        store.clear_open_chat_messages();
+        assert_eq!(store.from_message_id(), 0);
+        assert!(!store.is_history_loading());
+
+        store.set_from_message_id(888_002);
+        store.set_history_loading(true);
+        store.set_open_chat_id_i64(20);
+        assert_eq!(store.from_message_id(), 0);
+        assert!(!store.is_history_loading());
     }
 }

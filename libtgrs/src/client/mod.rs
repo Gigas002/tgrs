@@ -20,11 +20,12 @@ use tokio::task::JoinHandle;
 
 use crate::model::notification_settings::MUTE_FOREVER;
 use crate::model::{
-    BlockedSender, ChatSettings, MessageEntry, NotificationOption, NotificationScope,
-    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, ProfileSource, ReportStep, ScopeSettings, SessionEntry, StickerEntry,
-    StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage, TdMessageSender,
-    TopicEntry, apply_chat_option, apply_scope_option, session_entries, text_draft,
+    BlockedSender, ChatSettings, InlineBotResult, InlineQueryResponse, MessageEntry,
+    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, ProfileSource, ReportStep, ScopeSettings,
+    SessionEntry, StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage,
+    TdMessageSender, TopicEntry, apply_chat_option, apply_scope_option, session_entries,
+    text_draft,
 };
 use crate::store::Store;
 
@@ -972,6 +973,9 @@ impl Requests {
             let ForumTopics::ForumTopics(found) = functions::get_forum_topics(
                 chat_id,
                 String::new(),
+                0,
+                false,
+                false,
                 offset_date,
                 offset_message_id,
                 offset_topic_id,
@@ -1054,19 +1058,24 @@ impl Requests {
     /// Loads up to 100 older messages of the open chat into the store.
     pub async fn get_chat_history(&self, chat_id: i64) {
         const WINDOW: usize = 100;
+        let expected_topic = self.store.open_topic_id();
         let start_len = self.store.open_chat_messages().len();
 
         while self.store.open_chat_messages().len() < start_len + WINDOW {
+            if self.store.open_chat_id_i64() != chat_id
+                || self.store.open_topic_id() != expected_topic
+            {
+                break;
+            }
             let from_message_id = self.store.from_message_id();
             let (entries, has_more) = self
-                .get_chat_history_batch(
-                    chat_id,
-                    self.store.open_topic_id(),
-                    from_message_id,
-                    0,
-                    HISTORY_BATCH,
-                )
+                .get_chat_history_batch(chat_id, expected_topic, from_message_id, 0, HISTORY_BATCH)
                 .await;
+            if self.store.open_chat_id_i64() != chat_id
+                || self.store.open_topic_id() != expected_topic
+            {
+                break;
+            }
             let Some(last) = entries.last() else {
                 tracing::info!("No more messages to get");
                 break;
@@ -1162,6 +1171,81 @@ impl Requests {
         let mut pins: Vec<MessageEntry> = by_id.into_values().collect();
         pins.sort_by_key(|m| std::cmp::Reverse(m.id()));
         pins
+    }
+
+    /// Queries an inline bot (e.g. `@gif`, `@pic`, `@vid`) by username in `chat_id`.
+    pub async fn query_inline_bot(
+        &self,
+        chat_id: i64,
+        bot_username: &str,
+        query: &str,
+        offset: &str,
+    ) -> Result<InlineQueryResponse, TdError> {
+        let enums::Chat::Chat(chat) =
+            functions::search_public_chat(bot_username.to_owned(), self.client_id)
+                .await
+                .inspect_err(|e| tracing::warn!("Inline bot @{bot_username} not found: {e:?}"))?;
+        let bot_user_id = match chat.r#type {
+            enums::ChatType::Private(p) => p.user_id,
+            _ => {
+                return Err(TdError {
+                    code: 400,
+                    message: format!("@{bot_username} is not a bot"),
+                });
+            }
+        };
+        let enums::InlineQueryResults::InlineQueryResults(res) =
+            functions::get_inline_query_results(
+                bot_user_id,
+                chat_id,
+                None,
+                query.to_owned(),
+                offset.to_owned(),
+                self.client_id,
+            )
+            .await
+            .inspect_err(|e| {
+                tracing::warn!("Inline query @{bot_username} '{query}' failed: {e:?}");
+            })?;
+        Ok(InlineQueryResponse {
+            query_id: res.inline_query_id,
+            bot_username: bot_username.to_owned(),
+            query: query.to_owned(),
+            results: res.results.iter().map(InlineBotResult::from).collect(),
+            next_offset: res.next_offset,
+        })
+    }
+
+    /// Sends a chosen inline bot result into `chat_id`.
+    pub async fn send_inline_query_result(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopic>,
+        reply_to: Option<TdMessageReplyToMessage>,
+        query_id: i64,
+        result_id: String,
+    ) -> Result<tdlib_rs::types::Message, TdError> {
+        self.store.clear_reply_message();
+        let reply_to = reply_to.map(|r| InputMessageReplyTo::Message((&r).into()));
+        let options = self.send_options();
+        match functions::send_inline_query_result_message(
+            chat_id,
+            topic,
+            reply_to,
+            options,
+            query_id,
+            result_id,
+            false,
+            self.client_id,
+        )
+        .await
+        {
+            Ok(enums::Message::Message(message)) => Ok(message),
+            Err(e) => {
+                tracing::error!("Failed to send inline query result: {e:?}");
+                Err(e)
+            }
+        }
     }
 
     /// Sends a text message, to a forum topic when `topic` is given, and

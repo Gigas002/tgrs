@@ -574,6 +574,9 @@ fn downloaded_path_requires_a_complete_file_on_disk() {
         file_name: String::new(),
         mime_type: "audio/ogg".into(),
         duration_secs: 3,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
         preview: None,
         thumbnail: None,
     };

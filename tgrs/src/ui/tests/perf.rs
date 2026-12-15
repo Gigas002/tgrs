@@ -49,6 +49,7 @@ fn chat(id: i64, title: &str) -> Chat {
         has_protected_content: false,
         is_translatable: false,
         is_marked_as_unread: false,
+        is_marked_as_spam: false,
         view_as_topics: false,
         has_scheduled_messages: false,
         has_welcome_messages: false,
@@ -74,6 +75,7 @@ fn chat(id: i64, title: &str) -> Chat {
         pending_join_requests: None,
         reply_markup_message_id: 0,
         draft_message: None,
+        text_composition_parameters: None,
         client_data: String::new(),
     }
 }

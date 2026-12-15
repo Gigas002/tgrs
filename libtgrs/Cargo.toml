@@ -7,6 +7,10 @@ description = "Telegram domain logic for tgrs: data model, store and TDLib clien
 keywords.workspace = true
 repository.workspace = true
 
+[features]
+# Skip probing system `tdjson` via pkg-config (useful for docs and schema checks).
+docs = ["tdlib-rs/docs"]
+
 [dependencies]
 jiff.workspace = true
 serde_json.workspace = true

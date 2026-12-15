@@ -10,6 +10,31 @@ use crate::{
     settings::{CliOverrides, Command as SettingsCommand},
 };
 
+/// Log level CLI argument wrapper (`tgrs_app::config::LogLevel` stays free of `clap`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[allow(missing_docs)]
+pub enum CliLogLevel {
+    Off,
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
+}
+
+impl From<CliLogLevel> for LogLevel {
+    fn from(value: CliLogLevel) -> Self {
+        match value {
+            CliLogLevel::Off => Self::Off,
+            CliLogLevel::Error => Self::Error,
+            CliLogLevel::Warn => Self::Warn,
+            CliLogLevel::Info => Self::Info,
+            CliLogLevel::Debug => Self::Debug,
+            CliLogLevel::Trace => Self::Trace,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -35,7 +60,7 @@ pub struct Cli {
 
     /// Log level for tgrs's own log.
     #[arg(long, global = true, value_enum, conflicts_with_all = ["verbose", "quiet"])]
-    pub log_level: Option<LogLevel>,
+    pub log_level: Option<CliLogLevel>,
 
     /// Log more: -v debug, -vv trace.
     #[arg(short, long, global = true, action = ArgAction::Count, conflicts_with = "quiet")]
@@ -60,7 +85,7 @@ pub enum Command {
 impl Cli {
     fn log_level(&self) -> Option<LogLevel> {
         match (self.log_level, self.verbose, self.quiet) {
-            (Some(level), ..) => Some(level),
+            (Some(level), ..) => Some(level.into()),
             (None, _, true) => Some(LogLevel::Error),
             (None, 0, false) => None,
             (None, 1, false) => Some(LogLevel::Debug),

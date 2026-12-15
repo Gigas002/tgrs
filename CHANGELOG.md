@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- **`tgrs-app` shared crate**: extracted shared configuration (`config.toml`), settings resolution, XDG paths, logging, keychain credentials, XDG desktop portal integrations (`media` OpenURI, `file_chooser`), desktop notifications, JXL photo conversion, and clipboard/attachment helpers so both `tgrs` (TUI) and `tgrs-gui` (GUI) share one implementation.
+- **`tgrs-gui` & `tgrs-gui-ui` (Xilem GUI)**: added a native graphical Telegram client built on Xilem `0.5` / Masonry `0.5` with full TUI feature parity (phone/code/2FA/QR auth, main & archive chat lists, forum topics, windowed message timeline with inline previews, composer with reply/edit/silent/attach/paste/stickers, and all management drawers: message actions, chat actions, forward, reactions, search, pinned messages, profile/edit profile, sessions, storage, downloads, blocked list, privacy, notifications, report, find `@username`).
+- **Unified `config.toml` `[tui]` and `[gui]` sections**: both `tgrs` and `tgrs-gui` read `~/.config/tgrs/config.toml`. Added `[tui]` for terminal-specific options and `[gui]` for GUI options (`font_family`, `font_size`, `window_width`, `window_height`, `sidebar_width`, `show_avatars`, `compact_mode`, `inline_media_max_width`).
+
+### Changed
+
+- **Config migration (`[app]` → `[tui]`)**: `mouse_support`, `paste_support`, `show_status_bar`, `show_title_bar`, and `editor` now live under `[tui]` in `config.toml`, while shared keys (`use_emoji_icons`, `download_dir`, `file_chooser`) stay under `[app]`. Existing configs that still place those keys under `[app]` continue to work as fallbacks (`[tui]` takes precedence when both are set). To migrate cleanly, move those five keys from `[app]` into a `[tui]` table and optionally add a `[gui]` table for `tgrs-gui`.
+- Switched Secret Service keyring backend to `zbus-secret-service-keyring-store` (`zbus-6` fork) and migrated file/URL opening and the file chooser to `ashpd` (XDG Desktop Portal), removing `xdg-open` and `dbus` (`libdbus-sys`).
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

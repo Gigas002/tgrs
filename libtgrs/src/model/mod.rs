@@ -7,6 +7,8 @@ pub mod alert;
 pub mod chat;
 pub mod draft;
 pub mod ids;
+/// Inline bot queries (`@gif`, `@pic`, `@vid`) and results.
+pub mod inline_query;
 /// Messages, their text and media.
 pub mod message;
 pub mod moderation;
@@ -35,6 +37,9 @@ pub use alert::MessageAlert;
 pub use chat::{ChatKind, ChatListEntry, ChatState, PinMoveError, move_pinned};
 pub use draft::{draft_text, text_draft};
 pub use ids::{ChatId, MessageId};
+pub use inline_query::{
+    InlineBotResult, InlineQueryResponse, InlineResultKind, parse_inline_bot_query,
+};
 pub use message::{
     Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction, TextLine, TextSpan,
     TextStyle, format_duration, format_short_timestamp, format_short_timestamp_on, format_size,

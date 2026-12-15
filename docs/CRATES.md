@@ -17,16 +17,26 @@ Arrows point from a crate to what it may depend on. Dependencies point down only
 flowchart TD
     subgraph l0 [Frontends: binaries]
         tgrs[tgrs]
+        tgrs_gui[tgrs-gui]
     end
-    subgraph l1 [Design system: no domain logic]
+    subgraph l1 [Design systems: no domain logic]
         tgrs_tui_ui[tgrs-tui-ui]
+        tgrs_gui_ui[tgrs-gui-ui]
     end
-    subgraph l2 [Domain and use cases]
+    subgraph l2 [Shared application and desktop services]
+        tgrs_app[tgrs-app]
+    end
+    subgraph l3 [Domain and use cases]
         libtgrs[libtgrs]
     end
 
+    tgrs_app --> libtgrs
     tgrs --> libtgrs
+    tgrs --> tgrs_app
     tgrs --> tgrs_tui_ui
+    tgrs_gui --> libtgrs
+    tgrs_gui --> tgrs_app
+    tgrs_gui --> tgrs_gui_ui
 ```
 
 ## The rules
@@ -35,8 +45,11 @@ flowchart TD
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
 | `libtgrs` |  |  | `serde_json`, `tdlib-rs` |
+| `tgrs-app` | `libtgrs` |  | `image`, `toml`, `tracing-subscriber` |
 | `tgrs-tui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
-| `tgrs` | `libtgrs`, `tgrs-tui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
+| `tgrs-gui-ui` |  |  | `image`, `masonry`, `xilem` |
+| `tgrs` | `libtgrs`, `tgrs-app`, `tgrs-tui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
+| `tgrs-gui` | `libtgrs`, `tgrs-app`, `tgrs-gui-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -47,7 +60,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `image`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`
+  `clap`, `crossterm`, `dirs`, `image`, `masonry`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -57,8 +70,11 @@ flowchart TD
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
 | `libtgrs` | Domain and use cases | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model | the terminal, rendering |
+| `tgrs-app` | Application and desktop services | Shared config (`config.toml`, `theme.toml`), resolved settings (`[app]`, `[tui]`, `[gui]`, `[telegram]`, `[notifications]`, `[media]`, `[privacy]`, `[logger]`), XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
 | `tgrs-tui-ui` | Design system | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
-| `tgrs` | Frontend | The binary: cli, config, settings, logger, app, desktop integrations (credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets | TDLib calls outside libtgrs |
+| `tgrs-gui-ui` | Design system | The GUI's look: `tokens/` (palette, spacing, typography), `atoms/`, `molecules/` on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs` | Frontend (TUI) | The TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside libtgrs |
+| `tgrs-gui` | Frontend (GUI) | The Xilem GUI binary: cli, Tokio-to-Xilem bridge, GUI screens (auth, chat, composer, overlays/drawers with TUI feature parity) | TDLib calls outside libtgrs |
 
 **Headless first**: everything tgrs does runs without a UI, so every frontend and the
 tests share it and behave the same; a frontend only reads input and draws.

@@ -11,6 +11,9 @@ pub(crate) fn media(id: i32, name: &str, size: i64) -> Media {
         file_name: name.into(),
         mime_type: String::new(),
         duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
         preview: None,
         thumbnail: None,
     }

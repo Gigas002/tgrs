@@ -171,7 +171,12 @@ impl Store {
 
     /// Set the open chat ID (use ChatId::NONE to clear).
     pub fn set_open_chat_id(&self, chat_id: ChatId) {
+        let prev = self.open_chat_id.load(Ordering::Relaxed);
         self.open_chat_id.store(chat_id, Ordering::Relaxed);
+        if prev != chat_id {
+            self.from_message_id.store(0, Ordering::Relaxed);
+            self.history_loading.store(false, Ordering::Relaxed);
+        }
     }
 
     /// Set the open chat ID from i64 (0 = no chat). For backward compatibility.
@@ -179,13 +184,15 @@ impl Store {
         self.set_open_chat_id(ChatId::new(chat_id));
     }
 
-    /// Forgets the open chat's messages.
+    /// Forgets the open chat's messages and resets history pagination state.
     pub fn clear_open_chat_messages(&self) {
         let open_id = self.open_chat_id.load(Ordering::Relaxed);
         tracing::debug!(
             open_chat_id = open_id.as_i64(),
             "clearing open chat messages"
         );
+        self.from_message_id.store(0, Ordering::Relaxed);
+        self.history_loading.store(false, Ordering::Relaxed);
         self.open_chat_messages().clear();
     }
 

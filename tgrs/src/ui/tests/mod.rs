@@ -27,6 +27,9 @@ pub fn create_mock_media_message(id: i64, file_name: &str) -> MessageEntry {
         file_name: file_name.to_owned(),
         mime_type: "application/zip".to_owned(),
         duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
         preview: None,
         thumbnail: None,
     };
@@ -46,6 +49,9 @@ pub fn create_mock_photo_message(id: i64, thumbnail_id: i32) -> MessageEntry {
         file_name: String::new(),
         mime_type: "image/jpeg".to_owned(),
         duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
         preview: Some(file(8)),
         thumbnail: Some(file(thumbnail_id)),
     };
