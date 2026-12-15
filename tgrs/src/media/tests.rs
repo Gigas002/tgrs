@@ -46,8 +46,8 @@ fn save_to_dir_creates_the_directory_and_never_overwrites() {
     assert_eq!(std::fs::read_to_string(second).unwrap(), "data");
 }
 
-#[test]
-fn programs_and_scripts_are_not_opened() {
+#[tokio::test]
+async fn programs_and_scripts_are_not_opened() {
     for name in [
         "setup.sh",
         "app.AppImage",
@@ -56,7 +56,7 @@ fn programs_and_scripts_are_not_opened() {
         "a/b/run.EXE",
     ] {
         assert!(is_executable_type(Path::new(name)), "{name}");
-        let err = open_with_default_app(Path::new(name)).unwrap_err();
+        let err = open_with_default_app(Path::new(name)).await.unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
     }
     for name in [

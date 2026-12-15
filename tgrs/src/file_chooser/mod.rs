@@ -80,96 +80,61 @@ pub fn request_path(sender: &str, token: &str) -> String {
 
 #[cfg(feature = "file-chooser")]
 mod portal {
-    use std::{
-        sync::{Arc, Mutex},
-        time::{Duration, SystemTime, UNIX_EPOCH},
-    };
+    use std::time::Duration;
 
-    use dbus::{
-        arg::{PropMap, RefArg, Variant},
-        blocking::Connection,
-        message::MatchRule,
-    };
+    use ashpd::desktop::{ResponseError, file_chooser::SelectedFiles};
 
-    use super::{Answer, ChooserError, answer, request_path};
+    use super::{Answer, ChooserError, file_uri_path};
 
-    const DESTINATION: &str = "org.freedesktop.portal.Desktop";
-    const OBJECT: &str = "/org/freedesktop/portal/desktop";
-    const FILE_CHOOSER: &str = "org.freedesktop.portal.FileChooser";
-    const REQUEST: &str = "org.freedesktop.portal.Request";
-    /// How long the portal has to show the dialog; picking takes as long as
-    /// it takes.
-    const CALL_TIMEOUT: Duration = Duration::from_secs(30);
     /// How often `stop` is checked while the dialog is open.
     const POLL: Duration = Duration::from_millis(200);
 
-    fn unavailable(e: dbus::Error) -> ChooserError {
-        ChooserError::Unavailable(e.message().unwrap_or("D-Bus error").to_owned())
+    fn map_error(e: ashpd::Error) -> ChooserError {
+        match e {
+            ashpd::Error::Response(ResponseError::Cancelled) => {
+                // Handled directly below, but kept here defensively.
+                ChooserError::Failed
+            }
+            ashpd::Error::Response(ResponseError::Other) => ChooserError::Failed,
+            other => ChooserError::Unavailable(other.to_string()),
+        }
     }
 
     /// Shows the dialog titled `title` to pick files, several at once, and
     /// waits for the answer. Gives up, closing the dialog, once `stop`
     /// says so.
-    pub fn pick_files(title: &str, stop: &dyn Fn() -> bool) -> Result<Answer, ChooserError> {
-        let connection = Connection::new_session().map_err(unavailable)?;
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos());
-        let token = format!("tgrs_{}_{nanos}", std::process::id());
-        let expected = request_path(&connection.unique_name(), &token);
+    pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
+        let request = SelectedFiles::open_file()
+            .title(title)
+            .multiple(true)
+            .modal(true)
+            .send()
+            .await
+            .map_err(map_error)?;
 
-        // The response code and the picked URIs
-        type Response = Arc<Mutex<Option<(u32, Vec<String>)>>>;
-        let response: Response = Arc::default();
-        let listen = |path: String| {
-            let response = Arc::clone(&response);
-            connection.add_match(
-                MatchRule::new_signal(REQUEST, "Response").with_path(path),
-                move |(code, results): (u32, PropMap), _, _| {
-                    let uris = results
-                        .get("uris")
-                        .and_then(|uris| uris.0.as_iter())
-                        .map(|uris| {
-                            uris.filter_map(|uri| uri.as_str().map(str::to_owned))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    if let Ok(mut response) = response.lock() {
-                        *response = Some((code, uris));
-                    }
-                    false
-                },
-            )
-        };
-        listen(expected.clone()).map_err(unavailable)?;
-
-        let mut options = PropMap::new();
-        options.insert("handle_token".into(), Variant(Box::new(token)));
-        options.insert("multiple".into(), Variant(Box::new(true)));
-        options.insert("modal".into(), Variant(Box::new(true)));
-        let proxy = connection.with_proxy(DESTINATION, OBJECT, CALL_TIMEOUT);
-        let (handle,): (dbus::Path,) = proxy
-            .method_call(FILE_CHOOSER, "OpenFile", ("", title, options))
-            .map_err(unavailable)?;
-        // Portals older than version 0.9 ignore the token
-        if *handle != *expected {
-            listen(handle.to_string()).map_err(unavailable)?;
-        }
-
+        let mut response_fut = std::pin::pin!(async { request.response() });
         loop {
-            let answered = response.lock().ok().and_then(|mut r| r.take());
-            if let Some((code, uris)) = answered {
-                return answer(code, &uris);
+            tokio::select! {
+                res = &mut response_fut => {
+                    return match res {
+                        Ok(files) => Ok(Answer::Picked(
+                            files
+                                .uris()
+                                .iter()
+                                .filter_map(|uri| file_uri_path(uri.as_str()))
+                                .collect(),
+                        )),
+                        Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(Answer::Cancelled),
+                        Err(e) => Err(map_error(e)),
+                    };
+                }
+                () = tokio::time::sleep(POLL) => {
+                    if stop() {
+                        let _ = request.close().await;
+                        return Ok(Answer::Cancelled);
+                    }
+                }
             }
-            if stop() {
-                let request = connection.with_proxy(DESTINATION, handle.clone(), CALL_TIMEOUT);
-                let _: Result<(), _> = request.method_call(REQUEST, "Close", ());
-                return Ok(Answer::Cancelled);
-            }
-            connection.process(POLL).map_err(|e| {
-                tracing::error!("file dialog: {e}");
-                ChooserError::Failed
-            })?;
         }
     }
 }
@@ -178,13 +143,13 @@ mod portal {
 /// several at once, and waits for the answer. Gives up, closing the dialog,
 /// once `stop` says so.
 #[cfg(feature = "file-chooser")]
-pub fn pick_files(title: &str, stop: &dyn Fn() -> bool) -> Result<Answer, ChooserError> {
-    portal::pick_files(title, stop)
+pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
+    portal::pick_files(title, stop).await
 }
 
 /// Without the `file-chooser` feature there's no file dialog.
 #[cfg(not(feature = "file-chooser"))]
-pub fn pick_files(_title: &str, _stop: &dyn Fn() -> bool) -> Result<Answer, ChooserError> {
+pub async fn pick_files<F: Fn() -> bool>(_title: &str, _stop: F) -> Result<Answer, ChooserError> {
     Err(ChooserError::Unavailable(
         "tgrs was built without the file-chooser feature".to_owned(),
     ))

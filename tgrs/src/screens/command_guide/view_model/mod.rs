@@ -170,7 +170,7 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
     lines.push(GuideLine::heading("Media"));
     lines.push(GuideLine::plain(""));
     lines.push(GuideLine::plain(
-        "  Media is opened with the default application (xdg-open), e.g. mpv or an image viewer.",
+        "  Media is opened with the default application (via XDG desktop portal), e.g. mpv or an image viewer.",
     ));
     lines.push(GuideLine::plain(format!(
         "  Downloads are saved to {}.",

@@ -53,10 +53,10 @@ fn the_request_path_is_known_before_the_call() {
 }
 
 #[cfg(not(feature = "file-chooser"))]
-#[test]
-fn without_the_feature_there_is_no_dialog() {
+#[tokio::test]
+async fn without_the_feature_there_is_no_dialog() {
     assert!(matches!(
-        pick_files("Send files", &|| false),
+        pick_files("Send files", || false).await,
         Err(ChooserError::Unavailable(_))
     ));
 }
@@ -64,10 +64,10 @@ fn without_the_feature_there_is_no_dialog() {
 /// Shows the desktop's real file dialog: pick some files by hand, with
 /// `cargo test -p tgrs picks_files_through_the_portal -- --ignored --nocapture`.
 #[cfg(feature = "file-chooser")]
-#[test]
+#[tokio::test]
 #[ignore = "shows the desktop's file dialog"]
-fn picks_files_through_the_portal() {
-    let answer = pick_files("tgrs test: pick any files", &|| false);
+async fn picks_files_through_the_portal() {
+    let answer = pick_files("tgrs test: pick any files", || false).await;
     eprintln!("{answer:?}");
     assert!(answer.is_ok());
 }
