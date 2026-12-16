@@ -1,6 +1,6 @@
 use tdlib_rs::types::User;
 
-use super::message::MessageEntry;
+use super::message::{MediaFile, MessageEntry};
 
 /// What a chat is, for its icon.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -73,6 +73,8 @@ pub struct ChatListEntry {
     pub summary: Option<String>,
     /// The text of an unsent message; empty if none.
     pub draft: String,
+    /// Small chat/user avatar photo, if set.
+    pub photo: Option<MediaFile>,
 }
 
 /// What the chat actions see of a chat: its state, which they toggle.

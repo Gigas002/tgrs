@@ -1,5 +1,5 @@
 [workspace]
-members = ["libtgrs", "tgrs-app", "tgrs", "tgrs-tui-ui", "tgrs-gui-ui", "tgrs-gui"]
+members = ["libtgrs", "tgrs-app", "tgrs", "tgrs-tui-ui", "tgrs-gui-ui", "tgrs-gui", "tgrs-gpui"]
 resolver = "3"
 
 [workspace.package]
@@ -15,7 +15,7 @@ arboard = { version = "3", default-features = false, features = [
     "wayland-data-control",
 ] }
 ashpd = { version = "0.14", default-features = false, features = [
-    "tokio",
+    "async-io",
     "open_uri",
 ] }
 clap = { version = "4", features = ["derive"] }
@@ -28,6 +28,8 @@ futures = { version = "0.3", default-features = false, features = [
     "async-await",
 ] }
 getrandom = "0.4"
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["wayland"] }
 image = { version = "0.25", default-features = false, features = [
     "gif",
     "jpeg",

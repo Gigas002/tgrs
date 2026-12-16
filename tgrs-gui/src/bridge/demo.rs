@@ -389,6 +389,7 @@ pub async fn run_demo_backend(
                             title,
                             description,
                             preview: None,
+                            animation: None,
                         })
                         .collect(),
                     next_offset: String::new(),

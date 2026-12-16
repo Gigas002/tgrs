@@ -18,6 +18,7 @@ flowchart TD
     subgraph l0 [Frontends: binaries]
         tgrs[tgrs]
         tgrs_gui[tgrs-gui]
+        tgrs_gpui[tgrs-gpui]
     end
     subgraph l1 [Design systems: no domain logic]
         tgrs_tui_ui[tgrs-tui-ui]
@@ -37,6 +38,8 @@ flowchart TD
     tgrs_gui --> libtgrs
     tgrs_gui --> tgrs_app
     tgrs_gui --> tgrs_gui_ui
+    tgrs_gpui --> libtgrs
+    tgrs_gpui --> tgrs_app
 ```
 
 ## The rules
@@ -50,6 +53,7 @@ flowchart TD
 | `tgrs-gui-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs` | `libtgrs`, `tgrs-app`, `tgrs-tui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
 | `tgrs-gui` | `libtgrs`, `tgrs-app`, `tgrs-gui-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
+| `tgrs-gpui` | `libtgrs`, `tgrs-app` |  | `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -60,7 +64,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `image`, `masonry`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
+  `clap`, `crossterm`, `dirs`, `gpui`, `gpui_platform`, `image`, `masonry`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -75,6 +79,7 @@ flowchart TD
 | `tgrs-gui-ui` | Design system | The GUI's look: `tokens/` (palette, spacing, typography), `atoms/`, `molecules/` on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |
 | `tgrs` | Frontend (TUI) | The TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside libtgrs |
 | `tgrs-gui` | Frontend (GUI) | The Xilem GUI binary: cli, Tokio-to-Xilem bridge, GUI screens (auth, chat, composer, overlays/drawers with TUI feature parity) | TDLib calls outside libtgrs |
+| `tgrs-gpui` | Frontend (GUI) | The GPUI binary: cli, Tokio-to-GPUI bridge, Telegram Desktop-style UI (floating cursor context menus, virtualized sidebar & bottom-anchored timeline, drag multi-select, floating stickers popover, `@` inline bots, TUI parity overlays) | TDLib calls outside libtgrs |
 
 **Headless first**: everything tgrs does runs without a UI, so every frontend and the
 tests share it and behave the same; a frontend only reads input and draws.

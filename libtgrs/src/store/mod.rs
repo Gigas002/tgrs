@@ -15,7 +15,7 @@ use tdlib_rs::{
 };
 
 use crate::model::{
-    ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, Media, MessageAlert,
+    ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, Media, MediaFile, MessageAlert,
     MessageEntry, OrderedChat, Profile, ProfileEdit, ProfileSource, TdMessageSender, TopicEntry,
     Transfer, TransferPurpose, TransferState, draft_text,
     ids::{AtomicChatId, AtomicMessageId, ChatId, MessageId},
@@ -361,8 +361,11 @@ impl Store {
         -1
     }
 
-    /// The last read outgoing message of the open chat; -1 when unknown.
+    /// The last read outgoing message of the open chat or topic; -1 when unknown.
     pub fn last_read_outbox_message_id(&self) -> i64 {
+        if let Some(topic) = self.open_topic() {
+            return topic.last_read_outbox_message_id;
+        }
         let opened_chat = self.chats().get(&self.open_chat_id().as_i64()).cloned();
         if let Some(opened_chat) = opened_chat {
             return opened_chat.last_read_outbox_message_id;
@@ -1053,6 +1056,7 @@ impl Store {
                     entry.user = self.users().get(&p.user_id).cloned();
                 }
                 entry.kind = self.kind_of(chat, entry.user.as_ref());
+                entry.photo = chat.photo.as_ref().map(|p| MediaFile::from(&p.small));
             }
             chat_list.push(entry);
         }

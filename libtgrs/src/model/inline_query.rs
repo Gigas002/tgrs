@@ -66,6 +66,8 @@ pub struct InlineBotResult {
     pub description: String,
     /// Optional thumbnail/preview file that can be downloaded and rendered.
     pub preview: Option<MediaFile>,
+    /// Optional animated media file (e.g. MP4/GIF for `InlineResultKind::Gif`).
+    pub animation: Option<MediaFile>,
 }
 
 /// Complete response from `getInlineQueryResults`.
@@ -119,6 +121,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                     a.url.clone()
                 },
                 preview: a.thumbnail.as_ref().map(|t| MediaFile::from(&t.file)),
+                animation: None,
             },
             InlineQueryResult::Animation(a) => Self {
                 id: a.id.clone(),
@@ -130,6 +133,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                     .thumbnail
                     .as_ref()
                     .map(|t| MediaFile::from(&t.file)),
+                animation: Some(MediaFile::from(&a.animation.animation)),
             },
             InlineQueryResult::Photo(p) => Self {
                 id: p.id.clone(),
@@ -137,6 +141,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                 title: non_empty(&p.title, "Photo"),
                 description: p.description.clone(),
                 preview: p.photo.sizes.first().map(|s| MediaFile::from(&s.photo)),
+                animation: None,
             },
             InlineQueryResult::Video(v) => Self {
                 id: v.id.clone(),
@@ -144,6 +149,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                 title: non_empty(&v.title, non_empty_str(&v.video.file_name, "Video")),
                 description: v.description.clone(),
                 preview: v.video.thumbnail.as_ref().map(|t| MediaFile::from(&t.file)),
+                animation: None,
             },
             InlineQueryResult::Document(d) => Self {
                 id: d.id.clone(),
@@ -155,6 +161,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                     .thumbnail
                     .as_ref()
                     .map(|t| MediaFile::from(&t.file)),
+                animation: None,
             },
             InlineQueryResult::Sticker(s) => Self {
                 id: s.id.clone(),
@@ -165,7 +172,9 @@ impl From<&InlineQueryResult> for InlineBotResult {
                     .sticker
                     .thumbnail
                     .as_ref()
-                    .map(|t| MediaFile::from(&t.file)),
+                    .map(|t| MediaFile::from(&t.file))
+                    .or_else(|| Some(MediaFile::from(&s.sticker.sticker))),
+                animation: None,
             },
             InlineQueryResult::Audio(a) => Self {
                 id: a.id.clone(),
@@ -173,6 +182,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                 title: non_empty(&a.audio.title, non_empty_str(&a.audio.file_name, "Audio")),
                 description: a.audio.performer.clone(),
                 preview: None,
+                animation: None,
             },
             InlineQueryResult::VoiceNote(v) => Self {
                 id: v.id.clone(),
@@ -180,6 +190,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                 title: non_empty(&v.title, "Voice note"),
                 description: format!("{}s", v.voice_note.duration),
                 preview: None,
+                animation: None,
             },
             InlineQueryResult::Contact(c) => Self {
                 id: c.id.clone(),
@@ -189,6 +200,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                     .to_owned(),
                 description: c.contact.phone_number.clone(),
                 preview: c.thumbnail.as_ref().map(|t| MediaFile::from(&t.file)),
+                animation: None,
             },
             InlineQueryResult::Location(l) => Self {
                 id: l.id.clone(),
@@ -196,6 +208,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                 title: non_empty(&l.title, "Location"),
                 description: format!("{:.4}, {:.4}", l.location.latitude, l.location.longitude),
                 preview: l.thumbnail.as_ref().map(|t| MediaFile::from(&t.file)),
+                animation: None,
             },
             InlineQueryResult::Venue(v) => Self {
                 id: v.id.clone(),
@@ -203,6 +216,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                 title: non_empty(&v.venue.title, "Venue"),
                 description: v.venue.address.clone(),
                 preview: v.thumbnail.as_ref().map(|t| MediaFile::from(&t.file)),
+                animation: None,
             },
             InlineQueryResult::Game(g) => Self {
                 id: g.id.clone(),
@@ -215,6 +229,7 @@ impl From<&InlineQueryResult> for InlineBotResult {
                     .sizes
                     .first()
                     .map(|s| MediaFile::from(&s.photo)),
+                animation: None,
             },
         }
     }
