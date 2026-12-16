@@ -41,9 +41,10 @@ pub use inline_query::{
     InlineBotResult, InlineQueryResponse, InlineResultKind, parse_inline_bot_query,
 };
 pub use message::{
-    Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction, TextLine, TextSpan,
-    TextStyle, format_duration, format_short_timestamp, format_short_timestamp_on, format_size,
-    format_timestamp, format_timestamp_on, local_time, reaction_emoji,
+    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction,
+    SharedMediaFilter, TextLine, TextSpan, TextStyle, format_duration, format_short_timestamp,
+    format_short_timestamp_on, format_size, format_timestamp, format_timestamp_on, local_time,
+    reaction_emoji,
 };
 pub use moderation::{BlockedSender, ReportOption, ReportStep};
 pub use notification_settings::{

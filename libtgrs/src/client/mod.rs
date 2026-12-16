@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tdlib_rs::enums::{
     self, AuthorizationState, BlockList, ChatList, ForumTopics, FoundChatMessages,
-    InputMessageContent, InputMessageReplyTo, LogStream, MessageTopic, Messages, OptionValue,
-    ReactionType, SearchMessagesFilter, StickerSets, StickerType, User,
+    InputMessageContent, InputMessageReplyTo, LogStream, MessageSource, MessageTopic, Messages,
+    OptionValue, ReactionType, SearchMessagesFilter, StickerSets, StickerType, User,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
@@ -23,9 +23,9 @@ use crate::model::{
     BlockedSender, ChatSettings, InlineBotResult, InlineQueryResponse, MessageEntry,
     NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
     PrivacySetting, PrivacySettings, ProfileChange, ProfileSource, ReportStep, ScopeSettings,
-    SessionEntry, StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage,
-    TdMessageSender, TopicEntry, apply_chat_option, apply_scope_option, session_entries,
-    text_draft,
+    SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
+    TdMessageReplyToMessage, TdMessageSender, TopicEntry, apply_chat_option, apply_scope_option,
+    session_entries, text_draft,
 };
 use crate::store::Store;
 
@@ -412,10 +412,19 @@ impl Requests {
 
     /// Marks the open chat's unread messages as read.
     pub async fn view_all_messages(&self) {
+        let message_ids = self.store.unread_messages();
+        if message_ids.is_empty() {
+            return;
+        }
+        let source = if self.store.open_topic_id().is_some() {
+            Some(MessageSource::ForumTopicHistory)
+        } else {
+            Some(MessageSource::ChatHistory)
+        };
         if let Err(e) = functions::view_messages(
             self.store.open_chat_id().as_i64(),
-            self.store.unread_messages(),
-            None,
+            message_ids,
+            source,
             true,
             self.client_id,
         )
@@ -1114,6 +1123,48 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("search_chat_messages failed: {e:?}");
+                Err(e)
+            }
+        }
+    }
+
+    /// Searches shared media (photos, videos, files, links, music, voice, GIFs)
+    /// in a chat or forum topic, paginated by `from_message_id`.
+    pub async fn search_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopic>,
+        filter: SharedMediaFilter,
+        from_message_id: i64,
+        limit: i32,
+    ) -> Result<Vec<MessageEntry>, TdError> {
+        let td_filter = match filter {
+            SharedMediaFilter::Photos => SearchMessagesFilter::Photo,
+            SharedMediaFilter::Videos => SearchMessagesFilter::Video,
+            SharedMediaFilter::Files => SearchMessagesFilter::Document,
+            SharedMediaFilter::Links => SearchMessagesFilter::Url,
+            SharedMediaFilter::Music => SearchMessagesFilter::Audio,
+            SharedMediaFilter::Voice => SearchMessagesFilter::VoiceNote,
+            SharedMediaFilter::Gifs => SearchMessagesFilter::Animation,
+        };
+        match functions::search_chat_messages(
+            chat_id,
+            topic,
+            String::new(),
+            None,
+            from_message_id,
+            0,
+            limit,
+            Some(td_filter),
+            self.client_id,
+        )
+        .await
+        {
+            Ok(FoundChatMessages::FoundChatMessages(found)) => {
+                Ok(found.messages.iter().map(MessageEntry::from).collect())
+            }
+            Err(e) => {
+                tracing::error!("search_shared_media failed: {e:?}");
                 Err(e)
             }
         }

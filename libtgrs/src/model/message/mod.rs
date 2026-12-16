@@ -4,10 +4,10 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 use tdlib_rs::enums::{
-    MessageContent, MessageReplyTo, MessageSender, ReactionType, StickerFormat, TextEntityType,
-    ThumbnailFormat,
+    LinkPreviewType, MessageContent, MessageReplyTo, MessageSender, ReactionType, StickerFormat,
+    TextEntityType, ThumbnailFormat,
 };
-use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Thumbnail};
+use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 
 use super::td_enums::{TdMessageReplyTo, TdMessageSender};
 
@@ -438,6 +438,7 @@ fn reactions(info: Option<&MessageInteractionInfo>) -> Vec<Reaction> {
 
 /// What a message holds besides its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum MessageContentType {
     /// Text only.
     Text,
@@ -447,6 +448,68 @@ pub enum MessageContentType {
     Other,
 }
 
+/// Category filter for the in-chat Shared Media browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SharedMediaFilter {
+    /// Photos (`SearchMessagesFilter::Photo`).
+    Photos,
+    /// Videos (`SearchMessagesFilter::Video`).
+    Videos,
+    /// Documents / files (`SearchMessagesFilter::Document`).
+    Files,
+    /// Shared URLs / links (`SearchMessagesFilter::Url`).
+    Links,
+    /// Audio / music (`SearchMessagesFilter::Audio`).
+    Music,
+    /// Voice notes (`SearchMessagesFilter::VoiceNote`).
+    Voice,
+    /// GIFs / animations (`SearchMessagesFilter::Animation`).
+    Gifs,
+}
+
+impl SharedMediaFilter {
+    /// All shared media tabs in Telegram Desktop order.
+    pub const ALL: [Self; 7] = [
+        Self::Photos,
+        Self::Videos,
+        Self::Files,
+        Self::Links,
+        Self::Music,
+        Self::Voice,
+        Self::Gifs,
+    ];
+
+    /// Short tab label for the UI.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Photos => "Photos",
+            Self::Videos => "Videos",
+            Self::Files => "Files",
+            Self::Links => "Links",
+            Self::Music => "Music",
+            Self::Voice => "Voice",
+            Self::Gifs => "GIFs",
+        }
+    }
+}
+
+/// Rich link preview card attached to a text message (from TDLib `linkPreview`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPreview {
+    /// Target URL to open on click.
+    pub url: String,
+    /// Site name (e.g. `"GitHub"`, `"YouTube"`).
+    pub site_name: String,
+    /// Page / article title.
+    pub title: String,
+    /// Short plain-text description snippet.
+    pub description: String,
+    /// Optional preview thumbnail / photo file.
+    pub thumbnail: Option<MediaFile>,
+    /// Whether Telegram recommends showing a large full-width preview image.
+    pub show_large_media: bool,
+}
+
 /// A message as tgrs keeps it: TDLib data reduced to what the client shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageEntry {
@@ -454,6 +517,7 @@ pub struct MessageEntry {
     sender_id: TdMessageSender,
     content: Vec<TextLine>,
     content_type: MessageContentType,
+    link_preview: Option<Box<LinkPreview>>,
     reply_to: Option<TdMessageReplyTo>,
     timestamp: i32,
     is_edited: bool,
@@ -471,6 +535,7 @@ impl MessageEntry {
             sender_id,
             content: vec![vec![TextSpan::plain(text)]],
             content_type: MessageContentType::Text,
+            link_preview: None,
             reply_to: None,
             timestamp,
             is_edited: false,
@@ -500,6 +565,7 @@ impl MessageEntry {
             sender_id,
             content: single_line(media.summary()),
             content_type: MessageContentType::Media(media),
+            link_preview: None,
             reply_to: None,
             timestamp,
             is_edited: false,
@@ -535,6 +601,11 @@ impl MessageEntry {
     /// What it holds besides text.
     pub fn content_type(&self) -> &MessageContentType {
         &self.content_type
+    }
+
+    /// Rich link preview card attached to this message, if any.
+    pub fn link_preview(&self) -> Option<&LinkPreview> {
+        self.link_preview.as_deref()
     }
 
     /// What it replies to.
@@ -643,6 +714,7 @@ impl MessageEntry {
         let (lines, content_type) = message_content_with_type(content);
         self.content = lines;
         self.content_type = content_type;
+        self.link_preview = extract_link_preview(content);
     }
 
     /// Marks it edited or not.
@@ -670,6 +742,7 @@ impl MessageEntry {
 impl From<&tdlib_rs::types::Message> for MessageEntry {
     fn from(message: &tdlib_rs::types::Message) -> Self {
         let (content, content_type) = message_content_with_type(&message.content);
+        let link_preview = extract_link_preview(&message.content);
         Self {
             id: message.id,
             sender_id: match &message.sender_id {
@@ -678,6 +751,7 @@ impl From<&tdlib_rs::types::Message> for MessageEntry {
             },
             content,
             content_type,
+            link_preview,
             reply_to: message.reply_to.as_ref().map(|reply| match reply {
                 MessageReplyTo::Message(message) => TdMessageReplyTo::Message(message.into()),
                 MessageReplyTo::Story(story) => TdMessageReplyTo::Story(story.into()),
@@ -730,6 +804,73 @@ pub(crate) fn still_thumbnail(thumbnail: Option<&Thumbnail>) -> Option<MediaFile
             )
         })
         .map(|thumbnail| MediaFile::from(&thumbnail.file))
+}
+
+fn preview_photo_file(photo: &Photo) -> Option<MediaFile> {
+    chat_photo_size(&photo.sizes).or_else(|| photo.sizes.last().map(|s| MediaFile::from(&s.photo)))
+}
+
+fn extract_link_preview(content: &MessageContent) -> Option<Box<LinkPreview>> {
+    let MessageContent::MessageText(m) = content else {
+        return None;
+    };
+    let lp = m.link_preview.as_ref()?;
+    let thumbnail = match &lp.r#type {
+        LinkPreviewType::Unsupported
+        | LinkPreviewType::Story(_)
+        | LinkPreviewType::LiveStory(_)
+        | LinkPreviewType::StoryAlbum(_)
+        | LinkPreviewType::GroupCall
+        | LinkPreviewType::VideoChat(_)
+        | LinkPreviewType::WebApp(_) => return None,
+        LinkPreviewType::Article(a) => a.photo.as_ref().and_then(preview_photo_file),
+        LinkPreviewType::Photo(p) => preview_photo_file(&p.photo),
+        LinkPreviewType::App(a) => a.photo.as_ref().and_then(preview_photo_file),
+        LinkPreviewType::Video(v) => v
+            .cover
+            .as_ref()
+            .and_then(preview_photo_file)
+            .or_else(|| still_thumbnail(v.video.thumbnail.as_ref())),
+        LinkPreviewType::Animation(a) => still_thumbnail(a.animation.thumbnail.as_ref()),
+        LinkPreviewType::EmbeddedVideoPlayer(v) => {
+            v.thumbnail.as_ref().and_then(preview_photo_file)
+        }
+        LinkPreviewType::EmbeddedAnimationPlayer(a) => {
+            a.thumbnail.as_ref().and_then(preview_photo_file)
+        }
+        LinkPreviewType::EmbeddedAudioPlayer(a) => {
+            a.thumbnail.as_ref().and_then(preview_photo_file)
+        }
+        LinkPreviewType::Document(d) => still_thumbnail(d.document.thumbnail.as_ref()),
+        LinkPreviewType::Chat(c) => c
+            .photo
+            .as_ref()
+            .and_then(|p| p.sizes.first())
+            .map(|s| MediaFile::from(&s.photo)),
+        LinkPreviewType::User(u) => u
+            .photo
+            .as_ref()
+            .and_then(|p| p.sizes.first())
+            .map(|s| MediaFile::from(&s.photo)),
+        LinkPreviewType::Sticker(s) => still_thumbnail(s.sticker.thumbnail.as_ref()),
+        _ => None,
+    };
+
+    let site_name = lp.site_name.trim().to_owned();
+    let title = lp.title.trim().to_owned();
+    let description = lp.description.text.trim().to_owned();
+    if site_name.is_empty() && title.is_empty() && description.is_empty() && thumbnail.is_none() {
+        return None;
+    }
+
+    Some(Box::new(LinkPreview {
+        url: lp.url.clone(),
+        site_name,
+        title,
+        description,
+        thumbnail,
+        show_large_media: lp.show_large_media || lp.has_large_media,
+    }))
 }
 
 fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, MessageContentType) {

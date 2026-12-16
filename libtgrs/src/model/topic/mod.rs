@@ -30,6 +30,8 @@ pub struct TopicEntry {
     pub unread_mention_count: i32,
     /// Identifier of the last read incoming message.
     pub last_read_inbox_message_id: i64,
+    /// Identifier of the last read outgoing message.
+    pub last_read_outbox_message_id: i64,
     /// Notifications are turned off.
     pub is_muted: bool,
     /// The text of an unsent message; empty if none.
@@ -50,6 +52,14 @@ impl TopicEntry {
         self.is_pinned = update.is_pinned;
         self.unread_mention_count = update.unread_mention_count;
         self.last_read_inbox_message_id = update.last_read_inbox_message_id;
+        self.last_read_outbox_message_id = update.last_read_outbox_message_id;
+        if self
+            .last_message
+            .as_ref()
+            .is_some_and(|m| update.last_read_inbox_message_id >= m.id())
+        {
+            self.unread_count = 0;
+        }
         self.is_muted = is_muted(&update.notification_settings);
         self.draft = draft_text(update.draft_message.as_ref());
     }
@@ -81,6 +91,7 @@ impl From<&ForumTopic> for TopicEntry {
             unread_count: topic.unread_count,
             unread_mention_count: topic.unread_mention_count,
             last_read_inbox_message_id: topic.last_read_inbox_message_id,
+            last_read_outbox_message_id: topic.last_read_outbox_message_id,
             is_muted: is_muted(&topic.notification_settings),
             draft: draft_text(topic.draft_message.as_ref()),
             ..Self::default()
