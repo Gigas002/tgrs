@@ -107,6 +107,7 @@ impl TelegramApp {
         self.selected_messages.clear();
         self.pinned_index = 0;
         self.reply_returns.clear();
+        self.revealed_spoilers.clear();
         self.context_menu = None;
         self.sticker_popover.open = false;
         self.forum_sidebar_chat_id = self.store.is_forum(cid).then_some(cid);

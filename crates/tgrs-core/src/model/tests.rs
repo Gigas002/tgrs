@@ -145,3 +145,36 @@ mod reply_return_stack {
         assert!(stack.is_empty());
     }
 }
+
+mod formatted_entities {
+    use crate::model::{MessageContentType, MessageEntry, TdMessageSender, TextSpan, TextStyle};
+
+    #[test]
+    fn detects_spoilers_and_extracts_code_blocks() {
+        let entry = MessageEntry::from_parts(
+            1,
+            TdMessageSender::User(7),
+            vec![vec![
+                TextSpan::plain("Run "),
+                TextSpan::styled("cargo test", TextStyle::CODE),
+                TextSpan::plain(" and hide "),
+                TextSpan::styled("secret", TextStyle::SPOILER),
+            ]],
+            MessageContentType::Text,
+            None,
+            None,
+            0,
+            false,
+            false,
+            Vec::new(),
+            true,
+        );
+        assert!(entry.has_spoiler());
+        assert_eq!(entry.code_blocks_text().as_deref(), Some("cargo test"));
+        assert!(!MessageEntry::plain(2, TdMessageSender::User(7), "plain", 0).has_spoiler());
+        assert_eq!(
+            MessageEntry::plain(2, TdMessageSender::User(7), "plain", 0).code_blocks_text(),
+            None
+        );
+    }
+}

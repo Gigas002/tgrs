@@ -126,6 +126,8 @@ pub struct TelegramApp {
     pub(crate) pinned_index: usize,
     /// Stack of message IDs to return to after jumping to replied-to messages (`tdesktop` `_replyReturns`).
     pub(crate) reply_returns: ReplyReturnStack,
+    /// Message IDs whose Telegram spoiler entities have been clicked/revealed.
+    pub(crate) revealed_spoilers: HashSet<i64>,
 
     // Composer & popovers
     pub(crate) composer_input: Entity<TextInput>,
@@ -275,6 +277,7 @@ impl TelegramApp {
             highlighted_message_id: None,
             pinned_index: 0,
             reply_returns: ReplyReturnStack::default(),
+            revealed_spoilers: HashSet::new(),
             composer_input,
             reply_to: None,
             editing_message_id: None,

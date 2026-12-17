@@ -448,8 +448,8 @@ fn entity_style(entity: &TextEntityType) -> Option<(TextStyle, Option<String>)> 
         TextEntityType::Strikethrough => TextStyle::STRIKETHROUGH,
         TextEntityType::Code | TextEntityType::Pre | TextEntityType::PreCode(_) => TextStyle::CODE,
         TextEntityType::BlockQuote | TextEntityType::ExpandableBlockQuote => TextStyle::DIM,
-        TextEntityType::Spoiler
-        | TextEntityType::MediaTimestamp(_)
+        TextEntityType::Spoiler => TextStyle::SPOILER,
+        TextEntityType::MediaTimestamp(_)
         | TextEntityType::DateTime(_)
         | TextEntityType::CustomEmoji(_)
         | TextEntityType::BotCommand => return None,

@@ -11,7 +11,7 @@ use tgrs_core::model::{
 use tgrs_gpui_ui::{
     atoms::{
         avatar::{avatar_circle, avatar_color, initials_of},
-        selectable_text::{SelectableText, word_bounds_at},
+        selectable_text::{SelectableText, StyledRun, word_bounds_at},
     },
     tokens::NightPalette,
 };
@@ -676,7 +676,9 @@ impl TelegramApp {
         let forward_origin = msg
             .forward_origin()
             .map(|orig| self.store.forward_origin_label(orig));
-        let text = msg.message_content_to_string();
+        let (text, styled_runs) = extract_styled_runs(msg);
+        let has_spoiler = msg.has_spoiler();
+        let spoiler_revealed = !has_spoiler || self.revealed_spoilers.contains(&mid);
         let reply_preview_snippet = msg.pinned_strip_preview(64);
         let first_link = msg.links().into_iter().next();
         let is_highlighted = self.highlighted_message_id == Some(mid);
@@ -872,6 +874,9 @@ impl TelegramApp {
                         NightPalette::text_primary().into(),
                         NightPalette::text_selection(),
                     )
+                    .styled_runs(styled_runs)
+                    .accent_color(NightPalette::accent_text().into())
+                    .spoiler_revealed(spoiler_revealed)
                     .text_metrics(px(14.0), px(20.0))
                     .selection(sel_range)
                     .dragging(sel_dragging)
@@ -920,6 +925,9 @@ impl TelegramApp {
                                 sel.dragging = false;
                                 if sel.anchor == sel.cursor {
                                     this.text_selection = None;
+                                    if has_spoiler && !this.revealed_spoilers.contains(&mid) {
+                                        this.revealed_spoilers.insert(mid);
+                                    }
                                 }
                                 cx.notify();
                             }
@@ -1190,4 +1198,47 @@ impl TelegramApp {
                     .child(bubble),
             )
     }
+}
+
+/// Flattens a [`MessageEntry`]'s structured [`tgrs_core::model::TextLine`] spans into
+/// `(full_text, styled_runs)` whose byte offsets match `MessageEntry::message_content_to_string`.
+fn extract_styled_runs(msg: &MessageEntry) -> (String, Vec<StyledRun>) {
+    let mut text = String::new();
+    let mut runs = Vec::new();
+    for (line_idx, line) in msg.content().iter().enumerate() {
+        if line_idx > 0 {
+            text.push('\n');
+        }
+        for span in line {
+            let start = text.len();
+            text.push_str(&span.text);
+            let end = text.len();
+            let s = span.style;
+            if end > start
+                && (s.bold
+                    || s.italic
+                    || s.underline
+                    || s.strikethrough
+                    || s.dim
+                    || s.code
+                    || s.link
+                    || s.mention
+                    || s.spoiler)
+            {
+                runs.push(StyledRun {
+                    range: start..end,
+                    bold: s.bold,
+                    italic: s.italic,
+                    underline: s.underline,
+                    strikethrough: s.strikethrough,
+                    dim: s.dim,
+                    code: s.code,
+                    link: s.link,
+                    mention: s.mention,
+                    spoiler: s.spoiler,
+                });
+            }
+        }
+    }
+    (text, runs)
 }
