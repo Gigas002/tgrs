@@ -10,8 +10,8 @@ use std::{
 };
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, Image, KeyBinding, ListAlignment, ListState,
-    UniformListScrollHandle, Window, actions, div, prelude::*, px,
+    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Image, KeyBinding, ListAlignment,
+    ListState, UniformListScrollHandle, Window, actions, div, prelude::*, px,
 };
 use tgrs_app::settings::SharedSettings;
 use tgrs_core::model::{ChatListEntry, MessageEntry};
@@ -20,18 +20,31 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::state::{
     ActiveOverlay, AuthPrompt, ContextMenu, GuiCommand, GuiEvent, InlineQueryState, StickerPopover,
-    TimelineRow,
+    TextSelectionState, TimelineRow,
 };
 use tgrs_gpui_ui::{
     atoms::text_input::{InputEvent, TextInput},
     tokens::NightPalette,
 };
 
-actions!(tgrs_gpui, [DismissPopover]);
+actions!(
+    tgrs_gpui,
+    [
+        DismissPopover,
+        CopySelection,
+        FocusInChatSearch,
+        FocusChatSearch
+    ]
+);
 
-/// Registers top-level keybindings (`Escape` to dismiss menus/popovers/selection).
+/// Registers top-level keybindings (`Escape`, `Ctrl+C`, `Ctrl+F`, `Ctrl+K`).
 pub fn bind_app_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("escape", DismissPopover, None)]);
+    cx.bind_keys([
+        KeyBinding::new("escape", DismissPopover, None),
+        KeyBinding::new("ctrl-c", CopySelection, None),
+        KeyBinding::new("ctrl-f", FocusInChatSearch, None),
+        KeyBinding::new("ctrl-k", FocusChatSearch, None),
+    ]);
 }
 
 /// Official Telegram Desktop `st::msgMaxWidth` (430px).
@@ -71,6 +84,10 @@ pub struct TelegramApp {
     pub(crate) dragging_select: bool,
     /// Message id where a drag-select started.
     pub(crate) drag_anchor_msg: Option<i64>,
+    /// Active mouse text selection inside a message bubble.
+    pub(crate) text_selection: Option<TextSelectionState>,
+    /// Message id highlighted after jumping from a reply quote or search result.
+    pub(crate) highlighted_message_id: Option<i64>,
 
     // Composer & popovers
     pub(crate) composer_input: Entity<TextInput>,
@@ -207,6 +224,8 @@ impl TelegramApp {
             selected_messages: HashSet::new(),
             dragging_select: false,
             drag_anchor_msg: None,
+            text_selection: None,
+            highlighted_message_id: None,
             composer_input,
             reply_to: None,
             editing_message_id: None,
@@ -239,12 +258,125 @@ impl TelegramApp {
             self.sticker_popover.open = false;
         } else if self.inline_query.is_some() {
             self.inline_query = None;
+        } else if self.text_selection.is_some() {
+            self.text_selection = None;
         } else if !self.selected_messages.is_empty() {
             self.selected_messages.clear();
+        } else if self.reply_to.is_some() || self.editing_message_id.is_some() {
+            self.reply_to = None;
+            self.editing_message_id = None;
         } else if !matches!(self.overlay, ActiveOverlay::None) {
             self.overlay = ActiveOverlay::None;
         }
         cx.notify();
+    }
+
+    /// Formats and copies either the active inline text selection or all multi-selected messages.
+    pub(crate) fn copy_selected_messages(&mut self, cx: &mut Context<Self>) {
+        if let Some(sel) = self
+            .text_selection
+            .as_ref()
+            .and_then(|s| s.selected_text().map(str::to_owned))
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(sel));
+            self.status = Some(("Copied selected text".to_owned(), false));
+            cx.notify();
+            return;
+        }
+        if self.selected_messages.is_empty() {
+            return;
+        }
+        let mut selected: Vec<&MessageEntry> = self
+            .cached_messages
+            .iter()
+            .filter(|m| self.selected_messages.contains(&m.id()))
+            .collect();
+        selected.sort_by_key(|m| m.id());
+        let formatted = if selected.len() == 1 {
+            selected[0].message_content_to_string()
+        } else {
+            selected
+                .iter()
+                .map(|m| {
+                    let author = self
+                        .store
+                        .sender_name(m.sender())
+                        .unwrap_or_else(|| "Unknown".to_owned());
+                    format!("{author}: {}", m.message_content_to_string())
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let count = selected.len();
+        cx.write_to_clipboard(ClipboardItem::new_string(formatted));
+        self.status = Some((
+            if count == 1 {
+                "Copied message text".to_owned()
+            } else {
+                format!("Copied {count} messages")
+            },
+            false,
+        ));
+        cx.notify();
+    }
+
+    pub(crate) fn copy_selection(
+        &mut self,
+        _: &CopySelection,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.copy_selected_messages(cx);
+    }
+
+    pub(crate) fn open_in_chat_search(
+        &mut self,
+        _: &FocusInChatSearch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.auth != AuthPrompt::Ready || self.store.open_chat_id_i64() == 0 {
+            return;
+        }
+        self.overlay_input.update(cx, |i, cx| i.clear(cx));
+        self.overlay = ActiveOverlay::SearchMessages {
+            results: Vec::new(),
+        };
+        let fh = self.overlay_input.read(cx).focus_handle(cx);
+        window.focus(&fh, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn focus_sidebar_search(
+        &mut self,
+        _: &FocusChatSearch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.auth != AuthPrompt::Ready {
+            return;
+        }
+        let fh = self.search_input.read(cx).focus_handle(cx);
+        window.focus(&fh, cx);
+        cx.notify();
+    }
+
+    /// Scrolls the open chat timeline to `target_id` and highlights that row.
+    pub(crate) fn jump_to_message(&mut self, target_id: i64, cx: &mut Context<Self>) {
+        if let Some(row_idx) = self.timeline_rows.iter().position(|row| match row {
+            TimelineRow::Message { msg_index, .. } => self
+                .cached_messages
+                .get(*msg_index)
+                .is_some_and(|m| m.id() == target_id),
+            TimelineRow::DateDivider(_) => false,
+        }) {
+            self.highlighted_message_id = Some(target_id);
+            self.timeline_list.scroll_to_reveal_item(row_idx);
+            cx.notify();
+        } else {
+            self.status = Some(("Original message not in loaded history".to_owned(), false));
+            cx.notify();
+        }
     }
 }
 
@@ -270,6 +402,9 @@ impl Render for TelegramApp {
         div()
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::dismiss_popovers))
+            .on_action(cx.listener(Self::copy_selection))
+            .on_action(cx.listener(Self::open_in_chat_search))
+            .on_action(cx.listener(Self::focus_sidebar_search))
             .size_full()
             .flex()
             .flex_col()

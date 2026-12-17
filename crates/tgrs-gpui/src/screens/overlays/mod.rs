@@ -542,28 +542,68 @@ impl TelegramApp {
             ActiveOverlay::ForwardPicker {
                 from_chat_id,
                 message_ids,
-            } => (
-                "Forward to…",
-                div().flex().flex_col().gap(px(4.)).children(
-                    self.cached_chats.clone().into_iter().take(40).map(|c| {
-                        let to_cid = c.chat_id;
-                        let mids = message_ids.clone();
-                        drawer_row(
-                            c.chat_name,
-                            format!("Chat #{to_cid}"),
+                send_copy,
+            } => {
+                let query = self.overlay_input.read(cx).value().trim().to_lowercase();
+                let mids_toggle = message_ids.clone();
+                let filtered: Vec<_> = self
+                    .cached_chats
+                    .iter()
+                    .filter(|c| query.is_empty() || c.chat_name.to_lowercase().contains(&query))
+                    .take(50)
+                    .cloned()
+                    .collect();
+                (
+                    "Forward to…",
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .px(px(10.))
+                                .py(px(7.))
+                                .rounded(px(8.))
+                                .bg(NightPalette::surface_elevated())
+                                .text_sm()
+                                .child(self.overlay_input.clone()),
+                        )
+                        .child(drawer_row(
+                            if send_copy {
+                                "☑ Hide sender name (send as copy)"
+                            } else {
+                                "☐ Hide sender name (send as copy)"
+                            },
+                            "Click to toggle forwarding without author header",
                             cx.listener(move |this, _, _, cx| {
-                                this.send(GuiCommand::ForwardMessages {
+                                this.overlay = ActiveOverlay::ForwardPicker {
                                     from_chat_id,
-                                    to_chat_id: to_cid,
-                                    message_ids: mids.clone(),
-                                });
-                                this.overlay = ActiveOverlay::None;
+                                    message_ids: mids_toggle.clone(),
+                                    send_copy: !send_copy,
+                                };
                                 cx.notify();
                             }),
-                        )
-                    }),
-                ),
-            ),
+                        ))
+                        .children(filtered.into_iter().map(|c| {
+                            let to_cid = c.chat_id;
+                            let mids = message_ids.clone();
+                            drawer_row(
+                                c.chat_name,
+                                format!("Chat #{to_cid}"),
+                                cx.listener(move |this, _, _, cx| {
+                                    this.send(GuiCommand::ForwardMessages {
+                                        from_chat_id,
+                                        to_chat_id: to_cid,
+                                        message_ids: mids.clone(),
+                                        send_copy,
+                                    });
+                                    this.overlay = ActiveOverlay::None;
+                                    cx.notify();
+                                }),
+                            )
+                        })),
+                )
+            }
             ActiveOverlay::SendAsPrompt { paths } => {
                 let p1 = paths.clone();
                 let p2 = paths;
