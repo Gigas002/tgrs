@@ -19,9 +19,9 @@ use crate::convert::{
     media_file_from_td, message_entry_from_td, topic_id_from_td, user_status_text,
 };
 use tgrs_core::model::{
-    ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, Media, MessageAlert,
-    MessageEntry, Profile, ProfileEdit, ProfileSource, TdMessageSender, TopicEntry, Transfer,
-    TransferPurpose, TransferState,
+    ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, Media, MemberPreview,
+    MessageAlert, MessageEntry, Profile, ProfileEdit, ProfileSource, TdMessageSender, TopicEntry,
+    Transfer, TransferPurpose, TransferState,
     ids::{AtomicChatId, AtomicMessageId, ChatId, MessageId},
     profile::member_count_text,
 };
@@ -1036,6 +1036,133 @@ impl Store {
         self.archive_index()
             .iter()
             .any(|ord_chat| ord_chat.chat_id == chat_id)
+    }
+
+    /// Returns the `last_read_inbox_message_id` for the currently open chat (`0` if unknown).
+    pub fn open_chat_last_read_inbox(&self) -> i64 {
+        let id = self.open_chat_id_i64();
+        self.chats()
+            .get(&id)
+            .map(|c| c.last_read_inbox_message_id)
+            .unwrap_or(0)
+    }
+
+    /// Returns `(unread_count, unread_mention_count)` for the currently open chat.
+    pub fn open_chat_unread_counts(&self) -> (i32, i32) {
+        let id = self.open_chat_id_i64();
+        self.chats()
+            .get(&id)
+            .map(|c| (c.unread_count, c.unread_mention_count))
+            .unwrap_or((0, 0))
+    }
+
+    /// Returns a lightweight preview of members for a group/supergroup Info panel.
+    /// Uses `BasicGroupFullInfo::members` when loaded, otherwise falls back to distinct
+    /// recent message senders in the open chat.
+    pub fn chat_members_preview(&self, chat_id: i64) -> Vec<MemberPreview> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        let basic_group_id = self.chats().get(&chat_id).and_then(|c| match &c.r#type {
+            ChatType::BasicGroup(bg) => Some(bg.basic_group_id),
+            _ => None,
+        });
+
+        if let Some(bg_id) = basic_group_id {
+            let member_pairs: Vec<(i64, Option<String>)> = self
+                .basic_groups_full_info()
+                .get(&bg_id)
+                .map(|info| {
+                    info.members
+                        .iter()
+                        .filter_map(|m| {
+                            let uid = match m.member_id {
+                                tdlib_rs::enums::MessageSender::User(ref u) => u.user_id,
+                                _ => return None,
+                            };
+                            let role = match m.status {
+                                tdlib_rs::enums::ChatMemberStatus::Creator(_) => {
+                                    Some("owner".to_owned())
+                                }
+                                tdlib_rs::enums::ChatMemberStatus::Administrator(_) => {
+                                    Some("admin".to_owned())
+                                }
+                                _ => None,
+                            };
+                            Some((uid, role))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            let users = self.users();
+            for (uid, role) in member_pairs.into_iter().take(24) {
+                if !seen.insert(uid) {
+                    continue;
+                }
+                if let Some(u) = users.get(&uid) {
+                    let name = format!("{} {}", u.first_name, u.last_name)
+                        .trim()
+                        .to_owned();
+                    let is_online = matches!(u.status, UserStatus::Online(_));
+                    let status = if is_online {
+                        "online".to_owned()
+                    } else {
+                        user_status_text(&u.status)
+                    };
+                    out.push(MemberPreview {
+                        user_id: uid,
+                        name: if name.is_empty() {
+                            format!("User {uid}")
+                        } else {
+                            name
+                        },
+                        status,
+                        is_online,
+                        role,
+                    });
+                }
+            }
+        }
+
+        if out.is_empty() && self.open_chat_id_i64() == chat_id {
+            let msgs = self.ordered_messages_snapshot();
+            let users = self.users();
+            for m in msgs.iter().rev() {
+                let TdMessageSender::User(uid) = m.sender() else {
+                    continue;
+                };
+                if !seen.insert(uid) {
+                    continue;
+                }
+                if let Some(u) = users.get(&uid) {
+                    let name = format!("{} {}", u.first_name, u.last_name)
+                        .trim()
+                        .to_owned();
+                    let is_online = matches!(u.status, UserStatus::Online(_));
+                    let status = if is_online {
+                        "online".to_owned()
+                    } else {
+                        user_status_text(&u.status)
+                    };
+                    out.push(MemberPreview {
+                        user_id: uid,
+                        name: if name.is_empty() {
+                            format!("User {uid}")
+                        } else {
+                            name
+                        },
+                        status,
+                        is_online,
+                        role: None,
+                    });
+                }
+                if out.len() >= 16 {
+                    break;
+                }
+            }
+        }
+        out
     }
 
     /// The row standing for the archive at the top of the main chat list: the

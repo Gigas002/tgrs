@@ -182,11 +182,15 @@ impl TextSelectionState {
 pub enum TimelineRow {
     /// Per-day date separator pill (`Today`, `Dec 15`).
     DateDivider(String),
+    /// Unread messages divider bar (`N unread messages`).
+    UnreadDivider(usize),
     /// A message entry at `msg_index` inside `TelegramApp::cached_messages`.
     Message {
         /// Index into `cached_messages`.
         msg_index: usize,
         /// True when continuing a consecutive group from the same sender within 10 minutes.
         is_grouped: bool,
+        /// True when this is the final message in a consecutive sender group (anchors incoming avatar).
+        is_last_in_group: bool,
     },
 }

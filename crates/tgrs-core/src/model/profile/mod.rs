@@ -85,6 +85,21 @@ impl Profile {
     }
 }
 
+/// Lightweight member row shown in a group/channel Info panel.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MemberPreview {
+    /// Member's Telegram user ID.
+    pub user_id: i64,
+    /// Display name.
+    pub name: String,
+    /// Online / last seen text.
+    pub status: String,
+    /// True when currently online.
+    pub is_online: bool,
+    /// Optional role label (`"owner"`, `"admin"`).
+    pub role: Option<String>,
+}
+
 /// How many members a group has; empty if unknown.
 pub fn member_count_text(count: i32) -> String {
     if count > 0 {
