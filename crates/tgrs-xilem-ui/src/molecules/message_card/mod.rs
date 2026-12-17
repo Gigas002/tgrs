@@ -10,14 +10,11 @@ use xilem::{
         },
     },
     style::Style,
-    view::{
-        ObjectFit, PointerButton, button, button_any_pointer, flex_col, flex_row, image, label,
-        prose, sized_box,
-    },
+    view::{ObjectFit, button, flex_col, flex_row, image, label, prose, sized_box},
 };
 
 use crate::{
-    atoms::{avatar::avatar_color, badge::badge, button::chip_button, label::muted_label},
+    atoms::{avatar::avatar_color, button::chip_button, label::muted_label},
     classes::ClassExt,
     icons::{Icon, IconTone, svg_icon},
     max_width::max_width,
@@ -49,12 +46,14 @@ pub struct MessageCardProps {
     pub is_sticker: bool,
     /// Formatted timestamp + edited/read indicators (`22:24 ✓✓`).
     pub meta: String,
-    /// Formatted reaction pills (`"👍 3"`).
-    pub reactions: Vec<String>,
+    /// Interactive reaction pills `(emoji, count, chosen)`.
+    pub reactions: Vec<(String, i32, bool)>,
     /// Whether this message was sent by the current user (right-aligned blue bubble).
     pub is_outgoing: bool,
-    /// Whether this message is currently selected for actions.
+    /// Whether this message is currently selected or highlighted.
     pub is_selected: bool,
+    /// Whether the chat timeline is currently in multi-select mode.
+    pub is_multi_select: bool,
     /// Whether the message has openable media.
     pub can_open_media: bool,
     /// First clickable link in the message.
@@ -64,34 +63,53 @@ pub struct MessageCardProps {
 }
 
 /// Telegram Desktop-style message bubble: incoming left-aligned dark blue-gray,
-/// outgoing right-aligned Telegram blue, timestamp at bottom-right.
+/// outgoing right-aligned Telegram blue, selectable body text, clickable reply quote,
+/// clickable reaction pills, and timestamp/action trigger at bottom-right.
+#[allow(clippy::too_many_arguments)]
 pub fn message_card<
     State: 'static,
     FSel: Fn(&mut State) + Send + Sync + 'static,
     FMedia: Fn(&mut State) + Send + Sync + 'static,
     FLink: Fn(&mut State) + Send + Sync + 'static,
+    FReact: Fn(&mut State, String) + Clone + Send + Sync + 'static,
+    FReply: Fn(&mut State) + Send + Sync + 'static,
 >(
     props: MessageCardProps,
     theme: Theme,
     on_select: FSel,
     on_open_media: FMedia,
     on_open_link: FLink,
-) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink> {
-    state_sel_card(props, theme, on_select, on_open_media, on_open_link)
+    on_react: FReact,
+    on_reply_click: FReply,
+) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink, FReact, FReply> {
+    state_sel_card(
+        props,
+        theme,
+        on_select,
+        on_open_media,
+        on_open_link,
+        on_react,
+        on_reply_click,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn state_sel_card<
     State: 'static,
     FSel: Fn(&mut State) + Send + Sync + 'static,
     FMedia: Fn(&mut State) + Send + Sync + 'static,
     FLink: Fn(&mut State) + Send + Sync + 'static,
+    FReact: Fn(&mut State, String) + Clone + Send + Sync + 'static,
+    FReply: Fn(&mut State) + Send + Sync + 'static,
 >(
     props: MessageCardProps,
     theme: Theme,
     on_select: FSel,
     on_open_media: FMedia,
     on_open_link: FLink,
-) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink> {
+    on_react: FReact,
+    on_reply_click: FReply,
+) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink, FReact, FReply> {
     let transparent_sticker = props.is_sticker && props.preview_image.is_some();
     let bubble_bg = if props.is_selected {
         theme.palette.bubble_selected
@@ -125,28 +143,34 @@ fn state_sel_card<
     });
 
     let reply = props.reply_preview.map(|(reply_sender, quote)| {
-        flex_row((
-            sized_box(label(""))
-                .width(Length::px(2.0))
-                .height(Dim::Stretch)
-                .background_color(theme.palette.accent_text)
-                .corner_radius(Length::px(1.0)),
-            flex_col((
-                label(reply_sender)
-                    .text_size(theme.typography.micro)
-                    .weight(FontWeight::SEMI_BOLD)
-                    .color(theme.palette.accent_text),
-                label(quote)
-                    .text_size(theme.typography.micro)
-                    .color(theme.palette.text_secondary)
-                    .line_break_mode(LineBreaking::Clip),
+        button(
+            flex_row((
+                sized_box(label(""))
+                    .width(Length::px(2.0))
+                    .height(Dim::Stretch)
+                    .background_color(theme.palette.accent_text)
+                    .corner_radius(Length::px(1.0)),
+                flex_col((
+                    label(reply_sender)
+                        .text_size(theme.typography.micro)
+                        .weight(FontWeight::SEMI_BOLD)
+                        .color(theme.palette.accent_text),
+                    label(quote)
+                        .text_size(theme.typography.micro)
+                        .color(theme.palette.text_secondary)
+                        .line_break_mode(LineBreaking::Clip),
+                ))
+                .cross_axis_alignment(CrossAxisAlignment::Start)
+                .gap(Length::px(1.0)),
             ))
-            .cross_axis_alignment(CrossAxisAlignment::Start)
-            .gap(Length::px(1.0)),
-        ))
-        .gap(Length::px(6.0))
-        .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
-        .background_color(xilem::Color::from_rgba8(0x0E, 0x16, 0x21, 0x55))
+            .gap(Length::px(6.0))
+            .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
+            .background_color(xilem::Color::from_rgba8(0x0E, 0x16, 0x21, 0x55))
+            .corner_radius(Length::px(6.0)),
+            on_reply_click,
+        )
+        .with_class("bubble-action")
+        .padding(Padding::all(Length::px(0.0)))
         .corner_radius(Length::px(6.0))
     });
 
@@ -170,6 +194,8 @@ fn state_sel_card<
                 .gap(Length::px(theme.spacing.sm))
         });
 
+    // Rendered directly outside any button wrapper so Masonry/Parley supports native
+    // mouse drag-selection and Ctrl+C copying inside every message bubble.
     let body = (!props.text.is_empty() && !transparent_sticker).then(|| {
         prose(props.text)
             .text_size(theme.typography.body)
@@ -202,13 +228,26 @@ fn state_sel_card<
         let pills: Vec<_> = props
             .reactions
             .into_iter()
-            .map(|r| {
-                badge(
-                    r,
-                    theme.palette.surface_elevated,
-                    theme.palette.text_primary,
-                    theme,
+            .map(|(emoji, count, chosen)| {
+                let on_react = on_react.clone();
+                let emoji_cb = emoji.clone();
+                let text = format!("{emoji} {count}");
+                let bg = if chosen {
+                    theme.palette.accent
+                } else {
+                    theme.palette.surface_elevated
+                };
+                button(
+                    label(text)
+                        .text_size(theme.typography.micro)
+                        .weight(FontWeight::MEDIUM)
+                        .color(theme.palette.text_primary),
+                    move |s: &mut State| on_react(s, emoji_cb.clone()),
                 )
+                .with_class("bubble-action")
+                .background_color(bg)
+                .corner_radius(Length::px(10.0))
+                .padding(Padding::from_vh(Length::px(2.0), Length::px(7.0)))
             })
             .collect();
         flex_row(pills).gap(Length::px(4.0))
@@ -238,9 +277,29 @@ fn state_sel_card<
     .background_color(footer_bg)
     .corner_radius(footer_radius);
 
-    let footer = flex_row((footer_label,))
+    let action_glyph = if props.is_multi_select {
+        if props.is_selected { "✓" } else { "○" }
+    } else {
+        "⋯"
+    };
+    let action_btn = button(
+        label(action_glyph).text_size(theme.typography.micro).color(
+            if props.is_multi_select && props.is_selected {
+                theme.palette.accent_text
+            } else {
+                meta_color
+            },
+        ),
+        on_select,
+    )
+    .with_class("bubble-action")
+    .corner_radius(Length::px(6.0))
+    .padding(Padding::from_vh(Length::px(1.0), Length::px(5.0)));
+
+    let footer = flex_row((footer_label, action_btn))
         .main_axis_alignment(MainAxisAlignment::End)
-        .cross_axis_alignment(CrossAxisAlignment::Center);
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(4.0));
 
     let pad = if transparent_sticker {
         Padding::all(Length::px(2.0))
@@ -250,31 +309,21 @@ fn state_sel_card<
 
     let bubble = max_width(
         props.max_bubble_width,
-        button_any_pointer(
-            flex_col((
-                sender_line,
-                forward,
-                reply,
-                preview,
-                media_bar,
-                body,
-                link_btn,
-                reactions_row,
-                footer,
-            ))
-            .cross_axis_alignment(CrossAxisAlignment::Start)
-            .gap(Length::px(3.0))
-            .padding(pad)
-            .background_color(bubble_bg)
-            .corner_radius(Length::px(theme.spacing.radius)),
-            move |s: &mut State, btn| {
-                if btn == Some(PointerButton::Secondary) {
-                    on_select(s);
-                }
-            },
-        )
-        .with_class("bubble-hit")
-        .padding(Padding::all(Length::px(0.0)))
+        flex_col((
+            sender_line,
+            forward,
+            reply,
+            preview,
+            media_bar,
+            body,
+            link_btn,
+            reactions_row,
+            footer,
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .gap(Length::px(3.0))
+        .padding(pad)
+        .background_color(bubble_bg)
         .corner_radius(Length::px(theme.spacing.radius)),
     );
 

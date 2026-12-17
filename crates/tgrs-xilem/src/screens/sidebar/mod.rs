@@ -1,6 +1,6 @@
 //! Chat list sidebar screen with search bar, folder tabs, and virtualized chat rows.
 
-use tgrs_core::model::format_short_timestamp;
+use tgrs_core::model::{ChatFolderFilter, format_short_timestamp};
 use tgrs_xilem_ui::{
     atoms::{button::svg_icon_button, divider::h_divider, folder_tab::folder_tab},
     icons::Icon,
@@ -77,7 +77,9 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
                 st.inline_query = None;
                 st.reply_to = None;
                 st.editing_message_id = None;
-                st.timeline_jump_bottom = true;
+                st.selected_messages.clear();
+                st.highlighted_message_id = None;
+                st.timeline_jump_to = Some(0);
                 st.send(GuiCommand::OpenChat(cid));
             },
             move |st: &mut AppState| {
@@ -116,33 +118,27 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
     .padding(Padding::from_vh(Length::px(10.0), Length::px(12.0)));
 
     // Telegram Desktop folder strip with 2px active underline.
-    let folder_tabs = flex_row((
-        folder_tab(
-            "All Chats".to_owned(),
-            !state.show_archived,
-            theme,
-            |s: &mut AppState| {
-                if s.show_archived {
-                    s.show_archived = false;
-                    s.refresh_sidebar_cache();
-                }
-            },
-        ),
-        folder_tab(
-            "Archived".to_owned(),
-            state.show_archived,
-            theme,
-            |s: &mut AppState| {
-                if !s.show_archived {
-                    s.show_archived = true;
-                    s.refresh_sidebar_cache();
-                }
-            },
-        ),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(4.0))
-    .padding(Padding::from_vh(Length::px(0.0), Length::px(10.0)));
+    let folder_tabs_vec: Vec<_> = ChatFolderFilter::ALL
+        .into_iter()
+        .map(|folder| {
+            let active = state.active_folder == folder;
+            folder_tab(
+                folder.label().to_owned(),
+                active,
+                theme,
+                move |s: &mut AppState| {
+                    if s.active_folder != folder {
+                        s.active_folder = folder;
+                        s.refresh_sidebar_cache();
+                    }
+                },
+            )
+        })
+        .collect();
+    let folder_tabs = flex_row(folder_tabs_vec)
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(2.0))
+        .padding(Padding::from_vh(Length::px(0.0), Length::px(8.0)));
 
     flex_col((top_bar, folder_tabs, h_divider(theme), chat_list.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
