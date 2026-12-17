@@ -298,6 +298,20 @@ impl TelegramApp {
                     })
                     .child(div().h(px(1.)).my(px(4.)).bg(NightPalette::border()))
                     .child(ctx_item(
+                        "m-report",
+                        "Report",
+                        false,
+                        cx.listener(move |this, _, _, cx| {
+                            this.overlay_input.update(cx, |i, cx| i.clear(cx));
+                            this.overlay = ActiveOverlay::Report {
+                                chat_id,
+                                message_id: Some(message_id),
+                            };
+                            this.context_menu = None;
+                            cx.notify();
+                        }),
+                    ))
+                    .child(ctx_item(
                         "m-del-me",
                         "Delete for me",
                         true,

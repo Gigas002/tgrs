@@ -101,6 +101,15 @@ pub enum ActiveOverlay {
     },
     /// Open a chat by `@username`.
     FindUsername,
+    /// Report a chat or message.
+    Report {
+        /// Chat id.
+        chat_id: i64,
+        /// Optional message id.
+        message_id: Option<i64>,
+    },
+    /// Keyboard shortcuts & commands reference guide.
+    CommandGuide,
 }
 
 /// Live state of an active `@bot query` inline-bot popup above the composer.
