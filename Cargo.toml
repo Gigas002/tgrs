@@ -1,5 +1,13 @@
 [workspace]
-members = ["libtgrs", "tgrs-app", "tgrs", "tgrs-tui-ui", "tgrs-gui-ui", "tgrs-gui", "tgrs-gpui"]
+members = [
+    "crates/libtgrs",
+    "crates/tgrs-app",
+    "crates/tgrs-ratatui-ui",
+    "crates/tgrs-ratatui",
+    "crates/tgrs-xilem-ui",
+    "crates/tgrs-xilem",
+    "crates/tgrs-gpui",
+]
 resolver = "3"
 
 [workspace.package]
