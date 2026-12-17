@@ -84,10 +84,10 @@ Status key:
 | **Clickable reaction pills** (toggle own reaction, highlight chosen) | `history/view/reactions/` | `[x]` | `[x]` | `[x]` | |
 | Quick reaction strip at top of right-click message menu | `history_view_context_menu.cpp` | `[x]` | `[~]` | `[~]` | GPUI has inline emoji strip in context menu |
 | Rich formatted text entities (bold, italic, underline, strikethrough, inline code, pre code block with copy button, spoilers, quotes, links, mentions) | `ui/text/`, `history_view_rich_quote.cpp` | `[~]` | `[~]` | `[~]` | Links/code parsed in model; full styled span renderer + spoiler click-to-reveal + code copy needed |
-| Media lightbox / in-app photo & video viewer (zoom, prev/next album, save, copy image) | `media/view/media_view_overlay_widget.cpp` | `[ ]` | `[ ]` | `N/A` | Currently opens via XDG portal external viewer |
+| Media lightbox / in-app photo & video viewer | `media/view/media_view_overlay_widget.cpp` | `OUT OF SCOPE` | `OUT OF SCOPE` | `N/A` | By design ([DECISIONS.md](DECISIONS.md)): strictly `ashpd` XDG Desktop Portal open/save only |
 | Media albums / grouped photo grid layout | `ui/grouped_layout.cpp` | `[ ]` | `[ ]` | `[ ]` | Currently renders each album item as a separate bubble |
 | Interactive polls & quizzes (vote, retract, view results) | `history/view/media/history_view_poll.cpp` | `[ ]` | `[ ]` | `[ ]` | |
-| In-app voice/audio playback bar + waveform + speed (`1x`/`1.5x`/`2x`) | `media/player/` | `[ ]` | `[ ]` | `N/A` | Currently opens in external player via XDG portal |
+| In-app voice/audio playback bar | `media/player/` | `OUT OF SCOPE` | `OUT OF SCOPE` | `N/A` | By design ([DECISIONS.md](DECISIONS.md)): strictly `ashpd` XDG Desktop Portal external player |
 | Forwarded-from header (clickable to open original sender/channel) | `history_view_message.cpp` | `[~]` | `[~]` | `[x]` | Show forwarded origin author consistently in GPUI & Xilem |
 | Channel post view count & "Comments (N)" footer button | `history_view_reply_button.cpp` | `[ ]` | `[ ]` | `[ ]` | |
 
