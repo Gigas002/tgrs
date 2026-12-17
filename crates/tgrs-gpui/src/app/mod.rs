@@ -14,7 +14,7 @@ use gpui::{
     ListState, UniformListScrollHandle, Window, actions, div, prelude::*, px,
 };
 use tgrs_app::settings::SharedSettings;
-use tgrs_core::model::{ChatListEntry, MessageEntry};
+use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry, MessageEntry, TdMessageSender};
 use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -33,17 +33,49 @@ actions!(
         DismissPopover,
         CopySelection,
         FocusInChatSearch,
-        FocusChatSearch
+        FocusChatSearch,
+        PrevChat,
+        NextChat,
+        PrevFolder,
+        NextFolder,
+        OpenSavedMessages,
+        OpenArchive,
+        OpenPinned1,
+        OpenPinned2,
+        OpenPinned3,
+        OpenPinned4,
+        OpenPinned5,
+        OpenPinned6,
+        OpenPinned7,
+        OpenPinned8,
+        MarkChatRead,
     ]
 );
 
-/// Registers top-level keybindings (`Escape`, `Ctrl+C`, `Ctrl+F`, `Ctrl+K`).
+/// Registers top-level `tdesktop`-compatible keybindings.
 pub fn bind_app_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", DismissPopover, None),
         KeyBinding::new("ctrl-c", CopySelection, None),
         KeyBinding::new("ctrl-f", FocusInChatSearch, None),
         KeyBinding::new("ctrl-k", FocusChatSearch, None),
+        KeyBinding::new("alt-up", PrevChat, None),
+        KeyBinding::new("ctrl-pageup", PrevChat, None),
+        KeyBinding::new("alt-down", NextChat, None),
+        KeyBinding::new("ctrl-pagedown", NextChat, None),
+        KeyBinding::new("ctrl-shift-up", PrevFolder, None),
+        KeyBinding::new("ctrl-shift-down", NextFolder, None),
+        KeyBinding::new("ctrl-0", OpenSavedMessages, None),
+        KeyBinding::new("ctrl-9", OpenArchive, None),
+        KeyBinding::new("ctrl-1", OpenPinned1, None),
+        KeyBinding::new("ctrl-2", OpenPinned2, None),
+        KeyBinding::new("ctrl-3", OpenPinned3, None),
+        KeyBinding::new("ctrl-4", OpenPinned4, None),
+        KeyBinding::new("ctrl-5", OpenPinned5, None),
+        KeyBinding::new("ctrl-6", OpenPinned6, None),
+        KeyBinding::new("ctrl-7", OpenPinned7, None),
+        KeyBinding::new("ctrl-8", OpenPinned8, None),
+        KeyBinding::new("ctrl-r", MarkChatRead, None),
     ]);
 }
 
@@ -148,6 +180,9 @@ impl TelegramApp {
                 }
                 InputEvent::Submitted(_) => {
                     this.send_composer_message(cx);
+                }
+                InputEvent::UpPressed => {
+                    this.edit_last_own_message(cx);
                 }
             },
         )
@@ -413,6 +448,106 @@ impl TelegramApp {
         cx.notify();
     }
 
+    /// Starts editing the most recent outgoing text message when pressing `Up` in an empty composer.
+    pub(crate) fn edit_last_own_message(&mut self, cx: &mut Context<Self>) {
+        let me_id = self.store.me();
+        if let Some(msg) = self.cached_messages.iter().rev().find(|m| {
+            matches!(m.sender(), TdMessageSender::User(uid) if uid == me_id)
+                && !m.message_content_to_string().trim().is_empty()
+        }) {
+            let mid = msg.id();
+            let text = msg.message_content_to_string();
+            self.editing_message_id = Some(mid);
+            self.reply_to = None;
+            self.composer_input
+                .update(cx, |inp, cx| inp.set_value(text, cx));
+            cx.notify();
+        }
+    }
+
+    fn step_chat(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.auth != AuthPrompt::Ready || self.cached_chats.is_empty() {
+            return;
+        }
+        let open = self.store.open_chat_id_i64();
+        let len = self.cached_chats.len() as isize;
+        let next_idx = match self.cached_chats.iter().position(|c| c.chat_id == open) {
+            Some(cur) => (cur as isize + delta).clamp(0, len - 1) as usize,
+            None => 0,
+        };
+        if let Some(cid) = self.cached_chats.get(next_idx).map(|c| c.chat_id)
+            && cid != open
+        {
+            self.open_chat(cid, cx);
+        }
+    }
+
+    fn step_folder(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.auth != AuthPrompt::Ready {
+            return;
+        }
+        let all = ChatFolderFilter::ALL;
+        let cur = all
+            .iter()
+            .position(|f| *f == self.active_folder)
+            .unwrap_or(0) as isize;
+        let next = (cur + delta).rem_euclid(all.len() as isize) as usize;
+        self.active_folder = all[next];
+        self.refresh_sidebar_cache(cx);
+    }
+
+    fn open_pinned_slot(&mut self, slot: usize, cx: &mut Context<Self>) {
+        if self.auth != AuthPrompt::Ready {
+            return;
+        }
+        let pinned = self
+            .store
+            .pinned_chat_ids(self.active_folder == ChatFolderFilter::Archived);
+        if let Some(&cid) = pinned.get(slot) {
+            self.open_chat(cid, cx);
+        }
+    }
+
+    fn open_saved_messages(
+        &mut self,
+        _: &OpenSavedMessages,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.auth != AuthPrompt::Ready {
+            return;
+        }
+        let me_id = self.store.me();
+        if let Some(cid) = self
+            .store
+            .chat_list()
+            .into_iter()
+            .find(|c| c.kind == ChatKind::Saved || c.chat_id == me_id)
+            .map(|c| c.chat_id)
+        {
+            self.open_chat(cid, cx);
+        }
+    }
+
+    fn open_archive(&mut self, _: &OpenArchive, _: &mut Window, cx: &mut Context<Self>) {
+        if self.auth != AuthPrompt::Ready {
+            return;
+        }
+        self.active_folder = if self.active_folder == ChatFolderFilter::Archived {
+            ChatFolderFilter::All
+        } else {
+            ChatFolderFilter::Archived
+        };
+        self.refresh_sidebar_cache(cx);
+    }
+
+    fn mark_open_chat_read(&mut self, _: &MarkChatRead, _: &mut Window, _cx: &mut Context<Self>) {
+        let cid = self.store.open_chat_id_i64();
+        if cid != 0 {
+            self.send(GuiCommand::ToggleRead(cid));
+        }
+    }
+
     /// Scrolls the open chat timeline to `target_id` and highlights that row.
     pub(crate) fn jump_to_message(&mut self, target_id: i64, cx: &mut Context<Self>) {
         if let Some(row_idx) = self.timeline_rows.iter().position(|row| match row {
@@ -459,6 +594,21 @@ impl Render for TelegramApp {
             .on_action(cx.listener(Self::copy_selection))
             .on_action(cx.listener(Self::open_in_chat_search))
             .on_action(cx.listener(Self::focus_sidebar_search))
+            .on_action(cx.listener(|this, _: &PrevChat, _, cx| this.step_chat(-1, cx)))
+            .on_action(cx.listener(|this, _: &NextChat, _, cx| this.step_chat(1, cx)))
+            .on_action(cx.listener(|this, _: &PrevFolder, _, cx| this.step_folder(-1, cx)))
+            .on_action(cx.listener(|this, _: &NextFolder, _, cx| this.step_folder(1, cx)))
+            .on_action(cx.listener(Self::open_saved_messages))
+            .on_action(cx.listener(Self::open_archive))
+            .on_action(cx.listener(|this, _: &OpenPinned1, _, cx| this.open_pinned_slot(0, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned2, _, cx| this.open_pinned_slot(1, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned3, _, cx| this.open_pinned_slot(2, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned4, _, cx| this.open_pinned_slot(3, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned5, _, cx| this.open_pinned_slot(4, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned6, _, cx| this.open_pinned_slot(5, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned7, _, cx| this.open_pinned_slot(6, cx)))
+            .on_action(cx.listener(|this, _: &OpenPinned8, _, cx| this.open_pinned_slot(7, cx)))
+            .on_action(cx.listener(Self::mark_open_chat_read))
             .size_full()
             .flex()
             .flex_col()

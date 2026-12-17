@@ -134,11 +134,25 @@ pub struct InlineQueryState {
     pub error: Option<String>,
 }
 
-/// Floating sticker picker popover state anchored above the composer.
+/// Active tab inside the composer's floating Emoji / Stickers / GIFs popover.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PickerTab {
+    /// Quick emoji insertion grid.
+    Emoji,
+    /// Installed Telegram sticker sets.
+    #[default]
+    Stickers,
+    /// Quick `@gif` search shortcuts.
+    Gifs,
+}
+
+/// Floating Emoji / Stickers / GIFs popover state anchored above the composer.
 #[derive(Debug, Clone, Default)]
 pub struct StickerPopover {
     /// Whether the popover is visible.
     pub open: bool,
+    /// Active tab (`Emoji`, `Stickers`, `Gifs`).
+    pub tab: PickerTab,
     /// Available sticker sets.
     pub sets: Vec<StickerSetEntry>,
     /// Currently selected sticker set.
