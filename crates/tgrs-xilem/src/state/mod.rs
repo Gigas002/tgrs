@@ -8,10 +8,10 @@ use std::{
 
 use tgrs_app::settings::SharedSettings;
 use tgrs_core::model::{
-    BlockedSender, ChatListEntry, InlineQueryResponse, Media, MessageEntry, NotificationOption,
-    NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
-    PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter, StickerSetEntry, StorageUsage,
-    TdMessageSender, parse_inline_bot_query,
+    BlockedSender, ChatFolderFilter, ChatListEntry, InlineQueryResponse, Media, MessageEntry,
+    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter,
+    StickerSetEntry, StorageUsage, TdMessageSender, parse_inline_bot_query,
 };
 use tgrs_tdlib::{client::SendAs, store::Store};
 use tgrs_xilem_ui::tokens::Theme;
@@ -82,12 +82,16 @@ pub enum ActiveOverlay {
         /// Target chat id.
         chat_id: i64,
     },
-    /// Choose a destination chat to forward a message to.
+    /// Choose a destination chat to forward one or more messages to.
     ForwardPicker {
         /// Source chat id.
         from_chat_id: i64,
-        /// Message id to forward.
-        message_id: i64,
+        /// Message ids to forward.
+        message_ids: Vec<i64>,
+        /// Destination chat search query.
+        filter: String,
+        /// When true, forward as a copy without the original author header.
+        send_copy: bool,
     },
     /// Pick an emoji reaction for a message.
     ReactionPicker {
@@ -208,12 +212,12 @@ pub enum GuiCommand {
         /// Send silently without notification sound.
         silent: bool,
     },
-    /// Delete a message (optionally for everyone).
-    DeleteMessage {
+    /// Delete one or more messages (optionally for everyone).
+    DeleteMessages {
         /// Chat id.
         chat_id: i64,
-        /// Message id.
-        message_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
         /// Delete for all participants.
         revoke: bool,
     },
@@ -226,15 +230,19 @@ pub enum GuiCommand {
         /// True to pin, false to unpin.
         pin: bool,
     },
-    /// Forward a message to another chat.
-    ForwardMessage {
+    /// Forward one or more messages to another chat.
+    ForwardMessages {
         /// Source chat id.
         from_chat_id: i64,
-        /// Message id.
-        message_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
         /// Destination chat id.
         to_chat_id: i64,
+        /// When true, forward without the original author header.
+        send_copy: bool,
     },
+    /// Copy arbitrary text to the system clipboard.
+    CopyText(String),
     /// Fetch available emoji reactions for a message.
     LoadReactions {
         /// Chat id.
@@ -550,8 +558,8 @@ pub struct AppState {
     pub qr_tree: Option<Arc<tgrs_xilem_ui::icons::QrTree>>,
     /// Sidebar chat filter query.
     pub chat_filter: String,
-    /// Whether the sidebar shows archived chats instead of the main list.
-    pub show_archived: bool,
+    /// Active Telegram Desktop sidebar folder filter tab.
+    pub active_folder: ChatFolderFilter,
     /// Cached filtered sidebar chats for O(1) `VirtualScroll` access.
     pub cached_chats: Vec<ChatListEntry>,
     /// Cached ordered messages for the open chat (oldest -> newest).
@@ -560,8 +568,12 @@ pub struct AppState {
     pub cached_message_index: HashMap<i64, usize>,
     /// Precomputed bottom-to-top timeline rows (`index 0` = newest at bottom).
     pub timeline_rows: Vec<TimelineRow>,
-    /// When `true`, snaps the timeline `VirtualScroll` to index `0` (bottom).
-    pub timeline_jump_bottom: bool,
+    /// Optional target row index to snap the bottom-to-top `VirtualScroll` to (`0` = bottom).
+    pub timeline_jump_to: Option<usize>,
+    /// Multi-selected message ids in the open chat.
+    pub selected_messages: HashSet<i64>,
+    /// Message temporarily highlighted after jumping from a reply quote, search, or pin.
+    pub highlighted_message_id: Option<i64>,
     /// Composer text input.
     pub composer_text: String,
     /// Message being replied to `(message_id, preview_text)`.
@@ -627,12 +639,14 @@ impl AppState {
             auth_error: None,
             qr_tree: None,
             chat_filter: String::new(),
-            show_archived: false,
+            active_folder: ChatFolderFilter::All,
             cached_chats: Vec::new(),
             cached_messages: Vec::new(),
             cached_message_index: HashMap::new(),
             timeline_rows: Vec::new(),
-            timeline_jump_bottom: false,
+            timeline_jump_to: None,
+            selected_messages: HashSet::new(),
+            highlighted_message_id: None,
             composer_text: String::new(),
             reply_to: None,
             editing_message_id: None,
@@ -706,10 +720,14 @@ impl AppState {
     /// Refreshes the cached filtered sidebar chat list from `Store`.
     pub fn refresh_sidebar_cache(&mut self) {
         let filter = self.chat_filter.trim().to_ascii_lowercase();
-        let chats = if self.show_archived {
+        let chats = if self.active_folder == ChatFolderFilter::Archived {
             self.store.archived_chat_list()
         } else {
-            self.store.chat_list()
+            self.store
+                .chat_list()
+                .into_iter()
+                .filter(|c| self.active_folder.matches(c))
+                .collect()
         };
         self.cached_chats = if filter.is_empty() {
             chats
@@ -720,6 +738,65 @@ impl AppState {
                 .collect()
         };
         self.sidebar_revision = self.sidebar_revision.wrapping_add(1);
+    }
+
+    /// Scrolls the timeline to `msg_id` (if loaded) and highlights it.
+    pub fn jump_to_message(&mut self, msg_id: i64) {
+        if let Some(&msg_idx) = self.cached_message_index.get(&msg_id)
+            && let Some(row_idx) = self.timeline_rows.iter().position(|r| {
+                matches!(
+                    r,
+                    TimelineRow::Message { msg_index, .. } if *msg_index == msg_idx
+                )
+            })
+        {
+            self.highlighted_message_id = Some(msg_id);
+            self.timeline_jump_to = Some(row_idx);
+        } else {
+            self.status = Some((
+                format!("Message #{msg_id} is not loaded yet — scroll up to load older history"),
+                false,
+            ));
+        }
+    }
+
+    /// Formats all multi-selected messages and copies them to the system clipboard.
+    pub fn copy_selected_messages(&mut self) {
+        if self.selected_messages.is_empty() {
+            return;
+        }
+        let mut selected: Vec<&MessageEntry> = self
+            .cached_messages
+            .iter()
+            .filter(|m| self.selected_messages.contains(&m.id()))
+            .collect();
+        selected.sort_by_key(|m| m.id());
+        let formatted = if selected.len() == 1 {
+            selected[0].message_content_to_string()
+        } else {
+            selected
+                .iter()
+                .map(|m| {
+                    let author = self
+                        .store
+                        .sender_name(m.sender())
+                        .unwrap_or_else(|| "Unknown".to_owned());
+                    format!("{author}: {}", m.message_content_to_string())
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let count = selected.len();
+        self.send(GuiCommand::CopyText(formatted));
+        self.selected_messages.clear();
+        self.status = Some((
+            if count == 1 {
+                "Copied message".to_owned()
+            } else {
+                format!("Copied {count} messages")
+            },
+            false,
+        ));
     }
 
     /// Refreshes the cached timeline messages & precomputed bottom-to-top rows from `Store`.
@@ -768,7 +845,7 @@ impl AppState {
         self.cached_messages = messages;
         self.timeline_rows = chrono_rows;
         if prev_len == 0 && !self.cached_messages.is_empty() {
-            self.timeline_jump_bottom = true;
+            self.timeline_jump_to = Some(0);
         }
         self.timeline_revision = self.timeline_revision.wrapping_add(1);
     }

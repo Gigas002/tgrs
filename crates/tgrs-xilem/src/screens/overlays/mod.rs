@@ -50,11 +50,25 @@ pub fn overlay_view(state: &mut AppState) -> Option<impl WidgetView<AppState> + 
             }
             ActiveOverlay::ForwardPicker {
                 from_chat_id,
-                message_id,
+                message_ids,
+                filter,
+                send_copy,
             } => (
-                "Forward message".to_owned(),
+                if message_ids.len() == 1 {
+                    "Forward message".to_owned()
+                } else {
+                    format!("Forward {} messages", message_ids.len())
+                },
                 Some("Select a destination chat".to_owned()),
-                actions::forward_picker_body(state, from_chat_id, message_id, theme).boxed(),
+                actions::forward_picker_body(
+                    state,
+                    from_chat_id,
+                    message_ids,
+                    filter,
+                    send_copy,
+                    theme,
+                )
+                .boxed(),
             ),
             ActiveOverlay::ReactionPicker {
                 chat_id,

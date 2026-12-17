@@ -225,13 +225,13 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
             edit_id,
             silent,
         },
-        GuiCommand::DeleteMessage {
+        GuiCommand::DeleteMessages {
             chat_id,
-            message_id,
+            message_ids,
             revoke,
         } => shared::GuiCommand::DeleteMessages {
             chat_id,
-            message_ids: vec![message_id],
+            message_ids,
             revoke,
         },
         GuiCommand::PinMessage {
@@ -243,16 +243,18 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
             message_id,
             pin,
         },
-        GuiCommand::ForwardMessage {
+        GuiCommand::ForwardMessages {
             from_chat_id,
-            message_id,
+            message_ids,
             to_chat_id,
+            send_copy,
         } => shared::GuiCommand::ForwardMessages {
             from_chat_id,
             to_chat_id,
-            message_ids: vec![message_id],
-            send_copy: false,
+            message_ids,
+            send_copy,
         },
+        GuiCommand::CopyText(text) => shared::GuiCommand::CopyText(text),
         GuiCommand::LoadReactions {
             chat_id,
             message_id,

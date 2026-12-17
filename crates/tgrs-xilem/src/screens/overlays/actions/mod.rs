@@ -29,6 +29,7 @@ pub fn message_actions_body(
     let has_media = entry.as_ref().is_some_and(|m| m.media().is_some());
     let is_pinned = entry.as_ref().is_some_and(|m| m.is_pinned());
     let edit_text = preview.clone();
+    let copy_text = preview.clone();
 
     flex_col((
         action_row("Reply".to_owned(), None, theme, move |s: &mut AppState| {
@@ -36,6 +37,26 @@ pub fn message_actions_body(
             s.editing_message_id = None;
             s.overlay = ActiveOverlay::None;
         }),
+        (!copy_text.is_empty()).then(|| {
+            action_row(
+                "Copy text".to_owned(),
+                None,
+                theme,
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::CopyText(copy_text.clone()));
+                    s.overlay = ActiveOverlay::None;
+                },
+            )
+        }),
+        action_row(
+            "Select".to_owned(),
+            Some("Multi-select messages for copy/forward/delete".to_owned()),
+            theme,
+            move |s: &mut AppState| {
+                s.selected_messages.insert(message_id);
+                s.overlay = ActiveOverlay::None;
+            },
+        ),
         action_row(
             "Edit message".to_owned(),
             None,
@@ -65,7 +86,9 @@ pub fn message_actions_body(
             move |s: &mut AppState| {
                 s.overlay = ActiveOverlay::ForwardPicker {
                     from_chat_id: chat_id,
-                    message_id,
+                    message_ids: vec![message_id],
+                    filter: String::new(),
+                    send_copy: false,
                 };
             },
         ),
@@ -126,9 +149,9 @@ pub fn message_actions_body(
             None,
             theme,
             move |s: &mut AppState| {
-                s.send(GuiCommand::DeleteMessage {
+                s.send(GuiCommand::DeleteMessages {
                     chat_id,
-                    message_id,
+                    message_ids: vec![message_id],
                     revoke: false,
                 });
                 s.overlay = ActiveOverlay::None;
@@ -139,9 +162,9 @@ pub fn message_actions_body(
             None,
             theme,
             move |s: &mut AppState| {
-                s.send(GuiCommand::DeleteMessage {
+                s.send(GuiCommand::DeleteMessages {
                     chat_id,
-                    message_id,
+                    message_ids: vec![message_id],
                     revoke: true,
                 });
                 s.overlay = ActiveOverlay::None;
@@ -290,27 +313,60 @@ pub fn chat_actions_body(
 pub fn forward_picker_body(
     state: &AppState,
     from_chat_id: i64,
-    message_id: i64,
+    message_ids: Vec<i64>,
+    filter: String,
+    send_copy: bool,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
+    let q = filter.trim().to_ascii_lowercase();
     let rows: Vec<_> = state
         .store
         .chat_list()
         .into_iter()
+        .filter(|c| q.is_empty() || c.chat_name.to_ascii_lowercase().contains(&q))
         .take(40)
         .map(|c| {
             let to_id = c.chat_id;
+            let ids = message_ids.clone();
             action_row(c.chat_name, None, theme, move |s: &mut AppState| {
-                s.send(GuiCommand::ForwardMessage {
+                s.send(GuiCommand::ForwardMessages {
                     from_chat_id,
-                    message_id,
+                    message_ids: ids.clone(),
                     to_chat_id: to_id,
+                    send_copy,
                 });
+                s.selected_messages.clear();
                 s.overlay = ActiveOverlay::None;
             })
         })
         .collect();
-    flex_col(rows).gap(Length::px(theme.spacing.xs))
+    flex_col((
+        text_input(filter, |s: &mut AppState, val| {
+            if let ActiveOverlay::ForwardPicker { ref mut filter, .. } = s.overlay {
+                *filter = val;
+            }
+        })
+        .placeholder("Search destination chat…"),
+        chip_button(
+            if send_copy {
+                "✓ Hide sender name (send as copy)".to_owned()
+            } else {
+                "Hide sender name (send as copy)".to_owned()
+            },
+            send_copy,
+            theme,
+            |s: &mut AppState| {
+                if let ActiveOverlay::ForwardPicker {
+                    ref mut send_copy, ..
+                } = s.overlay
+                {
+                    *send_copy = !*send_copy;
+                }
+            },
+        ),
+        flex_col(rows).gap(Length::px(theme.spacing.xs)),
+    ))
+    .gap(Length::px(theme.spacing.sm))
 }
 
 pub fn reaction_picker_body(
