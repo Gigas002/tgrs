@@ -128,6 +128,8 @@ pub struct TelegramApp {
     pub(crate) reply_returns: ReplyReturnStack,
     /// Message IDs whose Telegram spoiler entities have been clicked/revealed.
     pub(crate) revealed_spoilers: HashSet<i64>,
+    /// Deferred cross-chat jump target `(chat_id, message_id)` resolved once history loads.
+    pub(crate) pending_jump: Option<(i64, i64)>,
 
     // Composer & popovers
     pub(crate) composer_input: Entity<TextInput>,
@@ -210,6 +212,9 @@ impl TelegramApp {
                     ActiveOverlay::SearchMessages { .. } => {
                         this.send(GuiCommand::SearchMessages(text.clone()));
                     }
+                    ActiveOverlay::GlobalSearch { .. } => {
+                        this.send(GuiCommand::SearchGlobalMessages(text.clone()));
+                    }
                     ActiveOverlay::FindUsername => {
                         this.send(GuiCommand::FindUsername(text.clone()));
                         this.overlay = ActiveOverlay::None;
@@ -278,6 +283,7 @@ impl TelegramApp {
             pinned_index: 0,
             reply_returns: ReplyReturnStack::default(),
             revealed_spoilers: HashSet::new(),
+            pending_jump: None,
             composer_input,
             reply_to: None,
             editing_message_id: None,

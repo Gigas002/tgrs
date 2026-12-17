@@ -15,6 +15,17 @@ pub fn main_menu_body(state: &AppState, theme: Theme) -> impl WidgetView<AppStat
     let open_chat_id = state.store.open_chat_id_i64();
     flex_col((
         action_row(
+            "🔎  Search all chats".to_owned(),
+            None,
+            theme,
+            |s: &mut AppState| {
+                s.overlay = ActiveOverlay::GlobalSearch {
+                    query: String::new(),
+                    results: Vec::new(),
+                };
+            },
+        ),
+        action_row(
             "🔍  Find public chat (@username)".to_owned(),
             None,
             theme,

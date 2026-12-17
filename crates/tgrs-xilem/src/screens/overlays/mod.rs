@@ -101,6 +101,11 @@ pub fn overlay_view(state: &mut AppState) -> Option<impl WidgetView<AppState> + 
                 state.store.name_of_open_chat_id(),
                 media::search_messages_body(query, results, theme).boxed(),
             ),
+            ActiveOverlay::GlobalSearch { query, results } => (
+                "Search all chats".to_owned(),
+                Some("Global message search".to_owned()),
+                media::global_search_body(query, results, theme).boxed(),
+            ),
             ActiveOverlay::PinnedMessages { messages } => (
                 "Pinned messages".to_owned(),
                 Some(format!("{} pinned", messages.len())),
