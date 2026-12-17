@@ -170,6 +170,9 @@ impl TelegramApp {
                     .cloned();
                 let is_pinned = msg.as_ref().is_some_and(MessageEntry::is_pinned);
                 let has_media = msg.as_ref().and_then(MessageEntry::media).is_some();
+                let has_spoiler = msg.as_ref().is_some_and(MessageEntry::has_spoiler);
+                let spoiler_is_revealed = self.revealed_spoilers.contains(&message_id);
+                let code_payload = msg.as_ref().and_then(MessageEntry::code_blocks_text);
                 let preview_text = msg
                     .as_ref()
                     .map(|m| m.pinned_strip_preview(40))
@@ -278,6 +281,39 @@ impl TelegramApp {
                                     copy_payload.clone(),
                                 ));
                                 this.status = Some(("Copied to clipboard".to_owned(), false));
+                                this.context_menu = None;
+                                cx.notify();
+                            }),
+                        ))
+                    })
+                    .when_some(code_payload, |menu, code| {
+                        menu.child(ctx_item(
+                            "m-copy-code",
+                            "Copy code",
+                            false,
+                            cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    code.clone(),
+                                ));
+                                this.status = Some(("Copied code to clipboard".to_owned(), false));
+                                this.context_menu = None;
+                                cx.notify();
+                            }),
+                        ))
+                    })
+                    .when(has_spoiler, |menu| {
+                        menu.child(ctx_item(
+                            "m-spoiler",
+                            if spoiler_is_revealed {
+                                "Hide spoiler"
+                            } else {
+                                "Reveal spoiler"
+                            },
+                            false,
+                            cx.listener(move |this, _, _, cx| {
+                                if !this.revealed_spoilers.remove(&message_id) {
+                                    this.revealed_spoilers.insert(message_id);
+                                }
                                 this.context_menu = None;
                                 cx.notify();
                             }),
