@@ -10,21 +10,27 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
-| `libtgrs` | Domain and use cases | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model |
-| `tgrs-tui-ui` | Design system | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget |
-| `tgrs` | Frontend | The binary: cli, config, settings, logger, app, desktop integrations (attachment, credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, and open-chat message cache (`open_chat/`); no IO, no TDLib |
+| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` |
+| `tgrs-app` | Application & services | Shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, shared GUI live/demo session bridge (`bridge/`) |
+| `tgrs-ratatui-ui` | Design system (Ratatui) | Terminal `tokens/`, `atoms/`, `molecules/` from plain values; image previews and file explorer |
+| `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
+| `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/`, `icons/`, `atoms/` (including `TextInput`), `molecules/` from plain values |
+| `tgrs-ratatui` | Frontend (Ratatui TUI) | Ratatui binary: cli, keymap, TUI theme adapter, `$EDITOR`, app loop, `screens/`, `widgets/` |
+| `tgrs-xilem` | Frontend (Xilem GUI) | Xilem binary: cli, state, thin bridge adapter, `screens/` |
+| `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, state, `app/`, `screens/` |
 
-What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
-repository root, not in `crates/` (§2).
+What each may depend on, and who owns what: [crates/README.md](../crates/README.md). Each
+crate sits in `crates/<name>/` (§2).
 
 Data flow at runtime:
 
 ```text
-TDLib ──updates──▶ libtgrs::client ──writes──▶ libtgrs::store ◀──reads── tgrs::screens
-                        │                                                  │
-                        └──Notification──▶ tgrs::app run loop ◀──Action─────┘
-                                               │
-                                               └──requests──▶ libtgrs::client
+TDLib ──updates──▶ tgrs-tdlib::client ──writes──▶ tgrs-tdlib::store ◀──reads── frontends
+                          │                                                       │
+                          └──Notification──▶ tgrs-app::bridge / run loop ◀──Cmd───┘
+                                                  │
+                                                  └──requests──▶ tgrs-tdlib::client
 ```
 
 Settings precedence is `CLI > config.toml > defaults`; no environment variables besides `HOME`, the XDG ones and `EDITOR`/`VISUAL` (the default for `app.editor`) are read.
@@ -70,7 +76,7 @@ project is built in layers, each a crate (or several), and dependencies point do
 
 Which crate may depend on which, and which may use the libraries that decide a terminal, a
 toolkit, a command line or a file format, is a rule table in
-[`docs/CRATES.md`](CRATES.md), checked by a gate (§11, §14). Don't reach across
+[`crates/README.md`](../crates/README.md), checked by a gate (§11, §14). Don't reach across
 layers: a UI module doesn't read environment variables, a library doesn't parse flags.
 
 ### 1.2 Slim `main`
@@ -525,7 +531,7 @@ run the same commands in CI.
 | ---- | ------- |
 | Formatting | `cargo fmt --all -- --check` |
 | Spelling | `typos` |
-| Crate rules ([docs/CRATES.md](CRATES.md)) | `python3 scripts/check_crates.py` |
+| Crate rules ([crates/README.md](../crates/README.md)) | `python3 scripts/check_crates.py` |
 | Licenses, advisories, sources | `cargo deny check` |
 | Clippy ×3 levels | `cargo clippy --workspace --all-targets <level> -- -D warnings` |
 | Tests ×3 levels | `cargo test --workspace <level>` |
@@ -581,7 +587,7 @@ Docs are part of the change that makes them true:
 | **Platform** (GUI) | A display protocol: connection, surfaces, buffers, input as events | the protocol's crates (`wayland-client`, `smithay-client-toolkit`) only |
 | **Frontend** | CLI, config, settings, logging, wiring; for a UI the loop, screens, widgets | the use cases, its design system, `clap`, `toml`, `dirs`, `tracing-subscriber` |
 
-[`docs/CRATES.md`](CRATES.md) is the rule: the
+[`crates/README.md`](../crates/README.md) is the rule: the
 graph, a table of what each crate may depend on (workspace crates, those its tests add, and the **restricted
 libraries**: those that decide a terminal, a toolkit, a command line or a file format), and
 who owns what. `scripts/check_crates.py` fails the gates on any manifest that breaks it, or
@@ -603,7 +609,7 @@ Forbidden crossings:
 ## 15. Checklist for every change
 
 - [ ] Modules are folders with `mod.rs` + `tests.rs`; `main.rs` stays slim.
-- [ ] Code sits in its layer (§1.1); `docs/CRATES.md` allows every dependency.
+- [ ] Code sits in its layer (§1.1); `crates/README.md` allows every dependency.
 - [ ] UI: screens are state + view model + view, widgets are props + render, built from
       the design system; no IO or clock in them (§4.1).
 - [ ] Only `Settings` passes below the resolver; config structs deny unknown fields.
