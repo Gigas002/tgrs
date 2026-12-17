@@ -1,9 +1,9 @@
-//! `tgrs-gui`: Xilem-based graphical Telegram client sharing `libtgrs` and `tgrs-app`.
+//! `tgrs-xilem`: Xilem-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
 mod bridge;
 mod cli;
+mod screens;
 mod state;
-mod views;
 
 use std::process::ExitCode;
 
@@ -13,8 +13,8 @@ use xilem::{EventLoop, WindowOptions, Xilem, dpi::LogicalSize};
 
 use crate::{
     cli::{Cli, Command},
+    screens::app_logic,
     state::AppState,
-    views::app_logic,
 };
 
 fn main() -> ExitCode {
