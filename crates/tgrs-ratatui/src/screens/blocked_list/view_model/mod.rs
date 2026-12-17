@@ -2,8 +2,8 @@
 
 use super::BlockedList;
 use crate::{app::action::Action, ui::component_name::ComponentName};
-use libtgrs::model::{ChatKind, TdMessageSender};
 use ratatui::text::Span;
+use tgrs_core::model::{ChatKind, TdMessageSender};
 use tgrs_ratatui_ui::molecules::popup_list::{PopupRow, Props};
 
 /// What `list` shows: None while it's closed.

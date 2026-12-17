@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use libtgrs::client::{self, SendAs};
+use tgrs_tdlib::client::{self, SendAs};
 
 #[cfg(test)]
 mod tests;

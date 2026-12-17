@@ -27,18 +27,26 @@ flowchart TD
     subgraph l2 [Shared application and desktop services]
         tgrs_app[tgrs-app]
     end
-    subgraph l3 [Domain and use cases]
-        libtgrs[libtgrs]
+    subgraph l3 [Backend adapter: TDLib conversion layer]
+        tgrs_tdlib[tgrs-tdlib]
+    end
+    subgraph l4 [Domain: pure types, rules, and message cache]
+        tgrs_core[tgrs-core]
     end
 
-    tgrs_app --> libtgrs
-    tgrs_ratatui --> libtgrs
+    tgrs_tdlib --> tgrs_core
+    tgrs_app --> tgrs_core
+    tgrs_app --> tgrs_tdlib
+    tgrs_ratatui --> tgrs_core
+    tgrs_ratatui --> tgrs_tdlib
     tgrs_ratatui --> tgrs_app
     tgrs_ratatui --> tgrs_ratatui_ui
-    tgrs_xilem --> libtgrs
+    tgrs_xilem --> tgrs_core
+    tgrs_xilem --> tgrs_tdlib
     tgrs_xilem --> tgrs_app
     tgrs_xilem --> tgrs_xilem_ui
-    tgrs_gpui --> libtgrs
+    tgrs_gpui --> tgrs_core
+    tgrs_gpui --> tgrs_tdlib
     tgrs_gpui --> tgrs_app
 ```
 
@@ -47,13 +55,14 @@ flowchart TD
 <!-- crates:begin -->
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
-| `libtgrs` |  |  | `serde_json`, `tdlib-rs` |
-| `tgrs-app` | `libtgrs` |  | `image`, `toml`, `tracing-subscriber` |
+| `tgrs-core` |  |  |  |
+| `tgrs-tdlib` | `tgrs-core` |  | `serde_json`, `tdlib-rs` |
+| `tgrs-app` | `tgrs-core`, `tgrs-tdlib` |  | `image`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
-| `tgrs-ratatui` | `libtgrs`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
-| `tgrs-xilem` | `libtgrs`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
-| `tgrs-gpui` | `libtgrs`, `tgrs-app` |  | `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber` |
+| `tgrs-ratatui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
+| `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
+| `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app` |  | `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -73,13 +82,14 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `libtgrs` | Domain and use cases | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model (pending split into `tgrs-core` and `tgrs-tdlib`) | the terminal, rendering |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, and open-chat message cache (`open_chat/`) | IO, TDLib, rendering, config |
+| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` | replacing `tdlib-rs`, rendering, CLI, config |
 | `tgrs-app` | Application and desktop services | Shared config (`config.toml`, `theme.toml`), resolved settings, XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | The terminal's look: `tokens/`, `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
 | `tgrs-xilem-ui` | Design system (Xilem) | The Xilem GUI's look: `tokens/`, `atoms/`, `molecules/`, `icons/` on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |
-| `tgrs-ratatui` | Frontend (Ratatui TUI) | The Ratatui TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside the backend layer |
-| `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside the backend layer |
-| `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, bridge, screens, widgets | TDLib calls outside the backend layer |
+| `tgrs-ratatui` | Frontend (Ratatui TUI) | The Ratatui TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
 
 **Headless first**: everything tgrs does runs without a UI, so every frontend and the
 tests share it and behave the same; a frontend only reads input and draws.

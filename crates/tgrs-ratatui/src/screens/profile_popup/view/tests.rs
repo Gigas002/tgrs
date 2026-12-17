@@ -1,4 +1,4 @@
-use libtgrs::model::{ChatKind, Profile};
+use tgrs_core::model::{ChatKind, Profile};
 
 use super::*;
 use crate::{screens::profile_popup::view_model::props, ui::tests::create_test_app_context};

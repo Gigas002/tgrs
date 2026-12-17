@@ -5,7 +5,7 @@ mod overlays;
 
 use std::sync::Arc;
 
-use libtgrs::model::{MediaKind, TdMessageSender, format_short_timestamp, format_size};
+use tgrs_core::model::{MediaKind, TdMessageSender, format_short_timestamp, format_size};
 use tgrs_xilem_ui::{
     atoms::{
         badge, chip_button, date_pill, folder_tab, h_divider, heading_label, muted_label,
@@ -580,7 +580,7 @@ fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidgetVie
                     .collect();
 
                 let reply_preview = msg.reply_to().map(|r| match r {
-                    libtgrs::model::TdMessageReplyTo::Message(rm) => {
+                    tgrs_core::model::TdMessageReplyTo::Message(rm) => {
                         if let Some(&ridx) = s.cached_message_index.get(&rm.message_id)
                             && let Some(target) = s.cached_messages.get(ridx)
                         {
@@ -593,7 +593,7 @@ fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidgetVie
                             ("Reply".to_owned(), format!("Message #{}", rm.message_id))
                         }
                     }
-                    libtgrs::model::TdMessageReplyTo::Story(_) => {
+                    tgrs_core::model::TdMessageReplyTo::Story(_) => {
                         ("Story".to_owned(), "Replied to story".to_owned())
                     }
                 });

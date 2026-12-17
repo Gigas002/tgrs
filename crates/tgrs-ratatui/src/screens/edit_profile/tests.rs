@@ -1,8 +1,8 @@
 use super::*;
 use crate::{app::action::Modifiers, ui::tests::create_test_app_context};
 use crossterm::event::{KeyCode, KeyModifiers};
-use libtgrs::model::ProfileChange;
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::ProfileChange;
 use tokio::sync::mpsc;
 
 fn ada() -> ProfileEdit {

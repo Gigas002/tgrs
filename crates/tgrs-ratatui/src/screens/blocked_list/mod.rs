@@ -13,9 +13,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::BlockedSender;
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::BlockedSender;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The blocked list popup.

@@ -4,7 +4,7 @@ use crate::{
     app::event::Event,
     ui::tests::create_test_app_context,
 };
-use libtgrs::client::SendAs;
+use tgrs_tdlib::client::SendAs;
 
 fn create_test_core_window() -> CoreWindow {
     let app_context = create_test_app_context();

@@ -2,7 +2,7 @@
 
 use super::{EditProfile, HINT, Status};
 use crate::ui::text_input::TextInput;
-use libtgrs::model::ProfileField;
+use tgrs_core::model::ProfileField;
 
 /// The window's title.
 const TITLE: &str = "Edit your profile";

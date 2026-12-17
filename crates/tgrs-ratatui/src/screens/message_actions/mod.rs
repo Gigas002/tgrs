@@ -21,9 +21,9 @@ use crate::{
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
-use libtgrs::model::{MessageEntry, TdMessageReplyTo};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::{MessageEntry, TdMessageReplyTo};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// One row of the menu.

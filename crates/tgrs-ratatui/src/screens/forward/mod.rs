@@ -20,10 +20,10 @@ use crate::{
     ui::text_input::TextInput,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::ChatListEntry;
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::ChatListEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Most chats shown at once.

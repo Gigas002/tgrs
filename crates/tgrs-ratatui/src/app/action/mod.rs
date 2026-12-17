@@ -1,14 +1,14 @@
 use std::str::FromStr;
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use libtgrs::client::SendAs;
-use libtgrs::model::{
+use ratatui::layout::Rect;
+use tgrs_core::model::{
     BlockedSender, NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules,
     PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry,
     StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage,
     TdMessageSender, TransferPurpose,
 };
-use ratatui::layout::Rect;
+use tgrs_tdlib::client::SendAs;
 
 use crate::{app::error::AppError, ui::component_name::ComponentName};
 
@@ -432,7 +432,7 @@ pub enum Action {
     /// Search chat messages via TDLib (server-side). Query is sent to backend; results via SearchResults.
     SearchChatMessages(String),
     /// Search results from TDLib (message IDs + entries for display in search overlay).
-    SearchResults(Vec<libtgrs::model::MessageEntry>),
+    SearchResults(Vec<tgrs_core::model::MessageEntry>),
     /// Jump to a message: load a window around it and select it (for unloaded messages).
     JumpToMessage(i64),
     /// Jump completed: ChatWindow should select this message_id.

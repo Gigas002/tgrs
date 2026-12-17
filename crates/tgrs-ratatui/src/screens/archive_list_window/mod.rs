@@ -16,12 +16,11 @@ use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::list_row;
 use crossterm::event::{MouseButton, MouseEventKind};
-use libtgrs::model::ChatListEntry;
-use libtgrs::tdlib_rs::enums::ChatList;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
+use tgrs_core::model::{ChatListEntry, TdChatList};
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -110,7 +109,7 @@ impl ArchiveListWindow {
             let _ = self
                 .app_context
                 .action_tx()
-                .send(Action::LoadChats(ChatList::Archive.into(), LOAD_MORE));
+                .send(Action::LoadChats(TdChatList::Archive, LOAD_MORE));
         }
         self.select(Some(index));
     }

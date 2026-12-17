@@ -2,9 +2,9 @@
 
 use super::{CHOICES, SendAsPopup};
 use crate::{app::action::Action, ui::component_name::ComponentName};
-use libtgrs::client::SendAs;
 use ratatui::text::Span;
 use tgrs_ratatui_ui::molecules::popup_list::{PopupRow, Props};
+use tgrs_tdlib::client::SendAs;
 
 /// What `popup` shows: None while it's closed.
 pub fn build(popup: &SendAsPopup) -> Option<Props> {

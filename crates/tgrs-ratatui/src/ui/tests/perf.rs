@@ -4,8 +4,10 @@
 use std::{sync::Arc, time::Instant};
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use libtgrs::{
-    model::{MessageEntry, OrderedChat, TdMessageSender},
+use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::{MessageEntry, TdMessageSender};
+use tgrs_tdlib::{
+    convert::OrderedChat,
     tdlib_rs::{
         enums::{ChatAvailableReactions, ChatList, ChatType},
         types::{
@@ -14,7 +16,6 @@ use libtgrs::{
         },
     },
 };
-use ratatui::{Terminal, backend::TestBackend};
 
 use super::create_test_app_context;
 use crate::{

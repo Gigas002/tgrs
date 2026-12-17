@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use libtgrs::client::Client;
+use tgrs_tdlib::client::Client;
 
 use crate::{
     app::error::AppError,

@@ -1,8 +1,8 @@
 //! What the downloads popup shows, from its state: the popup list's title, rows and selection.
 
 use super::{Downloads, TITLE, state_icon};
-use libtgrs::model::TransferState;
 use ratatui::text::Span;
+use tgrs_core::model::TransferState;
 use tgrs_ratatui_ui::molecules::popup_list::{PopupRow, Props};
 
 /// What `downloads` shows: None while it's closed.

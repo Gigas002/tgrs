@@ -5,12 +5,6 @@ pub mod demo;
 
 use std::{path::Path, sync::Arc};
 
-use libtgrs::{
-    client::{Authenticator, Client, Login, Notification, Requests},
-    model::{TdMessageReplyToMessage, TransferPurpose, TransferState},
-    store::Store,
-    tdlib_rs::enums::ChatList,
-};
 use qrcode::{Color as QrColor, QrCode};
 use tgrs_app::{
     config::CredentialStore,
@@ -18,6 +12,12 @@ use tgrs_app::{
     file_chooser::{self, Answer},
     media, notifier, photo,
     settings::SharedSettings,
+};
+use tgrs_core::model::{TdMessageReplyToMessage, TransferPurpose, TransferState};
+use tgrs_tdlib::{
+    client::{Authenticator, Client, Login, Notification, Requests},
+    store::Store,
+    tdlib_rs::enums::ChatList,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use xilem::{Blob, ImageBrush, ImageFormat, core::MessageProxy, peniko::ImageData};
@@ -607,7 +607,7 @@ fn dispatch_command(
                     let _ = proxy.message(GuiEvent::Status(p, true));
                 }
                 let topic = store.open_send_topic();
-                for group in libtgrs::client::send_groups(&paths, send_as) {
+                for group in tgrs_tdlib::client::send_groups(&paths, send_as) {
                     let res = if group.len() > 1 {
                         req.send_album(group, String::new(), chat_id, topic.clone(), None, send_as)
                             .await
@@ -971,7 +971,7 @@ fn dispatch_command(
                 match req.clear_cache(chat_id).await {
                     Ok(freed) => {
                         let _ = proxy.message(GuiEvent::Status(
-                            format!("Freed {}", libtgrs::model::format_size(freed)),
+                            format!("Freed {}", tgrs_core::model::format_size(freed)),
                             false,
                         ));
                     }
@@ -1100,8 +1100,8 @@ fn dispatch_command(
             } => {
                 store.set_send_silently(silent);
                 let topic = store.open_topic_id().map(|id| {
-                    libtgrs::tdlib_rs::enums::MessageTopic::Forum(
-                        libtgrs::tdlib_rs::types::MessageTopicForum { forum_topic_id: id },
+                    tgrs_tdlib::tdlib_rs::enums::MessageTopic::Forum(
+                        tgrs_tdlib::tdlib_rs::types::MessageTopicForum { forum_topic_id: id },
                     )
                 });
                 let reply = reply_to.map(|mid| TdMessageReplyToMessage {

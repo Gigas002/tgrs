@@ -15,9 +15,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::SessionEntry;
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::SessionEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Said when trying to end this app's own session here.

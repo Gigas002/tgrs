@@ -1,5 +1,5 @@
-use libtgrs::model::{MessageEntry, TdMessageSender};
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::{MessageEntry, TdMessageSender};
 
 use super::*;
 use crate::ui::tests::{buffer_lines, create_test_app_context};

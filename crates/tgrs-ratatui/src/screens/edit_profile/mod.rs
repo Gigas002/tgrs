@@ -18,9 +18,9 @@ use crate::{
     ui::text_input::TextInput,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{ProfileEdit, ProfileField};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::{ProfileEdit, ProfileField};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Shown under the fields until something else is.

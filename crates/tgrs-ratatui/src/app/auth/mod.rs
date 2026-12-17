@@ -6,8 +6,8 @@ use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     terminal,
 };
-use libtgrs::client::{Authenticator, Login};
 use qrcode::{QrCode, render::unicode::Dense1x2};
+use tgrs_tdlib::client::{Authenticator, Login};
 
 /// Prompts on stdout and reads answers from stdin.
 #[derive(Default)]

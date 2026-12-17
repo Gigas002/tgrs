@@ -3799,18 +3799,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libtgrs"
-version = "0.2.1"
-dependencies = [
- "jiff 1.1.1",
- "serde_json",
- "tdlib-rs",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "line-clipping"
 version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7215,10 +7203,11 @@ dependencies = [
  "jiff 1.1.1",
  "jxl",
  "keyring-core",
- "libtgrs",
  "notify-rust",
  "serde",
  "tempfile",
+ "tgrs-core",
+ "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -7230,6 +7219,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tgrs-core"
+version = "0.2.1"
+dependencies = [
+ "jiff 1.1.1",
+ "tracing",
+]
+
+[[package]]
 name = "tgrs-gpui"
 version = "0.2.1"
 dependencies = [
@@ -7238,9 +7235,10 @@ dependencies = [
  "gpui_platform",
  "image",
  "jiff 1.1.1",
- "libtgrs",
  "qrcode",
  "tgrs-app",
+ "tgrs-core",
+ "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -7257,7 +7255,6 @@ dependencies = [
  "futures",
  "image",
  "jiff 1.1.1",
- "libtgrs",
  "nucleo-matcher",
  "qrcode",
  "ratatui",
@@ -7265,7 +7262,9 @@ dependencies = [
  "signal-hook 0.4.6",
  "tempfile",
  "tgrs-app",
+ "tgrs-core",
  "tgrs-ratatui-ui",
+ "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -7288,15 +7287,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "tgrs-tdlib"
+version = "0.2.1"
+dependencies = [
+ "jiff 1.1.1",
+ "serde_json",
+ "tdlib-rs",
+ "tempfile",
+ "tgrs-core",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tgrs-xilem"
 version = "0.2.1"
 dependencies = [
  "clap",
  "image",
  "jiff 1.1.1",
- "libtgrs",
  "qrcode",
  "tgrs-app",
+ "tgrs-core",
+ "tgrs-tdlib",
  "tgrs-xilem-ui",
  "thiserror 2.0.21",
  "tokio",

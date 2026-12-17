@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use libtgrs::model::{ChatListEntry, Media, MediaFile, MediaKind, MessageEntry, TdMessageSender};
+use tgrs_core::model::{ChatListEntry, Media, MediaFile, MediaKind, MessageEntry, TdMessageSender};
 
 use crate::{app::context::AppContext, ui::component_traits::Component};
 
