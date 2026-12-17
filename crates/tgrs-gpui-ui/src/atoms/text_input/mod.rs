@@ -7,31 +7,37 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
-    fill, point, prelude::*, px, relative, size,
+    ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, div, fill,
+    point, prelude::*, px, relative, size,
 };
 
 use crate::tokens::NightPalette;
 
-#[allow(missing_docs)]
-actions!(
-    tgrs_input,
-    [
-        Backspace,
-        Delete,
-        Left,
-        Right,
-        SelectLeft,
-        SelectRight,
-        SelectAll,
-        Home,
-        End,
-        Paste,
-        Cut,
-        Copy,
-        Submit,
-    ]
-);
+mod input_actions {
+    #![allow(missing_docs)]
+    use gpui::actions;
+
+    actions!(
+        tgrs_input,
+        [
+            Backspace,
+            Delete,
+            Left,
+            Right,
+            SelectLeft,
+            SelectRight,
+            SelectAll,
+            Home,
+            End,
+            Paste,
+            Cut,
+            Copy,
+            Submit,
+        ]
+    );
+}
+
+pub use input_actions::*;
 
 /// Events emitted by [`TextInput`].
 #[derive(Debug, Clone)]
