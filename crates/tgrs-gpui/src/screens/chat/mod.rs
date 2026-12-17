@@ -333,6 +333,44 @@ impl TelegramApp {
         .w_full();
 
         let composer_area = self.render_composer(chat_id, cx);
+        let has_rows = !self.timeline_rows.is_empty();
+        let last_row = self.timeline_rows.len().saturating_sub(1);
+        let timeline_wrap = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(timeline)
+            .when(has_rows, |w| {
+                w.child(
+                    div()
+                        .id("btn-scroll-bottom")
+                        .absolute()
+                        .bottom(px(12.))
+                        .right(px(16.))
+                        .size(px(36.))
+                        .rounded_full()
+                        .bg(NightPalette::surface_elevated())
+                        .border_1()
+                        .border_color(NightPalette::border())
+                        .shadow_md()
+                        .hover(|s| s.bg(NightPalette::surface_hover()))
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_sm()
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(NightPalette::text_primary())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.highlighted_message_id = None;
+                            this.timeline_list.scroll_to_reveal_item(last_row);
+                            cx.notify();
+                        }))
+                        .child("↓"),
+                )
+            });
 
         div()
             .flex_1()
@@ -349,7 +387,7 @@ impl TelegramApp {
                 }),
             )
             .child(header)
-            .child(timeline)
+            .child(timeline_wrap)
             .child(composer_area)
     }
 
