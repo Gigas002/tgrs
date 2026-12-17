@@ -66,7 +66,7 @@ pub struct TelegramApp {
 
     // Sidebar state
     pub(crate) search_input: Entity<TextInput>,
-    pub(crate) show_archived: bool,
+    pub(crate) active_folder: tgrs_core::model::ChatFolderFilter,
     /// When `Some(chat_id)`, the left sidebar shows that forum's topics list
     /// (just like official Telegram Desktop) with a back button to all chats.
     pub(crate) forum_sidebar_chat_id: Option<i64>,
@@ -213,7 +213,7 @@ impl TelegramApp {
             auth_input,
             auth_input_secondary,
             search_input,
-            show_archived: false,
+            active_folder: tgrs_core::model::ChatFolderFilter::All,
             forum_sidebar_chat_id: None,
             cached_chats: Vec::new(),
             sidebar_scroll: UniformListScrollHandle::new(),

@@ -187,10 +187,13 @@ impl TelegramApp {
                             .child(self.overlay_input.clone()),
                     )
                     .children(results.into_iter().map(|m| {
+                        let mid = m.id();
                         drawer_row(
                             m.pinned_strip_preview(60),
                             format_short_timestamp(m.timestamp()),
-                            cx.listener(|_, _, _, _| {}),
+                            cx.listener(move |this, _, _, cx| {
+                                this.jump_to_message(mid, cx);
+                            }),
                         )
                     })),
             ),
@@ -201,10 +204,13 @@ impl TelegramApp {
                     .flex_col()
                     .gap(px(6.))
                     .children(messages.into_iter().map(|m| {
+                        let mid = m.id();
                         drawer_row(
                             m.pinned_strip_preview(70),
                             format_short_timestamp(m.timestamp()),
-                            cx.listener(|_, _, _, _| {}),
+                            cx.listener(move |this, _, _, cx| {
+                                this.jump_to_message(mid, cx);
+                            }),
                         )
                     })),
             ),
@@ -312,6 +318,65 @@ impl TelegramApp {
                                 .text_color(NightPalette::text_primary())
                                 .child(bio),
                         )
+                    })
+                    .child({
+                        let st = self.store.chat_state(chat_id);
+                        let is_muted = st.as_ref().is_some_and(|s| s.is_muted);
+                        let is_pinned = st.as_ref().is_some_and(|s| s.is_pinned);
+                        let is_archived = st.as_ref().is_some_and(|s| s.is_archived);
+                        div()
+                            .pt(px(6.))
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .id("prof-mute")
+                                    .px(px(10.))
+                                    .py(px(4.))
+                                    .rounded(px(6.))
+                                    .bg(NightPalette::surface_elevated())
+                                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .text_color(NightPalette::text_primary())
+                                    .on_click(cx.listener(move |this, _, _, _| {
+                                        this.send(GuiCommand::ToggleMute(chat_id));
+                                    }))
+                                    .child(if is_muted { "Unmute" } else { "Mute" }),
+                            )
+                            .child(
+                                div()
+                                    .id("prof-pin")
+                                    .px(px(10.))
+                                    .py(px(4.))
+                                    .rounded(px(6.))
+                                    .bg(NightPalette::surface_elevated())
+                                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .text_color(NightPalette::text_primary())
+                                    .on_click(cx.listener(move |this, _, _, _| {
+                                        this.send(GuiCommand::TogglePinChat(chat_id));
+                                    }))
+                                    .child(if is_pinned { "Unpin" } else { "Pin" }),
+                            )
+                            .child(
+                                div()
+                                    .id("prof-archive")
+                                    .px(px(10.))
+                                    .py(px(4.))
+                                    .rounded(px(6.))
+                                    .bg(NightPalette::surface_elevated())
+                                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .text_color(NightPalette::text_primary())
+                                    .on_click(cx.listener(move |this, _, _, _| {
+                                        this.send(GuiCommand::ToggleArchive(chat_id));
+                                    }))
+                                    .child(if is_archived { "Unarchive" } else { "Archive" }),
+                            )
                     });
 
                 let tab_bar = div()

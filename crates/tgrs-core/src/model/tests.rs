@@ -78,3 +78,47 @@ mod timestamps {
         );
     }
 }
+
+mod folder_filter {
+    use crate::model::{ChatFolderFilter, ChatKind, ChatListEntry};
+
+    fn entry(kind: ChatKind, unread: i32, marked: bool) -> ChatListEntry {
+        ChatListEntry {
+            kind,
+            unread_count: unread,
+            is_marked_as_unread: marked,
+            ..ChatListEntry::default()
+        }
+    }
+
+    #[test]
+    fn matches_expected_chat_kinds_and_unread_state() {
+        let priv_read = entry(ChatKind::Private, 0, false);
+        let priv_unread = entry(ChatKind::Private, 3, false);
+        let bot_marked = entry(ChatKind::Bot, 0, true);
+        let group = entry(ChatKind::Group, 1, false);
+        let channel = entry(ChatKind::Channel, 0, false);
+
+        assert!(ChatFolderFilter::All.matches(&priv_read));
+        assert!(ChatFolderFilter::All.matches(&channel));
+
+        assert!(!ChatFolderFilter::Unread.matches(&priv_read));
+        assert!(ChatFolderFilter::Unread.matches(&priv_unread));
+        assert!(ChatFolderFilter::Unread.matches(&bot_marked));
+        assert!(ChatFolderFilter::Unread.matches(&group));
+
+        assert!(ChatFolderFilter::Personal.matches(&priv_read));
+        assert!(ChatFolderFilter::Personal.matches(&bot_marked));
+        assert!(!ChatFolderFilter::Personal.matches(&group));
+        assert!(!ChatFolderFilter::Personal.matches(&channel));
+
+        assert!(ChatFolderFilter::Groups.matches(&group));
+        assert!(!ChatFolderFilter::Groups.matches(&priv_read));
+        assert!(!ChatFolderFilter::Groups.matches(&channel));
+
+        assert!(ChatFolderFilter::Channels.matches(&channel));
+        assert!(!ChatFolderFilter::Channels.matches(&group));
+
+        assert!(ChatFolderFilter::Archived.matches(&priv_read));
+    }
+}
