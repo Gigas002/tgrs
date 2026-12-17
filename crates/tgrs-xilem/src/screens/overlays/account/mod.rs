@@ -1,8 +1,11 @@
 //! Profile, edit profile, sessions, storage, blocked users, privacy, notifications, and find-chat overlays.
 
-use tgrs_core::model::{NotificationOption, NotificationTarget, ProfileChange};
+use tgrs_core::model::{
+    NotificationOption, NotificationTarget, ProfileChange, SharedMediaFilter,
+    format_short_timestamp,
+};
 use tgrs_xilem_ui::{
-    atoms::{button::chip_button, label::muted_label},
+    atoms::{button::chip_button, divider::h_divider, label::muted_label},
     molecules::action_row::action_row,
     tokens::Theme,
 };
@@ -33,6 +36,58 @@ pub fn profile_body(
         None => "Loading profile…".to_owned(),
     };
 
+    let active_tab = state.shared_media_tab;
+    let tab_buttons: Vec<_> = SharedMediaFilter::ALL
+        .iter()
+        .copied()
+        .map(|tab| {
+            chip_button(
+                tab.label().to_owned(),
+                tab == active_tab,
+                theme,
+                move |s: &mut AppState| {
+                    s.shared_media_tab = tab;
+                    s.shared_media_items.clear();
+                    s.shared_media_loading = true;
+                    s.send(GuiCommand::LoadSharedMedia {
+                        chat_id,
+                        filter: tab,
+                        from_message_id: 0,
+                    });
+                },
+            )
+        })
+        .collect();
+
+    let media_rows: Vec<_> = state
+        .shared_media_items
+        .iter()
+        .map(|msg| {
+            let primary = msg.message_content_to_string();
+            let sub = format_short_timestamp(msg.timestamp());
+            let media = msg.media().cloned();
+            let first_link = msg.links().into_iter().next();
+            action_row(primary, Some(sub), theme, move |s: &mut AppState| {
+                if let Some(m) = media.clone() {
+                    s.send(GuiCommand::OpenMediaItem(m));
+                } else if let Some(url) = first_link.clone() {
+                    s.send(GuiCommand::OpenUrl(url));
+                }
+            })
+        })
+        .collect();
+
+    let media_status = if state.shared_media_loading {
+        Some(muted_label("Loading shared media…".to_owned(), theme))
+    } else if media_rows.is_empty() {
+        Some(muted_label(
+            "Select a tab above to browse shared media.".to_owned(),
+            theme,
+        ))
+    } else {
+        None
+    };
+
     flex_col((
         label(info)
             .text_size(theme.typography.body)
@@ -52,6 +107,11 @@ pub fn profile_body(
                 },
             )
         }),
+        h_divider(theme),
+        muted_label("Shared Media".to_owned(), theme),
+        flex_row(tab_buttons).gap(Length::px(theme.spacing.xs)),
+        media_status,
+        flex_col(media_rows).gap(Length::px(theme.spacing.xs)),
     ))
     .gap(Length::px(theme.spacing.md))
 }
