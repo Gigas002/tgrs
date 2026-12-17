@@ -15,9 +15,9 @@ use crate::{
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
-use libtgrs::client::SendAs;
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_tdlib::client::SendAs;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The choices, in the order shown.

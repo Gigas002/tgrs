@@ -8,18 +8,17 @@
 //! ```
 
 use jiff::civil::Date;
-use libtgrs::{
-    model::{ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time},
-    store::Store,
-    tdlib_rs::enums::UserStatus,
-};
 use ratatui::{
     Frame,
     layout::Rect,
     text::{Line, Span, Text},
     widgets::{List, ListDirection, ListState, Paragraph},
 };
+use tgrs_core::model::{
+    ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
+};
 use tgrs_ratatui_ui::atoms::pane;
+use tgrs_tdlib::store::Store;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
@@ -117,10 +116,7 @@ pub fn chat_props(entry: &ChatListEntry, store: &Store, today: Date) -> Props {
     } else {
         Look::Normal
     };
-    let online = entry
-        .user
-        .as_ref()
-        .is_some_and(|user| matches!(user.status, UserStatus::Online(_)));
+    let online = entry.is_online;
     // An unsent message shows instead of the last one, like in Telegram,
     // except in the open chat, where it's in the prompt
     let open_id = store.open_chat_id().as_i64();

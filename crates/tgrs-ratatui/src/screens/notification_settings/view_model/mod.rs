@@ -2,8 +2,8 @@
 
 use super::{LABEL_WIDTH, NotificationSettingsPopup, Row, TITLE};
 use crate::settings::HighlightGroup;
-use libtgrs::model::{NotificationOption, NotificationTarget};
 use ratatui::text::Span;
+use tgrs_core::model::{NotificationOption, NotificationTarget};
 use tgrs_ratatui_ui::{
     molecules::popup_list::{PopupRow, Props},
     tokens::theme::Theme,
@@ -63,7 +63,7 @@ pub fn build(popup: &NotificationSettingsPopup, theme: &Theme) -> Option<Props> 
 
 pub(super) fn header_text(
     popup: &NotificationSettingsPopup,
-    scope: Option<libtgrs::model::NotificationScope>,
+    scope: Option<tgrs_core::model::NotificationScope>,
 ) -> String {
     match scope {
         Some(scope) => scope.label().to_owned(),

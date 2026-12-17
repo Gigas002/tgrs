@@ -126,7 +126,7 @@ fn media_commands_need_media() {
 }
 
 fn message_with_links(id: i64, links: &[&str]) -> MessageEntry {
-    use libtgrs::model::{TdMessageSender, TextSpan, TextStyle};
+    use tgrs_core::model::{TdMessageSender, TextSpan, TextStyle};
     let link = TextStyle {
         link: true,
         ..TextStyle::default()
@@ -287,7 +287,7 @@ mod previews {
         messages.extend((2..=8).map(|id| {
             MessageEntry::plain(
                 id,
-                libtgrs::model::TdMessageSender::User(2 + id % 2),
+                tgrs_core::model::TdMessageSender::User(2 + id % 2),
                 "text",
                 0,
             )
@@ -317,8 +317,8 @@ mod previews {
 
 mod layout {
     use super::*;
-    use libtgrs::model::TdMessageSender;
     use ratatui::{Terminal, backend::TestBackend};
+    use tgrs_core::model::TdMessageSender;
 
     fn screen(window: &mut ChatWindow, width: u16, height: u16) -> Vec<String> {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -378,7 +378,7 @@ mod layout {
 
     #[test]
     fn reactions_and_the_pin_are_shown_under_the_message() {
-        use libtgrs::model::Reaction;
+        use tgrs_core::model::Reaction;
         let mut window = create_test_chat_window();
         let mut pinned = message(1, 1, "vote", T).with_reactions(vec![
             Reaction {
@@ -471,8 +471,8 @@ fn editing_a_media_message_edits_its_caption() {
 /// A photo whose chat preview is `size` bytes, on disk at `local_path` when given.
 #[cfg(feature = "media-preview")]
 fn photo_with_preview(size: i64, local_path: Option<&std::path::Path>) -> MessageEntry {
-    use libtgrs::model::TdMessageSender;
-    use libtgrs::model::{Media, MediaFile, MediaKind};
+    use tgrs_core::model::TdMessageSender;
+    use tgrs_core::model::{Media, MediaFile, MediaKind};
     let thumbnail = MediaFile {
         id: 3,
         size,

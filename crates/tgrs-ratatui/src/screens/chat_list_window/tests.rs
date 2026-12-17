@@ -237,9 +237,9 @@ fn test_chat_list_left_click_on_item_when_focused_selects_and_returns_open() {
 
 #[test]
 fn the_archive_row_comes_first_and_opens_the_archived_chats() {
-    use libtgrs::model::OrderedChat;
-    use libtgrs::store::ARCHIVE_NAME;
-    use libtgrs::tdlib_rs::types::ChatPosition;
+    use tgrs_tdlib::convert::OrderedChat;
+    use tgrs_tdlib::store::ARCHIVE_NAME;
+    use tgrs_tdlib::tdlib_rs::{enums::ChatList, types::ChatPosition};
     let mut window = create_test_chat_list_window();
     let store = window.app_context.store();
     store.chats_index().insert(OrderedChat {
@@ -319,8 +319,8 @@ fn chat_keys_act_on_the_selected_chat_but_not_the_archive_row() {
 /// Puts the chats in the main chat list, the first on top; `pinned` of them
 /// are pinned.
 fn pin_chats(app_context: &AppContext, chat_ids: &[i64], pinned: usize) {
-    use libtgrs::model::OrderedChat;
-    use libtgrs::tdlib_rs::{enums::ChatList, types::ChatPosition};
+    use tgrs_tdlib::convert::OrderedChat;
+    use tgrs_tdlib::tdlib_rs::{enums::ChatList, types::ChatPosition};
     let mut index = app_context.store().chats_index();
     for (row, chat_id) in chat_ids.iter().enumerate() {
         index.insert(OrderedChat {

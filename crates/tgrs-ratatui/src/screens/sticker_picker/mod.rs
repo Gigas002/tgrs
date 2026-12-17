@@ -16,8 +16,8 @@
 use std::{collections::HashSet, io, sync::Arc};
 
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{StickerEntry, StickerSetEntry};
 use ratatui::{Frame, layout::Rect};
+use tgrs_core::model::{StickerEntry, StickerSetEntry};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{

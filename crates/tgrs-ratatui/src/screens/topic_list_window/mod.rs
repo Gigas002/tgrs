@@ -14,11 +14,11 @@ use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::list_row;
 use crossterm::event::{MouseButton, MouseEventKind};
-use libtgrs::model::TopicEntry;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
+use tgrs_core::model::TopicEntry;
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 

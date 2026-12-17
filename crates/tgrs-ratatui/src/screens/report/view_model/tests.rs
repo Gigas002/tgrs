@@ -1,4 +1,4 @@
-use libtgrs::model::ReportOption;
+use tgrs_core::model::ReportOption;
 
 use super::*;
 use crate::ui::tests::create_test_app_context;

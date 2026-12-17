@@ -6,17 +6,14 @@ use std::{
     sync::Arc,
 };
 
-use libtgrs::{
-    client::SendAs,
-    model::{
-        BlockedSender, ChatListEntry, InlineQueryResponse, MessageEntry, NotificationOption,
-        NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
-        PrivacySettings, ProfileChange, SessionEntry, StickerSetEntry, StorageUsage,
-        TdMessageSender, parse_inline_bot_query,
-    },
-    store::Store,
-};
 use tgrs_app::settings::SharedSettings;
+use tgrs_core::model::{
+    BlockedSender, ChatListEntry, InlineQueryResponse, MessageEntry, NotificationOption,
+    NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
+    PrivacySettings, ProfileChange, SessionEntry, StickerSetEntry, StorageUsage, TdMessageSender,
+    parse_inline_bot_query,
+};
+use tgrs_tdlib::{client::SendAs, store::Store};
 use tgrs_xilem_ui::tokens::Theme;
 use tokio::sync::mpsc::UnboundedSender;
 use xilem::ImageBrush;
@@ -299,7 +296,7 @@ pub enum GuiCommand {
         /// Target chat id.
         chat_id: i64,
         /// Sticker entry.
-        sticker: libtgrs::model::StickerEntry,
+        sticker: tgrs_core::model::StickerEntry,
     },
     /// Chat actions.
     SetChatMuted(i64, bool),
@@ -758,7 +755,9 @@ impl AppState {
         match event {
             GuiEvent::AuthPrompt(prompt) => {
                 self.qr_tree = match &prompt {
-                    AuthPrompt::QrCode { qr_svg, .. } => tgrs_xilem_ui::icons::parse_svg_tree(qr_svg),
+                    AuthPrompt::QrCode { qr_svg, .. } => {
+                        tgrs_xilem_ui::icons::parse_svg_tree(qr_svg)
+                    }
                     _ => None,
                 };
                 self.auth = prompt;
@@ -958,7 +957,7 @@ impl AppState {
 }
 
 fn local_day_label(unix_secs: i32) -> String {
-    libtgrs::model::local_time(unix_secs)
+    tgrs_core::model::local_time(unix_secs)
         .strftime("%b %d")
         .to_string()
 }

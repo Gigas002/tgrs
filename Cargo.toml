@@ -1,6 +1,7 @@
 [workspace]
 members = [
-    "crates/libtgrs",
+    "crates/tgrs-core",
+    "crates/tgrs-tdlib",
     "crates/tgrs-app",
     "crates/tgrs-ratatui-ui",
     "crates/tgrs-ratatui",

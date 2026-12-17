@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
-use libtgrs::model::TdMessageSender;
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::TdMessageSender;
 use tokio::sync::mpsc;
 
 pub(super) fn list() -> (BlockedList, mpsc::UnboundedReceiver<Action>) {

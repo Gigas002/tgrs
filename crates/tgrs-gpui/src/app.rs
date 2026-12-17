@@ -15,16 +15,13 @@ use gpui::{
     SharedString, UniformListScrollHandle, Window, actions, anchored, deferred, div, img, list,
     prelude::*, px, rgb, svg, uniform_list,
 };
-use libtgrs::{
-    client::SendAs,
-    model::{
-        ChatListEntry, InlineResultKind, MediaKind, MessageEntry, NotificationOption,
-        NotificationTarget, PrivacyRules, PrivacySetting, SharedMediaFilter, StickerSetEntry,
-        TdMessageSender, format_short_timestamp, format_size, parse_inline_bot_query,
-    },
-    store::Store,
-};
 use tgrs_app::settings::SharedSettings;
+use tgrs_core::model::{
+    ChatListEntry, InlineResultKind, MediaKind, MessageEntry, NotificationOption,
+    NotificationTarget, PrivacyRules, PrivacySetting, SharedMediaFilter, StickerSetEntry,
+    TdMessageSender, format_short_timestamp, format_size, parse_inline_bot_query,
+};
+use tgrs_tdlib::{client::SendAs, store::Store};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
@@ -1857,7 +1854,7 @@ impl TelegramApp {
             .unwrap_or((240.0, 180.0));
 
         let reply_info = msg.reply_to().map(|r| match r {
-            libtgrs::model::TdMessageReplyTo::Message(rm) => {
+            tgrs_core::model::TdMessageReplyTo::Message(rm) => {
                 if let Some(&ridx) = self.cached_message_index.get(&rm.message_id)
                     && let Some(target) = self.cached_messages.get(ridx)
                 {
@@ -1870,7 +1867,7 @@ impl TelegramApp {
                     ("Reply".to_owned(), format!("Message #{}", rm.message_id))
                 }
             }
-            libtgrs::model::TdMessageReplyTo::Story(_) => {
+            tgrs_core::model::TdMessageReplyTo::Story(_) => {
                 ("Story".to_owned(), "Replied to story".to_owned())
             }
         });
@@ -3551,7 +3548,7 @@ impl TelegramApp {
                                 let media = m.media().cloned();
                                 let title = media
                                     .as_ref()
-                                    .map(libtgrs::model::Media::suggested_file_name)
+                                    .map(tgrs_core::model::Media::suggested_file_name)
                                     .unwrap_or_else(|| m.pinned_strip_preview(48));
                                 let size_str = media
                                     .as_ref()
@@ -4063,7 +4060,7 @@ fn drawer_row(
 }
 
 fn local_day_label(unix_secs: i32) -> String {
-    libtgrs::model::local_time(unix_secs)
+    tgrs_core::model::local_time(unix_secs)
         .strftime("%b %d")
         .to_string()
 }
@@ -4112,7 +4109,7 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 }
 
 fn cycle_privacy_rules(_setting: PrivacySetting, mut rules: PrivacyRules) -> PrivacyRules {
-    use libtgrs::model::Audience;
+    use tgrs_core::model::Audience;
     rules.audience = match rules.audience {
         Audience::Everybody => Audience::Contacts,
         Audience::Contacts => Audience::Nobody,

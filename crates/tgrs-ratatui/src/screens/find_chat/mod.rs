@@ -15,9 +15,9 @@ use crate::{
     ui::text_input::TextInput,
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::parse_username;
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::parse_username;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Shown when what was typed can't be a username.

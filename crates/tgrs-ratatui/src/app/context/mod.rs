@@ -3,8 +3,8 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, AtomicU16, Ordering},
 };
 
-use libtgrs::store::Store;
 use ratatui::style::Style;
+use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{

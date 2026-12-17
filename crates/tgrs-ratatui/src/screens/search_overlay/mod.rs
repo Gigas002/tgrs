@@ -17,9 +17,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::KeyCode;
-use libtgrs::model::MessageEntry;
 use ratatui::{Frame, layout::Rect, widgets::ListState};
 use std::sync::Arc;
+use tgrs_core::model::MessageEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Search overlay: server-side chat message search. Query input + results list; Enter on result jumps.

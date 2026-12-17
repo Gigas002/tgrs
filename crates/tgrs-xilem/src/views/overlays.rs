@@ -1,11 +1,9 @@
 //! All TUI-parity modal/drawer overlays rendered inside `tgrs_xilem_ui::molecules::modal_shell`.
 
-use libtgrs::{
-    client::SendAs,
-    model::{
-        NotificationOption, NotificationTarget, ProfileChange, format_short_timestamp, format_size,
-    },
+use tgrs_core::model::{
+    NotificationOption, NotificationTarget, ProfileChange, format_short_timestamp, format_size,
 };
+use tgrs_tdlib::client::SendAs;
 use tgrs_xilem_ui::{
     atoms::{chip_button, muted_label},
     classes::ClassExt,
@@ -606,8 +604,8 @@ fn reaction_picker_body(
 fn sticker_picker_body(
     state: &AppState,
     chat_id: i64,
-    sets: Vec<libtgrs::model::StickerSetEntry>,
-    active_set: Option<libtgrs::model::StickerSetEntry>,
+    sets: Vec<tgrs_core::model::StickerSetEntry>,
+    active_set: Option<tgrs_core::model::StickerSetEntry>,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let set_rows: Vec<_> = sets
@@ -718,7 +716,7 @@ fn send_as_body(paths: Vec<String>, theme: Theme) -> impl WidgetView<AppState> +
 
 fn search_messages_body(
     query: String,
-    results: Vec<libtgrs::model::MessageEntry>,
+    results: Vec<tgrs_core::model::MessageEntry>,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let q_submit = query.clone();
@@ -760,7 +758,7 @@ fn search_messages_body(
 }
 
 fn pinned_messages_body(
-    messages: Vec<libtgrs::model::MessageEntry>,
+    messages: Vec<tgrs_core::model::MessageEntry>,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let rows: Vec<_> = messages
@@ -920,7 +918,7 @@ fn edit_profile_body(
 }
 
 fn sessions_body(
-    sessions: Vec<libtgrs::model::SessionEntry>,
+    sessions: Vec<tgrs_core::model::SessionEntry>,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let rows: Vec<_> = sessions
@@ -984,7 +982,7 @@ fn sessions_body(
 }
 
 fn storage_body(
-    usage: Option<libtgrs::model::StorageUsage>,
+    usage: Option<tgrs_core::model::StorageUsage>,
     theme: Theme,
 ) -> Box<xilem::AnyWidgetView<AppState>> {
     let Some(usage) = usage else {
@@ -1078,7 +1076,7 @@ fn downloads_body(state: &AppState, theme: Theme) -> impl WidgetView<AppState> +
 }
 
 fn blocked_body(
-    blocked: Vec<libtgrs::model::BlockedSender>,
+    blocked: Vec<tgrs_core::model::BlockedSender>,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let rows: Vec<_> = blocked
@@ -1099,7 +1097,7 @@ fn blocked_body(
 }
 
 fn privacy_body(
-    settings: Option<libtgrs::model::PrivacySettings>,
+    settings: Option<tgrs_core::model::PrivacySettings>,
     theme: Theme,
 ) -> Box<xilem::AnyWidgetView<AppState>> {
     let Some(ps) = settings else {
@@ -1142,7 +1140,7 @@ fn privacy_body(
 }
 
 fn notification_settings_body(
-    settings: Option<libtgrs::model::NotificationSettings>,
+    settings: Option<tgrs_core::model::NotificationSettings>,
     theme: Theme,
 ) -> Box<xilem::AnyWidgetView<AppState>> {
     let Some(ns) = settings else {

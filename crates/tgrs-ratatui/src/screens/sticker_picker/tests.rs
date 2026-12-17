@@ -157,8 +157,8 @@ fn draws_the_sets_and_the_stickers_emoji() {
 #[test]
 fn sticker_images_are_requested_and_drawn_in_the_picker() {
     use crate::app::action::{PreviewDecodedPayload, PreviewRequest};
-    use libtgrs::model::MediaFile;
     use ratatui::{Terminal, backend::TestBackend, style::Color};
+    use tgrs_core::model::MediaFile;
 
     let preview = MediaFile {
         id: 55,

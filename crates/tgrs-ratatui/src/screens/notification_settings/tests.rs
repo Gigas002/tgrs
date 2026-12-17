@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
-use libtgrs::model::{ChatSettings, NotificationScope, ScopeSettings};
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::{ChatSettings, NotificationScope, ScopeSettings};
 use tokio::sync::mpsc;
 
 pub(super) fn popup() -> (NotificationSettingsPopup, mpsc::UnboundedReceiver<Action>) {

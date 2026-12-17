@@ -17,9 +17,9 @@ use crate::{
     ui::text_input::TextInput,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{ReportOption, ReportStep};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::{ReportOption, ReportStep};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Told when Telegram wants messages along with a chat report.

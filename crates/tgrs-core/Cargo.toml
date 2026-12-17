@@ -1,0 +1,15 @@
+[package]
+name = "tgrs-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure Telegram domain model, rules, and message cache for tgrs (no IO, no TDLib)"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+jiff.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

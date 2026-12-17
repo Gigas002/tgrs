@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
-use libtgrs::model::{Media, MediaFile, MediaKind};
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::{Media, MediaFile, MediaKind};
 use tokio::sync::mpsc;
 
 pub(super) fn media(id: i32, name: &str) -> Media {

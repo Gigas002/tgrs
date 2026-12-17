@@ -1,5 +1,5 @@
-use libtgrs::model::{ChatKind, TopicEntry};
 use ratatui::text::Text;
+use tgrs_core::model::{ChatKind, TopicEntry};
 
 use super::*;
 use crate::{
@@ -87,8 +87,8 @@ fn row_text(text: &Text<'_>) -> Vec<String> {
 
 #[test]
 fn rows_show_the_icon_time_preview_and_badges() {
-    use libtgrs::model::{ChatKind, MessageEntry, TdMessageSender};
     use ratatui::style::Style;
+    use tgrs_core::model::{ChatKind, MessageEntry, TdMessageSender};
     use unicode_width::UnicodeWidthStr;
     let app_context = create_test_app_context();
     app_context.store().set_me(1);
@@ -186,7 +186,7 @@ fn a_draft_shows_instead_of_the_last_message_except_in_the_open_chat() {
 
 #[test]
 fn the_name_wins_over_the_time_when_the_row_is_narrow() {
-    use libtgrs::model::{MessageEntry, TdMessageSender};
+    use tgrs_core::model::{MessageEntry, TdMessageSender};
     use unicode_width::UnicodeWidthStr;
     let app_context = create_test_app_context();
     let mut entry = create_mock_chat(5, "A rather long chat name");
@@ -196,7 +196,7 @@ fn the_name_wins_over_the_time_when_the_row_is_narrow() {
         "hi",
         1_700_000_000,
     ));
-    let time = libtgrs::model::format_short_timestamp(1_700_000_000);
+    let time = tgrs_core::model::format_short_timestamp(1_700_000_000);
 
     // Wide enough for both
     let rows = row_text(&chat_row(&entry, &app_context, 60, false));

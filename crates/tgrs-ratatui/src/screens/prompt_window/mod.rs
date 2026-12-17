@@ -17,14 +17,14 @@ use crate::{
 };
 use arboard::Clipboard;
 use crossterm::event::KeyCode;
-use libtgrs::client::SendAs;
-use libtgrs::model::td_enums::TdMessageReplyToMessage;
 use ratatui::{Frame, layout::Rect};
 use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tgrs_core::model::td_enums::TdMessageReplyToMessage;
+use tgrs_tdlib::client::SendAs;
 use tokio::sync::mpsc::UnboundedSender;
 use unicode_width::UnicodeWidthChar;
 
