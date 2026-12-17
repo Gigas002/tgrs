@@ -169,6 +169,9 @@ impl TelegramApp {
                         this.overlay = ActiveOverlay::None;
                         cx.notify();
                     }
+                    ActiveOverlay::EditProfile { field } => {
+                        this.submit_profile_edit(field, text.clone(), cx);
+                    }
                     _ => {}
                 }
             }
@@ -244,6 +247,52 @@ impl TelegramApp {
 
     pub(crate) fn send(&self, cmd: GuiCommand) {
         let _ = self.cmd_tx.send(cmd);
+    }
+
+    /// Saves a single edited field of the user's own profile via `GuiCommand::SaveProfile`.
+    pub(crate) fn submit_profile_edit(
+        &mut self,
+        field: tgrs_core::model::ProfileField,
+        value: String,
+        cx: &mut Context<Self>,
+    ) {
+        use tgrs_core::model::{ProfileChange, ProfileField};
+        let me_id = self.store.me();
+        let me = self.store.users().get(&me_id).cloned();
+        let (cur_first, cur_last) = me
+            .as_ref()
+            .map(|u| (u.first_name.clone(), u.last_name.clone()))
+            .unwrap_or_default();
+        let trimmed = value.trim().to_owned();
+        let change = match field {
+            ProfileField::FirstName => {
+                if trimmed.is_empty() {
+                    self.status = Some(("First name cannot be empty".to_owned(), true));
+                    cx.notify();
+                    return;
+                }
+                ProfileChange::Name {
+                    first_name: trimmed,
+                    last_name: cur_last,
+                }
+            }
+            ProfileField::LastName => ProfileChange::Name {
+                first_name: if cur_first.is_empty() {
+                    "User".to_owned()
+                } else {
+                    cur_first
+                },
+                last_name: trimmed,
+            },
+            ProfileField::Bio => ProfileChange::Bio(trimmed),
+            ProfileField::Username => {
+                ProfileChange::Username(trimmed.trim_start_matches('@').to_owned())
+            }
+        };
+        self.send(GuiCommand::SaveProfile(change));
+        self.status = Some((format!("Saved {}", field.label().to_lowercase()), false));
+        self.overlay = ActiveOverlay::None;
+        cx.notify();
     }
 
     pub(crate) fn dismiss_popovers(
