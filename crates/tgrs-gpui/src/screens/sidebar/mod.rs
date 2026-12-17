@@ -6,7 +6,7 @@ use gpui::{
 };
 use tgrs_core::model::format_short_timestamp;
 use tgrs_gpui_ui::{
-    atoms::avatar::{avatar_color, initials_of},
+    atoms::avatar::{avatar_circle, avatar_color, initials_of},
     tokens::NightPalette,
 };
 
@@ -168,18 +168,12 @@ impl TelegramApp {
                                                 .object_fit(ObjectFit::Cover),
                                         )
                                 } else {
-                                    div()
-                                        .size(px(44.))
-                                        .flex_shrink_0()
-                                        .rounded_full()
-                                        .bg(avatar_color(cid))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_sm()
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(rgb(0xFFFFFF))
-                                        .child(initials_of(&c.chat_name))
+                                    avatar_circle(
+                                        initials_of(&c.chat_name),
+                                        avatar_color(cid),
+                                        44.0,
+                                        c.is_online,
+                                    )
                                 },
                             )
                             .child(

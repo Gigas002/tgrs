@@ -91,7 +91,63 @@ impl TelegramApp {
                             this.overlay = ActiveOverlay::NotificationSettings { settings: None };
                             cx.notify();
                         }),
+                    ))
+                    .child(drawer_row(
+                        "Shortcuts & guide",
+                        "Keyboard and mouse reference",
+                        cx.listener(|this, _, _, cx| {
+                            this.overlay = ActiveOverlay::CommandGuide;
+                            cx.notify();
+                        }),
                     )),
+            ),
+            ActiveOverlay::Report {
+                chat_id,
+                message_id,
+            } => (
+                "Report",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .px(px(10.))
+                            .py(px(7.))
+                            .rounded(px(8.))
+                            .bg(NightPalette::surface_elevated())
+                            .text_sm()
+                            .child(self.overlay_input.clone()),
+                    )
+                    .child(drawer_row(
+                        "Submit report",
+                        "Send report to Telegram",
+                        cx.listener(move |this, _, _, cx| {
+                            let comment = this.overlay_input.read(cx).value().to_owned();
+                            this.send(GuiCommand::Report {
+                                chat_id,
+                                message_id,
+                                comment,
+                            });
+                            this.overlay = ActiveOverlay::None;
+                            cx.notify();
+                        }),
+                    )),
+            ),
+            ActiveOverlay::CommandGuide => (
+                "Shortcuts & Guide",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .text_sm()
+                    .text_color(NightPalette::text_primary())
+                    .child("Enter — Send message / confirm")
+                    .child("Esc — Close popover, drawer, or selection")
+                    .child("Right-click chat or message — Context menu")
+                    .child("Drag across messages — Multi-select for forward/delete")
+                    .child("@gif / @pic / @vid <query> — Inline bot results")
+                    .child("Config — ~/.config/tgrs/config.toml (shared with tgrs-ratatui & tgrs-xilem)"),
             ),
             ActiveOverlay::FindUsername => (
                 "Find @username",
