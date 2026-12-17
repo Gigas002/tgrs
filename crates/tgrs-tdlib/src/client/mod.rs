@@ -1333,13 +1333,14 @@ impl Requests {
         self.store.clear_reply_message();
         let reply_to =
             reply_to.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
+        let formatted = self.parse_formatted_text(message).await;
         let options = self.send_options();
         match functions::send_message(
             chat_id,
             topic,
             reply_to,
             options,
-            text_content(message),
+            text_content(formatted),
             self.client_id,
         )
         .await
@@ -1350,6 +1351,30 @@ impl Requests {
                 Err(e)
             }
         }
+    }
+
+    /// Parses Telegram Desktop-compatible Markdown (`**bold**`, `__italic__`,
+    /// `~~strike~~`, `` `code` ``, ```` ```pre``` ````, `||spoiler||`) via TDLib's
+    /// local `parseMarkdown`, falling back to plain text on error.
+    async fn parse_formatted_text(&self, text: String) -> FormattedText {
+        let raw = FormattedText {
+            text,
+            entities: vec![],
+        };
+        if raw.text.is_empty() {
+            return raw;
+        }
+        match functions::parse_markdown(raw.clone(), self.client_id).await {
+            Ok(enums::FormattedText::FormattedText(parsed)) => parsed,
+            Err(_) => raw,
+        }
+    }
+
+    async fn parse_caption(&self, caption: &str) -> Option<FormattedText> {
+        if caption.trim().is_empty() {
+            return None;
+        }
+        Some(self.parse_formatted_text(caption.to_owned()).await)
     }
 
     /// The options of a message being sent: without sound when asked for
@@ -1379,7 +1404,8 @@ impl Requests {
         self.store.clear_reply_message();
         let reply_to =
             reply_to.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
-        let content = file_content(file_path, &caption, send_as);
+        let formatted_caption = self.parse_caption(&caption).await;
+        let content = file_content(file_path, formatted_caption, send_as);
         let options = self.send_options();
         match functions::send_message(chat_id, topic, reply_to, options, content, self.client_id)
             .await
@@ -1432,13 +1458,18 @@ impl Requests {
                 self.store.clear_reply_message();
                 let reply =
                     reply.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
+                let parsed_caption = self.parse_caption(&caption).await;
                 let contents = group
                     .iter()
                     .enumerate()
                     .map(|(index, path)| {
                         file_content(
                             path.clone(),
-                            if index == 0 { &caption } else { "" },
+                            if index == 0 {
+                                parsed_caption.clone()
+                            } else {
+                                None
+                            },
                             send_as,
                         )
                     })
@@ -1539,15 +1570,18 @@ impl Requests {
             .get_message(message_id)
             .is_some_and(|entry| entry.media().is_some());
         let edited = if is_media {
-            let caption = (!message.trim().is_empty()).then(|| FormattedText {
-                text: message,
-                entities: vec![],
-            });
+            let caption = self.parse_caption(&message).await;
             functions::edit_message_caption(chat_id, message_id, caption, false, self.client_id)
                 .await
         } else {
-            functions::edit_message_text(chat_id, message_id, text_content(message), self.client_id)
-                .await
+            let formatted = self.parse_formatted_text(message).await;
+            functions::edit_message_text(
+                chat_id,
+                message_id,
+                text_content(formatted),
+                self.client_id,
+            )
+            .await
         };
         match edited {
             Ok(_) => {
@@ -1801,7 +1835,11 @@ pub fn send_groups(paths: &[String], send_as: SendAs) -> Vec<Vec<String>> {
 
 /// A local file with `caption`: as a photo when it's an image to send as
 /// one, otherwise as a document.
-fn file_content(file_path: String, caption: &str, send_as: SendAs) -> InputMessageContent {
+fn file_content(
+    file_path: String,
+    caption: Option<FormattedText>,
+    send_as: SendAs,
+) -> InputMessageContent {
     if send_as == SendAs::Photos && is_photo(&file_path) {
         photo_content(file_path, caption)
     } else {
@@ -1809,17 +1847,9 @@ fn file_content(file_path: String, caption: &str, send_as: SendAs) -> InputMessa
     }
 }
 
-/// `caption` as text, none if it's blank.
-fn caption_text(caption: &str) -> Option<FormattedText> {
-    (!caption.trim().is_empty()).then(|| FormattedText {
-        text: caption.to_owned(),
-        entities: vec![],
-    })
-}
-
 /// A local image as a photo, with `caption` unless it's blank. Telegram
 /// finds its size.
-fn photo_content(file_path: String, caption: &str) -> InputMessageContent {
+fn photo_content(file_path: String, caption: Option<FormattedText>) -> InputMessageContent {
     InputMessageContent::InputMessagePhoto(InputMessagePhoto {
         photo: tdlib_rs::types::InputPhoto {
             photo: enums::InputFile::Local(InputFileLocal { path: file_path }),
@@ -1829,7 +1859,7 @@ fn photo_content(file_path: String, caption: &str) -> InputMessageContent {
             width: 0,
             height: 0,
         },
-        caption: caption_text(caption),
+        caption,
         show_caption_above_media: false,
         self_destruct_type: None,
         has_spoiler: false,
@@ -1837,8 +1867,7 @@ fn photo_content(file_path: String, caption: &str) -> InputMessageContent {
 }
 
 /// A local file as a document, with `caption` unless it's blank.
-fn document_content(file_path: String, caption: &str) -> InputMessageContent {
-    let caption = caption_text(caption);
+fn document_content(file_path: String, caption: Option<FormattedText>) -> InputMessageContent {
     InputMessageContent::InputMessageDocument(InputMessageDocument {
         document: tdlib_rs::types::InputDocument {
             document: enums::InputFile::Local(InputFileLocal { path: file_path }),
@@ -1849,12 +1878,9 @@ fn document_content(file_path: String, caption: &str) -> InputMessageContent {
     })
 }
 
-fn text_content(text: String) -> InputMessageContent {
+fn text_content(text: FormattedText) -> InputMessageContent {
     InputMessageContent::InputMessageText(InputMessageText {
-        text: FormattedText {
-            text,
-            entities: vec![],
-        },
+        text,
         link_preview_options: None,
         clear_draft: true,
     })

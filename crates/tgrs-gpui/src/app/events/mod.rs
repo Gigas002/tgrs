@@ -7,7 +7,6 @@ use tgrs_core::model::{
     InlineResultKind, MediaKind, MessageEntry, SharedMediaFilter, StickerSetEntry, TdMessageSender,
     parse_inline_bot_query,
 };
-use tgrs_tdlib::client::SendAs;
 
 use crate::{
     app::{TelegramApp, helpers::*},
@@ -399,14 +398,9 @@ impl TelegramApp {
                 self.status = Some((msg, is_err));
             }
             GuiEvent::FilesPicked(paths) => {
-                let any_photo = paths.iter().any(tgrs_app::photo::can_send_as_photo);
-                if any_photo {
+                if !paths.is_empty() {
+                    self.overlay_input.update(cx, |i, cx| i.clear(cx));
                     self.overlay = ActiveOverlay::SendAsPrompt { paths };
-                } else {
-                    self.send(GuiCommand::SendFiles {
-                        paths,
-                        send_as: SendAs::Files,
-                    });
                 }
             }
             GuiEvent::SearchResults(results) => {

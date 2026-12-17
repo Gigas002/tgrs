@@ -188,6 +188,9 @@ impl TelegramApp {
                 InputEvent::UpPressed => {
                     this.edit_last_own_message(cx);
                 }
+                InputEvent::PasteNonText => {
+                    this.send(GuiCommand::PasteAttachment);
+                }
             },
         )
         .detach();

@@ -447,6 +447,38 @@ pub async fn run_demo_backend(
                     append: from_message_id != 0,
                 });
             }
+            GuiCommand::SendFiles {
+                paths,
+                send_as,
+                caption,
+            } => {
+                let cid = store.open_chat_id_i64();
+                let mode = if send_as == tgrs_tdlib::client::SendAs::Photos {
+                    "Photo"
+                } else {
+                    "File"
+                };
+                let summary = if caption.trim().is_empty() {
+                    format!("[{mode}: {} file(s)]", paths.len())
+                } else {
+                    format!("[{mode}: {} file(s)] {}", paths.len(), caption.trim())
+                };
+                next_msg_id += 1;
+                let now_secs = jiff::Timestamp::now().as_second() as i32;
+                history.entry(cid).or_default().push(MessageEntry::plain(
+                    next_msg_id,
+                    TdMessageSender::User(ME_ID),
+                    &summary,
+                    now_secs,
+                ));
+                load_chat_into_store(&store, cid, &history);
+                sync_last_message(&store, cid, &history);
+                let _ = ev_tx.send(GuiEvent::Status("Sent file(s) (demo)".to_owned(), false));
+                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                    sidebar: true,
+                    timeline: true,
+                });
+            }
             GuiCommand::LoadMoreHistory
             | GuiCommand::SaveDraft { .. }
             | GuiCommand::EnsureAnimationReady { .. } => {}
