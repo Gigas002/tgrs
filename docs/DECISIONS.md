@@ -127,3 +127,30 @@ value built at start-up, so `build` stays pure. **Alternatives**: a view model p
 screen naming the highlight group of each span, resolved in the view (more types, and
 the same output). **Cost**: these view models depend on the design system's types.
 
+## 2026-12-17 Workspace split, crate renames, and `crates/` layout
+
+**Decision** (the user, through the QA selector; supersedes the 2026-12-05 root-layout
+and single-`libtgrs` decision):
+1. Move all workspace crates under `crates/<name>/` and move `docs/CRATES.md` to
+   `crates/README.md`, matching the `way*` repositories and `rust-template`.
+2. Split `libtgrs` into `tgrs-core` (pure domain model, in-memory store, rules, ports;
+   zero `tdlib-rs` or IO dependencies) and `tgrs-tdlib` (a conversion and client adapter
+   layer wrapping `tdlib-rs`, not a replacement for `tdlib-rs`).
+3. Keep `tgrs-app` as the single shared application layer for all three frontends
+   (config, settings, logger, desktop services, shared session/bridge, and demo mode).
+4. Rename all frontend binaries and design systems by toolkit, with binary names matching
+   crate names: `tgrs-ratatui` + `tgrs-ratatui-ui`, `tgrs-xilem` + `tgrs-xilem-ui`,
+   `tgrs-gpui` + `tgrs-gpui-ui`.
+5. Structure every design system with per-component directory modules (`tokens/<name>/`,
+   `atoms/<name>/`, `molecules/<name>/`, each with `mod.rs` + `tests.rs`) and every
+   frontend with modular `screens/<name>/` and `widgets/<name>/`.
+**Why**: three frontends now share the project, `libtgrs` coupled pure domain types to
+TDLib, `tgrs-gui` and `tgrs-gpui` duplicated bridge/demo logic and accumulated monolithic
+view files, and `tgrs-gpui` lacked a design system crate.
+**Alternatives**: keeping crates at the repo root (clutters root with 9 crates), adding a
+10th `tgrs-gui-app` crate (extra indirection for shared session logic), keeping `tgrs` as
+the Ratatui binary name (crate/binary mismatch).
+**Cost**: one-time breaking rename of crate and binary names and path updates across
+manifests, CI, and docs.
+
+
