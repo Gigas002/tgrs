@@ -1,18 +1,24 @@
 //! Active chat header, pinned strip, virtualized timeline, and message rows.
 
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, div, img,
-    list, prelude::*, px, rgb, svg,
+    Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
+    div, img, list, prelude::*, px, rgb, svg,
 };
 
 use tgrs_core::model::{
     MediaKind, MessageEntry, TdMessageSender, format_short_timestamp, format_size,
 };
-use tgrs_gpui_ui::{atoms::avatar::avatar_color, tokens::NightPalette};
+use tgrs_gpui_ui::{
+    atoms::{
+        avatar::avatar_color,
+        selectable_text::{SelectableText, word_bounds_at},
+    },
+    tokens::NightPalette,
+};
 
 use crate::{
     app::{MSG_MAX_WIDTH, TelegramApp, helpers::*},
-    state::{ActiveOverlay, ContextMenu, GuiCommand, TimelineRow},
+    state::{ActiveOverlay, ContextMenu, GuiCommand, TextSelectionState, TimelineRow},
 };
 
 impl TelegramApp {
@@ -98,14 +104,34 @@ impl TelegramApp {
                                 .text_color(rgb(0xFFFFFF))
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.overlay_input.update(cx, |i, cx| i.clear(cx));
                                     this.overlay = ActiveOverlay::ForwardPicker {
                                         from_chat_id: chat_id,
                                         message_ids: ids_fwd.clone(),
+                                        send_copy: false,
                                     };
                                     this.selected_messages.clear();
                                     cx.notify();
                                 }))
                                 .child(format!("Forward ({count})")),
+                        )
+                        .child(
+                            div()
+                                .id("sel-copy")
+                                .px(px(14.))
+                                .py(px(6.))
+                                .rounded(px(6.))
+                                .bg(NightPalette::surface_elevated())
+                                .hover(|s| s.bg(NightPalette::surface_hover()))
+                                .text_sm()
+                                .text_color(NightPalette::text_primary())
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.copy_selected_messages(cx);
+                                    this.selected_messages.clear();
+                                    cx.notify();
+                                }))
+                                .child(format!("Copy ({count})")),
                         )
                         .child(
                             div()
@@ -403,18 +429,33 @@ impl TelegramApp {
                         .store
                         .sender_name(target.sender())
                         .unwrap_or_else(|| "Message".to_owned());
-                    (rsender, target.pinned_strip_preview(48))
+                    (
+                        Some(rm.message_id),
+                        rsender,
+                        target.pinned_strip_preview(48),
+                    )
                 } else {
-                    ("Reply".to_owned(), format!("Message #{}", rm.message_id))
+                    (
+                        Some(rm.message_id),
+                        "Reply".to_owned(),
+                        format!("Message #{}", rm.message_id),
+                    )
                 }
             }
             tgrs_core::model::TdMessageReplyTo::Story(_) => {
-                ("Story".to_owned(), "Replied to story".to_owned())
+                (None, "Story".to_owned(), "Replied to story".to_owned())
             }
         });
 
         let text = msg.message_content_to_string();
+        let reply_preview_snippet = msg.pinned_strip_preview(64);
         let first_link = msg.links().into_iter().next();
+        let is_highlighted = self.highlighted_message_id == Some(mid);
+        let active_text_sel = self
+            .text_selection
+            .as_ref()
+            .filter(|s| s.message_id == mid)
+            .map(|s| (s.range(), s.dragging));
 
         let bubble_bg = if transparent_sticker {
             gpui::rgba(0x00000000)
@@ -424,313 +465,401 @@ impl TelegramApp {
             NightPalette::bubble_in()
         };
 
-        let bubble =
-            div()
-                .max_w(px(MSG_MAX_WIDTH))
-                .px(if transparent_sticker { px(2.) } else { px(12.) })
-                .py(if transparent_sticker { px(2.) } else { px(7.) })
-                .rounded(px(12.))
-                .bg(bubble_bg)
-                .flex()
-                .flex_col()
-                .gap(px(3.))
-                .when(!is_outgoing && !is_grouped && !transparent_sticker, |b| {
-                    b.child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(avatar_color(sender_id))
-                            .child(sender),
-                    )
-                })
-                .when_some(reply_info, |b, (rsender, rtext)| {
-                    b.child(
-                        div()
-                            .flex()
-                            .gap(px(6.))
-                            .px(px(8.))
-                            .py(px(3.))
-                            .rounded(px(6.))
-                            .bg(NightPalette::reply_bg())
-                            .border_l_2()
-                            .border_color(NightPalette::accent_text())
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .min_w_0()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                                            .text_color(NightPalette::accent_text())
-                                            .child(rsender),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .text_color(NightPalette::text_secondary())
-                                            .child(rtext),
-                                    ),
-                            ),
-                    )
-                })
-                .when_some(file_path.clone(), |b, path| {
-                    let preview_el = img(path)
-                        .w(px(pw))
-                        .h(px(ph))
-                        .object_fit(ObjectFit::Contain)
-                        .rounded(px(if is_sticker { 0. } else { 8. }));
-                    if is_external_media {
-                        b.child(
+        let bubble = div()
+            .max_w(px(MSG_MAX_WIDTH))
+            .px(if transparent_sticker { px(2.) } else { px(12.) })
+            .py(if transparent_sticker { px(2.) } else { px(7.) })
+            .rounded_tl(px(12.))
+            .rounded_tr(px(12.))
+            .rounded_bl(if is_outgoing { px(12.) } else { px(4.) })
+            .rounded_br(if is_outgoing { px(4.) } else { px(12.) })
+            .bg(bubble_bg)
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .when(!is_outgoing && !is_grouped && !transparent_sticker, |b| {
+                b.child(
+                    div()
+                        .text_xs()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(avatar_color(sender_id))
+                        .child(sender),
+                )
+            })
+            .when_some(reply_info, |b, (target_id, rsender, rtext)| {
+                b.child(
+                    div()
+                        .id(("reply-jump", mid as usize))
+                        .flex()
+                        .gap(px(6.))
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded(px(6.))
+                        .bg(NightPalette::reply_bg())
+                        .border_l_2()
+                        .border_color(NightPalette::accent_text())
+                        .when(target_id.is_some(), |el| {
+                            el.cursor_pointer()
+                                .hover(|s| s.bg(NightPalette::surface_elevated()))
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(tid) = target_id {
+                                this.jump_to_message(tid, cx);
+                            }
+                        }))
+                        .child(
                             div()
-                                .id(("media-open", mid as usize))
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, _| {
-                                    this.send(GuiCommand::OpenMedia(mid));
-                                }))
-                                .child(preview_el),
-                        )
-                    } else {
-                        b.child(preview_el)
-                    }
-                })
-                .when(file_path.is_none() && minithumb.is_some(), |b| {
-                    if let Some(mini) = minithumb {
-                        let mini_el = img(mini)
-                            .w(px(pw))
-                            .h(px(ph))
-                            .object_fit(ObjectFit::Contain)
-                            .rounded(px(8.));
-                        if is_external_media {
-                            b.child(
-                                div()
-                                    .id(("media-mini-open", mid as usize))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, _| {
-                                        this.send(GuiCommand::OpenMedia(mid));
-                                    }))
-                                    .child(mini_el),
-                            )
-                        } else {
-                            b.child(mini_el)
-                        }
-                    } else {
-                        b
-                    }
-                })
-                .when_some(media, |b, m| {
-                    if has_visual && (is_sticker || is_animation || m.kind == MediaKind::Photo) {
-                        b
-                    } else {
-                        let label = format!(
-                            "{} · {} ({})",
-                            m.kind.label(),
-                            m.suggested_file_name(),
-                            format_size(m.file.size)
-                        );
-                        b.child(
-                            div()
-                                .id(("open-media", mid as usize))
-                                .px(px(8.))
-                                .py(px(5.))
-                                .rounded(px(8.))
-                                .bg(NightPalette::surface_elevated())
-                                .hover(|s| s.bg(NightPalette::surface_hover()))
-                                .cursor_pointer()
                                 .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(8.))
-                                .on_click(cx.listener(move |this, _, _, _| {
-                                    this.send(GuiCommand::OpenMedia(mid));
-                                }))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(NightPalette::text_primary())
-                                        .child(label),
-                                )
+                                .flex_col()
+                                .min_w_0()
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(NightPalette::accent_text())
-                                        .child("Open"),
+                                        .child(rsender),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_color(NightPalette::text_secondary())
+                                        .child(rtext),
                                 ),
-                        )
-                    }
-                })
-                .when(!text.is_empty() && !transparent_sticker, |b| {
+                        ),
+                )
+            })
+            .when_some(file_path.clone(), |b, path| {
+                let preview_el = img(path)
+                    .w(px(pw))
+                    .h(px(ph))
+                    .object_fit(ObjectFit::Contain)
+                    .rounded(px(if is_sticker { 0. } else { 8. }));
+                if is_external_media {
                     b.child(
                         div()
-                            .text_sm()
-                            .text_color(NightPalette::text_primary())
-                            .child(text),
+                            .id(("media-open", mid as usize))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, _| {
+                                this.send(GuiCommand::OpenMedia(mid));
+                            }))
+                            .child(preview_el),
                     )
-                })
-                .when_some(msg.link_preview().cloned(), |b, lp| {
-                    let lp_url = lp.url.clone();
-                    let thumb_path = lp
-                        .thumbnail
-                        .as_ref()
-                        .and_then(|t| self.downloaded_files.get(&t.id).cloned());
-                    let desc = if lp.description.chars().count() > 180 {
-                        format!("{}…", lp.description.chars().take(179).collect::<String>())
+                } else {
+                    b.child(preview_el)
+                }
+            })
+            .when(file_path.is_none() && minithumb.is_some(), |b| {
+                if let Some(mini) = minithumb {
+                    let mini_el = img(mini)
+                        .w(px(pw))
+                        .h(px(ph))
+                        .object_fit(ObjectFit::Contain)
+                        .rounded(px(8.));
+                    if is_external_media {
+                        b.child(
+                            div()
+                                .id(("media-mini-open", mid as usize))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, _| {
+                                    this.send(GuiCommand::OpenMedia(mid));
+                                }))
+                                .child(mini_el),
+                        )
                     } else {
-                        lp.description.clone()
-                    };
-                    let text_col = div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .when(!lp.site_name.is_empty(), |col| {
-                            col.child(
+                        b.child(mini_el)
+                    }
+                } else {
+                    b
+                }
+            })
+            .when_some(media, |b, m| {
+                if has_visual && (is_sticker || is_animation || m.kind == MediaKind::Photo) {
+                    b
+                } else {
+                    let label = format!(
+                        "{} · {} ({})",
+                        m.kind.label(),
+                        m.suggested_file_name(),
+                        format_size(m.file.size)
+                    );
+                    b.child(
+                        div()
+                            .id(("open-media", mid as usize))
+                            .px(px(8.))
+                            .py(px(5.))
+                            .rounded(px(8.))
+                            .bg(NightPalette::surface_elevated())
+                            .hover(|s| s.bg(NightPalette::surface_hover()))
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.))
+                            .on_click(cx.listener(move |this, _, _, _| {
+                                this.send(GuiCommand::OpenMedia(mid));
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(NightPalette::text_primary())
+                                    .child(label),
+                            )
+                            .child(
                                 div()
                                     .text_xs()
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(NightPalette::accent_text())
-                                    .child(lp.site_name.clone()),
-                            )
-                        })
-                        .when(!lp.title.is_empty(), |col| {
-                            col.child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(NightPalette::text_primary())
-                                    .child(lp.title.clone()),
-                            )
-                        })
-                        .when(!desc.is_empty(), |col| {
-                            col.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(NightPalette::text_secondary())
-                                    .child(desc),
-                            )
-                        });
-
-                    let card = div()
-                        .id(("link-preview", mid as usize))
-                        .mt(px(3.))
-                        .px(px(9.))
-                        .py(px(6.))
-                        .rounded(px(6.))
-                        .bg(NightPalette::reply_bg())
-                        .border_l_2()
-                        .border_color(NightPalette::accent_text())
-                        .cursor_pointer()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .on_click(cx.listener(move |this, _, _, _| {
-                            this.send(GuiCommand::OpenUrl(lp_url.clone()));
-                        }));
-
-                    if lp.show_large_media {
-                        b.child(card.child(text_col).when_some(thumb_path, |c, p| {
-                            c.child(
-                                img(p)
-                                    .w_full()
-                                    .max_h(px(190.))
-                                    .rounded(px(6.))
-                                    .object_fit(ObjectFit::Cover),
-                            )
-                        }))
-                    } else {
-                        b.child(
-                            card.child(
-                                div()
-                                    .flex()
-                                    .items_start()
-                                    .gap(px(8.))
-                                    .child(text_col)
-                                    .when_some(thumb_path, |row, p| {
-                                        row.child(
-                                            img(p)
-                                                .size(px(54.))
-                                                .flex_shrink_0()
-                                                .rounded(px(6.))
-                                                .object_fit(ObjectFit::Cover),
-                                        )
-                                    }),
+                                    .child("Open"),
                             ),
-                        )
-                    }
-                })
-                .when_some(
-                    first_link.filter(|_| msg.link_preview().is_none()),
-                    |b, url| {
-                        let short = if url.chars().count() > 48 {
-                            format!("{}…", url.chars().take(48).collect::<String>())
-                        } else {
-                            url.clone()
-                        };
-                        b.child(
-                            div()
-                                .id(("msg-link", mid as usize))
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .text_xs()
-                                .text_color(NightPalette::accent_text())
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, _| {
-                                    this.send(GuiCommand::OpenUrl(url.clone()));
-                                }))
-                                .child(
-                                    svg()
-                                        .path("icons/link.svg")
-                                        .size(px(13.))
-                                        .text_color(NightPalette::accent_text()),
-                                )
-                                .child(short),
-                        )
-                    },
+                    )
+                }
+            })
+            .when(!text.is_empty() && !transparent_sticker, |b| {
+                let entity = cx.entity().clone();
+                let entity_move = cx.entity().clone();
+                let entity_up = cx.entity().clone();
+                let text_for_sel = text.clone();
+                let (sel_range, sel_dragging) = active_text_sel
+                    .map(|(r, d)| (Some(r), d))
+                    .unwrap_or((None, false));
+                b.child(
+                    SelectableText::new(
+                        ("msg-text", mid as usize),
+                        text.clone(),
+                        NightPalette::text_primary().into(),
+                        NightPalette::text_selection(),
+                    )
+                    .text_metrics(px(14.0), px(20.0))
+                    .selection(sel_range)
+                    .dragging(sel_dragging)
+                    .on_mouse_down(move |idx, clicks, window, cx| {
+                        let text_copy = text_for_sel.clone();
+                        entity.update(cx, |this, cx| {
+                            this.context_menu = None;
+                            let fh = this.focus_handle(cx);
+                            window.focus(&fh, cx);
+                            let (anchor, cursor, dragging) = if clicks >= 3 {
+                                (0, text_copy.len(), false)
+                            } else if clicks == 2 {
+                                let r = word_bounds_at(&text_copy, idx);
+                                (r.start, r.end, false)
+                            } else {
+                                (idx, idx, true)
+                            };
+                            this.text_selection = Some(TextSelectionState {
+                                message_id: mid,
+                                text: text_copy,
+                                anchor,
+                                cursor,
+                                dragging,
+                            });
+                            cx.notify();
+                        });
+                    })
+                    .on_mouse_move(move |idx, _, cx| {
+                        entity_move.update(cx, |this, cx| {
+                            if let Some(sel) = this.text_selection.as_mut()
+                                && sel.message_id == mid
+                                && sel.dragging
+                                && sel.cursor != idx
+                            {
+                                sel.cursor = idx;
+                                cx.notify();
+                            }
+                        });
+                    })
+                    .on_mouse_up(move |_, cx| {
+                        entity_up.update(cx, |this, cx| {
+                            if let Some(sel) = this.text_selection.as_mut()
+                                && sel.message_id == mid
+                                && sel.dragging
+                            {
+                                sel.dragging = false;
+                                if sel.anchor == sel.cursor {
+                                    this.text_selection = None;
+                                }
+                                cx.notify();
+                            }
+                        });
+                    }),
                 )
-                .when(!msg.reactions().is_empty(), |b| {
-                    b.child(div().flex().flex_wrap().gap(px(4.)).children(
-                        msg.reactions().iter().map(|r| {
+            })
+            .when_some(msg.link_preview().cloned(), |b, lp| {
+                let lp_url = lp.url.clone();
+                let thumb_path = lp
+                    .thumbnail
+                    .as_ref()
+                    .and_then(|t| self.downloaded_files.get(&t.id).cloned());
+                let desc = if lp.description.chars().count() > 180 {
+                    format!("{}…", lp.description.chars().take(179).collect::<String>())
+                } else {
+                    lp.description.clone()
+                };
+                let text_col = div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .when(!lp.site_name.is_empty(), |col| {
+                        col.child(
                             div()
-                                .px(px(7.))
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::accent_text())
+                                .child(lp.site_name.clone()),
+                        )
+                    })
+                    .when(!lp.title.is_empty(), |col| {
+                        col.child(
+                            div()
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::text_primary())
+                                .child(lp.title.clone()),
+                        )
+                    })
+                    .when(!desc.is_empty(), |col| {
+                        col.child(
+                            div()
+                                .text_xs()
+                                .text_color(NightPalette::text_secondary())
+                                .child(desc),
+                        )
+                    });
+
+                let card = div()
+                    .id(("link-preview", mid as usize))
+                    .mt(px(3.))
+                    .px(px(9.))
+                    .py(px(6.))
+                    .rounded(px(6.))
+                    .bg(NightPalette::reply_bg())
+                    .border_l_2()
+                    .border_color(NightPalette::accent_text())
+                    .cursor_pointer()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .on_click(cx.listener(move |this, _, _, _| {
+                        this.send(GuiCommand::OpenUrl(lp_url.clone()));
+                    }));
+
+                if lp.show_large_media {
+                    b.child(card.child(text_col).when_some(thumb_path, |c, p| {
+                        c.child(
+                            img(p)
+                                .w_full()
+                                .max_h(px(190.))
+                                .rounded(px(6.))
+                                .object_fit(ObjectFit::Cover),
+                        )
+                    }))
+                } else {
+                    b.child(
+                        card.child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(8.))
+                                .child(text_col)
+                                .when_some(thumb_path, |row, p| {
+                                    row.child(
+                                        img(p)
+                                            .size(px(54.))
+                                            .flex_shrink_0()
+                                            .rounded(px(6.))
+                                            .object_fit(ObjectFit::Cover),
+                                    )
+                                }),
+                        ),
+                    )
+                }
+            })
+            .when_some(
+                first_link.filter(|_| msg.link_preview().is_none()),
+                |b, url| {
+                    let short = if url.chars().count() > 48 {
+                        format!("{}…", url.chars().take(48).collect::<String>())
+                    } else {
+                        url.clone()
+                    };
+                    b.child(
+                        div()
+                            .id(("msg-link", mid as usize))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .text_xs()
+                            .text_color(NightPalette::accent_text())
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, _| {
+                                this.send(GuiCommand::OpenUrl(url.clone()));
+                            }))
+                            .child(
+                                svg()
+                                    .path("icons/link.svg")
+                                    .size(px(13.))
+                                    .text_color(NightPalette::accent_text()),
+                            )
+                            .child(short),
+                    )
+                },
+            )
+            .when(!msg.reactions().is_empty(), |b| {
+                b.child(div().flex().flex_wrap().gap(px(4.)).children(
+                    msg.reactions().iter().enumerate().map(|(ridx, r)| {
+                        let emoji = r.emoji.clone();
+                        div()
+                            .id((
+                                "msg-react",
+                                (mid as usize).wrapping_mul(31).wrapping_add(ridx),
+                            ))
+                            .px(px(7.))
+                            .py(px(1.))
+                            .rounded(px(10.))
+                            .bg(if r.chosen {
+                                NightPalette::accent()
+                            } else {
+                                NightPalette::surface_elevated()
+                            })
+                            .hover(|s| s.bg(NightPalette::surface_selected_hover()))
+                            .cursor_pointer()
+                            .text_xs()
+                            .text_color(NightPalette::text_primary())
+                            .on_click(cx.listener(move |this, _, _, _| {
+                                this.send(GuiCommand::SetReaction {
+                                    chat_id,
+                                    message_id: mid,
+                                    emoji: emoji.clone(),
+                                });
+                            }))
+                            .child(format!("{} {}", r.emoji, r.count))
+                    }),
+                ))
+            })
+            .child(
+                div().flex().justify_end().child(
+                    div()
+                        .when(transparent_sticker, |el| {
+                            el.px(px(7.))
                                 .py(px(1.))
                                 .rounded(px(10.))
-                                .bg(if r.chosen {
-                                    NightPalette::accent()
-                                } else {
-                                    NightPalette::surface_elevated()
-                                })
-                                .text_xs()
-                                .text_color(NightPalette::text_primary())
-                                .child(format!("{} {}", r.emoji, r.count))
-                        }),
-                    ))
-                })
-                .child(
-                    div().flex().justify_end().child(
-                        div()
-                            .when(transparent_sticker, |el| {
-                                el.px(px(7.))
-                                    .py(px(1.))
-                                    .rounded(px(10.))
-                                    .bg(NightPalette::date_pill())
-                            })
-                            .text_xs()
-                            .text_color(if transparent_sticker {
-                                NightPalette::text_primary()
-                            } else if is_outgoing {
-                                NightPalette::meta_out()
-                            } else {
-                                NightPalette::meta_in()
-                            })
-                            .child(meta),
-                    ),
-                );
+                                .bg(NightPalette::date_pill())
+                        })
+                        .text_xs()
+                        .text_color(if transparent_sticker {
+                            NightPalette::text_primary()
+                        } else if is_outgoing {
+                            NightPalette::meta_out()
+                        } else {
+                            NightPalette::meta_in()
+                        })
+                        .child(meta),
+                ),
+            );
 
         // Full-width row supporting drag-to-multi-select and cursor-anchored right-click menu!
         div()
@@ -738,7 +867,9 @@ impl TelegramApp {
             .px(px(16.))
             .pt(if is_grouped { px(2.) } else { px(7.) })
             .pb(px(1.))
-            .when(is_selected, |row| row.bg(NightPalette::selection_overlay()))
+            .when(is_selected || is_highlighted, |row| {
+                row.bg(NightPalette::selection_overlay())
+            })
             .flex()
             .items_center()
             .justify_between()
@@ -755,8 +886,20 @@ impl TelegramApp {
             )
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                     this.context_menu = None;
+                    this.text_selection = None;
+                    this.highlighted_message_id = None;
+                    if ev.click_count == 2
+                        && !ev.modifiers.control
+                        && this.selected_messages.is_empty()
+                    {
+                        this.reply_to = Some((mid, reply_preview_snippet.clone()));
+                        let fh = this.composer_input.read(cx).focus_handle(cx);
+                        window.focus(&fh, cx);
+                        cx.notify();
+                        return;
+                    }
                     if ev.modifiers.control || !this.selected_messages.is_empty() {
                         if !this.selected_messages.remove(&mid) {
                             this.selected_messages.insert(mid);

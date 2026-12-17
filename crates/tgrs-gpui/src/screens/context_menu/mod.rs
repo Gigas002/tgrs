@@ -191,6 +191,18 @@ impl TelegramApp {
                             .child(emoji)
                     }));
 
+                let selected_slice = self
+                    .text_selection
+                    .as_ref()
+                    .filter(|s| s.message_id == message_id)
+                    .and_then(|s| s.selected_text().map(str::to_owned));
+                let copy_label = if selected_slice.is_some() {
+                    "Copy selected text"
+                } else {
+                    "Copy text"
+                };
+                let copy_payload = selected_slice.unwrap_or_else(|| full_text.clone());
+
                 let body = div()
                     .w(px(210.))
                     .py(px(4.))
@@ -212,6 +224,21 @@ impl TelegramApp {
                             cx.notify();
                         }),
                     ))
+                    .when(!copy_payload.is_empty(), |menu| {
+                        menu.child(ctx_item(
+                            "m-copy-text",
+                            copy_label,
+                            false,
+                            cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    copy_payload.clone(),
+                                ));
+                                this.status = Some(("Copied to clipboard".to_owned(), false));
+                                this.context_menu = None;
+                                cx.notify();
+                            }),
+                        ))
+                    })
                     .child(ctx_item(
                         "m-edit",
                         "Edit",
@@ -229,9 +256,11 @@ impl TelegramApp {
                         "Forward",
                         false,
                         cx.listener(move |this, _, _, cx| {
+                            this.overlay_input.update(cx, |i, cx| i.clear(cx));
                             this.overlay = ActiveOverlay::ForwardPicker {
                                 from_chat_id: chat_id,
                                 message_ids: vec![message_id],
+                                send_copy: false,
                             };
                             this.context_menu = None;
                             cx.notify();

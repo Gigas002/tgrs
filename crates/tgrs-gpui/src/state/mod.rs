@@ -45,6 +45,8 @@ pub enum ActiveOverlay {
         from_chat_id: i64,
         /// Message ids to forward.
         message_ids: Vec<i64>,
+        /// When true, forward as a copy without the original author header.
+        send_copy: bool,
     },
     /// Ask whether to send selected images as compressed photos or original files.
     SendAsPrompt {
@@ -136,6 +138,38 @@ pub struct StickerPopover {
     pub sets: Vec<StickerSetEntry>,
     /// Currently selected sticker set.
     pub active_set: Option<StickerSetEntry>,
+}
+
+/// Active character-level text selection inside a single message bubble.
+#[derive(Debug, Clone)]
+pub struct TextSelectionState {
+    /// Message owning the highlighted text.
+    pub message_id: i64,
+    /// Full message text (for slicing selected substring).
+    pub text: String,
+    /// Selection anchor byte offset.
+    pub anchor: usize,
+    /// Selection cursor byte offset.
+    pub cursor: usize,
+    /// True while left-mouse dragging to extend selection.
+    pub dragging: bool,
+}
+
+impl TextSelectionState {
+    /// Ordered UTF-8 byte range `start..end`.
+    pub fn range(&self) -> std::ops::Range<usize> {
+        self.anchor.min(self.cursor)..self.anchor.max(self.cursor)
+    }
+
+    /// Returns the highlighted substring when non-empty.
+    pub fn selected_text(&self) -> Option<&str> {
+        let r = self.range();
+        if r.start < r.end && r.end <= self.text.len() {
+            self.text.get(r)
+        } else {
+            None
+        }
+    }
 }
 
 /// One row in the chronological chat timeline (`ListAlignment::Bottom`).
