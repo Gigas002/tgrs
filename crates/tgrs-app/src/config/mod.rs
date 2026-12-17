@@ -135,8 +135,10 @@ pub struct TelegramFile {
     pub use_test_dc: Option<bool>,
     /// IETF language tag of the system language.
     pub system_language_code: Option<String>,
-    /// The device model reported to Telegram.
+    /// The device model reported to Telegram (defaults to `<binary> (<host/hardware>)`).
     pub device_model: Option<String>,
+    /// The operating system version reported to Telegram (defaults to `/etc/os-release` or OS/arch).
+    pub system_version: Option<String>,
     /// TDLib's log verbosity: 0 fatal to 5 verbose.
     pub log_verbosity: Option<i32>,
     /// TDLib's log file.

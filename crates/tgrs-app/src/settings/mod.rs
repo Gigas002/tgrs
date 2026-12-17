@@ -15,7 +15,12 @@ use crate::{
     utils::{self, AppDirs, PathsError, XdgDirs},
 };
 
-/// tgrs's public Telegram API credentials, from <https://my.telegram.org>.
+/// Default public Telegram API ID (TDLib's public example credentials).
+///
+/// Note: Telegram maps `api_id` to the application name shown in Active Sessions
+/// server-side (`94575` is displayed as `tdlibexample`). To show your own app
+/// name (e.g. `tgrs`), register credentials at <https://my.telegram.org> and
+/// set `telegram.api_id` and `telegram.api_hash` in `config.toml`.
 pub const DEFAULT_API_ID: i32 = 94575;
 /// The API hash that goes with [`DEFAULT_API_ID`].
 pub const DEFAULT_API_HASH: &str = "a3406de8d171bb422bb6ddf3bbd800e2";
@@ -490,7 +495,13 @@ where
         device_model: tg
             .device_model
             .clone()
-            .unwrap_or_else(|| "Desktop".to_owned()),
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(detect_device_model),
+        system_version: tg
+            .system_version
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(detect_system_version),
         application_version: env!("CARGO_PKG_VERSION").to_owned(),
         proxy: tg.proxy.as_ref().and_then(resolve_proxy),
     })
@@ -564,9 +575,127 @@ fn absolute(path: PathBuf) -> Result<PathBuf, SharedSettingsError> {
         .map_err(|source| SharedSettingsError::Absolute { path, source })
 }
 
+/// Placeholder hardware strings some motherboard BIOS/UEFI tables expose.
+const GENERIC_DMI_NAMES: &[&str] = &[
+    "to be filled by o.e.m.",
+    "system product name",
+    "default string",
+    "not specified",
+    "unknown",
+    "none",
+];
+
+fn clean_hardware_name(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if GENERIC_DMI_NAMES.iter().any(|g| lower == *g) {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
+fn format_device_model(
+    client_name: &str,
+    hardware: Option<&str>,
+    hostname: Option<&str>,
+) -> String {
+    let detail = hardware.and_then(clean_hardware_name).or_else(|| {
+        hostname
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    });
+    match detail {
+        Some(d) => format!("{client_name} ({d})"),
+        None => format!(
+            "{client_name} ({} {})",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
+    }
+}
+
+fn detect_client_name() -> String {
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()));
+    match exe.as_deref() {
+        Some(name) if name.starts_with("tgrs") => name.to_owned(),
+        _ => "tgrs".to_owned(),
+    }
+}
+
+/// Detects a descriptive default `device_model` such as `tgrs-gpui (ThinkPad X1)`
+/// or `tgrs-ratatui (my-host)` instead of a generic `"Desktop"`.
+fn detect_device_model() -> String {
+    let client = detect_client_name();
+    let dmi = std::fs::read_to_string("/sys/devices/virtual/dmi/id/product_name").ok();
+    let host = std::fs::read_to_string("/etc/hostname").ok();
+    format_device_model(&client, dmi.as_deref(), host.as_deref())
+}
+
+fn parse_os_release_pretty_name(contents: &str) -> Option<String> {
+    for line in contents.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("PRETTY_NAME=") {
+            let unquoted = rest.trim().trim_matches('"').trim_matches('\'').trim();
+            if !unquoted.is_empty() {
+                return Some(unquoted.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Detects a descriptive default `system_version` from `/etc/os-release`
+/// (falling back to `<os> <arch>`).
+fn detect_system_version() -> String {
+    std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|s| parse_os_release_pretty_name(&s))
+        .unwrap_or_else(|| format!("{} {}", std::env::consts::OS, std::env::consts::ARCH))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_model_prefers_real_dmi_and_skips_oem_placeholders() {
+        assert_eq!(
+            format_device_model("tgrs-gpui", Some("ThinkPad X1 Carbon\n"), Some("archbox")),
+            "tgrs-gpui (ThinkPad X1 Carbon)"
+        );
+        assert_eq!(
+            format_device_model(
+                "tgrs-xilem",
+                Some("To Be Filled By O.E.M.\n"),
+                Some("workstation\n")
+            ),
+            "tgrs-xilem (workstation)"
+        );
+        assert_eq!(
+            format_device_model("tgrs-ratatui", Some("System Product Name"), Some("   ")),
+            format!(
+                "tgrs-ratatui ({} {})",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            )
+        );
+    }
+
+    #[test]
+    fn os_release_parser_reads_pretty_name() {
+        let sample = "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n";
+        assert_eq!(
+            parse_os_release_pretty_name(sample),
+            Some("Arch Linux".to_owned())
+        );
+        assert_eq!(parse_os_release_pretty_name("ID=linux\n"), None);
+    }
 
     #[test]
     fn tui_and_gui_sections_resolve_with_app_fallback() {

@@ -61,6 +61,10 @@
 
 [telegram]
 # Telegram API credentials from https://my.telegram.org.
+# Note: Telegram derives the session "application name" from `api_id` on the
+# server side. The built-in default (94575) is TDLib's public example ID and
+# shows up as "tdlibexample" in Active Sessions; register your own app at
+# https://my.telegram.org and set api_id + api_hash here to show "tgrs".
 # api_id = 94575
 # api_hash = "a3406de8d171bb422bb6ddf3bbd800e2"
 # TDLib database directory (default $XDG_DATA_HOME/tgrs/tdlib).
@@ -76,8 +80,10 @@
 # use_test_dc = false
 # IETF language tag of the system language.
 # system_language_code = "en"
-# Device model reported to Telegram.
-# device_model = "Desktop"
+# Device model reported to Telegram (defaults to e.g. "tgrs-gpui (ThinkPad X1)").
+# device_model = "tgrs-gpui"
+# Operating system version reported to Telegram (defaults to /etc/os-release PRETTY_NAME).
+# system_version = "Arch Linux"
 # TDLib log verbosity: 0 fatal, 1 errors, 2 warnings, 3 info, 4 debug, 5 verbose.
 # log_verbosity = 2
 # TDLib log file (default $XDG_STATE_HOME/tgrs/tdlib.log).
