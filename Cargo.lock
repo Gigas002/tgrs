@@ -7205,34 +7205,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tgrs"
-version = "0.2.1"
-dependencies = [
- "arboard",
- "clap",
- "crossterm",
- "futures",
- "image",
- "jiff 1.1.1",
- "libtgrs",
- "nucleo-matcher",
- "qrcode",
- "ratatui",
- "serde",
- "signal-hook 0.4.6",
- "tempfile",
- "tgrs-app",
- "tgrs-tui-ui",
- "thiserror 2.0.21",
- "tokio",
- "toml 1.2.3+spec-1.1.0",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "unicode-width",
-]
-
-[[package]]
 name = "tgrs-app"
 version = "0.2.1"
 dependencies = [
@@ -7276,33 +7248,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "tgrs-gui"
+name = "tgrs-ratatui"
 version = "0.2.1"
 dependencies = [
+ "arboard",
  "clap",
+ "crossterm",
+ "futures",
  "image",
  "jiff 1.1.1",
  "libtgrs",
+ "nucleo-matcher",
  "qrcode",
+ "ratatui",
+ "serde",
+ "signal-hook 0.4.6",
+ "tempfile",
  "tgrs-app",
- "tgrs-gui-ui",
+ "tgrs-ratatui-ui",
  "thiserror 2.0.21",
  "tokio",
+ "toml 1.2.3+spec-1.1.0",
  "tracing",
  "tracing-appender",
- "xilem",
+ "tracing-subscriber",
+ "unicode-width",
 ]
 
 [[package]]
-name = "tgrs-gui-ui"
-version = "0.2.1"
-dependencies = [
- "usvg 0.47.0",
- "xilem",
-]
-
-[[package]]
-name = "tgrs-tui-ui"
+name = "tgrs-ratatui-ui"
 version = "0.2.1"
 dependencies = [
  "image",
@@ -7311,6 +7285,32 @@ dependencies = [
  "ratatui-image",
  "tempfile",
  "unicode-width",
+]
+
+[[package]]
+name = "tgrs-xilem"
+version = "0.2.1"
+dependencies = [
+ "clap",
+ "image",
+ "jiff 1.1.1",
+ "libtgrs",
+ "qrcode",
+ "tgrs-app",
+ "tgrs-xilem-ui",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-appender",
+ "xilem",
+]
+
+[[package]]
+name = "tgrs-xilem-ui"
+version = "0.2.1"
+dependencies = [
+ "usvg 0.47.0",
+ "xilem",
 ]
 
 [[package]]
