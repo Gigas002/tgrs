@@ -635,8 +635,8 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 format!("@ {unread_mentions}"),
                 true,
                 theme,
-                |s: &mut AppState| {
-                    s.timeline_jump_to = Some(0);
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::JumpNextUnreadMention(chat_id));
                 },
             )
         });

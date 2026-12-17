@@ -1144,6 +1144,66 @@ impl Requests {
         }
     }
 
+    /// Searches messages across all chats (`tdlib` `searchMessages`).
+    pub async fn search_global_messages(
+        &self,
+        query: String,
+        limit: i32,
+    ) -> Result<Vec<(i64, MessageEntry)>, TdError> {
+        match functions::search_messages(
+            None,
+            query,
+            String::new(),
+            limit,
+            Some(SearchMessagesFilter::Empty),
+            None,
+            0,
+            0,
+            self.client_id,
+        )
+        .await
+        {
+            Ok(enums::FoundMessages::FoundMessages(found)) => Ok(found
+                .messages
+                .iter()
+                .map(|m| (m.chat_id, message_entry_from_td(m)))
+                .collect()),
+            Err(e) => {
+                tracing::error!("search_global_messages failed: {e:?}");
+                Err(e)
+            }
+        }
+    }
+
+    /// Finds the next unread mention (or reply to you) in `chat_id`.
+    pub async fn next_unread_mention(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopic>,
+    ) -> Result<Option<MessageEntry>, TdError> {
+        match functions::search_chat_messages(
+            chat_id,
+            topic,
+            String::new(),
+            None,
+            0,
+            0,
+            1,
+            Some(SearchMessagesFilter::UnreadMention),
+            self.client_id,
+        )
+        .await
+        {
+            Ok(FoundChatMessages::FoundChatMessages(found)) => {
+                Ok(found.messages.first().map(message_entry_from_td))
+            }
+            Err(e) => {
+                tracing::error!("next_unread_mention failed: {e:?}");
+                Err(e)
+            }
+        }
+    }
+
     /// Searches shared media (photos, videos, files, links, music, voice, GIFs)
     /// in a chat or forum topic, paginated by `from_message_id`.
     pub async fn search_shared_media(
