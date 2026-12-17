@@ -39,6 +39,8 @@ pub struct ChatRowProps {
     pub is_pinned: bool,
     /// Whether this chat is currently open.
     pub is_selected: bool,
+    /// Whether the other party is currently online.
+    pub is_online: bool,
     /// Whether there is an unsent draft.
     pub has_draft: bool,
     /// Sidebar width in logical pixels so rows span edge-to-edge without overflowing.
@@ -75,6 +77,14 @@ pub fn chat_row<
         theme.palette.text_secondary
     };
 
+    let online_dot = props.is_online.then(|| {
+        sized_box(label(""))
+            .width(Length::px(8.0))
+            .height(Length::px(8.0))
+            .background_color(theme.palette.success)
+            .corner_radius(Length::px(4.0))
+    });
+
     let title_line = flex_row((
         label(props.title.clone())
             .text_size(theme.typography.body)
@@ -82,6 +92,7 @@ pub fn chat_row<
             .color(theme.palette.text_primary)
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),
+        online_dot,
         label(props.time)
             .text_size(theme.typography.micro)
             .color(time_color),
