@@ -187,6 +187,7 @@ pub enum ActiveOverlay {
 
 /// Commands dispatched from Xilem UI callbacks to the Tokio TDLib backend.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub enum GuiCommand {
     /// Answer the current interactive auth prompt.
     Auth(AuthAnswer),
