@@ -371,7 +371,9 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     is_last_in_group: *is_last_in_group,
                     is_group_chat,
                     reply_preview,
-                    forward_origin: None,
+                    forward_origin: msg
+                        .forward_origin()
+                        .map(|orig| s.store.forward_origin_label(orig)),
                     text: msg.message_content_to_string(),
                     media_label,
                     preview_image,
@@ -420,7 +422,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     },
                     move |st: &mut AppState| {
                         if let Some(target_id) = reply_target_id {
-                            st.jump_to_message(target_id);
+                            st.jump_to_message_from(target_id, Some(mid));
                         }
                     },
                 )
@@ -638,7 +640,10 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 },
             )
         });
-        let down_label = if unread_count > 0 {
+        let has_return = !state.reply_returns.is_empty();
+        let down_label = if has_return {
+            "↩ Back".to_owned()
+        } else if unread_count > 0 {
             format!("↓ {unread_count}")
         } else {
             "↓".to_owned()
@@ -661,10 +666,14 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 },
             ),
             mention_btn,
-            chip_button(down_label, unread_count > 0, theme, |s: &mut AppState| {
-                s.highlighted_message_id = None;
-                s.timeline_jump_to = Some(0);
-            }),
+            chip_button(
+                down_label,
+                has_return || unread_count > 0,
+                theme,
+                |s: &mut AppState| {
+                    s.scroll_down_or_return();
+                },
+            ),
         ))
         .main_axis_alignment(MainAxisAlignment::End)
         .cross_axis_alignment(CrossAxisAlignment::Center)

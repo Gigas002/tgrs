@@ -14,7 +14,9 @@ use gpui::{
     ListState, UniformListScrollHandle, Window, actions, div, prelude::*, px,
 };
 use tgrs_app::settings::SharedSettings;
-use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry, MessageEntry, TdMessageSender};
+use tgrs_core::model::{
+    ChatFolderFilter, ChatKind, ChatListEntry, MessageEntry, ReplyReturnStack, TdMessageSender,
+};
 use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -122,6 +124,8 @@ pub struct TelegramApp {
     pub(crate) highlighted_message_id: Option<i64>,
     /// Active pinned message cursor when cycling the `44px` Pinned Message Strip.
     pub(crate) pinned_index: usize,
+    /// Stack of message IDs to return to after jumping to replied-to messages (`tdesktop` `_replyReturns`).
+    pub(crate) reply_returns: ReplyReturnStack,
 
     // Composer & popovers
     pub(crate) composer_input: Entity<TextInput>,
@@ -267,6 +271,7 @@ impl TelegramApp {
             text_selection: None,
             highlighted_message_id: None,
             pinned_index: 0,
+            reply_returns: ReplyReturnStack::default(),
             composer_input,
             reply_to: None,
             editing_message_id: None,
@@ -564,6 +569,36 @@ impl TelegramApp {
             self.status = Some(("Original message not in loaded history".to_owned(), false));
             cx.notify();
         }
+    }
+
+    /// Jumps to `target_id`, recording `from_id` on the reply-return stack (`tdesktop` `_replyReturns`)
+    /// so clicking the corner `↓` / `↩` button returns to the originating message.
+    pub(crate) fn jump_to_message_from(
+        &mut self,
+        target_id: i64,
+        from_id: Option<i64>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(origin) = from_id {
+            self.reply_returns.push(origin);
+        }
+        self.jump_to_message(target_id, cx);
+    }
+
+    /// Handles clicking the corner `↓` / `↩` button: pops the reply-return stack unless
+    /// `force_bottom` (`Ctrl+Click`) is held or the stack is empty, in which case it jumps
+    /// straight to the newest message and clears the stack (matches `tdesktop`).
+    pub(crate) fn scroll_down_or_return(&mut self, force_bottom: bool, cx: &mut Context<Self>) {
+        if !force_bottom && let Some(return_id) = self.reply_returns.pop() {
+            self.jump_to_message(return_id, cx);
+            return;
+        }
+        self.reply_returns.clear();
+        self.highlighted_message_id = None;
+        if let Some(last_row) = self.timeline_rows.len().checked_sub(1) {
+            self.timeline_list.scroll_to_reveal_item(last_row);
+        }
+        cx.notify();
     }
 }
 

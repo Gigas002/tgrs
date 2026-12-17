@@ -196,6 +196,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
                 st.selected_messages.clear();
                 st.highlighted_message_id = None;
                 st.pinned_index = 0;
+                st.reply_returns.clear();
                 st.clear_chat_previews();
                 st.timeline_jump_to = Some(0);
                 st.send(GuiCommand::OpenChat(cid));
