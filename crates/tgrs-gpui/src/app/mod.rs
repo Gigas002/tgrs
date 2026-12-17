@@ -88,6 +88,8 @@ pub struct TelegramApp {
     pub(crate) text_selection: Option<TextSelectionState>,
     /// Message id highlighted after jumping from a reply quote or search result.
     pub(crate) highlighted_message_id: Option<i64>,
+    /// Active pinned message cursor when cycling the `44px` Pinned Message Strip.
+    pub(crate) pinned_index: usize,
 
     // Composer & popovers
     pub(crate) composer_input: Entity<TextInput>,
@@ -229,6 +231,7 @@ impl TelegramApp {
             drag_anchor_msg: None,
             text_selection: None,
             highlighted_message_id: None,
+            pinned_index: 0,
             composer_input,
             reply_to: None,
             editing_message_id: None,
@@ -417,7 +420,7 @@ impl TelegramApp {
                 .cached_messages
                 .get(*msg_index)
                 .is_some_and(|m| m.id() == target_id),
-            TimelineRow::DateDivider(_) => false,
+            TimelineRow::DateDivider(_) | TimelineRow::UnreadDivider(_) => false,
         }) {
             self.highlighted_message_id = Some(target_id);
             self.timeline_list.scroll_to_reveal_item(row_idx);

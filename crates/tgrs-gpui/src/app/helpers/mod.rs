@@ -28,47 +28,6 @@ pub(crate) fn icon_btn(
         }))
 }
 
-pub(crate) fn folder_tab_el(
-    id: impl Into<gpui::ElementId>,
-    label: &'static str,
-    active: bool,
-    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(id.into())
-        .px(px(8.))
-        .pt(px(5.))
-        .pb(px(5.))
-        .rounded_t(px(6.))
-        .hover(|s| s.bg(NightPalette::surface_hover()))
-        .cursor_pointer()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(5.))
-        .on_click(on_click)
-        .child(
-            div()
-                .text_xs()
-                .font_weight(if active {
-                    gpui::FontWeight::SEMIBOLD
-                } else {
-                    gpui::FontWeight::MEDIUM
-                })
-                .text_color(if active {
-                    NightPalette::accent_text()
-                } else {
-                    NightPalette::text_secondary()
-                })
-                .child(label),
-        )
-        .child(div().w_full().h(px(2.)).rounded(px(1.)).bg(if active {
-            NightPalette::accent()
-        } else {
-            gpui::rgba(0x00000000)
-        }))
-}
-
 pub(crate) fn ctx_item(
     id: &'static str,
     label: &'static str,

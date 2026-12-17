@@ -6,11 +6,11 @@ use gpui::{
 };
 
 use tgrs_core::model::{
-    MediaKind, MessageEntry, TdMessageSender, format_short_timestamp, format_size,
+    ChatKind, MediaKind, MessageEntry, TdMessageSender, format_short_timestamp, format_size,
 };
 use tgrs_gpui_ui::{
     atoms::{
-        avatar::avatar_color,
+        avatar::{avatar_circle, avatar_color, initials_of},
         selectable_text::{SelectableText, word_bounds_at},
     },
     tokens::NightPalette,
@@ -287,6 +287,90 @@ impl TelegramApp {
                 )
         };
 
+        // 44px persistent Pinned Message Strip bar directly under the 54px Top Bar.
+        let pinned_msgs = self.store.open_chat_pinned_snapshot();
+        let pinned_bar = (!pinned_msgs.is_empty()).then(|| {
+            let total = pinned_msgs.len();
+            let idx = self.pinned_index % total;
+            let pm = &pinned_msgs[idx];
+            let target_id = pm.id();
+            let label = if total == 1 {
+                "Pinned message".to_owned()
+            } else {
+                format!("Pinned message #{}", idx + 1)
+            };
+            let snippet = pm.pinned_strip_preview(84);
+            div()
+                .id("pinned-strip")
+                .h(px(44.))
+                .px(px(14.))
+                .bg(NightPalette::surface())
+                .border_b_1()
+                .border_color(NightPalette::border())
+                .hover(|s| s.bg(NightPalette::surface_hover()))
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.jump_to_message(target_id, cx);
+                    this.pinned_index = (this.pinned_index + 1) % total.max(1);
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .w(px(3.))
+                                .h(px(28.))
+                                .rounded(px(2.))
+                                .bg(NightPalette::accent_text())
+                                .flex_shrink_0(),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(NightPalette::accent_text())
+                                        .child(label),
+                                )
+                                .child(
+                                    div()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_xs()
+                                        .text_color(NightPalette::text_secondary())
+                                        .child(snippet),
+                                ),
+                        ),
+                )
+                .child(icon_btn(
+                    "btn-pin-strip-all",
+                    "icons/menu.svg",
+                    false,
+                    cx.listener(move |this, _, _, _| {
+                        this.send(GuiCommand::LoadPinnedMessages(chat_id));
+                    }),
+                ))
+        });
+
+        let is_group_chat = self
+            .store
+            .chat_state(chat_id)
+            .is_some_and(|cs| cs.kind == ChatKind::Group);
+
         // True bottom-anchored virtualized chat timeline (`ListAlignment::Bottom`).
         let timeline = list(
             self.timeline_list.clone(),
@@ -316,15 +400,42 @@ impl TelegramApp {
                                 .child(day.clone()),
                         )
                         .into_any_element(),
+                    TimelineRow::UnreadDivider(count) => div()
+                        .w_full()
+                        .my(px(6.))
+                        .py(px(5.))
+                        .bg(NightPalette::surface())
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::accent_text())
+                                .child(if *count == 1 {
+                                    "1 unread message".to_owned()
+                                } else {
+                                    format!("{count} unread messages")
+                                }),
+                        )
+                        .into_any_element(),
                     TimelineRow::Message {
                         msg_index,
                         is_grouped,
+                        is_last_in_group,
                     } => {
                         let Some(msg) = this.cached_messages.get(*msg_index) else {
                             return div().into_any_element();
                         };
-                        this.render_message_row(chat_id, msg, *is_grouped, cx)
-                            .into_any_element()
+                        this.render_message_row(
+                            chat_id,
+                            msg,
+                            *is_grouped,
+                            *is_last_in_group,
+                            is_group_chat,
+                            cx,
+                        )
+                        .into_any_element()
                     }
                 }
             }),
@@ -335,6 +446,7 @@ impl TelegramApp {
         let composer_area = self.render_composer(chat_id, cx);
         let has_rows = !self.timeline_rows.is_empty();
         let last_row = self.timeline_rows.len().saturating_sub(1);
+        let (unread_count, unread_mentions) = self.store.open_chat_unread_counts();
         let timeline_wrap = div()
             .relative()
             .flex_1()
@@ -342,6 +454,48 @@ impl TelegramApp {
             .flex()
             .flex_col()
             .child(timeline)
+            .when(has_rows && unread_mentions > 0, |w| {
+                w.child(
+                    div()
+                        .id("btn-unread-mentions")
+                        .absolute()
+                        .bottom(px(60.))
+                        .right(px(16.))
+                        .size(px(38.))
+                        .rounded_full()
+                        .bg(NightPalette::surface_elevated())
+                        .border_1()
+                        .border_color(NightPalette::border())
+                        .shadow_md()
+                        .hover(|s| s.bg(NightPalette::surface_hover()))
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_sm()
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(NightPalette::text_primary())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.timeline_list.scroll_to_reveal_item(last_row);
+                            cx.notify();
+                        }))
+                        .child("@")
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(-5.))
+                                .right(px(-3.))
+                                .px(px(5.))
+                                .py(px(1.))
+                                .rounded(px(9.))
+                                .bg(NightPalette::badge_unread())
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(rgb(0xFFFFFF))
+                                .child(unread_mentions.to_string()),
+                        ),
+                )
+            })
             .when(has_rows, |w| {
                 w.child(
                     div()
@@ -349,7 +503,7 @@ impl TelegramApp {
                         .absolute()
                         .bottom(px(12.))
                         .right(px(16.))
-                        .size(px(36.))
+                        .size(px(38.))
                         .rounded_full()
                         .bg(NightPalette::surface_elevated())
                         .border_1()
@@ -368,7 +522,23 @@ impl TelegramApp {
                             this.timeline_list.scroll_to_reveal_item(last_row);
                             cx.notify();
                         }))
-                        .child("↓"),
+                        .child("↓")
+                        .when(unread_count > 0, |btn| {
+                            btn.child(
+                                div()
+                                    .absolute()
+                                    .top(px(-5.))
+                                    .right(px(-3.))
+                                    .px(px(5.))
+                                    .py(px(1.))
+                                    .rounded(px(9.))
+                                    .bg(NightPalette::badge_unread())
+                                    .text_xs()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(rgb(0xFFFFFF))
+                                    .child(unread_count.to_string()),
+                            )
+                        }),
                 )
             });
 
@@ -387,6 +557,7 @@ impl TelegramApp {
                 }),
             )
             .child(header)
+            .children(pinned_bar)
             .child(timeline_wrap)
             .child(composer_area)
     }
@@ -396,6 +567,8 @@ impl TelegramApp {
         chat_id: i64,
         msg: &MessageEntry,
         is_grouped: bool,
+        is_last_in_group: bool,
+        is_group_chat: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let mid = msg.id();
@@ -521,7 +694,7 @@ impl TelegramApp {
                         .text_xs()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(avatar_color(sender_id))
-                        .child(sender),
+                        .child(sender.clone()),
                 )
             })
             .when_some(reply_info, |b, (target_id, rsender, rtext)| {
@@ -968,8 +1141,22 @@ impl TelegramApp {
                 div()
                     .w_full()
                     .flex()
+                    .items_end()
+                    .gap(px(8.))
                     .when(is_outgoing, |d| d.justify_end())
                     .when(!is_outgoing, |d| d.justify_start())
+                    .when(!is_outgoing && is_group_chat, |d| {
+                        if is_last_in_group {
+                            d.child(avatar_circle(
+                                initials_of(&sender),
+                                avatar_color(sender_id),
+                                33.0,
+                                false,
+                            ))
+                        } else {
+                            d.child(div().w(px(33.)).flex_shrink_0())
+                        }
+                    })
                     .child(bubble),
             )
     }
