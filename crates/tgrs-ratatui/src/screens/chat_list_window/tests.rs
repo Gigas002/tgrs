@@ -369,3 +369,58 @@ fn a_pinned_chat_moves_with_the_selection() {
     );
     assert_eq!(window.chat_list_state.selected(), Some(3));
 }
+
+#[test]
+fn bracket_keys_cycle_chat_folder_filter_and_update_pane_title() {
+    use crate::app::action::Modifiers;
+    use tgrs_core::model::ChatFolderFilter;
+    use tgrs_tdlib::convert::OrderedChat;
+    use tgrs_tdlib::tdlib_rs::{enums::ChatList, types::ChatPosition};
+
+    let mut window = create_test_chat_list_window();
+    let store = window.app_context.store();
+    store.chats_index().insert(OrderedChat {
+        chat_id: 1,
+        position: ChatPosition {
+            list: ChatList::Main,
+            order: 1,
+            is_pinned: false,
+            source: None,
+        },
+    });
+    store.archive_index().insert(OrderedChat {
+        chat_id: 2,
+        position: ChatPosition {
+            list: ChatList::Archive,
+            order: 1,
+            is_pinned: false,
+            source: None,
+        },
+    });
+    window.rebuild_visible_chats();
+    window.focused = true;
+
+    assert_eq!(window.active_folder, ChatFolderFilter::All);
+    assert_eq!(view_model::build(&window, 10).list.title, "Chats");
+    assert_eq!(window.visible_chats.len(), 2); // Archive row + chat 1
+
+    let none = Modifiers::from(crossterm::event::KeyModifiers::NONE);
+    window.update(Action::Key(KeyCode::Char(']'), none.clone()));
+    assert_eq!(window.active_folder, ChatFolderFilter::Unread);
+    assert_eq!(view_model::build(&window, 10).list.title, "Chats [Unread]");
+    assert!(window.visible_chats.is_empty());
+
+    window.update(Action::Key(KeyCode::Char(']'), none.clone()));
+    assert_eq!(window.active_folder, ChatFolderFilter::Personal);
+    assert_eq!(window.visible_chats.len(), 1);
+    assert_eq!(window.visible_chats[0].chat_id, 1);
+
+    // Step backward past All to Archive
+    window.update(Action::Key(KeyCode::Char('['), none.clone()));
+    window.update(Action::Key(KeyCode::Char('['), none.clone()));
+    window.update(Action::Key(KeyCode::Char('['), none));
+    assert_eq!(window.active_folder, ChatFolderFilter::Archived);
+    assert_eq!(view_model::build(&window, 10).list.title, "Chats [Archive]");
+    assert_eq!(window.visible_chats.len(), 1);
+    assert_eq!(window.visible_chats[0].chat_id, 2);
+}
