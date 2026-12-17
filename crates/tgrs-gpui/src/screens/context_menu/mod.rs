@@ -1,6 +1,6 @@
 //! Cursor-anchored right-click context menus for chats and messages.
 
-use gpui::{Context, anchored, deferred, div, prelude::*, px};
+use gpui::{Context, Focusable, anchored, deferred, div, prelude::*, px};
 use tgrs_core::model::MessageEntry;
 use tgrs_gpui_ui::tokens::NightPalette;
 
@@ -215,6 +215,7 @@ impl TelegramApp {
                     .as_ref()
                     .filter(|s| s.message_id == message_id)
                     .and_then(|s| s.selected_text().map(str::to_owned));
+                let quote_slice = selected_slice.clone();
                 let copy_label = if selected_slice.is_some() {
                     "Copy selected text"
                 } else {
@@ -237,12 +238,36 @@ impl TelegramApp {
                         "m-reply",
                         "Reply",
                         false,
-                        cx.listener(move |this, _, _, cx| {
+                        cx.listener(move |this, _, window, cx| {
                             this.reply_to = Some((message_id, preview_text.clone()));
                             this.context_menu = None;
+                            let fh = this.composer_input.read(cx).focus_handle(cx);
+                            window.focus(&fh, cx);
                             cx.notify();
                         }),
                     ))
+                    .when_some(quote_slice, |menu, quote| {
+                        menu.child(ctx_item(
+                            "m-quote-reply",
+                            "Quote & Reply",
+                            false,
+                            cx.listener(move |this, _, window, cx| {
+                                let trimmed = quote.trim();
+                                let snippet = if trimmed.chars().count() > 64 {
+                                    let cut: String = trimmed.chars().take(64).collect();
+                                    format!("“{cut}…”")
+                                } else {
+                                    format!("“{trimmed}”")
+                                };
+                                this.reply_to = Some((message_id, snippet));
+                                this.text_selection = None;
+                                this.context_menu = None;
+                                let fh = this.composer_input.read(cx).focus_handle(cx);
+                                window.focus(&fh, cx);
+                                cx.notify();
+                            }),
+                        ))
+                    })
                     .when(!copy_payload.is_empty(), |menu| {
                         menu.child(ctx_item(
                             "m-copy-text",

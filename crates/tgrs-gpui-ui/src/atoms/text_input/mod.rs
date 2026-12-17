@@ -35,6 +35,11 @@ mod input_actions {
             Submit,
             InsertNewline,
             UpArrow,
+            FormatBold,
+            FormatItalic,
+            FormatStrike,
+            FormatCode,
+            FormatSpoiler,
         ]
     );
 }
@@ -50,6 +55,8 @@ pub enum InputEvent {
     Submitted(String),
     /// User pressed Up Arrow while the input is empty (e.g. edit last outgoing message).
     UpPressed,
+    /// User pressed `Ctrl+V` when the clipboard contains no text (e.g. an image or file URI list).
+    PasteNonText,
 }
 
 /// Registers default keybindings for all [`TextInput`] instances.
@@ -70,7 +77,55 @@ pub fn bind_input_keys(cx: &mut App) {
         KeyBinding::new("shift-enter", InsertNewline, Some("TgrsInput")),
         KeyBinding::new("enter", Submit, Some("TgrsInput")),
         KeyBinding::new("up", UpArrow, Some("TgrsInput")),
+        KeyBinding::new("ctrl-b", FormatBold, Some("TgrsInput")),
+        KeyBinding::new("ctrl-i", FormatItalic, Some("TgrsInput")),
+        KeyBinding::new("ctrl-shift-x", FormatStrike, Some("TgrsInput")),
+        KeyBinding::new("ctrl-shift-m", FormatCode, Some("TgrsInput")),
+        KeyBinding::new("ctrl-shift-p", FormatSpoiler, Some("TgrsInput")),
     ]);
+}
+
+/// Wraps (or unwraps, if already immediately delimited) `range` inside `content` with
+/// Telegram Desktop Markdown `delimiter` (`**`, `__`, `~~`, `` ` ``, `||`).
+///
+/// When `range` is empty, inserts `delimiter + delimiter` and places the cursor in between.
+pub fn wrap_selection(
+    content: &str,
+    range: Range<usize>,
+    delimiter: &str,
+) -> (String, Range<usize>) {
+    let len = content.len();
+    let mut start = range.start.min(len);
+    let mut end = range.end.min(len);
+    while start > 0 && !content.is_char_boundary(start) {
+        start -= 1;
+    }
+    while end < len && !content.is_char_boundary(end) {
+        end += 1;
+    }
+    if start > end {
+        std::mem::swap(&mut start, &mut end);
+    }
+    let dlen = delimiter.len();
+    if start < end
+        && start >= dlen
+        && end + dlen <= len
+        && &content[start - dlen..start] == delimiter
+        && &content[end..end + dlen] == delimiter
+    {
+        let mut out = String::with_capacity(len - 2 * dlen);
+        out.push_str(&content[..start - dlen]);
+        out.push_str(&content[start..end]);
+        out.push_str(&content[end + dlen..]);
+        return (out, (start - dlen)..(end - dlen));
+    }
+    let mut out = String::with_capacity(len + 2 * dlen);
+    out.push_str(&content[..start]);
+    out.push_str(delimiter);
+    out.push_str(&content[start..end]);
+    out.push_str(delimiter);
+    out.push_str(&content[end..]);
+    (out, (start + dlen)..(end + dlen))
 }
 
 /// Interactive single-line text input entity styled for Telegram Night.
@@ -213,9 +268,50 @@ impl TextInput {
         }
     }
 
+    fn apply_format(&mut self, delimiter: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (next, next_range) = wrap_selection(
+            self.content.as_ref(),
+            self.selected_range.clone(),
+            delimiter,
+        );
+        self.content = next.clone().into();
+        self.selected_range = next_range;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(InputEvent::Changed(next));
+        cx.notify();
+    }
+
+    fn format_bold(&mut self, _: &FormatBold, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_format("**", window, cx);
+    }
+
+    fn format_italic(&mut self, _: &FormatItalic, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_format("__", window, cx);
+    }
+
+    fn format_strike(&mut self, _: &FormatStrike, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_format("~~", window, cx);
+    }
+
+    fn format_code(&mut self, _: &FormatCode, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_format("`", window, cx);
+    }
+
+    fn format_spoiler(&mut self, _: &FormatSpoiler, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_format("||", window, cx);
+    }
+
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        if let Some(text) = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .filter(|t| !t.is_empty())
+        {
             self.replace_text_in_range(None, &text.replace('\n', " "), window, cx);
+        } else {
+            cx.emit(InputEvent::PasteNonText);
         }
     }
 
@@ -716,6 +812,11 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::insert_newline))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::up_arrow))
+            .on_action(cx.listener(Self::format_bold))
+            .on_action(cx.listener(Self::format_italic))
+            .on_action(cx.listener(Self::format_strike))
+            .on_action(cx.listener(Self::format_code))
+            .on_action(cx.listener(Self::format_spoiler))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -731,3 +832,6 @@ impl Focusable for TextInput {
         self.focus_handle.clone()
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -559,6 +559,18 @@ impl TelegramApp {
                     this.drag_anchor_msg = None;
                 }),
             )
+            .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
+                let paths: Vec<String> = external
+                    .paths()
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect();
+                if !paths.is_empty() {
+                    this.overlay_input.update(cx, |i, cx| i.clear(cx));
+                    this.overlay = ActiveOverlay::SendAsPrompt { paths };
+                    cx.notify();
+                }
+            }))
             .child(header)
             .children(pinned_bar)
             .child(timeline_wrap)

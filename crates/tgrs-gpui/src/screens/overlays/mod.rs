@@ -162,6 +162,10 @@ impl TelegramApp {
                     .text_sm()
                     .text_color(NightPalette::text_primary())
                     .child("Enter — Send message / Shift+Enter — Newline")
+                    .child("Ctrl+B / Ctrl+I — Bold (**text**) / Italic (__text__)")
+                    .child("Ctrl+Shift+X / M / P — Strike (~~) / Code (`) / Spoiler (||)")
+                    .child("Ctrl+V — Paste text, clipboard image, or copied files")
+                    .child("Drag & drop files onto chat — Send media/files with optional caption")
                     .child("↑ (empty composer) — Edit last outgoing message")
                     .child("Ctrl+C — Copy highlighted text or selected messages")
                     .child("Ctrl+F — Search messages in current chat")
@@ -171,9 +175,9 @@ impl TelegramApp {
                     .child("Ctrl+1..8 — Open pinned chat 1..8 · Ctrl+0 Saved · Ctrl+9 Archive")
                     .child("Ctrl+R — Toggle chat read/unread")
                     .child("Esc — Close popover, drawer, reply, or selection")
-                    .child("Drag inside bubble — Select text; double/triple-click for word/all")
+                    .child("Drag inside bubble — Select text; right-click for Quote & Reply")
                     .child("Double-click message row — Quick reply")
-                    .child("Click reply quote — Jump to and highlight original message")
+                    .child("Click reply quote — Jump to original; click ↩ (Ctrl+Click ↓ for bottom)")
                     .child("Right-click chat or message — Context menu & reactions")
                     .child("Ctrl+Click or drag across rows — Multi-select for copy/forward/delete")
                     .child("@gif / @pic / @vid <query> — Inline bot results")
@@ -839,6 +843,19 @@ impl TelegramApp {
                 )
             }
             ActiveOverlay::SendAsPrompt { paths } => {
+                let any_photo = paths.iter().any(tgrs_app::photo::can_send_as_photo);
+                let file_names: Vec<String> = paths
+                    .iter()
+                    .take(6)
+                    .map(|p| {
+                        std::path::Path::new(p)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(p)
+                            .to_owned()
+                    })
+                    .collect();
+                let extra = paths.len().saturating_sub(file_names.len());
                 let p1 = paths.clone();
                 let p2 = paths;
                 (
@@ -847,25 +864,57 @@ impl TelegramApp {
                         .flex()
                         .flex_col()
                         .gap(px(8.))
-                        .child(drawer_row(
-                            "Send as compressed photo",
-                            "Fast inline preview",
-                            cx.listener(move |this, _, _, cx| {
-                                this.send(GuiCommand::SendFiles {
-                                    paths: p1.clone(),
-                                    send_as: SendAs::Photos,
-                                });
-                                this.overlay = ActiveOverlay::None;
-                                cx.notify();
-                            }),
-                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .text_xs()
+                                .text_color(NightPalette::text_secondary())
+                                .children(file_names.into_iter().map(|name| div().child(name)))
+                                .when(extra > 0, |col| col.child(format!("+{extra} more file(s)"))),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(NightPalette::text_secondary())
+                                .child("Optional caption:"),
+                        )
+                        .child(
+                            div()
+                                .px(px(10.))
+                                .py(px(7.))
+                                .rounded(px(8.))
+                                .bg(NightPalette::surface_elevated())
+                                .text_sm()
+                                .child(self.overlay_input.clone()),
+                        )
+                        .when(any_photo, |col| {
+                            col.child(drawer_row(
+                                "Send as compressed photo",
+                                "Fast inline preview",
+                                cx.listener(move |this, _, _, cx| {
+                                    let caption =
+                                        this.overlay_input.read(cx).value().trim().to_owned();
+                                    this.send(GuiCommand::SendFiles {
+                                        paths: p1.clone(),
+                                        send_as: SendAs::Photos,
+                                        caption,
+                                    });
+                                    this.overlay = ActiveOverlay::None;
+                                    cx.notify();
+                                }),
+                            ))
+                        })
                         .child(drawer_row(
                             "Send as original file",
                             "No compression",
                             cx.listener(move |this, _, _, cx| {
+                                let caption = this.overlay_input.read(cx).value().trim().to_owned();
                                 this.send(GuiCommand::SendFiles {
                                     paths: p2.clone(),
                                     send_as: SendAs::Files,
+                                    caption,
                                 });
                                 this.overlay = ActiveOverlay::None;
                                 cx.notify();

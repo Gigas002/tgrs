@@ -132,12 +132,14 @@ pub enum GuiCommand {
     PickFiles,
     /// Paste files/image from clipboard.
     PasteAttachment,
-    /// Send chosen files as photos or documents.
+    /// Send chosen files as photos or documents, with an optional caption.
     SendFiles {
         /// File paths.
         paths: Vec<String>,
         /// Photos vs files.
         send_as: SendAs,
+        /// Optional caption attached to the first file/album item.
+        caption: String,
     },
     /// Open the media attached to a message via XDG Desktop Portal.
     OpenMedia(i64),

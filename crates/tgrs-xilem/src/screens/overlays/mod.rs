@@ -91,10 +91,10 @@ pub fn overlay_view(state: &mut AppState) -> Option<impl WidgetView<AppState> + 
                 )
                 .boxed(),
             ),
-            ActiveOverlay::SendAsPrompt { paths } => (
+            ActiveOverlay::SendAsPrompt { paths, caption } => (
                 "Send media".to_owned(),
                 Some(format!("{} file(s) selected", paths.len())),
-                actions::send_as_body(paths, theme).boxed(),
+                actions::send_as_body(paths, caption, theme).boxed(),
             ),
             ActiveOverlay::SearchMessages { query, results } => (
                 "Search messages".to_owned(),

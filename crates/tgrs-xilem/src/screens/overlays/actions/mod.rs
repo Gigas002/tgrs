@@ -414,33 +414,54 @@ pub fn reaction_picker_body(
     flex_col(buttons).gap(Length::px(theme.spacing.xs))
 }
 
-pub fn send_as_body(paths: Vec<String>, theme: Theme) -> impl WidgetView<AppState> + use<> {
+pub fn send_as_body(
+    paths: Vec<String>,
+    caption: String,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
+    let any_photo = paths.iter().any(tgrs_app::photo::can_send_as_photo);
     let p1 = paths.clone();
     let p2 = paths.clone();
+    let c1 = caption.clone();
+    let c2 = caption.clone();
     let list = paths.join("\n");
     flex_col((
         muted_label(list, theme),
+        text_input(caption, |s: &mut AppState, val| {
+            if let ActiveOverlay::SendAsPrompt {
+                ref mut caption, ..
+            } = s.overlay
+            {
+                *caption = val;
+            }
+        })
+        .font(theme.font_family())
+        .placeholder("Optional caption…"),
         flex_row((
-            chip_button(
-                "Send as Photos".to_owned(),
-                true,
-                theme,
-                move |s: &mut AppState| {
-                    s.send(GuiCommand::SendFiles {
-                        paths: p1.clone(),
-                        send_as: SendAs::Photos,
-                    });
-                    s.overlay = ActiveOverlay::None;
-                },
-            ),
+            any_photo.then(|| {
+                chip_button(
+                    "Send as Photos".to_owned(),
+                    true,
+                    theme,
+                    move |s: &mut AppState| {
+                        s.send(GuiCommand::SendFiles {
+                            paths: p1.clone(),
+                            send_as: SendAs::Photos,
+                            caption: c1.trim().to_owned(),
+                        });
+                        s.overlay = ActiveOverlay::None;
+                    },
+                )
+            }),
             chip_button(
                 "Send as Files".to_owned(),
-                false,
+                !any_photo,
                 theme,
                 move |s: &mut AppState| {
                     s.send(GuiCommand::SendFiles {
                         paths: p2.clone(),
                         send_as: SendAs::Files,
+                        caption: c2.trim().to_owned(),
                     });
                     s.overlay = ActiveOverlay::None;
                 },
