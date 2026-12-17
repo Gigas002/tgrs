@@ -312,7 +312,7 @@ impl Client {
             params.api_hash.clone(),
             params.system_language_code.clone(),
             params.device_model.clone(),
-            String::new(),
+            params.system_version.clone(),
             params.application_version.clone(),
             self.client_id,
         )

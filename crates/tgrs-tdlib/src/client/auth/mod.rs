@@ -23,6 +23,8 @@ pub struct TdParams {
     pub system_language_code: String,
     /// The device model reported to Telegram.
     pub device_model: String,
+    /// The operating system version reported to Telegram.
+    pub system_version: String,
     /// The application version reported to Telegram.
     pub application_version: String,
     /// A proxy to Telegram.
@@ -46,6 +48,7 @@ impl fmt::Debug for TdParams {
             .field("use_test_dc", &self.use_test_dc)
             .field("system_language_code", &self.system_language_code)
             .field("device_model", &self.device_model)
+            .field("system_version", &self.system_version)
             .field("application_version", &self.application_version)
             .field(
                 "proxy",
