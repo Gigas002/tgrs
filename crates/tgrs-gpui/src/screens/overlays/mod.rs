@@ -6,7 +6,7 @@ use tgrs_core::model::{
     SharedMediaFilter, format_short_timestamp, format_size,
 };
 use tgrs_gpui_ui::{
-    atoms::avatar::{avatar_color, initials_of},
+    atoms::avatar::{avatar_circle, avatar_color, initials_of},
     tokens::NightPalette,
 };
 use tgrs_tdlib::client::SendAs;
@@ -657,6 +657,74 @@ impl TelegramApp {
                     )
                 };
 
+                let members = self.store.chat_members_preview(chat_id);
+                let members_section = (!members.is_empty()).then(|| {
+                    div()
+                        .mt(px(12.))
+                        .pt(px(10.))
+                        .border_t_1()
+                        .border_color(NightPalette::border())
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::accent_text())
+                                .child(format!("MEMBERS · {}", members.len())),
+                        )
+                        .children(members.into_iter().map(|m| {
+                            div()
+                                .py(px(4.))
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .child(avatar_circle(
+                                    initials_of(&m.name),
+                                    avatar_color(m.user_id),
+                                    34.0,
+                                    m.is_online,
+                                ))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .text_xs()
+                                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                                .text_color(NightPalette::text_primary())
+                                                .child(m.name),
+                                        )
+                                        .when(!m.status.is_empty(), |col| {
+                                            col.child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(if m.is_online {
+                                                        NightPalette::accent_text()
+                                                    } else {
+                                                        NightPalette::text_secondary()
+                                                    })
+                                                    .child(m.status),
+                                            )
+                                        }),
+                                )
+                                .when_some(m.role, |row, role| {
+                                    row.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(NightPalette::accent_text())
+                                            .child(role),
+                                    )
+                                })
+                        }))
+                });
+
                 (
                     "Chat Info",
                     div()
@@ -696,7 +764,8 @@ impl TelegramApp {
                                     }))
                                     .child("Load more"),
                             )
-                        }),
+                        })
+                        .children(members_section),
                 )
             }
             ActiveOverlay::ForwardPicker {

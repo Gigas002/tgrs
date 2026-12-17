@@ -49,7 +49,7 @@ pub use notification_settings::{
 pub use privacy::{
     Audience, Exception, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
 };
-pub use profile::{Profile, ProfileSource};
+pub use profile::{MemberPreview, Profile, ProfileSource};
 pub use profile_edit::{ProfileChange, ProfileEdit, ProfileField, profile_change_failure};
 pub use session::{DeviceKind, SessionEntry, SignInAlert};
 pub use sticker::{StickerEntry, StickerSetEntry};

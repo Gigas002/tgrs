@@ -4,7 +4,7 @@ use gpui::{
     Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, rgb, svg,
     uniform_list,
 };
-use tgrs_core::model::format_short_timestamp;
+use tgrs_core::model::{ChatFolderFilter, TdMessageSender, format_short_timestamp};
 use tgrs_gpui_ui::{
     atoms::avatar::{avatar_circle, avatar_color, initials_of},
     tokens::NightPalette,
@@ -27,12 +27,33 @@ impl TelegramApp {
         }
         let chat_count = self.cached_chats.len();
 
-        let top_bar = div()
+        let all_chats = self.store.chat_list();
+        let archived_chats = self.store.archived_chat_list();
+        let folder_unread = |folder: ChatFolderFilter| -> i32 {
+            let list = if folder == ChatFolderFilter::Archived {
+                &archived_chats
+            } else {
+                &all_chats
+            };
+            list.iter()
+                .filter(|c| folder == ChatFolderFilter::Archived || folder.matches(c))
+                .filter(|c| c.unread_count > 0 || c.is_marked_as_unread)
+                .count() as i32
+        };
+
+        // 68px official Telegram Desktop vertical Folders Rail (#0E1621)
+        let folders_rail = div()
+            .w(px(68.))
+            .flex_shrink_0()
+            .h_full()
+            .bg(NightPalette::bg())
+            .border_r_1()
+            .border_color(NightPalette::border())
             .flex()
+            .flex_col()
             .items_center()
-            .gap(px(8.))
-            .px(px(10.))
             .py(px(10.))
+            .gap(px(4.))
             .child(icon_btn(
                 "btn-menu",
                 "icons/menu.svg",
@@ -46,6 +67,108 @@ impl TelegramApp {
                     cx.notify();
                 }),
             ))
+            .children(ChatFolderFilter::ALL.into_iter().map(|folder| {
+                let active = self.active_folder == folder;
+                let unread = folder_unread(folder);
+                let glyph = match folder {
+                    ChatFolderFilter::All => "💬",
+                    ChatFolderFilter::Unread => "●",
+                    ChatFolderFilter::Personal => "👤",
+                    ChatFolderFilter::Groups => "👥",
+                    ChatFolderFilter::Channels => "📢",
+                    ChatFolderFilter::Archived => "📦",
+                };
+                div()
+                    .id(("rail-folder", folder as usize))
+                    .relative()
+                    .w(px(58.))
+                    .py(px(7.))
+                    .rounded(px(10.))
+                    .bg(if active {
+                        NightPalette::surface_elevated()
+                    } else {
+                        NightPalette::bg()
+                    })
+                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                    .cursor_pointer()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(2.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.active_folder != folder {
+                            this.active_folder = folder;
+                            this.refresh_sidebar_cache(cx);
+                        }
+                    }))
+                    .when(active, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .left(px(-5.))
+                                .top(px(10.))
+                                .w(px(3.))
+                                .h(px(28.))
+                                .rounded(px(2.))
+                                .bg(NightPalette::accent_text()),
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(if active {
+                                NightPalette::accent_text()
+                            } else {
+                                NightPalette::text_secondary()
+                            })
+                            .child(glyph),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(if active {
+                                gpui::FontWeight::SEMIBOLD
+                            } else {
+                                gpui::FontWeight::NORMAL
+                            })
+                            .text_color(if active {
+                                NightPalette::accent_text()
+                            } else {
+                                NightPalette::text_secondary()
+                            })
+                            .child(folder.label()),
+                    )
+                    .when(unread > 0, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(3.))
+                                .right(px(3.))
+                                .px(px(5.))
+                                .py(px(1.))
+                                .rounded(px(8.))
+                                .bg(if active {
+                                    NightPalette::badge_unread()
+                                } else {
+                                    NightPalette::badge_muted()
+                                })
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(rgb(0xFFFFFF))
+                                .child(unread.to_string()),
+                        )
+                    })
+            }));
+
+        let top_bar = div()
+            .h(px(54.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(12.))
+            .border_b_1()
+            .border_color(NightPalette::border())
             .child(
                 div()
                     .flex_1()
@@ -55,33 +178,6 @@ impl TelegramApp {
                     .bg(NightPalette::surface_elevated())
                     .text_sm()
                     .child(self.search_input.clone()),
-            );
-
-        let folder_tabs = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(2.))
-            .px(px(8.))
-            .border_b_1()
-            .border_color(NightPalette::border())
-            .children(
-                tgrs_core::model::ChatFolderFilter::ALL
-                    .into_iter()
-                    .map(|folder| {
-                        let active = self.active_folder == folder;
-                        folder_tab_el(
-                            ("tab-folder", folder as usize),
-                            folder.label(),
-                            active,
-                            cx.listener(move |this, _, _, cx| {
-                                if this.active_folder != folder {
-                                    this.active_folder = folder;
-                                    this.refresh_sidebar_cache(cx);
-                                }
-                            }),
-                        )
-                    }),
             );
 
         let chat_list = uniform_list(
@@ -94,21 +190,33 @@ impl TelegramApp {
                         let cid = c.chat_id;
                         let is_selected = cid == open_chat_id;
                         let draft = this.store.draft(cid, None);
-                        let (last_text, last_time) = c
+                        let me_id = this.store.me();
+                        let (last_text, last_time, last_check) = c
                             .last_message
                             .as_ref()
                             .map(|m| {
+                                let is_out = matches!(
+                                    m.sender(),
+                                    TdMessageSender::User(uid) if uid == me_id
+                                );
+                                let check = if is_out {
+                                    if c.last_read_outbox_message_id.is_some_and(|r| r >= m.id()) {
+                                        "✓✓ "
+                                    } else {
+                                        "✓ "
+                                    }
+                                } else {
+                                    ""
+                                };
                                 (
                                     m.pinned_strip_preview(32),
                                     format_short_timestamp(m.timestamp()),
+                                    check,
                                 )
                             })
                             .unwrap_or_default();
-                        let snippet = if !draft.is_empty() {
-                            format!("Draft: {draft}")
-                        } else {
-                            last_text
-                        };
+                        let has_draft = !draft.is_empty();
+                        let snippet = if has_draft { draft } else { last_text };
                         let bg = if is_selected {
                             NightPalette::surface_selected()
                         } else {
@@ -206,7 +314,7 @@ impl TelegramApp {
                                                     } else {
                                                         NightPalette::text_secondary()
                                                     })
-                                                    .child(last_time),
+                                                    .child(format!("{last_check}{last_time}")),
                                             ),
                                     )
                                     .child(
@@ -219,16 +327,51 @@ impl TelegramApp {
                                                 div()
                                                     .flex_1()
                                                     .min_w_0()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(px(4.))
                                                     .overflow_hidden()
-                                                    .whitespace_nowrap()
-                                                    .text_xs()
-                                                    .text_color(if is_selected {
-                                                        NightPalette::text_primary()
-                                                    } else {
-                                                        NightPalette::text_secondary()
+                                                    .when(has_draft, |d| {
+                                                        d.child(
+                                                            div()
+                                                                .flex_shrink_0()
+                                                                .text_xs()
+                                                                .font_weight(
+                                                                    gpui::FontWeight::MEDIUM,
+                                                                )
+                                                                .text_color(NightPalette::danger())
+                                                                .child("Draft:"),
+                                                        )
                                                     })
-                                                    .child(snippet),
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w_0()
+                                                            .overflow_hidden()
+                                                            .whitespace_nowrap()
+                                                            .text_xs()
+                                                            .text_color(if is_selected {
+                                                                NightPalette::text_primary()
+                                                            } else {
+                                                                NightPalette::text_secondary()
+                                                            })
+                                                            .child(snippet),
+                                                    ),
                                             )
+                                            .when(c.unread_mention_count > 0, |row| {
+                                                row.child(
+                                                    div()
+                                                        .flex_shrink_0()
+                                                        .px(px(5.))
+                                                        .py(px(1.))
+                                                        .rounded(px(10.))
+                                                        .bg(NightPalette::badge_unread())
+                                                        .text_xs()
+                                                        .font_weight(gpui::FontWeight::BOLD)
+                                                        .text_color(rgb(0xFFFFFF))
+                                                        .child("@"),
+                                                )
+                                            })
                                             .when(c.unread_count > 0, |row| {
                                                 let (b_bg, b_fg) = if is_selected {
                                                     (
@@ -274,7 +417,7 @@ impl TelegramApp {
         .track_scroll(&self.sidebar_scroll)
         .flex_1();
 
-        div()
+        let list_col = div()
             .w(px(sidebar_w))
             .flex_shrink_0()
             .h_full()
@@ -284,8 +427,14 @@ impl TelegramApp {
             .border_r_1()
             .border_color(NightPalette::border())
             .child(top_bar)
-            .child(folder_tabs)
-            .child(chat_list)
+            .child(chat_list);
+
+        div()
+            .flex_shrink_0()
+            .h_full()
+            .flex()
+            .child(folders_rail)
+            .child(list_col)
     }
 
     pub(crate) fn render_forum_topics_sidebar(
