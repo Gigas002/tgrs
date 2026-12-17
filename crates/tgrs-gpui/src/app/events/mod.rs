@@ -137,10 +137,14 @@ impl TelegramApp {
             .value()
             .trim()
             .to_ascii_lowercase();
-        let chats = if self.show_archived {
+        let chats = if self.active_folder == tgrs_core::model::ChatFolderFilter::Archived {
             self.store.archived_chat_list()
         } else {
-            self.store.chat_list()
+            self.store
+                .chat_list()
+                .into_iter()
+                .filter(|c| self.active_folder.matches(c))
+                .collect()
         };
         self.cached_chats = if filter.is_empty() {
             chats

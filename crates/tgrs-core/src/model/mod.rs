@@ -31,7 +31,7 @@ mod tests;
 
 pub use activity::{ACTIVITY_TIMEOUT, ActivityKind, ChatActivity, activity_text};
 pub use alert::MessageAlert;
-pub use chat::{ChatKind, ChatListEntry, ChatState, PinMoveError, move_pinned};
+pub use chat::{ChatFolderFilter, ChatKind, ChatListEntry, ChatState, PinMoveError, move_pinned};
 pub use ids::{ChatId, MessageId};
 pub use inline_query::{
     InlineBotResult, InlineQueryResponse, InlineResultKind, parse_inline_bot_query,

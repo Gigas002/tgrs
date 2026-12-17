@@ -130,6 +130,62 @@ pub enum PinMoveError {
     AtEdge,
 }
 
+/// Built-in chat list folder/category tabs shared across frontends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum ChatFolderFilter {
+    /// All main chats.
+    #[default]
+    All,
+    /// Unread chats (or marked unread).
+    Unread,
+    /// Private, secret, saved, and bot chats.
+    Personal,
+    /// Basic groups and supergroups.
+    Groups,
+    /// Broadcast channels.
+    Channels,
+    /// Archived chat list.
+    Archived,
+}
+
+impl ChatFolderFilter {
+    /// Every built-in folder tab in display order.
+    pub const ALL: [Self; 6] = [
+        Self::All,
+        Self::Unread,
+        Self::Personal,
+        Self::Groups,
+        Self::Channels,
+        Self::Archived,
+    ];
+
+    /// Short tab label shown in the sidebar.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Unread => "Unread",
+            Self::Personal => "Personal",
+            Self::Groups => "Groups",
+            Self::Channels => "Channels",
+            Self::Archived => "Archive",
+        }
+    }
+
+    /// Whether `entry` belongs to this folder filter (for non-archive lists).
+    pub fn matches(self, entry: &ChatListEntry) -> bool {
+        match self {
+            Self::All | Self::Archived => true,
+            Self::Unread => entry.unread_count > 0 || entry.is_marked_as_unread,
+            Self::Personal => matches!(
+                entry.kind,
+                ChatKind::Private | ChatKind::Bot | ChatKind::Saved | ChatKind::Secret
+            ),
+            Self::Groups => entry.kind == ChatKind::Group,
+            Self::Channels => entry.kind == ChatKind::Channel,
+        }
+    }
+}
+
 /// The pinned chats, `pinned` top first, after moving `chat_id` one place up
 /// or down.
 pub fn move_pinned(pinned: &[i64], chat_id: i64, up: bool) -> Result<Vec<i64>, PinMoveError> {

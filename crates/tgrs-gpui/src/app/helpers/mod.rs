@@ -29,16 +29,16 @@ pub(crate) fn icon_btn(
 }
 
 pub(crate) fn folder_tab_el(
-    id: &'static str,
+    id: impl Into<gpui::ElementId>,
     label: &'static str,
     active: bool,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     div()
-        .id(id)
-        .px(px(10.))
-        .pt(px(6.))
-        .pb(px(6.))
+        .id(id.into())
+        .px(px(8.))
+        .pt(px(5.))
+        .pb(px(5.))
         .rounded_t(px(6.))
         .hover(|s| s.bg(NightPalette::surface_hover()))
         .cursor_pointer()

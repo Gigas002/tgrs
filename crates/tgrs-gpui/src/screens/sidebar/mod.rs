@@ -59,33 +59,30 @@ impl TelegramApp {
 
         let folder_tabs = div()
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap(px(4.))
-            .px(px(10.))
+            .gap(px(2.))
+            .px(px(8.))
             .border_b_1()
             .border_color(NightPalette::border())
-            .child(folder_tab_el(
-                "tab-all",
-                "All Chats",
-                !self.show_archived,
-                cx.listener(|this, _, _, cx| {
-                    if this.show_archived {
-                        this.show_archived = false;
-                        this.refresh_sidebar_cache(cx);
-                    }
-                }),
-            ))
-            .child(folder_tab_el(
-                "tab-archived",
-                "Archived",
-                self.show_archived,
-                cx.listener(|this, _, _, cx| {
-                    if !this.show_archived {
-                        this.show_archived = true;
-                        this.refresh_sidebar_cache(cx);
-                    }
-                }),
-            ));
+            .children(
+                tgrs_core::model::ChatFolderFilter::ALL
+                    .into_iter()
+                    .map(|folder| {
+                        let active = self.active_folder == folder;
+                        folder_tab_el(
+                            ("tab-folder", folder as usize),
+                            folder.label(),
+                            active,
+                            cx.listener(move |this, _, _, cx| {
+                                if this.active_folder != folder {
+                                    this.active_folder = folder;
+                                    this.refresh_sidebar_cache(cx);
+                                }
+                            }),
+                        )
+                    }),
+            );
 
         let chat_list = uniform_list(
             "sidebar-chats",
