@@ -46,6 +46,17 @@ impl TelegramApp {
                         }),
                     ))
                     .child(drawer_row(
+                        "Search all chats",
+                        "Search messages globally across every chat",
+                        cx.listener(|this, _, _, cx| {
+                            this.overlay_input.update(cx, |i, cx| i.clear(cx));
+                            this.overlay = ActiveOverlay::GlobalSearch {
+                                results: Vec::new(),
+                            };
+                            cx.notify();
+                        }),
+                    ))
+                    .child(drawer_row(
                         "Find @username",
                         "Open public chat or user",
                         cx.listener(|this, _, _, cx| {
@@ -297,6 +308,44 @@ impl TelegramApp {
                             format_short_timestamp(m.timestamp()),
                             cx.listener(move |this, _, _, cx| {
                                 this.jump_to_message(mid, cx);
+                            }),
+                        )
+                    })),
+            ),
+            ActiveOverlay::GlobalSearch { results } => (
+                "Search all chats",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .px(px(10.))
+                            .py(px(7.))
+                            .rounded(px(8.))
+                            .bg(NightPalette::surface_elevated())
+                            .text_sm()
+                            .child(self.overlay_input.clone()),
+                    )
+                    .children(results.into_iter().map(|hit| {
+                        let cid = hit.chat_id;
+                        let mid = hit.message.id();
+                        let subtitle = format!(
+                            "{} · {}",
+                            hit.chat_title,
+                            format_short_timestamp(hit.message.timestamp())
+                        );
+                        drawer_row(
+                            hit.message.pinned_strip_preview(60),
+                            subtitle,
+                            cx.listener(move |this, _, _, cx| {
+                                this.overlay = ActiveOverlay::None;
+                                if cid == this.store.open_chat_id_i64() {
+                                    this.jump_to_message(mid, cx);
+                                } else {
+                                    this.pending_jump = Some((cid, mid));
+                                    this.open_chat(cid, cx);
+                                }
                             }),
                         )
                     })),

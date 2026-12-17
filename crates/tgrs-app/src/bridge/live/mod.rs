@@ -862,6 +862,66 @@ fn dispatch_command(
                     let _ = ev_tx.send(GuiEvent::SearchResults(results));
                 }
             }
+            GuiCommand::SearchGlobalMessages(query) => {
+                let trimmed = query.trim().to_owned();
+                if trimmed.is_empty() {
+                    let _ = ev_tx.send(GuiEvent::GlobalSearchResults(Vec::new()));
+                    return;
+                }
+                match req.search_global_messages(trimmed, 50).await {
+                    Ok(raw) => {
+                        let hits = raw
+                            .into_iter()
+                            .map(|(chat_id, message)| {
+                                let chat_title = store
+                                    .chat_state(chat_id)
+                                    .map(|c| c.title)
+                                    .unwrap_or_else(|| format!("Chat #{chat_id}"));
+                                tgrs_core::model::GlobalSearchHit {
+                                    chat_id,
+                                    chat_title,
+                                    message,
+                                }
+                            })
+                            .collect();
+                        let _ = ev_tx.send(GuiEvent::GlobalSearchResults(hits));
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    }
+                }
+            }
+            GuiCommand::JumpNextUnreadMention(chat_id) => {
+                let topic = if store.open_chat_id_i64() == chat_id {
+                    store.open_message_topic()
+                } else {
+                    None
+                };
+                match req.next_unread_mention(chat_id, topic).await {
+                    Ok(Some(msg)) => {
+                        let mid = msg.id();
+                        if store.open_chat_id_i64() == chat_id
+                            && store.open_chat_messages().get_message(mid).is_none()
+                        {
+                            store.open_chat_messages().insert_messages([msg]);
+                            let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                                sidebar: false,
+                                timeline: true,
+                            });
+                        }
+                        let _ = ev_tx.send(GuiEvent::JumpToMessage {
+                            chat_id,
+                            message_id: mid,
+                        });
+                    }
+                    Ok(None) => {
+                        let _ = ev_tx.send(GuiEvent::Status("No unread mentions".into(), false));
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    }
+                }
+            }
             GuiCommand::LoadPinnedMessages(chat_id) => {
                 let topic = store.open_message_topic();
                 let pinned = req.fetch_all_pinned_messages(chat_id, topic).await;

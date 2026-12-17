@@ -139,6 +139,58 @@ pub fn search_messages_body(
     .gap(Length::px(theme.spacing.sm))
 }
 
+pub fn global_search_body(
+    query: String,
+    results: Vec<tgrs_core::model::GlobalSearchHit>,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
+    let q_submit = query.clone();
+    let rows: Vec<_> = results
+        .into_iter()
+        .map(|hit| {
+            let cid = hit.chat_id;
+            let mid = hit.message.id();
+            let preview = hit.message.pinned_strip_preview(80);
+            let meta = format!(
+                "{} · {}",
+                hit.chat_title,
+                format_short_timestamp(hit.message.timestamp())
+            );
+            action_row(preview, Some(meta), theme, move |s: &mut AppState| {
+                s.overlay = ActiveOverlay::None;
+                if cid == s.store.open_chat_id_i64() {
+                    s.jump_to_message(mid);
+                } else {
+                    s.pending_jump = Some((cid, mid));
+                    s.send(GuiCommand::OpenChat(cid));
+                }
+            })
+        })
+        .collect();
+
+    flex_col((
+        flex_row((
+            text_input(query, |s: &mut AppState, val| {
+                if let ActiveOverlay::GlobalSearch { ref mut query, .. } = s.overlay {
+                    *query = val;
+                }
+            })
+            .font(theme.font_family())
+            .placeholder("Search across all chats…")
+            .on_enter(|s: &mut AppState, val| {
+                s.send(GuiCommand::SearchGlobalMessages(val));
+            })
+            .flex(1.0),
+            text_button("Search", move |s: &mut AppState| {
+                s.send(GuiCommand::SearchGlobalMessages(q_submit.clone()));
+            }),
+        ))
+        .gap(Length::px(theme.spacing.xs)),
+        flex_col(rows).gap(Length::px(theme.spacing.xs)),
+    ))
+    .gap(Length::px(theme.spacing.sm))
+}
+
 pub fn pinned_messages_body(
     messages: Vec<tgrs_core::model::MessageEntry>,
     theme: Theme,

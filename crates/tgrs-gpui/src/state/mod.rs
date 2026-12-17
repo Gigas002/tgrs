@@ -4,8 +4,8 @@
 
 use gpui::{Pixels, Point};
 use tgrs_core::model::{
-    BlockedSender, InlineQueryResponse, MessageEntry, NotificationSettings, PrivacySettings,
-    ProfileField, SessionEntry, SharedMediaFilter, StickerSetEntry, StorageUsage,
+    BlockedSender, GlobalSearchHit, InlineQueryResponse, MessageEntry, NotificationSettings,
+    PrivacySettings, ProfileField, SessionEntry, SharedMediaFilter, StickerSetEntry, StorageUsage,
 };
 
 pub use tgrs_app::bridge::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent, NOTIFICATION_SCOPES};
@@ -57,6 +57,11 @@ pub enum ActiveOverlay {
     SearchMessages {
         /// Matching messages.
         results: Vec<MessageEntry>,
+    },
+    /// Global message search across all chats.
+    GlobalSearch {
+        /// Matching cross-chat hits.
+        results: Vec<GlobalSearchHit>,
     },
     /// Pinned messages in the open chat.
     PinnedMessages {

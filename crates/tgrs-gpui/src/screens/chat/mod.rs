@@ -445,7 +445,6 @@ impl TelegramApp {
 
         let composer_area = self.render_composer(chat_id, cx);
         let has_rows = !self.timeline_rows.is_empty();
-        let last_row = self.timeline_rows.len().saturating_sub(1);
         let (unread_count, unread_mentions) = self.store.open_chat_unread_counts();
         let timeline_wrap = div()
             .relative()
@@ -475,9 +474,8 @@ impl TelegramApp {
                         .text_sm()
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(NightPalette::text_primary())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.timeline_list.scroll_to_reveal_item(last_row);
-                            cx.notify();
+                        .on_click(cx.listener(move |this, _, _, _| {
+                            this.send(GuiCommand::JumpNextUnreadMention(chat_id));
                         }))
                         .child("@")
                         .child(

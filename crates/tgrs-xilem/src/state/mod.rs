@@ -8,9 +8,9 @@ use std::{
 
 use tgrs_app::settings::SharedSettings;
 use tgrs_core::model::{
-    BlockedSender, ChatFolderFilter, ChatListEntry, InlineQueryResponse, Media, MessageEntry,
-    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ReplyReturnStack, SessionEntry,
+    BlockedSender, ChatFolderFilter, ChatListEntry, GlobalSearchHit, InlineQueryResponse, Media,
+    MessageEntry, NotificationOption, NotificationScope, NotificationSettings, NotificationTarget,
+    PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReplyReturnStack, SessionEntry,
     SharedMediaFilter, StickerSetEntry, StorageUsage, TdMessageSender, parse_inline_bot_query,
 };
 use tgrs_tdlib::{client::SendAs, store::Store};
@@ -119,6 +119,13 @@ pub enum ActiveOverlay {
         query: String,
         /// Matching messages.
         results: Vec<MessageEntry>,
+    },
+    /// Cross-chat global message search.
+    GlobalSearch {
+        /// Search query.
+        query: String,
+        /// Matching cross-chat hits.
+        results: Vec<GlobalSearchHit>,
     },
     /// Pinned messages in the open chat.
     PinnedMessages {
@@ -304,6 +311,10 @@ pub enum GuiCommand {
     },
     /// Search messages inside the open chat.
     SearchMessages(String),
+    /// Search messages globally across all chats.
+    SearchGlobalMessages(String),
+    /// Find and jump to the next unread `@mention` or reply in a chat.
+    JumpNextUnreadMention(i64),
     /// Load pinned messages for a chat.
     LoadPinnedMessages(i64),
     /// Load forum topics for a chat.
@@ -450,6 +461,15 @@ pub enum GuiEvent {
     FilesPicked(Vec<String>),
     /// Search results returned.
     SearchResults(Vec<MessageEntry>),
+    /// Cross-chat global search results returned.
+    GlobalSearchResults(Vec<GlobalSearchHit>),
+    /// Backend asks the UI to jump to and highlight a specific message.
+    JumpToMessage {
+        /// Target chat id.
+        chat_id: i64,
+        /// Target message id.
+        message_id: i64,
+    },
     /// Pinned messages loaded.
     PinnedLoaded(Vec<MessageEntry>),
     /// Shared media loaded for the Profile / Chat Info browser.
@@ -590,6 +610,8 @@ pub struct AppState {
     pub pinned_index: usize,
     /// Stack of message IDs to return to after jumping to replied-to messages (`tdesktop` `_replyReturns`).
     pub reply_returns: ReplyReturnStack,
+    /// Deferred cross-chat jump target `(chat_id, message_id)` resolved once history loads.
+    pub pending_jump: Option<(i64, i64)>,
     /// Composer text input.
     pub composer_text: String,
     /// Message being replied to `(message_id, preview_text)`.
@@ -673,6 +695,7 @@ impl AppState {
             highlighted_message_id: None,
             pinned_index: 0,
             reply_returns: ReplyReturnStack::default(),
+            pending_jump: None,
             composer_text: String::new(),
             reply_to: None,
             editing_message_id: None,
@@ -958,6 +981,13 @@ impl AppState {
                 }
                 if timeline {
                     self.refresh_timeline_cache();
+                    if let Some((target_cid, target_mid)) = self.pending_jump
+                        && target_cid == self.store.open_chat_id_i64()
+                        && self.cached_message_index.contains_key(&target_mid)
+                    {
+                        self.pending_jump = None;
+                        self.jump_to_message(target_mid);
+                    }
                     self.request_missing_previews();
                 }
             }
@@ -978,6 +1008,25 @@ impl AppState {
                 } = self.overlay
                 {
                     *r = results;
+                }
+            }
+            GuiEvent::GlobalSearchResults(results) => {
+                if let ActiveOverlay::GlobalSearch {
+                    results: ref mut r, ..
+                } = self.overlay
+                {
+                    *r = results;
+                }
+            }
+            GuiEvent::JumpToMessage {
+                chat_id,
+                message_id,
+            } => {
+                if chat_id == self.store.open_chat_id_i64() {
+                    self.jump_to_message(message_id);
+                } else {
+                    self.pending_jump = Some((chat_id, message_id));
+                    self.send(GuiCommand::OpenChat(chat_id));
                 }
             }
             GuiEvent::PinnedLoaded(messages) => {

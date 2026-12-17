@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 
 use tgrs_core::model::{
-    BlockedSender, InlineQueryResponse, Media, MessageEntry, NotificationOption, NotificationScope,
-    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage,
-    TdMessageSender,
+    BlockedSender, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry, NotificationOption,
+    NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
+    PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, TdMessageSender,
 };
 use tgrs_tdlib::client::SendAs;
 
@@ -175,6 +175,10 @@ pub enum GuiCommand {
     },
     /// Search messages in the open chat.
     SearchMessages(String),
+    /// Search messages globally across all chats.
+    SearchGlobalMessages(String),
+    /// Find and jump to the next unread `@mention` or reply in a chat.
+    JumpNextUnreadMention(i64),
     /// Load pinned messages for a chat.
     LoadPinnedMessages(i64),
     /// Load forum topics for a chat.
@@ -312,6 +316,15 @@ pub enum GuiEvent {
     FilesPicked(Vec<String>),
     /// Search results returned.
     SearchResults(Vec<MessageEntry>),
+    /// Cross-chat global search results returned.
+    GlobalSearchResults(Vec<GlobalSearchHit>),
+    /// Backend asks the UI to jump to and highlight a specific message (e.g. unread mention).
+    JumpToMessage {
+        /// Target chat id.
+        chat_id: i64,
+        /// Target message id.
+        message_id: i64,
+    },
     /// Pinned messages loaded.
     PinnedLoaded(Vec<MessageEntry>),
     /// Available emoji reactions loaded for a message.

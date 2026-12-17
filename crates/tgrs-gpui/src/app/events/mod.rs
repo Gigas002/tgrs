@@ -393,6 +393,13 @@ impl TelegramApp {
                 }
                 if timeline {
                     self.refresh_timeline_cache();
+                    if let Some((target_cid, target_mid)) = self.pending_jump
+                        && target_cid == self.store.open_chat_id_i64()
+                        && self.cached_message_index.contains_key(&target_mid)
+                    {
+                        self.pending_jump = None;
+                        self.jump_to_message(target_mid, cx);
+                    }
                 }
             }
             GuiEvent::Status(msg, is_err) => {
@@ -407,6 +414,22 @@ impl TelegramApp {
             GuiEvent::SearchResults(results) => {
                 if let ActiveOverlay::SearchMessages { results: ref mut r } = self.overlay {
                     *r = results;
+                }
+            }
+            GuiEvent::GlobalSearchResults(results) => {
+                if let ActiveOverlay::GlobalSearch { results: ref mut r } = self.overlay {
+                    *r = results;
+                }
+            }
+            GuiEvent::JumpToMessage {
+                chat_id,
+                message_id,
+            } => {
+                if chat_id == self.store.open_chat_id_i64() {
+                    self.jump_to_message(message_id, cx);
+                } else {
+                    self.pending_jump = Some((chat_id, message_id));
+                    self.open_chat(chat_id, cx);
                 }
             }
             GuiEvent::PinnedLoaded(messages) => {

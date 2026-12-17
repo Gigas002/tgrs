@@ -189,6 +189,44 @@ pub async fn run_demo_backend(
                     .unwrap_or_default();
                 let _ = ev_tx.send(GuiEvent::SearchResults(hits));
             }
+            GuiCommand::SearchGlobalMessages(q) => {
+                let ql = q.trim().to_ascii_lowercase();
+                let mut hits = Vec::new();
+                if !ql.is_empty() {
+                    for (&cid, msgs) in &history {
+                        let title = store
+                            .chat_state(cid)
+                            .map(|c| c.title)
+                            .unwrap_or_else(|| format!("Chat #{cid}"));
+                        for m in msgs {
+                            if m.message_content_to_string()
+                                .to_ascii_lowercase()
+                                .contains(&ql)
+                            {
+                                hits.push(tgrs_core::model::GlobalSearchHit {
+                                    chat_id: cid,
+                                    chat_title: title.clone(),
+                                    message: m.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
+                let _ = ev_tx.send(GuiEvent::GlobalSearchResults(hits));
+            }
+            GuiCommand::JumpNextUnreadMention(cid) => {
+                if let Some(m) = history.get(&cid).and_then(|v| {
+                    v.iter()
+                        .rev()
+                        .find(|m| m.message_content_to_string().contains('@'))
+                        .or_else(|| v.last())
+                }) {
+                    let _ = ev_tx.send(GuiEvent::JumpToMessage {
+                        chat_id: cid,
+                        message_id: m.id(),
+                    });
+                }
+            }
             GuiCommand::LoadStickerSets => {
                 let set = demo_sticker_set();
                 let _ = ev_tx.send(GuiEvent::StickerSetsLoaded(vec![set.clone()]));

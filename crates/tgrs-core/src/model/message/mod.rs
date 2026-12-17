@@ -541,6 +541,17 @@ impl ReplyReturnStack {
     }
 }
 
+/// One message hit returned by a cross-chat global message search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalSearchHit {
+    /// Chat containing the matched message.
+    pub chat_id: i64,
+    /// Human-readable chat title at the time of search.
+    pub chat_title: String,
+    /// Matched message entry.
+    pub message: MessageEntry,
+}
+
 /// A message as tgrs keeps it: TDLib data reduced to what the client shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageEntry {

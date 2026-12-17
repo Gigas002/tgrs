@@ -71,6 +71,18 @@ pub async fn run_backend(
                 shared::GuiEvent::SearchResults(r) => {
                     let _ = forward_proxy.message(GuiEvent::SearchResults(r));
                 }
+                shared::GuiEvent::GlobalSearchResults(r) => {
+                    let _ = forward_proxy.message(GuiEvent::GlobalSearchResults(r));
+                }
+                shared::GuiEvent::JumpToMessage {
+                    chat_id,
+                    message_id,
+                } => {
+                    let _ = forward_proxy.message(GuiEvent::JumpToMessage {
+                        chat_id,
+                        message_id,
+                    });
+                }
                 shared::GuiEvent::PinnedLoaded(m) => {
                     let _ = forward_proxy.message(GuiEvent::PinnedLoaded(m));
                 }
@@ -306,6 +318,8 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
             shared::GuiCommand::EnsureFileDownloaded { file_id, path }
         }
         GuiCommand::SearchMessages(q) => shared::GuiCommand::SearchMessages(q),
+        GuiCommand::SearchGlobalMessages(q) => shared::GuiCommand::SearchGlobalMessages(q),
+        GuiCommand::JumpNextUnreadMention(id) => shared::GuiCommand::JumpNextUnreadMention(id),
         GuiCommand::LoadPinnedMessages(id) => shared::GuiCommand::LoadPinnedMessages(id),
         GuiCommand::LoadTopics(id) => shared::GuiCommand::LoadTopics(id),
         GuiCommand::LoadStickerSets => shared::GuiCommand::LoadStickerSets,
