@@ -10,6 +10,7 @@ allow = [
     "MPL-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "ISC",
     "Zlib",
     "Unicode-3.0",
 ]
@@ -24,5 +25,8 @@ multiple-versions = "warn"
 
 [sources]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# tdlib-rs fork pinned to the TDLib version tgrs is built against.
-allow-git = ["https://github.com/Gigas002/tdlib-rs"]
+# tdlib-rs fork pinned to the TDLib version tgrs is built against, plus zbus-6 keyring store fork.
+allow-git = [
+    "https://github.com/Gigas002/tdlib-rs",
+    "https://github.com/7schmiede/zbus-secret-service-keyring-store",
+]

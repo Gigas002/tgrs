@@ -7,10 +7,6 @@ description = "TDLib conversion and client adapter layer wrapping tdlib-rs for t
 keywords.workspace = true
 repository.workspace = true
 
-[features]
-# Skip probing system `tdjson` via pkg-config (useful for docs and schema checks).
-docs = ["tdlib-rs/docs"]
-
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.2.1" }
 jiff.workspace = true
