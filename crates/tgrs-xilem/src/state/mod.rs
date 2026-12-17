@@ -522,15 +522,19 @@ pub struct InlineQueryState {
 /// One entry in the bottom-to-top virtualized timeline (`index 0` = newest item at bottom).
 #[derive(Debug, Clone)]
 pub enum TimelineRow {
-    /// A message entry at `msg_index` inside `AppState::cached_messages`, with `is_grouped`.
+    /// A message entry at `msg_index` inside `AppState::cached_messages`.
     Message {
         /// Index into `AppState::cached_messages`.
         msg_index: usize,
         /// True when continuing a consecutive group from the same sender within 10 minutes.
         is_grouped: bool,
+        /// True when this is the final message of a consecutive sender group.
+        is_last_in_group: bool,
     },
     /// A per-day date separator pill (`Today`, `Yesterday`, `Dec 15`).
     DateDivider(String),
+    /// Unread messages divider bar (`N unread messages`).
+    UnreadDivider(usize),
 }
 
 /// Top-level Xilem application state for `tgrs-gui`.
@@ -571,6 +575,8 @@ pub struct AppState {
     pub selected_messages: HashSet<i64>,
     /// Message temporarily highlighted after jumping from a reply quote, search, or pin.
     pub highlighted_message_id: Option<i64>,
+    /// Active cursor when cycling the `44px` Pinned Message Strip.
+    pub pinned_index: usize,
     /// Composer text input.
     pub composer_text: String,
     /// Message being replied to `(message_id, preview_text)`.
@@ -652,6 +658,7 @@ impl AppState {
             timeline_jump_to: None,
             selected_messages: HashSet::new(),
             highlighted_message_id: None,
+            pinned_index: 0,
             composer_text: String::new(),
             reply_to: None,
             editing_message_id: None,
@@ -821,6 +828,20 @@ impl AppState {
         let mut prev_sender: Option<TdMessageSender> = None;
         let mut prev_ts: Option<i32> = None;
         let today = local_day_label(jiff::Timestamp::now().as_second() as i32);
+        let me_id = self.store.me();
+        let last_read_inbox = self.store.open_chat_last_read_inbox();
+        let unread_incoming_total = if last_read_inbox > 0 {
+            messages
+                .iter()
+                .filter(|m| {
+                    m.id() > last_read_inbox
+                        && !matches!(m.sender(), TdMessageSender::User(uid) if uid == me_id)
+                })
+                .count()
+        } else {
+            0
+        };
+        let mut unread_divider_inserted = false;
 
         for (idx, m) in messages.iter().enumerate() {
             let day = local_day_label(m.timestamp());
@@ -832,15 +853,30 @@ impl AppState {
                     day.clone()
                 };
                 chrono_rows.push(TimelineRow::DateDivider(label));
-                prev_day = Some(day);
+                prev_day = Some(day.clone());
             }
             let sender = m.sender();
+            let is_outgoing = matches!(sender, TdMessageSender::User(uid) if uid == me_id);
+            if !unread_divider_inserted
+                && unread_incoming_total > 0
+                && !is_outgoing
+                && m.id() > last_read_inbox
+            {
+                chrono_rows.push(TimelineRow::UnreadDivider(unread_incoming_total));
+                unread_divider_inserted = true;
+            }
             let is_grouped = !new_day
                 && prev_sender == Some(sender)
                 && prev_ts.is_some_and(|t| (m.timestamp() - t).abs() <= 600);
+            let is_last_in_group = messages.get(idx + 1).is_none_or(|next| {
+                next.sender() != sender
+                    || (next.timestamp() - m.timestamp()).abs() > 600
+                    || local_day_label(next.timestamp()) != day
+            });
             chrono_rows.push(TimelineRow::Message {
                 msg_index: idx,
                 is_grouped,
+                is_last_in_group,
             });
             prev_sender = Some(sender);
             prev_ts = Some(m.timestamp());

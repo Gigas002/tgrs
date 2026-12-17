@@ -88,10 +88,59 @@ pub fn profile_body(
         None
     };
 
+    let cs = state.store.chat_state(chat_id);
+    let is_muted = cs.as_ref().is_some_and(|c| c.is_muted);
+    let is_pinned = cs.as_ref().is_some_and(|c| c.is_pinned);
+    let is_archived = cs.as_ref().is_some_and(|c| c.is_archived);
+    let quick_actions = flex_row((
+        chip_button(
+            if is_muted { "Unmute" } else { "Mute" }.to_owned(),
+            false,
+            theme,
+            move |s: &mut AppState| s.send(GuiCommand::SetChatMuted(chat_id, !is_muted)),
+        ),
+        chip_button(
+            if is_pinned { "Unpin" } else { "Pin" }.to_owned(),
+            false,
+            theme,
+            move |s: &mut AppState| s.send(GuiCommand::SetChatPinned(chat_id, !is_pinned)),
+        ),
+        chip_button(
+            if is_archived { "Unarchive" } else { "Archive" }.to_owned(),
+            false,
+            theme,
+            move |s: &mut AppState| s.send(GuiCommand::SetChatArchived(chat_id, !is_archived)),
+        ),
+    ))
+    .gap(Length::px(theme.spacing.xs));
+
+    let members = state.store.chat_members_preview(chat_id);
+    let members_section = (!members.is_empty()).then(|| {
+        let count = members.len();
+        let rows: Vec<_> = members
+            .into_iter()
+            .map(|m| {
+                let sub = match m.role {
+                    Some(role) if !m.status.is_empty() => format!("{} · {role}", m.status),
+                    Some(role) => role,
+                    None => m.status,
+                };
+                action_row(m.name, (!sub.is_empty()).then_some(sub), theme, |_| {})
+            })
+            .collect();
+        flex_col((
+            h_divider(theme),
+            muted_label(format!("MEMBERS · {count}"), theme),
+            flex_col(rows).gap(Length::px(theme.spacing.xs)),
+        ))
+        .gap(Length::px(theme.spacing.xs))
+    });
+
     flex_col((
         label(info)
             .text_size(theme.typography.body)
             .color(theme.palette.text_primary),
+        quick_actions,
         my_edit.map(|me| {
             chip_button(
                 "Edit my profile".to_owned(),
@@ -112,6 +161,7 @@ pub fn profile_body(
         flex_row(tab_buttons).gap(Length::px(theme.spacing.xs)),
         media_status,
         flex_col(media_rows).gap(Length::px(theme.spacing.xs)),
+        members_section,
     ))
     .gap(Length::px(theme.spacing.md))
 }

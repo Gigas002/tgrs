@@ -64,15 +64,18 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
 }
 
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
+    let folders_rail = sidebar::folders_rail_view(state, theme);
     let sidebar = sidebar::sidebar_view(state, theme);
     let chat = chat::chat_pane_view(state, theme);
     let overlay = overlays::overlay_view(state).map(|o| {
-        flex_row((v_divider(theme), sized_box(o).width(Length::px(380.0))))
+        flex_row((v_divider(theme), sized_box(o).width(Length::px(340.0))))
             .cross_axis_alignment(CrossAxisAlignment::Stretch)
             .gap(Length::px(0.0))
     });
 
     flex_row((
+        sized_box(folders_rail).width(Length::px(68.0)),
+        v_divider(theme),
         sized_box(sidebar).width(Length::px(state.settings.gui.sidebar_width)),
         v_divider(theme),
         chat.flex(1.0),
