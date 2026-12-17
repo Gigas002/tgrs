@@ -52,11 +52,7 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
             let demo = state.demo;
             async move {
                 if let Some(rx) = rx {
-                    if demo {
-                        crate::bridge::demo::run_demo_backend(store, rx, proxy).await;
-                    } else {
-                        run_backend(settings, store, rx, proxy).await;
-                    }
+                    run_backend(settings, store, demo, rx, proxy).await;
                 }
             }
         },
