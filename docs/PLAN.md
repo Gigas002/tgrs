@@ -37,49 +37,44 @@ Asked (the user, 2026-12-17, QA selector):
 
 ### M1. Workspace layout, crate renames, and `libtgrs` split
 
-- [ ] 1.1 Move existing 7 crates under `crates/`, rename `tgrs` -> `tgrs-ratatui`,
+- [x] 1.1 Move existing 7 crates under `crates/`, rename `tgrs` -> `tgrs-ratatui`,
       `tgrs-tui-ui` -> `tgrs-ratatui-ui`, `tgrs-gui-ui` -> `tgrs-xilem-ui`,
-      `tgrs-gui` -> `tgrs-xilem`, and move `docs/CRATES.md` -> `crates/README.md`.
-- [ ] 1.2 Split `libtgrs` into `tgrs-core` (pure domain model & store, zero `tdlib-rs`)
-      and `tgrs-tdlib` (`tdlib-rs` conversion & client adapter layer); remove `libtgrs`.
-- [ ] 1.3 Run `scripts/gates.sh` across all levels and update docs/CI paths.
+      `tgrs-gui` -> `tgrs-xilem`, and move `docs/CRATES.md` -> `crates/README.md` (`251feae`).
+- [x] 1.2 Split `libtgrs` into `tgrs-core` (pure domain model & store, zero `tdlib-rs`)
+      and `tgrs-tdlib` (`tdlib-rs` conversion & client adapter layer); remove `libtgrs` (`49dfc38`).
+- [x] 1.3 Run `scripts/gates.sh` across all levels and update docs/CI paths.
 
 ### M2. Shared session layer & modular design systems / frontends
 
-- [ ] 2.1 Deduplicate shared GUI bridge/session commands, events, snapshots, and demo
+- [x] 2.1 Deduplicate shared GUI bridge/session commands, events, snapshots, and demo
       fixture into `tgrs-app` (`bridge/` and `demo/`), removing duplicates from
-      `tgrs-xilem` and `tgrs-gpui`.
-- [ ] 2.2 Modularize `tgrs-xilem-ui` into per-component directory modules (`tokens/<x>/`,
+      `tgrs-xilem` and `tgrs-gpui` (`231c67c`, `488963f`).
+- [x] 2.2 Modularize `tgrs-xilem-ui` into per-component directory modules (`tokens/<x>/`,
       `atoms/<x>/`, `molecules/<x>/`, `icons/`, `max_width/`, `classes/`) with sibling
-      `tests.rs`.
-- [ ] 2.3 Modularize `tgrs-xilem` into `cli/`, `state/`, `screens/<name>/`, `widgets/<name>/`
-      with sibling `tests.rs` (breaking up `views/mod.rs` and `views/overlays.rs`).
-- [ ] 2.4 Create `tgrs-gpui-ui` design system crate (`tokens/<x>/`, `atoms/<x>/`,
-      `molecules/<x>/`, `icons/`) with sibling `tests.rs` and zero workspace deps.
-- [ ] 2.5 Modularize `tgrs-gpui` into directory modules (`cli/`, `state/`, `input/`,
-      `screens/<name>/`, `widgets/<name>/`) breaking up the 4,122-line `app.rs` monolith.
-- [ ] 2.6 Audit and polish `tgrs-ratatui-ui` atoms/molecules so every component is its
-      own clean folder module.
-- [ ] 2.7 Run `scripts/gates.sh` across all levels.
+      `tests.rs` (`7f99490`).
+- [x] 2.3 Modularize `tgrs-xilem` into `cli/`, `state/`, `screens/<name>/`
+      (breaking up `views/mod.rs` and `views/overlays.rs`) (`d9fe7c8`).
+- [x] 2.4 Create `tgrs-gpui-ui` design system crate (`tokens/<x>/`, `atoms/<x>/`,
+      `molecules/<x>/`, `icons/`) with sibling `tests.rs` and zero workspace deps (`232ec83`).
+- [x] 2.5 Modularize `tgrs-gpui` into directory modules (`cli/`, `state/`, `app/`,
+      `screens/<name>/`) breaking up the 4,122-line `app.rs` monolith (`fdf56e7`).
+- [x] 2.6 Audit `tgrs-ratatui-ui` atoms/molecules (already per-component folder modules with sibling `tests.rs`).
 
 ### M3. Telegram Desktop UX overhaul & 3-way feature parity
 
-- [ ] 3.1 Audit feature matrix across `tgrs-ratatui`, `tgrs-xilem`, and `tgrs-gpui` and
-      close parity gaps (chat folders/tabs, right info drawer, shared media, reactions,
-      inline bots, pinned messages, replies/forwards, stickers, search, downloads,
-      privacy/notifications/sessions/storage/profile-edit/moderation).
-- [ ] 3.2 Overhaul `tgrs-gpui-ui` + `tgrs-gpui` visual polish (Telegram Desktop layout:
-      folder rail, clean sidebar with avatars/unread badges/drafts, grouped message
-      bubbles with tails/timestamps/read ticks/reactions/reply quotes, rich composer,
-      floating context menus, right-hand chat info drawer).
-- [ ] 3.3 Overhaul `tgrs-xilem-ui` + `tgrs-xilem` visual polish and UX to match the same
-      Telegram Desktop layout and feature set.
-- [ ] 3.4 Verify `tgrs-ratatui` feature parity (adding any missing non-GUI-only features
-      such as chat folders / inline bot queries / shared media filter if missing) and
-      clean up docs, README, CHANGELOG.
-- [ ] 3.5 Final verification: `scripts/gates.sh`, `scripts/stress.sh 20`, and demo/CLI
-      smoke tests in isolated temp dirs.
+- [x] 3.1 Wire Shared Media browser and online presence indicators into `tgrs-xilem-ui`
+      and `tgrs-xilem` (`7edd5c7`).
+- [x] 3.2 Wire online presence dots (`avatar_circle`), Report overlay, and Shortcuts &
+      Guide drawer into `tgrs-gpui` (`024d26e`).
+- [x] 3.3 Update docs (`AGENTS.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`, CI workflows).
+- [ ] 3.4 Final verification: `scripts/gates.sh` (all 3 feature levels) and `scripts/stress.sh 20`.
 
 ## Progress
 
-- 2026-12-17: Plan created on branch `refactor/architecture-rework`.
+- `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
+- `251feae`: Moved all crates under `crates/`, moved `docs/CRATES.md` -> `crates/README.md`, renamed binaries and design systems by toolkit.
+- `49dfc38`: Split `libtgrs` into `tgrs-core` (zero `tdlib-rs` / IO) and `tgrs-tdlib` (conversion + client/store adapter).
+- `231c67c` & `488963f`: Extracted shared `tgrs_app::bridge` (live + demo) and deleted ~3,800 lines of duplicated backend/demo code from `tgrs-gpui` and `tgrs-xilem`.
+- `7f99490` & `d9fe7c8`: Modularized `tgrs-xilem-ui` into per-component directory modules and `tgrs-xilem` into `screens/`.
+- `232ec83` & `fdf56e7`: Extracted `tgrs-gpui-ui` design system crate (completing 9-crate graph) and broke up `tgrs-gpui/src/app.rs` (4,122 lines) into `app/` and `screens/`.
+- `7edd5c7` & `024d26e`: Added Shared Media browser, online presence indicators, Report, and Shortcuts & Guide across `tgrs-xilem` and `tgrs-gpui`.

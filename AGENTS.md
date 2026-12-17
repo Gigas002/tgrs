@@ -10,7 +10,7 @@ the links it gives for the task at hand.
 | Build something from a request ("I want X") | [docs/agents/WORKFLOW.md](docs/agents/WORKFLOW.md) |
 | Write or update the plan | [docs/agents/PLANNING.md](docs/agents/PLANNING.md), [docs/templates/PLAN.md](docs/templates/PLAN.md) |
 | Know how code must be structured (always), and this repository's crates (§0) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Know the crates and what may depend on what (a rule, checked by a gate) | [docs/CRATES.md](docs/CRATES.md), each crate's `README.md` |
+| Know the crates and what may depend on what (a rule, checked by a gate) | [crates/README.md](crates/README.md), each crate's `README.md` |
 | Build or change a UI (screens, widgets, the design system) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.1, §7.8 |
 | Know the project's own topics | [docs/TELEGRAM_FEATURE_MATRIX.md](docs/TELEGRAM_FEATURE_MATRIX.md), [docs/USAGE.md](docs/USAGE.md) |
 | Know why something is the way it is | [docs/DECISIONS.md](docs/DECISIONS.md) |
@@ -27,7 +27,9 @@ scripts/gates.sh test full       # one gate at one level: minimal | default | fu
 scripts/stress.sh 20             # every test binary 20x in parallel: catches flaky tests
 scripts/coverage.sh              # coverage summary (cargo-llvm-cov)
 scripts/measure.py -n 30 'a=CMD' 'b=CMD'   # time and peak memory, before vs after
-cargo run -p tgrs -- --help    # the binary
+cargo run -p tgrs-ratatui -- --help  # Ratatui TUI binary
+cargo run -p tgrs-xilem -- --help    # Xilem GUI binary
+cargo run -p tgrs-gpui -- --help     # GPUI GUI binary
 ```
 
 Tools the gates need: `typos` (`cargo install typos-cli`), `cargo-deny`, Python 3
@@ -44,7 +46,7 @@ These hold for every change. Details and reasons are in the linked docs.
    files (`*.profraw`, `lcov.info`, probes) before committing.
 3. **Architecture is not optional.** Layers kept apart (domain without IO, use cases,
    design systems without domain logic, frontends that only read input and draw), the crate
-   rules of [docs/CRATES.md](docs/CRATES.md), module folders with sibling `tests.rs`,
+   rules of [crates/README.md](crates/README.md), module folders with sibling `tests.rs`,
    slim `main`, `Settings` only below the resolver, screens as state + view model + view,
    errors that name their input, no panics on input, optional capabilities behind Cargo
    features passing at all three levels ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
