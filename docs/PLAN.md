@@ -74,7 +74,8 @@ Asked (the user, 2026-12-17, QA selector):
       6 `ChatFolderFilter` tabs (`All`, `Unread`, `Personal`, `Groups`, `Channels`, `Archive`),
       GPUI keyboard shortcuts (`Ctrl+C`, `Ctrl+F`, `Ctrl+K`, `Esc`), double-click quick reply,
       Chat Info quick actions, Edit Profile drawer, and floating scroll-to-bottom button (`9b43978`, `28d87dd`, `2bf3311`, `5d13c28`, `8e26d05`).
-- [x] 3.5 Final verification: `scripts/gates.sh` across all 9 crates.
+- [x] 3.5 Fix Telegram session identity (`device_model`, `system_version`, document `api_id` / `tdlibexample`), implement RAM optimizations (`low_memory`, bounded caches, chat-switch eviction, 1 Tokio worker, explicit `gui.font_family` wiring), and audit local `tdesktop` repo into `docs/TDESKTOP_UI_SPEC.md` + `design/tokens.json` (`f8e8ac8`, `3d67653`, `15e9eef`).
+- [x] 3.6 Final verification: `scripts/gates.sh` across all 9 crates.
 
 ## Progress
 
@@ -89,3 +90,5 @@ Asked (the user, 2026-12-17, QA selector):
 - `9b43978`: Added `GuiCommand::CopyText` & `ForwardMessages { send_copy }`, and fixed swapped `(to_chat_id, from_chat_id)` in `tgrs-app`.
 - `28d87dd`, `2bf3311`, `5d13c28`: Added `SelectableText`, inline/multi-select copy, searchable ForwardPicker, reply/search/pinned jump-to-message, clickable reactions, `ChatFolderFilter` tabs, Chat Info quick actions, Edit Profile drawer, and scroll-to-bottom button in `tgrs-gpui`.
 - `8e26d05`: Brought `tgrs-xilem-ui` & `tgrs-xilem` to matching `tdesktop` interaction parity (selectable bubble text, multi-select bar, copy, searchable ForwardPicker with `send_copy`, clickable reactions, reply/search/pinned jump-to-message, 6 folder tabs).
+- `f8e8ac8`: Reported real `device_model` & `system_version` and documented `my.telegram.org` `api_id` for `tdlibexample`.
+- `3d67653` & `15e9eef`: Implemented RAM optimizations (`app.low_memory`, 1 Tokio worker, `Store` full-info eviction, bounded image/GIF caches with chat-switch eviction, and explicit `gui.font_family` wiring).
