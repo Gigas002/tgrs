@@ -33,6 +33,10 @@ pub struct ChatRowProps {
     pub time: String,
     /// Unread message count.
     pub unread_count: i32,
+    /// Unread mentions count (`@` badge).
+    pub unread_mention_count: i32,
+    /// Outgoing read indicator prefix (`""`, `"✓ "`, `"✓✓ "`).
+    pub read_check: &'static str,
     /// Whether notifications are muted for this chat.
     pub is_muted: bool,
     /// Whether this chat is pinned.
@@ -93,7 +97,7 @@ pub fn chat_row<
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),
         online_dot,
-        label(props.time)
+        label(format!("{}{}", props.read_check, props.time))
             .text_size(theme.typography.micro)
             .color(time_color),
     ))
@@ -101,11 +105,21 @@ pub fn chat_row<
     .gap(Length::px(6.0))
     .width(Dim::Stretch);
 
-    let snippet_text = if props.has_draft {
-        format!("Draft: {}", props.snippet)
-    } else {
-        props.snippet
-    };
+    let draft_prefix = props.has_draft.then(|| {
+        label("Draft:")
+            .text_size(theme.typography.small)
+            .weight(FontWeight::MEDIUM)
+            .color(theme.palette.danger)
+    });
+
+    let mention_badge = (props.unread_mention_count > 0).then(|| {
+        badge(
+            "@".to_owned(),
+            theme.palette.badge_unread,
+            theme.palette.accent_fg,
+            theme,
+        )
+    });
 
     let unread_badge = (props.unread_count > 0).then(|| {
         let badge_bg = if props.is_selected {
@@ -133,11 +147,13 @@ pub fn chat_row<
     });
 
     let bottom_line = flex_row((
-        label(snippet_text)
+        draft_prefix,
+        label(props.snippet)
             .text_size(theme.typography.small)
             .color(snippet_color)
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),
+        mention_badge,
         unread_badge,
         pin_icon,
     ))

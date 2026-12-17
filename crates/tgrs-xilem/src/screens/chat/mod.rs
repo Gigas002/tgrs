@@ -1,6 +1,6 @@
 //! Active chat pane screen: header, pinned banner, virtualized timeline, inline bot popup, and composer.
 
-use tgrs_core::model::{MediaKind, TdMessageSender, format_short_timestamp, format_size};
+use tgrs_core::model::{ChatKind, MediaKind, TdMessageSender, format_short_timestamp, format_size};
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
@@ -183,6 +183,46 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         .boxed()
     };
 
+    let pinned_msgs = state.store.open_chat_pinned_snapshot();
+    let pinned_strip: Option<Box<xilem::AnyWidgetView<AppState>>> =
+        (!pinned_msgs.is_empty()).then(|| {
+            let total = pinned_msgs.len();
+            let idx = state.pinned_index % total;
+            let pm = &pinned_msgs[idx];
+            let target_id = pm.id();
+            let pin_title = if total == 1 {
+                "Pinned message".to_owned()
+            } else {
+                format!("Pinned message #{}", idx + 1)
+            };
+            let snippet = pm.pinned_strip_preview(72);
+            flex_row((
+                sized_box(label(""))
+                    .width(Length::px(3.0))
+                    .height(Length::px(28.0))
+                    .background_color(theme.palette.accent_text)
+                    .corner_radius(Length::px(2.0)),
+                action_row(pin_title, Some(snippet), theme, move |s: &mut AppState| {
+                    s.jump_to_message(target_id);
+                    s.pinned_index = (s.pinned_index + 1) % total.max(1);
+                })
+                .flex(1.0),
+                svg_icon_button(Icon::Pin, false, move |s: &mut AppState| {
+                    s.send(GuiCommand::LoadPinnedMessages(chat_id));
+                }),
+            ))
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::px(8.0))
+            .padding(Padding::from_vh(Length::px(4.0), Length::px(14.0)))
+            .background_color(theme.palette.surface)
+            .boxed()
+        });
+
+    let is_group_chat = state
+        .store
+        .chat_state(chat_id)
+        .is_some_and(|cs| cs.kind == ChatKind::Group);
+
     let selected_msg_id = match state.overlay {
         ActiveOverlay::MessageActions { message_id, .. } => Some(message_id),
         _ => None,
@@ -203,9 +243,24 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 .padding(Padding::from_vh(Length::px(8.0), Length::px(0.0)))
                 .width(Dim::Stretch)
                 .boxed(),
+            TimelineRow::UnreadDivider(count) => sized_box(
+                label(if *count == 1 {
+                    "1 unread message".to_owned()
+                } else {
+                    format!("{count} unread messages")
+                })
+                .font(theme.font_family())
+                .text_size(theme.typography.small)
+                .color(theme.palette.accent_text),
+            )
+            .padding(Padding::from_vh(Length::px(5.0), Length::px(16.0)))
+            .background_color(theme.palette.surface)
+            .width(Dim::Stretch)
+            .boxed(),
             TimelineRow::Message {
                 msg_index,
                 is_grouped,
+                is_last_in_group,
             } => {
                 let Some(msg) = s.cached_messages.get(*msg_index) else {
                     return sized_box(label("")).height(Length::px(24.0)).boxed();
@@ -313,6 +368,8 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     sender_id,
                     sender,
                     is_grouped: *is_grouped,
+                    is_last_in_group: *is_last_in_group,
+                    is_group_chat,
                     reply_preview,
                     forward_origin: None,
                     text: msg.message_content_to_string(),
@@ -569,10 +626,58 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     .gap(Length::px(0.0))
     .background_color(theme.palette.surface);
 
+    let (unread_count, unread_mentions) = state.store.open_chat_unread_counts();
+    let quick_bar = (row_count > 0).then(|| {
+        let mention_btn = (unread_mentions > 0).then(|| {
+            chip_button(
+                format!("@ {unread_mentions}"),
+                true,
+                theme,
+                |s: &mut AppState| {
+                    s.timeline_jump_to = Some(0);
+                },
+            )
+        });
+        let down_label = if unread_count > 0 {
+            format!("↓ {unread_count}")
+        } else {
+            "↓".to_owned()
+        };
+        flex_row((
+            chip_button(
+                "↑ Edit last".to_owned(),
+                false,
+                theme,
+                |s: &mut AppState| {
+                    let me_id = s.store.me();
+                    if let Some(m) = s.cached_messages.iter().rev().find(|m| {
+                        matches!(m.sender(), TdMessageSender::User(uid) if uid == me_id)
+                            && !m.message_content_to_string().trim().is_empty()
+                    }) {
+                        s.editing_message_id = Some(m.id());
+                        s.reply_to = None;
+                        s.composer_text = m.message_content_to_string();
+                    }
+                },
+            ),
+            mention_btn,
+            chip_button(down_label, unread_count > 0, theme, |s: &mut AppState| {
+                s.highlighted_message_id = None;
+                s.timeline_jump_to = Some(0);
+            }),
+        ))
+        .main_axis_alignment(MainAxisAlignment::End)
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(6.0))
+        .padding(Padding::from_vh(Length::px(4.0), Length::px(14.0)))
+    });
+
     flex_col((
         header,
         h_divider(theme),
+        pinned_strip,
         timeline.flex(1.0),
+        quick_bar,
         h_divider(theme),
         composer,
     ))
