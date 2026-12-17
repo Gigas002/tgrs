@@ -5,7 +5,7 @@
 use gpui::{Pixels, Point};
 use tgrs_core::model::{
     BlockedSender, InlineQueryResponse, MessageEntry, NotificationSettings, PrivacySettings,
-    SessionEntry, SharedMediaFilter, StickerSetEntry, StorageUsage,
+    ProfileField, SessionEntry, SharedMediaFilter, StickerSetEntry, StorageUsage,
 };
 
 pub use tgrs_app::bridge::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent, NOTIFICATION_SCOPES};
@@ -103,6 +103,11 @@ pub enum ActiveOverlay {
     },
     /// Open a chat by `@username`.
     FindUsername,
+    /// Edit own Telegram profile (first name, last name, bio, or username).
+    EditProfile {
+        /// Active profile field being edited.
+        field: ProfileField,
+    },
     /// Report a chat or message.
     Report {
         /// Chat id.

@@ -2,8 +2,8 @@
 
 use gpui::{Context, Div, ObjectFit, div, img, prelude::*, px, rgb};
 use tgrs_core::model::{
-    MediaKind, MessageEntry, NotificationOption, NotificationTarget, SharedMediaFilter,
-    format_short_timestamp, format_size,
+    MediaKind, MessageEntry, NotificationOption, NotificationTarget, ProfileField,
+    SharedMediaFilter, format_short_timestamp, format_size,
 };
 use tgrs_gpui_ui::{
     atoms::avatar::{avatar_color, initials_of},
@@ -26,6 +26,25 @@ impl TelegramApp {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
+                    .child(drawer_row(
+                        "Edit profile",
+                        "Change first name, last name, bio, or @username",
+                        cx.listener(|this, _, _, cx| {
+                            let me_id = this.store.me();
+                            let first = this
+                                .store
+                                .users()
+                                .get(&me_id)
+                                .map(|u| u.first_name.clone())
+                                .unwrap_or_default();
+                            this.overlay_input
+                                .update(cx, |i, cx| i.set_value(first, cx));
+                            this.overlay = ActiveOverlay::EditProfile {
+                                field: ProfileField::FirstName,
+                            };
+                            cx.notify();
+                        }),
+                    ))
                     .child(drawer_row(
                         "Find @username",
                         "Open public chat or user",
@@ -143,12 +162,88 @@ impl TelegramApp {
                     .text_sm()
                     .text_color(NightPalette::text_primary())
                     .child("Enter — Send message / confirm")
-                    .child("Esc — Close popover, drawer, or selection")
-                    .child("Right-click chat or message — Context menu")
-                    .child("Drag across messages — Multi-select for forward/delete")
+                    .child("Ctrl+C — Copy highlighted text or selected messages")
+                    .child("Ctrl+F — Search messages in current chat")
+                    .child("Ctrl+K — Focus sidebar chat search")
+                    .child("Esc — Close popover, drawer, reply, or selection")
+                    .child("Drag inside bubble — Select text; double/triple-click for word/all")
+                    .child("Double-click message row — Quick reply")
+                    .child("Click reply quote — Jump to and highlight original message")
+                    .child("Right-click chat or message — Context menu & reactions")
+                    .child("Ctrl+Click or drag across rows — Multi-select for copy/forward/delete")
                     .child("@gif / @pic / @vid <query> — Inline bot results")
                     .child("Config — ~/.config/tgrs/config.toml (shared with tgrs-ratatui & tgrs-xilem)"),
             ),
+            ActiveOverlay::EditProfile { field } => {
+                let me_id = self.store.me();
+                let me = self.store.users().get(&me_id).cloned();
+                let field_tabs = div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(4.))
+                    .children(ProfileField::ALL.into_iter().map(|f| {
+                        let active = f == field;
+                        let preset = me.as_ref().map(|u| match f {
+                            ProfileField::FirstName => u.first_name.clone(),
+                            ProfileField::LastName => u.last_name.clone(),
+                            ProfileField::Bio => String::new(),
+                            ProfileField::Username => u
+                                .usernames
+                                .as_ref()
+                                .map(|un| un.editable_username.clone())
+                                .unwrap_or_default(),
+                        });
+                        div()
+                            .id(("prof-field", f as usize))
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(px(6.))
+                            .bg(if active {
+                                NightPalette::accent()
+                            } else {
+                                NightPalette::surface_elevated()
+                            })
+                            .text_xs()
+                            .text_color(if active {
+                                rgb(0xffffff)
+                            } else {
+                                NightPalette::text_secondary()
+                            })
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.overlay_input
+                                    .update(cx, |i, cx| i.set_value(preset.clone().unwrap_or_default(), cx));
+                                this.overlay = ActiveOverlay::EditProfile { field: f };
+                                cx.notify();
+                            }))
+                            .child(f.label())
+                    }));
+                (
+                    "Edit profile",
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.))
+                        .child(field_tabs)
+                        .child(
+                            div()
+                                .px(px(10.))
+                                .py(px(7.))
+                                .rounded(px(8.))
+                                .bg(NightPalette::surface_elevated())
+                                .text_sm()
+                                .child(self.overlay_input.clone()),
+                        )
+                        .child(drawer_row(
+                            &format!("Save {}", field.label().to_lowercase()),
+                            "Press Enter or click to update Telegram profile",
+                            cx.listener(move |this, _, _, cx| {
+                                let val = this.overlay_input.read(cx).value().to_owned();
+                                this.submit_profile_edit(field, val, cx);
+                            }),
+                        )),
+                )
+            }
             ActiveOverlay::FindUsername => (
                 "Find @username",
                 div()
