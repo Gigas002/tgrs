@@ -153,4 +153,18 @@ the Ratatui binary name (crate/binary mismatch).
 **Cost**: one-time breaking rename of crate and binary names and path updates across
 manifests, CI, and docs.
 
+## 2026-12-17 No in-app media viewer across any frontend (XDG Desktop Portal `ashpd` only)
+
+**Decision** (the user): neither `tgrs-gpui`, `tgrs-xilem`, nor `tgrs-ratatui` implements
+an in-app media lightbox, photo viewer, video player, or audio player. Lightweight inline
+thumbnails/previews remain in the chat timeline and Shared Media grid; opening, viewing,
+and saving media strictly delegate to the desktop environment via `ashpd` (XDG Desktop
+Portal `OpenURI` / `FileChooser` / `app.download_dir`).
+**Why**: avoids heavy codec/player/lightbox complexity and RAM bloat while respecting the
+user's preferred Linux media applications and Wayland sandbox portals.
+**Alternatives**: building a custom lightbox/zoom/playback stack inside GPUI and Xilem.
+**Cost**: clicking a photo or video opens the external system viewer rather than an in-app
+overlay.
+
+
 
