@@ -33,6 +33,8 @@ mod input_actions {
             Cut,
             Copy,
             Submit,
+            InsertNewline,
+            UpArrow,
         ]
     );
 }
@@ -46,6 +48,8 @@ pub enum InputEvent {
     Changed(String),
     /// User pressed Enter.
     Submitted(String),
+    /// User pressed Up Arrow while the input is empty (e.g. edit last outgoing message).
+    UpPressed,
 }
 
 /// Registers default keybindings for all [`TextInput`] instances.
@@ -63,7 +67,9 @@ pub fn bind_input_keys(cx: &mut App) {
         KeyBinding::new("ctrl-x", Cut, Some("TgrsInput")),
         KeyBinding::new("home", Home, Some("TgrsInput")),
         KeyBinding::new("end", End, Some("TgrsInput")),
+        KeyBinding::new("shift-enter", InsertNewline, Some("TgrsInput")),
         KeyBinding::new("enter", Submit, Some("TgrsInput")),
+        KeyBinding::new("up", UpArrow, Some("TgrsInput")),
     ]);
 }
 
@@ -178,8 +184,33 @@ impl TextInput {
         self.replace_text_in_range(None, "", window, cx);
     }
 
+    /// Appends `text` at the current cursor/selection without needing a `Window` handle.
+    pub fn append_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let mut next = self.content.to_string();
+        let range =
+            self.selected_range.start.min(next.len())..self.selected_range.end.min(next.len());
+        let cursor = range.start + text.len();
+        next.replace_range(range, text);
+        self.content = next.clone().into();
+        self.selected_range = cursor..cursor;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        cx.emit(InputEvent::Changed(next));
+        cx.notify();
+    }
+
     fn submit(&mut self, _: &Submit, _window: &mut Window, cx: &mut Context<Self>) {
         cx.emit(InputEvent::Submitted(self.content.to_string()));
+    }
+
+    fn insert_newline(&mut self, _: &InsertNewline, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_text_in_range(None, "\n", window, cx);
+    }
+
+    fn up_arrow(&mut self, _: &UpArrow, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.content.is_empty() {
+            cx.emit(InputEvent::UpPressed);
+        }
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
@@ -682,7 +713,9 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::insert_newline))
             .on_action(cx.listener(Self::submit))
+            .on_action(cx.listener(Self::up_arrow))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
