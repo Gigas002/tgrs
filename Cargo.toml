@@ -7,6 +7,7 @@ members = [
     "crates/tgrs-ratatui",
     "crates/tgrs-xilem-ui",
     "crates/tgrs-xilem",
+    "crates/tgrs-gpui-ui",
     "crates/tgrs-gpui",
 ]
 resolver = "3"

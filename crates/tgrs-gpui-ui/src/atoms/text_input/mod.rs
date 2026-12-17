@@ -11,8 +11,9 @@ use gpui::{
     fill, point, prelude::*, px, relative, size,
 };
 
-use crate::theme::NightPalette;
+use crate::tokens::NightPalette;
 
+#[allow(missing_docs)]
 actions!(
     tgrs_input,
     [

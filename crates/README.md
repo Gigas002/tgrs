@@ -23,6 +23,7 @@ flowchart TD
     subgraph l1 [Design systems: no domain logic]
         tgrs_ratatui_ui[tgrs-ratatui-ui]
         tgrs_xilem_ui[tgrs-xilem-ui]
+        tgrs_gpui_ui[tgrs-gpui-ui]
     end
     subgraph l2 [Shared application and desktop services]
         tgrs_app[tgrs-app]
@@ -48,6 +49,7 @@ flowchart TD
     tgrs_gpui --> tgrs_core
     tgrs_gpui --> tgrs_tdlib
     tgrs_gpui --> tgrs_app
+    tgrs_gpui --> tgrs_gpui_ui
 ```
 
 ## The rules
@@ -60,9 +62,10 @@ flowchart TD
 | `tgrs-app` | `tgrs-core`, `tgrs-tdlib` |  | `image`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
+| `tgrs-gpui-ui` |  |  | `gpui` |
 | `tgrs-ratatui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
 | `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
-| `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app` |  | `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber` |
+| `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -87,6 +90,7 @@ flowchart TD
 | `tgrs-app` | Application and desktop services | Shared config (`config.toml`, `theme.toml`), resolved settings, XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | The terminal's look: `tokens/`, `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
 | `tgrs-xilem-ui` | Design system (Xilem) | The Xilem GUI's look: `tokens/`, `atoms/`, `molecules/`, `icons/` on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs-gpui-ui` | Design system (GPUI) | The GPUI GUI's look: `tokens/`, `icons/`, `atoms/` (including `TextInput`), `molecules/` on GPUI, from plain values | domain types; it never depends on a workspace crate |
 | `tgrs-ratatui` | Frontend (Ratatui TUI) | The Ratatui TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
