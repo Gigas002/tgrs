@@ -2,6 +2,7 @@
 
 mod app;
 mod cli;
+mod screens;
 mod state;
 
 use std::{process::ExitCode, sync::Arc};
