@@ -36,7 +36,10 @@ pub fn build(list: &ChatListWindow, reach: usize) -> ChatListVm {
             cursor: list.search_input.width(),
         }),
         list: PaneProps {
-            title: "Chats".to_owned(),
+            title: match list.active_folder {
+                tgrs_core::model::ChatFolderFilter::All => "Chats".to_owned(),
+                folder => format!("Chats [{}]", folder.label()),
+            },
             focused: list.focused,
             empty: None,
             rows: list
