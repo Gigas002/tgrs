@@ -82,7 +82,7 @@ impl ContentStyle {
             (text.italic, Modifier::ITALIC),
             (text.underline, Modifier::UNDERLINED),
             (text.strikethrough, Modifier::CROSSED_OUT),
-            (text.dim, Modifier::DIM),
+            (text.dim || text.spoiler, Modifier::DIM),
         ] {
             if enabled {
                 modifier.insert(flag);

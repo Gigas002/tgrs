@@ -7,24 +7,91 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    App, AvailableSpace, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, Style, TextAlign, TextRun,
-    Window, WrappedLine, fill, point, px, size,
+    App, AvailableSpace, Bounds, CursorStyle, Element, ElementId, FontStyle, FontWeight,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size,
+    StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill,
+    point, px, size,
 };
 
 type DownHandler = Box<dyn Fn(usize, usize, &mut Window, &mut App)>;
 type MoveHandler = Box<dyn Fn(usize, &mut Window, &mut App)>;
 type UpHandler = Box<dyn Fn(&mut Window, &mut App)>;
 
+/// Toolkit-local style run over a UTF-8 byte range of [`SelectableText`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StyledRun {
+    /// UTF-8 byte range within the element's full text.
+    pub range: Range<usize>,
+    /// Bold weight.
+    pub bold: bool,
+    /// Italic slant.
+    pub italic: bool,
+    /// Underlined text.
+    pub underline: bool,
+    /// Struck-through text.
+    pub strikethrough: bool,
+    /// Dimmed quote text.
+    pub dim: bool,
+    /// Monospace inline code or preformatted block.
+    pub code: bool,
+    /// Hyperlink text.
+    pub link: bool,
+    /// `@username` mention or hashtag.
+    pub mention: bool,
+    /// Telegram spoiler (obscured until revealed).
+    pub spoiler: bool,
+}
+
+/// Slices full-text [`StyledRun`]s to the byte window `line_range` (`start..end`),
+/// returning contiguous `(byte_len, Option<StyledRun>)` segments whose lengths sum
+/// to `line_range.len()`.
+pub fn slice_runs_for_line(
+    line_range: Range<usize>,
+    styled_runs: &[StyledRun],
+) -> Vec<(usize, Option<StyledRun>)> {
+    let total_len = line_range.end.saturating_sub(line_range.start);
+    if total_len == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut cursor = line_range.start;
+    for run in styled_runs {
+        if run.range.end <= cursor {
+            continue;
+        }
+        if run.range.start >= line_range.end {
+            break;
+        }
+        let seg_start = run.range.start.max(cursor);
+        let seg_end = run.range.end.min(line_range.end);
+        if seg_start > cursor {
+            out.push((seg_start - cursor, None));
+        }
+        if seg_end > seg_start {
+            out.push((seg_end - seg_start, Some(run.clone())));
+            cursor = seg_end;
+        }
+    }
+    if cursor < line_range.end {
+        out.push((line_range.end - cursor, None));
+    }
+    out
+}
+
 /// Mouse-selectable wrapped text element for GPUI.
 pub struct SelectableText {
     id: ElementId,
     text: SharedString,
     text_color: Hsla,
+    accent_color: Hsla,
+    code_bg: Hsla,
+    spoiler_bg: Hsla,
     selection_bg: Hsla,
     font_size: Pixels,
     line_height: Pixels,
+    styled_runs: Arc<Vec<StyledRun>>,
+    spoiler_revealed: bool,
     selection: Option<Range<usize>>,
     is_dragging: bool,
     on_mouse_down: Option<DownHandler>,
@@ -44,15 +111,38 @@ impl SelectableText {
             id: id.into(),
             text: text.into(),
             text_color,
+            accent_color: text_color,
+            code_bg: gpui::rgba(0x0E162188).into(),
+            spoiler_bg: gpui::rgba(0x3D4C5CFF).into(),
             selection_bg,
             font_size: px(14.0),
             line_height: px(20.0),
+            styled_runs: Arc::new(Vec::new()),
+            spoiler_revealed: false,
             selection: None,
             is_dragging: false,
             on_mouse_down: None,
             on_mouse_move: None,
             on_mouse_up: None,
         }
+    }
+
+    /// Sets formatted entity style runs (sorted, non-overlapping UTF-8 byte ranges).
+    pub fn styled_runs(mut self, runs: Vec<StyledRun>) -> Self {
+        self.styled_runs = Arc::new(runs);
+        self
+    }
+
+    /// Sets the accent color used for links and `@mentions`.
+    pub fn accent_color(mut self, color: Hsla) -> Self {
+        self.accent_color = color;
+        self
+    }
+
+    /// Controls whether spoiler spans are revealed (`true`) or obscured (`false`).
+    pub fn spoiler_revealed(mut self, revealed: bool) -> Self {
+        self.spoiler_revealed = revealed;
+        self
     }
 
     /// Sets the font size and line height.
@@ -166,20 +256,82 @@ impl SelectableText {
 
         let mut offset = 0usize;
         for part in self.text.split('\n') {
-            let run = TextRun {
-                len: part.len(),
-                font: font.clone(),
-                color: self.text_color,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
+            let line_end = offset + part.len();
+            let runs: Vec<TextRun> = if self.styled_runs.is_empty() || part.is_empty() {
+                vec![TextRun {
+                    len: part.len(),
+                    font: font.clone(),
+                    color: self.text_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                }]
+            } else {
+                slice_runs_for_line(offset..line_end, &self.styled_runs)
+                    .into_iter()
+                    .map(|(seg_len, maybe_style)| {
+                        let mut run_font = font.clone();
+                        let mut color = self.text_color;
+                        let mut background_color = None;
+                        let mut underline = None;
+                        let mut strikethrough = None;
+                        if let Some(st) = maybe_style {
+                            if st.bold {
+                                run_font.weight = FontWeight::BOLD;
+                            }
+                            if st.italic {
+                                run_font.style = FontStyle::Italic;
+                            }
+                            if st.code {
+                                run_font.family = SharedString::from("monospace");
+                                background_color = Some(self.code_bg);
+                            }
+                            if st.link || st.mention {
+                                color = self.accent_color;
+                            }
+                            if st.dim {
+                                color = Hsla {
+                                    a: color.a * 0.72,
+                                    ..color
+                                };
+                            }
+                            if st.underline || st.link {
+                                underline = Some(UnderlineStyle {
+                                    color: Some(color),
+                                    thickness: px(1.0),
+                                    wavy: false,
+                                });
+                            }
+                            if st.strikethrough {
+                                strikethrough = Some(StrikethroughStyle {
+                                    color: Some(color),
+                                    thickness: px(1.0),
+                                });
+                            }
+                            if st.spoiler && !self.spoiler_revealed {
+                                color = self.spoiler_bg;
+                                background_color = Some(self.spoiler_bg);
+                                underline = None;
+                                strikethrough = None;
+                            }
+                        }
+                        TextRun {
+                            len: seg_len,
+                            font: run_font,
+                            color,
+                            background_color,
+                            underline,
+                            strikethrough,
+                        }
+                    })
+                    .collect()
             };
             let shaped = window
                 .text_system()
                 .shape_text(
                     SharedString::from(part.to_owned()),
                     self.font_size,
-                    &[run],
+                    &runs,
                     wrap_width,
                     None,
                 )
@@ -247,9 +399,14 @@ impl Element for SelectableText {
 
         let text = self.text.clone();
         let text_color = self.text_color;
+        let accent_color = self.accent_color;
+        let code_bg = self.code_bg;
+        let spoiler_bg = self.spoiler_bg;
         let selection_bg = self.selection_bg;
         let font_size = self.font_size;
         let line_height = self.line_height;
+        let styled_runs = Arc::clone(&self.styled_runs);
+        let spoiler_revealed = self.spoiler_revealed;
 
         let layout_id =
             window.request_measured_layout(style, move |known, available, window, _| {
@@ -262,9 +419,14 @@ impl Element for SelectableText {
                     id: ElementId::Name("probe".into()),
                     text: text.clone(),
                     text_color,
+                    accent_color,
+                    code_bg,
+                    spoiler_bg,
                     selection_bg,
                     font_size,
                     line_height,
+                    styled_runs: Arc::clone(&styled_runs),
+                    spoiler_revealed,
                     selection: None,
                     is_dragging: false,
                     on_mouse_down: None,

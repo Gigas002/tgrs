@@ -28,6 +28,7 @@ pub fn message_actions_body(
         .unwrap_or_default();
     let has_media = entry.as_ref().is_some_and(|m| m.media().is_some());
     let is_pinned = entry.as_ref().is_some_and(|m| m.is_pinned());
+    let code_text = entry.as_ref().and_then(|m| m.code_blocks_text());
     let edit_text = preview.clone();
     let copy_text = preview.clone();
 
@@ -44,6 +45,17 @@ pub fn message_actions_body(
                 theme,
                 move |s: &mut AppState| {
                     s.send(GuiCommand::CopyText(copy_text.clone()));
+                    s.overlay = ActiveOverlay::None;
+                },
+            )
+        }),
+        code_text.map(|code| {
+            action_row(
+                "Copy code".to_owned(),
+                None,
+                theme,
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::CopyText(code.clone()));
                     s.overlay = ActiveOverlay::None;
                 },
             )

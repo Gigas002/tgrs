@@ -79,6 +79,8 @@ pub struct TextStyle {
     pub link: bool,
     /// `@username` and mentions of users without one.
     pub mention: bool,
+    /// Spoiler text hidden until clicked/revealed.
+    pub spoiler: bool,
 }
 
 impl TextStyle {
@@ -122,6 +124,11 @@ impl TextStyle {
         mention: true,
         ..Self::PLAIN
     };
+    /// Hidden spoiler text.
+    pub const SPOILER: Self = Self {
+        spoiler: true,
+        ..Self::PLAIN
+    };
     /// Plain, unstyled text.
     pub const PLAIN: Self = Self {
         bold: false,
@@ -132,6 +139,7 @@ impl TextStyle {
         code: false,
         link: false,
         mention: false,
+        spoiler: false,
     };
 }
 
@@ -717,6 +725,25 @@ impl MessageEntry {
             }
         }
         links
+    }
+
+    /// True if any text span in the message carries a Telegram spoiler entity.
+    pub fn has_spoiler(&self) -> bool {
+        self.content.iter().flatten().any(|span| span.style.spoiler)
+    }
+
+    /// Returns the combined text of all inline code / pre-formatted code spans
+    /// in this message, or `None` if there are no code spans.
+    pub fn code_blocks_text(&self) -> Option<String> {
+        let parts: Vec<&str> = self
+            .content
+            .iter()
+            .flatten()
+            .filter(|span| span.style.code)
+            .map(|span| span.text.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        (!parts.is_empty()).then(|| parts.join("\n"))
     }
 
     /// The attached file, if the message has one.
