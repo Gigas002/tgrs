@@ -1,9 +1,7 @@
-//! `tgrs-gpui`: GPUI-based graphical Telegram client sharing `libtgrs` and `tgrs-app`.
+//! `tgrs-gpui`: GPUI-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
 mod app;
-mod bridge;
 mod cli;
-mod demo;
 mod icons;
 mod input;
 mod state;
@@ -42,7 +40,7 @@ fn main() -> ExitCode {
     };
 
     if cli.command == Some(Command::Logout) {
-        return match bridge::run_logout(&settings) {
+        return match tgrs_app::bridge::run_logout(&settings) {
             Ok(()) => {
                 println!("Logged out of Telegram.");
                 ExitCode::SUCCESS
@@ -55,7 +53,8 @@ fn main() -> ExitCode {
     }
 
     let store = Arc::new(Store::default());
-    let (cmd_tx, ev_rx) = bridge::spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
+    let (cmd_tx, ev_rx) =
+        tgrs_app::bridge::spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
     let win_w = settings.gui.window_width as f32;
     let win_h = settings.gui.window_height as f32;
 

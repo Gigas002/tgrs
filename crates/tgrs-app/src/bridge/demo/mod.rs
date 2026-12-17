@@ -21,7 +21,7 @@ use tgrs_tdlib::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use crate::state::{AuthPrompt, GuiCommand, GuiEvent};
+use super::types::{AuthPrompt, GuiCommand, GuiEvent};
 
 const ME_ID: i64 = 1;
 const CHAT_ALICE: i64 = 101;
@@ -124,6 +124,29 @@ pub async fn run_demo_backend(
                     sidebar: true,
                     timeline: true,
                 });
+            }
+            GuiCommand::LoadReactions {
+                chat_id,
+                message_id,
+            } => {
+                let _ = ev_tx.send(GuiEvent::ReactionsLoaded {
+                    chat_id,
+                    message_id,
+                    emojis: vec![
+                        "👍".to_owned(),
+                        "❤️".to_owned(),
+                        "🔥".to_owned(),
+                        "🎉".to_owned(),
+                        "😂".to_owned(),
+                        "😮".to_owned(),
+                    ],
+                });
+            }
+            GuiCommand::Report { .. } => {
+                let _ = ev_tx.send(GuiEvent::Status(
+                    "Report submitted (demo)".to_owned(),
+                    false,
+                ));
             }
             GuiCommand::SetReaction { emoji, .. } => {
                 let _ = ev_tx.send(GuiEvent::Status(format!("Reacted {emoji} (demo)"), false));

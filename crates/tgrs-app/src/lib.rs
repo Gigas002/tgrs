@@ -1,6 +1,7 @@
-//! Shared application and desktop services for `tgrs` (TUI) and `tgrs-gui` (GUI).
+//! Shared application and desktop services for `tgrs` (TUI and GUIs).
 
 pub mod attachment;
+pub mod bridge;
 pub mod config;
 pub mod credentials;
 pub mod file_chooser;
