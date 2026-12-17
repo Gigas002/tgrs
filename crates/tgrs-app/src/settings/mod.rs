@@ -99,6 +99,9 @@ pub struct App {
     pub file_chooser: FileChooser,
     /// The editor messages are written in: the program and its arguments.
     pub editor: Vec<String>,
+    /// Prefer minimal RAM footprint (tighter caches, no auto-download previews or
+    /// message DB unless explicitly configured).
+    pub low_memory: bool,
 }
 
 /// `[gui]`, resolved.
@@ -379,7 +382,7 @@ impl SharedSettings {
         let editor = resolve_editor(editor_cfg, lookup);
         let app = resolve_app(&file, download_dir, editor);
         let gui = Gui::resolve(&file.gui);
-        let telegram = resolve_telegram(&file, &dirs, &from_config)?;
+        let telegram = resolve_telegram(&file, &dirs, app.low_memory, &from_config)?;
         let tdlib_log = TdLogging {
             verbosity_level: file
                 .telegram
@@ -389,6 +392,10 @@ impl SharedSettings {
                 .unwrap_or_else(|| dirs.state.join("tdlib.log")),
             redirect_stderr: file.telegram.log_redirect_stderr.unwrap_or(false),
         };
+        let mut media = Media::resolve(&file.media);
+        if app.low_memory && file.media.auto_download_previews.is_none() {
+            media.auto_download_previews = false;
+        }
 
         Ok(Self {
             dirs,
@@ -400,7 +407,7 @@ impl SharedSettings {
             tdlib_log,
             credentials: file.credentials.store.unwrap_or_default(),
             notifications: resolve_notifications(&file.notifications)?,
-            media: Media::resolve(&file.media),
+            media,
             privacy: Privacy {
                 appear_online: file.privacy.appear_online.unwrap_or(true),
                 send_typing: file.privacy.send_typing.unwrap_or(true),
@@ -463,12 +470,14 @@ fn resolve_app(file: &FileConfig, download_dir: PathBuf, editor: Vec<String>) ->
         download_dir,
         file_chooser: app.file_chooser.unwrap_or_default(),
         editor,
+        low_memory: app.low_memory.unwrap_or(false),
     }
 }
 
 fn resolve_telegram<P>(
     file: &FileConfig,
     dirs: &Dirs,
+    low_memory: bool,
     from_config: &P,
 ) -> Result<TdParams, SharedSettingsError>
 where
@@ -486,7 +495,7 @@ where
         database_encryption_key: String::new(),
         use_file_database: tg.use_file_database.unwrap_or(true),
         use_chat_info_database: tg.use_chat_info_database.unwrap_or(true),
-        use_message_database: tg.use_message_database.unwrap_or(true),
+        use_message_database: tg.use_message_database.unwrap_or(!low_memory),
         use_test_dc: tg.use_test_dc.unwrap_or(false),
         system_language_code: tg
             .system_language_code
@@ -750,5 +759,42 @@ inline_media_max_width = 500
         assert!(!shared.gui.show_avatars);
         assert!(shared.gui.compact_mode);
         assert!((shared.gui.inline_media_max_width - 500.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn low_memory_disables_message_db_and_auto_previews_unless_overridden() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = tmp.path().join("config.toml");
+        std::fs::write(&cfg, "[app]\nlow_memory = true\n").unwrap();
+        let home = tmp.path().to_path_buf();
+        let shared = SharedSettings::resolve(
+            SharedCliOverrides {
+                config: Some(cfg.clone()),
+                ..Default::default()
+            },
+            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
+        )
+        .unwrap();
+        assert!(shared.app.low_memory);
+        assert!(!shared.telegram.use_message_database);
+        assert!(!shared.media.auto_download_previews);
+
+        // Explicit opt-in overrides still win even with low_memory = true.
+        std::fs::write(
+            &cfg,
+            "[app]\nlow_memory = true\n[telegram]\nuse_message_database = true\n[media]\nauto_download_previews = true\n",
+        )
+        .unwrap();
+        let overridden = SharedSettings::resolve(
+            SharedCliOverrides {
+                config: Some(cfg),
+                ..Default::default()
+            },
+            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
+        )
+        .unwrap();
+        assert!(overridden.app.low_memory);
+        assert!(overridden.telegram.use_message_database);
+        assert!(overridden.media.auto_download_previews);
     }
 }

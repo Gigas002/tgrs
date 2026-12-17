@@ -454,7 +454,7 @@ mod profile {
         user
     }
 
-    fn user_full_info(bio: &str) -> UserFullInfo {
+    pub(super) fn user_full_info(bio: &str) -> UserFullInfo {
         from_json(
             json!({
                 "bio": { "text": bio, "entities": [] },
@@ -877,5 +877,32 @@ mod chat_status {
         store.set_open_chat_id_i64(20);
         assert_eq!(store.from_message_id(), 0);
         assert!(!store.is_history_loading());
+    }
+
+    #[test]
+    fn switching_chats_evicts_inactive_full_info_entries() {
+        use tdlib_rs::enums::ChatType;
+        use tdlib_rs::types::ChatTypePrivate;
+
+        let store = Store::default();
+        store.set_me(1);
+        store
+            .users_full_info()
+            .insert(1, super::profile::user_full_info("me"));
+        store
+            .users_full_info()
+            .insert(2, super::profile::user_full_info("bob"));
+        store
+            .users_full_info()
+            .insert(3, super::profile::user_full_info("charlie"));
+        let mut bob_chat = super::archive::chat(20, "Bob", 0, false);
+        bob_chat.r#type = ChatType::Private(ChatTypePrivate { user_id: 2 });
+        store.chats().insert(20, bob_chat);
+        store.set_open_chat_id_i64(20);
+
+        let full = store.users_full_info();
+        assert!(full.contains_key(&1), "own full info stays cached");
+        assert!(full.contains_key(&2), "open chat peer stays cached");
+        assert!(!full.contains_key(&3), "inactive peer full info is evicted");
     }
 }

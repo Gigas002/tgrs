@@ -17,6 +17,9 @@
 #             once; the built-in explorer when there's no portal (TUI);
 #   builtin - the file explorer inside tgrs (TUI).
 # file_chooser = "system"
+# Lower RAM usage across all frontends: disables TDLib's message database and
+# automatic preview downloads unless explicitly enabled, and shrinks media caches.
+# low_memory = false
 
 [tui]
 # Mouse support in the terminal.

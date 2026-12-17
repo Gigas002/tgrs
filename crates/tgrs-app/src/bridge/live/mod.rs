@@ -62,7 +62,7 @@ pub fn spawn_backend(
         .name("tgrs-gpui-backend".into())
         .spawn(move || {
             let rt = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(4)
+                .worker_threads(1)
                 .enable_all()
                 .build()
                 .expect("failed to build Tokio runtime");
@@ -1219,7 +1219,7 @@ async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathB
     if dst.is_file() {
         return Some(dst);
     }
-    let sem = Arc::clone(SEM.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(2))));
+    let sem = Arc::clone(SEM.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))));
     let _permit = sem.acquire_owned().await.ok()?;
     if dst.is_file() {
         return Some(dst);
@@ -1232,13 +1232,13 @@ async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathB
             .arg(&src)
             .args([
                 "-vf",
-                "fps=15,scale='min(320,iw)':-2:flags=lanczos",
+                "fps=12,scale='min(256,iw)':-2:flags=lanczos",
                 "-c:v",
                 "libwebp_anim",
                 "-loop",
                 "0",
                 "-quality",
-                "75",
+                "72",
                 "-an",
             ])
             .arg(&tmp)

@@ -178,6 +178,42 @@ impl Store {
         if prev != chat_id {
             self.from_message_id.store(0, Ordering::Relaxed);
             self.history_loading.store(false, Ordering::Relaxed);
+            self.evict_inactive_full_info(chat_id.as_i64());
+        }
+    }
+
+    /// Evicts cached `*_full_info` blobs for inactive peers/groups so RAM stays
+    /// bounded across long sessions, retaining only `me` and the active chat.
+    pub fn evict_inactive_full_info(&self, active_chat_id: i64) {
+        let me = self.me();
+        let active_target = self.chats().get(&active_chat_id).map(|c| c.r#type.clone());
+        let keep_user = match &active_target {
+            Some(ChatType::Private(p)) => Some(p.user_id),
+            Some(ChatType::Secret(s)) => Some(s.user_id),
+            _ => None,
+        };
+        let keep_basic = match &active_target {
+            Some(ChatType::BasicGroup(b)) => Some(b.basic_group_id),
+            _ => None,
+        };
+        let keep_super = match &active_target {
+            Some(ChatType::Supergroup(s)) => Some(s.supergroup_id),
+            _ => None,
+        };
+        {
+            let mut map = self.users_full_info();
+            map.retain(|&id, _| id == me || keep_user == Some(id));
+            map.shrink_to_fit();
+        }
+        {
+            let mut map = self.basic_groups_full_info();
+            map.retain(|&id, _| keep_basic == Some(id));
+            map.shrink_to_fit();
+        }
+        {
+            let mut map = self.supergroups_full_info();
+            map.retain(|&id, _| keep_super == Some(id));
+            map.shrink_to_fit();
         }
     }
 

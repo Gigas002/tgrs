@@ -61,6 +61,10 @@ pub struct AppFile {
     pub file_chooser: Option<FileChooser>,
     /// The command messages are written in (prefer `[tui].editor`).
     pub editor: Option<String>,
+    /// Lower baseline RAM usage across all frontends: disables TDLib's message
+    /// database & auto preview downloads unless explicitly enabled, and tightens
+    /// in-memory preview/animation caches.
+    pub low_memory: Option<bool>,
 }
 
 /// `[tui]`: terminal UI behavior.
