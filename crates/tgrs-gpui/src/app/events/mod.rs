@@ -109,9 +109,34 @@ impl TelegramApp {
         self.context_menu = None;
         self.sticker_popover.open = false;
         self.forum_sidebar_chat_id = self.store.is_forum(cid).then_some(cid);
+        self.evict_chat_media_caches();
         self.timeline_list.reset(0);
         self.send(GuiCommand::OpenChat(cid));
         cx.notify();
+    }
+
+    /// Releases per-chat minithumbnails and trims oversized file-path maps when
+    /// switching chats so RAM does not grow unboundedly across a long session.
+    pub(crate) fn evict_chat_media_caches(&mut self) {
+        self.minithumbnails.clear();
+        self.minithumbnails.shrink_to_fit();
+        let max_files = if self.settings.app.low_memory {
+            48
+        } else {
+            128
+        };
+        if self.downloaded_files.len() > max_files {
+            let avatar_ids: std::collections::HashSet<i32> = self
+                .cached_chats
+                .iter()
+                .filter_map(|c| c.photo.as_ref().map(|p| p.id))
+                .collect();
+            self.downloaded_files
+                .retain(|id, _| avatar_ids.contains(id));
+            self.downloaded_files.shrink_to_fit();
+            self.requested_files.retain(|id| avatar_ids.contains(id));
+            self.requested_files.shrink_to_fit();
+        }
     }
 
     pub(crate) fn open_profile(&mut self, chat_id: i64, cx: &mut Context<Self>) {
@@ -155,10 +180,11 @@ impl TelegramApp {
                 .collect()
         };
         // Download small avatar photos for the top chats so the chat list shows real avatars.
+        let avatar_limit = if self.settings.app.low_memory { 16 } else { 32 };
         let to_fetch: Vec<(i32, String)> = self
             .cached_chats
             .iter()
-            .take(80)
+            .take(avatar_limit)
             .filter_map(|c| c.photo.as_ref())
             .filter(|p| {
                 !self.downloaded_files.contains_key(&p.id) && !self.requested_files.contains(&p.id)
@@ -239,7 +265,8 @@ impl TelegramApp {
         if !self.settings.media.auto_download_previews {
             return;
         }
-        let start = self.cached_messages.len().saturating_sub(100);
+        let window = if self.settings.app.low_memory { 12 } else { 24 };
+        let start = self.cached_messages.len().saturating_sub(window);
         for msg in &self.cached_messages[start..] {
             if let Some(lp) = msg.link_preview()
                 && let Some(ref thumb) = lp.thumbnail
@@ -269,10 +296,11 @@ impl TelegramApp {
                     path: preview.local_path.clone(),
                 });
             }
-            if media.kind == MediaKind::Animation
+            if !self.settings.app.low_memory
+                && media.kind == MediaKind::Animation
                 && !self.downloaded_files.contains_key(&media.file.id)
                 && !self.requested_files.contains(&media.file.id)
-                && (media.file.downloaded_path().is_some() || media.file.size <= 12 * 1024 * 1024)
+                && (media.file.downloaded_path().is_some() || media.file.size <= 4 * 1024 * 1024)
             {
                 self.requested_files.insert(media.file.id);
                 self.send(GuiCommand::EnsureAnimationReady {
@@ -284,6 +312,9 @@ impl TelegramApp {
                 && !self.minithumbnails.contains_key(&msg.id())
                 && let Some(bytes) = decode_base64(b64)
             {
+                if self.minithumbnails.len() >= 48 {
+                    self.minithumbnails.clear();
+                }
                 self.minithumbnails.insert(
                     msg.id(),
                     Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes)),

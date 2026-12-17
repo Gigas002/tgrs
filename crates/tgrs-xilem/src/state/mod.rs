@@ -18,9 +18,6 @@ use tgrs_xilem_ui::tokens::Theme;
 use tokio::sync::mpsc::UnboundedSender;
 use xilem::ImageBrush;
 
-/// Maximum number of messages rendered in the timeline window at once.
-pub const TIMELINE_WINDOW: usize = 120;
-
 /// Interactive login step requested by TDLib.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthPrompt {
@@ -621,12 +618,20 @@ pub struct AppState {
 impl AppState {
     /// Creates initial GUI state before launching the Xilem event loop.
     pub fn new(settings: SharedSettings, demo: bool) -> Self {
+        let font_family: &'static str = match settings.gui.font_family.trim() {
+            "" | "sans-serif" => "sans-serif",
+            "system-ui" => "system-ui",
+            "serif" => "serif",
+            "monospace" => "monospace",
+            custom => Box::leak(custom.to_owned().into_boxed_str()),
+        };
         let theme = Theme::new(
             settings.gui.font_size,
             settings.gui.compact_mode,
             settings.gui.show_avatars,
             settings.gui.inline_media_max_width,
-        );
+        )
+        .with_font_family(font_family);
         let (cmd_tx, backend_rx) = tokio::sync::mpsc::unbounded_channel();
         Self {
             settings,
@@ -988,8 +993,9 @@ impl AppState {
             }
             GuiEvent::PreviewDecoded { file_id, frames } => {
                 // Keep preview cache bounded with deterministic FIFO eviction.
+                let max_previews = if self.settings.app.low_memory { 12 } else { 32 };
                 if !self.previews.contains_key(&file_id) {
-                    while self.previews.len() >= 96 {
+                    while self.previews.len() >= max_previews {
                         if let Some(oldest) = self.preview_order.pop_front() {
                             self.previews.remove(&oldest);
                             self.preview_requested.remove(&oldest);
@@ -1003,7 +1009,7 @@ impl AppState {
                 self.preview_revision = self.preview_revision.wrapping_add(1);
             }
             GuiEvent::MinithumbnailDecoded { message_id, brush } => {
-                if self.minithumbnails.len() >= 128 {
+                if self.minithumbnails.len() >= 48 {
                     self.minithumbnails.clear();
                     self.minithumb_requested.clear();
                 }
@@ -1041,12 +1047,27 @@ impl AppState {
         }
     }
 
+    /// Releases decoded preview and minithumbnail RGBA buffers when switching chats.
+    pub fn clear_chat_previews(&mut self) {
+        self.previews.clear();
+        self.previews.shrink_to_fit();
+        self.preview_order.clear();
+        self.preview_order.shrink_to_fit();
+        self.preview_requested.clear();
+        self.preview_requested.shrink_to_fit();
+        self.minithumbnails.clear();
+        self.minithumbnails.shrink_to_fit();
+        self.minithumb_requested.clear();
+        self.minithumb_requested.shrink_to_fit();
+    }
+
     /// Requests inline preview decoding for recently visible messages in the open chat.
     fn request_missing_previews(&mut self) {
         if !self.settings.media.auto_download_previews {
             return;
         }
-        let start = self.cached_messages.len().saturating_sub(TIMELINE_WINDOW);
+        let window = if self.settings.app.low_memory { 12 } else { 24 };
+        let start = self.cached_messages.len().saturating_sub(window);
         let mut to_decode = Vec::new();
         let mut to_mini = Vec::new();
         for msg in &self.cached_messages[start..] {
