@@ -7239,11 +7239,19 @@ dependencies = [
  "qrcode",
  "tgrs-app",
  "tgrs-core",
+ "tgrs-gpui-ui",
  "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "tracing-appender",
+]
+
+[[package]]
+name = "tgrs-gpui-ui"
+version = "0.2.1"
+dependencies = [
+ "gpui",
 ]
 
 [[package]]

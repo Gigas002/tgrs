@@ -2,23 +2,19 @@
 
 mod app;
 mod cli;
-mod icons;
-mod input;
 mod state;
-mod theme;
 
 use std::{process::ExitCode, sync::Arc};
 
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use tgrs_app::settings::SharedSettings;
+use tgrs_gpui_ui::{atoms::text_input::bind_input_keys, icons::Icons};
 use tgrs_tdlib::store::Store;
 
 use crate::{
     app::{TelegramApp, bind_app_keys},
     cli::{Cli, Command},
-    icons::Icons,
-    input::bind_input_keys,
 };
 
 fn main() -> ExitCode {
