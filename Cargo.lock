@@ -7204,6 +7204,7 @@ dependencies = [
  "jxl",
  "keyring-core",
  "notify-rust",
+ "qrcode",
  "serde",
  "tempfile",
  "tgrs-core",

@@ -5,14 +5,14 @@ use std::{
     sync::Arc,
 };
 
-use qrcode::{Color as QrColor, QrCode};
-use tgrs_app::{
+use crate::{
     config::CredentialStore,
     credentials::Keychain,
     file_chooser::{self, Answer},
     media, notifier, photo,
     settings::SharedSettings,
 };
+use qrcode::{Color as QrColor, QrCode};
 use tgrs_core::model::{TdMessageReplyToMessage, TransferPurpose, TransferState};
 use tgrs_tdlib::{
     client::{Authenticator, Client, Login, Notification, Requests},
@@ -21,7 +21,7 @@ use tgrs_tdlib::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use crate::state::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent};
+use super::types::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent};
 
 /// Runs the `logout` subcommand headlessly using `libtgrs` + `tgrs-app` keychain.
 pub fn run_logout(settings: &SharedSettings) -> Result<(), String> {
@@ -66,7 +66,7 @@ pub fn spawn_backend(
                 .expect("failed to build Tokio runtime");
             rt.block_on(async move {
                 if demo {
-                    crate::demo::run_demo_backend(store, cmd_rx, ev_tx).await;
+                    super::demo::run_demo_backend(store, cmd_rx, ev_tx).await;
                 } else {
                     run_live_backend(settings, store, cmd_rx, ev_tx).await;
                 }
@@ -535,6 +535,36 @@ fn dispatch_command(
                     let _ = ev_tx.send(GuiEvent::Status(e.message, true));
                 }
             },
+            GuiCommand::LoadReactions {
+                chat_id,
+                message_id,
+            } => match req.available_reactions(chat_id, message_id).await {
+                Ok(emojis) => {
+                    let _ = ev_tx.send(GuiEvent::ReactionsLoaded {
+                        chat_id,
+                        message_id,
+                        emojis,
+                    });
+                }
+                Err(e) => {
+                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                }
+            },
+            GuiCommand::Report {
+                chat_id,
+                message_id,
+                comment,
+            } => {
+                let ids: Vec<i64> = message_id.into_iter().collect();
+                match req.report_chat(chat_id, "", ids, &comment).await {
+                    Ok(_) => {
+                        let _ = ev_tx.send(GuiEvent::Status("Report submitted".to_owned(), false));
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    }
+                }
+            }
             GuiCommand::SetReaction {
                 chat_id,
                 message_id,
@@ -579,7 +609,7 @@ fn dispatch_command(
             }
             GuiCommand::PasteAttachment => {
                 let res =
-                    tokio::task::spawn_blocking(tgrs_app::attachment::clipboard_attachments).await;
+                    tokio::task::spawn_blocking(crate::attachment::clipboard_attachments).await;
                 match res {
                     Ok(Ok(paths)) if !paths.is_empty() => {
                         let strings = paths.iter().map(|p| p.display().to_string()).collect();
@@ -1108,7 +1138,7 @@ async fn encrypt_db(
     database_dir: &Path,
     ev_tx: &UnboundedSender<GuiEvent>,
 ) {
-    let key = match tgrs_app::credentials::generate_database_key() {
+    let key = match crate::credentials::generate_database_key() {
         Ok(k) => k,
         Err(e) => {
             let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));

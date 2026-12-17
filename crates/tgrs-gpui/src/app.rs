@@ -587,6 +587,7 @@ impl TelegramApp {
             GuiEvent::PinnedLoaded(messages) => {
                 self.overlay = ActiveOverlay::PinnedMessages { messages };
             }
+            GuiEvent::ReactionsLoaded { .. } => {}
             GuiEvent::SharedMediaLoaded {
                 chat_id,
                 filter,
