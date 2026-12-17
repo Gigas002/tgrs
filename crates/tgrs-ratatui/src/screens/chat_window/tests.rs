@@ -558,3 +558,32 @@ fn others_messages_dont_open_the_editor() {
         )]
     );
 }
+
+#[test]
+fn v_toggles_multi_select_and_forwards_all_selected_messages() {
+    use crate::app::action::Modifiers;
+
+    let mut window = create_test_chat_window();
+    let mut rx = with_action_rx(&mut window);
+    setup_messages(
+        &mut window,
+        vec![
+            create_mock_message(10, "first"),
+            create_mock_message(20, "second"),
+        ],
+    );
+    window.app_context.store().set_open_chat_id_i64(42);
+    window.focused = true;
+
+    let none = Modifiers::from(crossterm::event::KeyModifiers::NONE);
+    window.message_list_state.select(Some(0));
+    window.update(Action::Key(KeyCode::Char('v'), none.clone()));
+    window.message_list_state.select(Some(1));
+    window.update(Action::Key(KeyCode::Char('v'), none));
+    assert_eq!(window.selected_messages.len(), 2);
+    let _ = sent(&mut rx);
+
+    window.update(Action::SelectedMessage(MessageCommand::Forward));
+    assert_eq!(sent(&mut rx), vec![Action::ShowForward(42, vec![10, 20])]);
+    assert!(window.selected_messages.is_empty());
+}

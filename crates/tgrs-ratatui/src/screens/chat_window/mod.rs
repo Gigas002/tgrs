@@ -20,6 +20,7 @@ use crate::{
 use arboard::Clipboard;
 use crossterm::event::{KeyCode, MouseEventKind};
 use ratatui::{layout::Rect, widgets::ListState};
+use std::collections::HashSet;
 use std::sync::Arc;
 use tgrs_core::model::{MessageEntry, TdMessageReplyTo};
 use tokio::sync::mpsc::UnboundedSender;
@@ -41,6 +42,10 @@ pub struct ChatWindow {
     focused: bool,
     /// When true, next draw will select the newest message (Alt+C restore order).
     request_jump_to_latest: bool,
+    /// Multi-selected message IDs (`v` to toggle, `Esc` to clear) for bulk Copy/Forward/Delete.
+    pub(crate) selected_messages: HashSet<i64>,
+    /// Last open chat ID observed, to clear multi-selection on chat switch.
+    last_open_chat_id: i64,
     /// Image previews shown under media messages.
     #[cfg(feature = "media-preview")]
     previews: crate::ui::preview::ChatPreviews,
@@ -73,6 +78,8 @@ impl ChatWindow {
             message_list_state,
             focused,
             request_jump_to_latest: false,
+            selected_messages: HashSet::new(),
+            last_open_chat_id: 0,
             #[cfg(feature = "media-preview")]
             previews: Default::default(),
         }
@@ -92,6 +99,11 @@ impl ChatWindow {
     /// Build message_list from data layer (read-only API). Uses a single-lock snapshot to avoid
     /// TOCTOU: another thread clearing the store between ordered_message_ids() and get_message().
     fn refresh_message_list_from_store(&mut self) {
+        let open_id = self.app_context.store().open_chat_id().as_i64();
+        if open_id != self.last_open_chat_id {
+            self.selected_messages.clear();
+            self.last_open_chat_id = open_id;
+        }
         self.message_list = self.app_context.store().ordered_messages_snapshot();
     }
 
@@ -203,9 +215,116 @@ impl ChatWindow {
 
     /// Runs `command` on the selected message.
     fn run_on_selected(&mut self, command: MessageCommand) {
+        if !self.selected_messages.is_empty()
+            && matches!(
+                command,
+                MessageCommand::Copy
+                    | MessageCommand::Forward
+                    | MessageCommand::DeleteForMe
+                    | MessageCommand::DeleteForEveryone
+            )
+        {
+            self.run_bulk_command(command);
+            return;
+        }
         match self.selected_message_id() {
             Some(message_id) => self.run_command(command, message_id),
             None => self.send(Action::StatusMessage("Select a message first.".into())),
+        }
+    }
+
+    /// Toggles the highlighted message in `selected_messages` for multi-select bulk actions.
+    fn toggle_multi_select(&mut self) {
+        let Some(mid) = self.selected_message_id() else {
+            return;
+        };
+        if !self.selected_messages.remove(&mid) {
+            self.selected_messages.insert(mid);
+        }
+        let n = self.selected_messages.len();
+        if n == 0 {
+            self.send(Action::StatusMessage("Selection cleared".into()));
+        } else {
+            self.send(Action::StatusMessage(format!(
+                "{n} selected · f forward · y copy · d delete · Esc clear"
+            )));
+        }
+    }
+
+    /// Executes Copy, Forward, or Delete across all multi-selected messages.
+    fn run_bulk_command(&mut self, command: MessageCommand) {
+        let mut entries: Vec<MessageEntry> = self
+            .message_list
+            .iter()
+            .filter(|m| self.selected_messages.contains(&m.id()))
+            .cloned()
+            .collect();
+        entries.sort_by_key(MessageEntry::id);
+        if entries.is_empty() {
+            self.selected_messages.clear();
+            return;
+        }
+        let store = self.app_context.store();
+        match command {
+            MessageCommand::Copy => {
+                let text = if entries.len() == 1 {
+                    entries[0].message_content_to_string()
+                } else {
+                    entries
+                        .iter()
+                        .map(|m| {
+                            let author = store
+                                .sender_name(m.sender())
+                                .unwrap_or_else(|| "Unknown".to_owned());
+                            format!("{author}: {}", m.message_content_to_string())
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                };
+                let count = entries.len();
+                match Clipboard::new().and_then(|mut cb| cb.set_text(&text)) {
+                    Ok(()) => self.send(Action::StatusMessage(format!("Yanked {count} messages"))),
+                    Err(e) => self.send(Action::StatusMessage(format!("Can't copy messages: {e}"))),
+                }
+                self.selected_messages.clear();
+            }
+            MessageCommand::Forward => {
+                let ids: Vec<i64> = entries
+                    .iter()
+                    .filter(|m| m.can_be_forwarded())
+                    .map(MessageEntry::id)
+                    .collect();
+                if ids.is_empty() {
+                    self.send(Action::StatusMessage(
+                        "None of the selected messages can be forwarded.".into(),
+                    ));
+                } else {
+                    let chat_id = store.open_chat_id().as_i64();
+                    self.send(Action::ShowForward(chat_id, ids));
+                }
+                self.selected_messages.clear();
+            }
+            MessageCommand::DeleteForMe | MessageCommand::DeleteForEveryone => {
+                let revoke = matches!(command, MessageCommand::DeleteForEveryone);
+                let me = store.me();
+                let ids: Vec<i64> = entries
+                    .iter()
+                    .filter(|m| m.sender_id() == me)
+                    .map(MessageEntry::id)
+                    .collect();
+                if ids.is_empty() {
+                    self.send(Action::StatusMessage(
+                        "Only your own messages can be deleted.".into(),
+                    ));
+                } else {
+                    self.send(Action::DeleteMessages(ids.clone(), revoke));
+                    for id in ids {
+                        store.delete_message(id);
+                    }
+                }
+                self.selected_messages.clear();
+            }
+            _ => {}
         }
     }
 
@@ -515,7 +634,14 @@ impl Component for ChatWindow {
         match action {
             Action::ChatWindowNext => self.next(),
             Action::ChatWindowPrevious => self.previous(),
-            Action::ChatWindowUnselect => self.unselect(),
+            Action::ChatWindowUnselect => {
+                if !self.selected_messages.is_empty() {
+                    self.selected_messages.clear();
+                    self.send(Action::StatusMessage("Selection cleared".into()));
+                } else {
+                    self.unselect();
+                }
+            }
             Action::SelectedMessage(command) => self.run_on_selected(command),
             Action::RunMessageCommand(command, message_id) => {
                 self.run_command(command, message_id);
@@ -562,6 +688,13 @@ impl Component for ChatWindow {
                         if let Some(tx) = self.action_tx.as_ref() {
                             let _ = tx.send(Action::ShowPinnedMessagesPopup);
                         }
+                    }
+                    KeyCode::Char('v') if !modifiers.control && !modifiers.alt => {
+                        self.toggle_multi_select();
+                    }
+                    KeyCode::Esc if !self.selected_messages.is_empty() => {
+                        self.selected_messages.clear();
+                        self.send(Action::StatusMessage("Selection cleared".into()));
                     }
                     KeyCode::Up => self.next(),
                     KeyCode::Down => {

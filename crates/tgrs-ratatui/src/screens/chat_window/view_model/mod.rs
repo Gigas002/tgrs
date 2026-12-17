@@ -155,8 +155,18 @@ fn title(window: &ChatWindow) -> Title {
         topic: store
             .open_topic()
             .map(|topic| (topic.icon().to_owned(), topic.name)),
-        status: (activity.is_none() && !status.trim().is_empty()).then(|| status.trim().to_owned()),
-        activity: activity.map(|activity| activity.to_string()),
+        activity: if !window.selected_messages.is_empty() {
+            Some(format!(
+                "{} selected · f fwd · y copy · d del",
+                window.selected_messages.len()
+            ))
+        } else {
+            activity.as_ref().map(|activity| activity.to_string())
+        },
+        status: (window.selected_messages.is_empty()
+            && activity.is_none()
+            && !status.trim().is_empty())
+        .then(|| status.trim().to_owned()),
     }
 }
 

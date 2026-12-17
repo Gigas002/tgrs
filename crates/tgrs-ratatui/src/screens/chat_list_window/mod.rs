@@ -25,7 +25,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
-use tgrs_core::model::{ChatKind, ChatListEntry, TdChatList};
+use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry, TdChatList};
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -99,6 +99,8 @@ pub struct ChatListWindow {
     search_input: String,
     /// Whether search mode is active.
     search_mode: bool,
+    /// Active Telegram folder filter (`All`, `Unread`, `Personal`, `Groups`, `Channels`, `Archived`).
+    pub(crate) active_folder: ChatFolderFilter,
     /// Where the rows were drawn last (for click-to-select item when focused).
     last_list_area: Option<Rect>,
     /// First visible item index after last draw (from ListState offset; used for click-to-item).
@@ -131,6 +133,7 @@ impl ChatListWindow {
             sort_string,
             search_input: String::new(),
             search_mode: false,
+            active_folder: ChatFolderFilter::All,
             last_list_area: None,
             last_list_offset: None,
         }
@@ -304,9 +307,20 @@ impl ChatListWindow {
     fn rebuild_visible_chats_with_preserve_selection(&mut self, preserve_selection: bool) {
         let current_selection = self.chat_list_state.selected();
         let store = self.app_context.store();
-        // The archive sits on top of the chats, like in Telegram
-        let mut items: Vec<ChatListEntry> = store.archive_entry().into_iter().collect();
-        items.extend(store.chat_list());
+        let mut items: Vec<ChatListEntry> = match self.active_folder {
+            ChatFolderFilter::All => {
+                // The archive sits on top of the chats, like in Telegram
+                let mut all: Vec<ChatListEntry> = store.archive_entry().into_iter().collect();
+                all.extend(store.chat_list());
+                all
+            }
+            ChatFolderFilter::Archived => store.archived_chat_list(),
+            folder => store
+                .chat_list()
+                .into_iter()
+                .filter(|c| folder.matches(c))
+                .collect(),
+        };
         if let Some(s) = self.sort_string.as_ref()
             && !s.is_empty()
         {
@@ -352,6 +366,24 @@ impl ChatListWindow {
         } else {
             // Sync selection to currently open chat
             self.sync_selection_to_open_chat();
+        }
+    }
+
+    /// Cycles `active_folder` forward (`delta = 1`) or backward (`delta = -1`).
+    fn step_folder(&mut self, delta: isize) {
+        let all = ChatFolderFilter::ALL;
+        let cur = all
+            .iter()
+            .position(|f| *f == self.active_folder)
+            .unwrap_or(0) as isize;
+        let next = (cur + delta).rem_euclid(all.len() as isize) as usize;
+        self.active_folder = all[next];
+        self.rebuild_visible_chats_with_preserve_selection(false);
+        if let Some(tx) = self.command_tx.as_ref() {
+            let _ = tx.send(Action::StatusMessage(format!(
+                "Folder: {} ([ / ] to switch)",
+                self.active_folder.label()
+            )));
         }
     }
 
@@ -492,6 +524,15 @@ impl Component for ChatListWindow {
             }
             Action::FocusComponent(ComponentName::ChatList) => {
                 self.rebuild_visible_chats();
+            }
+            Action::Key(key_code, modifiers)
+                if self.focused && !self.search_mode && !modifiers.control && !modifiers.alt =>
+            {
+                match key_code {
+                    KeyCode::Char(']') => self.step_folder(1),
+                    KeyCode::Char('[') => self.step_folder(-1),
+                    _ => {}
+                }
             }
             Action::Key(key_code, modifiers) if self.search_mode => {
                 match key_code {
