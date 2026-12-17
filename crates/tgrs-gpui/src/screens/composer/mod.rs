@@ -6,8 +6,26 @@ use tgrs_gpui_ui::tokens::NightPalette;
 
 use crate::{
     app::{TelegramApp, helpers::*},
-    state::GuiCommand,
+    state::{GuiCommand, PickerTab},
 };
+
+const QUICK_EMOJIS: &[&str] = &[
+    "😀", "😂", "🥰", "😎", "🤔", "😮", "😢", "😡", "👍", "👎", "❤️", "🔥", "🎉", "✨", "⚡", "🚀",
+    "🙏", "👏", "🤝", "💯", "🦀", "🐧", "💻", "🎨", "📌", "📎", "🔍", "🔔", "✅", "❌", "⚠️", "💬",
+];
+
+const QUICK_GIF_TOPICS: &[&str] = &[
+    "trending",
+    "funny",
+    "cat",
+    "sunset",
+    "celebrate",
+    "coding",
+    "rust",
+    "thumbs up",
+    "applause",
+    "mind blown",
+];
 
 impl TelegramApp {
     pub(crate) fn render_composer(&mut self, chat_id: i64, cx: &mut Context<Self>) -> Div {
@@ -333,6 +351,70 @@ impl TelegramApp {
             .when(self.sticker_popover.open, |anchor_el| {
                 let sets = self.sticker_popover.sets.clone();
                 let active_set = self.sticker_popover.active_set.clone();
+                let active_tab = self.sticker_popover.tab;
+                let tabs_header = div()
+                    .px(px(10.))
+                    .pt(px(8.))
+                    .border_b_1()
+                    .border_color(NightPalette::border())
+                    .flex()
+                    .items_center()
+                    .justify_around()
+                    .children(
+                        [
+                            (PickerTab::Emoji, "Emoji"),
+                            (PickerTab::Stickers, "Stickers"),
+                            (PickerTab::Gifs, "GIFs"),
+                        ]
+                        .into_iter()
+                        .map(|(tab, lbl)| {
+                            let is_active = tab == active_tab;
+                            div()
+                                .id(("picker-tab", tab as usize))
+                                .px(px(10.))
+                                .pb(px(6.))
+                                .cursor_pointer()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(4.))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.sticker_popover.tab = tab;
+                                    if tab == PickerTab::Stickers
+                                        && this.sticker_popover.sets.is_empty()
+                                    {
+                                        this.send(GuiCommand::LoadStickerSets);
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(if is_active {
+                                            gpui::FontWeight::SEMIBOLD
+                                        } else {
+                                            gpui::FontWeight::MEDIUM
+                                        })
+                                        .text_color(if is_active {
+                                            NightPalette::accent_text()
+                                        } else {
+                                            NightPalette::text_secondary()
+                                        })
+                                        .child(lbl),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(48.))
+                                        .h(px(2.))
+                                        .rounded(px(1.))
+                                        .bg(if is_active {
+                                            NightPalette::accent_text()
+                                        } else {
+                                            gpui::rgba(0x00000000)
+                                        }),
+                                )
+                        }),
+                    );
                 anchor_el.child(
                     deferred(
                         anchored()
@@ -340,8 +422,8 @@ impl TelegramApp {
                             .snap_to_window_with_margin(px(8.))
                             .child(
                                 div()
-                                    .w(px(320.))
-                                    .h(px(340.))
+                                    .w(px(336.))
+                                    .h(px(360.))
                                     .mb(px(8.))
                                     .rounded(px(12.))
                                     .bg(NightPalette::surface())
@@ -354,144 +436,222 @@ impl TelegramApp {
                                         this.sticker_popover.open = false;
                                         cx.notify();
                                     }))
-                                    .child(
-                                        div()
-                                            .px(px(12.))
-                                            .py(px(8.))
-                                            .border_b_1()
-                                            .border_color(NightPalette::border())
-                                            .text_xs()
-                                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                                            .text_color(NightPalette::text_primary())
-                                            .child(
-                                                active_set
-                                                    .as_ref()
-                                                    .map(|s| s.title.clone())
-                                                    .unwrap_or_else(|| "Stickers".to_owned()),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("sticker-sets-bar")
-                                            .px(px(8.))
-                                            .py(px(4.))
-                                            .border_b_1()
-                                            .border_color(NightPalette::border())
-                                            .flex()
-                                            .gap(px(4.))
-                                            .overflow_x_scroll()
-                                            .children(sets.into_iter().map(|s| {
-                                                let sid = s.id;
-                                                let active = active_set
-                                                    .as_ref()
-                                                    .is_some_and(|a| a.id == sid);
-                                                div()
-                                                    .id(("sset", sid as usize))
-                                                    .px(px(8.))
-                                                    .py(px(3.))
-                                                    .rounded(px(6.))
-                                                    .bg(if active {
-                                                        NightPalette::surface_elevated()
-                                                    } else {
-                                                        NightPalette::surface()
-                                                    })
-                                                    .hover(|st| {
-                                                        st.bg(NightPalette::surface_hover())
-                                                    })
-                                                    .text_xs()
-                                                    .text_color(if active {
-                                                        NightPalette::accent_text()
-                                                    } else {
-                                                        NightPalette::text_secondary()
-                                                    })
-                                                    .cursor_pointer()
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                                        if let Some(cached) = this
-                                                            .sticker_popover
-                                                            .sets
-                                                            .iter()
-                                                            .find(|set| set.id == sid)
-                                                            .filter(|set| !set.stickers.is_empty())
-                                                            .cloned()
-                                                        {
-                                                            this.activate_sticker_set(cached);
-                                                            cx.notify();
-                                                        } else {
-                                                            this.send(GuiCommand::LoadStickerSet(sid));
-                                                        }
-                                                    }))
-                                                    .child(s.title)
-                                            })),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("sticker-grid")
-                                            .flex_1()
-                                            .overflow_y_scroll()
-                                            .p(px(8.))
-                                            .flex()
-                                            .flex_wrap()
-                                            .gap(px(6.))
-                                            .children(
-                                                active_set
-                                                    .map(|set| {
-                                                        set.stickers
-                                                            .into_iter()
-                                                            .map(|st| {
-                                                                let path = st
-                                                                    .preview
-                                                                    .as_ref()
-                                                                    .or(st.preview_fallback.as_ref())
-                                                                    .and_then(|p| {
-                                                                        self.downloaded_files
-                                                                            .get(&p.id)
-                                                                            .cloned()
-                                                                    });
-                                                                let has_img = path.is_some();
-                                                                let emoji = st.emoji.clone();
-                                                                let st_send = st.clone();
-                                                                div()
-                                                                    .id(("st", st.file_id as usize))
-                                                                    .size(px(68.))
-                                                                    .rounded(px(8.))
-                                                                    .hover(|s| {
-                                                                        s.bg(NightPalette::surface_hover())
-                                                                    })
-                                                                    .cursor_pointer()
-                                                                    .flex()
-                                                                    .items_center()
-                                                                    .justify_center()
-                                                                    .on_click(cx.listener(
-                                                                        move |this, _, _, cx| {
-                                                                            this.send(
-                                                                                GuiCommand::SendSticker {
-                                                                                    chat_id,
-                                                                                    sticker: st_send.clone(),
-                                                                                },
-                                                                            );
-                                                                            this.sticker_popover.open =
-                                                                                false;
-                                                                            cx.notify();
-                                                                        },
-                                                                    ))
-                                                                    .when_some(path, |cell, p| {
-                                                                        cell.child(
-                                                                            img(p)
-                                                                                .size(px(60.))
-                                                                                .object_fit(
-                                                                                    ObjectFit::Contain,
-                                                                                ),
-                                                                        )
-                                                                    })
-                                                                    .when(!has_img, |cell| {
-                                                                        cell.text_2xl().child(emoji)
-                                                                    })
+                                    .child(tabs_header)
+                                    .when(active_tab == PickerTab::Emoji, |pop| {
+                                        pop.child(
+                                            div()
+                                                .id("emoji-grid")
+                                                .flex_1()
+                                                .overflow_y_scroll()
+                                                .p(px(10.))
+                                                .flex()
+                                                .flex_wrap()
+                                                .gap(px(6.))
+                                                .children(QUICK_EMOJIS.iter().enumerate().map(
+                                                    |(i, &em)| {
+                                                        div()
+                                                            .id(("em", i))
+                                                            .size(px(38.))
+                                                            .rounded(px(8.))
+                                                            .hover(|s| {
+                                                                s.bg(NightPalette::surface_hover())
                                                             })
-                                                            .collect::<Vec<_>>()
-                                                    })
-                                                    .unwrap_or_default(),
-                                            ),
-                                    ),
+                                                            .cursor_pointer()
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .text_xl()
+                                                            .on_click(cx.listener(
+                                                                move |this, _, _, cx| {
+                                                                    this.composer_input.update(
+                                                                        cx,
+                                                                        |inp, cx| {
+                                                                            inp.append_text(em, cx);
+                                                                        },
+                                                                    );
+                                                                },
+                                                            ))
+                                                            .child(em)
+                                                    },
+                                                )),
+                                        )
+                                    })
+                                    .when(active_tab == PickerTab::Gifs, |pop| {
+                                        pop.child(
+                                            div()
+                                                .p(px(12.))
+                                                .flex()
+                                                .flex_col()
+                                                .gap(px(8.))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(NightPalette::text_secondary())
+                                                        .child("Pick a GIF search or type @gif <query> in composer:"),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .flex_wrap()
+                                                        .gap(px(6.))
+                                                        .children(
+                                                            QUICK_GIF_TOPICS.iter().enumerate().map(
+                                                                |(i, &topic)| {
+                                                                    div()
+                                                                        .id(("gif-q", i))
+                                                                        .px(px(10.))
+                                                                        .py(px(6.))
+                                                                        .rounded(px(8.))
+                                                                        .bg(NightPalette::surface_elevated())
+                                                                        .hover(|s| {
+                                                                            s.bg(NightPalette::surface_hover())
+                                                                        })
+                                                                        .cursor_pointer()
+                                                                        .text_xs()
+                                                                        .text_color(NightPalette::text_primary())
+                                                                        .on_click(cx.listener(
+                                                                            move |this, _, _, cx| {
+                                                                                let q = format!("@gif {topic}");
+                                                                                this.composer_input.update(
+                                                                                    cx,
+                                                                                    |inp, cx| inp.set_value(q.clone(), cx),
+                                                                                );
+                                                                                this.update_inline_query(&q, cx);
+                                                                                this.sticker_popover.open = false;
+                                                                                cx.notify();
+                                                                            },
+                                                                        ))
+                                                                        .child(format!("@gif {topic}"))
+                                                                },
+                                                            ),
+                                                        ),
+                                                ),
+                                        )
+                                    })
+                                    .when(active_tab == PickerTab::Stickers, |pop| {
+                                        pop.child(
+                                            div()
+                                                .id("sticker-sets-bar")
+                                                .px(px(8.))
+                                                .py(px(6.))
+                                                .border_b_1()
+                                                .border_color(NightPalette::border())
+                                                .flex()
+                                                .gap(px(4.))
+                                                .overflow_x_scroll()
+                                                .children(sets.into_iter().map(|s| {
+                                                    let sid = s.id;
+                                                    let active = active_set
+                                                        .as_ref()
+                                                        .is_some_and(|a| a.id == sid);
+                                                    div()
+                                                        .id(("sset", sid as usize))
+                                                        .px(px(8.))
+                                                        .py(px(3.))
+                                                        .rounded(px(6.))
+                                                        .bg(if active {
+                                                            NightPalette::surface_elevated()
+                                                        } else {
+                                                            NightPalette::surface()
+                                                        })
+                                                        .hover(|st| {
+                                                            st.bg(NightPalette::surface_hover())
+                                                        })
+                                                        .text_xs()
+                                                        .text_color(if active {
+                                                            NightPalette::accent_text()
+                                                        } else {
+                                                            NightPalette::text_secondary()
+                                                        })
+                                                        .cursor_pointer()
+                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                            if let Some(cached) = this
+                                                                .sticker_popover
+                                                                .sets
+                                                                .iter()
+                                                                .find(|set| set.id == sid)
+                                                                .filter(|set| !set.stickers.is_empty())
+                                                                .cloned()
+                                                            {
+                                                                this.activate_sticker_set(cached);
+                                                                cx.notify();
+                                                            } else {
+                                                                this.send(GuiCommand::LoadStickerSet(sid));
+                                                            }
+                                                        }))
+                                                        .child(s.title)
+                                                })),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("sticker-grid")
+                                                .flex_1()
+                                                .overflow_y_scroll()
+                                                .p(px(8.))
+                                                .flex()
+                                                .flex_wrap()
+                                                .gap(px(6.))
+                                                .children(
+                                                    active_set
+                                                        .map(|set| {
+                                                            set.stickers
+                                                                .into_iter()
+                                                                .map(|st| {
+                                                                    let path = st
+                                                                        .preview
+                                                                        .as_ref()
+                                                                        .or(st.preview_fallback.as_ref())
+                                                                        .and_then(|p| {
+                                                                            self.downloaded_files
+                                                                                .get(&p.id)
+                                                                                .cloned()
+                                                                        });
+                                                                    let has_img = path.is_some();
+                                                                    let emoji = st.emoji.clone();
+                                                                    let st_send = st.clone();
+                                                                    div()
+                                                                        .id(("st", st.file_id as usize))
+                                                                        .size(px(68.))
+                                                                        .rounded(px(8.))
+                                                                        .hover(|s| {
+                                                                            s.bg(NightPalette::surface_hover())
+                                                                        })
+                                                                        .cursor_pointer()
+                                                                        .flex()
+                                                                        .items_center()
+                                                                        .justify_center()
+                                                                        .on_click(cx.listener(
+                                                                            move |this, _, _, cx| {
+                                                                                this.send(
+                                                                                    GuiCommand::SendSticker {
+                                                                                        chat_id,
+                                                                                        sticker: st_send.clone(),
+                                                                                    },
+                                                                                );
+                                                                                this.sticker_popover.open =
+                                                                                    false;
+                                                                                cx.notify();
+                                                                            },
+                                                                        ))
+                                                                        .when_some(path, |cell, p| {
+                                                                            cell.child(
+                                                                                img(p)
+                                                                                    .size(px(60.))
+                                                                                    .object_fit(
+                                                                                        ObjectFit::Contain,
+                                                                                    ),
+                                                                            )
+                                                                        })
+                                                                        .when(!has_img, |cell| {
+                                                                            cell.text_2xl().child(emoji)
+                                                                        })
+                                                                })
+                                                                .collect::<Vec<_>>()
+                                                        })
+                                                        .unwrap_or_default(),
+                                                ),
+                                        )
+                                    }),
                             ),
                     )
                     .priority(2),
