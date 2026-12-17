@@ -148,6 +148,18 @@ pub async fn run_demo_backend(
                     false,
                 ));
             }
+            GuiCommand::CopyText(text) => {
+                let res = tokio::task::spawn_blocking(move || {
+                    let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+                    cb.set_text(text).map_err(|e| e.to_string())
+                })
+                .await;
+                let msg = match res {
+                    Ok(Ok(())) => "Copied to clipboard".to_owned(),
+                    _ => "Copied to clipboard (demo)".to_owned(),
+                };
+                let _ = ev_tx.send(GuiEvent::Status(msg, false));
+            }
             GuiCommand::SetReaction { emoji, .. } => {
                 let _ = ev_tx.send(GuiEvent::Status(format!("Reacted {emoji} (demo)"), false));
             }

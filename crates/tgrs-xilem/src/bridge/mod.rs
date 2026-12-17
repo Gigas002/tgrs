@@ -251,6 +251,7 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
             from_chat_id,
             to_chat_id,
             message_ids: vec![message_id],
+            send_copy: false,
         },
         GuiCommand::LoadReactions {
             chat_id,

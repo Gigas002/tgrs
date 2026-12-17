@@ -100,7 +100,11 @@ pub enum GuiCommand {
         to_chat_id: i64,
         /// Message ids.
         message_ids: Vec<i64>,
+        /// Send as a copy without the original author header.
+        send_copy: bool,
     },
+    /// Copy arbitrary text to the system clipboard.
+    CopyText(String),
     /// Fetch available emoji reactions for a message.
     LoadReactions {
         /// Chat id.
