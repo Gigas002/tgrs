@@ -534,6 +534,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
             text_input(state.composer_text.clone(), |s: &mut AppState, val| {
                 s.set_composer_text(val);
             })
+            .font(theme.font_family())
             .placeholder("Write a message...")
             .on_enter(move |s: &mut AppState, _| send_action(s))
             .background_color(Color::TRANSPARENT)

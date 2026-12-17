@@ -79,6 +79,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
                 st.editing_message_id = None;
                 st.selected_messages.clear();
                 st.highlighted_message_id = None;
+                st.clear_chat_previews();
                 st.timeline_jump_to = Some(0);
                 st.send(GuiCommand::OpenChat(cid));
             },
@@ -107,6 +108,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
             s.chat_filter = val;
             s.refresh_sidebar_cache();
         })
+        .font(theme.font_family())
         .placeholder("Search")
         .background_color(theme.palette.surface_elevated)
         .corner_radius(Length::px(18.0))

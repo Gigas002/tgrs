@@ -448,6 +448,8 @@ impl Render for TelegramApp {
 
         let ctx_menu = self.render_context_menu(cx);
 
+        let font_family = self.settings.gui.font_family.clone();
+
         div()
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::dismiss_popovers))
@@ -457,6 +459,7 @@ impl Render for TelegramApp {
             .size_full()
             .flex()
             .flex_col()
+            .font_family(font_family)
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
             .child(main_body)

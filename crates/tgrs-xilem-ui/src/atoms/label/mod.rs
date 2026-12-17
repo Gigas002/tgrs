@@ -10,6 +10,7 @@ pub fn muted_label<State: 'static>(
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
     label(text)
+        .font(theme.font_family())
         .text_size(theme.typography.small)
         .color(theme.palette.text_secondary)
         .line_break_mode(xilem::masonry::properties::LineBreaking::Clip)
@@ -21,6 +22,7 @@ pub fn heading_label<State: 'static>(
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
     label(text)
+        .font(theme.font_family())
         .text_size(theme.typography.heading)
         .weight(FontWeight::SEMI_BOLD)
         .color(theme.palette.text_primary)
