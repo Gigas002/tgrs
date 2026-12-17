@@ -85,7 +85,19 @@ pub async fn run_backend(
                         emojis,
                     });
                 }
-                shared::GuiEvent::SharedMediaLoaded { .. } => {}
+                shared::GuiEvent::SharedMediaLoaded {
+                    chat_id,
+                    filter,
+                    items,
+                    append,
+                } => {
+                    let _ = forward_proxy.message(GuiEvent::SharedMediaLoaded {
+                        chat_id,
+                        filter,
+                        items,
+                        append,
+                    });
+                }
                 shared::GuiEvent::StickerSetsLoaded(s) => {
                     let _ = forward_proxy.message(GuiEvent::StickerSetsLoaded(s));
                 }
@@ -269,6 +281,16 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
             shared::GuiCommand::SendFiles { paths, send_as }
         }
         GuiCommand::OpenMedia(id) => shared::GuiCommand::OpenMedia(id),
+        GuiCommand::OpenMediaItem(m) => shared::GuiCommand::OpenMediaItem(m),
+        GuiCommand::LoadSharedMedia {
+            chat_id,
+            filter,
+            from_message_id,
+        } => shared::GuiCommand::LoadSharedMedia {
+            chat_id,
+            filter,
+            from_message_id,
+        },
         GuiCommand::SaveMedia(id) => shared::GuiCommand::SaveMedia(id),
         GuiCommand::OpenUrl(url) => shared::GuiCommand::OpenUrl(url),
         GuiCommand::DecodePreview { file_id, path } => {

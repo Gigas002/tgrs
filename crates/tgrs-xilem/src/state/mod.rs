@@ -8,10 +8,10 @@ use std::{
 
 use tgrs_app::settings::SharedSettings;
 use tgrs_core::model::{
-    BlockedSender, ChatListEntry, InlineQueryResponse, MessageEntry, NotificationOption,
+    BlockedSender, ChatListEntry, InlineQueryResponse, Media, MessageEntry, NotificationOption,
     NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
-    PrivacySettings, ProfileChange, SessionEntry, StickerSetEntry, StorageUsage, TdMessageSender,
-    parse_inline_bot_query,
+    PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter, StickerSetEntry, StorageUsage,
+    TdMessageSender, parse_inline_bot_query,
 };
 use tgrs_tdlib::{client::SendAs, store::Store};
 use tgrs_xilem_ui::tokens::Theme;
@@ -271,6 +271,17 @@ pub enum GuiCommand {
     },
     /// Open a message's media via `ashpd` OpenURI portal.
     OpenMedia(i64),
+    /// Open an arbitrary [`Media`] item via `ashpd` OpenURI portal.
+    OpenMediaItem(Media),
+    /// Load shared media for a chat.
+    LoadSharedMedia {
+        /// Target chat id.
+        chat_id: i64,
+        /// Media category filter.
+        filter: SharedMediaFilter,
+        /// Pagination cursor (`0` for first page).
+        from_message_id: i64,
+    },
     /// Save a message's media to `download_dir`.
     SaveMedia(i64),
     /// Open a URL via `ashpd` OpenURI portal.
@@ -424,6 +435,17 @@ pub enum GuiEvent {
     SearchResults(Vec<MessageEntry>),
     /// Pinned messages loaded.
     PinnedLoaded(Vec<MessageEntry>),
+    /// Shared media loaded for the Profile / Chat Info browser.
+    SharedMediaLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Tab filter.
+        filter: SharedMediaFilter,
+        /// Loaded messages.
+        items: Vec<MessageEntry>,
+        /// True if appending a pagination page.
+        append: bool,
+    },
     /// Available reactions loaded for a message.
     ReactionsLoaded {
         /// Chat id.
@@ -571,6 +593,12 @@ pub struct AppState {
     pub timeline_revision: u64,
     /// Monotonic counter bumped when an inline preview image finishes decoding.
     pub preview_revision: u64,
+    /// Active Shared Media tab in the Profile drawer.
+    pub shared_media_tab: SharedMediaFilter,
+    /// Loaded items for the active Shared Media tab.
+    pub shared_media_items: Vec<MessageEntry>,
+    /// True while Shared Media items are loading.
+    pub shared_media_loading: bool,
     /// Receiver handed once to the Xilem `task` view that runs the backend.
     pub backend_rx: Option<tokio::sync::mpsc::UnboundedReceiver<GuiCommand>>,
     /// Run offline demo backend instead of TDLib.
@@ -620,6 +648,9 @@ impl AppState {
             sidebar_revision: 0,
             timeline_revision: 0,
             preview_revision: 0,
+            shared_media_tab: SharedMediaFilter::Photos,
+            shared_media_items: Vec::new(),
+            shared_media_loading: false,
             backend_rx: Some(backend_rx),
             demo,
         }
@@ -802,6 +833,23 @@ impl AppState {
             }
             GuiEvent::PinnedLoaded(messages) => {
                 self.overlay = ActiveOverlay::PinnedMessages { messages };
+            }
+            GuiEvent::SharedMediaLoaded {
+                chat_id,
+                filter,
+                items,
+                append,
+            } => {
+                if matches!(self.overlay, ActiveOverlay::Profile { chat_id: open } if open == chat_id)
+                {
+                    self.shared_media_tab = filter;
+                    self.shared_media_loading = false;
+                    if append {
+                        self.shared_media_items.extend(items);
+                    } else {
+                        self.shared_media_items = items;
+                    }
+                }
             }
             GuiEvent::ReactionsLoaded {
                 chat_id,

@@ -57,6 +57,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
             is_muted: c.is_muted,
             is_pinned: c.is_pinned,
             is_selected: cid == open_chat_id,
+            is_online: c.is_online,
             has_draft: !draft.is_empty(),
             row_width: sidebar_width,
         };
