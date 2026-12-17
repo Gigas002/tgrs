@@ -425,9 +425,9 @@ fn decode_image_frames(path: &Path) -> Option<Vec<ImageBrush>> {
         && let Ok(decoder) = image::codecs::gif::GifDecoder::new(BufReader::new(file))
     {
         let mut frames = Vec::new();
-        for frame in decoder.into_frames().take(48).flatten() {
+        for frame in decoder.into_frames().take(24).flatten() {
             let dyn_img = image::DynamicImage::ImageRgba8(frame.into_buffer());
-            frames.push(rgba_to_brush(dyn_img.thumbnail(220, 220).to_rgba8()));
+            frames.push(rgba_to_brush(dyn_img.thumbnail(200, 200).to_rgba8()));
         }
         if !frames.is_empty() {
             return Some(frames);
@@ -439,9 +439,9 @@ fn decode_image_frames(path: &Path) -> Option<Vec<ImageBrush>> {
         && decoder.has_animation()
     {
         let mut frames = Vec::new();
-        for frame in decoder.into_frames().take(48).flatten() {
+        for frame in decoder.into_frames().take(24).flatten() {
             let dyn_img = image::DynamicImage::ImageRgba8(frame.into_buffer());
-            frames.push(rgba_to_brush(dyn_img.thumbnail(220, 220).to_rgba8()));
+            frames.push(rgba_to_brush(dyn_img.thumbnail(200, 200).to_rgba8()));
         }
         if !frames.is_empty() {
             return Some(frames);
@@ -449,7 +449,7 @@ fn decode_image_frames(path: &Path) -> Option<Vec<ImageBrush>> {
     }
 
     let img = image::open(path).ok()?;
-    let resized = img.thumbnail(380, 380);
+    let resized = img.thumbnail(320, 320);
     Some(vec![rgba_to_brush(resized.to_rgba8())])
 }
 
