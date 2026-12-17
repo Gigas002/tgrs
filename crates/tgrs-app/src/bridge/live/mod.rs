@@ -525,18 +525,45 @@ fn dispatch_command(
                 from_chat_id,
                 to_chat_id,
                 message_ids,
+                send_copy,
             } => match req
-                .forward_messages(from_chat_id, to_chat_id, message_ids, false)
+                .forward_messages(to_chat_id, from_chat_id, message_ids, send_copy)
                 .await
             {
                 Ok(n) => {
-                    let _ =
-                        ev_tx.send(GuiEvent::Status(format!("Forwarded {n} message(s)"), false));
+                    let msg = if n == 0 {
+                        if send_copy {
+                            "Forwarded without author".to_owned()
+                        } else {
+                            "Forwarded".to_owned()
+                        }
+                    } else {
+                        format!("Could not forward {n} message(s)")
+                    };
+                    let _ = ev_tx.send(GuiEvent::Status(msg, false));
                 }
                 Err(e) => {
                     let _ = ev_tx.send(GuiEvent::Status(e.message, true));
                 }
             },
+            GuiCommand::CopyText(text) => {
+                let res = tokio::task::spawn_blocking(move || {
+                    let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+                    cb.set_text(text).map_err(|e| e.to_string())
+                })
+                .await;
+                match res {
+                    Ok(Ok(())) => {
+                        let _ = ev_tx.send(GuiEvent::Status("Copied to clipboard".into(), false));
+                    }
+                    Ok(Err(e)) => {
+                        let _ = ev_tx.send(GuiEvent::Status(format!("Clipboard error: {e}"), true));
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(GuiEvent::Status(format!("Clipboard error: {e}"), true));
+                    }
+                }
+            }
             GuiCommand::LoadReactions {
                 chat_id,
                 message_id,
