@@ -280,9 +280,15 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
         },
         GuiCommand::PickFiles => shared::GuiCommand::PickFiles,
         GuiCommand::PasteAttachment => shared::GuiCommand::PasteAttachment,
-        GuiCommand::SendFiles { paths, send_as } => {
-            shared::GuiCommand::SendFiles { paths, send_as }
-        }
+        GuiCommand::SendFiles {
+            paths,
+            send_as,
+            caption,
+        } => shared::GuiCommand::SendFiles {
+            paths,
+            send_as,
+            caption,
+        },
         GuiCommand::OpenMedia(id) => shared::GuiCommand::OpenMedia(id),
         GuiCommand::OpenMediaItem(m) => shared::GuiCommand::OpenMediaItem(m),
         GuiCommand::LoadSharedMedia {

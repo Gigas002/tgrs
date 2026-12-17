@@ -658,7 +658,11 @@ fn dispatch_command(
                     }
                 }
             }
-            GuiCommand::SendFiles { paths, send_as } => {
+            GuiCommand::SendFiles {
+                paths,
+                send_as,
+                caption,
+            } => {
                 let chat_id = store.open_chat_id_i64();
                 if chat_id == 0 {
                     return;
@@ -672,13 +676,15 @@ fn dispatch_command(
                     let _ = ev_tx.send(GuiEvent::Status(p, true));
                 }
                 let topic = store.open_send_topic();
+                let mut first_caption = Some(caption);
                 for group in tgrs_tdlib::client::send_groups(&paths, send_as) {
+                    let group_caption = first_caption.take().unwrap_or_default();
                     let res = if group.len() > 1 {
-                        req.send_album(group, String::new(), chat_id, topic.clone(), None, send_as)
+                        req.send_album(group, group_caption, chat_id, topic.clone(), None, send_as)
                             .await
                             .map(|_| ())
                     } else if let Some(one) = group.into_iter().next() {
-                        req.send_file(one, String::new(), chat_id, topic.clone(), None, send_as)
+                        req.send_file(one, group_caption, chat_id, topic.clone(), None, send_as)
                             .await
                             .map(|_| ())
                     } else {

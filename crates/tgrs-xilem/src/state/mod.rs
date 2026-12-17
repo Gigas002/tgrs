@@ -106,10 +106,12 @@ pub enum ActiveOverlay {
         /// Currently opened set (with its stickers).
         active_set: Option<StickerSetEntry>,
     },
-    /// Ask whether to send selected images as compressed photos or original files.
+    /// Ask whether to send selected images as compressed photos or original files, with optional caption.
     SendAsPrompt {
         /// File paths queued to send.
         paths: Vec<String>,
+        /// Optional caption text.
+        caption: String,
     },
     /// In-chat message search.
     SearchMessages {
@@ -267,12 +269,14 @@ pub enum GuiCommand {
     PickFiles,
     /// Paste files or image from clipboard.
     PasteAttachment,
-    /// Send picked files as photos or documents.
+    /// Send picked files as photos or documents, with optional caption.
     SendFiles {
         /// File paths.
         paths: Vec<String>,
         /// Photo vs document mode.
         send_as: SendAs,
+        /// Optional caption text.
+        caption: String,
     },
     /// Open a message's media via `ashpd` OpenURI portal.
     OpenMedia(i64),
@@ -961,14 +965,11 @@ impl AppState {
                 self.status = Some((msg, is_error));
             }
             GuiEvent::FilesPicked(paths) => {
-                let any_photo = paths.iter().any(tgrs_app::photo::can_send_as_photo);
-                if any_photo {
-                    self.overlay = ActiveOverlay::SendAsPrompt { paths };
-                } else {
-                    self.send(GuiCommand::SendFiles {
+                if !paths.is_empty() {
+                    self.overlay = ActiveOverlay::SendAsPrompt {
                         paths,
-                        send_as: SendAs::Files,
-                    });
+                        caption: String::new(),
+                    };
                 }
             }
             GuiEvent::SearchResults(results) => {
