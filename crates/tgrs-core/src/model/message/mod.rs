@@ -473,6 +473,66 @@ pub struct LinkPreview {
     pub show_large_media: bool,
 }
 
+/// Who originally authored a forwarded message (from TDLib `MessageForwardInfo::origin`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForwardOrigin {
+    /// Forwarded from a known Telegram user.
+    User(i64),
+    /// Forwarded from a user whose profile is hidden by privacy settings.
+    HiddenUser(String),
+    /// Forwarded on behalf of a group/chat.
+    Chat {
+        /// Originating chat ID.
+        chat_id: i64,
+        /// Optional author signature.
+        signature: String,
+    },
+    /// Forwarded from a channel post.
+    Channel {
+        /// Originating channel chat ID.
+        chat_id: i64,
+        /// Optional author signature.
+        signature: String,
+    },
+}
+
+/// Bounded navigation stack remembering where the user jumped from when clicking
+/// a reply quote, pinned strip, or search hit (`tdesktop` `CornerButtons::pushReplyReturn`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReplyReturnStack {
+    entries: Vec<i64>,
+}
+
+impl ReplyReturnStack {
+    const MAX_DEPTH: usize = 32;
+
+    /// Records a message ID to return to when clicking the `↓` corner button.
+    pub fn push(&mut self, message_id: i64) {
+        if message_id == 0 || self.entries.last().copied() == Some(message_id) {
+            return;
+        }
+        if self.entries.len() >= Self::MAX_DEPTH {
+            self.entries.remove(0);
+        }
+        self.entries.push(message_id);
+    }
+
+    /// Pops the most recent return target, if any.
+    pub fn pop(&mut self) -> Option<i64> {
+        self.entries.pop()
+    }
+
+    /// Clears all pending return targets (e.g. on chat switch or Ctrl+Click `↓`).
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Whether there are no saved return positions.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
 /// A message as tgrs keeps it: TDLib data reduced to what the client shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageEntry {
@@ -481,6 +541,7 @@ pub struct MessageEntry {
     content: Vec<TextLine>,
     content_type: MessageContentType,
     link_preview: Option<Box<LinkPreview>>,
+    forward_origin: Option<ForwardOrigin>,
     reply_to: Option<TdMessageReplyTo>,
     timestamp: i32,
     is_edited: bool,
@@ -499,6 +560,7 @@ impl MessageEntry {
             content: vec![vec![TextSpan::plain(text)]],
             content_type: MessageContentType::Text,
             link_preview: None,
+            forward_origin: None,
             reply_to: None,
             timestamp,
             is_edited: false,
@@ -529,6 +591,7 @@ impl MessageEntry {
             content: single_line(media.summary()),
             content_type: MessageContentType::Media(media),
             link_preview: None,
+            forward_origin: None,
             reply_to: None,
             timestamp,
             is_edited: false,
@@ -536,6 +599,17 @@ impl MessageEntry {
             reactions: Vec::new(),
             can_be_forwarded: true,
         }
+    }
+
+    /// Attaches a forward origin header to this message entry.
+    pub fn with_forward_origin(mut self, origin: Option<ForwardOrigin>) -> Self {
+        self.forward_origin = origin;
+        self
+    }
+
+    /// Forward origin if this message was forwarded.
+    pub fn forward_origin(&self) -> Option<&ForwardOrigin> {
+        self.forward_origin.as_ref()
     }
 
     /// The message's id.
@@ -706,6 +780,7 @@ impl MessageEntry {
             content,
             content_type,
             link_preview,
+            forward_origin: None,
             reply_to,
             timestamp,
             is_edited,

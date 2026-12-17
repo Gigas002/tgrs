@@ -309,6 +309,9 @@ fn map_command(cmd: GuiCommand) -> Option<shared::GuiCommand> {
         }
         GuiCommand::SetChatMuted(id, _muted) => shared::GuiCommand::ToggleMute(id),
         GuiCommand::SetChatPinned(id, _pinned) => shared::GuiCommand::TogglePinChat(id),
+        GuiCommand::MovePinnedChat { chat_id, up } => {
+            shared::GuiCommand::MovePinnedChat { chat_id, up }
+        }
         GuiCommand::SetChatArchived(id, _archived) => shared::GuiCommand::ToggleArchive(id),
         GuiCommand::SetChatRead(id, _read) => shared::GuiCommand::ToggleRead(id),
         GuiCommand::ClearChatHistory(chat_id) => shared::GuiCommand::ClearHistory {

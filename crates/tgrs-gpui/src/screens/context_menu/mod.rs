@@ -18,11 +18,8 @@ impl TelegramApp {
         let (position, content) = match menu {
             ContextMenu::Chat { chat_id, position } => {
                 let st = self.store.chat_state(chat_id);
-                let pin_lbl = if st.as_ref().is_some_and(|s| s.is_pinned) {
-                    "Unpin chat"
-                } else {
-                    "Pin chat"
-                };
+                let is_pinned = st.as_ref().is_some_and(|s| s.is_pinned);
+                let pin_lbl = if is_pinned { "Unpin chat" } else { "Pin chat" };
                 let mute_lbl = if st.as_ref().is_some_and(|s| s.is_muted) {
                     "Unmute notifications"
                 } else {
@@ -64,6 +61,28 @@ impl TelegramApp {
                             cx.notify();
                         }),
                     ))
+                    .when(is_pinned, |menu| {
+                        menu.child(ctx_item(
+                            "ctx-pin-up",
+                            "Move pinned up",
+                            false,
+                            cx.listener(move |this, _, _, cx| {
+                                this.send(GuiCommand::MovePinnedChat { chat_id, up: true });
+                                this.context_menu = None;
+                                cx.notify();
+                            }),
+                        ))
+                        .child(ctx_item(
+                            "ctx-pin-down",
+                            "Move pinned down",
+                            false,
+                            cx.listener(move |this, _, _, cx| {
+                                this.send(GuiCommand::MovePinnedChat { chat_id, up: false });
+                                this.context_menu = None;
+                                cx.notify();
+                            }),
+                        ))
+                    })
                     .child(ctx_item(
                         "ctx-mute",
                         mute_lbl,

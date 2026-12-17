@@ -1,13 +1,13 @@
 //! Conversions from TDLib messages, files, link previews, and reactions into [`tgrs_core`] models.
 
 use tdlib_rs::enums::{
-    LinkPreviewType, MessageContent, MessageReplyTo, MessageSender, ReactionType, StickerFormat,
-    TextEntityType, ThumbnailFormat,
+    LinkPreviewType, MessageContent, MessageOrigin, MessageReplyTo, MessageSender, ReactionType,
+    StickerFormat, TextEntityType, ThumbnailFormat,
 };
 use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 use tgrs_core::model::{
-    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction,
-    TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle, format_timestamp,
+    ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
+    Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle, format_timestamp,
 };
 
 use super::td_enums::{reply_to_message_from_td, reply_to_story_from_td};
@@ -55,6 +55,21 @@ pub fn reactions_from_td(info: Option<&MessageInteractionInfo>) -> Vec<Reaction>
 pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry {
     let (content, content_type) = message_content_with_type(&message.content);
     let link_preview = extract_link_preview(&message.content);
+    let forward_origin = message
+        .forward_info
+        .as_ref()
+        .map(|info| match &info.origin {
+            MessageOrigin::User(u) => ForwardOrigin::User(u.sender_user_id),
+            MessageOrigin::HiddenUser(h) => ForwardOrigin::HiddenUser(h.sender_name.clone()),
+            MessageOrigin::Chat(c) => ForwardOrigin::Chat {
+                chat_id: c.sender_chat_id,
+                signature: c.author_signature.clone(),
+            },
+            MessageOrigin::Channel(ch) => ForwardOrigin::Channel {
+                chat_id: ch.chat_id,
+                signature: ch.author_signature.clone(),
+            },
+        });
     MessageEntry::from_parts(
         message.id,
         match &message.sender_id {
@@ -76,6 +91,7 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
         reactions_from_td(message.interaction_info.as_ref()),
         message.can_be_saved,
     )
+    .with_forward_origin(forward_origin)
 }
 
 /// Replaces a [`MessageEntry`]'s content from a TDLib [`MessageContent`].
