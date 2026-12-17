@@ -12,7 +12,9 @@ use crate::{
     media, notifier, photo,
     settings::SharedSettings,
 };
-use qrcode::{Color as QrColor, QrCode};
+#[cfg(feature = "media-preview")]
+use qrcode::Color as QrColor;
+use qrcode::QrCode;
 use tgrs_core::model::{TdMessageReplyToMessage, TransferPurpose, TransferState};
 use tgrs_tdlib::{
     client::{Authenticator, Client, Login, Notification, Requests},
@@ -1138,23 +1140,28 @@ async fn encrypt_db(
     database_dir: &Path,
     ev_tx: &UnboundedSender<GuiEvent>,
 ) {
-    let key = match crate::credentials::generate_database_key() {
-        Ok(k) => k,
-        Err(e) => {
-            let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));
+    #[cfg(feature = "keychain")]
+    {
+        let key = match crate::credentials::generate_database_key() {
+            Ok(k) => k,
+            Err(e) => {
+                let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));
+                return;
+            }
+        };
+        if let Err(e) = keychain.save_database_key(database_dir, &key) {
+            if store == CredentialStore::Keychain {
+                let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));
+            }
             return;
         }
-    };
-    if let Err(e) = keychain.save_database_key(database_dir, &key) {
-        if store == CredentialStore::Keychain {
-            let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));
+        if let Err(e) = client.set_database_encryption_key(key).await {
+            let _ = keychain.delete_database_key(database_dir);
+            let _ = ev_tx.send(GuiEvent::Status(e.message, true));
         }
-        return;
     }
-    if let Err(e) = client.set_database_encryption_key(key).await {
-        let _ = keychain.delete_database_key(database_dir);
-        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
-    }
+    #[cfg(not(feature = "keychain"))]
+    let _ = (client, keychain, store, database_dir, ev_tx);
 }
 
 fn forget_db_key(store: CredentialStore, database_dir: &Path) {

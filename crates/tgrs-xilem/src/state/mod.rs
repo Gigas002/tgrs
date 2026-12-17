@@ -49,7 +49,7 @@ pub enum AuthPrompt {
     Ready,
 }
 
-/// Answer sent back to [`crate::bridge::GuiAuthenticator`].
+/// Answer sent back to the shared TDLib authenticator in [`tgrs_app::bridge`].
 #[derive(Debug, Clone)]
 pub enum AuthAnswer {
     /// Phone number login.
@@ -415,6 +415,7 @@ pub enum GuiCommand {
 
 /// Events sent from the Tokio backend back to the Xilem UI thread.
 #[derive(Debug)]
+#[cfg_attr(not(feature = "media-preview"), allow(dead_code))]
 pub enum GuiEvent {
     /// Auth prompt changed.
     AuthPrompt(AuthPrompt),
@@ -975,15 +976,14 @@ impl AppState {
             let Some(media) = msg.media() else {
                 continue;
             };
-            if let Some(preview) = media.inline_preview() {
-                if !self.previews.contains_key(&preview.id)
-                    && !self.preview_requested.contains(&preview.id)
-                    && (preview.downloaded_path().is_some()
-                        || self.settings.media.auto_downloads(preview.size))
-                {
-                    self.preview_requested.insert(preview.id);
-                    to_decode.push((preview.id, preview.local_path.clone()));
-                }
+            if let Some(preview) = media.inline_preview()
+                && !self.previews.contains_key(&preview.id)
+                && !self.preview_requested.contains(&preview.id)
+                && (preview.downloaded_path().is_some()
+                    || self.settings.media.auto_downloads(preview.size))
+            {
+                self.preview_requested.insert(preview.id);
+                to_decode.push((preview.id, preview.local_path.clone()));
             }
             if let Some(ref b64) = media.minithumbnail
                 && !self.minithumbnails.contains_key(&msg.id())
