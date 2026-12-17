@@ -67,7 +67,14 @@ Asked (the user, 2026-12-17, QA selector):
 - [x] 3.2 Wire online presence dots (`avatar_circle`), Report overlay, and Shortcuts &
       Guide drawer into `tgrs-gpui` (`024d26e`).
 - [x] 3.3 Update docs (`AGENTS.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`, CI workflows).
-- [x] 3.4 Final verification: `scripts/gates.sh` (fmt, typos, crates, clippy x3, doc, test default) all green.
+- [x] 3.4 Add `tdesktop` interaction parity across `tgrs-app`, `tgrs-gpui-ui`, `tgrs-gpui`, `tgrs-xilem-ui`, and `tgrs-xilem`:
+      inline selectable & copyable message text (`SelectableText` in GPUI, unblocked `prose` in Xilem),
+      multi-select copy/forward/delete bar, searchable ForwardPicker with "hide sender name" (`send_copy`),
+      clickable reply/search/pinned jump-to-message with highlight, clickable reaction pills,
+      6 `ChatFolderFilter` tabs (`All`, `Unread`, `Personal`, `Groups`, `Channels`, `Archive`),
+      GPUI keyboard shortcuts (`Ctrl+C`, `Ctrl+F`, `Ctrl+K`, `Esc`), double-click quick reply,
+      Chat Info quick actions, Edit Profile drawer, and floating scroll-to-bottom button (`9b43978`, `28d87dd`, `2bf3311`, `5d13c28`, `8e26d05`).
+- [x] 3.5 Final verification: `scripts/gates.sh` across all 9 crates.
 
 ## Progress
 
@@ -78,3 +85,7 @@ Asked (the user, 2026-12-17, QA selector):
 - `7f99490` & `d9fe7c8`: Modularized `tgrs-xilem-ui` into per-component directory modules and `tgrs-xilem` into `screens/`.
 - `232ec83` & `fdf56e7`: Extracted `tgrs-gpui-ui` design system crate (completing 9-crate graph) and broke up `tgrs-gpui/src/app.rs` (4,122 lines) into `app/` and `screens/`.
 - `7edd5c7` & `024d26e`: Added Shared Media browser, online presence indicators, Report, and Shortcuts & Guide across `tgrs-xilem` and `tgrs-gpui`.
+- `8b126df` & `da8b742`: Updated architecture docs/CI and passed `fmt`, `typos`, `crates`, `clippy` (minimal/default/full), `doc`, and `test default`.
+- `9b43978`: Added `GuiCommand::CopyText` & `ForwardMessages { send_copy }`, and fixed swapped `(to_chat_id, from_chat_id)` in `tgrs-app`.
+- `28d87dd`, `2bf3311`, `5d13c28`: Added `SelectableText`, inline/multi-select copy, searchable ForwardPicker, reply/search/pinned jump-to-message, clickable reactions, `ChatFolderFilter` tabs, Chat Info quick actions, Edit Profile drawer, and scroll-to-bottom button in `tgrs-gpui`.
+- `8e26d05`: Brought `tgrs-xilem-ui` & `tgrs-xilem` to matching `tdesktop` interaction parity (selectable bubble text, multi-select bar, copy, searchable ForwardPicker with `send_copy`, clickable reactions, reply/search/pinned jump-to-message, 6 folder tabs).
