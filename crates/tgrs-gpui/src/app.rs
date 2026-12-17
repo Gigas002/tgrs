@@ -24,13 +24,16 @@ use tgrs_core::model::{
 use tgrs_tdlib::{client::SendAs, store::Store};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use crate::{
-    input::{InputEvent, TextInput},
-    state::{
-        ActiveOverlay, AuthAnswer, AuthPrompt, ContextMenu, GuiCommand, GuiEvent, InlineQueryState,
-        NOTIFICATION_SCOPES, StickerPopover, TimelineRow,
+use crate::state::{
+    ActiveOverlay, AuthAnswer, AuthPrompt, ContextMenu, GuiCommand, GuiEvent, InlineQueryState,
+    NOTIFICATION_SCOPES, StickerPopover, TimelineRow,
+};
+use tgrs_gpui_ui::{
+    atoms::{
+        avatar::{avatar_color, initials_of},
+        text_input::{InputEvent, TextInput},
     },
-    theme::{NightPalette, avatar_color, initials_of},
+    tokens::NightPalette,
 };
 
 actions!(tgrs_gpui, [DismissPopover]);
