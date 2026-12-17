@@ -107,14 +107,12 @@ pub fn search_messages_body(
     let rows: Vec<_> = results
         .into_iter()
         .map(|m| {
+            let mid = m.id();
             let preview = m.pinned_strip_preview(80);
-            let meta = format!(
-                "Message #{} · {}",
-                m.id(),
-                format_short_timestamp(m.timestamp())
-            );
-            action_row(preview, Some(meta), theme, |s: &mut AppState| {
+            let meta = format!("Message #{mid} · {}", format_short_timestamp(m.timestamp()));
+            action_row(preview, Some(meta), theme, move |s: &mut AppState| {
                 s.overlay = ActiveOverlay::None;
+                s.jump_to_message(mid);
             })
         })
         .collect();
@@ -148,13 +146,15 @@ pub fn pinned_messages_body(
     let rows: Vec<_> = messages
         .into_iter()
         .map(|m| {
-            let meta = format!("#{} · {}", m.id(), format_short_timestamp(m.timestamp()));
+            let mid = m.id();
+            let meta = format!("#{mid} · {}", format_short_timestamp(m.timestamp()));
             action_row(
                 m.pinned_strip_preview(80),
                 Some(meta),
                 theme,
-                |s: &mut AppState| {
+                move |s: &mut AppState| {
                     s.overlay = ActiveOverlay::None;
+                    s.jump_to_message(mid);
                 },
             )
         })

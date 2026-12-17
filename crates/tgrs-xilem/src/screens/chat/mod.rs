@@ -4,7 +4,7 @@ use tgrs_core::model::{MediaKind, TdMessageSender, format_short_timestamp, forma
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
-        button::{svg_accent_button, svg_icon_button},
+        button::{chip_button, svg_accent_button, svg_icon_button},
         date_pill::date_pill,
         divider::h_divider,
         label::{heading_label, muted_label},
@@ -75,73 +75,120 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
             }
         });
 
-    let header = flex_row((
-        flex_col((
-            heading_label(chat_title, theme),
-            muted_label(subtitle, theme),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Start)
-        .gap(Length::px(1.0))
-        .flex(1.0),
-        is_forum.then(|| {
-            svg_icon_button(
-                Icon::Topics,
-                state.overlay == ActiveOverlay::Topics,
+    let header: Box<xilem::AnyWidgetView<AppState>> = if !state.selected_messages.is_empty() {
+        let count = state.selected_messages.len();
+        flex_row((
+            heading_label(format!("{count} selected"), theme).flex(1.0),
+            chip_button(
+                format!("Forward ({count})"),
+                true,
+                theme,
                 move |s: &mut AppState| {
-                    s.send(GuiCommand::LoadTopics(chat_id));
-                    s.overlay = ActiveOverlay::Topics;
+                    let mut ids: Vec<i64> = s.selected_messages.iter().copied().collect();
+                    ids.sort_unstable();
+                    s.overlay = ActiveOverlay::ForwardPicker {
+                        from_chat_id: chat_id,
+                        message_ids: ids,
+                        filter: String::new(),
+                        send_copy: false,
+                    };
                 },
-            )
-        }),
-        svg_icon_button(
-            Icon::Search,
-            matches!(state.overlay, ActiveOverlay::SearchMessages { .. }),
-            |s: &mut AppState| {
-                s.overlay = ActiveOverlay::SearchMessages {
-                    query: String::new(),
-                    results: Vec::new(),
-                };
-            },
-        ),
-        svg_icon_button(
-            Icon::Pin,
-            matches!(state.overlay, ActiveOverlay::PinnedMessages { .. }),
-            move |s: &mut AppState| {
-                s.send(GuiCommand::LoadPinnedMessages(chat_id));
-            },
-        ),
-        svg_icon_button(
-            Icon::Info,
-            matches!(state.overlay, ActiveOverlay::Profile { .. }),
-            move |s: &mut AppState| {
-                s.send(GuiCommand::LoadProfile(chat_id));
-                s.overlay = ActiveOverlay::Profile { chat_id };
-            },
-        ),
-        svg_icon_button(
-            Icon::MoreVertical,
-            matches!(state.overlay, ActiveOverlay::ChatActions { .. }),
-            move |s: &mut AppState| {
-                s.overlay = ActiveOverlay::ChatActions { chat_id };
-            },
-        ),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(4.0))
-    .padding(Padding::from_vh(Length::px(9.0), Length::px(16.0)))
-    .background_color(theme.palette.surface);
+            ),
+            chip_button(
+                format!("Copy ({count})"),
+                false,
+                theme,
+                |s: &mut AppState| {
+                    s.copy_selected_messages();
+                },
+            ),
+            chip_button(
+                format!("Delete ({count})"),
+                false,
+                theme,
+                move |s: &mut AppState| {
+                    let ids: Vec<i64> = s.selected_messages.drain().collect();
+                    s.send(GuiCommand::DeleteMessages {
+                        chat_id,
+                        message_ids: ids,
+                        revoke: false,
+                    });
+                },
+            ),
+            chip_button("Cancel".to_owned(), false, theme, |s: &mut AppState| {
+                s.selected_messages.clear();
+            }),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(6.0))
+        .padding(Padding::from_vh(Length::px(9.0), Length::px(16.0)))
+        .background_color(theme.palette.surface)
+        .boxed()
+    } else {
+        flex_row((
+            flex_col((
+                heading_label(chat_title, theme),
+                muted_label(subtitle, theme),
+            ))
+            .cross_axis_alignment(CrossAxisAlignment::Start)
+            .gap(Length::px(1.0))
+            .flex(1.0),
+            is_forum.then(|| {
+                svg_icon_button(
+                    Icon::Topics,
+                    state.overlay == ActiveOverlay::Topics,
+                    move |s: &mut AppState| {
+                        s.send(GuiCommand::LoadTopics(chat_id));
+                        s.overlay = ActiveOverlay::Topics;
+                    },
+                )
+            }),
+            svg_icon_button(
+                Icon::Search,
+                matches!(state.overlay, ActiveOverlay::SearchMessages { .. }),
+                |s: &mut AppState| {
+                    s.overlay = ActiveOverlay::SearchMessages {
+                        query: String::new(),
+                        results: Vec::new(),
+                    };
+                },
+            ),
+            svg_icon_button(
+                Icon::Pin,
+                matches!(state.overlay, ActiveOverlay::PinnedMessages { .. }),
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::LoadPinnedMessages(chat_id));
+                },
+            ),
+            svg_icon_button(
+                Icon::Info,
+                matches!(state.overlay, ActiveOverlay::Profile { .. }),
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::LoadProfile(chat_id));
+                    s.overlay = ActiveOverlay::Profile { chat_id };
+                },
+            ),
+            svg_icon_button(
+                Icon::MoreVertical,
+                matches!(state.overlay, ActiveOverlay::ChatActions { .. }),
+                move |s: &mut AppState| {
+                    s.overlay = ActiveOverlay::ChatActions { chat_id };
+                },
+            ),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(4.0))
+        .padding(Padding::from_vh(Length::px(9.0), Length::px(16.0)))
+        .background_color(theme.palette.surface)
+        .boxed()
+    };
 
     let selected_msg_id = match state.overlay {
         ActiveOverlay::MessageActions { message_id, .. } => Some(message_id),
         _ => None,
     };
     let row_count = state.timeline_rows.len();
-    let jump_to = if state.timeline_jump_bottom && row_count > 0 {
-        state.timeline_jump_bottom = false;
-        Some(0)
-    } else {
-        None
-    };
+    let jump_to = state.timeline_jump_to.take().filter(|&idx| idx < row_count);
 
     // Bottom-anchored virtualized timeline:
     // - Index 0 is the newest message at the bottom.
@@ -230,20 +277,16 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 let first_link = msg.links().into_iter().next();
                 let link_for_cb = first_link.clone();
 
-                let reactions: Vec<String> = msg
+                let reactions: Vec<(String, i32, bool)> = msg
                     .reactions()
                     .iter()
-                    .map(|r| {
-                        if r.chosen {
-                            format!("★ {} {}", r.emoji, r.count)
-                        } else {
-                            format!("{} {}", r.emoji, r.count)
-                        }
-                    })
+                    .map(|r| (r.emoji.clone(), r.count, r.chosen))
                     .collect();
 
+                let mut reply_target_id: Option<i64> = None;
                 let reply_preview = msg.reply_to().map(|r| match r {
                     tgrs_core::model::TdMessageReplyTo::Message(rm) => {
+                        reply_target_id = Some(rm.message_id);
                         if let Some(&ridx) = s.cached_message_index.get(&rm.message_id)
                             && let Some(target) = s.cached_messages.get(ridx)
                         {
@@ -261,6 +304,11 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     }
                 });
 
+                let is_multi_select = !s.selected_messages.is_empty();
+                let is_selected = s.selected_messages.contains(&mid)
+                    || s.highlighted_message_id == Some(mid)
+                    || selected_msg_id == Some(mid);
+
                 let props = MessageCardProps {
                     sender_id,
                     sender,
@@ -275,7 +323,8 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     meta,
                     reactions,
                     is_outgoing,
-                    is_selected: selected_msg_id == Some(mid),
+                    is_selected,
+                    is_multi_select,
                     can_open_media: media.is_some(),
                     first_link,
                     max_bubble_width: MSG_MAX_WIDTH,
@@ -285,10 +334,17 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     props,
                     theme,
                     move |st: &mut AppState| {
-                        st.overlay = ActiveOverlay::MessageActions {
-                            chat_id,
-                            message_id: mid,
-                        };
+                        st.highlighted_message_id = None;
+                        if !st.selected_messages.is_empty() {
+                            if !st.selected_messages.remove(&mid) {
+                                st.selected_messages.insert(mid);
+                            }
+                        } else {
+                            st.overlay = ActiveOverlay::MessageActions {
+                                chat_id,
+                                message_id: mid,
+                            };
+                        }
                     },
                     move |st: &mut AppState| {
                         st.send(GuiCommand::OpenMedia(mid));
@@ -296,6 +352,18 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                     move |st: &mut AppState| {
                         if let Some(ref url) = link_for_cb {
                             st.send(GuiCommand::OpenUrl(url.clone()));
+                        }
+                    },
+                    move |st: &mut AppState, emoji: String| {
+                        st.send(GuiCommand::SetReaction {
+                            chat_id,
+                            message_id: mid,
+                            emoji,
+                        });
+                    },
+                    move |st: &mut AppState| {
+                        if let Some(target_id) = reply_target_id {
+                            st.jump_to_message(target_id);
                         }
                     },
                 )
