@@ -18,16 +18,17 @@ mod tests;
 use std::{collections::HashMap, io, sync::Arc, time::Duration};
 
 use crossterm::event::KeyCode;
-use libtgrs::{
+use ratatui::layout::Rect;
+use tgrs_core::model::{
+    ReportStep, SignInAlert, TdChatList, TdMessageReplyToMessage, TransferState, format_size,
+    profile_change_failure,
+};
+use tgrs_tdlib::{
     client::{Client, Notification, Requests},
-    model::{
-        ReportStep, SignInAlert, TdMessageReplyToMessage, TransferState, format_size,
-        profile_change_failure,
-    },
+    convert::chat_list_to_td,
     store::Store,
     tdlib_rs::enums::ChatList,
 };
-use ratatui::layout::Rect;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
@@ -125,7 +126,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         keychain::load_key(&mut keychain, settings.credentials, &database_dir)?;
 
     let store = Arc::new(Store::default());
-    if let Err(e) = libtgrs::client::configure_logging(&settings.tdlib_log) {
+    if let Err(e) = tgrs_tdlib::client::configure_logging(&settings.tdlib_log) {
         tracing::error!("failed to set up the TDLib log: {e}");
     }
     let mut client = Client::new(Arc::clone(&store), params);
@@ -205,7 +206,7 @@ async fn run_tui(
     // The chat list only rebuilds on LoadChats/ChatHistoryAppended/Resize.
     app_context
         .action_tx()
-        .send(Action::LoadChats(ChatList::Main.into(), INITIAL_CHATS))?;
+        .send(Action::LoadChats(TdChatList::Main, INITIAL_CHATS))?;
     if app_context.media().trims_cache() {
         app_context.action_tx().send(Action::TrimCache)?;
     }
@@ -321,7 +322,7 @@ fn reaction_picker(app_context: &AppContext, message_id: i64, available: Vec<Str
 fn forward_status(
     request: &ForwardRequest,
     count: usize,
-    result: Result<usize, libtgrs::tdlib_rs::types::Error>,
+    result: Result<usize, tgrs_tdlib::tdlib_rs::types::Error>,
 ) -> String {
     let to = &request.to_chat_name;
     match result {
@@ -339,7 +340,7 @@ fn forward_status(
 async fn photos_to_send(
     app_context: &AppContext,
     paths: Vec<String>,
-    send_as: libtgrs::client::SendAs,
+    send_as: tgrs_tdlib::client::SendAs,
 ) -> Vec<String> {
     let fallback = paths.clone();
     match tokio::task::spawn_blocking(move || crate::photo::prepare(paths, send_as)).await {
@@ -361,7 +362,7 @@ async fn privacy_saved(
     app_context: &Arc<AppContext>,
     client: &Client,
     what: &str,
-    result: Result<(), libtgrs::tdlib_rs::types::Error>,
+    result: Result<(), tgrs_tdlib::tdlib_rs::types::Error>,
 ) -> Result<(), AppError> {
     if let Err(e) = result {
         media::status(app_context, format!("Can't change {what}: {}", e.message));
@@ -657,7 +658,7 @@ fn close_chat(app_context: &AppContext, chat_id: i64) {
 ///
 /// Bursts of [`Action::ChatHistoryAppended`] / [`Action::Refresh`] are folded before handling
 /// ([`fold_chat_list_refresh_actions`]) so one TDLib flurry does not run thousands of chat-list
-/// rebuilds in a single turn. [`libtgrs::store::Store`] mutexes are not held across
+/// rebuilds in a single turn. [`tgrs_tdlib::store::Store`] mutexes are not held across
 /// `.await` in the [`Action::GetChatHistory`] path (loads use discrete lock regions per batch).
 #[allow(clippy::await_holding_lock)]
 ///
@@ -726,7 +727,7 @@ async fn handle_app_actions(
             }
             Action::LoadChats(chat_list, limit) => {
                 app_context.mark_dirty();
-                client.load_chats((*chat_list).into(), *limit).await;
+                client.load_chats(chat_list_to_td(*chat_list), *limit).await;
             }
             Action::Typing => {
                 let store = app_context.store();

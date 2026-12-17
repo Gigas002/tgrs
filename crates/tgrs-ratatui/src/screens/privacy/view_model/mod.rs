@@ -2,8 +2,8 @@
 
 use super::{LABEL_WIDTH, Privacy};
 use crate::app::action::Action;
-use libtgrs::model::Exception;
 use ratatui::text::Span;
+use tgrs_core::model::Exception;
 use tgrs_ratatui_ui::molecules::popup_list::{PopupRow, Props};
 
 /// The row after the settings.

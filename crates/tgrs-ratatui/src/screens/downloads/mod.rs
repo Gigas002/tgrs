@@ -14,9 +14,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{Transfer, TransferPurpose, TransferState};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::{Transfer, TransferPurpose, TransferState};
 use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Downloads · p pause/resume · x cancel · enter open · c clear";

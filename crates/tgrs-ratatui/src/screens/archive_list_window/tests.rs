@@ -1,7 +1,8 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
-use libtgrs::model::OrderedChat;
-use libtgrs::tdlib_rs::types::ChatPosition;
+use tgrs_tdlib::convert::OrderedChat;
+use tgrs_tdlib::tdlib_rs::enums::ChatList;
+use tgrs_tdlib::tdlib_rs::types::ChatPosition;
 
 /// Puts the chats in the archive, the first on top.
 fn archive(app_context: &AppContext, chat_ids: &[i64]) {
@@ -46,7 +47,7 @@ fn moving_stops_at_the_ends_and_loads_more_chats() {
     assert_eq!(selected_id(&window), Some(30));
     assert!(
         sent_actions(&window.app_context)
-            .contains(&Action::LoadChats(ChatList::Archive.into(), LOAD_MORE))
+            .contains(&Action::LoadChats(TdChatList::Archive, LOAD_MORE))
     );
 }
 

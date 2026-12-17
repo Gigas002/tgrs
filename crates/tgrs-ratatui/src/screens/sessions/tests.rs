@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
-use libtgrs::model::DeviceKind;
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::DeviceKind;
 use tokio::sync::mpsc;
 
 pub(super) fn list() -> (Sessions, mpsc::UnboundedReceiver<Action>) {

@@ -1,0 +1,26 @@
+[package]
+name = "tgrs-tdlib"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TDLib conversion and client adapter layer wrapping tdlib-rs for tgrs"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+# Skip probing system `tdjson` via pkg-config (useful for docs and schema checks).
+docs = ["tdlib-rs/docs"]
+
+[dependencies]
+tgrs-core = { path = "../tgrs-core", version = "0.2.1" }
+jiff.workspace = true
+serde_json.workspace = true
+tdlib-rs.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

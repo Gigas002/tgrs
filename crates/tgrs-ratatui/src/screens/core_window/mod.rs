@@ -53,9 +53,9 @@ use crate::{
     },
 };
 use crossterm::event::{MouseButton, MouseEventKind};
-use libtgrs::model::ChatListEntry;
 use ratatui::layout::Rect;
 use std::{collections::HashMap, io, sync::Arc};
+use tgrs_core::model::ChatListEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::reply_message::ReplyMessage;
@@ -1104,7 +1104,10 @@ impl Component for CoreWindow {
                 let entry = ChatListEntry {
                     chat_id,
                     chat_name: store.name_from_chats(chat_id).unwrap_or_default(),
-                    user: store.chat_user(chat_id),
+                    user_id: store.chat_user(chat_id).map(|u| u.id),
+                    is_online: store.chat_user(chat_id).is_some_and(|u| {
+                        matches!(u.status, tgrs_tdlib::tdlib_rs::enums::UserStatus::Online(_))
+                    }),
                     ..ChatListEntry::default()
                 };
                 open_chat(&self.app_context, &entry);

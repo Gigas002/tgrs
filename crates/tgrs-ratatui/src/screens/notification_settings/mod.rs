@@ -17,9 +17,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{NotificationOption, NotificationSettings, NotificationTarget};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::{NotificationOption, NotificationSettings, NotificationTarget};
 use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Notifications · enter toggles · saved in Telegram for every device";
@@ -30,7 +30,7 @@ const LABEL_WIDTH: usize = 22;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
     /// The open chat's title, or a scope's name, above its options.
-    Header(Option<libtgrs::model::NotificationScope>),
+    Header(Option<tgrs_core::model::NotificationScope>),
     Option(NotificationTarget, NotificationOption),
 }
 

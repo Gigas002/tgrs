@@ -18,10 +18,10 @@ use crate::{
     ui::mouse::{self, MouseHit},
 };
 use crossterm::event::MouseEvent;
-use libtgrs::model::MessageEntry;
 use ratatui::{Frame, layout::Rect};
 use std::io;
 use std::sync::Arc;
+use tgrs_core::model::MessageEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Modal popup listing pinned messages for the open chat (newest first).

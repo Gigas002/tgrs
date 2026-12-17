@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
 use crossterm::event::KeyModifiers;
-use libtgrs::client::SendAs;
+use tgrs_tdlib::client::SendAs;
 use tokio::sync::mpsc::unbounded_channel;
 
 fn create_test_prompt_window() -> PromptWindow {
@@ -285,8 +285,8 @@ fn a_reply_sent_elsewhere_ends_reply_mode() {
 
 mod drafts {
     use super::*;
-    use libtgrs::model::TopicEntry;
     use ratatui::{Terminal, backend::TestBackend};
+    use tgrs_core::model::TopicEntry;
     use tokio::sync::mpsc::UnboundedReceiver;
 
     /// A prompt in chat 5 with topics 3 and 4, drafts as given, topic 3 open.

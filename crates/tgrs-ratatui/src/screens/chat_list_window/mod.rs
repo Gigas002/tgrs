@@ -20,13 +20,12 @@ use crate::ui::component_name::ComponentName::Prompt;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::list_row;
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-use libtgrs::model::{ChatKind, ChatListEntry};
-use libtgrs::tdlib_rs::enums::ChatList;
 use nucleo_matcher::{Matcher, Utf32Str};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
+use tgrs_core::model::{ChatKind, ChatListEntry, TdChatList};
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -56,7 +55,8 @@ pub(crate) fn open_chat(app_context: &AppContext, chat: &ChatListEntry) {
         let _ = action_tx.send(Action::ViewAllMessages);
         return;
     }
-    store.set_open_chat_user(chat.user.clone());
+    let user = chat.user_id.and_then(|id| store.users().get(&id).cloned());
+    store.set_open_chat_user(user);
     store.set_open_chat_id_i64(chat.chat_id);
     store.set_open_chat_is_forum(is_forum);
     store.set_open_topic_id(None);
@@ -154,7 +154,7 @@ impl ChatListWindow {
                     let _ = self
                         .app_context
                         .action_tx()
-                        .send(Action::LoadChats(ChatList::Main.into(), 20));
+                        .send(Action::LoadChats(TdChatList::Main, 20));
                 }
 
                 if i >= self.visible_chats.len() - 1 {

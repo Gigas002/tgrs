@@ -7,7 +7,7 @@ use crate::{
     },
 };
 use crossterm::event::{KeyCode, KeyModifiers};
-use libtgrs::model::{TdMessageSender, TextSpan, TextStyle};
+use tgrs_core::model::{TdMessageSender, TextSpan, TextStyle};
 use tokio::sync::mpsc;
 
 pub(super) fn menu_with(
@@ -80,8 +80,8 @@ fn own_media_message_enables_media_and_delete() {
     assert_eq!(disabled(&menu, MessageCommand::Edit), None);
 
     // Stickers have none
-    let media = libtgrs::model::Media {
-        kind: libtgrs::model::MediaKind::Sticker,
+    let media = tgrs_core::model::Media {
+        kind: tgrs_core::model::MediaKind::Sticker,
         ..create_mock_media_message(6, "").media().cloned().unwrap()
     };
     let sticker = MessageEntry::with_media(6, TdMessageSender::User(me), media, 0);

@@ -1,5 +1,5 @@
 use super::*;
-use libtgrs::client::SendAs;
+use tgrs_tdlib::client::SendAs;
 
 use crate::{
     app::action::Action,

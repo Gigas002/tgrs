@@ -3,13 +3,13 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use libtgrs::{
-    model::{
-        BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse,
-        InlineResultKind, MessageEntry, NotificationScope, NotificationSettings, OrderedChat,
-        PrivacySettings, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
-        TdMessageSender, TopicEntry,
-    },
+use tgrs_core::model::{
+    BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse, InlineResultKind,
+    MessageEntry, NotificationScope, NotificationSettings, PrivacySettings, ScopeSettings,
+    SessionEntry, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TopicEntry,
+};
+use tgrs_tdlib::{
+    convert::OrderedChat,
     store::Store,
     tdlib_rs::{
         enums::{ChatAvailableReactions, ChatList, ChatType, MessageContent, MessageSender},

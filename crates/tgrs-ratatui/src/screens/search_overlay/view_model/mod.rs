@@ -1,6 +1,6 @@
 //! What the search overlay shows, from its state: the query and a line per result.
 
-use libtgrs::model::{MessageEntry, format_timestamp_on, local_time};
+use tgrs_core::model::{MessageEntry, format_timestamp_on, local_time};
 
 use super::SearchOverlay;
 

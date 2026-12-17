@@ -1,7 +1,7 @@
 //! What the profile popup shows, from the profile: the title, the fields, and whether it
 //! is still loading.
 
-use libtgrs::model::{ChatKind, Profile};
+use tgrs_core::model::{ChatKind, Profile};
 
 use super::ProfilePopup;
 use crate::widgets::message;

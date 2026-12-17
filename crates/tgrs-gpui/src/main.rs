@@ -13,8 +13,8 @@ use std::{process::ExitCode, sync::Arc};
 
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
-use libtgrs::store::Store;
 use tgrs_app::settings::SharedSettings;
+use tgrs_tdlib::store::Store;
 
 use crate::{
     app::{TelegramApp, bind_app_keys},

@@ -5,12 +5,6 @@ use std::{
     sync::Arc,
 };
 
-use libtgrs::{
-    client::{Authenticator, Client, Login, Notification, Requests},
-    model::{TdMessageReplyToMessage, TransferPurpose, TransferState},
-    store::Store,
-    tdlib_rs::enums::ChatList,
-};
 use qrcode::{Color as QrColor, QrCode};
 use tgrs_app::{
     config::CredentialStore,
@@ -18,6 +12,12 @@ use tgrs_app::{
     file_chooser::{self, Answer},
     media, notifier, photo,
     settings::SharedSettings,
+};
+use tgrs_core::model::{TdMessageReplyToMessage, TransferPurpose, TransferState};
+use tgrs_tdlib::{
+    client::{Authenticator, Client, Login, Notification, Requests},
+    store::Store,
+    tdlib_rs::enums::ChatList,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -613,7 +613,7 @@ fn dispatch_command(
                     let _ = ev_tx.send(GuiEvent::Status(p, true));
                 }
                 let topic = store.open_send_topic();
-                for group in libtgrs::client::send_groups(&paths, send_as) {
+                for group in tgrs_tdlib::client::send_groups(&paths, send_as) {
                     let res = if group.len() > 1 {
                         req.send_album(group, String::new(), chat_id, topic.clone(), None, send_as)
                             .await
@@ -878,7 +878,7 @@ fn dispatch_command(
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req
                         .set_sender_blocked(
-                            libtgrs::model::TdMessageSender::Chat(chat_id),
+                            tgrs_core::model::TdMessageSender::Chat(chat_id),
                             !st.is_blocked,
                         )
                         .await;
@@ -1013,8 +1013,8 @@ fn dispatch_command(
                     .set_notification_option(target, option, Some(value))
                     .await;
                 let chat_id = match target {
-                    libtgrs::model::NotificationTarget::Chat(cid) => Some(cid),
-                    libtgrs::model::NotificationTarget::Scope(_) => None,
+                    tgrs_core::model::NotificationTarget::Chat(cid) => Some(cid),
+                    tgrs_core::model::NotificationTarget::Scope(_) => None,
                 };
                 if let Ok(settings) = req.notification_settings(chat_id).await {
                     let _ = ev_tx.send(GuiEvent::NotificationSettingsLoaded(settings));

@@ -3,13 +3,13 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use libtgrs::{
-    model::{
-        BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse,
-        InlineResultKind, MessageEntry, NotificationScope, NotificationSettings, OrderedChat,
-        PrivacySettings, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
-        TdMessageSender, TopicEntry,
-    },
+use tgrs_core::model::{
+    BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse, InlineResultKind,
+    MessageEntry, NotificationScope, NotificationSettings, PrivacySettings, ScopeSettings,
+    SessionEntry, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TopicEntry,
+};
+use tgrs_tdlib::{
+    convert::OrderedChat,
     store::Store,
     tdlib_rs::{
         enums::{ChatAvailableReactions, ChatList, ChatType, MessageContent, MessageSender},
@@ -384,25 +384,25 @@ pub async fn run_demo_backend(
                     .unwrap_or_default()
                     .into_iter()
                     .filter(|m| match filter {
-                        libtgrs::model::SharedMediaFilter::Links => !m.links().is_empty(),
-                        libtgrs::model::SharedMediaFilter::Photos => m
+                        tgrs_core::model::SharedMediaFilter::Links => !m.links().is_empty(),
+                        tgrs_core::model::SharedMediaFilter::Photos => m
                             .media()
-                            .is_some_and(|md| md.kind == libtgrs::model::MediaKind::Photo),
-                        libtgrs::model::SharedMediaFilter::Videos => m
+                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Photo),
+                        tgrs_core::model::SharedMediaFilter::Videos => m
                             .media()
-                            .is_some_and(|md| md.kind == libtgrs::model::MediaKind::Video),
-                        libtgrs::model::SharedMediaFilter::Files => m
+                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Video),
+                        tgrs_core::model::SharedMediaFilter::Files => m
                             .media()
-                            .is_some_and(|md| md.kind == libtgrs::model::MediaKind::Document),
-                        libtgrs::model::SharedMediaFilter::Music => m
+                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Document),
+                        tgrs_core::model::SharedMediaFilter::Music => m
                             .media()
-                            .is_some_and(|md| md.kind == libtgrs::model::MediaKind::Audio),
-                        libtgrs::model::SharedMediaFilter::Voice => m
+                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Audio),
+                        tgrs_core::model::SharedMediaFilter::Voice => m
                             .media()
-                            .is_some_and(|md| md.kind == libtgrs::model::MediaKind::Voice),
-                        libtgrs::model::SharedMediaFilter::Gifs => m
+                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Voice),
+                        tgrs_core::model::SharedMediaFilter::Gifs => m
                             .media()
-                            .is_some_and(|md| md.kind == libtgrs::model::MediaKind::Animation),
+                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Animation),
                     })
                     .collect();
                 let _ = ev_tx.send(GuiEvent::SharedMediaLoaded {

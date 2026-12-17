@@ -17,9 +17,9 @@ use crate::{
     ui::component_traits::{Component, HandleFocus},
 };
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use libtgrs::model::{Exception, PrivacySetting, PrivacySettings};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_core::model::{Exception, PrivacySetting, PrivacySettings};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Width of the setting labels, to line the values up.

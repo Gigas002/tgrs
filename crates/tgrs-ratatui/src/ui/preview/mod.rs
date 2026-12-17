@@ -3,13 +3,13 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use libtgrs::model::MediaFile;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::Style,
     widgets::Paragraph,
 };
+use tgrs_core::model::MediaFile;
 use tgrs_ratatui_ui::atoms::image::Image;
 
 use crate::app::action::{Action, PreviewDecodedPayload, PreviewRequest};

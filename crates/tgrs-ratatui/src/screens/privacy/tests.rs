@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::tests::create_test_app_context;
-use libtgrs::model::{Audience, PrivacyRules};
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_core::model::{Audience, PrivacyRules};
 use tokio::sync::mpsc;
 
 pub(super) fn popup() -> (Privacy, mpsc::UnboundedReceiver<Action>) {

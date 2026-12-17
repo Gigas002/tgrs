@@ -1,7 +1,7 @@
 //! Desktop notifications for new messages (the `notifications` feature).
 
 use crate::settings::Notifications;
-use libtgrs::model::MessageAlert;
+use tgrs_core::model::MessageAlert;
 
 #[cfg(test)]
 mod tests;

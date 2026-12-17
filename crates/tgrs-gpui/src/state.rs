@@ -3,15 +3,12 @@
 use std::path::PathBuf;
 
 use gpui::{Pixels, Point};
-use libtgrs::{
-    client::SendAs,
-    model::{
-        BlockedSender, InlineQueryResponse, Media, MessageEntry, NotificationOption,
-        NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
-        PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry,
-        StickerSetEntry, StorageUsage,
-    },
+use tgrs_core::model::{
+    BlockedSender, InlineQueryResponse, Media, MessageEntry, NotificationOption, NotificationScope,
+    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage,
 };
+use tgrs_tdlib::client::SendAs;
 
 /// Interactive login step requested by TDLib.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -357,7 +354,7 @@ pub enum GuiCommand {
     /// Load blocked senders.
     LoadBlocked,
     /// Unblock a sender.
-    UnblockSender(libtgrs::model::TdMessageSender),
+    UnblockSender(tgrs_core::model::TdMessageSender),
     /// Load privacy settings.
     LoadPrivacy,
     /// Toggle read-date privacy.

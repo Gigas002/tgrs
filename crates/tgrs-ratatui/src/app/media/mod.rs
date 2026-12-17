@@ -10,10 +10,8 @@ use std::{
     },
 };
 
-use libtgrs::{
-    client::Files,
-    model::{Media, TransferPurpose, TransferState},
-};
+use tgrs_core::model::{Media, TransferPurpose, TransferState};
+use tgrs_tdlib::client::Files;
 
 #[cfg(feature = "media-preview")]
 use crate::app::action::{PreviewDecodedPayload, PreviewRequest};

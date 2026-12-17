@@ -13,12 +13,12 @@
 //! ```
 
 use jiff::civil::Date;
-use libtgrs::model::{
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span, Text};
+use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
     TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
 };
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span, Text};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{

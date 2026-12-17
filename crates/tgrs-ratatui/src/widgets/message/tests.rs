@@ -132,7 +132,7 @@ fn plain(text: &str) -> Props {
         header: None,
         reply: None,
         attachment: None,
-        text: vec![vec![libtgrs::model::TextSpan {
+        text: vec![vec![tgrs_core::model::TextSpan {
             text: text.to_owned(),
             style: TextStyle::default(),
             url: None,

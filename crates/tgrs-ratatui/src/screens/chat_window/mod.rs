@@ -19,9 +19,9 @@ use crate::{
 };
 use arboard::Clipboard;
 use crossterm::event::{KeyCode, MouseEventKind};
-use libtgrs::model::{MessageEntry, TdMessageReplyTo};
 use ratatui::{layout::Rect, widgets::ListState};
 use std::sync::Arc;
+use tgrs_core::model::{MessageEntry, TdMessageReplyTo};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `ChatWindow` is a struct that represents a window for displaying a chat.
@@ -49,7 +49,7 @@ pub struct ChatWindow {
 /// A message's preview in the list: its message id, image, and the row in its
 /// item where the preview starts.
 #[cfg(feature = "media-preview")]
-type PreviewSlot = Option<(i64, libtgrs::model::MediaFile, u16)>;
+type PreviewSlot = Option<(i64, tgrs_core::model::MediaFile, u16)>;
 /// Implementation of the `ChatWindow` struct.
 impl ChatWindow {
     /// Create a new instance of the `ChatWindow` struct.
@@ -352,7 +352,7 @@ impl ChatWindow {
     fn preview_file(
         media: crate::settings::Media,
         entry: &MessageEntry,
-    ) -> Option<&libtgrs::model::MediaFile> {
+    ) -> Option<&tgrs_core::model::MediaFile> {
         entry
             .media()?
             .inline_preview()

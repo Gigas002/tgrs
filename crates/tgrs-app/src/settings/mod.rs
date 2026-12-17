@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use libtgrs::client::{Proxy, ProxyKind, TdLogging, TdParams};
+use tgrs_tdlib::client::{Proxy, ProxyKind, TdLogging, TdParams};
 
 use crate::{
     config::{

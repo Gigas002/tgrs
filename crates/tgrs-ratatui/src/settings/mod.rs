@@ -5,10 +5,10 @@
 
 use std::{ffi::OsString, path::PathBuf};
 
-#[cfg(test)]
-use libtgrs::client::{Proxy, ProxyKind};
-use libtgrs::client::{TdLogging, TdParams};
 use tgrs_app::settings::{SharedCliOverrides, SharedSettings, SharedSettingsError, load_file};
+#[cfg(test)]
+use tgrs_tdlib::client::{Proxy, ProxyKind};
+use tgrs_tdlib::client::{TdLogging, TdParams};
 
 #[cfg(test)]
 use crate::config::{FileChooser, Rotation};

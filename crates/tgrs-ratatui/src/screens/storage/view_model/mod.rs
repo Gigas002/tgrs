@@ -2,8 +2,8 @@
 
 use super::{Armed, Storage};
 use crate::app::action::Action;
-use libtgrs::model::format_size;
 use ratatui::text::Span;
+use tgrs_core::model::format_size;
 use tgrs_ratatui_ui::molecules::popup_list::{PopupRow, Props};
 
 /// What `storage` shows: None while it's closed.

@@ -1,4 +1,4 @@
-use libtgrs::model::{StickerEntry, StickerSetEntry};
+use tgrs_core::model::{StickerEntry, StickerSetEntry};
 
 use super::*;
 use crate::{
