@@ -192,6 +192,13 @@ pub enum GuiCommand {
     ToggleMute(i64),
     /// Toggle pin on a chat.
     TogglePinChat(i64),
+    /// Reorder a pinned chat up or down within its chat list (Main or Archive).
+    MovePinnedChat {
+        /// Pinned chat id.
+        chat_id: i64,
+        /// `true` moves up, `false` moves down.
+        up: bool,
+    },
     /// Toggle archive on a chat.
     ToggleArchive(i64),
     /// Toggle read/unread on a chat.

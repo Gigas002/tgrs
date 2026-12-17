@@ -10,8 +10,8 @@ use tgrs_app::settings::SharedSettings;
 use tgrs_core::model::{
     BlockedSender, ChatFolderFilter, ChatListEntry, InlineQueryResponse, Media, MessageEntry,
     NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter,
-    StickerSetEntry, StorageUsage, TdMessageSender, parse_inline_bot_query,
+    PrivacySetting, PrivacySettings, ProfileChange, ReplyReturnStack, SessionEntry,
+    SharedMediaFilter, StickerSetEntry, StorageUsage, TdMessageSender, parse_inline_bot_query,
 };
 use tgrs_tdlib::{client::SendAs, store::Store};
 use tgrs_xilem_ui::tokens::Theme;
@@ -319,6 +319,13 @@ pub enum GuiCommand {
     SetChatMuted(i64, bool),
     /// Pin/unpin chat.
     SetChatPinned(i64, bool),
+    /// Reorder a pinned chat one step up or down.
+    MovePinnedChat {
+        /// Chat id to move.
+        chat_id: i64,
+        /// True to move up, false to move down.
+        up: bool,
+    },
     /// Archive/unarchive chat.
     SetChatArchived(i64, bool),
     /// Mark chat read/unread.
@@ -577,6 +584,8 @@ pub struct AppState {
     pub highlighted_message_id: Option<i64>,
     /// Active cursor when cycling the `44px` Pinned Message Strip.
     pub pinned_index: usize,
+    /// Stack of message IDs to return to after jumping to replied-to messages (`tdesktop` `_replyReturns`).
+    pub reply_returns: ReplyReturnStack,
     /// Composer text input.
     pub composer_text: String,
     /// Message being replied to `(message_id, preview_text)`.
@@ -659,6 +668,7 @@ impl AppState {
             selected_messages: HashSet::new(),
             highlighted_message_id: None,
             pinned_index: 0,
+            reply_returns: ReplyReturnStack::default(),
             composer_text: String::new(),
             reply_to: None,
             editing_message_id: None,
@@ -770,6 +780,25 @@ impl AppState {
                 false,
             ));
         }
+    }
+
+    /// Jumps to `msg_id`, recording `from_id` on the reply-return stack so clicking
+    /// `↩` returns to where the user jumped from.
+    pub fn jump_to_message_from(&mut self, msg_id: i64, from_id: Option<i64>) {
+        if let Some(origin) = from_id {
+            self.reply_returns.push(origin);
+        }
+        self.jump_to_message(msg_id);
+    }
+
+    /// Pops the reply-return stack to jump back, or jumps to the bottom (`0`) if empty.
+    pub fn scroll_down_or_return(&mut self) {
+        if let Some(return_id) = self.reply_returns.pop() {
+            self.jump_to_message(return_id);
+            return;
+        }
+        self.highlighted_message_id = None;
+        self.timeline_jump_to = Some(0);
     }
 
     /// Formats all multi-selected messages and copies them to the system clipboard.

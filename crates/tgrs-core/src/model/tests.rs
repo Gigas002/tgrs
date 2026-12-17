@@ -122,3 +122,26 @@ mod folder_filter {
         assert!(ChatFolderFilter::Archived.matches(&priv_read));
     }
 }
+
+mod reply_return_stack {
+    use crate::model::ReplyReturnStack;
+
+    #[test]
+    fn pushes_pops_deduplicates_and_clears() {
+        let mut stack = ReplyReturnStack::default();
+        assert!(stack.is_empty());
+        stack.push(0); // ignored
+        assert!(stack.is_empty());
+
+        stack.push(100);
+        stack.push(100); // consecutive duplicate ignored
+        stack.push(200);
+        assert_eq!(stack.pop(), Some(200));
+        assert_eq!(stack.pop(), Some(100));
+        assert_eq!(stack.pop(), None);
+
+        stack.push(300);
+        stack.clear();
+        assert!(stack.is_empty());
+    }
+}

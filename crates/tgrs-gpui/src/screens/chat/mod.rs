@@ -497,6 +497,7 @@ impl TelegramApp {
                 )
             })
             .when(has_rows, |w| {
+                let has_return = !self.reply_returns.is_empty();
                 w.child(
                     div()
                         .id("btn-scroll-bottom")
@@ -516,14 +517,16 @@ impl TelegramApp {
                         .justify_center()
                         .text_sm()
                         .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(NightPalette::text_primary())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.highlighted_message_id = None;
-                            this.timeline_list.scroll_to_reveal_item(last_row);
-                            cx.notify();
+                        .text_color(if has_return {
+                            NightPalette::accent_text()
+                        } else {
+                            NightPalette::text_primary()
+                        })
+                        .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                            this.scroll_down_or_return(ev.modifiers().control, cx);
                         }))
-                        .child("↓")
-                        .when(unread_count > 0, |btn| {
+                        .child(if has_return { "↩" } else { "↓" })
+                        .when(unread_count > 0 && !has_return, |btn| {
                             btn.child(
                                 div()
                                     .absolute()
@@ -658,6 +661,9 @@ impl TelegramApp {
             }
         });
 
+        let forward_origin = msg
+            .forward_origin()
+            .map(|orig| self.store.forward_origin_label(orig));
         let text = msg.message_content_to_string();
         let reply_preview_snippet = msg.pinned_strip_preview(64);
         let first_link = msg.links().into_iter().next();
@@ -697,6 +703,18 @@ impl TelegramApp {
                         .child(sender.clone()),
                 )
             })
+            .when_some(
+                (!transparent_sticker).then_some(forward_origin).flatten(),
+                |b, orig| {
+                    b.child(
+                        div()
+                            .text_xs()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(NightPalette::accent_text())
+                            .child(format!("Forwarded from {orig}")),
+                    )
+                },
+            )
             .when_some(reply_info, |b, (target_id, rsender, rtext)| {
                 b.child(
                     div()
@@ -715,7 +733,7 @@ impl TelegramApp {
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(tid) = target_id {
-                                this.jump_to_message(tid, cx);
+                                this.jump_to_message_from(tid, Some(mid), cx);
                             }
                         }))
                         .child(

@@ -221,6 +221,28 @@ pub fn chat_actions_body(
                 s.overlay = ActiveOverlay::None;
             },
         ),
+        is_pinned.then(|| {
+            action_row(
+                "Move pinned up".to_owned(),
+                None,
+                theme,
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::MovePinnedChat { chat_id, up: true });
+                    s.overlay = ActiveOverlay::None;
+                },
+            )
+        }),
+        is_pinned.then(|| {
+            action_row(
+                "Move pinned down".to_owned(),
+                None,
+                theme,
+                move |s: &mut AppState| {
+                    s.send(GuiCommand::MovePinnedChat { chat_id, up: false });
+                    s.overlay = ActiveOverlay::None;
+                },
+            )
+        }),
         action_row(
             if is_archived {
                 "Unarchive chat"

@@ -897,6 +897,20 @@ fn dispatch_command(
                     let _ = req.set_chat_pinned(chat_id, !st.is_pinned).await;
                 }
             }
+            GuiCommand::MovePinnedChat { chat_id, up } => {
+                let archived = store.is_archived(chat_id);
+                let pinned = store.pinned_chat_ids(archived);
+                match tgrs_core::model::move_pinned(&pinned, chat_id, up) {
+                    Ok(reordered) => {
+                        if let Err(e) = req.set_pinned_chats(archived, reordered).await {
+                            let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        }
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(GuiEvent::Status(format!("{e:?}"), false));
+                    }
+                }
+            }
             GuiCommand::ToggleArchive(chat_id) => {
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req.set_chat_archived(chat_id, !st.is_archived).await;

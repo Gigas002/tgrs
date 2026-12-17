@@ -19,9 +19,9 @@ use crate::convert::{
     media_file_from_td, message_entry_from_td, topic_id_from_td, user_status_text,
 };
 use tgrs_core::model::{
-    ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, Media, MemberPreview,
-    MessageAlert, MessageEntry, Profile, ProfileEdit, ProfileSource, TdMessageSender, TopicEntry,
-    Transfer, TransferPurpose, TransferState,
+    ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, ForwardOrigin, Media,
+    MemberPreview, MessageAlert, MessageEntry, Profile, ProfileEdit, ProfileSource,
+    TdMessageSender, TopicEntry, Transfer, TransferPurpose, TransferState,
     ids::{AtomicChatId, AtomicMessageId, ChatId, MessageId},
     profile::member_count_text,
 };
@@ -1036,6 +1036,36 @@ impl Store {
         self.archive_index()
             .iter()
             .any(|ord_chat| ord_chat.chat_id == chat_id)
+    }
+
+    /// Resolves a [`ForwardOrigin`] into a human-readable author/channel label.
+    pub fn forward_origin_label(&self, origin: &ForwardOrigin) -> String {
+        match origin {
+            ForwardOrigin::User(uid) => self
+                .sender_name(TdMessageSender::User(*uid))
+                .unwrap_or_else(|| format!("User {uid}")),
+            ForwardOrigin::HiddenUser(name) => {
+                if name.trim().is_empty() {
+                    "Hidden user".to_owned()
+                } else {
+                    name.clone()
+                }
+            }
+            ForwardOrigin::Chat { chat_id, signature }
+            | ForwardOrigin::Channel { chat_id, signature } => {
+                let title = self
+                    .chats()
+                    .get(chat_id)
+                    .map(|c| c.title.clone())
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| format!("Channel {chat_id}"));
+                if signature.trim().is_empty() {
+                    title
+                } else {
+                    format!("{title} ({signature})")
+                }
+            }
+        }
     }
 
     /// Returns the `last_read_inbox_message_id` for the currently open chat (`0` if unknown).
