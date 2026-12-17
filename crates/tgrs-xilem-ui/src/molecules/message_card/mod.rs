@@ -14,7 +14,11 @@ use xilem::{
 };
 
 use crate::{
-    atoms::{avatar::avatar_color, button::chip_button, label::muted_label},
+    atoms::{
+        avatar::{avatar_color, avatar_sized, initials_of},
+        button::chip_button,
+        label::muted_label,
+    },
     classes::ClassExt,
     icons::{Icon, IconTone, svg_icon},
     max_width::max_width,
@@ -30,6 +34,10 @@ pub struct MessageCardProps {
     pub sender: String,
     /// Whether this message continues a consecutive group from the same sender.
     pub is_grouped: bool,
+    /// True when this is the final message in a consecutive sender group (anchors incoming group avatar).
+    pub is_last_in_group: bool,
+    /// True when rendered inside a multi-user group chat.
+    pub is_group_chat: bool,
     /// Optional reply quote `(sender_name, snippet)`.
     pub reply_preview: Option<(String, String)>,
     /// Optional forward origin label.
@@ -128,6 +136,7 @@ fn state_sel_card<
 
     // Telegram Desktop never prints "You" above outgoing messages, omits repeated sender
     // names within a consecutive author group, and colors incoming names by user id.
+    let sender_initials = initials_of(&props.sender);
     let sender_line =
         (!props.is_outgoing && !props.is_grouped && !transparent_sticker).then(|| {
             label(props.sender)
@@ -334,8 +343,19 @@ fn state_sel_card<
     };
     let top_pad = if props.is_grouped { 2.0 } else { 7.0 };
 
-    flex_row((bubble,))
+    let group_avatar: Option<Box<xilem::AnyWidgetView<State>>> =
+        (!props.is_outgoing && props.is_group_chat).then(|| {
+            if props.is_last_in_group {
+                avatar_sized(sender_initials, avatar_color(props.sender_id), 33.0, theme).boxed()
+            } else {
+                sized_box(label("")).width(Length::px(33.0)).boxed()
+            }
+        });
+
+    flex_row((group_avatar, bubble))
         .main_axis_alignment(align)
+        .cross_axis_alignment(CrossAxisAlignment::End)
+        .gap(Length::px(8.0))
         .padding(Padding {
             left: Length::px(16.0),
             right: Length::px(16.0),
