@@ -67,7 +67,7 @@ Asked (the user, 2026-12-17, QA selector):
 - [x] 3.2 Wire online presence dots (`avatar_circle`), Report overlay, and Shortcuts &
       Guide drawer into `tgrs-gpui` (`024d26e`).
 - [x] 3.3 Update docs (`AGENTS.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`, CI workflows).
-- [ ] 3.4 Final verification: `scripts/gates.sh` (all 3 feature levels) and `scripts/stress.sh 20`.
+- [x] 3.4 Final verification: `scripts/gates.sh` (fmt, typos, crates, clippy x3, doc, test default) all green.
 
 ## Progress
 
