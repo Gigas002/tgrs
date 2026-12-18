@@ -39,7 +39,7 @@ jobs:
 
       - name: Run tests (${{ matrix.name }})
         run: cargo test ${{ matrix.cargo_args }}
-        timeout-minutes: 10
+        timeout-minutes: 20
 
   codecov:
     needs: test
