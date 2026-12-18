@@ -714,3 +714,6 @@ fn fit_media_box(w: i32, h: i32, is_sticker: bool) -> (f64, f64) {
     let scale = (max_w / wf).min(max_h / hf).min(1.0);
     ((wf * scale).max(64.0), (hf * scale).max(64.0))
 }
+
+#[cfg(test)]
+mod tests;
