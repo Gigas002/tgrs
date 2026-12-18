@@ -11,9 +11,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  BINARY_CRATES: '["tgrs"]'
-  # Empty while libtgrs depends on tdlib-rs through git, which crates.io rejects.
-  # In dependency order once publishable: '["libtgrs", "tgrs"]'.
+  BINARY_CRATES: '["tgrs-ratatui", "tgrs-xilem", "tgrs-gpui"]'
+  # Empty while tgrs-tdlib depends on tdlib-rs through git, which crates.io rejects.
+  # In dependency order once publishable: '["tgrs-core", "tgrs-tdlib", "tgrs-app", "tgrs-ratatui-ui", "tgrs-xilem-ui", "tgrs-gpui-ui", "tgrs-ratatui", "tgrs-xilem", "tgrs-gpui"]'.
   PUBLISH_CRATES: '[]'
 
 jobs:
