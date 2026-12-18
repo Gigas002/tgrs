@@ -5,8 +5,8 @@ description: >
 
 inputs:
   tdlib-commit:
-    description: TDLib commit matching the tdlib-rs version in Cargo.lock.
-    default: 23383aef218a3123f02b744bfa91bde21056a814
+    description: TDLib commit matching the tdlib-rs version in Cargo.lock (1.8.72).
+    default: 13dc0eb1222c037858df722cb0141ec436bb23b2
 
 runs:
   using: composite
@@ -47,7 +47,7 @@ runs:
         mkdir -p build && cd build
         CXXFLAGS="-stdlib=libc++" CC=/usr/bin/clang-18 CXX=/usr/bin/clang++-18 \
           cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX:PATH="$PREFIX" ..
-        cmake --build . --target install
+        cmake --build . --target install -j2
 
     - name: Save TDLib
       if: steps.cache.outputs.cache-hit != 'true'
