@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- Tags no longer publish to crates.io for now: a release is on GitHub only.
 - **RAM optimizations across backend and GUIs**: reduced `tgrs-app` Tokio backend to 1 worker thread, evicted inactive `Store` `*_full_info` entries on chat switch, added bounded preview/minithumbnail/GIF caches with chat-switch eviction and narrower preload windows in `tgrs-gpui` and `tgrs-xilem`, and tightened GIF transcode bounds.
 
 - **Renamed frontends and design systems by toolkit**: `tgrs` → `tgrs-ratatui`, `tgrs-tui-ui` → `tgrs-ratatui-ui`, `tgrs-gui` → `tgrs-xilem`, `tgrs-gui-ui` → `tgrs-xilem-ui`, alongside `tgrs-gpui` and `tgrs-gpui-ui`; compiled binary names match crate names (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`).
