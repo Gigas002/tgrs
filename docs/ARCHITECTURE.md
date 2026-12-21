@@ -136,7 +136,7 @@ docs/
   agents/               # optional: how coding agents work here
   templates/            # PLAN.md and AUDIT.md skeletons
 AGENTS.md, CLAUDE.md,   # optional: entry points for coding agents; the project doesn't
-  .agents/, .claude/    #   depend on them, delete them if unused
+  .claude/              #   depend on them, delete them if unused
 crates/
   README.md             # the crate rules: graph, table, owners (§14); checked by a gate
   <name>-core/          # domain library (§1.1), each crate with its own README.md
@@ -491,10 +491,7 @@ Recurring defects found by audits of projects built this way. Check new code aga
 ### 10.1 Latest versions
 
 Use the latest stable release of every dependency; versions live in
-`[workspace.dependencies]`. Every job starts with `cargo update`, committed on its own as
-`chore: bump deps` when `Cargo.lock` changes. Updates it can't apply (a new major) and
-new APIs of updated crates are weighed for pros, cons and price, and done only if the user
-picks them (AGENTS.md rule 7). Dependabot proposes all updates in one weekly pull request
+`[workspace.dependencies]`. Dependabot proposes all updates in one weekly pull request
 (one for Cargo, one for GitHub Actions); apply it once CI passes, fixing what a major
 breaks in the same pull request.
 
@@ -519,13 +516,10 @@ features you use (`default-features = false` where the defaults are heavy).
 
 ---
 
-## 11. Quality gates: quick before every commit, all before a push
+## 11. Quality gates: required before every commit
 
 `scripts/gates.sh` runs them all locally; the lint, typos, deny, test and doc workflows
-run the same commands in CI. They are heavy (clippy and tests three times), so they run
-once, before a push and before a job is reported done. Every commit passes
-`scripts/gates.sh quick` (formatting, clippy and tests at the default level), so each
-commit builds and passes its tests on its own.
+run the same commands in CI.
 
 | Gate | Command |
 | ---- | ------- |
@@ -538,8 +532,7 @@ commit builds and passes its tests on its own.
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features` |
 
 Levels: `--no-default-features`, none, `--all-features`. One step at one level:
-`scripts/gates.sh clippy full`; formatting, clippy and tests at the default level only:
-`scripts/gates.sh quick`.
+`scripts/gates.sh clippy full`.
 
 Also, outside the gates:
 
@@ -557,8 +550,7 @@ Docs are part of the change that makes them true:
 
 - **README.md**: what the program does, install, usage, configuration, exit codes. Each
   crate's own README says what it is for, what it may depend on, and how to use it.
-- **CHANGELOG.md**: every user-visible change gets a line under `## [Unreleased]`, written
-  with the job's other lines in one commit before a push (WORKFLOW.md § Commits), in
+- **CHANGELOG.md**: every user-visible change gets a line under `## [Unreleased]`, in
   Added / Changed / Deprecated / Removed / Fixed / Security. Write for users: what changed
   for them, not which function. No release date until the release is tagged.
 - **docs/**: anything a user or contributor needs beyond the README; this file when a rule
@@ -621,6 +613,5 @@ Forbidden crossings:
       bug fixes have a regression test that fails without the fix.
 - [ ] Performance-relevant changes have before/after numbers (§9).
 - [ ] New dependencies are current, maintained, justified in `DECISIONS.md`.
-- [ ] README, docs and examples match the change; its CHANGELOG line is in the job's
-      changelog commit.
-- [ ] `scripts/gates.sh quick` passes; the full `scripts/gates.sh` before a push.
+- [ ] README, docs, examples and CHANGELOG match the change.
+- [ ] `scripts/gates.sh` passes.

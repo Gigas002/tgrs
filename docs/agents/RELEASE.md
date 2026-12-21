@@ -23,14 +23,13 @@ version = "0.4.0"
 # ... every crate listed there
 ```
 
-Then `cargo build` (which updates `Cargo.lock`), `scripts/gates.sh quick`, and commit
+Then `cargo build` (which updates `Cargo.lock`), `scripts/gates.sh`, and commit
 `chore: bump crates to 0.4.0` with `Cargo.toml` and `Cargo.lock`.
 
 ## 2. Changelog
 
-`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com): every job has
-added its lines under `## [Unreleased]` in one changelog commit
-([WORKFLOW.md](WORKFLOW.md) § Commits). Before a release, read the section as a
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com): every change has
+already added its line under `## [Unreleased]`. Before a release, read the section as a
 user would: one line per change, grouped (Added, Changed, Deprecated, Removed, Fixed,
 Security), breaking changes stated as such.
 
