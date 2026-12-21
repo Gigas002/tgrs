@@ -8,7 +8,7 @@ keywords.workspace = true
 repository.workspace = true
 
 [dependencies]
-tgrs-core = { path = "../tgrs-core", version = "0.2.1" }
+tgrs-core = { path = "../tgrs-core", version = "0.2" }
 jiff.workspace = true
 serde_json.workspace = true
 tdlib-rs.workspace = true

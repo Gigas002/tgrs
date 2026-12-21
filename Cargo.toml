@@ -46,7 +46,7 @@ image = { version = "0.25", default-features = false, features = [
     "png",
     "webp",
 ] }
-jiff = { version = "1.0.1", default-features = false, features = [
+jiff = { version = "1", default-features = false, features = [
     "std",
     "tz-system",
     "tzdb-zoneinfo",
@@ -81,7 +81,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
 ] }
 unicode-width = "0.2"
 usvg = "0.47"
-wl-clipboard-rs = "0.9.5"
+wl-clipboard-rs = "0.9"
 xilem = "0.5"
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
