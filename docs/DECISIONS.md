@@ -23,7 +23,7 @@ was considered, and why not>. **Cost**: <weight, binary size, lock-in>, if any.
 **Decision** (the user, through the QA selector): tgrs follows the rust template's layers
 (ARCHITECTURE.md §1.1): `libtgrs` holds the domain and the use cases together (one
 frontend shares them, so a separate use-case crate would add nothing yet); the look is the
-design system `tgrs-tui-ui`. The crate rules are [CRATES.md](CRATES.md), checked by the
+design system `tgrs-tui-ui`. The crate rules are [CRATES.md](../crates/README.md), checked by the
 template's `scripts/check_crates.py`; the crates stay at the repository root and keep
 their names. **Why**: the frontends only read input and draw, so behaviour is the same
 everywhere and tested without a UI; the compiler enforces the boundaries.
