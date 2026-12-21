@@ -1,0 +1,23 @@
+# tgrs-app
+
+The application and desktop services every tgrs frontend shares: the settings and
+`config.toml`, the logger, the headless session bridge the GUIs run on, and the desktop
+(keychain, portals, notifications, media). It parses no command line and draws nothing;
+the frontends (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`) do.
+
+May depend on: `tgrs-core`, `tgrs-tdlib`; restricted libraries: `image`, `toml`,
+`tracing-subscriber` ([crates/README.md](../README.md)).
+
+| Module | What |
+| ------ | ---- |
+| `config` | Finding, reading and deserializing `config.toml` |
+| `settings` | The settings: command-line overrides > `config.toml` > built-in defaults |
+| `logger` | The `tracing` subscriber: a rotated file log, plus stderr when asked |
+| `bridge` | The headless Tokio session the GUIs share: the live TDLib backend and the offline demo |
+| `credentials` | The encrypted TDLib database's key, in the system keychain (feature `keychain`) |
+| `file_chooser` | Picking files to send through the XDG desktop portal (feature `file-chooser`) |
+| `media` | Opening media in the default application and saving it to the download directory |
+| `notifier` | Desktop notifications for new messages (feature `notifications`) |
+| `photo` | Images Telegram doesn't take as photos, converted first: JPEG XL to JPEG (feature `jxl`) |
+| `attachment` | Files attached to the prompt: dropped paths, or an image pasted from the clipboard |
+| `utils` | XDG base directories and small path helpers |
