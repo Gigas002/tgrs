@@ -29,10 +29,10 @@ jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
 
 [dependencies]
-tgrs-core = { path = "../tgrs-core", version = "0.2.1" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2.1" }
-tgrs-app = { path = "../tgrs-app", version = "0.2.1", default-features = false }
-tgrs-ratatui-ui = { path = "../tgrs-ratatui-ui", version = "0.2.1" }
+tgrs-core = { path = "../tgrs-core", version = "0.2" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
+tgrs-app = { path = "../tgrs-app", version = "0.2", default-features = false }
+tgrs-ratatui-ui = { path = "../tgrs-ratatui-ui", version = "0.2" }
 arboard.workspace = true
 jiff.workspace = true
 clap.workspace = true

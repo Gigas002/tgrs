@@ -250,3 +250,14 @@ Claude Code needs, and Claude Code's editing tools refuse to write through it).
 **Decision**: the crates.io job of the deploy workflow is commented out; a tag makes the
 GitHub release only. **Why**: the user stopped crates.io publishing in every project for
 now, until they decide how it goes on. **Alternatives**: keep publishing here.
+
+## 2026-12-22 Requirements name the major only
+
+**Decision** (the user): dependency requirements in the `Cargo.toml` files name the major
+only: `"1.2.3"` and `"1.2"` become `"1"`; before 1.0 the minor (`"0.32"`); `0.0.z`
+requirements and those with an operator (`=`, `~`, ranges) are unchanged. **Why**: the
+user's choice: an update within a major changes only `Cargo.lock`, which keeps the exact
+versions; the manifests change for a new major. **Alternatives**: full `x.y.z`
+requirements (every update edits the manifests). **Cost**: the manifests no longer state
+the lowest version the code works with; a minimal-versions resolution could pick a release
+without an API the code uses.
