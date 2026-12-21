@@ -244,3 +244,9 @@ stays short, well under Codex's 32 KiB and Antigravity's 24 KB per-file limits.
 **Alternatives**: a file per agent (`CLAUDE.md`, `GEMINI.md`, ...) with copied rules
 (they drift apart); a symbolic link `CLAUDE.md` → `AGENTS.md` (no place for lines only
 Claude Code needs, and Claude Code's editing tools refuse to write through it).
+
+## 2026-12-21 crates.io publishing off for now
+
+**Decision**: the crates.io job of the deploy workflow is commented out; a tag makes the
+GitHub release only. **Why**: the user stopped crates.io publishing in every project for
+now, until they decide how it goes on. **Alternatives**: keep publishing here.
