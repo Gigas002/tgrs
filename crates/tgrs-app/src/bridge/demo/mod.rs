@@ -613,6 +613,15 @@ pub async fn run_demo_backend(
                     store.set_open_chat_topics(demo_topics());
                 }
             }
+            // The sample messages belong to no topic, so every topic shows them all
+            BackendCommand::SelectTopic(topic) => {
+                store.show_topic(topic);
+                load_chat_into_store(&store, store.open_chat_id_i64(), &history);
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: true,
+                    timeline: true,
+                });
+            }
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)
             | BackendCommand::TrimCache
@@ -1137,3 +1146,6 @@ pub(crate) fn load_chat_into_store(
             .insert_messages(msgs.iter().cloned());
     }
 }
+
+#[cfg(test)]
+mod tests;
