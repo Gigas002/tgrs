@@ -23,7 +23,7 @@ use tgrs_tdlib::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use super::types::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent};
+use super::types::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent};
 
 /// Runs the `logout` subcommand headlessly using `libtgrs` + `tgrs-app` keychain.
 pub fn run_logout(settings: &SharedSettings) -> Result<(), String> {
@@ -54,12 +54,15 @@ pub fn spawn_backend(
     settings: SharedSettings,
     store: Arc<Store>,
     demo: bool,
-) -> (UnboundedSender<GuiCommand>, UnboundedReceiver<GuiEvent>) {
+) -> (
+    UnboundedSender<BackendCommand>,
+    UnboundedReceiver<BackendEvent>,
+) {
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
     let (ev_tx, ev_rx) = tokio::sync::mpsc::unbounded_channel();
 
     std::thread::Builder::new()
-        .name("tgrs-gpui-backend".into())
+        .name("tgrs-backend".into())
         .spawn(move || {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(1)
@@ -79,21 +82,21 @@ pub fn spawn_backend(
     (cmd_tx, ev_rx)
 }
 
-struct GpuiAuthenticator {
-    ev_tx: UnboundedSender<GuiEvent>,
+struct ChannelAuthenticator {
+    ev_tx: UnboundedSender<BackendEvent>,
     answer_rx: std::sync::mpsc::Receiver<AuthAnswer>,
 }
 
-impl GpuiAuthenticator {
+impl ChannelAuthenticator {
     fn ask(&mut self, prompt: AuthPrompt) -> AuthAnswer {
-        let _ = self.ev_tx.send(GuiEvent::AuthPrompt(prompt));
+        let _ = self.ev_tx.send(BackendEvent::AuthPrompt(prompt));
         self.answer_rx
             .recv()
             .unwrap_or_else(|_| AuthAnswer::Text(String::new()))
     }
 }
 
-impl Authenticator for GpuiAuthenticator {
+impl Authenticator for ChannelAuthenticator {
     fn login(&mut self) -> Login {
         match self.ask(AuthPrompt::Login) {
             AuthAnswer::QrCode => Login::QrCode,
@@ -143,14 +146,16 @@ impl Authenticator for GpuiAuthenticator {
         let qr_png = QrCode::new(link.as_bytes())
             .map(|code| render_qr_png(&code))
             .unwrap_or_default();
-        let _ = self.ev_tx.send(GuiEvent::AuthPrompt(AuthPrompt::QrCode {
-            link: link.to_owned(),
-            qr_png,
-        }));
+        let _ = self
+            .ev_tx
+            .send(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
+                link: link.to_owned(),
+                qr_png,
+            }));
     }
 
     fn report_error(&mut self, message: &str) {
-        let _ = self.ev_tx.send(GuiEvent::AuthError(message.to_owned()));
+        let _ = self.ev_tx.send(BackendEvent::AuthError(message.to_owned()));
     }
 }
 
@@ -191,8 +196,8 @@ fn render_qr_png(code: &QrCode) -> Vec<u8> {
 async fn run_live_backend(
     settings: SharedSettings,
     store: Arc<Store>,
-    mut cmd_rx: UnboundedReceiver<GuiCommand>,
-    ev_tx: UnboundedSender<GuiEvent>,
+    mut cmd_rx: UnboundedReceiver<BackendCommand>,
+    ev_tx: UnboundedSender<BackendEvent>,
 ) {
     let mut params = settings.telegram.clone();
     let creds = settings.credentials;
@@ -206,11 +211,14 @@ async fn run_live_backend(
     {
         Ok(Ok(pair)) => pair,
         Ok(Err(e)) => {
-            let _ = ev_tx.send(GuiEvent::Status(e, true));
+            let _ = ev_tx.send(BackendEvent::Status(e, true));
             return;
         }
         Err(e) => {
-            let _ = ev_tx.send(GuiEvent::Status(format!("keychain task failed: {e}"), true));
+            let _ = ev_tx.send(BackendEvent::Status(
+                format!("keychain task failed: {e}"),
+                true,
+            ));
             return;
         }
     };
@@ -222,7 +230,7 @@ async fn run_live_backend(
     client.set_logging(&settings.tdlib_log).await;
 
     let (auth_tx, auth_rx) = std::sync::mpsc::channel::<AuthAnswer>();
-    let mut authenticator = GpuiAuthenticator {
+    let mut authenticator = ChannelAuthenticator {
         ev_tx: ev_tx.clone(),
         answer_rx: auth_rx,
     };
@@ -233,7 +241,7 @@ async fn run_live_backend(
             tokio::select! {
                 _ = &mut stop_fwd_rx => break,
                 maybe_cmd = cmd_rx.recv() => match maybe_cmd {
-                    Some(GuiCommand::Auth(ans)) => {
+                    Some(BackendCommand::Auth(ans)) => {
                         let _ = auth_tx.send(ans);
                     }
                     Some(_) => {}
@@ -252,7 +260,7 @@ async fn run_live_backend(
     };
 
     if !client.is_authorized() {
-        let _ = ev_tx.send(GuiEvent::Status(
+        let _ = ev_tx.send(BackendEvent::Status(
             "Telegram authorization failed".into(),
             true,
         ));
@@ -272,7 +280,7 @@ async fn run_live_backend(
         .await;
     }
 
-    let _ = ev_tx.send(GuiEvent::AuthPrompt(AuthPrompt::Ready));
+    let _ = ev_tx.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
     client.get_me().await;
     client.load_chats(ChatList::Main, 200).await;
     client.load_chats(ChatList::Archive, 100).await;
@@ -292,7 +300,7 @@ async fn run_live_backend(
             let _ = req.trim_cache(max_size, max_age).await;
         });
     }
-    let _ = ev_tx.send(GuiEvent::StoreUpdated {
+    let _ = ev_tx.send(BackendEvent::StoreUpdated {
         sidebar: true,
         timeline: true,
     });
@@ -313,7 +321,7 @@ async fn run_live_backend(
                 dispatch_command(cmd, &requests, &store, &settings, &ev_tx);
             }
             _ = flush_tick.tick(), if dirty_sidebar || dirty_timeline => {
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: dirty_sidebar,
                     timeline: dirty_timeline,
                 });
@@ -332,7 +340,7 @@ fn handle_notification(
     notif: Notification,
     store: &Arc<Store>,
     settings: &Arc<SharedSettings>,
-    ev_tx: &UnboundedSender<GuiEvent>,
+    ev_tx: &UnboundedSender<BackendEvent>,
     dirty_sidebar: &mut bool,
     dirty_timeline: &mut bool,
 ) {
@@ -358,7 +366,7 @@ fn handle_notification(
                 if !notifier::is_quiet(&settings.notifications, now) {
                     let ev_click = ev_tx.clone();
                     notifier::show(alert, &settings.notifications, move |_clicked| {
-                        let _ = ev_click.send(GuiEvent::StoreUpdated {
+                        let _ = ev_click.send(BackendEvent::StoreUpdated {
                             sidebar: true,
                             timeline: false,
                         });
@@ -367,17 +375,17 @@ fn handle_notification(
             }
         }
         Notification::NewSignIn(alert) => {
-            let _ = ev_tx.send(GuiEvent::Status(alert.text(), false));
+            let _ = ev_tx.send(BackendEvent::Status(alert.text(), false));
         }
     }
 }
 
 fn dispatch_command(
-    cmd: GuiCommand,
+    cmd: BackendCommand,
     requests: &Requests,
     store: &Arc<Store>,
     settings: &Arc<SharedSettings>,
-    ev_tx: &UnboundedSender<GuiEvent>,
+    ev_tx: &UnboundedSender<BackendEvent>,
 ) {
     let req = requests.clone();
     let store = Arc::clone(store);
@@ -386,14 +394,14 @@ fn dispatch_command(
 
     tokio::spawn(async move {
         match cmd {
-            GuiCommand::Auth(_) => {}
-            GuiCommand::OpenChat(chat_id) => {
+            BackendCommand::Auth(_) => {}
+            BackendCommand::OpenChat(chat_id) => {
                 store.set_open_chat_id_i64(chat_id);
                 store.set_open_topic_id(None);
                 store.clear_open_chat_messages();
                 let is_forum = store.is_forum(chat_id);
                 store.set_open_chat_is_forum(is_forum);
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
                 });
@@ -411,28 +419,28 @@ fn dispatch_command(
                     req.get_chat_history(chat_id).await;
                     req.view_all_messages().await;
                 }
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
                 });
             }
-            GuiCommand::LoadMoreHistory => {
+            BackendCommand::LoadMoreHistory => {
                 let chat_id = store.open_chat_id_i64();
                 if chat_id != 0 && !store.is_history_loading() {
                     store.set_history_loading(true);
                     req.get_chat_history(chat_id).await;
                     store.set_history_loading(false);
-                    let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                    let _ = ev_tx.send(BackendEvent::StoreUpdated {
                         sidebar: false,
                         timeline: true,
                     });
                 }
             }
-            GuiCommand::SelectTopic(topic_id) => {
+            BackendCommand::SelectTopic(topic_id) => {
                 let chat_id = store.open_chat_id_i64();
                 store.set_open_topic_id(topic_id);
                 store.clear_open_chat_messages();
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
                 });
@@ -442,13 +450,13 @@ fn dispatch_command(
                     if let Ok(topics) = req.get_forum_topics(chat_id).await {
                         store.set_open_chat_topics(topics);
                     }
-                    let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                    let _ = ev_tx.send(BackendEvent::StoreUpdated {
                         sidebar: true,
                         timeline: true,
                     });
                 }
             }
-            GuiCommand::SendMessage {
+            BackendCommand::SendMessage {
                 text,
                 reply_to,
                 edit_id,
@@ -461,10 +469,11 @@ fn dispatch_command(
                 if let Some(msg_id) = edit_id {
                     match req.edit_message(msg_id, text).await {
                         Ok(()) => {
-                            let _ = ev_tx.send(GuiEvent::Status("Message edited".into(), false));
+                            let _ =
+                                ev_tx.send(BackendEvent::Status("Message edited".into(), false));
                         }
                         Err(e) => {
-                            let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                            let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                         }
                     }
                 } else {
@@ -478,15 +487,15 @@ fn dispatch_command(
                     if chat_id != 0
                         && let Err(e) = req.send_message(text, chat_id, topic, reply).await
                     {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
                 });
             }
-            GuiCommand::DeleteMessages {
+            BackendCommand::DeleteMessages {
                 chat_id,
                 message_ids,
                 revoke,
@@ -494,17 +503,17 @@ fn dispatch_command(
                 if !message_ids.is_empty() {
                     let count = message_ids.len();
                     req.delete_messages(chat_id, message_ids, revoke).await;
-                    let _ = ev_tx.send(GuiEvent::Status(
+                    let _ = ev_tx.send(BackendEvent::Status(
                         format!("Deleted {count} message(s)"),
                         false,
                     ));
-                    let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                    let _ = ev_tx.send(BackendEvent::StoreUpdated {
                         sidebar: true,
                         timeline: true,
                     });
                 }
             }
-            GuiCommand::PinMessage {
+            BackendCommand::PinMessage {
                 chat_id,
                 message_id,
                 pin,
@@ -515,13 +524,13 @@ fn dispatch_command(
                     } else {
                         "Message unpinned"
                     };
-                    let _ = ev_tx.send(GuiEvent::Status(msg.into(), false));
+                    let _ = ev_tx.send(BackendEvent::Status(msg.into(), false));
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             },
-            GuiCommand::ForwardMessages {
+            BackendCommand::ForwardMessages {
                 from_chat_id,
                 to_chat_id,
                 message_ids,
@@ -540,13 +549,13 @@ fn dispatch_command(
                     } else {
                         format!("Could not forward {n} message(s)")
                     };
-                    let _ = ev_tx.send(GuiEvent::Status(msg, false));
+                    let _ = ev_tx.send(BackendEvent::Status(msg, false));
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             },
-            GuiCommand::CopyText(text) => {
+            BackendCommand::CopyText(text) => {
                 let res = tokio::task::spawn_blocking(move || {
                     let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
                     cb.set_text(text).map_err(|e| e.to_string())
@@ -554,32 +563,35 @@ fn dispatch_command(
                 .await;
                 match res {
                     Ok(Ok(())) => {
-                        let _ = ev_tx.send(GuiEvent::Status("Copied to clipboard".into(), false));
+                        let _ =
+                            ev_tx.send(BackendEvent::Status("Copied to clipboard".into(), false));
                     }
                     Ok(Err(e)) => {
-                        let _ = ev_tx.send(GuiEvent::Status(format!("Clipboard error: {e}"), true));
+                        let _ =
+                            ev_tx.send(BackendEvent::Status(format!("Clipboard error: {e}"), true));
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(format!("Clipboard error: {e}"), true));
+                        let _ =
+                            ev_tx.send(BackendEvent::Status(format!("Clipboard error: {e}"), true));
                     }
                 }
             }
-            GuiCommand::LoadReactions {
+            BackendCommand::LoadReactions {
                 chat_id,
                 message_id,
             } => match req.available_reactions(chat_id, message_id).await {
                 Ok(emojis) => {
-                    let _ = ev_tx.send(GuiEvent::ReactionsLoaded {
+                    let _ = ev_tx.send(BackendEvent::ReactionsLoaded {
                         chat_id,
                         message_id,
                         emojis,
                     });
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             },
-            GuiCommand::Report {
+            BackendCommand::Report {
                 chat_id,
                 message_id,
                 comment,
@@ -587,14 +599,15 @@ fn dispatch_command(
                 let ids: Vec<i64> = message_id.into_iter().collect();
                 match req.report_chat(chat_id, "", ids, &comment).await {
                     Ok(_) => {
-                        let _ = ev_tx.send(GuiEvent::Status("Report submitted".to_owned(), false));
+                        let _ =
+                            ev_tx.send(BackendEvent::Status("Report submitted".to_owned(), false));
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::SetReaction {
+            BackendCommand::SetReaction {
                 chat_id,
                 message_id,
                 emoji,
@@ -603,62 +616,62 @@ fn dispatch_command(
                     .get_message(message_id)
                     .is_some_and(|m| m.reactions().iter().any(|r| r.emoji == emoji && r.chosen));
                 if let Err(e) = req.set_reaction(chat_id, message_id, emoji, !chosen).await {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: false,
                     timeline: true,
                 });
             }
-            GuiCommand::CopyMessageLink {
+            BackendCommand::CopyMessageLink {
                 chat_id,
                 message_id,
             } => match req.message_link(chat_id, message_id).await {
                 Ok(link) => {
-                    let _ = ev_tx.send(GuiEvent::Status(format!("Link: {link}"), false));
+                    let _ = ev_tx.send(BackendEvent::Status(format!("Link: {link}"), false));
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             },
-            GuiCommand::PickFiles => {
+            BackendCommand::PickFiles => {
                 let title = store
                     .name_of_open_chat_id()
                     .map_or_else(|| "Send files".to_owned(), |n| format!("Send files to {n}"));
                 match file_chooser::pick_files(&title, || false).await {
                     Ok(Answer::Picked(paths)) if !paths.is_empty() => {
                         let strings = paths.iter().map(|p| p.display().to_string()).collect();
-                        let _ = ev_tx.send(GuiEvent::FilesPicked(strings));
+                        let _ = ev_tx.send(BackendEvent::FilesPicked(strings));
                     }
                     Ok(Answer::Picked(_) | Answer::Cancelled) => {}
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.to_string(), true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
                     }
                 }
             }
-            GuiCommand::PasteAttachment => {
+            BackendCommand::PasteAttachment => {
                 let res =
                     tokio::task::spawn_blocking(crate::attachment::clipboard_attachments).await;
                 match res {
                     Ok(Ok(paths)) if !paths.is_empty() => {
                         let strings = paths.iter().map(|p| p.display().to_string()).collect();
-                        let _ = ev_tx.send(GuiEvent::FilesPicked(strings));
+                        let _ = ev_tx.send(BackendEvent::FilesPicked(strings));
                     }
                     Ok(Ok(_)) => {
-                        let _ = ev_tx.send(GuiEvent::Status(
+                        let _ = ev_tx.send(BackendEvent::Status(
                             "Clipboard has no files or image".into(),
                             false,
                         ));
                     }
                     Ok(Err(e)) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e, true));
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.to_string(), true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
                     }
                 }
             }
-            GuiCommand::SendFiles {
+            BackendCommand::SendFiles {
                 paths,
                 send_as,
                 caption,
@@ -673,7 +686,7 @@ fn dispatch_command(
                     return;
                 };
                 for p in problems {
-                    let _ = ev_tx.send(GuiEvent::Status(p, true));
+                    let _ = ev_tx.send(BackendEvent::Status(p, true));
                 }
                 let topic = store.open_send_topic();
                 let mut first_caption = Some(caption);
@@ -691,11 +704,11 @@ fn dispatch_command(
                         Ok(())
                     };
                     if let Err(e) = res {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::OpenMedia(msg_id) => {
+            BackendCommand::OpenMedia(msg_id) => {
                 let Some(media) = store
                     .open_chat_messages()
                     .get_message(msg_id)
@@ -708,7 +721,7 @@ fn dispatch_command(
                     Ok(path) => {
                         store.set_transfer_state(media.file.id, TransferState::Done);
                         if let Err(e) = media::open_with_default_app(Path::new(&path)).await {
-                            let _ = ev_tx.send(GuiEvent::Status(e.to_string(), true));
+                            let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
                         }
                     }
                     Err(e) => {
@@ -716,17 +729,17 @@ fn dispatch_command(
                             media.file.id,
                             TransferState::Failed(e.message.clone()),
                         );
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::OpenMediaItem(media) => {
+            BackendCommand::OpenMediaItem(media) => {
                 store.start_transfer(&media, TransferPurpose::Open);
                 match req.files().download(media.file.id).await {
                     Ok(path) => {
                         store.set_transfer_state(media.file.id, TransferState::Done);
                         if let Err(e) = media::open_with_default_app(Path::new(&path)).await {
-                            let _ = ev_tx.send(GuiEvent::Status(e.to_string(), true));
+                            let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
                         }
                     }
                     Err(e) => {
@@ -734,11 +747,11 @@ fn dispatch_command(
                             media.file.id,
                             TransferState::Failed(e.message.clone()),
                         );
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::LoadSharedMedia {
+            BackendCommand::LoadSharedMedia {
                 chat_id,
                 filter,
                 from_message_id,
@@ -753,7 +766,7 @@ fn dispatch_command(
                     .await
                 {
                     Ok(items) => {
-                        let _ = ev_tx.send(GuiEvent::SharedMediaLoaded {
+                        let _ = ev_tx.send(BackendEvent::SharedMediaLoaded {
                             chat_id,
                             filter,
                             items,
@@ -761,11 +774,11 @@ fn dispatch_command(
                         });
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::SaveMedia(msg_id) => {
+            BackendCommand::SaveMedia(msg_id) => {
                 let Some(media) = store
                     .open_chat_messages()
                     .get_message(msg_id)
@@ -783,7 +796,7 @@ fn dispatch_command(
                         ) {
                             Ok(saved) => {
                                 store.set_transfer_state(media.file.id, TransferState::Done);
-                                let _ = ev_tx.send(GuiEvent::Status(
+                                let _ = ev_tx.send(BackendEvent::Status(
                                     format!("Saved to {}", saved.display()),
                                     false,
                                 ));
@@ -793,7 +806,7 @@ fn dispatch_command(
                                     media.file.id,
                                     TransferState::Failed(e.to_string()),
                                 );
-                                let _ = ev_tx.send(GuiEvent::Status(e.to_string(), true));
+                                let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
                             }
                         }
                     }
@@ -802,19 +815,19 @@ fn dispatch_command(
                             media.file.id,
                             TransferState::Failed(e.message.clone()),
                         );
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::OpenUrl(target) => {
+            BackendCommand::OpenUrl(target) => {
                 let Some(url) = media::link_url(&target) else {
                     return;
                 };
                 if let Err(e) = media::open_url(&url).await {
-                    let _ = ev_tx.send(GuiEvent::Status(e.to_string(), true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
                 }
             }
-            GuiCommand::EnsureFileDownloaded { file_id, path } => {
+            BackendCommand::EnsureFileDownloaded { file_id, path } => {
                 let local = if !path.is_empty() && Path::new(&path).is_file() {
                     path
                 } else {
@@ -823,12 +836,12 @@ fn dispatch_command(
                         Err(_) => return,
                     }
                 };
-                let _ = ev_tx.send(GuiEvent::FileReady {
+                let _ = ev_tx.send(BackendEvent::FileReady {
                     file_id,
                     path: PathBuf::from(local),
                 });
             }
-            GuiCommand::EnsureAnimationReady { file_id, path } => {
+            BackendCommand::EnsureAnimationReady { file_id, path } => {
                 let local = if !path.is_empty() && Path::new(&path).is_file() {
                     path
                 } else {
@@ -842,30 +855,30 @@ fn dispatch_command(
                     ext.eq_ignore_ascii_case("gif") || ext.eq_ignore_ascii_case("webp")
                 });
                 if is_native_anim {
-                    let _ = ev_tx.send(GuiEvent::FileReady { file_id, path: src });
+                    let _ = ev_tx.send(BackendEvent::FileReady { file_id, path: src });
                     return;
                 }
                 if let Some(webp) = transcode_animation_to_webp(file_id, src).await {
-                    let _ = ev_tx.send(GuiEvent::FileReady {
+                    let _ = ev_tx.send(BackendEvent::FileReady {
                         file_id,
                         path: webp,
                     });
                 }
             }
-            GuiCommand::SearchMessages(query) => {
+            BackendCommand::SearchMessages(query) => {
                 let chat_id = store.open_chat_id_i64();
                 if chat_id == 0 {
                     return;
                 }
                 let topic = store.open_message_topic();
                 if let Ok(results) = req.search_chat_messages(chat_id, topic, query, 50).await {
-                    let _ = ev_tx.send(GuiEvent::SearchResults(results));
+                    let _ = ev_tx.send(BackendEvent::SearchResults(results));
                 }
             }
-            GuiCommand::SearchGlobalMessages(query) => {
+            BackendCommand::SearchGlobalMessages(query) => {
                 let trimmed = query.trim().to_owned();
                 if trimmed.is_empty() {
-                    let _ = ev_tx.send(GuiEvent::GlobalSearchResults(Vec::new()));
+                    let _ = ev_tx.send(BackendEvent::GlobalSearchResults(Vec::new()));
                     return;
                 }
                 match req.search_global_messages(trimmed, 50).await {
@@ -884,14 +897,14 @@ fn dispatch_command(
                                 }
                             })
                             .collect();
-                        let _ = ev_tx.send(GuiEvent::GlobalSearchResults(hits));
+                        let _ = ev_tx.send(BackendEvent::GlobalSearchResults(hits));
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::JumpNextUnreadMention(chat_id) => {
+            BackendCommand::JumpNextUnreadMention(chat_id) => {
                 let topic = if store.open_chat_id_i64() == chat_id {
                     store.open_message_topic()
                 } else {
@@ -904,92 +917,93 @@ fn dispatch_command(
                             && store.open_chat_messages().get_message(mid).is_none()
                         {
                             store.open_chat_messages().insert_messages([msg]);
-                            let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                            let _ = ev_tx.send(BackendEvent::StoreUpdated {
                                 sidebar: false,
                                 timeline: true,
                             });
                         }
-                        let _ = ev_tx.send(GuiEvent::JumpToMessage {
+                        let _ = ev_tx.send(BackendEvent::JumpToMessage {
                             chat_id,
                             message_id: mid,
                         });
                     }
                     Ok(None) => {
-                        let _ = ev_tx.send(GuiEvent::Status("No unread mentions".into(), false));
+                        let _ =
+                            ev_tx.send(BackendEvent::Status("No unread mentions".into(), false));
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::LoadPinnedMessages(chat_id) => {
+            BackendCommand::LoadPinnedMessages(chat_id) => {
                 let topic = store.open_message_topic();
                 let pinned = req.fetch_all_pinned_messages(chat_id, topic).await;
                 store.set_open_chat_pinned(pinned.clone());
-                let _ = ev_tx.send(GuiEvent::PinnedLoaded(pinned));
+                let _ = ev_tx.send(BackendEvent::PinnedLoaded(pinned));
             }
-            GuiCommand::LoadTopics(chat_id) => {
+            BackendCommand::LoadTopics(chat_id) => {
                 if let Ok(topics) = req.get_forum_topics(chat_id).await {
                     store.set_open_chat_topics(topics);
-                    let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                    let _ = ev_tx.send(BackendEvent::StoreUpdated {
                         sidebar: true,
                         timeline: true,
                     });
                 }
             }
-            GuiCommand::LoadStickerSets => {
+            BackendCommand::LoadStickerSets => {
                 if let Ok(sets) = req.get_sticker_sets().await {
-                    let _ = ev_tx.send(GuiEvent::StickerSetsLoaded(sets));
+                    let _ = ev_tx.send(BackendEvent::StickerSetsLoaded(sets));
                 }
             }
-            GuiCommand::LoadStickerSet(set_id) => {
+            BackendCommand::LoadStickerSet(set_id) => {
                 if let Ok(set) = req.get_sticker_set(set_id).await {
-                    let _ = ev_tx.send(GuiEvent::StickerSetLoaded(set));
+                    let _ = ev_tx.send(BackendEvent::StickerSetLoaded(set));
                 }
             }
-            GuiCommand::SendSticker { chat_id, sticker } => {
+            BackendCommand::SendSticker { chat_id, sticker } => {
                 let topic = store.open_send_topic();
                 if let Err(e) = req.send_sticker(&sticker, chat_id, topic, None).await {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             }
-            GuiCommand::ToggleMute(chat_id) => {
+            BackendCommand::ToggleMute(chat_id) => {
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req.set_chat_muted(chat_id, !st.is_muted).await;
                 }
             }
-            GuiCommand::TogglePinChat(chat_id) => {
+            BackendCommand::TogglePinChat(chat_id) => {
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req.set_chat_pinned(chat_id, !st.is_pinned).await;
                 }
             }
-            GuiCommand::MovePinnedChat { chat_id, up } => {
+            BackendCommand::MovePinnedChat { chat_id, up } => {
                 let archived = store.is_archived(chat_id);
                 let pinned = store.pinned_chat_ids(archived);
                 match tgrs_core::model::move_pinned(&pinned, chat_id, up) {
                     Ok(reordered) => {
                         if let Err(e) = req.set_pinned_chats(archived, reordered).await {
-                            let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                            let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                         }
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(format!("{e:?}"), false));
+                        let _ = ev_tx.send(BackendEvent::Status(format!("{e:?}"), false));
                     }
                 }
             }
-            GuiCommand::ToggleArchive(chat_id) => {
+            BackendCommand::ToggleArchive(chat_id) => {
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req.set_chat_archived(chat_id, !st.is_archived).await;
                 }
             }
-            GuiCommand::ToggleRead(chat_id) => {
+            BackendCommand::ToggleRead(chat_id) => {
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req
                         .set_chat_read(chat_id, !st.is_unread, st.last_message_id)
                         .await;
                 }
             }
-            GuiCommand::ClearHistory {
+            BackendCommand::ClearHistory {
                 chat_id,
                 for_everyone,
             } => {
@@ -997,23 +1011,23 @@ fn dispatch_command(
                 if store.open_chat_id_i64() == chat_id {
                     store.clear_open_chat_messages();
                 }
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
                 });
             }
-            GuiCommand::LeaveChat(chat_id) => {
+            BackendCommand::LeaveChat(chat_id) => {
                 let _ = req.delete_chat(chat_id).await;
                 if store.open_chat_id_i64() == chat_id {
                     store.set_open_chat_id_i64(0);
                     store.clear_open_chat_messages();
                 }
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
                 });
             }
-            GuiCommand::ToggleBlock(chat_id) => {
+            BackendCommand::ToggleBlock(chat_id) => {
                 if let Some(st) = store.chat_state(chat_id) {
                     let _ = req
                         .set_sender_blocked(
@@ -1023,70 +1037,70 @@ fn dispatch_command(
                         .await;
                 }
             }
-            GuiCommand::FindUsername(username) => {
+            BackendCommand::FindUsername(username) => {
                 let clean = username.trim().trim_start_matches('@');
                 match req.search_public_chat(clean).await {
                     Ok(cid) => {
                         store.set_open_chat_id_i64(cid);
                         store.clear_open_chat_messages();
                         req.get_chat_history(cid).await;
-                        let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                        let _ = ev_tx.send(BackendEvent::StoreUpdated {
                             sidebar: true,
                             timeline: true,
                         });
                     }
                     Err(e) => {
-                        let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                        let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                     }
                 }
             }
-            GuiCommand::LoadProfile(chat_id) => {
+            BackendCommand::LoadProfile(chat_id) => {
                 let _ = req.load_profile(chat_id).await;
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: false,
                     timeline: true,
                 });
             }
-            GuiCommand::SaveProfile(change) => match req.change_profile(&change).await {
+            BackendCommand::SaveProfile(change) => match req.change_profile(&change).await {
                 Ok(()) => {
-                    let _ = ev_tx.send(GuiEvent::Status("Profile updated".into(), false));
+                    let _ = ev_tx.send(BackendEvent::Status("Profile updated".into(), false));
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             },
-            GuiCommand::LoadSessions => {
+            BackendCommand::LoadSessions => {
                 if let Ok(sessions) = req.active_sessions().await {
-                    let _ = ev_tx.send(GuiEvent::SessionsLoaded(sessions));
+                    let _ = ev_tx.send(BackendEvent::SessionsLoaded(sessions));
                 }
             }
-            GuiCommand::TerminateSession(id) => {
+            BackendCommand::TerminateSession(id) => {
                 if req.terminate_session(id).await.is_ok()
                     && let Ok(sessions) = req.active_sessions().await
                 {
-                    let _ = ev_tx.send(GuiEvent::SessionsLoaded(sessions));
+                    let _ = ev_tx.send(BackendEvent::SessionsLoaded(sessions));
                 }
             }
-            GuiCommand::TerminateAllOtherSessions => {
+            BackendCommand::TerminateAllOtherSessions => {
                 if req.terminate_other_sessions().await.is_ok()
                     && let Ok(sessions) = req.active_sessions().await
                 {
-                    let _ = ev_tx.send(GuiEvent::SessionsLoaded(sessions));
+                    let _ = ev_tx.send(BackendEvent::SessionsLoaded(sessions));
                 }
             }
-            GuiCommand::LoadStorage => {
+            BackendCommand::LoadStorage => {
                 if let Ok(usage) = req.storage_usage().await {
-                    let _ = ev_tx.send(GuiEvent::StorageLoaded(usage));
+                    let _ = ev_tx.send(BackendEvent::StorageLoaded(usage));
                 }
             }
-            GuiCommand::ClearCache(chat_id) => {
+            BackendCommand::ClearCache(chat_id) => {
                 if req.clear_cache(chat_id).await.is_ok()
                     && let Ok(usage) = req.storage_usage().await
                 {
-                    let _ = ev_tx.send(GuiEvent::StorageLoaded(usage));
+                    let _ = ev_tx.send(BackendEvent::StorageLoaded(usage));
                 }
             }
-            GuiCommand::ToggleTransfer(file_id) => {
+            BackendCommand::ToggleTransfer(file_id) => {
                 let paused = store
                     .transfers()
                     .into_iter()
@@ -1098,56 +1112,56 @@ fn dispatch_command(
                     let _ = req.files().cancel(file_id).await;
                     store.set_transfer_state(file_id, TransferState::Paused);
                 }
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: false,
                     timeline: true,
                 });
             }
-            GuiCommand::CancelTransfer(file_id) => {
+            BackendCommand::CancelTransfer(file_id) => {
                 let _ = req.files().cancel(file_id).await;
                 store.set_transfer_state(file_id, TransferState::Cancelled);
-                let _ = ev_tx.send(GuiEvent::StoreUpdated {
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: false,
                     timeline: true,
                 });
             }
-            GuiCommand::LoadBlocked => {
+            BackendCommand::LoadBlocked => {
                 if let Ok(blocked) = req.blocked_senders().await {
-                    let _ = ev_tx.send(GuiEvent::BlockedLoaded(blocked));
+                    let _ = ev_tx.send(BackendEvent::BlockedLoaded(blocked));
                 }
             }
-            GuiCommand::UnblockSender(sender) => {
+            BackendCommand::UnblockSender(sender) => {
                 if req.set_sender_blocked(sender, false).await.is_ok()
                     && let Ok(blocked) = req.blocked_senders().await
                 {
-                    let _ = ev_tx.send(GuiEvent::BlockedLoaded(blocked));
+                    let _ = ev_tx.send(BackendEvent::BlockedLoaded(blocked));
                 }
             }
-            GuiCommand::LoadPrivacy => {
+            BackendCommand::LoadPrivacy => {
                 if let Ok(settings) = req.privacy_settings().await {
-                    let _ = ev_tx.send(GuiEvent::PrivacyLoaded(settings));
+                    let _ = ev_tx.send(BackendEvent::PrivacyLoaded(settings));
                 }
             }
-            GuiCommand::SetShowReadDate(show) => {
+            BackendCommand::SetShowReadDate(show) => {
                 if req.set_show_read_date(show).await.is_ok()
                     && let Ok(settings) = req.privacy_settings().await
                 {
-                    let _ = ev_tx.send(GuiEvent::PrivacyLoaded(settings));
+                    let _ = ev_tx.send(BackendEvent::PrivacyLoaded(settings));
                 }
             }
-            GuiCommand::SetPrivacyRules(setting, rules) => {
+            BackendCommand::SetPrivacyRules(setting, rules) => {
                 if req.set_privacy_rules(setting, &rules).await.is_ok()
                     && let Ok(settings) = req.privacy_settings().await
                 {
-                    let _ = ev_tx.send(GuiEvent::PrivacyLoaded(settings));
+                    let _ = ev_tx.send(BackendEvent::PrivacyLoaded(settings));
                 }
             }
-            GuiCommand::LoadNotificationSettings(chat_id) => {
+            BackendCommand::LoadNotificationSettings(chat_id) => {
                 if let Ok(settings) = req.notification_settings(chat_id).await {
-                    let _ = ev_tx.send(GuiEvent::NotificationSettingsLoaded(settings));
+                    let _ = ev_tx.send(BackendEvent::NotificationSettingsLoaded(settings));
                 }
             }
-            GuiCommand::SetNotificationOption(target, option, value) => {
+            BackendCommand::SetNotificationOption(target, option, value) => {
                 let _ = req
                     .set_notification_option(target, option, Some(value))
                     .await;
@@ -1156,14 +1170,14 @@ fn dispatch_command(
                     tgrs_core::model::NotificationTarget::Scope(_) => None,
                 };
                 if let Ok(settings) = req.notification_settings(chat_id).await {
-                    let _ = ev_tx.send(GuiEvent::NotificationSettingsLoaded(settings));
+                    let _ = ev_tx.send(BackendEvent::NotificationSettingsLoaded(settings));
                 }
             }
-            GuiCommand::SaveDraft { chat_id, text } => {
+            BackendCommand::SaveDraft { chat_id, text } => {
                 let topic_id = store.open_topic_id();
                 let _ = req.set_draft(chat_id, topic_id, &text).await;
             }
-            GuiCommand::QueryInlineBot {
+            BackendCommand::QueryInlineBot {
                 chat_id,
                 bot_username,
                 query,
@@ -1173,17 +1187,17 @@ fn dispatch_command(
                 .await
             {
                 Ok(resp) => {
-                    let _ = ev_tx.send(GuiEvent::InlineResultsLoaded(resp));
+                    let _ = ev_tx.send(BackendEvent::InlineResultsLoaded(resp));
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(GuiEvent::InlineQueryFailed {
+                    let _ = ev_tx.send(BackendEvent::InlineQueryFailed {
                         bot_username,
                         query,
                         message: e.message,
                     });
                 }
             },
-            GuiCommand::SendInlineResult {
+            BackendCommand::SendInlineResult {
                 chat_id,
                 query_id,
                 result_id,
@@ -1200,7 +1214,7 @@ fn dispatch_command(
                     .send_inline_query_result(chat_id, topic, reply, query_id, result_id)
                     .await
                 {
-                    let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+                    let _ = ev_tx.send(BackendEvent::Status(e.message, true));
                 }
             }
         }
@@ -1245,26 +1259,26 @@ async fn encrypt_db(
     keychain: &Keychain,
     store: CredentialStore,
     database_dir: &Path,
-    ev_tx: &UnboundedSender<GuiEvent>,
+    ev_tx: &UnboundedSender<BackendEvent>,
 ) {
     #[cfg(feature = "keychain")]
     {
         let key = match crate::credentials::generate_database_key() {
             Ok(k) => k,
             Err(e) => {
-                let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));
+                let _ = ev_tx.send(BackendEvent::Status(format!("keychain error: {e}"), true));
                 return;
             }
         };
         if let Err(e) = keychain.save_database_key(database_dir, &key) {
             if store == CredentialStore::Keychain {
-                let _ = ev_tx.send(GuiEvent::Status(format!("keychain error: {e}"), true));
+                let _ = ev_tx.send(BackendEvent::Status(format!("keychain error: {e}"), true));
             }
             return;
         }
         if let Err(e) = client.set_database_encryption_key(key).await {
             let _ = keychain.delete_database_key(database_dir);
-            let _ = ev_tx.send(GuiEvent::Status(e.message, true));
+            let _ = ev_tx.send(BackendEvent::Status(e.message, true));
         }
     }
     #[cfg(not(feature = "keychain"))]

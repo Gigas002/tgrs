@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    bridge::{GuiCommand, demo::CHAT_ALICE},
+    bridge::{BackendCommand, demo::CHAT_ALICE},
     session::test_support::Harness,
 };
 
@@ -44,7 +44,7 @@ fn message_menu_uses_the_mouse_selection() {
         .find(|i| i.label == "Copy selected text")
         .unwrap();
     let fx = h.act(copy.action.clone());
-    assert!(matches!(fx.commands.as_slice(), [GuiCommand::CopyText(t)] if t == "Testing"));
+    assert!(matches!(fx.commands.as_slice(), [BackendCommand::CopyText(t)] if t == "Testing"));
     assert!(h.session.menu.is_none());
     h.act(Action::OpenMenu(Menu::Message {
         chat_id: CHAT_ALICE,

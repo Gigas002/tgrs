@@ -2,7 +2,7 @@
 //! Rune) shows and does, without a toolkit.
 //!
 //! A frontend owns one [`Session`]. It turns its input (keys, clicks, typed text) and the
-//! backend's [`GuiEvent`]s into [`Action`]s, hands them to [`Session::update`], sends the
+//! backend's [`BackendEvent`]s into [`Action`]s, hands them to [`Session::update`], sends the
 //! returned [`Effects::commands`] to the backend, applies the other [`Effects`] to its
 //! widgets (scroll, input boxes, focus), and draws from the session's state. All wording,
 //! what's enabled, what a click does, and which requests go out are decided here, once.
@@ -34,7 +34,7 @@ use self::{
     timeline::{RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
 };
 use crate::{
-    bridge::{AuthAnswer, GuiCommand, GuiEvent},
+    bridge::{AuthAnswer, BackendCommand, BackendEvent},
     settings::{Media as MediaSettings, SharedSettings},
 };
 
@@ -239,10 +239,10 @@ pub enum Open {
 #[derive(Debug, Clone)]
 pub enum Action {
     /// The backend reported something.
-    Backend(GuiEvent),
+    Backend(BackendEvent),
     /// A backend request that changes nothing in the session (mute, terminate a session,
     /// open a URL...).
-    Command(GuiCommand),
+    Command(BackendCommand),
 
     /// The sign-in form's main field changed.
     SetAuthInput(String),
@@ -386,7 +386,7 @@ pub enum Action {
 #[derive(Debug, Default)]
 pub struct Effects {
     /// Requests for the backend, in order.
-    pub commands: Vec<GuiCommand>,
+    pub commands: Vec<BackendCommand>,
     /// Scroll the timeline.
     pub scroll: Option<TimelineScroll>,
     /// How the timeline's rows changed.
@@ -400,7 +400,7 @@ pub struct Effects {
 }
 
 impl Effects {
-    fn send(&mut self, cmd: GuiCommand) {
+    fn send(&mut self, cmd: BackendCommand) {
         self.commands.push(cmd);
     }
 
@@ -483,10 +483,10 @@ impl Session {
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
             Action::SubmitAuth => {
                 if let Some(answer) = self.auth.answer() {
-                    fx.send(GuiCommand::Auth(answer));
+                    fx.send(BackendCommand::Auth(answer));
                 }
             }
-            Action::UseQrLogin => fx.send(GuiCommand::Auth(AuthAnswer::QrCode)),
+            Action::UseQrLogin => fx.send(BackendCommand::Auth(AuthAnswer::QrCode)),
             Action::SetChatFilter(text) => {
                 self.sidebar.filter = text;
                 self.refresh_sidebar(&mut fx);
@@ -543,7 +543,7 @@ impl Session {
                     self.sidebar.forum_chat_id = None;
                 } else {
                     self.sidebar.forum_chat_id = Some(chat_id);
-                    fx.send(GuiCommand::LoadTopics(chat_id));
+                    fx.send(BackendCommand::LoadTopics(chat_id));
                 }
             }
             Action::CloseForumTopics => self.sidebar.forum_chat_id = None,
@@ -553,12 +553,12 @@ impl Session {
                 if matches!(self.overlay, Overlay::Topics) {
                     self.overlay = Overlay::None;
                 }
-                fx.send(GuiCommand::SelectTopic(topic));
+                fx.send(BackendCommand::SelectTopic(topic));
             }
             Action::MarkOpenChatRead => {
                 let id = self.open_chat_id();
                 if id != 0 {
-                    fx.send(GuiCommand::ToggleRead(id));
+                    fx.send(BackendCommand::ToggleRead(id));
                 }
             }
             Action::Chat(op, chat_id) => self.chat_op(op, chat_id, &mut fx),
@@ -567,7 +567,7 @@ impl Session {
             Action::Message(op, message_id) => self.message_op(op, message_id, &mut fx),
             Action::LoadMoreHistory => {
                 if !self.timeline.messages.is_empty() {
-                    fx.send(GuiCommand::LoadMoreHistory);
+                    fx.send(BackendCommand::LoadMoreHistory);
                 }
             }
             Action::JumpTo { message_id, from } => {
@@ -593,7 +593,7 @@ impl Session {
             Action::JumpNextMention => {
                 let id = self.open_chat_id();
                 if id != 0 {
-                    fx.send(GuiCommand::JumpNextUnreadMention(id));
+                    fx.send(BackendCommand::JumpNextUnreadMention(id));
                 }
             }
             Action::ToggleSelect(id) => self.timeline.toggle_selected(id),
@@ -610,7 +610,7 @@ impl Session {
                 let message_ids = self.timeline.selected_ids();
                 self.timeline.selected.clear();
                 if chat_id != 0 && !message_ids.is_empty() {
-                    fx.send(GuiCommand::DeleteMessages {
+                    fx.send(BackendCommand::DeleteMessages {
                         chat_id,
                         message_ids,
                         revoke,
@@ -634,19 +634,19 @@ impl Session {
                 self.composer.reply_to = None;
             }
             Action::ToggleSilent => self.composer.silent = !self.composer.silent,
-            Action::PickFiles => fx.send(GuiCommand::PickFiles),
-            Action::PasteAttachment => fx.send(GuiCommand::PasteAttachment),
+            Action::PickFiles => fx.send(BackendCommand::PickFiles),
+            Action::PasteAttachment => fx.send(BackendCommand::PasteAttachment),
             Action::DropFiles(paths) => self.ask_send_as(paths, &mut fx),
             Action::TogglePicker => {
                 self.composer.picker.open = !self.composer.picker.open;
                 if self.composer.picker.open && self.composer.picker.sets.is_empty() {
-                    fx.send(GuiCommand::LoadStickerSets);
+                    fx.send(BackendCommand::LoadStickerSets);
                 }
             }
             Action::SetPickerTab(tab) => {
                 self.composer.picker.tab = tab;
                 if tab == PickerTab::Stickers && self.composer.picker.sets.is_empty() {
-                    fx.send(GuiCommand::LoadStickerSets);
+                    fx.send(BackendCommand::LoadStickerSets);
                 }
             }
             Action::OpenStickerSet(set_id) => {
@@ -659,14 +659,14 @@ impl Session {
                     .cloned();
                 match cached {
                     Some(set) => self.activate_sticker_set(set, &mut fx),
-                    None => fx.send(GuiCommand::LoadStickerSet(set_id)),
+                    None => fx.send(BackendCommand::LoadStickerSet(set_id)),
                 }
             }
             Action::SendSticker(sticker) => {
                 let chat_id = self.open_chat_id();
                 self.composer.picker.open = false;
                 if chat_id != 0 {
-                    fx.send(GuiCommand::SendSticker { chat_id, sticker });
+                    fx.send(BackendCommand::SendSticker { chat_id, sticker });
                 }
             }
             Action::InsertText(text) => {
@@ -705,7 +705,7 @@ impl Session {
                     ..
                 } = std::mem::take(&mut self.overlay)
                 {
-                    fx.send(GuiCommand::ForwardMessages {
+                    fx.send(BackendCommand::ForwardMessages {
                         to_chat_id,
                         from_chat_id,
                         message_ids,
@@ -722,7 +722,7 @@ impl Session {
                     } else {
                         SendAs::Files
                     };
-                    fx.send(GuiCommand::SendFiles {
+                    fx.send(BackendCommand::SendFiles {
                         paths,
                         send_as,
                         caption,
@@ -741,7 +741,7 @@ impl Session {
                     *tab = filter;
                     items.clear();
                     *loading = true;
-                    fx.send(GuiCommand::LoadSharedMedia {
+                    fx.send(BackendCommand::LoadSharedMedia {
                         chat_id: *chat_id,
                         filter,
                         from_message_id: 0,
@@ -759,7 +759,7 @@ impl Session {
                     && let Some(last) = items.last()
                 {
                     *loading = true;
-                    fx.send(GuiCommand::LoadSharedMedia {
+                    fx.send(BackendCommand::LoadSharedMedia {
                         chat_id: *chat_id,
                         filter: *tab,
                         from_message_id: last.id(),
@@ -778,15 +778,15 @@ impl Session {
         fx
     }
 
-    fn on_event(&mut self, event: GuiEvent, fx: &mut Effects) {
+    fn on_event(&mut self, event: BackendEvent, fx: &mut Effects) {
         match event {
-            GuiEvent::AuthPrompt(prompt) => {
+            BackendEvent::AuthPrompt(prompt) => {
                 self.auth.set_prompt(prompt);
                 fx.set_input(Input::Auth, "");
                 fx.set_input(Input::AuthSecondary, "");
             }
-            GuiEvent::AuthError(message) => self.auth.error = Some(message),
-            GuiEvent::StoreUpdated { sidebar, timeline } => {
+            BackendEvent::AuthError(message) => self.auth.error = Some(message),
+            BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);
                 }
@@ -812,26 +812,26 @@ impl Session {
                     }
                 }
             }
-            GuiEvent::Status(text, is_error) => self.set_status(text, is_error),
-            GuiEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
-            GuiEvent::SearchResults(found) => {
+            BackendEvent::Status(text, is_error) => self.set_status(text, is_error),
+            BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
+            BackendEvent::SearchResults(found) => {
                 if let Overlay::SearchMessages { results, .. } = &mut self.overlay {
                     *results = found;
                 }
             }
-            GuiEvent::GlobalSearchResults(found) => {
+            BackendEvent::GlobalSearchResults(found) => {
                 if let Overlay::GlobalSearch { results, .. } = &mut self.overlay {
                     *results = found;
                 }
             }
-            GuiEvent::JumpToMessage {
+            BackendEvent::JumpToMessage {
                 chat_id,
                 message_id,
             } => self.jump_to_chat_message(chat_id, message_id, fx),
-            GuiEvent::PinnedLoaded(messages) => {
+            BackendEvent::PinnedLoaded(messages) => {
                 self.overlay = Overlay::PinnedMessages { messages };
             }
-            GuiEvent::ReactionsLoaded {
+            BackendEvent::ReactionsLoaded {
                 chat_id,
                 message_id,
                 emojis,
@@ -842,7 +842,7 @@ impl Session {
                     emojis,
                 };
             }
-            GuiEvent::SharedMediaLoaded {
+            BackendEvent::SharedMediaLoaded {
                 chat_id,
                 filter,
                 items: loaded,
@@ -873,8 +873,8 @@ impl Session {
                     }
                 }
             }
-            GuiEvent::StickerSetsLoaded(sets) => self.composer.picker.sets = sets,
-            GuiEvent::StickerSetLoaded(set) => {
+            BackendEvent::StickerSetsLoaded(sets) => self.composer.picker.sets = sets,
+            BackendEvent::StickerSetLoaded(set) => {
                 if let Some(cached) = self
                     .composer
                     .picker
@@ -886,24 +886,24 @@ impl Session {
                 }
                 self.activate_sticker_set(set, fx);
             }
-            GuiEvent::SessionsLoaded(sessions) => self.overlay = Overlay::Sessions { sessions },
-            GuiEvent::StorageLoaded(usage) => {
+            BackendEvent::SessionsLoaded(sessions) => self.overlay = Overlay::Sessions { sessions },
+            BackendEvent::StorageLoaded(usage) => {
                 self.overlay = Overlay::Storage { usage: Some(usage) };
             }
-            GuiEvent::BlockedLoaded(blocked) => self.overlay = Overlay::BlockedList { blocked },
-            GuiEvent::PrivacyLoaded(settings) => {
+            BackendEvent::BlockedLoaded(blocked) => self.overlay = Overlay::BlockedList { blocked },
+            BackendEvent::PrivacyLoaded(settings) => {
                 self.overlay = Overlay::PrivacySettings {
                     settings: Some(settings),
                 };
             }
-            GuiEvent::NotificationSettingsLoaded(settings) => {
+            BackendEvent::NotificationSettingsLoaded(settings) => {
                 self.overlay = Overlay::NotificationSettings {
                     settings: Some(settings),
                 };
             }
-            GuiEvent::FileReady { file_id, path } => self.media.ready(file_id, path),
-            GuiEvent::InlineResultsLoaded(response) => self.composer.inline_loaded(response),
-            GuiEvent::InlineQueryFailed {
+            BackendEvent::FileReady { file_id, path } => self.media.ready(file_id, path),
+            BackendEvent::InlineResultsLoaded(response) => self.composer.inline_loaded(response),
+            BackendEvent::InlineQueryFailed {
                 bot_username,
                 query,
                 message,
@@ -1000,14 +1000,14 @@ impl Session {
         }
         for (file_id, path) in animations {
             if self.media.request(file_id) {
-                fx.send(GuiCommand::EnsureAnimationReady { file_id, path });
+                fx.send(BackendCommand::EnsureAnimationReady { file_id, path });
             }
         }
     }
 
     fn want_file(&mut self, file_id: i32, path: String, fx: &mut Effects) {
         if self.media.request(file_id) {
-            fx.send(GuiCommand::EnsureFileDownloaded { file_id, path });
+            fx.send(BackendCommand::EnsureFileDownloaded { file_id, path });
         }
     }
 
@@ -1027,7 +1027,7 @@ impl Session {
     fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
         let prev = self.open_chat_id();
         if prev != 0 && prev != chat_id {
-            fx.send(GuiCommand::SaveDraft {
+            fx.send(BackendCommand::SaveDraft {
                 chat_id: prev,
                 text: self.composer.text.clone(),
             });
@@ -1039,7 +1039,7 @@ impl Session {
         self.menu = None;
         self.sidebar.forum_chat_id = self.store.is_forum(chat_id).then_some(chat_id);
         if self.sidebar.forum_chat_id.is_some() {
-            fx.send(GuiCommand::LoadTopics(chat_id));
+            fx.send(BackendCommand::LoadTopics(chat_id));
         }
         let max = if self.config.low_memory {
             MAX_FILES_LOW_MEMORY
@@ -1054,7 +1054,7 @@ impl Session {
             .collect();
         fx.media_evicted = self.media.evict(max, &avatars);
         fx.timeline = Some(TimelineChange::Reset { len: 0 });
-        fx.send(GuiCommand::OpenChat(chat_id));
+        fx.send(BackendCommand::OpenChat(chat_id));
     }
 
     fn jump(&mut self, message_id: i64, fx: &mut Effects) {
@@ -1088,7 +1088,7 @@ impl Session {
         if pinned.is_empty() {
             let chat_id = self.open_chat_id();
             if chat_id != 0 {
-                fx.send(GuiCommand::LoadPinnedMessages(chat_id));
+                fx.send(BackendCommand::LoadPinnedMessages(chat_id));
             }
             return;
         }
@@ -1123,7 +1123,7 @@ impl Session {
         let Some((text, count)) = self.selected_text() else {
             return;
         };
-        fx.send(GuiCommand::CopyText(text));
+        fx.send(BackendCommand::CopyText(text));
         self.timeline.selected.clear();
         let what = if count == 1 {
             "Copied message".to_owned()
@@ -1162,7 +1162,7 @@ impl Session {
     fn set_composer_text(&mut self, text: String, fx: &mut Effects) {
         let chat_id = self.open_chat_id();
         if let Some(req) = self.composer.set_text(text, chat_id != 0) {
-            fx.send(GuiCommand::QueryInlineBot {
+            fx.send(BackendCommand::QueryInlineBot {
                 chat_id,
                 bot_username: req.bot_username,
                 query: req.query,
@@ -1177,7 +1177,7 @@ impl Session {
         }
         if let Some((text, reply_to, edit_id)) = self.composer.take_message() {
             fx.set_input(Input::Composer, "");
-            fx.send(GuiCommand::SendMessage {
+            fx.send(BackendCommand::SendMessage {
                 text,
                 reply_to,
                 edit_id,
@@ -1206,7 +1206,7 @@ impl Session {
         let Some(result) = response.results.get(idx) else {
             return;
         };
-        let cmd = GuiCommand::SendInlineResult {
+        let cmd = BackendCommand::SendInlineResult {
             chat_id,
             query_id: response.query_id,
             result_id: result.id.clone(),
@@ -1225,17 +1225,17 @@ impl Session {
     fn chat_op(&mut self, op: ChatOp, chat_id: i64, fx: &mut Effects) {
         self.menu = None;
         let cmd = match op {
-            ChatOp::ToggleMute => GuiCommand::ToggleMute(chat_id),
-            ChatOp::TogglePin => GuiCommand::TogglePinChat(chat_id),
-            ChatOp::MovePin(up) => GuiCommand::MovePinnedChat { chat_id, up },
-            ChatOp::ToggleArchive => GuiCommand::ToggleArchive(chat_id),
-            ChatOp::ToggleRead => GuiCommand::ToggleRead(chat_id),
-            ChatOp::ClearHistory(for_everyone) => GuiCommand::ClearHistory {
+            ChatOp::ToggleMute => BackendCommand::ToggleMute(chat_id),
+            ChatOp::TogglePin => BackendCommand::TogglePinChat(chat_id),
+            ChatOp::MovePin(up) => BackendCommand::MovePinnedChat { chat_id, up },
+            ChatOp::ToggleArchive => BackendCommand::ToggleArchive(chat_id),
+            ChatOp::ToggleRead => BackendCommand::ToggleRead(chat_id),
+            ChatOp::ClearHistory(for_everyone) => BackendCommand::ClearHistory {
                 chat_id,
                 for_everyone,
             },
-            ChatOp::Leave => GuiCommand::LeaveChat(chat_id),
-            ChatOp::ToggleBlock => GuiCommand::ToggleBlock(chat_id),
+            ChatOp::Leave => BackendCommand::LeaveChat(chat_id),
+            ChatOp::ToggleBlock => BackendCommand::ToggleBlock(chat_id),
             ChatOp::Profile => return self.open(Open::Profile(chat_id), fx),
             ChatOp::Report => {
                 self.open_report(chat_id, None, fx);
@@ -1282,7 +1282,7 @@ impl Session {
             MessageOp::TogglePin => {
                 if chat_id != 0 {
                     let pinned = msg.is_some_and(|m| m.is_pinned());
-                    fx.send(GuiCommand::PinMessage {
+                    fx.send(BackendCommand::PinMessage {
                         chat_id,
                         message_id,
                         pin: !pinned,
@@ -1294,32 +1294,32 @@ impl Session {
             }
             MessageOp::Copy => {
                 if let Some(m) = msg {
-                    fx.send(GuiCommand::CopyText(m.message_content_to_string()));
+                    fx.send(BackendCommand::CopyText(m.message_content_to_string()));
                 }
             }
             MessageOp::CopyText(text) => {
                 if !text.is_empty() {
-                    fx.send(GuiCommand::CopyText(text));
+                    fx.send(BackendCommand::CopyText(text));
                 }
             }
             MessageOp::CopyCode => {
                 if let Some(code) = msg.and_then(|m| m.code_blocks_text()) {
-                    fx.send(GuiCommand::CopyText(code));
+                    fx.send(BackendCommand::CopyText(code));
                 }
             }
             MessageOp::CopyLink => {
                 if chat_id != 0 {
-                    fx.send(GuiCommand::CopyMessageLink {
+                    fx.send(BackendCommand::CopyMessageLink {
                         chat_id,
                         message_id,
                     });
                 }
             }
-            MessageOp::OpenMedia => fx.send(GuiCommand::OpenMedia(message_id)),
-            MessageOp::SaveMedia => fx.send(GuiCommand::SaveMedia(message_id)),
+            MessageOp::OpenMedia => fx.send(BackendCommand::OpenMedia(message_id)),
+            MessageOp::SaveMedia => fx.send(BackendCommand::SaveMedia(message_id)),
             MessageOp::LoadReactions => {
                 if chat_id != 0 {
-                    fx.send(GuiCommand::LoadReactions {
+                    fx.send(BackendCommand::LoadReactions {
                         chat_id,
                         message_id,
                     });
@@ -1330,7 +1330,7 @@ impl Session {
                     self.overlay = Overlay::None;
                 }
                 if chat_id != 0 {
-                    fx.send(GuiCommand::SetReaction {
+                    fx.send(BackendCommand::SetReaction {
                         chat_id,
                         message_id,
                         emoji,
@@ -1349,7 +1349,7 @@ impl Session {
             }
             MessageOp::Delete(revoke) => {
                 if chat_id != 0 {
-                    fx.send(GuiCommand::DeleteMessages {
+                    fx.send(BackendCommand::DeleteMessages {
                         chat_id,
                         message_ids: vec![message_id],
                         revoke,
@@ -1401,13 +1401,13 @@ impl Session {
             }
             Open::PinnedMessages => {
                 if chat_id != 0 {
-                    fx.send(GuiCommand::LoadPinnedMessages(chat_id));
+                    fx.send(BackendCommand::LoadPinnedMessages(chat_id));
                 }
             }
             Open::Topics => {
                 if chat_id != 0 {
                     self.overlay = Overlay::Topics;
-                    fx.send(GuiCommand::LoadTopics(chat_id));
+                    fx.send(BackendCommand::LoadTopics(chat_id));
                 }
             }
             Open::Profile(id) if matches!(self.overlay, Overlay::Profile { chat_id, .. } if chat_id == id) =>
@@ -1421,8 +1421,8 @@ impl Session {
                     items: Vec::new(),
                     loading: true,
                 };
-                fx.send(GuiCommand::LoadProfile(id));
-                fx.send(GuiCommand::LoadSharedMedia {
+                fx.send(BackendCommand::LoadProfile(id));
+                fx.send(BackendCommand::LoadSharedMedia {
                     chat_id: id,
                     filter: SharedMediaFilter::Photos,
                     from_message_id: 0,
@@ -1438,32 +1438,32 @@ impl Session {
                     draft: profile,
                     field: ProfileField::FirstName,
                 };
-                fx.send(GuiCommand::LoadProfile(me));
+                fx.send(BackendCommand::LoadProfile(me));
             }
             Open::Sessions => {
                 self.overlay = Overlay::Sessions {
                     sessions: Vec::new(),
                 };
-                fx.send(GuiCommand::LoadSessions);
+                fx.send(BackendCommand::LoadSessions);
             }
             Open::Storage => {
                 self.overlay = Overlay::Storage { usage: None };
-                fx.send(GuiCommand::LoadStorage);
+                fx.send(BackendCommand::LoadStorage);
             }
             Open::Downloads => self.overlay = Overlay::Downloads,
             Open::BlockedList => {
                 self.overlay = Overlay::BlockedList {
                     blocked: Vec::new(),
                 };
-                fx.send(GuiCommand::LoadBlocked);
+                fx.send(BackendCommand::LoadBlocked);
             }
             Open::Privacy => {
                 self.overlay = Overlay::PrivacySettings { settings: None };
-                fx.send(GuiCommand::LoadPrivacy);
+                fx.send(BackendCommand::LoadPrivacy);
             }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
-                fx.send(GuiCommand::LoadNotificationSettings(chat));
+                fx.send(BackendCommand::LoadNotificationSettings(chat));
             }
             Open::FindChat => {
                 self.overlay = Overlay::FindChat {
@@ -1506,19 +1506,19 @@ impl Session {
             Overlay::SearchMessages { query, .. } => {
                 let q = query.trim().to_owned();
                 if !q.is_empty() {
-                    fx.send(GuiCommand::SearchMessages(q));
+                    fx.send(BackendCommand::SearchMessages(q));
                 }
             }
             Overlay::GlobalSearch { query, .. } => {
                 let q = query.trim().to_owned();
                 if !q.is_empty() {
-                    fx.send(GuiCommand::SearchGlobalMessages(q));
+                    fx.send(BackendCommand::SearchGlobalMessages(q));
                 }
             }
             Overlay::FindChat { query } => {
                 let name = query.trim().trim_start_matches('@').to_owned();
                 if !name.is_empty() {
-                    fx.send(GuiCommand::FindUsername(name));
+                    fx.send(BackendCommand::FindUsername(name));
                     self.overlay = Overlay::None;
                 }
             }
@@ -1556,7 +1556,7 @@ impl Session {
         };
         let label = field.label().to_lowercase();
         *original = normalized;
-        fx.send(GuiCommand::SaveProfile(change));
+        fx.send(BackendCommand::SaveProfile(change));
         self.set_status(format!("Saved {label}"), false);
     }
 
@@ -1567,7 +1567,7 @@ impl Session {
             comment,
         } = std::mem::take(&mut self.overlay)
         {
-            fx.send(GuiCommand::Report {
+            fx.send(BackendCommand::Report {
                 chat_id,
                 message_id,
                 comment: comment.trim().to_owned(),

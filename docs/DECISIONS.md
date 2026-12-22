@@ -267,7 +267,7 @@ without an API the code uses.
 **Decision** (the user, QA selector: "shared view-models"): what a frontend shows and
 does lives once, in `tgrs-app::session`: `Session` (sign-in, chat list, timeline,
 composer, overlays, the menu, media, status), an `Action` enum (user input and the
-backend's `GuiEvent`s), and `Session::update(action) -> Effects`. `Effects` carries the
+backend's `BackendEvent`s), and `Session::update(action) -> Effects`. `Effects` carries the
 backend commands to send and what the view must do to its retained widgets: scroll the
 timeline, how its rows changed (GPUI's `ListState`), new text for an input box, focus.
 Text boxes' text lives in the session; a toolkit with retained inputs (GPUI) reports

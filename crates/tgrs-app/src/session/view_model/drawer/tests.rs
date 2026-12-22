@@ -5,7 +5,7 @@ use tgrs_core::model::{
 
 use super::*;
 use crate::{
-    bridge::{GuiEvent, demo::CHAT_ALICE},
+    bridge::{BackendEvent, demo::CHAT_ALICE},
     session::{Action, test_support::Harness},
 };
 
@@ -30,7 +30,10 @@ fn main_menu_rows_open_their_overlays() {
         .find(|r| r.title == "Active sessions")
         .unwrap();
     let fx = h.act(sessions.action.clone().unwrap());
-    assert!(matches!(fx.commands.as_slice(), [GuiCommand::LoadSessions]));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadSessions]
+    ));
     assert!(matches!(h.session.overlay, Overlay::Sessions { .. }));
 }
 
@@ -47,7 +50,7 @@ fn sessions_cannot_terminate_the_current_one() {
         last_active: "now".into(),
         ..SessionEntry::default()
     };
-    h.act(Action::Backend(GuiEvent::SessionsLoaded(vec![
+    h.act(Action::Backend(BackendEvent::SessionsLoaded(vec![
         entry(1, true),
         entry(2, false),
     ])));
@@ -56,7 +59,7 @@ fn sessions_cannot_terminate_the_current_one() {
     assert!(d.rows[1].action.is_none() && d.rows[1].subtitle.ends_with("current"));
     assert!(matches!(
         d.rows[2].action,
-        Some(Action::Command(GuiCommand::TerminateSession(2)))
+        Some(Action::Command(BackendCommand::TerminateSession(2)))
     ));
 }
 
@@ -68,7 +71,7 @@ fn storage_loads_then_lists_chats() {
         h.session.drawer_vm().unwrap().notice.as_deref(),
         Some("Loading…")
     );
-    h.act(Action::Backend(GuiEvent::StorageLoaded(StorageUsage {
+    h.act(Action::Backend(BackendEvent::StorageLoaded(StorageUsage {
         files_size: 2048,
         file_count: 3,
         ..StorageUsage::default()
@@ -128,16 +131,18 @@ fn privacy_cycles_only_through_what_the_setting_takes() {
         always_users: vec![1, 2],
         ..PrivacyRules::default()
     };
-    h.act(Action::Backend(GuiEvent::PrivacyLoaded(PrivacySettings {
-        rules: vec![
-            (PrivacySetting::FindByPhoneNumber, contacts.clone()),
-            (PrivacySetting::LastSeen, contacts),
-        ],
-        show_read_date: true,
-    })));
+    h.act(Action::Backend(BackendEvent::PrivacyLoaded(
+        PrivacySettings {
+            rules: vec![
+                (PrivacySetting::FindByPhoneNumber, contacts.clone()),
+                (PrivacySetting::LastSeen, contacts),
+            ],
+            show_read_date: true,
+        },
+    )));
     let d = h.session.drawer_vm().unwrap();
     let next = |i: usize| match &d.rows[i].action {
-        Some(Action::Command(GuiCommand::SetPrivacyRules(_, r))) => r.audience,
+        Some(Action::Command(BackendCommand::SetPrivacyRules(_, r))) => r.audience,
         other => panic!("{other:?}"),
     };
     assert_eq!(d.rows[1].subtitle, "My contacts (+2)");
@@ -149,7 +154,7 @@ fn privacy_cycles_only_through_what_the_setting_takes() {
 fn chat_notification_settings_come_first_and_fall_back_to_the_scope() {
     let mut h = Harness::new();
     h.act(Action::Open(Open::NotificationSettings(Some(CHAT_ALICE))));
-    h.act(Action::Backend(GuiEvent::NotificationSettingsLoaded(
+    h.act(Action::Backend(BackendEvent::NotificationSettingsLoaded(
         NotificationSettings {
             scopes: vec![ScopeSettings {
                 scope: NotificationScope::PrivateChats,
@@ -174,7 +179,7 @@ fn chat_notification_settings_come_first_and_fall_back_to_the_scope() {
     assert_eq!(checked, [Some(false), Some(false), Some(true), Some(false)]);
     assert!(matches!(
         d.rows[0].action,
-        Some(Action::Command(GuiCommand::SetNotificationOption(
+        Some(Action::Command(BackendCommand::SetNotificationOption(
             NotificationTarget::Chat(CHAT_ALICE),
             NotificationOption::Alerts,
             true

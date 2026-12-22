@@ -136,7 +136,7 @@ frontends, union of capabilities.
 - `232ec83` & `fdf56e7`: Extracted `tgrs-gpui-ui` design system crate (completing 9-crate graph) and broke up `tgrs-gpui/src/app.rs` (4,122 lines) into `app/` and `screens/`.
 - `7edd5c7` & `024d26e`: Added Shared Media browser, online presence indicators, Report, and Shortcuts & Guide across `tgrs-xilem` and `tgrs-gpui`.
 - `8b126df` & `da8b742`: Updated architecture docs/CI and passed `fmt`, `typos`, `crates`, `clippy` (minimal/default/full), `doc`, and `test default`.
-- `9b43978`: Added `GuiCommand::CopyText` & `ForwardMessages { send_copy }`, and fixed swapped `(to_chat_id, from_chat_id)` in `tgrs-app`.
+- `9b43978`: Added `BackendCommand::CopyText` & `ForwardMessages { send_copy }`, and fixed swapped `(to_chat_id, from_chat_id)` in `tgrs-app`.
 - `28d87dd`, `2bf3311`, `5d13c28`: Added `SelectableText`, inline/multi-select copy, searchable ForwardPicker, reply/search/pinned jump-to-message, clickable reactions, `ChatFolderFilter` tabs, Chat Info quick actions, Edit Profile drawer, and scroll-to-bottom button in `tgrs-gpui`.
 - `8e26d05`: Brought `tgrs-xilem-ui` & `tgrs-xilem` to matching `tdesktop` interaction parity (selectable bubble text, multi-select bar, copy, searchable ForwardPicker with `send_copy`, clickable reactions, reply/search/pinned jump-to-message, 6 folder tabs).
 - `f8e8ac8`: Reported real `device_model` & `system_version` and documented `my.telegram.org` `api_id` for `tdlibexample`.

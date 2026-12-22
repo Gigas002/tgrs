@@ -13,7 +13,7 @@ use gpui::{
     ListState, Pixels, Point, UniformListScrollHandle, Window, actions, div, prelude::*, px,
 };
 use tgrs_app::{
-    bridge::{GuiCommand, GuiEvent},
+    bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Effects, Input, Menu, MessageOp, Open, Session, SessionConfig, SystemClock,
         timeline::{TimelineChange, TimelineScroll},
@@ -141,7 +141,7 @@ pub struct TelegramApp {
     focus_handle: FocusHandle,
     pub(crate) settings: SharedSettings,
     pub(crate) session: Session,
-    cmd_tx: UnboundedSender<GuiCommand>,
+    cmd_tx: UnboundedSender<BackendCommand>,
     pub(crate) inputs: Inputs,
     pending_focus: Option<Input>,
     qr: Option<(String, Arc<Image>)>,
@@ -167,8 +167,8 @@ impl TelegramApp {
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
-        cmd_tx: UnboundedSender<GuiCommand>,
-        mut ev_rx: UnboundedReceiver<GuiEvent>,
+        cmd_tx: UnboundedSender<BackendCommand>,
+        mut ev_rx: UnboundedReceiver<BackendEvent>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {

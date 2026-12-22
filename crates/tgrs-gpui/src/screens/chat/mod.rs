@@ -741,7 +741,7 @@ impl TelegramApp {
                 .gap(px(6.))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.dispatch(
-                        Action::Command(tgrs_app::bridge::GuiCommand::OpenUrl(url.clone())),
+                        Action::Command(tgrs_app::bridge::BackendCommand::OpenUrl(url.clone())),
                         cx,
                     );
                 }));
@@ -789,7 +789,7 @@ impl TelegramApp {
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dispatch(
-                            Action::Command(tgrs_app::bridge::GuiCommand::OpenUrl(url.clone())),
+                            Action::Command(tgrs_app::bridge::BackendCommand::OpenUrl(url.clone())),
                             cx,
                         );
                     }))

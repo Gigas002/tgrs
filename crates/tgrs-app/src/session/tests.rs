@@ -35,8 +35,8 @@ fn opening_a_chat_saves_the_draft_and_resets_per_chat_state() {
     assert!(matches!(
         fx.commands.as_slice(),
         [
-            GuiCommand::SaveDraft { chat_id: CHAT_ALICE, text },
-            GuiCommand::OpenChat(CHAT_DESIGN),
+            BackendCommand::SaveDraft { chat_id: CHAT_ALICE, text },
+            BackendCommand::OpenChat(CHAT_DESIGN),
         ] if text == "unsent"
     ));
     assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
@@ -54,7 +54,7 @@ fn stepping_chats_opens_the_next_one() {
     assert!(
         fx.commands
             .iter()
-            .any(|c| matches!(c, GuiCommand::OpenChat(CHAT_RUST)))
+            .any(|c| matches!(c, BackendCommand::OpenChat(CHAT_RUST)))
     );
 }
 
@@ -67,7 +67,7 @@ fn sending_takes_reply_and_clears_the_composer() {
     let fx = h.act(Action::SendComposer);
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::SendMessage { text, reply_to: Some(4), edit_id: None, silent: false }]
+        [BackendCommand::SendMessage { text, reply_to: Some(4), edit_id: None, silent: false }]
             if text == "hello"
     ));
     assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
@@ -91,7 +91,7 @@ fn copying_a_selection_formats_authors() {
     h.act(Action::ToggleSelect(3));
     h.act(Action::ToggleSelect(4));
     let fx = h.act(Action::CopySelected);
-    let [GuiCommand::CopyText(text)] = fx.commands.as_slice() else {
+    let [BackendCommand::CopyText(text)] = fx.commands.as_slice() else {
         panic!("{:?}", fx.commands);
     };
     assert_eq!(text.lines().count(), 2);
@@ -111,7 +111,7 @@ fn forwarding_the_selection_opens_the_picker_then_sends() {
     let fx = h.act(Action::ForwardTo(CHAT_RUST));
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::ForwardMessages {
+        [BackendCommand::ForwardMessages {
             from_chat_id: CHAT_ALICE,
             to_chat_id: CHAT_RUST,
             message_ids,
@@ -160,7 +160,7 @@ fn a_jump_into_another_chat_waits_for_its_history() {
     assert!(
         fx.commands
             .iter()
-            .any(|c| matches!(c, GuiCommand::OpenChat(CHAT_RUST)))
+            .any(|c| matches!(c, BackendCommand::OpenChat(CHAT_RUST)))
     );
     let fx = h.backend_opens(CHAT_RUST);
     assert_eq!(h.session.timeline.highlighted, Some(10));
@@ -174,10 +174,10 @@ fn inline_bot_queries_go_out_and_results_send() {
     let fx = h.act(Action::SetComposerText("@gif cat".into()));
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
+        [BackendCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
             if bot_username == "gif" && query == "cat"
     ));
-    h.act(Action::Backend(GuiEvent::InlineResultsLoaded(
+    h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
         InlineQueryResponse {
             query_id: 7,
             bot_username: "gif".into(),
@@ -196,7 +196,7 @@ fn inline_bot_queries_go_out_and_results_send() {
     let fx = h.act(Action::SendInlineResult(0));
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::SendInlineResult { query_id: 7, result_id, .. }] if result_id == "r1"
+        [BackendCommand::SendInlineResult { query_id: 7, result_id, .. }] if result_id == "r1"
     ));
     assert!(h.session.composer.inline_query.is_none());
 }
@@ -205,21 +205,24 @@ fn inline_bot_queries_go_out_and_results_send() {
 fn opening_overlays_loads_their_data() {
     let mut h = Harness::new();
     let fx = h.act(Action::Open(Open::Sessions));
-    assert!(matches!(fx.commands.as_slice(), [GuiCommand::LoadSessions]));
-    h.act(Action::Backend(GuiEvent::SessionsLoaded(Vec::new())));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadSessions]
+    ));
+    h.act(Action::Backend(BackendEvent::SessionsLoaded(Vec::new())));
     assert!(matches!(h.session.overlay, Overlay::Sessions { .. }));
     let fx = h.act(Action::Open(Open::Profile(CHAT_ALICE)));
     assert!(matches!(
         fx.commands.as_slice(),
         [
-            GuiCommand::LoadProfile(CHAT_ALICE),
-            GuiCommand::LoadSharedMedia { .. }
+            BackendCommand::LoadProfile(CHAT_ALICE),
+            BackendCommand::LoadSharedMedia { .. }
         ]
     ));
     let fx = h.act(Action::SetProfileTab(SharedMediaFilter::Links));
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::LoadSharedMedia {
+        [BackendCommand::LoadSharedMedia {
             filter: SharedMediaFilter::Links,
             from_message_id: 0,
             ..
@@ -232,7 +235,7 @@ fn stale_shared_media_is_dropped() {
     let mut h = Harness::new();
     h.act(Action::Open(Open::Profile(CHAT_ALICE)));
     h.act(Action::SetProfileTab(SharedMediaFilter::Links));
-    h.act(Action::Backend(GuiEvent::SharedMediaLoaded {
+    h.act(Action::Backend(BackendEvent::SharedMediaLoaded {
         chat_id: CHAT_ALICE,
         filter: SharedMediaFilter::Photos,
         items: vec![h.session.timeline.messages[0].clone()],
@@ -252,14 +255,14 @@ fn overlay_input_submits_searches() {
     let fx = h.act(Action::SubmitOverlay);
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::SearchMessages(q)] if q == "gpui"
+        [BackendCommand::SearchMessages(q)] if q == "gpui"
     ));
     h.act(Action::Open(Open::FindChat));
     h.act(Action::SetOverlayInput("@durov".into()));
     let fx = h.act(Action::SubmitOverlay);
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::FindUsername(n)] if n == "durov"
+        [BackendCommand::FindUsername(n)] if n == "durov"
     ));
     assert!(h.session.overlay.is_none());
 }
@@ -291,7 +294,7 @@ fn chat_ops_close_the_menu_and_send() {
     let fx = h.act(Action::Chat(ChatOp::ClearHistory(true), CHAT_RUST));
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::ClearHistory {
+        [BackendCommand::ClearHistory {
             chat_id: CHAT_RUST,
             for_everyone: true
         }]
@@ -302,7 +305,7 @@ fn chat_ops_close_the_menu_and_send() {
     let fx = h.act(Action::SubmitReport);
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::Report { chat_id: CHAT_RUST, message_id: None, comment }] if comment == "spam"
+        [BackendCommand::Report { chat_id: CHAT_RUST, message_id: None, comment }] if comment == "spam"
     ));
 }
 
@@ -314,7 +317,7 @@ fn dropped_files_ask_how_to_send() {
     let fx = h.act(Action::SendFilesAs(false));
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::SendFiles { paths, send_as: SendAs::Files, caption }]
+        [BackendCommand::SendFiles { paths, send_as: SendAs::Files, caption }]
             if *paths == ["/a.png"] && caption == "caption"
     ));
 }
@@ -322,7 +325,7 @@ fn dropped_files_ask_how_to_send() {
 #[test]
 fn ready_files_are_recorded() {
     let mut h = Harness::new();
-    h.act(Action::Backend(GuiEvent::FileReady {
+    h.act(Action::Backend(BackendEvent::FileReady {
         file_id: 9,
         path: "/f".into(),
     }));
@@ -338,7 +341,7 @@ fn the_pinned_strip_cycles_through_pinned_messages() {
     let fx = h.act(Action::CyclePinned);
     assert!(matches!(
         fx.commands.as_slice(),
-        [GuiCommand::LoadPinnedMessages(CHAT_ALICE)]
+        [BackendCommand::LoadPinnedMessages(CHAT_ALICE)]
     ));
     let pinned: Vec<MessageEntry> = [4, 1]
         .iter()

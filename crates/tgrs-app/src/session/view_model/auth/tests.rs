@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tgrs_tdlib::store::Store;
 
 use crate::{
-    bridge::{AuthPrompt, GuiEvent},
+    bridge::{AuthPrompt, BackendEvent},
     session::{Action, Session, SessionConfig, SystemClock},
 };
 
@@ -13,7 +13,7 @@ fn session_at(prompt: AuthPrompt) -> Session {
         SessionConfig::default(),
         Arc::new(SystemClock),
     );
-    s.update(Action::Backend(GuiEvent::AuthPrompt(prompt)));
+    s.update(Action::Backend(BackendEvent::AuthPrompt(prompt)));
     s
 }
 
@@ -49,8 +49,10 @@ fn connecting_and_qr_show_no_field() {
 #[test]
 fn errors_show_until_the_next_step() {
     let mut s = session_at(AuthPrompt::Code);
-    s.update(Action::Backend(GuiEvent::AuthError("bad code".into())));
+    s.update(Action::Backend(BackendEvent::AuthError("bad code".into())));
     assert_eq!(s.auth_vm().error.as_deref(), Some("bad code"));
-    s.update(Action::Backend(GuiEvent::AuthPrompt(AuthPrompt::Password)));
+    s.update(Action::Backend(BackendEvent::AuthPrompt(
+        AuthPrompt::Password,
+    )));
     assert_eq!(s.auth_vm().error, None);
 }

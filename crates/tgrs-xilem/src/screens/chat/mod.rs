@@ -3,7 +3,7 @@
 //! [`ChatVm`], [`RowVm`]s and [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
 use tgrs_app::{
-    bridge::GuiCommand,
+    bridge::BackendCommand,
     session::{
         Action, Menu, MessageOp, Open,
         view_model::{
@@ -320,7 +320,7 @@ fn message_view(
         move |st: &mut AppState| st.dispatch(Action::Message(MessageOp::OpenMedia, mid)),
         move |st: &mut AppState| {
             if let Some(url) = link.clone() {
-                st.dispatch(Action::Command(GuiCommand::OpenUrl(url)));
+                st.dispatch(Action::Command(BackendCommand::OpenUrl(url)));
             }
         },
         move |st: &mut AppState, emoji: String| {

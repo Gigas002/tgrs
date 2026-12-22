@@ -8,7 +8,7 @@ use tgrs_tdlib::store::Store;
 use super::{Action, Clock, Effects, Session, SessionConfig};
 use crate::{
     bridge::{
-        AuthPrompt, GuiEvent,
+        AuthPrompt, BackendEvent,
         demo::{load_chat_into_store, seed_store},
     },
     settings::Media as MediaSettings,
@@ -46,8 +46,8 @@ impl Harness {
             },
         };
         let mut session = Session::new(store, config, Arc::new(FixedClock(1_797_314_400)));
-        session.update(Action::Backend(GuiEvent::AuthPrompt(AuthPrompt::Ready)));
-        session.update(Action::Backend(GuiEvent::StoreUpdated {
+        session.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Ready)));
+        session.update(Action::Backend(BackendEvent::StoreUpdated {
             sidebar: true,
             timeline: true,
         }));
@@ -63,7 +63,7 @@ impl Harness {
         let store = &self.session.store;
         store.set_open_chat_id_i64(chat_id);
         load_chat_into_store(store, chat_id, &self.history);
-        self.act(Action::Backend(GuiEvent::StoreUpdated {
+        self.act(Action::Backend(BackendEvent::StoreUpdated {
             sidebar: true,
             timeline: true,
         }))

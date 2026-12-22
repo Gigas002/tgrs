@@ -8,7 +8,7 @@ use std::{
 };
 
 use tgrs_app::{
-    bridge::{GuiCommand, GuiEvent},
+    bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Session, SessionConfig, SystemClock,
         timeline::{TimelineChange, TimelineScroll},
@@ -30,7 +30,7 @@ const MINITHUMBNAILS: usize = 48;
 #[derive(Debug)]
 pub enum Outgoing {
     /// A command for the shared backend.
-    Command(GuiCommand),
+    Command(BackendCommand),
     /// Decode this picture into frames.
     Decode(PathBuf),
 }
@@ -39,7 +39,7 @@ pub enum Outgoing {
 #[derive(Debug)]
 pub enum XEvent {
     /// An event of the shared backend.
-    Backend(GuiEvent),
+    Backend(BackendEvent),
     /// A picture decoded: one frame, or several for an animation.
     #[cfg_attr(
         not(feature = "media-preview"),

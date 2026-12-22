@@ -12,7 +12,7 @@ use tgrs_core::model::{
 
 use super::initials;
 use crate::{
-    bridge::GuiCommand,
+    bridge::BackendCommand,
     photo::can_send_as_photo,
     session::{Action, ChatOp, MessageOp, Open, Overlay, Session},
 };
@@ -215,11 +215,11 @@ fn notification_row(
         format!("{whose} · {}", option.label()),
         on_off(on),
         on,
-        Action::Command(GuiCommand::SetNotificationOption(target, option, !on)),
+        Action::Command(BackendCommand::SetNotificationOption(target, option, !on)),
     )
 }
 
-fn cmd(c: GuiCommand) -> Option<Action> {
+fn cmd(c: BackendCommand) -> Option<Action> {
     Some(Action::Command(c))
 }
 
@@ -458,7 +458,7 @@ impl Session {
                 d.rows.push(DrawerRow::new(
                     "Terminate all other sessions",
                     "Log out all other devices",
-                    cmd(GuiCommand::TerminateAllOtherSessions),
+                    cmd(BackendCommand::TerminateAllOtherSessions),
                 ));
                 d.rows.extend(sessions.iter().map(|s| {
                     DrawerRow::new(
@@ -473,7 +473,7 @@ impl Session {
                             }
                         ),
                         (!s.is_current)
-                            .then_some(Action::Command(GuiCommand::TerminateSession(s.id))),
+                            .then_some(Action::Command(BackendCommand::TerminateSession(s.id))),
                     )
                 }));
                 d
@@ -486,13 +486,13 @@ impl Session {
                         d.rows.push(DrawerRow::new(
                             format!("Clear all cache ({})", format_size(u.files_size)),
                             format!("{} cached files", u.file_count),
-                            cmd(GuiCommand::ClearCache(None)),
+                            cmd(BackendCommand::ClearCache(None)),
                         ));
                         d.rows.extend(u.chats.iter().map(|c| {
                             DrawerRow::new(
                                 c.title.clone(),
                                 format!("{} ({} files)", format_size(c.size), c.count),
-                                cmd(GuiCommand::ClearCache(Some(c.chat_id))),
+                                cmd(BackendCommand::ClearCache(Some(c.chat_id))),
                             )
                         }));
                     }
@@ -518,12 +518,12 @@ impl Session {
                             side: (!t.is_finished()).then(|| DrawerTab {
                                 label: "Cancel".to_owned(),
                                 active: false,
-                                action: Action::Command(GuiCommand::CancelTransfer(t.file_id)),
+                                action: Action::Command(BackendCommand::CancelTransfer(t.file_id)),
                             }),
                             ..DrawerRow::new(
                                 format!("{icon} {}", t.name),
                                 t.status_text(),
-                                cmd(GuiCommand::ToggleTransfer(t.file_id)),
+                                cmd(BackendCommand::ToggleTransfer(t.file_id)),
                             )
                         }
                     })
@@ -541,7 +541,7 @@ impl Session {
                         DrawerRow::new(
                             b.name.clone(),
                             "Click to unblock",
-                            cmd(GuiCommand::UnblockSender(b.sender)),
+                            cmd(BackendCommand::UnblockSender(b.sender)),
                         )
                     })
                     .collect();
@@ -556,7 +556,7 @@ impl Session {
                             "Show read date",
                             "Click to toggle",
                             ps.show_read_date,
-                            Action::Command(GuiCommand::SetShowReadDate(!ps.show_read_date)),
+                            Action::Command(BackendCommand::SetShowReadDate(!ps.show_read_date)),
                         ));
                         d.rows.extend(ps.rules.iter().map(|(setting, rules)| {
                             let mut next = rules.clone();
@@ -564,7 +564,7 @@ impl Session {
                             DrawerRow::new(
                                 setting.label(),
                                 rules.summary(),
-                                cmd(GuiCommand::SetPrivacyRules(*setting, next)),
+                                cmd(BackendCommand::SetPrivacyRules(*setting, next)),
                             )
                         }));
                     }
@@ -775,7 +775,7 @@ impl Session {
                             .to_owned(),
                         action: media
                             .filter(|md| md.kind != MediaKind::Animation)
-                            .map(|md| Action::Command(GuiCommand::OpenMediaItem(md.clone()))),
+                            .map(|md| Action::Command(BackendCommand::OpenMediaItem(md.clone()))),
                     }
                 })
                 .collect();
@@ -805,8 +805,8 @@ impl Session {
                         } else {
                             format!("{ts} · {url}")
                         };
-                        let action =
-                            (!url.is_empty()).then_some(Action::Command(GuiCommand::OpenUrl(url)));
+                        let action = (!url.is_empty())
+                            .then_some(Action::Command(BackendCommand::OpenUrl(url)));
                         DrawerRow::new(title, sub, action)
                     } else {
                         let media = m.media();
@@ -820,7 +820,9 @@ impl Session {
                                     .map(|md| format_size(md.file.size))
                                     .unwrap_or_default()
                             ),
-                            media.map(|md| Action::Command(GuiCommand::OpenMediaItem(md.clone()))),
+                            media.map(|md| {
+                                Action::Command(BackendCommand::OpenMediaItem(md.clone()))
+                            }),
                         )
                     }
                 })

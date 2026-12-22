@@ -54,7 +54,7 @@ pub enum AuthAnswer {
 
 /// Commands dispatched from a GUI frontend to the shared Tokio backend.
 #[derive(Debug, Clone)]
-pub enum GuiCommand {
+pub enum BackendCommand {
     /// Answer an interactive login step.
     Auth(AuthAnswer),
     /// Open a chat and load its recent history.
@@ -298,7 +298,7 @@ pub enum GuiCommand {
 
 /// Events sent from the shared Tokio backend to a GUI frontend.
 #[derive(Debug, Clone)]
-pub enum GuiEvent {
+pub enum BackendEvent {
     /// Auth prompt changed.
     AuthPrompt(AuthPrompt),
     /// Auth error message.
