@@ -15,6 +15,7 @@
 use jiff::civil::Date;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span, Text};
+use tgrs_app::{assets::Icon, session::view_model::ReadMark};
 use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
     TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
@@ -583,7 +584,10 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
 fn reaction_lines(props: &Props, theme: &Theme, width: usize) -> Vec<Vec<Span<'static>>> {
     let mut chips: Vec<Span<'static>> = Vec::new();
     if props.pinned {
-        chips.push(Span::styled("📌", theme.style(HighlightGroup::PinnedBadge)));
+        chips.push(Span::styled(
+            Icon::Pin.glyph(),
+            theme.style(HighlightGroup::PinnedBadge),
+        ));
     }
     for chip in &props.reactions {
         let group = if chip.chosen {
@@ -629,11 +633,11 @@ fn header_spans(header: &Header, theme: &Theme, width: usize) -> Vec<Span<'stati
     }
     if let Some(read) = header.read {
         let (mark, group) = if read {
-            (" ✓✓", HighlightGroup::ReadReceipt)
+            (ReadMark::Read, HighlightGroup::ReadReceipt)
         } else {
-            (" ✓", HighlightGroup::Muted)
+            (ReadMark::Sent, HighlightGroup::Muted)
         };
-        trailer.push(Span::styled(mark, theme.style(group)));
+        trailer.push(Span::styled(mark.suffix(), theme.style(group)));
     }
     let trailer_width: usize = trailer.iter().map(Span::width).sum();
     let author_group = if header.mine {
@@ -650,7 +654,10 @@ fn header_spans(header: &Header, theme: &Theme, width: usize) -> Vec<Span<'stati
 /// `↪ Name  first line of the replied message`, muted, on one line.
 fn reply_spans(reply: &Reply, theme: &Theme, width: usize) -> Vec<Span<'static>> {
     let secondary = theme.style(HighlightGroup::MessageSecondary);
-    let mut spans = vec![Span::styled("↪ ", secondary)];
+    let mut spans = vec![Span::styled(
+        format!("{} ", Icon::Forward.glyph()),
+        secondary,
+    )];
     let mut used = 2;
     if !reply.name.is_empty() {
         let name = truncate_display_width(&reply.name, width.saturating_sub(used).max(1));

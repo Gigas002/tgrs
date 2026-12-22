@@ -6,6 +6,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Paragraph, Wrap},
 };
+use tgrs_app::assets::Icon;
 use tgrs_ratatui_ui::atoms::pane;
 
 use super::view_model::ReplyMessageVm;
@@ -15,7 +16,10 @@ use crate::settings::{HighlightGroup, Theme};
 /// marks, then the text, wrapped.
 pub fn draw(frame: &mut Frame<'_>, area: Rect, theme: &Theme, vm: &ReplyMessageVm) {
     let text = Text::from(Line::from(vec![
-        Span::styled("↪ ", theme.style(HighlightGroup::ReplyTargetBorder)),
+        Span::styled(
+            format!("{} ", Icon::Forward.glyph()),
+            theme.style(HighlightGroup::ReplyTargetBorder),
+        ),
         Span::styled(vm.text.clone(), theme.style(HighlightGroup::ChatPreview)),
     ]));
     let block = pane::block(theme, pane::title(&vm.title), false);

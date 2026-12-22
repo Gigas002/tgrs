@@ -3,6 +3,7 @@
 
 use super::{Mode, PromptWindow};
 use crate::attachment;
+use tgrs_app::assets::Icon;
 
 /// Longest text message Telegram accepts, in characters.
 const MESSAGE_MAX_CHARS: usize = 4096;
@@ -121,13 +122,14 @@ fn title(prompt: &PromptWindow) -> String {
         title
     } else {
         format!(
-            "📎 {} · enter sends, esc makes it text · {title}",
+            "{} {} · enter sends, esc makes it text · {title}",
+            Icon::Attach.glyph(),
             attachment::names(&prompt.attachments)
         )
     };
     // Edits and searches aren't sent
     if store.sends_silently() && matches!(prompt.input.mode, Mode::Normal | Mode::Reply(_)) {
-        format!("🔕 without sound · {title}")
+        format!("{} without sound · {title}", Icon::BellOff.glyph())
     } else {
         title
     }

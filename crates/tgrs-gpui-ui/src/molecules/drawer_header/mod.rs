@@ -2,7 +2,7 @@
 
 use gpui::{Div, FontWeight, div, prelude::*, px};
 
-use crate::tokens::{NightPalette, Typography};
+use crate::tokens::NightPalette;
 
 /// Header bar layout for side drawers and modals.
 pub fn drawer_header(title: String, subtitle: Option<String>) -> Div {
@@ -14,7 +14,7 @@ pub fn drawer_header(title: String, subtitle: Option<String>) -> Div {
         .min_w_0()
         .child(
             div()
-                .text_size(px(Typography::HEADING))
+                .text_base()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(NightPalette::text_primary())
                 .child(title),
@@ -22,7 +22,7 @@ pub fn drawer_header(title: String, subtitle: Option<String>) -> Div {
     if let Some(sub) = subtitle {
         left = left.child(
             div()
-                .text_size(px(Typography::SMALL))
+                .text_xs()
                 .text_color(NightPalette::text_secondary())
                 .child(sub),
         );

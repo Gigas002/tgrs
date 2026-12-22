@@ -11,12 +11,9 @@ use xilem::{
 };
 
 use crate::{
-    atoms::{
-        avatar::{avatar, avatar_color},
-        badge::badge,
-    },
+    atoms::{avatar::avatar, badge::badge},
     classes::ClassExt,
-    icons::{Icon, IconTone, svg_icon},
+    icons::svg_icon,
     tokens::Theme,
 };
 
@@ -87,7 +84,7 @@ pub fn chat_row<
         sized_box(label(""))
             .width(Length::px(8.0))
             .height(Length::px(8.0))
-            .background_color(theme.palette.success)
+            .background_color(theme.palette.online)
             .corner_radius(Length::px(4.0))
     });
 
@@ -140,12 +137,12 @@ pub fn chat_row<
     });
 
     let pin_icon = (props.unread_count == 0 && props.is_pinned).then(|| {
-        let tone = if props.is_selected {
-            IconTone::OnOutgoing
+        let color = if props.is_selected {
+            theme.palette.meta_out
         } else {
-            IconTone::Muted
+            theme.palette.text_secondary
         };
-        svg_icon(Icon::Pin, tone, 14.0)
+        svg_icon(theme.icons.pin, color, 14.0)
     });
 
     let bottom_line = flex_row((
@@ -165,7 +162,7 @@ pub fn chat_row<
 
     let avatar_view = theme
         .show_avatars
-        .then(|| avatar(props.initials.clone(), avatar_color(props.id), theme));
+        .then(|| avatar(props.initials.clone(), theme.palette.peer(props.id), theme));
 
     let inner_w = (props.row_width - 24.0).max(160.0);
     let text_col_w = if theme.show_avatars {

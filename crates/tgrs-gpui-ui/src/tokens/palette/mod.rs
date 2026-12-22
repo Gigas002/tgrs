@@ -1,105 +1,111 @@
-//! Official Telegram Desktop Night color palette for GPUI.
+//! The colors, from the shared design tokens.
 
-use gpui::{Hsla, Rgba, rgb, rgba};
+use std::sync::OnceLock;
 
-/// Official Telegram Desktop Night theme colors.
-pub struct NightPalette;
+use gpui::{Rgba, rgba};
+
+static PALETTE: OnceLock<Palette> = OnceLock::new();
+
+/// Tokens of the colors of people, by their ID.
+const PEERS: [&str; 8] = [
+    "peer.1", "peer.2", "peer.3", "peer.4", "peer.5", "peer.6", "peer.7", "peer.8",
+];
+
+macro_rules! palette {
+    ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        struct Palette {
+            $($role: Rgba,)*
+            peers: [Rgba; PEERS.len()],
+        }
+
+        /// The colors by what they are for.
+        pub struct NightPalette;
+
+        impl NightPalette {
+            /// Takes every color from `color`, which knows them by token name as
+            /// `0xRRGGBBAA`. Has to run before anything is drawn; only the first call counts.
+            pub fn install(color: impl Fn(&str) -> u32) {
+                PALETTE.get_or_init(|| Palette {
+                    $($role: rgba(color($token)),)*
+                    peers: PEERS.map(|token| rgba(color(token))),
+                });
+            }
+
+            $($(#[$doc])* pub fn $role() -> Rgba {
+                palette().$role
+            })*
+        }
+    };
+}
+
+palette! {
+    /// Chat canvas.
+    bg = "surface.bg",
+    /// Sidebar, header and composer.
+    surface = "surface.window",
+    /// A hovered row or menu item.
+    surface_hover = "surface.hover",
+    /// Inputs, panels and hovered icon buttons.
+    surface_elevated = "surface.elevated",
+    /// The open chat.
+    surface_selected = "surface.active",
+    /// The open chat, hovered.
+    surface_selected_hover = "surface.activeHover",
+    /// Hairline between panes.
+    border = "surface.border",
+    /// Border of menus and popovers.
+    popover_border = "surface.popoverBorder",
+    /// Text.
+    text_primary = "text.primary",
+    /// Less important text, and icons.
+    text_secondary = "text.secondary",
+    /// Text on an accent or a picture.
+    on_accent = "text.onAccent",
+    /// Time in an incoming bubble.
+    meta_in = "message.inDate",
+    /// Time and checks in an outgoing bubble.
+    meta_out = "message.outDate",
+    /// Telegram's blue.
+    accent = "accent.primary",
+    /// The blue, hovered.
+    accent_hover = "accent.primaryHover",
+    /// Links, active tabs and the send icon.
+    accent_text = "text.accent",
+    /// Incoming bubble.
+    bubble_in = "message.inBg",
+    /// Outgoing bubble.
+    bubble_out = "message.outBg",
+    /// Over a selected message row.
+    selection_overlay = "message.selectionOverlay",
+    /// Unread count.
+    badge_unread = "accent.unread",
+    /// Unread count of a muted chat.
+    badge_muted = "accent.unreadMuted",
+    /// Behind dates between messages.
+    date_pill = "message.serviceBg",
+    /// Behind a quote in a bubble.
+    reply_bg = "message.replyBg",
+    /// Behind code in a bubble.
+    code_bg = "message.codeBg",
+    /// Over a hidden spoiler.
+    spoiler = "message.spoiler",
+    /// What destroys something, and errors.
+    danger = "accent.danger",
+    /// Someone online.
+    online = "accent.online",
+    /// Selected text.
+    text_selection = "message.textSelection",
+}
 
 impl NightPalette {
-    /// Chat canvas background (`#0E1621`).
-    pub fn bg() -> Rgba {
-        rgb(0x0E1621)
+    /// The color of the name and the picture of the person or chat `id`.
+    pub fn peer(id: i64) -> Rgba {
+        palette().peers[(id.unsigned_abs() % 8) as usize]
     }
-    /// Sidebar, header, and composer surface (`#17212B`).
-    pub fn surface() -> Rgba {
-        rgb(0x17212B)
-    }
-    /// Sidebar row / menu item hover (`#202B36`).
-    pub fn surface_hover() -> Rgba {
-        rgb(0x202B36)
-    }
-    /// Search input, modals, and icon button hover (`#242F3D`).
-    pub fn surface_elevated() -> Rgba {
-        rgb(0x242F3D)
-    }
-    /// Active/selected chat row (`#2B5278`).
-    pub fn surface_selected() -> Rgba {
-        rgb(0x2B5278)
-    }
-    /// Active/selected chat row hover (`#2E5A85`).
-    pub fn surface_selected_hover() -> Rgba {
-        rgb(0x2E5A85)
-    }
-    /// Hairline pane divider (`#101921`).
-    pub fn border() -> Rgba {
-        rgb(0x101921)
-    }
-    /// Popover / context menu subtle border (`#2B3948`).
-    pub fn popover_border() -> Rgba {
-        rgb(0x2B3948)
-    }
-    /// Primary text (`#F5F5F5`).
-    pub fn text_primary() -> Rgba {
-        rgb(0xF5F5F5)
-    }
-    /// Secondary / muted text & icons (`#7F91A4`).
-    pub fn text_secondary() -> Rgba {
-        rgb(0x7F91A4)
-    }
-    /// Incoming bubble timestamp (`#6C7883`).
-    pub fn meta_in() -> Rgba {
-        rgb(0x6C7883)
-    }
-    /// Outgoing bubble timestamp & checkmarks (`#82B1D9`).
-    pub fn meta_out() -> Rgba {
-        rgb(0x82B1D9)
-    }
-    /// Telegram primary blue accent (`#5288C1`).
-    pub fn accent() -> Rgba {
-        rgb(0x5288C1)
-    }
-    /// Bright accent text for links, active tabs, and send plane (`#6AB2F2`).
-    pub fn accent_text() -> Rgba {
-        rgb(0x6AB2F2)
-    }
-    /// Incoming message bubble (`#182533`).
-    pub fn bubble_in() -> Rgba {
-        rgb(0x182533)
-    }
-    /// Outgoing message bubble (`#2B5278`).
-    pub fn bubble_out() -> Rgba {
-        rgb(0x2B5278)
-    }
-    /// Selected message row highlight overlay (`rgba(82, 136, 193, 0.22)`).
-    pub fn selection_overlay() -> Rgba {
-        rgba(0x5288C138)
-    }
-    /// Unread badge (unmuted, `#5288C1`).
-    pub fn badge_unread() -> Rgba {
-        rgb(0x5288C1)
-    }
-    /// Unread badge (muted, `#3E546A`).
-    pub fn badge_muted() -> Rgba {
-        rgb(0x3E546A)
-    }
-    /// Date divider pill (`#1D2A39`).
-    pub fn date_pill() -> Rgba {
-        rgb(0x1D2A39)
-    }
-    /// Reply bar translucent backdrop inside bubbles.
-    pub fn reply_bg() -> Rgba {
-        rgba(0x0E162160)
-    }
-    /// Destructive / error (`#E05D5D`).
-    pub fn danger() -> Rgba {
-        rgb(0xE05D5D)
-    }
-    /// Online presence indicator (`#5DC178`).
-    pub fn online() -> Rgba {
-        rgb(0x5DC178)
-    }
-    /// Text selection highlight in inputs (`rgba(82, 136, 193, 0.45)`).
-    pub fn text_selection() -> Hsla {
-        rgba(0x5288C170).into()
-    }
+}
+
+fn palette() -> &'static Palette {
+    PALETTE
+        .get()
+        .expect("NightPalette::install runs before anything is drawn")
 }

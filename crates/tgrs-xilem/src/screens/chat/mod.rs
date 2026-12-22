@@ -2,6 +2,7 @@
 //! quick bar, the inline bot panel and the composer, drawn from the session's
 //! [`ChatVm`], [`RowVm`]s and [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
+use tgrs_app::assets::Icon;
 use tgrs_app::{
     bridge::BackendCommand,
     session::{
@@ -20,7 +21,6 @@ use tgrs_xilem_ui::{
         divider::h_divider,
         label::{heading_label, muted_label},
     },
-    icons::Icon,
     molecules::{
         action_row::action_row,
         message_card::{MessageCardProps, message_card},
@@ -97,42 +97,50 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         flex_row((
             flex_col((
                 heading_label(h.title, theme),
-                label(h.subtitle)
-                    .text_size(theme.typography.small)
-                    .color(if h.subtitle_active {
-                        theme.palette.accent_text
-                    } else {
-                        theme.palette.text_secondary
-                    }),
+                (!h.subtitle.is_empty()).then(|| {
+                    label(h.subtitle).text_size(theme.typography.small).color(
+                        if h.subtitle_active {
+                            theme.palette.accent_text
+                        } else {
+                            theme.palette.text_secondary
+                        },
+                    )
+                }),
             ))
+            .main_axis_alignment(MainAxisAlignment::Center)
             .cross_axis_alignment(CrossAxisAlignment::Start)
             .gap(Length::px(1.0))
             .flex(1.0),
             h.is_forum.then(|| {
                 svg_icon_button(
-                    Icon::Topics,
+                    Icon::Topics.svg(),
                     h.topics_open,
+                    theme,
                     act(Action::ToggleForumTopics(chat_id)),
                 )
             }),
             svg_icon_button(
-                Icon::Search,
+                Icon::Search.svg(),
                 h.search_open,
+                theme,
                 act(Action::Open(Open::SearchMessages)),
             ),
             svg_icon_button(
-                Icon::Pin,
+                Icon::Pin.svg(),
                 h.pins_open,
+                theme,
                 act(Action::Open(Open::PinnedMessages)),
             ),
             svg_icon_button(
-                Icon::Info,
+                Icon::Info.svg(),
                 h.profile_open,
+                theme,
                 act(Action::Open(Open::Profile(chat_id))),
             ),
             svg_icon_button(
-                Icon::MoreVertical,
+                Icon::More.svg(),
                 false,
+                theme,
                 act(Action::OpenMenu(Menu::Chat { chat_id })),
             ),
         ))
@@ -150,8 +158,20 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 .height(Length::px(28.0))
                 .background_color(theme.palette.accent_text)
                 .corner_radius(Length::px(2.0)),
-            action_row(p.label, Some(p.snippet), theme, act(Action::CyclePinned)).flex(1.0),
-            svg_icon_button(Icon::Pin, false, act(Action::Open(Open::PinnedMessages))),
+            action_row(
+                None,
+                p.label,
+                Some(p.snippet),
+                theme,
+                act(Action::CyclePinned),
+            )
+            .flex(1.0),
+            svg_icon_button(
+                Icon::Pin.svg(),
+                false,
+                theme,
+                act(Action::Open(Open::PinnedMessages)),
+            ),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(8.0))
@@ -344,7 +364,12 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
     let banner = vm.banner.map(|b| {
         flex_row((
             muted_label(b.text, theme).flex(1.0),
-            svg_icon_button(Icon::Close, false, act(Action::CancelReplyEdit)),
+            svg_icon_button(
+                Icon::Close.svg(),
+                false,
+                theme,
+                act(Action::CancelReplyEdit),
+            ),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .padding(Padding::from_vh(Length::px(4.0), Length::px(12.0)))
@@ -363,7 +388,12 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
                 .color(theme.palette.text_primary)
                 .flex(1.0),
             p.notice.map(|n| muted_label(n.to_owned(), theme)),
-            svg_icon_button(Icon::Close, false, act(Action::CloseInlineResults)),
+            svg_icon_button(
+                Icon::Close.svg(),
+                false,
+                theme,
+                act(Action::CloseInlineResults),
+            ),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(8.0))
@@ -382,6 +412,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
             .map(|r| {
                 let secondary = (!r.description.is_empty()).then_some(r.description);
                 action_row(
+                    None,
                     format!("[{}] {}", r.label, r.title),
                     secondary,
                     theme,
@@ -414,8 +445,13 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
         inline_panel,
         banner,
         flex_row((
-            svg_icon_button(Icon::Attach, false, act(Action::PickFiles)),
-            svg_icon_button(Icon::Paste, false, act(Action::PasteAttachment)),
+            svg_icon_button(Icon::Attach.svg(), false, theme, act(Action::PickFiles)),
+            svg_icon_button(
+                Icon::Paste.svg(),
+                false,
+                theme,
+                act(Action::PasteAttachment),
+            ),
             text_input(text, |s: &mut AppState, val| {
                 s.dispatch(Action::SetComposerText(val));
             })
@@ -426,13 +462,19 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
             .corner_radius(Length::px(0.0))
             .padding(Padding::from_vh(Length::px(8.0), Length::px(6.0)))
             .flex(1.0),
-            svg_icon_button(Icon::Emoji, vm.picker.is_some(), act(Action::TogglePicker)),
             svg_icon_button(
-                if vm.silent { Icon::BellOff } else { Icon::Bell },
+                Icon::Emoji.svg(),
+                vm.picker.is_some(),
+                theme,
+                act(Action::TogglePicker),
+            ),
+            svg_icon_button(
+                (if vm.silent { Icon::BellOff } else { Icon::Bell }).svg(),
                 vm.silent,
+                theme,
                 act(Action::ToggleSilent),
             ),
-            svg_accent_button(Icon::Send, act(Action::SendComposer)),
+            svg_accent_button(Icon::Send.svg(), theme, act(Action::SendComposer)),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(4.0))

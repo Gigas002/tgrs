@@ -1,12 +1,13 @@
 //! Small GPUI building blocks shared by the screens.
 
-use gpui::{App, ElementId, SharedString, Window, div, prelude::*, px, svg};
+use gpui::{App, ElementId, Rgba, SharedString, Svg, Window, div, prelude::*, px, svg};
+use tgrs_app::assets::Icon;
 use tgrs_gpui_ui::tokens::NightPalette;
 
 /// A round icon button.
 pub(crate) fn icon_btn(
     id: &'static str,
-    icon_path: &'static str,
+    icon: Icon,
     active: bool,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
@@ -21,11 +22,15 @@ pub(crate) fn icon_btn(
         .items_center()
         .justify_center()
         .on_click(on_click)
-        .child(svg().path(icon_path).size(px(20.)).text_color(if active {
-            NightPalette::accent_text()
-        } else {
-            NightPalette::text_secondary()
-        }))
+        .child(icon_view(
+            icon,
+            20.,
+            if active {
+                NightPalette::accent_text()
+            } else {
+                NightPalette::text_secondary()
+            },
+        ))
 }
 
 /// An entry of a context menu.
@@ -51,9 +56,19 @@ pub(crate) fn ctx_item(
         .child(label.into())
 }
 
+/// `icon` in `color`.
+pub(crate) fn icon_view(icon: Icon, size_px: f32, color: Rgba) -> Svg {
+    svg()
+        .path(icon.path())
+        .size(px(size_px))
+        .flex_shrink_0()
+        .text_color(color)
+}
+
 /// A two-line row of the drawer; `clickable` adds the hover and the pointer.
 pub(crate) fn drawer_row(
     id: impl Into<ElementId>,
+    icon: Option<Icon>,
     primary: impl Into<SharedString>,
     secondary: impl Into<SharedString>,
     clickable: bool,
@@ -75,8 +90,12 @@ pub(crate) fn drawer_row(
         .on_click(on_click)
         .child(
             div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
                 .text_sm()
                 .text_color(NightPalette::text_primary())
+                .children(icon.map(|i| icon_view(i, 16., NightPalette::text_secondary())))
                 .child(primary.into()),
         )
         .when(!s.is_empty(), |d| {

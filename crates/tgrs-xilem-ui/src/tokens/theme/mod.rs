@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use xilem::masonry::parley::{FontFamily, FontFamilyName, GenericFamily};
 
 use super::{palette::Palette, spacing::Spacing, typography::Typography};
+use crate::icons::Icons;
 
 /// Complete visual theme passed into `tgrs-xilem-ui` views.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -15,6 +16,8 @@ pub struct Theme {
     pub spacing: Spacing,
     /// Font size scale.
     pub typography: Typography,
+    /// The icons the design system draws by itself.
+    pub icons: Icons,
     /// Configured system font family name (never bundled with the binary).
     pub font_family_name: &'static str,
     /// Whether circular avatars are shown.
@@ -23,36 +26,7 @@ pub struct Theme {
     pub inline_media_max_width: f64,
 }
 
-impl Default for Theme {
-    fn default() -> Self {
-        Self::new(14.0, false, true, 420.0)
-    }
-}
-
 impl Theme {
-    /// Builds a theme from `[gui]` settings values.
-    pub fn new(
-        font_size: f32,
-        compact_mode: bool,
-        show_avatars: bool,
-        inline_media_max_width: f64,
-    ) -> Self {
-        Self {
-            palette: Palette::night(),
-            spacing: Spacing::new(compact_mode),
-            typography: Typography::from_base(font_size),
-            font_family_name: "sans-serif",
-            show_avatars,
-            inline_media_max_width,
-        }
-    }
-
-    /// Sets the configured system font family name from `[gui].font_family`.
-    pub const fn with_font_family(mut self, font_family_name: &'static str) -> Self {
-        self.font_family_name = font_family_name;
-        self
-    }
-
     /// Resolves `font_family_name` into a Parley [`FontFamily`] without bundling fonts.
     pub fn font_family(self) -> FontFamily<'static> {
         resolve_font_family(self.font_family_name)

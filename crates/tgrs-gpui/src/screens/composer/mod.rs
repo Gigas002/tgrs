@@ -3,6 +3,7 @@
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
 use gpui::{Anchor, Context, Div, ObjectFit, anchored, deferred, div, img, prelude::*, px, svg};
+use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action,
     composer::PickerTab,
@@ -39,7 +40,7 @@ impl TelegramApp {
                 )
                 .child(icon_btn(
                     "cancel-reply-edit",
-                    "icons/close.svg",
+                    Icon::Close,
                     false,
                     cx.listener(|this, _, _, cx| this.dispatch(Action::CancelReplyEdit, cx)),
                 ))
@@ -50,7 +51,7 @@ impl TelegramApp {
             .relative()
             .child(icon_btn(
                 "btn-stickers",
-                "icons/emoji.svg",
+                Icon::Emoji,
                 picker_open,
                 cx.listener(|this, _, _, cx| this.dispatch(Action::TogglePicker, cx)),
             ))
@@ -76,13 +77,13 @@ impl TelegramApp {
                     .gap(px(4.))
                     .child(icon_btn(
                         "btn-attach",
-                        "icons/attach.svg",
+                        Icon::Attach,
                         false,
                         cx.listener(|this, _, _, cx| this.dispatch(Action::PickFiles, cx)),
                     ))
                     .child(icon_btn(
                         "btn-paste",
-                        "icons/paste.svg",
+                        Icon::Paste,
                         false,
                         cx.listener(|this, _, _, cx| this.dispatch(Action::PasteAttachment, cx)),
                     ))
@@ -97,11 +98,7 @@ impl TelegramApp {
                     .child(sticker_btn)
                     .child(icon_btn(
                         "btn-silent",
-                        if silent {
-                            "icons/bell_off.svg"
-                        } else {
-                            "icons/bell.svg"
-                        },
+                        if silent { Icon::BellOff } else { Icon::Bell },
                         silent,
                         cx.listener(|this, _, _, cx| this.dispatch(Action::ToggleSilent, cx)),
                     ))
@@ -120,7 +117,7 @@ impl TelegramApp {
                             }))
                             .child(
                                 svg()
-                                    .path("icons/send.svg")
+                                    .path(Icon::Send.path())
                                     .size(px(20.))
                                     .text_color(NightPalette::accent_text()),
                             ),
@@ -250,7 +247,7 @@ impl TelegramApp {
                     )
                     .child(icon_btn(
                         "inline-close",
-                        "icons/close.svg",
+                        Icon::Close,
                         false,
                         cx.listener(|this, _, _, cx| this.dispatch(Action::CloseInlineResults, cx)),
                     )),

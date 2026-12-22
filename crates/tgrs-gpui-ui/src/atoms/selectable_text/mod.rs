@@ -14,6 +14,8 @@ use gpui::{
     point, px, size,
 };
 
+use crate::tokens::NightPalette;
+
 type DownHandler = Box<dyn Fn(usize, usize, &mut Window, &mut App)>;
 type MoveHandler = Box<dyn Fn(usize, &mut Window, &mut App)>;
 type UpHandler = Box<dyn Fn(&mut Window, &mut App)>;
@@ -112,8 +114,8 @@ impl SelectableText {
             text: text.into(),
             text_color,
             accent_color: text_color,
-            code_bg: gpui::rgba(0x0E162188).into(),
-            spoiler_bg: gpui::rgba(0x3D4C5CFF).into(),
+            code_bg: NightPalette::code_bg().into(),
+            spoiler_bg: NightPalette::spoiler().into(),
             selection_bg,
             font_size: px(14.0),
             line_height: px(20.0),
@@ -142,13 +144,6 @@ impl SelectableText {
     /// Controls whether spoiler spans are revealed (`true`) or obscured (`false`).
     pub fn spoiler_revealed(mut self, revealed: bool) -> Self {
         self.spoiler_revealed = revealed;
-        self
-    }
-
-    /// Sets the font size and line height.
-    pub fn text_metrics(mut self, font_size: Pixels, line_height: Pixels) -> Self {
-        self.font_size = font_size;
-        self.line_height = line_height;
         self
     }
 
@@ -394,6 +389,9 @@ impl Element for SelectableText {
         window: &mut Window,
         _cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
+        // As large as `text_sm`
+        self.font_size = window.rem_size() * 0.875;
+        self.line_height = window.rem_size() * 1.25;
         let mut style = Style::default();
         style.size.width = gpui::relative(1.0).into();
 

@@ -1,43 +1,33 @@
-//! Spacing and corner-radius scale tokens.
+//! Gaps and corner radii, from the shared design tokens.
 
-/// Spacing scale in logical pixels.
+/// Gaps and corner radii in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spacing {
-    /// Extra-small gap.
+    /// Inside a control.
     pub xs: f64,
-    /// Small gap.
+    /// Between related items.
     pub sm: f64,
-    /// Medium gap / standard padding.
+    /// Padding of a panel.
     pub md: f64,
-    /// Large gap / section padding.
+    /// Between sections.
     pub lg: f64,
-    /// Corner radius for message bubbles (Telegram uses 12px).
+    /// Corners of a bubble.
     pub radius: f64,
-    /// Corner radius for pills & search bar.
+    /// Corners of chips, badges and the search box.
     pub pill_radius: f64,
 }
 
 impl Spacing {
-    /// Standard spacing or denser compact spacing.
-    pub const fn new(compact: bool) -> Self {
-        if compact {
-            Self {
-                xs: 2.0,
-                sm: 4.0,
-                md: 8.0,
-                lg: 12.0,
-                radius: 10.0,
-                pill_radius: 14.0,
-            }
-        } else {
-            Self {
-                xs: 4.0,
-                sm: 8.0,
-                md: 12.0,
-                lg: 16.0,
-                radius: 12.0,
-                pill_radius: 18.0,
-            }
+    /// Takes every size from `size`, which knows them by token name.
+    pub fn new(size: impl Fn(&str) -> f32) -> Self {
+        let size = |name| f64::from(size(name));
+        Self {
+            xs: size("space.xs"),
+            sm: size("space.sm"),
+            md: size("space.md"),
+            lg: size("space.lg"),
+            radius: size("message.radiusLarge"),
+            pill_radius: size("radius.pill"),
         }
     }
 }

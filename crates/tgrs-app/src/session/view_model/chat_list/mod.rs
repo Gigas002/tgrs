@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use tgrs_core::model::{ChatFolderFilter, ChatListEntry, TdMessageSender, format_short_timestamp};
 
 use super::{ReadMark, initials};
-use crate::session::{Overlay, Session};
+use crate::{
+    assets::Icon,
+    session::{Overlay, Session},
+};
 
 /// Characters of the last message shown in a row.
 const SNIPPET: usize = 32;
@@ -17,8 +20,8 @@ pub struct FolderVm {
     pub folder: ChatFolderFilter,
     /// Its name.
     pub label: &'static str,
-    /// The icon's name in `assets/icons` (without `.svg`).
-    pub icon: &'static str,
+    /// Its icon.
+    pub icon: Icon,
     /// Chats in it with unread messages.
     pub unread: usize,
     /// It is the folder shown.
@@ -108,14 +111,14 @@ pub struct ChatListVm {
 }
 
 /// The icon of a folder tab.
-pub fn folder_icon(folder: ChatFolderFilter) -> &'static str {
+pub fn folder_icon(folder: ChatFolderFilter) -> Icon {
     match folder {
-        ChatFolderFilter::All => "folder_all",
-        ChatFolderFilter::Unread => "folder_unread",
-        ChatFolderFilter::Personal => "folder_personal",
-        ChatFolderFilter::Groups => "folder_groups",
-        ChatFolderFilter::Channels => "folder_channels",
-        ChatFolderFilter::Archived => "folder_archive",
+        ChatFolderFilter::All => Icon::FolderAll,
+        ChatFolderFilter::Unread => Icon::FolderUnread,
+        ChatFolderFilter::Personal => Icon::FolderPersonal,
+        ChatFolderFilter::Groups => Icon::FolderGroups,
+        ChatFolderFilter::Channels => Icon::FolderChannels,
+        ChatFolderFilter::Archived => Icon::FolderArchive,
     }
 }
 

@@ -4,31 +4,18 @@
 use std::rc::Rc;
 
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, rgb, svg,
-    uniform_list,
+    Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, uniform_list,
 };
-use tgrs_app::session::{
-    Action, Menu, Open,
-    view_model::chat_list::{ChatRowVm, TopicListVm},
+use tgrs_app::{
+    assets::Icon,
+    session::{
+        Action, Menu, Open,
+        view_model::chat_list::{ChatRowVm, TopicListVm},
+    },
 };
-use tgrs_gpui_ui::{
-    atoms::avatar::{avatar_circle, avatar_color},
-    tokens::NightPalette,
-};
+use tgrs_gpui_ui::{atoms::avatar::avatar_circle, tokens::NightPalette};
 
 use crate::app::{TelegramApp, helpers::*};
-
-/// The glyph drawn for a folder icon name, until the icons come from `assets/`.
-fn folder_glyph(icon: &str) -> &'static str {
-    match icon {
-        "folder_unread" => "●",
-        "folder_personal" => "👤",
-        "folder_groups" => "👥",
-        "folder_channels" => "📢",
-        "folder_archive" => "📦",
-        _ => "💬",
-    }
-}
 
 fn badge(text: String, bg: gpui::Rgba, fg: gpui::Rgba) -> Div {
     div()
@@ -45,11 +32,11 @@ fn badge(text: String, bg: gpui::Rgba, fg: gpui::Rgba) -> Div {
 
 fn unread_badge(count: i32, selected: bool, muted: bool) -> Div {
     let (bg, fg) = if selected {
-        (rgb(0xFFFFFF), NightPalette::surface_selected())
+        (NightPalette::on_accent(), NightPalette::surface_selected())
     } else if muted {
-        (NightPalette::badge_muted(), rgb(0xFFFFFF))
+        (NightPalette::badge_muted(), NightPalette::on_accent())
     } else {
-        (NightPalette::badge_unread(), rgb(0xFFFFFF))
+        (NightPalette::badge_unread(), NightPalette::on_accent())
     };
     badge(count.to_string(), bg, fg)
 }
@@ -95,7 +82,7 @@ impl TelegramApp {
             .gap(px(4.))
             .child(icon_btn(
                 "btn-menu",
-                "icons/menu.svg",
+                Icon::Menu,
                 vm.menu_open,
                 cx.listener(|this, _, _, cx| this.dispatch(Action::Open(Open::MainMenu), cx)),
             ))
@@ -140,7 +127,7 @@ impl TelegramApp {
                                 .bg(NightPalette::accent_text()),
                         )
                     })
-                    .child(div().text_sm().text_color(fg).child(folder_glyph(f.icon)))
+                    .child(icon_view(f.icon, 20., fg))
                     .child(
                         div()
                             .text_xs()
@@ -168,7 +155,7 @@ impl TelegramApp {
                                 })
                                 .text_xs()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(rgb(0xFFFFFF))
+                                .text_color(NightPalette::on_accent())
                                 .child(f.unread.to_string()),
                         )
                     })
@@ -260,7 +247,7 @@ impl TelegramApp {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.dispatch(Action::CloseForumTopics, cx);
                     }))
-                    .child("←"),
+                    .child(icon_view(Icon::Back, 20., NightPalette::text_primary())),
             )
             .child(
                 div()
@@ -312,7 +299,7 @@ impl TelegramApp {
                     .text_sm()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(NightPalette::accent_text())
-                    .child("☰"),
+                    .child(icon_view(Icon::Topics, 18., NightPalette::accent_text())),
             )
             .child(
                 div()
@@ -358,13 +345,13 @@ impl TelegramApp {
                         .size(px(38.))
                         .flex_shrink_0()
                         .rounded_full()
-                        .bg(avatar_color(i64::from(tid)))
+                        .bg(NightPalette::peer(i64::from(tid)))
                         .flex()
                         .items_center()
                         .justify_center()
                         .text_sm()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(rgb(0xFFFFFF))
+                        .text_color(NightPalette::on_accent())
                         .child("#"),
                 )
                 .child(
@@ -464,7 +451,7 @@ fn chat_row(idx: usize, c: &ChatRowVm, cx: &mut Context<TelegramApp>) -> gpui::S
             ),
         None => avatar_circle(
             c.initials.clone(),
-            avatar_color(c.avatar_seed),
+            NightPalette::peer(c.avatar_seed),
             44.0,
             c.online,
         ),
@@ -566,19 +553,14 @@ fn chat_row(idx: usize, c: &ChatRowVm, cx: &mut Context<TelegramApp>) -> gpui::S
                             row.child(badge(
                                 "@".to_owned(),
                                 NightPalette::badge_unread(),
-                                rgb(0xFFFFFF),
+                                NightPalette::on_accent(),
                             ))
                         })
                         .when(c.unread > 0, |row| {
                             row.child(unread_badge(c.unread, selected, c.muted))
                         })
                         .when(c.unread == 0 && c.pinned, |row| {
-                            row.child(
-                                svg()
-                                    .path("icons/pin.svg")
-                                    .size(px(14.))
-                                    .text_color(meta_color(selected)),
-                            )
+                            row.child(icon_view(Icon::Pin, 14., meta_color(selected)))
                         }),
                 ),
         )

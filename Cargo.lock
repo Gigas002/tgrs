@@ -7192,6 +7192,7 @@ dependencies = [
  "notify-rust",
  "qrcode",
  "serde",
+ "serde_json",
  "tempfile",
  "tgrs-core",
  "tgrs-tdlib",

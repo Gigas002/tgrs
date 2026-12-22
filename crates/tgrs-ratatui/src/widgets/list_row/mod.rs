@@ -14,6 +14,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{List, ListDirection, ListState, Paragraph},
 };
+use tgrs_app::assets::Icon;
 use tgrs_core::model::{
     ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
 };
@@ -222,9 +223,11 @@ pub fn render(props: &Props, theme: &Theme, width: usize, selected: bool) -> Tex
         .iter()
         .map(|time| Span::styled(time.clone(), theme.style(HighlightGroup::Timestamp)))
         .collect();
+    let mark_span =
+        |icon: Icon, group| Span::styled(format!(" {}", icon.glyph()), theme.style(group));
     let mark = props.mark.map(|mark| match mark {
-        Mark::Online => Span::styled(" ●", theme.style(HighlightGroup::PresenceOnline)),
-        Mark::Closed => Span::styled(" 🔒", theme.style(HighlightGroup::Muted)),
+        Mark::Online => mark_span(Icon::Online, HighlightGroup::PresenceOnline),
+        Mark::Closed => mark_span(Icon::Lock, HighlightGroup::Muted),
     });
     let mark_width = mark.as_ref().map_or(0, Span::width);
     let name_group = match props.look {
@@ -344,7 +347,10 @@ fn badge_spans(theme: &Theme, badges: Badges) -> Vec<Span<'static>> {
     };
     let mut spans: Vec<Span<'static>> = Vec::new();
     if badges.pinned {
-        spans.push(Span::styled("📌", theme.style(HighlightGroup::PinnedBadge)));
+        spans.push(Span::styled(
+            Icon::Pin.glyph(),
+            theme.style(HighlightGroup::PinnedBadge),
+        ));
     }
     if badges.mention {
         spans.push(Span::styled("@", theme.style(HighlightGroup::MentionBadge)));

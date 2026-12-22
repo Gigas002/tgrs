@@ -38,6 +38,7 @@ keyring-core = { workspace = true, optional = true }
 notify-rust = { workspace = true, optional = true }
 qrcode.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 toml.workspace = true

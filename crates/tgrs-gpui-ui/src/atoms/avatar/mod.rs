@@ -1,15 +1,8 @@
-//! Circular avatar atom and deterministic Telegram initials/tint helpers.
+//! Circular avatar atom.
 
-use gpui::{Div, FontWeight, Rgba, div, prelude::*, px, rgb};
+use gpui::{Div, FontWeight, Rgba, div, prelude::*, px};
 
 use crate::tokens::NightPalette;
-
-/// Deterministic Telegram-style avatar & sender-name color from a numeric id.
-pub fn avatar_color(id: i64) -> Rgba {
-    const COLORS: [u32; 6] = [0xE17076, 0xEDA86C, 0xA695E7, 0x7BC862, 0x65AADD, 0xEE7AAE];
-    let idx = (id.unsigned_abs() as usize) % COLORS.len();
-    rgb(COLORS[idx])
-}
 
 /// Circular initials avatar with optional online presence dot.
 pub fn avatar_circle(initials: String, bg: Rgba, size_px: f32, is_online: bool) -> Div {
@@ -23,7 +16,7 @@ pub fn avatar_circle(initials: String, bg: Rgba, size_px: f32, is_online: bool) 
         .flex()
         .items_center()
         .justify_center()
-        .text_color(rgb(0xFFFFFF))
+        .text_color(NightPalette::on_accent())
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(size_px * 0.36))
         .child(initials);
@@ -43,6 +36,3 @@ pub fn avatar_circle(initials: String, bg: Rgba, size_px: f32, is_online: bool) 
     }
     circle
 }
-
-#[cfg(test)]
-mod tests;

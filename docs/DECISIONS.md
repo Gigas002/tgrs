@@ -279,3 +279,29 @@ selection, inline bots, overlays), and the TUI a third; egui and Rune would add 
 One state machine makes every frontend behave the same, and it is tested without a
 toolkit. **Alternatives**: shared helpers only (state still copied per frontend); one
 view model per screen (more types, the same coupling through the store).
+
+## 2026-12-22 One shared backend, driven over channels
+
+**Decision**: `tgrs_app::bridge` owns the connection to Telegram for every frontend.
+`Connection` signs in and holds the database key; `serve` runs the commands it receives
+and sends events back, the same loop for the GUIs, the TUI and (with its own handler) the
+demo. Requests run off the loop in queues (`bridge::backend::Queue`), one after another
+within a queue, so that messages arrive in the order they were sent; a queued job is a
+`futures` `BoxFuture`, which is why `tgrs-app` depends on `futures`. **Why**: the TUI and
+the GUIs had two copies of every request, with different bugs. **Alternatives**: a
+`tokio::spawn` per command (two messages sent quickly could arrive the wrong way round).
+
+## 2026-12-23 Shared assets in `assets/`, embedded by `tgrs-app`
+
+**Decision** (the user, QA selector: "`assets/` embedded"; "shared tokens for GUIs only"):
+icons and design tokens live in `assets/` at the repository root. `tgrs_app::assets` embeds
+them with `include_str!` and gives them out as `Icon` (an enum made from the file names,
+so a missing file doesn't compile) and `Tokens` (W3C design tokens, parsed once, with the
+user's `gui` settings applied). A design system never depends on a workspace crate, so the
+frontends pass it a lookup function or the values. The TUI keeps `theme.toml` for its
+colours and takes a glyph per icon from `icons/glyphs.json`. `crates/tgrs-app/assets` is a
+symbolic link, so that a packaged crate has the files. `serde_json` reads the token file.
+**Why**: each GUI had its own copies of the SVGs and the palette, and they had drifted
+apart. **Alternatives**: files read at run time (the packages would have to install them,
+and a missing one is found only when used); code generated from the tokens by a build
+script (one more build step, for values read a few times at start).

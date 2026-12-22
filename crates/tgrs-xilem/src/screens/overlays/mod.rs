@@ -2,6 +2,7 @@
 //! picker show here too; otherwise the open overlay's
 //! [`DrawerVm`].
 
+use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action,
     view_model::{
@@ -12,7 +13,7 @@ use tgrs_app::session::{
 };
 use tgrs_xilem_ui::{
     atoms::{
-        avatar::{avatar_color, avatar_sized},
+        avatar::avatar_sized,
         button::chip_button,
         label::{heading_label, muted_label},
     },
@@ -22,18 +23,19 @@ use tgrs_xilem_ui::{
 use xilem::{
     WidgetView,
     masonry::{
-        layout::Length,
-        properties::{Padding, types::CrossAxisAlignment},
+        layout::{Dim, Length},
+        properties::{
+            Padding,
+            types::{CrossAxisAlignment, MainAxisAlignment},
+        },
     },
     style::Style,
-    view::{
-        FlexExt, ObjectFit, button, flex_col, flex_row, image, label, portal, sized_box, text_input,
-    },
+    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, label, sized_box, text_input},
 };
 
 use tgrs_app::session::composer::PickerTab;
 
-use crate::state::AppState;
+use crate::{screens::PANEL_WIDTH, state::AppState};
 
 type Any = Box<xilem::AnyWidgetView<AppState>>;
 
@@ -41,23 +43,73 @@ fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
     move |s: &mut AppState| s.dispatch(action.clone())
 }
 
-fn chips(tabs: Vec<DrawerTab>, theme: Theme) -> impl WidgetView<AppState> + use<> {
-    flex_row(
+/// Left inside the panel's paddings and next to its scrollbar.
+const CONTENT_WIDTH: f64 = PANEL_WIDTH - 40.0;
+/// Between the items of [`flow`].
+const GAP: f64 = 4.0;
+
+/// `items`, each with its width, in as many rows as they need: Xilem's rows don't wrap.
+fn flow(items: Vec<(f64, Any)>) -> Any {
+    let mut rows: Vec<Vec<Any>> = Vec::new();
+    let mut left = 0.0;
+    for (width, item) in items {
+        match rows.last_mut() {
+            Some(row) if left >= width => row.push(item),
+            _ => {
+                rows.push(vec![item]);
+                left = CONTENT_WIDTH;
+            }
+        }
+        left -= width + GAP;
+    }
+    let rows: Vec<_> = rows
+        .into_iter()
+        .map(|row| flex_row(row).gap(Length::px(GAP)))
+        .collect();
+    flex_col(rows)
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .gap(Length::px(GAP))
+        .boxed()
+}
+
+/// A chip and about how wide it is.
+fn chip(text: String, active: bool, theme: Theme, action: Action) -> (f64, Any) {
+    let letters = text.chars().count() as f64;
+    let width = letters * f64::from(theme.typography.small) * 0.6 + 28.0;
+    let chip = chip_button(text, active, theme, act(action)).boxed();
+    (width, chip)
+}
+
+fn chips(tabs: Vec<DrawerTab>, theme: Theme) -> Any {
+    flow(
         tabs.into_iter()
-            .map(|t| chip_button(t.label, t.active, theme, act(t.action)))
-            .collect::<Vec<_>>(),
+            .map(|t| chip(t.label, t.active, theme, t.action))
+            .collect(),
     )
-    .gap(Length::px(4.0))
+}
+
+/// Side of a sticker.
+const STICKER: f64 = 68.0;
+/// Side of a shared picture.
+const PICTURE: f64 = 92.0;
+/// Width of an emoji to pick.
+const EMOJI: f64 = 40.0;
+
+/// An emoji to pick.
+fn glyph_button(emoji: String, action: Action) -> (f64, Any) {
+    let button = button(label(emoji).text_size(20.0), act(action))
+        .padding(Length::px(6.0))
+        .corner_radius(Length::px(8.0));
+    (EMOJI, sized_box(button).width(Length::px(EMOJI)).boxed())
 }
 
 /// A picture tile: the decoded picture, or `fallback` until it is there.
 fn tile(
     s: &mut AppState,
     path: Option<&std::path::Path>,
-    fallback: String,
+    fallback: Any,
     size: f64,
     action: Option<Action>,
-    theme: Theme,
 ) -> Any {
     let brush = path.and_then(|p| s.image(p));
     let content: Any = match brush {
@@ -65,7 +117,7 @@ fn tile(
             .width(Length::px(size))
             .height(Length::px(size))
             .boxed(),
-        None => sized_box(muted_label(fallback, theme))
+        None => sized_box(fallback)
             .width(Length::px(size))
             .height(Length::px(size))
             .boxed(),
@@ -94,13 +146,12 @@ pub fn side_panel(state: &mut AppState) -> Option<Any> {
 
 fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
     let reactions = (!vm.reactions.is_empty()).then(|| {
-        flex_row(
+        flow(
             vm.reactions
                 .into_iter()
-                .map(|(emoji, action)| chip_button(emoji.to_owned(), false, theme, act(action)))
-                .collect::<Vec<_>>(),
+                .map(|(emoji, action)| glyph_button(emoji.to_owned(), action))
+                .collect(),
         )
-        .gap(Length::px(4.0))
     });
     let items: Vec<Any> = vm
         .items
@@ -114,7 +165,10 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
                 } else {
                     theme.palette.text_primary
                 });
-            button(text, act(item.action))
+            let line = flex_row((text,))
+                .main_axis_alignment(MainAxisAlignment::Start)
+                .width(Dim::Stretch);
+            button(line, act(item.action))
                 .padding(Padding::from_vh(Length::px(7.0), Length::px(12.0)))
                 .boxed()
         })
@@ -122,16 +176,14 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
     modal_shell(
         "Actions".to_owned(),
         None,
-        portal(
-            flex_col((
-                reactions,
-                flex_col(items)
-                    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                    .gap(Length::px(2.0)),
-            ))
-            .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::px(8.0)),
-        ),
+        flex_col((
+            reactions,
+            flex_col(items)
+                .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .gap(Length::px(2.0)),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(8.0)),
         theme,
         act(Action::CloseMenu),
     )
@@ -139,36 +191,22 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
 }
 
 fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
-    let tabs = flex_row(
+    let tabs = flow(
         vm.tabs
             .into_iter()
             .map(|t| {
-                chip_button(
-                    t.label.to_owned(),
-                    t.active,
-                    theme,
-                    act(Action::SetPickerTab(t.tab)),
-                )
+                let action = Action::SetPickerTab(t.tab);
+                chip(t.label.to_owned(), t.active, theme, action)
             })
-            .collect::<Vec<_>>(),
-    )
-    .gap(Length::px(4.0));
+            .collect(),
+    );
     let body: Any = match vm.tab {
-        PickerTab::Emoji => flex_row(
+        PickerTab::Emoji => flow(
             vm.emojis
                 .iter()
-                .map(|&e| {
-                    chip_button(
-                        e.to_owned(),
-                        false,
-                        theme,
-                        act(Action::InsertText(e.to_owned())),
-                    )
-                })
-                .collect::<Vec<_>>(),
-        )
-        .gap(Length::px(4.0))
-        .boxed(),
+                .map(|&e| glyph_button(e.to_owned(), Action::InsertText(e.to_owned())))
+                .collect(),
+        ),
         PickerTab::Gifs => flex_col((
             muted_label(vm.gif_hint.to_owned(), theme),
             flex_col(
@@ -176,6 +214,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
                     .into_iter()
                     .map(|(topic, text)| {
                         action_row(
+                            None,
                             text,
                             None,
                             theme,
@@ -190,31 +229,23 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
         .gap(Length::px(6.0))
         .boxed(),
         PickerTab::Stickers => {
-            let sets = flex_row(
+            let sets = flow(
                 vm.sets
                     .into_iter()
-                    .map(|s| {
-                        chip_button(s.title, s.active, theme, act(Action::OpenStickerSet(s.id)))
-                    })
-                    .collect::<Vec<_>>(),
-            )
-            .gap(Length::px(4.0));
-            let stickers: Vec<Any> = vm
+                    .map(|s| chip(s.title, s.active, theme, Action::OpenStickerSet(s.id)))
+                    .collect(),
+            );
+            let stickers = vm
                 .stickers
                 .into_iter()
                 .map(|st| {
                     let action = Action::SendSticker(st.sticker.clone());
-                    tile(
-                        state,
-                        st.image.as_deref(),
-                        st.emoji,
-                        68.0,
-                        Some(action),
-                        theme,
-                    )
+                    let fallback = label(st.emoji).text_size(STICKER as f32 * 0.6).boxed();
+                    let image = st.image.as_deref();
+                    (STICKER, tile(state, image, fallback, STICKER, Some(action)))
                 })
                 .collect();
-            flex_col((sets, flex_row(stickers).gap(Length::px(4.0))))
+            flex_col((sets, flow(stickers)))
                 .cross_axis_alignment(CrossAxisAlignment::Stretch)
                 .gap(Length::px(6.0))
                 .boxed()
@@ -223,11 +254,9 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
     modal_shell(
         "Emoji, stickers & GIFs".to_owned(),
         None,
-        portal(
-            flex_col((tabs, body))
-                .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                .gap(Length::px(8.0)),
-        ),
+        flex_col((tabs, body))
+            .cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .gap(Length::px(8.0)),
         theme,
         act(Action::TogglePicker),
     )
@@ -237,7 +266,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
 fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
     let profile = d.profile.map(|p| {
         flex_col((
-            avatar_sized(p.initials, avatar_color(p.chat_id), 72.0, theme),
+            avatar_sized(p.initials, theme.palette.peer(p.chat_id), 72.0, theme),
             heading_label(p.name, theme),
             (!p.status.is_empty()).then(|| muted_label(p.status, theme)),
             flex_col(
@@ -282,18 +311,19 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
         .rows
         .into_iter()
         .map(|r| {
-            let title = match r.checked {
-                Some(true) => format!("☑ {}", r.title),
-                Some(false) => format!("☐ {}", r.title),
-                None => r.title,
-            };
             let secondary = (!r.subtitle.is_empty()).then_some(r.subtitle);
             let action = r.action;
-            let main = action_row(title, secondary, theme, move |s: &mut AppState| {
-                if let Some(a) = action.clone() {
-                    s.dispatch(a);
-                }
-            });
+            let main = action_row(
+                r.icon.map(Icon::svg),
+                r.title,
+                secondary,
+                theme,
+                move |s: &mut AppState| {
+                    if let Some(a) = action.clone() {
+                        s.dispatch(a);
+                    }
+                },
+            );
             match r.side {
                 Some(t) => flex_row((
                     main.flex(1.0),
@@ -305,12 +335,18 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
             }
         })
         .collect();
-    let grid: Vec<Any> = d
+    let grid: Vec<_> = d
         .grid
         .into_iter()
-        .map(|t| tile(state, t.image.as_deref(), t.label, 90.0, t.action, theme))
+        .map(|t| {
+            let fallback = muted_label(t.label, theme).boxed();
+            (
+                PICTURE,
+                tile(state, t.image.as_deref(), fallback, PICTURE, t.action),
+            )
+        })
         .collect();
-    let grid = (!grid.is_empty()).then(|| flex_row(grid).gap(Length::px(5.0)));
+    let grid = (!grid.is_empty()).then(|| flow(grid));
     let footer = d.footer.map(|f| {
         let action = f.action;
         chip_button(f.title, false, theme, move |s: &mut AppState| {
@@ -330,7 +366,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
                     .map(|m| {
                         let role = m.role.map(|r| format!(" · {r}")).unwrap_or_default();
                         flex_row((
-                            avatar_sized(m.initials, avatar_color(m.user_id), 34.0, theme),
+                            avatar_sized(m.initials, theme.palette.peer(m.user_id), 34.0, theme),
                             flex_col((
                                 label(format!("{}{role}", m.name))
                                     .text_size(theme.typography.small)
@@ -363,24 +399,22 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
     modal_shell(
         d.title,
         subtitle,
-        portal(
-            flex_col((
-                profile,
-                tabs,
-                lines,
-                input,
-                notice,
-                flex_col(rows)
-                    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                    .gap(Length::px(2.0)),
-                grid,
-                footer,
-                members,
-            ))
-            .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::px(8.0))
-            .padding(Padding::from_vh(Length::px(4.0), Length::px(4.0))),
-        ),
+        flex_col((
+            profile,
+            tabs,
+            lines,
+            input,
+            notice,
+            flex_col(rows)
+                .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .gap(Length::px(2.0)),
+            grid,
+            footer,
+            members,
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(8.0))
+        .padding(Padding::from_vh(Length::px(4.0), Length::px(4.0))),
         theme,
         act(Action::CloseOverlay),
     )

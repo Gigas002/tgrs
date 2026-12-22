@@ -10,17 +10,13 @@ use xilem::{
         },
     },
     style::Style,
-    view::{ObjectFit, button, flex_col, flex_row, image, label, prose, sized_box},
+    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, label, prose, sized_box},
 };
 
 use crate::{
-    atoms::{
-        avatar::{avatar_color, avatar_sized},
-        button::chip_button,
-        label::muted_label,
-    },
+    atoms::{avatar::avatar_sized, button::chip_button, label::muted_label},
     classes::ClassExt,
-    icons::{Icon, IconTone, svg_icon},
+    icons::svg_icon,
     max_width::max_width,
     tokens::Theme,
 };
@@ -144,7 +140,7 @@ fn state_sel_card<
             label(props.sender)
                 .text_size(theme.typography.small)
                 .weight(FontWeight::SEMI_BOLD)
-                .color(avatar_color(props.sender_id))
+                .color(theme.palette.peer(props.sender_id))
         });
 
     let forward = props.forward_origin.map(|orig| {
@@ -221,7 +217,7 @@ fn state_sel_card<
             url
         };
         let link_inner = flex_row((
-            svg_icon(Icon::Link, IconTone::Accent, 14.0),
+            svg_icon(theme.icons.link, theme.palette.accent_text, 14.0),
             label(short)
                 .text_size(theme.typography.small)
                 .color(theme.palette.accent_text),
@@ -287,24 +283,15 @@ fn state_sel_card<
     .background_color(footer_bg)
     .corner_radius(footer_radius);
 
-    let action_glyph = if props.is_multi_select {
-        if props.is_selected { "✓" } else { "○" }
-    } else {
-        "⋯"
+    let (action_icon, action_color) = match (props.is_multi_select, props.is_selected) {
+        (true, true) => (theme.icons.check, theme.palette.accent_text),
+        (true, false) => (theme.icons.circle, meta_color),
+        (false, _) => (theme.icons.more, meta_color),
     };
-    let action_btn = button(
-        label(action_glyph).text_size(theme.typography.micro).color(
-            if props.is_multi_select && props.is_selected {
-                theme.palette.accent_text
-            } else {
-                meta_color
-            },
-        ),
-        on_select,
-    )
-    .with_class("bubble-action")
-    .corner_radius(Length::px(6.0))
-    .padding(Padding::from_vh(Length::px(1.0), Length::px(5.0)));
+    let action_btn = button(svg_icon(action_icon, action_color, 14.0), on_select)
+        .with_class("bubble-action")
+        .corner_radius(Length::px(6.0))
+        .padding(Padding::from_vh(Length::px(1.0), Length::px(5.0)));
 
     let footer = flex_row((footer_label, action_btn))
         .main_axis_alignment(MainAxisAlignment::End)
@@ -338,23 +325,30 @@ fn state_sel_card<
     );
 
     let align = if props.is_outgoing {
-        MainAxisAlignment::End
+        CrossAxisAlignment::End
     } else {
-        MainAxisAlignment::Start
+        CrossAxisAlignment::Start
     };
     let top_pad = if props.is_grouped { 2.0 } else { 7.0 };
 
     let group_avatar: Option<Box<xilem::AnyWidgetView<State>>> =
         (!props.is_outgoing && props.is_group_chat).then(|| {
             if props.is_last_in_group {
-                avatar_sized(sender_initials, avatar_color(props.sender_id), 33.0, theme).boxed()
+                avatar_sized(
+                    sender_initials,
+                    theme.palette.peer(props.sender_id),
+                    33.0,
+                    theme,
+                )
+                .boxed()
             } else {
                 sized_box(label("")).width(Length::px(33.0)).boxed()
             }
         });
 
-    flex_row((group_avatar, bubble))
-        .main_axis_alignment(align)
+    // The column is as wide as the row leaves it, so a long bubble wraps in a narrow chat
+    let column = flex_col((bubble,)).cross_axis_alignment(align);
+    flex_row((group_avatar, column.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::End)
         .gap(Length::px(8.0))
         .padding(Padding {

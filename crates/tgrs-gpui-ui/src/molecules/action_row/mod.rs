@@ -2,7 +2,7 @@
 
 use gpui::{Div, div, prelude::*, px};
 
-use crate::tokens::{NightPalette, Typography};
+use crate::tokens::NightPalette;
 
 /// Flat Telegram Desktop-style row with primary label and optional muted subtitle.
 pub fn action_row(primary: String, secondary: Option<String>, danger: bool) -> Div {
@@ -21,16 +21,11 @@ pub fn action_row(primary: String, secondary: Option<String>, danger: bool) -> D
         .rounded(px(8.0))
         .hover(|s| s.bg(NightPalette::surface_hover()))
         .cursor_pointer()
-        .child(
-            div()
-                .text_size(px(Typography::BODY))
-                .text_color(fg)
-                .child(primary),
-        );
+        .child(div().text_sm().text_color(fg).child(primary));
     if let Some(sub) = secondary {
         col = col.child(
             div()
-                .text_size(px(Typography::SMALL))
+                .text_xs()
                 .text_color(NightPalette::text_secondary())
                 .child(sub),
         );

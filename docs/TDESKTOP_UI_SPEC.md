@@ -4,7 +4,7 @@ This document is the shared UI and interaction specification audited directly ag
 official `tdesktop` source tree (`Telegram/SourceFiles/` and `Telegram/Resources/`).
 It serves as the single reference for bringing `tgrs-gpui`, `tgrs-xilem`, and `tgrs-ratatui`
 (within terminal constraints) to real Telegram Desktop parity, and pairs with
-[`design/tokens.json`](../design/tokens.json) for Penpot design-system sync.
+[`assets/tokens/telegram-night.json`](../assets/tokens/telegram-night.json) for Penpot design-system sync.
 
 Status key:
 - `[x]` Implemented and wired
@@ -16,7 +16,7 @@ Status key:
 
 ## 1. Shared Design System & Penpot Sync
 
-- **Token source**: [`design/tokens.json`](../design/tokens.json) contains exact W3C DTCG
+- **Token source**: [`assets/tokens/telegram-night.json`](../assets/tokens/telegram-night.json) contains exact W3C DTCG
   color & dimension tokens extracted from `tdesktop`:
   - `Telegram/Resources/night.tdesktop-theme` (`colors.tdesktop-theme`)
   - `Telegram/SourceFiles/dialogs/dialogs.style` (`dialogsRowHeight = 62px`)
@@ -25,7 +25,7 @@ Status key:
   - `Telegram/SourceFiles/info/info.style` (`topBarHeight = 54px`, `infoMinimalWidth = 324px`)
   - `Telegram/SourceFiles/window/window.style` (`columnMaximalWidthLeft = 540px`,
     `columnMinimalWidthMain = 380px`, `columnMinimalWidthThird = 292px`)
-- **Penpot workflow**: Import `design/tokens.json` directly into Penpot Tokens (or connect a
+- **Penpot workflow**: Import `assets/tokens/telegram-night.json` directly into Penpot Tokens (or connect a
   Penpot MCP server in the agent environment) so all three `tgrs-*-ui` crates (`tgrs-gpui-ui`,
   `tgrs-xilem-ui`, `tgrs-ratatui-ui`) derive their palette, spacing, radii, and component
   anatomy from one shared specification.

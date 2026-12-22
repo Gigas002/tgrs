@@ -5,11 +5,12 @@ The application and desktop services every tgrs frontend shares: the settings an
 (keychain, portals, notifications, media). It parses no command line and draws nothing;
 the frontends (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`) do.
 
-May depend on: `tgrs-core`, `tgrs-tdlib`; restricted libraries: `image`, `toml`,
+May depend on: `tgrs-core`, `tgrs-tdlib`; restricted libraries: `image`, `serde_json`, `toml`,
 `tracing-subscriber` ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |
+| `assets` | The icons and design tokens of the repository's `assets/`, embedded: `Icon` (SVG and terminal glyph), `Tokens` (colours and sizes) |
 | `config` | Finding, reading and deserializing `config.toml` |
 | `settings` | The settings: command-line overrides > `config.toml` > built-in defaults |
 | `logger` | The `tracing` subscriber: a rotated file log, plus stderr when asked |

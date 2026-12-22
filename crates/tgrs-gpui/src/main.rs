@@ -9,16 +9,20 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use tgrs_app::{
+    assets::{Icon, Tokens},
     bridge::{RunningBackend, run_logout, spawn_backend},
     settings::SharedSettings,
 };
-use tgrs_gpui_ui::{atoms::text_input::bind_input_keys, icons::Icons};
+use tgrs_gpui_ui::{atoms::text_input::bind_input_keys, icons::Icons, tokens::NightPalette};
 use tgrs_tdlib::store::Store;
 
 use crate::{
     app::{TelegramApp, bind_app_keys},
     cli::{Cli, Command},
 };
+
+/// A message's text, in rems (`text_sm`).
+const BODY_REMS: f32 = 0.875;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -57,11 +61,15 @@ fn main() -> ExitCode {
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
+    let tokens = Tokens::new(&settings.gui);
+    NightPalette::install(|name| tokens.color(name));
     let win_w = settings.gui.window_width as f32;
     let win_h = settings.gui.window_height as f32;
 
     gpui_platform::application()
-        .with_assets(Icons)
+        .with_assets(Icons {
+            source: |path| Icon::at(path).map(Icon::svg),
+        })
         .run(move |cx| {
             bind_input_keys(cx);
             bind_app_keys(cx);
@@ -75,6 +83,8 @@ fn main() -> ExitCode {
                     ..Default::default()
                 },
                 move |window, cx| {
+                    // What is sized in rems (text) follows the font size
+                    window.set_rem_size(px(tokens.size("text.body") / BODY_REMS));
                     let events = events.take().expect("window opened once");
                     cx.new(|cx| TelegramApp::new(settings, store, commands, events, window, cx))
                 },
@@ -90,4 +100,16 @@ fn main() -> ExitCode {
     thread.stop();
 
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_token_of_the_design_system_exists() {
+        let tokens = Tokens::new(&Default::default());
+        NightPalette::install(|name| tokens.color(name));
+        assert_ne!(NightPalette::peer(1), NightPalette::peer(2));
+    }
 }

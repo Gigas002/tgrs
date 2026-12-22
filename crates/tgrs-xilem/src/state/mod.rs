@@ -108,20 +108,7 @@ impl AppState {
         commands: UnboundedSender<BackendCommand>,
         events: UnboundedReceiver<BackendEvent>,
     ) -> Self {
-        let font_family: &'static str = match settings.gui.font_family.trim() {
-            "" | "sans-serif" => "sans-serif",
-            "system-ui" => "system-ui",
-            "serif" => "serif",
-            "monospace" => "monospace",
-            custom => Box::leak(custom.to_owned().into_boxed_str()),
-        };
-        let theme = Theme::new(
-            settings.gui.font_size,
-            settings.gui.compact_mode,
-            settings.gui.show_avatars,
-            settings.gui.inline_media_max_width,
-        )
-        .with_font_family(font_family);
+        let theme = crate::theme::theme(&settings.gui);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
         let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {

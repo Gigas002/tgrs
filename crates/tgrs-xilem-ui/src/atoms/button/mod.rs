@@ -7,29 +7,26 @@ use xilem::{
     view::{button, label},
 };
 
-use crate::{
-    classes::ClassExt,
-    icons::{Icon, IconTone, svg_icon},
-    tokens::Theme,
-};
+use crate::{classes::ClassExt, icons::svg_icon, tokens::Theme};
 
 /// Borderless circular/rounded SVG icon button with native Masonry hover feedback.
 pub fn svg_icon_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
-    icon: Icon,
+    icon: &'static str,
     active: bool,
+    theme: Theme,
     on_click: F,
 ) -> impl WidgetView<State> + use<State, F> {
-    let tone = if active {
-        IconTone::Accent
+    let color = if active {
+        theme.palette.accent_text
     } else {
-        IconTone::Muted
+        theme.palette.text_secondary
     };
     let class = if active {
         "icon-btn-active"
     } else {
         "icon-btn"
     };
-    button(svg_icon(icon, tone, 20.0), on_click)
+    button(svg_icon(icon, color, 20.0), on_click)
         .with_class(class)
         .corner_radius(Length::px(18.0))
         .padding(Padding::all(Length::px(7.0)))
@@ -37,10 +34,11 @@ pub fn svg_icon_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static
 
 /// Accent-tinted transparent SVG icon button (used for Telegram's blue Send plane).
 pub fn svg_accent_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
-    icon: Icon,
+    icon: &'static str,
+    theme: Theme,
     on_click: F,
 ) -> impl WidgetView<State> + use<State, F> {
-    button(svg_icon(icon, IconTone::Accent, 20.0), on_click)
+    button(svg_icon(icon, theme.palette.accent_text, 20.0), on_click)
         .with_class("icon-btn")
         .corner_radius(Length::px(18.0))
         .padding(Padding::all(Length::px(7.0)))

@@ -3,8 +3,9 @@
 
 use gpui::{
     Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    div, img, list, prelude::*, px, rgb, svg,
+    div, img, list, prelude::*, px, svg,
 };
+use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Menu, MessageOp, Open,
     view_model::{
@@ -15,7 +16,7 @@ use tgrs_app::session::{
 use tgrs_core::model::TextStyle;
 use tgrs_gpui_ui::{
     atoms::{
-        avatar::{avatar_circle, avatar_color},
+        avatar::avatar_circle,
         selectable_text::{SelectableText, StyledRun, word_bounds_at},
     },
     tokens::NightPalette,
@@ -34,8 +35,8 @@ fn bar_button(id: &'static str, label: String, primary: bool, danger: bool) -> g
         .rounded(px(6.))
         .when(primary, |d| {
             d.bg(NightPalette::accent())
-                .hover(|s| s.bg(rgb(0x5E94CE)))
-                .text_color(rgb(0xFFFFFF))
+                .hover(|s| s.bg(NightPalette::accent_hover()))
+                .text_color(NightPalette::on_accent())
         })
         .when(!primary, |d| {
             d.bg(NightPalette::surface_elevated())
@@ -62,7 +63,7 @@ fn corner_badge(count: i32) -> Div {
         .bg(NightPalette::badge_unread())
         .text_xs()
         .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(rgb(0xFFFFFF))
+        .text_color(NightPalette::on_accent())
         .child(count.to_string())
 }
 
@@ -217,7 +218,7 @@ impl TelegramApp {
                         .when(h.is_forum, |row| {
                             row.child(icon_btn(
                                 "btn-topics",
-                                "icons/topics.svg",
+                                Icon::Topics,
                                 h.topics_open,
                                 cx.listener(move |this, _, _, cx| {
                                     this.dispatch(Action::ToggleForumTopics(chat_id), cx);
@@ -226,7 +227,7 @@ impl TelegramApp {
                         })
                         .child(icon_btn(
                             "btn-search",
-                            "icons/search.svg",
+                            Icon::Search,
                             h.search_open,
                             cx.listener(|this, _, _, cx| {
                                 this.dispatch(Action::Open(Open::SearchMessages), cx);
@@ -234,7 +235,7 @@ impl TelegramApp {
                         ))
                         .child(icon_btn(
                             "btn-pins",
-                            "icons/pin.svg",
+                            Icon::Pin,
                             h.pins_open,
                             cx.listener(|this, _, _, cx| {
                                 this.dispatch(Action::Open(Open::PinnedMessages), cx);
@@ -242,7 +243,7 @@ impl TelegramApp {
                         ))
                         .child(icon_btn(
                             "btn-info",
-                            "icons/info.svg",
+                            Icon::Info,
                             h.profile_open,
                             cx.listener(move |this, _, _, cx| {
                                 this.dispatch(Action::Open(Open::Profile(chat_id)), cx);
@@ -250,7 +251,7 @@ impl TelegramApp {
                         ))
                         .child(icon_btn(
                             "btn-more",
-                            "icons/more.svg",
+                            Icon::More,
                             false,
                             cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                                 this.open_menu(Menu::Chat { chat_id }, ev.position(), cx);
@@ -314,7 +315,7 @@ impl TelegramApp {
                 )
                 .child(icon_btn(
                     "btn-pin-strip-all",
-                    "icons/menu.svg",
+                    Icon::Menu,
                     false,
                     cx.listener(|this, _, _, cx| {
                         this.dispatch(Action::Open(Open::PinnedMessages), cx);
@@ -393,7 +394,19 @@ impl TelegramApp {
                         .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
                             this.dispatch(Action::ScrollDownOrReturn(ev.modifiers().control), cx);
                         }))
-                        .child(if c.can_return { "↩" } else { "↓" })
+                        .child(icon_view(
+                            if c.can_return {
+                                Icon::Return
+                            } else {
+                                Icon::Down
+                            },
+                            20.,
+                            if c.can_return {
+                                NightPalette::accent_text()
+                            } else {
+                                NightPalette::text_primary()
+                            },
+                        ))
                         .when(c.unread > 0 && !c.can_return, |b| {
                             b.child(corner_badge(c.unread))
                         }),
@@ -453,6 +466,7 @@ impl TelegramApp {
         };
 
         let mut bubble = div()
+            .min_w_0()
             .max_w(px(MSG_MAX_WIDTH))
             .px(if bare { px(2.) } else { px(12.) })
             .py(if bare { px(2.) } else { px(7.) })
@@ -469,7 +483,7 @@ impl TelegramApp {
                     div()
                         .text_xs()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(avatar_color(m.sender_seed))
+                        .text_color(NightPalette::peer(m.sender_seed))
                         .child(m.sender.clone()),
                 )
             })
@@ -617,12 +631,11 @@ impl TelegramApp {
                     ("msg-text", mid as usize),
                     text,
                     NightPalette::text_primary().into(),
-                    NightPalette::text_selection(),
+                    NightPalette::text_selection().into(),
                 )
                 .styled_runs(runs)
                 .accent_color(NightPalette::accent_text().into())
                 .spoiler_revealed(!m.has_spoiler || m.spoiler_revealed)
-                .text_metrics(px(14.0), px(20.0))
                 .selection(sel_range)
                 .dragging(sel_dragging)
                 .on_mouse_down(move |idx, clicks, window, cx| {
@@ -789,7 +802,7 @@ impl TelegramApp {
                     }))
                     .child(
                         svg()
-                            .path("icons/link.svg")
+                            .path(Icon::Link.path())
                             .size(px(13.))
                             .text_color(NightPalette::accent_text()),
                     )
@@ -915,7 +928,7 @@ impl TelegramApp {
                         if m.show_avatar {
                             d.child(avatar_circle(
                                 m.initials.clone(),
-                                avatar_color(m.sender_seed),
+                                NightPalette::peer(m.sender_seed),
                                 33.0,
                                 false,
                             ))

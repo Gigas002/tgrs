@@ -2,7 +2,7 @@
 
 use gpui::{Div, FontWeight, div, prelude::*, px};
 
-use crate::tokens::{NightPalette, Typography};
+use crate::tokens::NightPalette;
 
 /// Centered subtle date/system pill (`Today`, `Dec 15`).
 pub fn date_pill(label: String) -> Div {
@@ -13,7 +13,7 @@ pub fn date_pill(label: String) -> Div {
             .rounded(px(12.0))
             .bg(NightPalette::date_pill())
             .text_color(NightPalette::text_primary())
-            .text_size(px(Typography::MICRO))
+            .text_xs()
             .font_weight(FontWeight::MEDIUM)
             .child(label),
     )

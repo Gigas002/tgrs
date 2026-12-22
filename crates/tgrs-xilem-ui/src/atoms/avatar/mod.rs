@@ -1,4 +1,4 @@
-//! Circular initials avatar atom and deterministic Telegram tint helper.
+//! Circular initials avatar atom.
 
 use xilem::{
     Color, FontWeight, WidgetView,
@@ -51,20 +51,3 @@ pub fn avatar_sized<State: 'static>(
         Dim::Fixed(Length::px(size)),
     ))
 }
-
-/// Picks a deterministic Telegram-style avatar/sender tint from a numeric id.
-pub fn avatar_color(id: i64) -> Color {
-    const COLORS: [Color; 6] = [
-        Color::from_rgb8(0xE1, 0x70, 0x76),
-        Color::from_rgb8(0xED, 0xA8, 0x6C),
-        Color::from_rgb8(0xA6, 0x95, 0xE7),
-        Color::from_rgb8(0x7B, 0xC8, 0x62),
-        Color::from_rgb8(0x65, 0xAA, 0xDD),
-        Color::from_rgb8(0xEE, 0x7A, 0xAE),
-    ];
-    let idx = (id.unsigned_abs() as usize) % COLORS.len();
-    COLORS[idx]
-}
-
-#[cfg(test)]
-mod tests;

@@ -1,9 +1,5 @@
-//! Design tokens for `tgrs-gpui` (Telegram Desktop Night theme).
+//! The design tokens as GPUI has them.
 
 pub mod palette;
-pub mod spacing;
-pub mod typography;
 
 pub use palette::NightPalette;
-pub use spacing::Spacing;
-pub use typography::Typography;

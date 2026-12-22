@@ -9,7 +9,7 @@ pub mod folder_tab;
 pub mod label;
 pub mod status_banner;
 
-pub use avatar::{avatar, avatar_color};
+pub use avatar::avatar;
 pub use badge::badge;
 pub use button::{chip_button, icon_button, svg_accent_button, svg_icon_button};
 pub use date_pill::date_pill;

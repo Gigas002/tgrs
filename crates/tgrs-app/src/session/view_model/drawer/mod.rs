@@ -12,6 +12,7 @@ use tgrs_core::model::{
 
 use super::initials;
 use crate::{
+    assets::Icon,
     bridge::BackendCommand,
     photo::can_send_as_photo,
     session::{
@@ -61,8 +62,8 @@ pub struct DrawerRow {
     pub subtitle: String,
     /// What a click does; `None`: not clickable.
     pub action: Option<Action>,
-    /// A checkbox state, for rows that toggle.
-    pub checked: Option<bool>,
+    /// Drawn before the title: a checkbox, the state of a download.
+    pub icon: Option<Icon>,
     /// A second action, as a small button (`Cancel` on a download).
     pub side: Option<DrawerTab>,
 }
@@ -73,7 +74,7 @@ impl DrawerRow {
             title: title.into(),
             subtitle: subtitle.into(),
             action,
-            checked: None,
+            icon: None,
             side: None,
         }
     }
@@ -85,9 +86,40 @@ impl DrawerRow {
         action: Action,
     ) -> Self {
         Self {
-            checked: Some(checked),
+            icon: Some(if checked {
+                Icon::CheckboxOn
+            } else {
+                Icon::CheckboxOff
+            }),
             ..Self::new(title, subtitle, Some(action))
         }
+    }
+}
+
+fn found<T>(results: &Search<T>) -> &[T] {
+    match results {
+        Search::Found(found) => found,
+        Search::Typing | Search::Searching => &[],
+    }
+}
+
+/// What a search says instead of results.
+fn search_notice<T>(results: &Search<T>) -> Option<String> {
+    let notice = match results {
+        Search::Searching => "Searching…",
+        Search::Found(found) if found.is_empty() => "Nothing found",
+        Search::Typing | Search::Found(_) => return None,
+    };
+    Some(notice.to_owned())
+}
+
+/// What a download's row starts with.
+pub fn transfer_icon(state: &TransferState) -> Icon {
+    match state {
+        TransferState::Downloading => Icon::Download,
+        TransferState::Paused => Icon::Pause,
+        TransferState::Done => Icon::Check,
+        TransferState::Cancelled | TransferState::Failed(_) => Icon::Close,
     }
 }
 
@@ -602,34 +634,26 @@ impl Session {
                 }
                 d.rows = transfers
                     .into_iter()
-                    .map(|t| {
-                        let icon = match t.state {
-                            TransferState::Downloading => "⬇",
-                            TransferState::Paused => "⏸",
-                            TransferState::Done => "✓",
-                            TransferState::Cancelled | TransferState::Failed(_) => "✗",
-                        };
-                        DrawerRow {
-                            side: (!t.is_finished()).then(|| DrawerTab {
-                                label: "Cancel".to_owned(),
-                                active: false,
-                                action: Action::Command(BackendCommand::CancelTransfer(t.file_id)),
+                    .map(|t| DrawerRow {
+                        icon: Some(transfer_icon(&t.state)),
+                        side: (!t.is_finished()).then(|| DrawerTab {
+                            label: "Cancel".to_owned(),
+                            active: false,
+                            action: Action::Command(BackendCommand::CancelTransfer(t.file_id)),
+                        }),
+                        ..DrawerRow::new(
+                            t.name.clone(),
+                            t.status_text(),
+                            cmd(match t.state {
+                                TransferState::Downloading => {
+                                    BackendCommand::PauseTransfer(t.file_id)
+                                }
+                                TransferState::Done => {
+                                    BackendCommand::ResumeTransfer(t.file_id, TransferPurpose::Open)
+                                }
+                                _ => BackendCommand::ResumeTransfer(t.file_id, t.purpose),
                             }),
-                            ..DrawerRow::new(
-                                format!("{icon} {}", t.name),
-                                t.status_text(),
-                                cmd(match t.state {
-                                    TransferState::Downloading => {
-                                        BackendCommand::PauseTransfer(t.file_id)
-                                    }
-                                    TransferState::Done => BackendCommand::ResumeTransfer(
-                                        t.file_id,
-                                        TransferPurpose::Open,
-                                    ),
-                                    _ => BackendCommand::ResumeTransfer(t.file_id, t.purpose),
-                                }),
-                            )
-                        }
+                        )
                     })
                     .collect();
                 d
@@ -978,20 +1002,3 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
-
-fn found<T>(results: &Search<T>) -> &[T] {
-    match results {
-        Search::Found(found) => found,
-        Search::Typing | Search::Searching => &[],
-    }
-}
-
-/// What a search says instead of results.
-fn search_notice<T>(results: &Search<T>) -> Option<String> {
-    let notice = match results {
-        Search::Searching => "Searching…",
-        Search::Found(found) if found.is_empty() => "Nothing found",
-        Search::Typing | Search::Found(_) => return None,
-    };
-    Some(notice.to_owned())
-}

@@ -1,97 +1,93 @@
-//! Telegram Desktop Night color palette.
+//! The colors, from the shared design tokens.
 
 use xilem::Color;
 
-/// Color palette matching Telegram Desktop's official Night theme.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Palette {
-    /// Chat canvas background (`#0E1621`).
-    pub bg: Color,
-    /// Sidebar, header, and composer surface (`#17212B`).
-    pub surface: Color,
-    /// Sidebar row hover surface (`#202B36`).
-    pub surface_hover: Color,
-    /// Search input, modals, and icon button hover surfaces (`#242F3D`).
-    pub surface_elevated: Color,
-    /// Elevated button hover (`#2D3B4D`).
-    pub surface_elevated_hover: Color,
-    /// Active/selected chat row (`#2B5278`).
-    pub surface_selected: Color,
-    /// Active/selected chat row hover (`#2E5A85`).
-    pub surface_selected_hover: Color,
-    /// Hairline divider between panes (`#0E1621` / `#101921`).
-    pub border: Color,
-    /// Primary text (`#F5F5F5`).
-    pub text_primary: Color,
-    /// Secondary/metadata text (`#7F91A4`).
-    pub text_secondary: Color,
-    /// Muted timestamp on incoming bubbles (`#6C7883`).
-    pub meta_in: Color,
-    /// Muted timestamp/checks on outgoing bubbles (`#82B1D9`).
-    pub meta_out: Color,
-    /// Primary Telegram blue accent (`#5288C1`).
-    pub accent: Color,
-    /// Primary Telegram blue hover (`#5E94CE`).
-    pub accent_hover: Color,
-    /// Bright accent text for links & active tabs (`#6AB2F2`).
-    pub accent_text: Color,
-    /// Text on accent background (`#FFFFFF`).
-    pub accent_fg: Color,
-    /// Incoming message bubble (`#182533`).
-    pub bubble_in: Color,
-    /// Outgoing message bubble (`#2B5278`).
-    pub bubble_out: Color,
-    /// Selected message bubble highlight (`#24425E`).
-    pub bubble_selected: Color,
-    /// Unread counter badge (unmuted, `#5288C1`).
-    pub badge_unread: Color,
-    /// Unread counter badge (muted, `#3E546A`).
-    pub badge_muted: Color,
-    /// Date divider pill (`#1D2A39`).
-    pub date_pill: Color,
-    /// Error / destructive action (`#E05D5D`).
-    pub danger: Color,
-    /// Warning (`#E5B567`).
-    pub warning: Color,
-    /// Success / online (`#5DC178`).
-    pub success: Color,
+/// Tokens of the colors of people, by their ID.
+const PEERS: [&str; 8] = [
+    "peer.1", "peer.2", "peer.3", "peer.4", "peer.5", "peer.6", "peer.7", "peer.8",
+];
+
+fn rgba(color: u32) -> Color {
+    let [r, g, b, a] = color.to_be_bytes();
+    Color::from_rgba8(r, g, b, a)
 }
 
-impl Default for Palette {
-    fn default() -> Self {
-        Self::night()
-    }
+macro_rules! palette {
+    ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        /// The colors by what they are for.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Palette {
+            $($(#[$doc])* pub $role: Color,)*
+            peers: [Color; PEERS.len()],
+        }
+
+        impl Palette {
+            /// Takes every color from `color`, which knows them by token name as
+            /// `0xRRGGBBAA`.
+            pub fn new(color: impl Fn(&str) -> u32) -> Self {
+                Self {
+                    $($role: rgba(color($token)),)*
+                    peers: PEERS.map(|token| rgba(color(token))),
+                }
+            }
+        }
+    };
+}
+
+palette! {
+    /// Chat canvas.
+    bg = "surface.bg",
+    /// Sidebar, header and composer.
+    surface = "surface.window",
+    /// A hovered row.
+    surface_hover = "surface.hover",
+    /// Inputs, panels and hovered icon buttons.
+    surface_elevated = "surface.elevated",
+    /// A hovered button on a panel.
+    surface_elevated_hover = "surface.elevatedHover",
+    /// The open chat.
+    surface_selected = "surface.active",
+    /// The open chat, hovered.
+    surface_selected_hover = "surface.activeHover",
+    /// Hairline between panes.
+    border = "surface.border",
+    /// Text.
+    text_primary = "text.primary",
+    /// Less important text, and icons.
+    text_secondary = "text.secondary",
+    /// Time in an incoming bubble.
+    meta_in = "message.inDate",
+    /// Time and checks in an outgoing bubble.
+    meta_out = "message.outDate",
+    /// Telegram's blue.
+    accent = "accent.primary",
+    /// The blue, hovered.
+    accent_hover = "accent.primaryHover",
+    /// Links, active tabs and the send icon.
+    accent_text = "text.accent",
+    /// Text on an accent or a picture.
+    accent_fg = "text.onAccent",
+    /// Incoming bubble.
+    bubble_in = "message.inBg",
+    /// Outgoing bubble.
+    bubble_out = "message.outBg",
+    /// Selected bubble.
+    bubble_selected = "message.selectedBg",
+    /// Unread count.
+    badge_unread = "accent.unread",
+    /// Unread count of a muted chat.
+    badge_muted = "accent.unreadMuted",
+    /// Behind dates between messages.
+    date_pill = "message.serviceBg",
+    /// What destroys something, and errors.
+    danger = "accent.danger",
+    /// Someone online.
+    online = "accent.online",
 }
 
 impl Palette {
-    /// Official Telegram Desktop Night theme palette.
-    pub const fn night() -> Self {
-        Self {
-            bg: Color::from_rgb8(0x0E, 0x16, 0x21),
-            surface: Color::from_rgb8(0x17, 0x21, 0x2B),
-            surface_hover: Color::from_rgb8(0x20, 0x2B, 0x36),
-            surface_elevated: Color::from_rgb8(0x24, 0x2F, 0x3D),
-            surface_elevated_hover: Color::from_rgb8(0x2D, 0x3B, 0x4D),
-            surface_selected: Color::from_rgb8(0x2B, 0x52, 0x78),
-            surface_selected_hover: Color::from_rgb8(0x2E, 0x5A, 0x85),
-            border: Color::from_rgb8(0x10, 0x19, 0x21),
-            text_primary: Color::from_rgb8(0xF5, 0xF5, 0xF5),
-            text_secondary: Color::from_rgb8(0x7F, 0x91, 0xA4),
-            meta_in: Color::from_rgb8(0x6C, 0x78, 0x83),
-            meta_out: Color::from_rgb8(0x82, 0xB1, 0xD9),
-            accent: Color::from_rgb8(0x52, 0x88, 0xC1),
-            accent_hover: Color::from_rgb8(0x5E, 0x94, 0xCE),
-            accent_text: Color::from_rgb8(0x6A, 0xB2, 0xF2),
-            accent_fg: Color::from_rgb8(0xFF, 0xFF, 0xFF),
-            bubble_in: Color::from_rgb8(0x18, 0x25, 0x33),
-            bubble_out: Color::from_rgb8(0x2B, 0x52, 0x78),
-            bubble_selected: Color::from_rgb8(0x24, 0x42, 0x5E),
-            badge_unread: Color::from_rgb8(0x52, 0x88, 0xC1),
-            badge_muted: Color::from_rgb8(0x3E, 0x54, 0x6A),
-            date_pill: Color::from_rgb8(0x1D, 0x2A, 0x39),
-            danger: Color::from_rgb8(0xE0, 0x5D, 0x5D),
-            warning: Color::from_rgb8(0xE5, 0xB5, 0x67),
-            success: Color::from_rgb8(0x5D, 0xC1, 0x78),
-        }
+    /// The color of the name and the picture of the person or chat `id`.
+    pub fn peer(&self, id: i64) -> Color {
+        self.peers[(id.unsigned_abs() % 8) as usize]
     }
 }

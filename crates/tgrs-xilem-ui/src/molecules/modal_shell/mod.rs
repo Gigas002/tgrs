@@ -19,7 +19,6 @@ use crate::{
         divider::h_divider,
         label::{heading_label, muted_label},
     },
-    icons::Icon,
     tokens::Theme,
 };
 
@@ -43,7 +42,7 @@ pub fn modal_shell<
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .gap(Length::px(2.0))
         .flex(1.0),
-        svg_icon_button(Icon::Close, false, on_close),
+        svg_icon_button(theme.icons.close, false, theme, on_close),
     ))
     .main_axis_alignment(MainAxisAlignment::SpaceBetween)
     .cross_axis_alignment(CrossAxisAlignment::Center)

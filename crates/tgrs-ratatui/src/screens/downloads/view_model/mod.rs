@@ -1,7 +1,8 @@
 //! What the downloads popup shows, from its state: the popup list's title, rows and selection.
 
-use super::{Downloads, TITLE, state_icon};
+use super::{Downloads, TITLE};
 use ratatui::text::Span;
+use tgrs_app::session::view_model::drawer::transfer_icon;
 use tgrs_core::model::TransferState;
 use tgrs_ratatui_ui::molecules::popup_list::{PopupRow, Props};
 
@@ -26,7 +27,7 @@ pub fn build(downloads: &Downloads) -> Option<Props> {
                 key: String::new(),
                 label: vec![Span::raw(format!(
                     "{} {} · {}",
-                    state_icon(&transfer.state),
+                    transfer_icon(&transfer.state).glyph(),
                     transfer.name,
                     transfer.status_text()
                 ))],

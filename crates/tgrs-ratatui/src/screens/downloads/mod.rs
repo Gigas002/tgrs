@@ -21,16 +21,6 @@ use tokio::sync::mpsc::UnboundedSender;
 
 const TITLE: &str = "Downloads · p pause/resume · x cancel · enter open · c clear";
 
-/// What a download's row starts with.
-fn state_icon(state: &TransferState) -> &'static str {
-    match state {
-        TransferState::Downloading => "⬇",
-        TransferState::Paused => "⏸",
-        TransferState::Done => "✓",
-        TransferState::Cancelled | TransferState::Failed(_) => "✗",
-    }
-}
-
 /// The downloads popup.
 pub struct Downloads {
     app_context: Arc<AppContext>,

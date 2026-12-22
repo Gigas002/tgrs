@@ -91,9 +91,12 @@ fn forward_picker_filters_and_toggles() {
         titles(&d),
         ["Hide sender name (send as copy)", "UI Design Notes"]
     );
-    assert_eq!(d.rows[0].checked, Some(false));
+    assert_eq!(d.rows[0].icon, Some(Icon::CheckboxOff));
     h.act(d.rows[0].action.clone().unwrap());
-    assert_eq!(h.session.drawer_vm().unwrap().rows[0].checked, Some(true));
+    assert_eq!(
+        h.session.drawer_vm().unwrap().rows[0].icon,
+        Some(Icon::CheckboxOn)
+    );
 }
 
 #[test]
@@ -176,8 +179,9 @@ fn chat_notification_settings_come_first_and_fall_back_to_the_scope() {
         },
     )));
     let d = h.session.drawer_vm().unwrap();
-    let checked: Vec<_> = d.rows.iter().map(|r| r.checked).collect();
-    assert_eq!(checked, [Some(false), Some(false), Some(true), Some(false)]);
+    let on = Some(Icon::CheckboxOn);
+    let on: Vec<_> = d.rows.iter().map(|r| r.icon == on).collect();
+    assert_eq!(on, [false, false, true, false]);
     assert!(matches!(
         d.rows[0].action,
         Some(Action::Command(BackendCommand::SetNotificationOption {

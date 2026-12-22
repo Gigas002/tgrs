@@ -32,7 +32,7 @@ outside the repository (Claude Code: its scratchpad), never in it.
 | Write or update the plan | [docs/agents/PLANNING.md](docs/agents/PLANNING.md), [docs/templates/PLAN.md](docs/templates/PLAN.md) |
 | Know how code must be structured (always), and this repository's crates (§0) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Know the crates and what may depend on what (a rule, checked by a gate) | [crates/README.md](crates/README.md), each crate's `README.md` |
-| Build or change a UI (screens, widgets, the design system) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.1, §7.8, [docs/TDESKTOP_UI_SPEC.md](docs/TDESKTOP_UI_SPEC.md), [design/tokens.json](design/tokens.json) |
+| Build or change a UI (screens, widgets, the design system) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.1, §7.8, [docs/TDESKTOP_UI_SPEC.md](docs/TDESKTOP_UI_SPEC.md), [assets/](assets/) |
 | Know the project's own topics | [docs/TELEGRAM_FEATURE_MATRIX.md](docs/TELEGRAM_FEATURE_MATRIX.md), [docs/USAGE.md](docs/USAGE.md) |
 | Know why something is the way it is | [docs/DECISIONS.md](docs/DECISIONS.md) |
 | Resume work in progress | `docs/PLAN.md` (Progress section), `git log` |

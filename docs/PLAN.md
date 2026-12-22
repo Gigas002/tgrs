@@ -101,10 +101,11 @@ frontends, union of capabilities.
 
 ### M5. Shared assets
 
-- [ ] 5.1 `assets/` at the repository root, embedded at build time: `icons/*.svg` (from
-      the SVGs hard-coded in the GUI design systems), `tokens/*.json` (W3C design tokens,
-      from `design/tokens.json`), `locales/en/*.ftl`. The GUI design systems map the
-      tokens to their toolkit; the TUI keeps `theme.toml` and takes icons and strings.
+- [x] 5.1 `assets/` at the repository root, embedded at build time: `icons/*.svg` (from
+      the SVGs hard-coded in the GUI design systems) and `tokens/*.json` (W3C design
+      tokens, moved from `design/`). The GUI design systems map the tokens to their
+      toolkit; the TUI keeps `theme.toml` and takes its glyphs from `icons/glyphs.json`.
+      The strings (`locales/en/*.ftl`) come with M6.
 
 ### M6. Fluent i18n
 
@@ -145,3 +146,4 @@ frontends, union of capabilities.
 - `a50736f`, `422adaa`, `e2701cc`, `3b865bd`: Matched Penpot 68px vertical Folders Rail, 44px Pinned Message Strip, Unread divider, 33px incoming group avatars, corner badges, Members list, tabbed Emoji/Stickers/GIFs popover, `tdesktop` shortcuts in GPUI, Xilem parity, and Ratatui folder tabs (`[` / `]`) + multi-select (`v`).
 - `57fb15f`, `743e4e4`, `f5ac2ff`, `ceb8b9f`: Deep `tdesktop` behavioral parity passes — `ForwardOrigin` headers, `ReplyReturnStack` (`↩` / `Ctrl+Click` `↓`), `MovePinnedChat`, TDLib `parseMarkdown` + GPUI `Ctrl+B/I/Shift+X/M/P` formatting shortcuts, Quote & Reply, smart `Ctrl+V` non-text attachment paste, window drag-and-drop (`ExternalPaths`), `SendAsPrompt` captions, rich formatted entity rendering (`bold`, `italic`, `underline`, `strikethrough`, `code`, `link`, `mention`, click-to-reveal `spoiler`), `Copy code`, cross-chat global message search, and real unread-mention (`@`) jump.
 - 4.4: `tgrs_app::bridge` runs every frontend's requests: `Connection` (sign-in, database key), `Backend` (commands in ordered queues, events back). The TUI's run loop lost its own copies of them (about 1,600 lines with keychain and media helpers); a chat's commands, their labels and why one doesn't apply moved to `tgrs-core`.
+- 5.1: `tgrs_app::assets`: `Icon` (SVG and terminal glyph) and `Tokens` (colours, sizes with `gui.font_size` and `gui.compact_mode` applied); the design systems take both as plain values. The TUI got `--demo` (`7d1e876`).

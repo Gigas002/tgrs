@@ -11,7 +11,7 @@ fn folders_count_unread_chats_and_mark_the_active_one() {
     let vm = h.session.chat_list_vm();
     assert_eq!(vm.folders.len(), ChatFolderFilter::ALL.len());
     let all = &vm.folders[0];
-    assert!(all.active && all.unread == 2 && all.icon == "folder_all");
+    assert!(all.active && all.unread == 2 && all.icon == crate::assets::Icon::FolderAll);
     let archive = vm.folders.last().unwrap();
     assert_eq!((archive.label, archive.unread), ("Archive", 1));
 }

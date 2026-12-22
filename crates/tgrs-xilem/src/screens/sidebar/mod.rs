@@ -1,11 +1,12 @@
 //! The folders rail, the chat list and a forum's topics, drawn from the session's
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
+use tgrs_app::assets::Icon;
 use tgrs_app::session::{Action, Menu, Open, view_model::chat_list::TopicListVm};
 use tgrs_xilem_ui::{
     atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
     classes::ClassExt,
-    icons::Icon,
+    icons::svg_icon,
     molecules::{
         action_row::action_row,
         chat_row::{ChatRowProps, chat_row},
@@ -26,18 +27,6 @@ use xilem::{
 };
 
 use crate::state::AppState;
-
-/// The glyph drawn for a folder icon name, until the icons come from `assets/`.
-fn folder_glyph(icon: &str) -> &'static str {
-    match icon {
-        "folder_unread" => "●",
-        "folder_personal" => "👤",
-        "folder_groups" => "👥",
-        "folder_channels" => "📢",
-        "folder_archive" => "📦",
-        _ => "💬",
-    }
-}
 
 /// The 68 px folders rail: the menu button and the folders with their unread counts.
 pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
@@ -68,7 +57,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
                 )
             });
             let inner = flex_col((
-                label(folder_glyph(f.icon)).text_size(15.0).color(fg),
+                svg_icon(f.icon.svg(), fg, 20.0),
                 label(f.label)
                     .font(theme.font_family())
                     .text_size(10.0)
@@ -97,7 +86,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
         .collect();
 
     flex_col((
-        svg_icon_button(Icon::Menu, menu_open, |s: &mut AppState| {
+        svg_icon_button(Icon::Menu.svg(), menu_open, theme, |s: &mut AppState| {
             s.dispatch(Action::Open(Open::MainMenu));
         }),
         flex_col(items)
@@ -181,7 +170,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
 
 fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let header = flex_row((
-        svg_icon_button(Icon::Close, false, |s: &mut AppState| {
+        svg_icon_button(Icon::Close.svg(), false, theme, |s: &mut AppState| {
             s.dispatch(Action::CloseForumTopics);
         }),
         flex_col((
@@ -199,6 +188,7 @@ fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use
 
     let mut rows: Vec<Box<xilem::AnyWidgetView<AppState>>> = vec![
         action_row(
+            None,
             "All messages".to_owned(),
             Some("View entire forum".to_owned()),
             theme,
@@ -208,14 +198,21 @@ fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use
     ];
     rows.extend(vm.topics.into_iter().map(|t| {
         let tid = t.topic_id;
-        let marker = if t.selected { "▸ " } else { "" };
         let unread = if t.unread > 0 {
             format!(" · {}", t.unread)
         } else {
             String::new()
         };
         action_row(
-            format!("{marker}# {}{unread}", t.name),
+            Some(
+                if t.selected {
+                    Icon::Marker
+                } else {
+                    Icon::Topics
+                }
+                .svg(),
+            ),
+            format!("{}{unread}", t.name),
             Some(format!("{} · {}", t.time, t.snippet)),
             theme,
             move |s: &mut AppState| s.dispatch(Action::SelectTopic(Some(tid))),

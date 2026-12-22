@@ -2,6 +2,7 @@
 //! the pinned strip, and the messages the list can reach, laid out for its width.
 
 use ratatui::layout::Rect;
+use tgrs_app::assets::Icon;
 
 use super::ChatWindow;
 use crate::{
@@ -197,7 +198,7 @@ fn pins(window: &ChatWindow) -> Pins {
         }
     };
     Pins {
-        label: "📌 Pinned".to_owned(),
+        label: format!("{} Pinned", Icon::Pin.glyph()),
         hint: format!("  {open_keys} to browse"),
         preview: if preview.is_empty() {
             "(no preview)".to_owned()

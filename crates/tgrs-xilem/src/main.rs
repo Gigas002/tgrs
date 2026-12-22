@@ -4,6 +4,7 @@ mod bridge;
 mod cli;
 mod screens;
 mod state;
+mod theme;
 
 use std::{process::ExitCode, sync::Arc};
 

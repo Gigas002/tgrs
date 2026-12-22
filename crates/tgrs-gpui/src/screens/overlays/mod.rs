@@ -2,14 +2,12 @@
 //! [`DrawerVm`](tgrs_app::session::view_model::drawer::DrawerVm).
 
 use gpui::{Context, Div, ObjectFit, SharedString, div, img, prelude::*, px};
+use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action,
     view_model::drawer::{DrawerRow, DrawerTab, ProfileHeaderVm},
 };
-use tgrs_gpui_ui::{
-    atoms::avatar::{avatar_circle, avatar_color},
-    tokens::NightPalette,
-};
+use tgrs_gpui_ui::{atoms::avatar::avatar_circle, tokens::NightPalette};
 
 use crate::app::{TelegramApp, helpers::*};
 
@@ -22,16 +20,12 @@ fn secondary(text: impl Into<SharedString>) -> Div {
 
 impl TelegramApp {
     fn row(&self, idx: usize, row: DrawerRow, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let title = match row.checked {
-            Some(true) => format!("☑ {}", row.title),
-            Some(false) => format!("☐ {}", row.title),
-            None => row.title,
-        };
         let action = row.action;
         let side = row.side.map(|t| self.chip(("drawer-row-side", idx), t, cx));
         let main = drawer_row(
             ("drawer-row", idx),
-            title,
+            row.icon,
+            row.title,
             row.subtitle,
             action.is_some(),
             cx.listener(move |this, _, _, cx| {
@@ -84,7 +78,7 @@ impl TelegramApp {
                 .rounded_full()
                 .overflow_hidden()
                 .child(img(path).size(px(72.)).object_fit(ObjectFit::Cover)),
-            None => avatar_circle(p.initials, avatar_color(p.chat_id), 72.0, false),
+            None => avatar_circle(p.initials, NightPalette::peer(p.chat_id), 72.0, false),
         };
         div()
             .flex()
@@ -259,7 +253,7 @@ impl TelegramApp {
                             .gap(px(10.))
                             .child(avatar_circle(
                                 m.initials,
-                                avatar_color(m.user_id),
+                                NightPalette::peer(m.user_id),
                                 34.0,
                                 m.online,
                             ))
@@ -337,7 +331,7 @@ impl TelegramApp {
                         )
                         .child(icon_btn(
                             "drawer-close",
-                            "icons/close.svg",
+                            Icon::Close,
                             false,
                             cx.listener(|this, _, _, cx| this.dispatch(Action::CloseOverlay, cx)),
                         )),

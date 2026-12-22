@@ -1,7 +1,7 @@
 //! The sign-in screen (phone, QR code, codes, password, registration), drawn from the
 //! session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
-use gpui::{Context, Div, div, img, prelude::*, px, rgb};
+use gpui::{Context, Div, div, img, prelude::*, px};
 use tgrs_app::session::Action;
 use tgrs_gpui_ui::tokens::NightPalette;
 
@@ -73,7 +73,7 @@ impl TelegramApp {
                                 div()
                                     .p(px(10.))
                                     .rounded(px(12.))
-                                    .bg(rgb(0xFFFFFF))
+                                    .bg(NightPalette::on_accent())
                                     .child(img(qr_img).w(px(220.)).h(px(220.))),
                             ),
                         )
@@ -96,10 +96,10 @@ impl TelegramApp {
                                         .py(px(8.))
                                         .rounded(px(8.))
                                         .bg(NightPalette::accent())
-                                        .hover(|s| s.bg(rgb(0x5E94CE)))
+                                        .hover(|s| s.bg(NightPalette::accent_hover()))
                                         .text_sm()
                                         .font_weight(gpui::FontWeight::MEDIUM)
-                                        .text_color(rgb(0xFFFFFF))
+                                        .text_color(NightPalette::on_accent())
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.dispatch(Action::SubmitAuth, cx);
