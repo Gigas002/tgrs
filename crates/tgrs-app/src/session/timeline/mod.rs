@@ -9,6 +9,8 @@ use std::{
 
 use tgrs_core::model::{MessageEntry, ReplyReturnStack, TdMessageSender, local_time};
 
+use super::text_selection::TextSelection;
+
 /// Messages of one sender closer together than this (seconds) are drawn as one group.
 pub const GROUP_GAP_SECS: i32 = 600;
 
@@ -91,6 +93,8 @@ pub struct TimelineState {
     pub rows: Vec<TimelineRow>,
     /// Multi-selected message ids.
     pub selected: HashSet<i64>,
+    /// The text selected with the mouse.
+    pub text_selection: Option<TextSelection>,
     /// The message highlighted after a jump.
     pub highlighted: Option<i64>,
     /// Which pinned message the pinned strip shows.
@@ -125,6 +129,13 @@ impl TimelineState {
         }
         self.rows = build_rows(&messages, layout);
         self.messages = messages;
+        // Gone or edited: its offsets are of another text
+        self.text_selection = self.text_selection.take().filter(|selection| {
+            let message = self.index.get(&selection.message_id);
+            message
+                .and_then(|&i| self.messages.get(i))
+                .is_some_and(|m| selection.is_of(&m.message_content_to_string()))
+        });
         self.newest_seen = self.newest_seen.max(self.newest());
         self.revision = self.revision.wrapping_add(1);
         let new = self.row_keys();
@@ -197,6 +208,7 @@ impl TimelineState {
         self.index.clear();
         self.rows.clear();
         self.selected.clear();
+        self.text_selection = None;
         self.highlighted = None;
         self.pinned_index = 0;
         self.reply_returns.clear();

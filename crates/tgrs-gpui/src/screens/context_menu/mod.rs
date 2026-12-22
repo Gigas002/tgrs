@@ -24,8 +24,7 @@ impl TelegramApp {
         cx: &mut Context<Self>,
     ) {
         self.dispatch(Action::OpenMenu(menu), cx);
-        let selected = self.selected_text_in_menu_message();
-        let Some(vm) = self.session.menu_vm(selected.as_deref()) else {
+        let Some(vm) = self.session.menu_vm() else {
             return;
         };
         let app = cx.weak_entity();
@@ -39,10 +38,7 @@ impl TelegramApp {
                 let app = app.clone();
                 let action = item.action;
                 let entry = PopupMenuItem::new(item.label).on_click(move |_, _, cx| {
-                    let _ = app.update(cx, |this, cx| {
-                        this.text_selection = None;
-                        this.dispatch(action.clone(), cx);
-                    });
+                    let _ = app.update(cx, |this, cx| this.dispatch(action.clone(), cx));
                 });
                 popup = popup.item(if item.danger { entry.danger() } else { entry });
             }
@@ -63,7 +59,7 @@ impl TelegramApp {
     ) -> Option<gpui::AnyElement> {
         let (popup, position, _) = self.menu.as_ref()?;
         let (popup, position) = (popup.clone(), *position);
-        let vm = self.session.menu_vm(None)?;
+        let vm = self.session.menu_vm()?;
         let reactions = (!vm.reactions.is_empty()).then(|| reaction_strip(vm.reactions, cx));
 
         Some(

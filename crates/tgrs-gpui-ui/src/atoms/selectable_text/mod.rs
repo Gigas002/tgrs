@@ -181,55 +181,6 @@ impl SelectableText {
     }
 }
 
-/// Computes the UTF-8 byte range of the word surrounding `byte_idx`.
-pub fn word_bounds_at(text: &str, byte_idx: usize) -> Range<usize> {
-    if text.is_empty() {
-        return 0..0;
-    }
-    let clamped = clamp_char_boundary(text, byte_idx);
-    let mut start = clamped;
-    while start > 0 {
-        let prev = prev_char_boundary(text, start);
-        let ch = text[prev..start].chars().next().unwrap_or(' ');
-        if ch.is_whitespace() {
-            break;
-        }
-        start = prev;
-    }
-    let mut end = clamped;
-    while end < text.len() {
-        let next = next_char_boundary(text, end);
-        let ch = text[end..next].chars().next().unwrap_or(' ');
-        if ch.is_whitespace() {
-            break;
-        }
-        end = next;
-    }
-    if start == end && clamped < text.len() {
-        end = next_char_boundary(text, clamped);
-    }
-    start..end
-}
-
-fn clamp_char_boundary(text: &str, mut idx: usize) -> usize {
-    idx = idx.min(text.len());
-    while idx > 0 && !text.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
-}
-
-fn prev_char_boundary(text: &str, idx: usize) -> usize {
-    text[..idx].char_indices().next_back().map_or(0, |(i, _)| i)
-}
-
-fn next_char_boundary(text: &str, idx: usize) -> usize {
-    text[idx..]
-        .chars()
-        .next()
-        .map_or(text.len(), |c| idx + c.len_utf8())
-}
-
 /// Shaped paragraph data carried between layout and paint.
 pub struct ShapedParagraph {
     lines: Arc<Vec<(usize, WrappedLine)>>,

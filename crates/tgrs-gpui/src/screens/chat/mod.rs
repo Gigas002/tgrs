@@ -20,13 +20,13 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
         button::{ButtonKind, icon, icon_button, text_button},
-        selectable_text::{SelectableText, StyledRun, word_bounds_at},
+        selectable_text::{SelectableText, StyledRun},
         tag::date_pill,
     },
     tokens::{NightPalette, Space},
 };
 
-use crate::app::{MSG_MAX_WIDTH, TelegramApp, TextSelection};
+use crate::app::{MSG_MAX_WIDTH, TelegramApp};
 
 fn corner_badge(count: i32) -> Div {
     div()
@@ -420,12 +420,6 @@ impl TelegramApp {
             .filter(|md| md.image.is_none())
             .and_then(|md| md.minithumbnail.as_deref())
             .and_then(|b64| self.minithumbnail(mid, b64));
-        let active_sel = self
-            .text_selection
-            .as_ref()
-            .filter(|s| s.message_id == mid)
-            .map(|s| (s.range(), s.dragging));
-
         let bubble_bg = if bare {
             gpui::rgba(0x00000000)
         } else if outgoing {
@@ -587,14 +581,9 @@ impl TelegramApp {
                 .iter()
                 .map(|r| styled_run(r.range.clone(), r.style))
                 .collect();
-            let (sel_range, sel_dragging) = active_sel
-                .map(|(r, d)| (Some(r), d))
-                .unwrap_or((None, false));
             let entity = cx.entity().clone();
             let entity_move = cx.entity().clone();
             let entity_up = cx.entity().clone();
-            let text_for_sel = text.clone();
-            let has_spoiler = m.has_spoiler && !m.spoiler_revealed;
             bubble = bubble.child(
                 SelectableText::new(
                     ("msg-text", mid as usize),
@@ -605,65 +594,27 @@ impl TelegramApp {
                 .styled_runs(runs)
                 .accent_color(NightPalette::accent_text().into())
                 .spoiler_revealed(!m.has_spoiler || m.spoiler_revealed)
-                .selection(sel_range)
-                .dragging(sel_dragging)
-                .on_mouse_down(move |idx, clicks, window, cx| {
-                    let text = text_for_sel.clone();
+                .selection(m.text_selection.clone())
+                .dragging(m.text_dragging)
+                .on_mouse_down(move |at, clicks, window, cx| {
                     entity.update(cx, |this, cx| {
-                        if this.session.menu.is_some() {
-                            this.dispatch(Action::CloseMenu, cx);
-                        }
                         let fh = this.focus_handle(cx);
                         window.focus(&fh, cx);
-                        let (anchor, cursor, dragging) = if clicks >= 3 {
-                            (0, text.len(), false)
-                        } else if clicks == 2 {
-                            let r = word_bounds_at(&text, idx);
-                            (r.start, r.end, false)
-                        } else {
-                            (idx, idx, true)
-                        };
-                        this.text_selection = Some(TextSelection {
+                        let press = Action::TextPress {
                             message_id: mid,
-                            text,
-                            anchor,
-                            cursor,
-                            dragging,
-                        });
-                        cx.notify();
+                            at,
+                            clicks,
+                        };
+                        this.dispatch(press, cx);
                     });
                 })
-                .on_mouse_move(move |idx, _, cx| {
+                .on_mouse_move(move |at, _, cx| {
                     entity_move.update(cx, |this, cx| {
-                        if let Some(sel) = this.text_selection.as_mut()
-                            && sel.message_id == mid
-                            && sel.dragging
-                            && sel.cursor != idx
-                        {
-                            sel.cursor = idx;
-                            cx.notify();
-                        }
+                        this.dispatch(Action::TextDrag { at }, cx);
                     });
                 })
                 .on_mouse_up(move |_, cx| {
-                    entity_up.update(cx, |this, cx| {
-                        if let Some(sel) = this.text_selection.as_mut()
-                            && sel.message_id == mid
-                            && sel.dragging
-                        {
-                            sel.dragging = false;
-                            if sel.anchor == sel.cursor {
-                                this.text_selection = None;
-                                if has_spoiler {
-                                    this.dispatch(
-                                        Action::Message(MessageOp::ToggleSpoiler, mid),
-                                        cx,
-                                    );
-                                }
-                            }
-                            cx.notify();
-                        }
-                    });
+                    entity_up.update(cx, |this, cx| this.dispatch(Action::TextRelease, cx));
                 }),
             );
         }
@@ -858,7 +809,7 @@ impl TelegramApp {
                     if this.session.menu.is_some() {
                         this.dispatch(Action::CloseMenu, cx);
                     }
-                    this.text_selection = None;
+                    this.dispatch(Action::ClearTextSelection, cx);
                     let selecting = !this.session.timeline.selected.is_empty();
                     if ev.click_count == 2 && !ev.modifiers.control && !selecting {
                         this.dispatch(Action::Message(MessageOp::Reply, mid), cx);

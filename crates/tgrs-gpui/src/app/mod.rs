@@ -19,7 +19,7 @@ use gpui_component::{
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
-        Action, Effects, Input, Menu, MessageOp, Session, SessionConfig, SystemClock,
+        Action, Effects, Input, Session, SessionConfig, SystemClock,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, format_text, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
         view_model::decode_base64,
@@ -130,34 +130,6 @@ impl Inputs {
     }
 }
 
-/// A mouse text selection inside one message.
-#[derive(Debug, Clone)]
-pub(crate) struct TextSelection {
-    /// The message.
-    pub(crate) message_id: i64,
-    /// Its whole text.
-    pub(crate) text: String,
-    /// Where the drag started (byte offset).
-    pub(crate) anchor: usize,
-    /// Where it is now (byte offset).
-    pub(crate) cursor: usize,
-    /// The mouse button is still down.
-    pub(crate) dragging: bool,
-}
-
-impl TextSelection {
-    /// The selected byte range, ordered.
-    pub(crate) fn range(&self) -> std::ops::Range<usize> {
-        self.anchor.min(self.cursor)..self.anchor.max(self.cursor)
-    }
-
-    /// The selected text, when any.
-    pub(crate) fn selected_text(&self) -> Option<&str> {
-        let r = self.range();
-        (r.start < r.end).then(|| self.text.get(r)).flatten()
-    }
-}
-
 /// The GPUI window's root view.
 pub struct TelegramApp {
     focus_handle: FocusHandle,
@@ -172,7 +144,6 @@ pub struct TelegramApp {
     qr: Option<(String, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
-    pub(crate) text_selection: Option<TextSelection>,
     pub(crate) dragging_select: bool,
     pub(crate) drag_anchor: Option<i64>,
     /// The open menu, where it was opened, and what closes it.
@@ -293,7 +264,6 @@ impl TelegramApp {
             qr: None,
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
-            text_selection: None,
             dragging_select: false,
             drag_anchor: None,
             menu: None,
@@ -318,7 +288,6 @@ impl TelegramApp {
                 TimelineChange::Reset { len } => {
                     self.timeline_list.reset(len);
                     self.minithumbnails.clear();
-                    self.text_selection = None;
                 }
                 TimelineChange::Spliced { start, old, new } => {
                     self.timeline_list.splice(start..start + old, new);
@@ -391,18 +360,6 @@ impl TelegramApp {
         }
     }
 
-    /// The mouse selection inside the message whose menu is open.
-    pub(crate) fn selected_text_in_menu_message(&self) -> Option<String> {
-        let Some(Menu::Message { message_id, .. }) = self.session.menu else {
-            return None;
-        };
-        self.text_selection
-            .as_ref()
-            .filter(|s| s.message_id == message_id)
-            .and_then(TextSelection::selected_text)
-            .map(str::to_owned)
-    }
-
     /// Message `message_id`'s minithumbnail, decoded once.
     pub(crate) fn minithumbnail(&mut self, message_id: i64, base64: &str) -> Option<Arc<Image>> {
         if let Some(img) = self.minithumbnails.get(&message_id) {
@@ -429,31 +386,9 @@ impl TelegramApp {
         self.qr.as_ref().map(|(_, img)| img.clone())
     }
 
-    /// Runs a keyboard shortcut; Escape and copying concern the mouse selection first.
     fn run_shortcut(&mut self, run: &RunShortcut, cx: &mut Context<Self>) {
-        let Some((_, action)) = shortcuts().into_iter().nth(run.0) else {
-            return;
-        };
-        match action {
-            Action::Dismiss
-                if self.session.menu.is_none() && self.text_selection.take().is_some() =>
-            {
-                cx.notify();
-            }
-            Action::CopySelected => {
-                let selected = self
-                    .text_selection
-                    .as_ref()
-                    .and_then(|s| s.selected_text().map(|t| (s.message_id, t.to_owned())));
-                self.dispatch(
-                    match selected {
-                        Some((id, text)) => Action::Message(MessageOp::CopyText(text), id),
-                        None => action,
-                    },
-                    cx,
-                );
-            }
-            action => self.dispatch(action, cx),
+        if let Some((_, action)) = shortcuts().into_iter().nth(run.0) {
+            self.dispatch(action, cx);
         }
     }
 }

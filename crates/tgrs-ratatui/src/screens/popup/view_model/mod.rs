@@ -113,7 +113,7 @@ impl PopupVm {
 pub fn build(session: &Session, keymap: &Keymap) -> Option<PopupVm> {
     let name = super::open_popup(session)?;
     if let Some(menu) = session.menu {
-        return Some(menu_popup(session, keymap, menu, session.menu_vm(None)?));
+        return Some(menu_popup(session, keymap, menu, session.menu_vm()?));
     }
     let drawer = session.drawer_vm()?;
     let mut vm = drawer_popup(drawer);

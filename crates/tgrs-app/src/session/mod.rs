@@ -17,6 +17,7 @@ pub mod shortcuts;
 pub mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub mod text_selection;
 pub mod timeline;
 pub mod view_model;
 
@@ -35,6 +36,7 @@ use self::{
     media::MediaState,
     overlay::{Lookup, Overlay, ReportStage, Search},
     sidebar::SidebarState,
+    text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
 };
 use crate::{
@@ -339,6 +341,24 @@ pub enum Action {
     SelectRange(i64, i64),
     /// Clear the selection.
     ClearSelection,
+    /// The mouse went down on byte `at` of a message's text, for the `clicks`th time.
+    TextPress {
+        /// The message.
+        message_id: i64,
+        /// The byte of its text under the pointer.
+        at: usize,
+        /// 2 for a double click.
+        clicks: usize,
+    },
+    /// The mouse moved to byte `at` of the text pressed on.
+    TextDrag {
+        /// The byte under the pointer.
+        at: usize,
+    },
+    /// The mouse button went up.
+    TextRelease,
+    /// Select no text.
+    ClearTextSelection,
     /// Copy the selected messages.
     CopySelected,
     /// Forward the selected messages.
@@ -728,6 +748,24 @@ impl Session {
             Action::ToggleSelect(id) => self.timeline.toggle_selected(id),
             Action::SelectRange(a, b) => self.timeline.select_range(a, b),
             Action::ClearSelection => self.timeline.selected.clear(),
+            Action::TextPress {
+                message_id,
+                at,
+                clicks,
+            } => {
+                self.menu = None;
+                self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
+                    let text = m.message_content_to_string();
+                    TextSelection::press(message_id, text, at, clicks)
+                });
+            }
+            Action::TextDrag { at } => {
+                if let Some(selection) = &mut self.timeline.text_selection {
+                    selection.drag(at);
+                }
+            }
+            Action::TextRelease => self.release_text(),
+            Action::ClearTextSelection => self.timeline.text_selection = None,
             Action::CopySelected => self.copy_selected(&mut fx),
             Action::ForwardSelected => {
                 let selected = self.timeline.selected_messages();
@@ -1464,7 +1502,32 @@ impl Session {
         }
     }
 
+    /// The mouse button went up: a click without a drag reveals spoilers instead.
+    fn release_text(&mut self) {
+        let Some(selection) = &mut self.timeline.text_selection else {
+            return;
+        };
+        let clicked = std::mem::take(&mut selection.dragging) && selection.selected().is_none();
+        if !clicked {
+            return;
+        }
+        let id = selection.message_id;
+        self.timeline.text_selection = None;
+        if self
+            .timeline
+            .message(id)
+            .is_some_and(MessageEntry::has_spoiler)
+        {
+            self.timeline.revealed_spoilers.insert(id);
+        }
+    }
+
     fn copy_selected(&mut self, fx: &mut Effects) {
+        let selection = self.timeline.text_selection.as_ref();
+        if let Some(text) = selection.and_then(TextSelection::selected) {
+            fx.send(BackendCommand::CopyText(text.to_owned()));
+            return;
+        }
         let Some((text, count)) = self.selected_text() else {
             return;
         };
@@ -1615,6 +1678,7 @@ impl Session {
 
     fn message_op(&mut self, op: MessageOp, message_id: i64, fx: &mut Effects) {
         self.menu = None;
+        self.timeline.text_selection = None;
         let chat_id = self.open_chat_id();
         let msg = self.timeline.message(message_id).cloned();
         match op {
@@ -1932,7 +1996,9 @@ impl Session {
         if self.menu.take().is_some() {
         } else if self.composer.picker.open {
             self.composer.picker.open = false;
-        } else if self.composer.inline_query.take().is_some() {
+        } else if self.composer.inline_query.take().is_some()
+            || self.timeline.text_selection.take().is_some()
+        {
         } else if !self.timeline.selected.is_empty() {
             self.timeline.selected.clear();
         } else if self.composer.reply_to.is_some() || self.composer.editing.is_some() {

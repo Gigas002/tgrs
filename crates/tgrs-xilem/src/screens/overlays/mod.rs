@@ -136,7 +136,7 @@ fn tile(
 /// The side panel, when something is open.
 pub fn side_panel(state: &mut AppState) -> Option<Any> {
     let theme = state.theme;
-    if let Some(menu) = state.session.menu_vm(None) {
+    if let Some(menu) = state.session.menu_vm() {
         return Some(menu_panel(menu, theme));
     }
     if let Some(picker) = state.session.composer_vm().picker {

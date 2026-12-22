@@ -10,7 +10,7 @@ use tgrs_core::model::{
 };
 
 use super::{ReadMark, ellipsize, initials};
-use crate::session::Session;
+use crate::session::{Session, text_selection::TextSelection};
 
 /// Characters of a replied-to message shown in the reply header.
 const REPLY_SNIPPET: usize = 48;
@@ -157,6 +157,10 @@ pub struct MessageVm {
     pub bare: bool,
     /// The text, empty for none.
     pub text: TextVm,
+    /// The bytes of the text selected with the mouse.
+    pub text_selection: Option<Range<usize>>,
+    /// The mouse button is down on the text.
+    pub text_dragging: bool,
     /// It has spoilers.
     pub has_spoiler: bool,
     /// Its spoilers are shown.
@@ -337,6 +341,11 @@ impl Session {
             None
         };
         let has_spoiler = msg.has_spoiler();
+        let text_selection = self
+            .timeline
+            .text_selection
+            .as_ref()
+            .filter(|s| s.message_id == id);
         MessageVm {
             id,
             outgoing,
@@ -363,6 +372,8 @@ impl Session {
             } else {
                 text_vm(msg)
             },
+            text_selection: text_selection.map(TextSelection::range),
+            text_dragging: text_selection.is_some_and(|s| s.dragging),
             has_spoiler,
             spoiler_revealed: !has_spoiler || self.timeline.revealed_spoilers.contains(&id),
             link_card,

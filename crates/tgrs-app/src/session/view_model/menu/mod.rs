@@ -3,7 +3,7 @@
 use tgrs_core::model::{ChatCommand, MessageEntry};
 use tgrs_core::t;
 
-use crate::session::{Action, ChatOp, Menu, MessageOp, Session};
+use crate::session::{Action, ChatOp, Menu, MessageOp, Session, text_selection::TextSelection};
 
 /// Reactions offered at the top of a message's menu.
 pub const QUICK_REACTIONS: [&str; 5] = ["👍", "❤️", "🔥", "🎉", "😂"];
@@ -56,14 +56,14 @@ fn capitalized(text: &str) -> String {
 }
 
 impl Session {
-    /// The open menu as drawn; `selected_text` is the text the user selected in the message
-    /// with the mouse, for `Copy selected text` and `Quote & Reply`.
-    pub fn menu_vm(&self, selected_text: Option<&str>) -> Option<MenuVm> {
+    /// The open menu as drawn. Text selected with the mouse in the message it is of can be
+    /// copied and quoted.
+    pub fn menu_vm(&self) -> Option<MenuVm> {
         Some(match self.menu? {
             Menu::Chat { chat_id } => self.chat_menu_vm(chat_id),
             Menu::Message { message_id, .. } => {
                 let msg = self.timeline.message(message_id)?;
-                self.message_menu_vm(msg, selected_text)
+                self.message_menu_vm(msg)
             }
         })
     }
@@ -106,10 +106,14 @@ impl Session {
         }
     }
 
-    fn message_menu_vm(&self, msg: &MessageEntry, selected: Option<&str>) -> MenuVm {
+    fn message_menu_vm(&self, msg: &MessageEntry) -> MenuVm {
         let id = msg.id();
         let op = |op: MessageOp| Action::Message(op, id);
-        let selected = selected.filter(|s| !s.trim().is_empty());
+        let selection = self.timeline.text_selection.as_ref();
+        let selected = selection
+            .filter(|s| s.message_id == id)
+            .and_then(TextSelection::selected)
+            .filter(|s| !s.trim().is_empty());
         let mut items = vec![item(t!("menu-reply"), op(MessageOp::Reply))];
         if let Some(sel) = selected {
             items.push(item(
