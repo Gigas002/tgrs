@@ -633,7 +633,11 @@ impl Session {
                     let name = s.application.clone();
                     let row = DrawerRow::new(
                         title,
-                        format!("{} · {}", s.location, s.last_active),
+                        if s.is_unconfirmed {
+                            format!("{} · {} · new, unconfirmed", s.location, s.last_active)
+                        } else {
+                            format!("{} · {}", s.location, s.last_active)
+                        },
                         cmd(BackendCommand::TerminateSession {
                             id: s.id,
                             name: name.clone(),

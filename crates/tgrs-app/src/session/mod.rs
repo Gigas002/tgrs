@@ -296,6 +296,8 @@ pub enum Action {
         /// What to do.
         action: Box<Action>,
     },
+    /// Forget what waits to be confirmed: another entry is highlighted.
+    Disarm,
 
     /// Load more chats (the view reached the end of the chat list).
     LoadMoreChats,
@@ -543,6 +545,8 @@ impl Session {
                 self.armed = armed;
                 self.on_event(event, &mut fx);
             }
+            // Taken above
+            Action::Disarm => {}
             Action::Confirm { key, action } => {
                 if armed.as_ref() == Some(&key) {
                     return self.update(*action);
@@ -783,7 +787,13 @@ impl Session {
                     .cloned();
                 match cached {
                     Some(set) => self.activate_sticker_set(set, &mut fx),
-                    None => fx.send(BackendCommand::LoadStickerSet(set_id)),
+                    None => {
+                        // Shown at once, its stickers once they come
+                        let sets = &self.composer.picker.sets;
+                        self.composer.picker.active_set =
+                            sets.iter().find(|s| s.id == set_id).cloned();
+                        fx.send(BackendCommand::LoadStickerSet(set_id));
+                    }
                 }
             }
             Action::SendSticker(sticker) => {
@@ -929,12 +939,16 @@ impl Session {
                 if let Overlay::EditProfile {
                     original, draft, ..
                 } = &mut self.overlay
-                    && original == draft
                     && let Some(profile) = self.store.my_profile_edit()
                     && profile != *original
                 {
-                    *original = profile.clone();
-                    *draft = profile;
+                    // The bio comes later than the rest: what was typed meanwhile stays
+                    for field in ProfileField::ALL {
+                        if draft.get(field) == original.get(field) {
+                            draft.set(field, profile.get(field).to_owned());
+                        }
+                    }
+                    *original = profile;
                     fx.set_input(Input::Overlay, self.overlay.input().unwrap_or_default());
                 }
                 if timeline {
@@ -1052,7 +1066,15 @@ impl Session {
                 {
                     *cached = set.clone();
                 }
-                self.activate_sticker_set(set, fx);
+                // Another set may be shown by now
+                if self
+                    .composer
+                    .picker
+                    .shown_set()
+                    .is_none_or(|shown| shown.id == set.id)
+                {
+                    self.activate_sticker_set(set, fx);
+                }
             }
             // An answer that comes after its panel was closed doesn't open it again
             BackendEvent::SessionsLoaded(loaded) => {

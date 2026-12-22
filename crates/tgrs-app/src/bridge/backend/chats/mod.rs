@@ -147,7 +147,6 @@ impl Backend {
             Ok(()) => {
                 if command == ChatCommand::Remove && self.store.open_chat_id_i64() == chat_id {
                     self.store.open_chat(0);
-                    self.store.clear_reply_message();
                     self.emit(BackendEvent::ChatClosed(chat_id));
                 }
                 self.status(format!("{}: {}", state.title, command.done_label(&state)));

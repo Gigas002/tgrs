@@ -644,3 +644,37 @@ fn sticker_sets_keep_their_stickers_and_the_first_one_shows() {
     let active = h.session.composer.picker.active_set.as_ref().unwrap();
     assert_eq!((active.id, active.stickers.len()), (7, 1));
 }
+
+#[test]
+fn a_profile_loaded_late_keeps_what_was_typed() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::EditProfile));
+    h.act(Action::SetOverlayInput("Rusty".into()));
+    let me = h.session.store.me();
+    let mut user = h.session.store.users().get(&me).cloned().unwrap();
+    user.last_name = "Crab".into();
+    h.session.store.users().insert(me, user);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: true,
+        timeline: false,
+    }));
+    let Overlay::EditProfile {
+        original, draft, ..
+    } = &h.session.overlay
+    else {
+        panic!("closed");
+    };
+    assert_eq!(draft.first_name, "Rusty");
+    assert_eq!(draft.last_name, "Crab", "not touched, so it is what came");
+    assert_eq!(original.last_name, "Crab");
+}
+
+#[test]
+fn moving_on_forgets_the_confirmation() {
+    let mut h = Harness::new();
+    let leave = || Session::chat_command(CHAT_DESIGN, ChatCommand::Remove);
+    h.act(leave());
+    h.act(Action::Disarm);
+    assert!(h.act(leave()).commands.is_empty());
+    assert_eq!(h.act(leave()).commands.len(), 1);
+}

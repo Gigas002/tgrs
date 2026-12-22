@@ -41,6 +41,8 @@ pub struct PickerState {
     pub sets: Vec<StickerSetEntry>,
     /// The set whose stickers are shown.
     pub active_set: Option<StickerSetEntry>,
+    /// The sets were loaded, if only to find there are none.
+    pub loaded: bool,
 }
 
 impl PickerState {
@@ -51,6 +53,16 @@ impl PickerState {
             .iter()
             .find(|set| Some(set.id) == active)
             .or_else(|| self.sets.first())
+    }
+
+    /// Why no sticker is shown.
+    pub fn empty_notice(&self) -> &'static str {
+        match self.shown_set() {
+            None if self.loaded => "No sticker sets installed",
+            None => "Loading sticker sets…",
+            Some(set) if set.is_loaded() => "This set has no stickers",
+            Some(_) => "Loading stickers…",
+        }
     }
 
     /// Takes the installed sets, keeping the stickers already loaded; not the recent ones,
@@ -67,6 +79,7 @@ impl PickerState {
             }
         }
         self.sets = sets;
+        self.loaded = true;
     }
 }
 

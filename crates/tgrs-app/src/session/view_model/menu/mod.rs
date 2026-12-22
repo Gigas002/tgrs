@@ -14,6 +14,8 @@ pub struct MenuItem {
     pub label: String,
     /// It deletes or leaves (drawn in the danger colour).
     pub danger: bool,
+    /// It waits for the click that confirms it.
+    pub armed: bool,
     /// What a click does.
     pub action: Action,
 }
@@ -31,6 +33,7 @@ fn item(label: impl Into<String>, action: Action) -> MenuItem {
     MenuItem {
         label: label.into(),
         danger: false,
+        armed: false,
         action,
     }
 }
@@ -80,7 +83,10 @@ impl Session {
             items.push(match &action {
                 Action::Confirm { key, .. } if self.is_armed(key) => {
                     let label = format!("Once more to confirm: {}", command.label(&st));
-                    danger(label, action)
+                    MenuItem {
+                        armed: true,
+                        ..danger(label, action)
+                    }
                 }
                 Action::Confirm { .. } => danger(label, action),
                 _ => item(label, action),

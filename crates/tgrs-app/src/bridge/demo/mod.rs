@@ -14,13 +14,14 @@ use tgrs_tdlib::{
     store::Store,
     tdlib_rs::{
         enums::{
-            ChatAvailableReactions, ChatList, ChatType, MessageContent, MessageSender, UserStatus,
-            UserType,
+            ChatAvailableReactions, ChatList, ChatMemberStatus, ChatType, MessageContent,
+            MessageSender, UserStatus, UserType,
         },
         types::{
-            AcceptedGiftTypes, Chat, ChatAvailableReactionsAll, ChatNotificationSettings,
-            ChatPosition, ChatTypePrivate, ChatTypeSupergroup, FormattedText, GiftSettings,
-            Message, MessageSenderUser, MessageText, User, UserFullInfo,
+            AcceptedGiftTypes, Chat, ChatAvailableReactionsAll, ChatMemberStatusMember,
+            ChatNotificationSettings, ChatPosition, ChatTypePrivate, ChatTypeSupergroup,
+            FormattedText, GiftSettings, Message, MessageSenderUser, MessageText, Supergroup, User,
+            UserFullInfo,
         },
     },
 };
@@ -695,6 +696,38 @@ fn demo_topics() -> Vec<TopicEntry> {
     ]
 }
 
+fn demo_supergroup(id: i64) -> Supergroup {
+    Supergroup {
+        id,
+        usernames: None,
+        date: 0,
+        status: ChatMemberStatus::Member(ChatMemberStatusMember::default()),
+        member_count: 3,
+        boost_level: 0,
+        has_automatic_translation: false,
+        has_linked_chat: false,
+        has_location: false,
+        sign_messages: false,
+        show_message_sender: false,
+        is_hidden_from_chat_lists: false,
+        join_to_send_messages: false,
+        join_by_request: false,
+        is_slow_mode_enabled: false,
+        is_channel: id == CHAT_ARCHIVE,
+        is_broadcast_group: false,
+        is_forum: id == CHAT_RUST,
+        is_direct_messages_group: false,
+        is_administered_direct_messages_group: false,
+        verification_status: None,
+        has_direct_messages_group: false,
+        has_forum_tabs: false,
+        has_forum_sidebar: false,
+        restriction_info: None,
+        paid_message_star_count: 0,
+        active_story_state: None,
+    }
+}
+
 fn demo_chat(id: i64, title: &str, unread_count: i32, muted: bool) -> Chat {
     Chat {
         id,
@@ -875,6 +908,9 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
         }
     };
 
+    for id in [CHAT_RUST, CHAT_DESIGN, CHAT_ARCHIVE] {
+        store.supergroups().insert(id, demo_supergroup(id));
+    }
     add_chat(CHAT_ALICE, "Alice", 2, false, true, ChatList::Main, 400);
     add_chat(
         CHAT_RUST,
