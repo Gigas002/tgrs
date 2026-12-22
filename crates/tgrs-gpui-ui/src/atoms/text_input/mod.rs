@@ -175,6 +175,19 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Replaces the placeholder shown while the box is empty.
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let placeholder = placeholder.into();
+        if self.placeholder != placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
+    }
+
     /// Clears the text programmatically.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.set_value(String::new(), cx);
