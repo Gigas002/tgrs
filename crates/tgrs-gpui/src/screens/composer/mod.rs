@@ -239,12 +239,12 @@ impl TelegramApp {
                                     .text_color(NightPalette::text_primary())
                                     .child(p.title),
                             )
-                            .when_some(p.loading, |d, loading| {
+                            .when_some(p.notice, |d, notice| {
                                 d.child(
                                     div()
                                         .text_xs()
                                         .text_color(NightPalette::text_secondary())
-                                        .child(loading),
+                                        .child(notice),
                                 )
                             }),
                     )

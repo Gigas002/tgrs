@@ -65,7 +65,7 @@ flowchart TD
 | `tgrs-gpui-ui` |  |  | `gpui` |
 | `tgrs-ratatui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber` |
 | `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
-| `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber` |
+| `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui_platform`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -93,7 +93,7 @@ flowchart TD
 | `tgrs-gpui-ui` | Design system (GPUI) | The GPUI GUI's look: `tokens/`, `icons/`, `atoms/` (including `TextInput`), `molecules/` on GPUI, from plain values | domain types; it never depends on a workspace crate |
 | `tgrs-ratatui` | Frontend (Ratatui TUI) | The Ratatui TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
-| `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, key bindings, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
 
 **Headless first**: everything tgrs does runs without a UI, so every frontend and the
 tests share it and behave the same; a frontend only reads input and draws.

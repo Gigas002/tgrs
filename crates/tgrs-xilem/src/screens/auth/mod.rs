@@ -1,5 +1,7 @@
-//! Authentication screen (phone, QR code, verification code, 2FA password, registration).
+//! The sign-in screen, drawn from the session's
+//! [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
+use tgrs_app::session::Action;
 use tgrs_xilem_ui::{
     atoms::{
         button::chip_button,
@@ -18,98 +20,28 @@ use xilem::{
     view::{flex_col, flex_row, label, sized_box, text_input},
 };
 
-use crate::state::{AppState, AuthAnswer, AuthPrompt, GuiCommand};
+use crate::state::AppState;
 
-pub fn auth_screen(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
-    let (title, hint, show_qr_button, show_secondary, qr_block) = match &state.auth {
-        AuthPrompt::Connecting => (
-            "Connecting to Telegram…",
-            "Initializing TDLib session",
-            false,
-            false,
-            None,
-        ),
-        AuthPrompt::Login => (
-            "Sign in to Telegram",
-            "Enter your phone number with country code (e.g. +15551234567), or use QR login.",
-            true,
-            false,
-            None,
-        ),
-        AuthPrompt::QrCode { link, .. } => (
-            "Scan QR Code",
-            "Open Telegram on your phone → Settings → Devices → Link Desktop Device.",
-            false,
-            false,
-            Some((state.qr_tree.clone(), link.clone())),
-        ),
-        AuthPrompt::Code => (
-            "Verification Code",
-            "Enter the login code sent by Telegram.",
-            false,
-            false,
-            None,
-        ),
-        AuthPrompt::EmailAddress => (
-            "Email Address",
-            "Telegram requires an email address to continue.",
-            false,
-            false,
-            None,
-        ),
-        AuthPrompt::EmailCode => (
-            "Email Code",
-            "Enter the verification code sent to your email.",
-            false,
-            false,
-            None,
-        ),
-        AuthPrompt::Password => (
-            "Two-Step Verification",
-            "Enter your Telegram cloud password.",
-            false,
-            false,
-            None,
-        ),
-        AuthPrompt::Registration => (
-            "Create Account",
-            "Enter your first name (and optional last name).",
-            false,
-            true,
-            None,
-        ),
-        AuthPrompt::Ready => ("Ready", "", false, false, None),
-    };
-
-    let is_connecting = state.auth == AuthPrompt::Connecting;
-    let is_qr = matches!(state.auth, AuthPrompt::QrCode { .. });
-    let auth_kind = state.auth.clone();
-
-    let submit_input = move |s: &mut AppState| {
-        let answer = match auth_kind {
-            AuthPrompt::Login => AuthAnswer::Phone(s.auth_input.trim().to_owned()),
-            AuthPrompt::Registration => AuthAnswer::Registration(
-                s.auth_input.trim().to_owned(),
-                s.auth_input_secondary.trim().to_owned(),
-            ),
-            _ => AuthAnswer::Text(s.auth_input.trim().to_owned()),
-        };
-        s.send(GuiCommand::Auth(answer));
-    };
-
-    let submit_clone = submit_input.clone();
+pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
+    let vm = state.session.auth_vm();
+    let qr = vm
+        .qr
+        .as_ref()
+        .map(|(link, _)| (state.qr_tree(link), link.clone()));
+    let input = state.session.auth.input.clone();
+    let secondary = state.session.auth.secondary.clone();
 
     let card = flex_col((
-        heading_label(title.to_owned(), theme),
-        muted_label(hint.to_owned(), theme),
-        state.auth_error.as_ref().map(|err| {
-            label(err.clone())
+        heading_label(vm.title.to_owned(), theme),
+        muted_label(vm.hint.to_owned(), theme),
+        vm.error.map(|err| {
+            label(err)
                 .text_size(theme.typography.small)
                 .color(theme.palette.danger)
         }),
-        qr_block.map(|(qr_tree, link)| {
+        qr.map(|(tree, link)| {
             flex_col((
-                qr_tree.map(|tree| {
+                tree.map(|tree| {
                     flex_row((qr_code_card(tree, 240.0),))
                         .main_axis_alignment(MainAxisAlignment::Center)
                         .width(Dim::Stretch)
@@ -120,34 +52,29 @@ pub fn auth_screen(state: &AppState, theme: Theme) -> impl WidgetView<AppState> 
             .gap(Length::px(theme.spacing.sm))
             .width(Dim::Stretch)
         }),
-        (!is_connecting && !is_qr).then(|| {
-            text_input(state.auth_input.clone(), |s: &mut AppState, val| {
-                s.auth_input = val;
+        vm.show_input.then(|| {
+            text_input(input, |s: &mut AppState, val| {
+                s.dispatch(Action::SetAuthInput(val));
             })
-            .placeholder("Type here…")
-            .on_enter(move |s: &mut AppState, _| submit_clone(s))
+            .placeholder(vm.placeholder)
+            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth))
         }),
-        show_secondary.then(|| {
-            text_input(
-                state.auth_input_secondary.clone(),
-                |s: &mut AppState, val| {
-                    s.auth_input_secondary = val;
-                },
-            )
-            .placeholder("Last name (optional)")
+        vm.show_secondary.then(|| {
+            text_input(secondary, |s: &mut AppState, val| {
+                s.dispatch(Action::SetAuthSecondary(val));
+            })
+            .placeholder(vm.secondary_placeholder)
+            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth))
         }),
-        (!is_connecting && !is_qr).then(|| {
+        vm.show_input.then(|| {
             flex_row((
-                chip_button("Continue".to_owned(), true, theme, submit_input),
-                show_qr_button.then(|| {
-                    chip_button(
-                        "Login with QR Code".to_owned(),
-                        false,
-                        theme,
-                        |s: &mut AppState| {
-                            s.send(GuiCommand::Auth(AuthAnswer::QrCode));
-                        },
-                    )
+                chip_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
+                    s.dispatch(Action::SubmitAuth);
+                }),
+                vm.qr_button.map(|text| {
+                    chip_button(text.to_owned(), false, theme, |s: &mut AppState| {
+                        s.dispatch(Action::UseQrLogin);
+                    })
                 }),
             ))
             .gap(Length::px(theme.spacing.sm))

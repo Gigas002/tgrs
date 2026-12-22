@@ -8,7 +8,7 @@ pub mod icon;
 pub mod selectable_text;
 pub mod text_input;
 
-pub use avatar::{avatar_circle, avatar_color, initials_of};
+pub use avatar::{avatar_circle, avatar_color};
 pub use badge::{pill_badge, unread_badge};
 pub use date_pill::date_pill;
 pub use divider::{h_divider, v_divider};

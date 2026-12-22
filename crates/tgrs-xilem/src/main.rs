@@ -36,7 +36,7 @@ fn main() -> ExitCode {
     };
 
     if cli.command == Some(Command::Logout) {
-        return match bridge::run_logout(&settings) {
+        return match tgrs_app::bridge::run_logout(&settings) {
             Ok(()) => {
                 println!("Logged out of Telegram.");
                 ExitCode::SUCCESS

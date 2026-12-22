@@ -4,17 +4,6 @@ use gpui::{Div, FontWeight, Rgba, div, prelude::*, px, rgb};
 
 use crate::tokens::NightPalette;
 
-/// Computes up to two uppercase initials from a display name.
-pub fn initials_of(name: &str) -> String {
-    let out: String = name
-        .split_whitespace()
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
-    if out.is_empty() { "?".to_owned() } else { out }
-}
-
 /// Deterministic Telegram-style avatar & sender-name color from a numeric id.
 pub fn avatar_color(id: i64) -> Rgba {
     const COLORS: [u32; 6] = [0xE17076, 0xEDA86C, 0xA695E7, 0x7BC862, 0x65AADD, 0xEE7AAE];

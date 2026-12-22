@@ -28,7 +28,8 @@ impl TelegramApp {
             None => row.title,
         };
         let action = row.action;
-        drawer_row(
+        let side = row.side.map(|t| self.chip(("drawer-row-side", idx), t, cx));
+        let main = drawer_row(
             ("drawer-row", idx),
             title,
             row.subtitle,
@@ -38,8 +39,17 @@ impl TelegramApp {
                     this.dispatch(a, cx);
                 }
             }),
-        )
-        .into_any_element()
+        );
+        match side {
+            Some(side) => div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(div().flex_1().min_w_0().child(main))
+                .child(side)
+                .into_any_element(),
+            None => main.into_any_element(),
+        }
     }
 
     fn chip(
@@ -91,23 +101,14 @@ impl TelegramApp {
                     .child(p.name),
             )
             .when(!p.status.is_empty(), |d| d.child(secondary(p.status)))
-            .when(!p.username.is_empty(), |d| {
-                d.child(
+            .children(p.fields.into_iter().map(|(label, value)| {
+                div().w_full().child(secondary(label)).child(
                     div()
-                        .text_xs()
-                        .text_color(NightPalette::accent_text())
-                        .child(p.username),
-                )
-            })
-            .when(!p.bio.is_empty(), |d| {
-                d.child(
-                    div()
-                        .pt(px(4.))
                         .text_xs()
                         .text_color(NightPalette::text_primary())
-                        .child(p.bio),
+                        .child(value),
                 )
-            })
+            }))
             .child(
                 div()
                     .pt(px(6.))
@@ -323,10 +324,16 @@ impl TelegramApp {
                         .justify_between()
                         .child(
                             div()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(NightPalette::text_primary())
-                                .child(d.title),
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(NightPalette::text_primary())
+                                        .child(d.title),
+                                )
+                                .when(!d.subtitle.is_empty(), |c| c.child(secondary(d.subtitle))),
                         )
                         .child(icon_btn(
                             "drawer-close",

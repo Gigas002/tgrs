@@ -1,11 +1,10 @@
-//! Top-level Xilem screens: auth, main workspace, sidebar, chat pane, and overlays.
+//! The Xilem screens: sign-in, the workspace (folders rail, chat list, chat pane) and the
+//! side panel (the open menu, the picker or the drawer), each drawing a session view model.
 
 pub mod auth;
 pub mod chat;
 pub mod overlays;
 pub mod sidebar;
-
-use std::sync::Arc;
 
 use tgrs_xilem_ui::{
     atoms::{divider::v_divider, status_banner::status_banner},
@@ -20,18 +19,20 @@ use xilem::{
 
 use crate::{
     bridge::run_backend,
-    state::{AppState, AuthPrompt, GuiEvent},
+    state::{AppState, XEvent},
 };
 
-/// Root Xilem view function passed to `Xilem::new_simple`.
+/// Width of the side panel.
+const PANEL_WIDTH: f64 = 340.0;
+
+/// The root view.
 pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let theme = state.theme;
 
-    // Spawn the Tokio backend once via Xilem's `task` view (live TDLib or `--demo`).
     let backend_task = task(
         |proxy, state: &mut AppState| {
             let settings = state.settings.clone();
-            let store = Arc::clone(&state.store);
+            let store = state.store();
             let rx = state.backend_rx.take();
             let demo = state.demo;
             async move {
@@ -40,21 +41,19 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
                 }
             }
         },
-        |state: &mut AppState, event: GuiEvent| {
-            state.handle_event(event);
-        },
+        |state: &mut AppState, event: XEvent| state.handle(event),
     );
 
-    let body: Box<xilem::AnyWidgetView<AppState>> = if state.auth == AuthPrompt::Ready {
+    let body: Box<xilem::AnyWidgetView<AppState>> = if state.session.auth.is_ready() {
         main_workspace(state, theme).boxed()
     } else {
         auth::auth_screen(state, theme).boxed()
     };
-
     let status = state
+        .session
         .status
         .as_ref()
-        .map(|(msg, is_err)| status_banner(msg.clone(), *is_err, theme));
+        .map(|s| status_banner(s.text.clone(), s.is_error, theme));
 
     let ui = flex_col((body.flex(1.0), status))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
@@ -64,13 +63,17 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
 }
 
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
+    state.chat_list = Some(state.session.chat_list_vm());
     let folders_rail = sidebar::folders_rail_view(state, theme);
     let sidebar = sidebar::sidebar_view(state, theme);
     let chat = chat::chat_pane_view(state, theme);
-    let overlay = overlays::overlay_view(state).map(|o| {
-        flex_row((v_divider(theme), sized_box(o).width(Length::px(340.0))))
-            .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::px(0.0))
+    let panel = overlays::side_panel(state).map(|o| {
+        flex_row((
+            v_divider(theme),
+            sized_box(o).width(Length::px(PANEL_WIDTH)),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(0.0))
     });
 
     flex_row((
@@ -79,7 +82,7 @@ fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppStat
         sized_box(sidebar).width(Length::px(state.settings.gui.sidebar_width)),
         v_divider(theme),
         chat.flex(1.0),
-        overlay,
+        panel,
     ))
     .cross_axis_alignment(CrossAxisAlignment::Stretch)
     .gap(Length::px(0.0))

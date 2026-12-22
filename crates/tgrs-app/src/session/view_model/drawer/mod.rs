@@ -6,13 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use tgrs_core::model::{
-    Audience, MediaKind, MessageEntry, NotificationOption, NotificationTarget, PrivacyRules,
-    ProfileField, SharedMediaFilter, TransferState, format_short_timestamp, format_size,
+    MediaKind, MessageEntry, NotificationOption, NotificationTarget, ProfileField,
+    SharedMediaFilter, TransferState, format_short_timestamp, format_size,
 };
 
 use super::initials;
 use crate::{
-    bridge::{GuiCommand, NOTIFICATION_SCOPES},
+    bridge::GuiCommand,
     photo::can_send_as_photo,
     session::{Action, ChatOp, MessageOp, Open, Overlay, Session},
 };
@@ -60,6 +60,8 @@ pub struct DrawerRow {
     pub action: Option<Action>,
     /// A checkbox state, for rows that toggle.
     pub checked: Option<bool>,
+    /// A second action, as a small button (`Cancel` on a download).
+    pub side: Option<DrawerTab>,
 }
 
 impl DrawerRow {
@@ -69,6 +71,7 @@ impl DrawerRow {
             subtitle: subtitle.into(),
             action,
             checked: None,
+            side: None,
         }
     }
 
@@ -137,11 +140,9 @@ pub struct ProfileHeaderVm {
     pub avatar: Option<PathBuf>,
     /// Online status or member count; may be empty.
     pub status: String,
-    /// `@username`; may be empty.
-    pub username: String,
-    /// The bio; may be empty.
-    pub bio: String,
-    /// Quick actions: mute, pin, archive.
+    /// Username, phone, bio, birthday...: label and value, the empty ones left out.
+    pub fields: Vec<(&'static str, String)>,
+    /// Quick actions: open the chat, mute, pin, archive, edit my profile.
     pub buttons: Vec<DrawerTab>,
 }
 
@@ -159,6 +160,8 @@ pub struct DrawerInput {
 pub struct DrawerVm {
     /// The heading.
     pub title: String,
+    /// A line under the heading; may be empty.
+    pub subtitle: String,
     /// The profile header.
     pub profile: Option<ProfileHeaderVm>,
     /// Tabs or chips (profile fields, shared-media tabs).
@@ -183,6 +186,7 @@ impl DrawerVm {
     fn titled(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
+            subtitle: String::new(),
             profile: None,
             tabs: Vec::new(),
             input: None,
@@ -196,19 +200,23 @@ impl DrawerVm {
     }
 }
 
-/// The next audience a privacy setting cycles to.
-pub fn next_audience(mut rules: PrivacyRules) -> PrivacyRules {
-    rules.audience = match rules.audience {
-        Audience::Everybody => Audience::Contacts,
-        Audience::Contacts => Audience::Nobody,
-        Audience::Nobody => Audience::Everybody,
-    };
-    rules
-}
-
 /// `On` or `Off`.
 fn on_off(on: bool) -> &'static str {
     if on { "On" } else { "Off" }
+}
+
+fn notification_row(
+    whose: &str,
+    target: NotificationTarget,
+    option: NotificationOption,
+    on: bool,
+) -> DrawerRow {
+    DrawerRow::toggle(
+        format!("{whose} · {}", option.label()),
+        on_off(on),
+        on,
+        Action::Command(GuiCommand::SetNotificationOption(target, option, !on)),
+    )
 }
 
 fn cmd(c: GuiCommand) -> Option<Action> {
@@ -380,6 +388,7 @@ impl Session {
                 filter, send_copy, ..
             } => {
                 let mut d = DrawerVm::titled("Forward to…");
+                d.subtitle = "Select a destination chat".to_owned();
                 d.input = Some(DrawerInput {
                     placeholder: "Search chats",
                     hint: "",
@@ -505,11 +514,18 @@ impl Session {
                             TransferState::Done => "✓",
                             TransferState::Cancelled | TransferState::Failed(_) => "✗",
                         };
-                        DrawerRow::new(
-                            format!("{icon} {}", t.name),
-                            t.status_text(),
-                            cmd(GuiCommand::ToggleTransfer(t.file_id)),
-                        )
+                        DrawerRow {
+                            side: (!t.is_finished()).then(|| DrawerTab {
+                                label: "Cancel".to_owned(),
+                                active: false,
+                                action: Action::Command(GuiCommand::CancelTransfer(t.file_id)),
+                            }),
+                            ..DrawerRow::new(
+                                format!("{icon} {}", t.name),
+                                t.status_text(),
+                                cmd(GuiCommand::ToggleTransfer(t.file_id)),
+                            )
+                        }
                     })
                     .collect();
                 d
@@ -543,13 +559,12 @@ impl Session {
                             Action::Command(GuiCommand::SetShowReadDate(!ps.show_read_date)),
                         ));
                         d.rows.extend(ps.rules.iter().map(|(setting, rules)| {
+                            let mut next = rules.clone();
+                            next.audience = rules.audience.next(setting.audiences());
                             DrawerRow::new(
                                 setting.label(),
-                                rules.audience.label(),
-                                cmd(GuiCommand::SetPrivacyRules(
-                                    *setting,
-                                    next_audience(rules.clone()),
-                                )),
+                                rules.summary(),
+                                cmd(GuiCommand::SetPrivacyRules(*setting, next)),
                             )
                         }));
                     }
@@ -561,28 +576,26 @@ impl Session {
                 match settings {
                     None => d.notice = Some("Loading…".to_owned()),
                     Some(ns) => {
-                        for scope in NOTIFICATION_SCOPES {
-                            let s = ns.scope(scope);
-                            for (option, on) in [
-                                (NotificationOption::Alerts, s.is_some_and(|s| s.alerts)),
-                                (NotificationOption::Preview, s.is_some_and(|s| s.preview)),
-                                (NotificationOption::Mentions, s.is_some_and(|s| s.mentions)),
-                                (
-                                    NotificationOption::PinnedMessages,
-                                    s.is_some_and(|s| s.pinned_messages),
-                                ),
-                            ] {
-                                d.rows.push(DrawerRow::toggle(
-                                    format!("{} · {}", scope.label(), option.label()),
-                                    on_off(on),
-                                    on,
-                                    Action::Command(GuiCommand::SetNotificationOption(
-                                        NotificationTarget::Scope(scope),
-                                        option,
-                                        !on,
-                                    )),
-                                ));
-                            }
+                        if let Some(chat) = &ns.chat {
+                            d.subtitle = chat.title.clone();
+                            d.rows.extend(chat.scope.options().iter().map(|&option| {
+                                notification_row(
+                                    &chat.title,
+                                    NotificationTarget::Chat(chat.chat_id),
+                                    option,
+                                    ns.effective(chat, option),
+                                )
+                            }));
+                        }
+                        for scope in &ns.scopes {
+                            d.rows.extend(scope.scope.options().iter().map(|&option| {
+                                notification_row(
+                                    scope.scope.label(),
+                                    NotificationTarget::Scope(scope.scope),
+                                    option,
+                                    scope.get(option),
+                                )
+                            }));
                         }
                     }
                 }
@@ -593,8 +606,14 @@ impl Session {
 
     fn main_menu_vm(&self) -> DrawerVm {
         let mut d = DrawerVm::titled("Menu");
+        d.subtitle = self.store.my_name().unwrap_or_default();
         let open = |o: Open| Some(Action::Open(o));
         d.rows = vec![
+            DrawerRow::new(
+                "My profile",
+                "How others see you",
+                open(Open::Profile(self.store.me())),
+            ),
             DrawerRow::new(
                 "Edit profile",
                 "Change first name, last name, bio, or @username",
@@ -675,6 +694,31 @@ impl Session {
             active: false,
             action: Action::Chat(op, chat_id),
         };
+        let plain = |label: &str, action: Action| DrawerTab {
+            label: label.to_owned(),
+            active: false,
+            action,
+        };
+        let mut buttons = Vec::new();
+        if chat_id == self.store.me() {
+            buttons.push(plain("Edit profile", Action::Open(Open::EditProfile)));
+        } else if chat_id != self.open_chat_id() {
+            buttons.push(plain("Open chat", Action::OpenChat(chat_id)));
+        }
+        buttons.extend([
+            button(flag(|s| s.is_muted), "Unmute", "Mute", ChatOp::ToggleMute),
+            button(flag(|s| s.is_pinned), "Unpin", "Pin", ChatOp::TogglePin),
+            button(
+                flag(|s| s.is_archived),
+                "Unarchive",
+                "Archive",
+                ChatOp::ToggleArchive,
+            ),
+            plain(
+                "Notifications",
+                Action::Open(Open::NotificationSettings(Some(chat_id))),
+            ),
+        ]);
         d.profile = Some(ProfileHeaderVm {
             chat_id,
             initials: initials(&name),
@@ -688,27 +732,8 @@ impl Session {
                 .and_then(|p| self.media.path(p.id).cloned()),
             name,
             status: prof.as_ref().map(|p| p.status.clone()).unwrap_or_default(),
-            username: prof
-                .as_ref()
-                .and_then(|p| p.usernames.first())
-                .map(|u| format!("@{u}"))
-                .unwrap_or_default(),
-            bio: prof.as_ref().map(|p| p.bio.clone()).unwrap_or_default(),
-            buttons: vec![
-                button(flag(|s| s.is_muted), "Unmute", "Mute", ChatOp::ToggleMute),
-                button(flag(|s| s.is_pinned), "Unpin", "Pin", ChatOp::TogglePin),
-                button(
-                    flag(|s| s.is_archived),
-                    "Unarchive",
-                    "Archive",
-                    ChatOp::ToggleArchive,
-                ),
-                DrawerTab {
-                    label: "Notifications".to_owned(),
-                    active: false,
-                    action: Action::Open(Open::NotificationSettings(Some(chat_id))),
-                },
-            ],
+            fields: prof.as_ref().map(|p| p.fields()).unwrap_or_default(),
+            buttons,
         });
         d.tabs = SharedMediaFilter::ALL
             .into_iter()

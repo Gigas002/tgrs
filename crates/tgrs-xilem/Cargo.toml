@@ -22,12 +22,8 @@ tgrs-app = { path = "../tgrs-app", version = "0.2", default-features = false }
 tgrs-xilem-ui = { path = "../tgrs-xilem-ui", version = "0.2" }
 clap.workspace = true
 image = { workspace = true, optional = true }
-jiff.workspace = true
 qrcode.workspace = true
-thiserror.workspace = true
 tokio.workspace = true
-tracing.workspace = true
-tracing-appender.workspace = true
 xilem.workspace = true
 
 [lints]

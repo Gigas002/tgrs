@@ -6,7 +6,7 @@ reads the command line, turns key bindings, clicks and typed text into the sessi
 actions, and draws the session's view models; TDLib calls go through `tgrs-tdlib` only.
 
 May depend on: `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui`; restricted
-libraries: `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber`
+libraries: `clap`, `gpui`, `gpui_platform`, `tracing-subscriber`
 ([crates/README.md](../README.md)).
 
 | Module | What |

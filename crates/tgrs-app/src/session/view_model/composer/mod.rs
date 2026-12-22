@@ -63,8 +63,8 @@ pub struct InlinePanelVm {
     pub badge: &'static str,
     /// `@bot query`.
     pub title: String,
-    /// `Loading…` while a request is in flight.
-    pub loading: Option<&'static str>,
+    /// `Loading…` while a request is in flight, `No results` when it found nothing.
+    pub notice: Option<&'static str>,
     /// The last error.
     pub error: Option<String>,
     /// Draw the results as a grid of pictures.
@@ -168,7 +168,7 @@ impl Session {
                 })
             });
             let limit = if grid { GRID_RESULTS } else { LIST_RESULTS };
-            let results = iq
+            let results: Vec<InlineResultVm> = iq
                 .response
                 .iter()
                 .flat_map(|r| r.results.iter())
@@ -201,7 +201,13 @@ impl Session {
                 } else {
                     format!("@{} {}", iq.bot_username, iq.query)
                 },
-                loading: iq.loading.then_some("Loading…"),
+                notice: if iq.loading {
+                    Some("Loading…")
+                } else if iq.error.is_none() && results.is_empty() {
+                    Some("No results")
+                } else {
+                    None
+                },
                 error: iq.error.clone(),
                 grid,
                 results,

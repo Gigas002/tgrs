@@ -1410,6 +1410,10 @@ impl Session {
                     fx.send(GuiCommand::LoadTopics(chat_id));
                 }
             }
+            Open::Profile(id) if matches!(self.overlay, Overlay::Profile { chat_id, .. } if chat_id == id) =>
+            {
+                self.overlay = Overlay::None;
+            }
             Open::Profile(id) => {
                 self.overlay = Overlay::Profile {
                     chat_id: id,

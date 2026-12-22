@@ -19,7 +19,7 @@ fn inline_panel_titles_the_query() {
     h.act(Action::SetComposerText("@gif cats".into()));
     let p = h.session.composer_vm().inline.unwrap();
     assert_eq!(p.title, "@gif cats");
-    assert_eq!(p.loading, Some("Loading…"));
+    assert_eq!(p.notice, Some("Loading…"));
     assert!(!p.grid && p.results.is_empty());
 }
 

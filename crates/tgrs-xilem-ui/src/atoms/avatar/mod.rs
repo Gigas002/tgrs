@@ -52,17 +52,6 @@ pub fn avatar_sized<State: 'static>(
     ))
 }
 
-/// Computes up to two uppercase initials from a display name.
-pub fn initials_of(name: &str) -> String {
-    let mut chars = name
-        .split_whitespace()
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .flat_map(char::to_uppercase);
-    let out: String = chars.by_ref().collect();
-    if out.is_empty() { "?".to_owned() } else { out }
-}
-
 /// Picks a deterministic Telegram-style avatar/sender tint from a numeric id.
 pub fn avatar_color(id: i64) -> Color {
     const COLORS: [Color; 6] = [

@@ -1,11 +1,15 @@
-//! Vertical 68px Folders Rail and chat list sidebar screen.
+//! The folders rail, the chat list and a forum's topics, drawn from the session's
+//! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
-use tgrs_core::model::{ChatFolderFilter, TdMessageSender, format_short_timestamp};
+use tgrs_app::session::{Action, Menu, Open, view_model::chat_list::TopicListVm};
 use tgrs_xilem_ui::{
-    atoms::{badge::badge, button::svg_icon_button, divider::h_divider},
+    atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
     classes::ClassExt,
     icons::Icon,
-    molecules::chat_row::{ChatRowProps, chat_row},
+    molecules::{
+        action_row::action_row,
+        chat_row::{ChatRowProps, chat_row},
+    },
     tokens::Theme,
 };
 use xilem::{
@@ -16,51 +20,44 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, button, flex_col, flex_row, label, sized_box, text_input,
+        FlexExt, ScrollDirection, button, flex_col, flex_row, label, portal, sized_box, text_input,
         virtual_scroll,
     },
 };
 
-use crate::state::{ActiveOverlay, AppState, GuiCommand};
+use crate::state::AppState;
 
-/// Official Telegram Desktop `68px` vertical Folders Rail (`#0E1621`) with `☰` Menu,
-/// 6 folder filters, and per-folder unread count pills.
+/// The glyph drawn for a folder icon name, until the icons come from `assets/`.
+fn folder_glyph(icon: &str) -> &'static str {
+    match icon {
+        "folder_unread" => "●",
+        "folder_personal" => "👤",
+        "folder_groups" => "👥",
+        "folder_channels" => "📢",
+        "folder_archive" => "📦",
+        _ => "💬",
+    }
+}
+
+/// The 68 px folders rail: the menu button and the folders with their unread counts.
 pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
-    let all_chats = state.store.chat_list();
-    let archived_chats = state.store.archived_chat_list();
-    let folder_unread = |folder: ChatFolderFilter| -> i32 {
-        let list = if folder == ChatFolderFilter::Archived {
-            &archived_chats
-        } else {
-            &all_chats
-        };
-        list.iter()
-            .filter(|c| folder == ChatFolderFilter::Archived || folder.matches(c))
-            .filter(|c| c.unread_count > 0 || c.is_marked_as_unread)
-            .count() as i32
-    };
-
-    let items: Vec<_> = ChatFolderFilter::ALL
+    let vm = state.chat_list.as_ref();
+    let menu_open = vm.is_some_and(|v| v.menu_open);
+    let items: Vec<_> = vm
+        .map(|v| v.folders.clone())
+        .unwrap_or_default()
         .into_iter()
-        .map(|folder| {
-            let active = state.active_folder == folder;
-            let unread = folder_unread(folder);
-            let glyph = match folder {
-                ChatFolderFilter::All => "💬",
-                ChatFolderFilter::Unread => "●",
-                ChatFolderFilter::Personal => "👤",
-                ChatFolderFilter::Groups => "👥",
-                ChatFolderFilter::Channels => "📢",
-                ChatFolderFilter::Archived => "📦",
-            };
+        .map(|f| {
+            let active = f.active;
+            let folder = f.folder;
             let fg = if active {
                 theme.palette.accent_text
             } else {
                 theme.palette.text_secondary
             };
-            let count_pill = (unread > 0).then(|| {
+            let count_pill = (f.unread > 0).then(|| {
                 badge(
-                    unread.to_string(),
+                    f.unread.to_string(),
                     if active {
                         theme.palette.badge_unread
                     } else {
@@ -71,8 +68,8 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
                 )
             });
             let inner = flex_col((
-                label(glyph).text_size(15.0).color(fg),
-                label(folder.label())
+                label(folder_glyph(f.icon)).text_size(15.0).color(fg),
+                label(f.label)
                     .font(theme.font_family())
                     .text_size(10.0)
                     .weight(if active {
@@ -85,12 +82,8 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             ))
             .cross_axis_alignment(CrossAxisAlignment::Center)
             .gap(Length::px(2.0));
-
             button(inner, move |s: &mut AppState| {
-                if s.active_folder != folder {
-                    s.active_folder = folder;
-                    s.refresh_sidebar_cache();
-                }
+                s.dispatch(Action::SetFolder(folder))
             })
             .with_class(if active {
                 "icon-btn-active"
@@ -104,17 +97,9 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
         .collect();
 
     flex_col((
-        svg_icon_button(
-            Icon::Menu,
-            state.overlay == ActiveOverlay::MainMenu,
-            |s: &mut AppState| {
-                s.overlay = if s.overlay == ActiveOverlay::MainMenu {
-                    ActiveOverlay::None
-                } else {
-                    ActiveOverlay::MainMenu
-                };
-            },
-        ),
+        svg_icon_button(Icon::Menu, menu_open, |s: &mut AppState| {
+            s.dispatch(Action::Open(Open::MainMenu));
+        }),
         flex_col(items)
             .cross_axis_alignment(CrossAxisAlignment::Stretch)
             .gap(Length::px(4.0)),
@@ -125,102 +110,58 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
     .background_color(theme.palette.bg)
 }
 
-pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
-    let open_chat_id = state.store.open_chat_id_i64();
+/// The chat list with its filter box, or the open forum's topics.
+pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
+    if let Some(topics) = state.chat_list.as_ref().and_then(|v| v.topics.clone()) {
+        return topics_view(topics, theme).boxed();
+    }
     let sidebar_width = state.settings.gui.sidebar_width;
-    let chat_count = state.cached_chats.len();
-
+    let chat_count = state.chat_list.as_ref().map_or(0, |v| v.chats.len());
     let chat_list = virtual_scroll(chat_count, move |s: &mut AppState, idx: usize| {
-        let Some(c) = s.cached_chats.get(idx) else {
+        let Some(c) = s.chat_list.as_ref().and_then(|v| v.chats.get(idx)) else {
             return sized_box(label("")).height(Length::px(62.0)).boxed();
         };
         let cid = c.chat_id;
-        let me_id = s.store.me();
-        let draft = s.store.draft(cid, None);
-        let (last_text, last_time, read_check) = c
-            .last_message
-            .as_ref()
-            .map(|m| {
-                let is_out = matches!(m.sender(), TdMessageSender::User(uid) if uid == me_id);
-                let check = if is_out {
-                    if c.last_read_outbox_message_id.is_some_and(|r| r >= m.id()) {
-                        "✓✓ "
-                    } else {
-                        "✓ "
-                    }
-                } else {
-                    ""
-                };
-                (
-                    m.pinned_strip_preview(24),
-                    format_short_timestamp(m.timestamp()),
-                    check,
-                )
-            })
-            .unwrap_or_default();
         let props = ChatRowProps {
-            id: cid,
-            title: c.chat_name.clone(),
-            snippet: if !draft.is_empty() {
-                draft.clone()
-            } else {
-                last_text
-            },
-            time: last_time,
-            unread_count: c.unread_count,
-            unread_mention_count: c.unread_mention_count,
-            read_check,
-            is_muted: c.is_muted,
-            is_pinned: c.is_pinned,
-            is_selected: cid == open_chat_id,
-            is_online: c.is_online,
-            has_draft: !draft.is_empty(),
+            id: c.avatar_seed,
+            initials: c.initials.clone(),
+            title: c.name.clone(),
+            snippet: c.snippet.clone(),
+            time: c.time.clone(),
+            unread_count: c.unread,
+            unread_mention_count: c.unread_mentions,
+            read_check: c.read.prefix(),
+            is_muted: c.muted,
+            is_pinned: c.pinned,
+            is_selected: c.selected,
+            is_online: c.online,
+            has_draft: c.has_draft,
             row_width: sidebar_width,
         };
         chat_row(
             props,
             theme,
             move |st: &mut AppState| {
-                let prev = st.store.open_chat_id_i64();
-                if prev != 0 && prev != cid {
-                    let prev_draft = st.composer_text.clone();
-                    st.send(GuiCommand::SaveDraft {
-                        chat_id: prev,
-                        text: prev_draft,
-                    });
-                }
-                st.composer_text = st.store.draft(cid, None);
-                st.inline_query = None;
-                st.reply_to = None;
-                st.editing_message_id = None;
-                st.selected_messages.clear();
-                st.highlighted_message_id = None;
-                st.pinned_index = 0;
-                st.reply_returns.clear();
-                st.clear_chat_previews();
-                st.timeline_jump_to = Some(0);
-                st.send(GuiCommand::OpenChat(cid));
+                st.dispatch(Action::OpenChat(cid));
             },
             move |st: &mut AppState| {
-                st.overlay = ActiveOverlay::ChatActions { chat_id: cid };
+                st.dispatch(Action::OpenMenu(Menu::Chat { chat_id: cid }));
             },
         )
         .boxed()
     })
     .direction(ScrollDirection::TopToBottom);
 
-    let top_bar = flex_row((
-        text_input(state.chat_filter.clone(), |s: &mut AppState, val| {
-            s.chat_filter = val;
-            s.refresh_sidebar_cache();
-        })
-        .font(theme.font_family())
-        .placeholder("Search")
-        .background_color(theme.palette.surface_elevated)
-        .corner_radius(Length::px(18.0))
-        .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0)))
-        .flex(1.0),
-    ))
+    let top_bar = flex_row((text_input(
+        state.session.sidebar.filter.clone(),
+        |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+    )
+    .font(theme.font_family())
+    .placeholder("Search")
+    .background_color(theme.palette.surface_elevated)
+    .corner_radius(Length::px(18.0))
+    .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0)))
+    .flex(1.0),))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(8.0))
     .padding(Padding::from_vh(Length::px(10.0), Length::px(12.0)));
@@ -229,4 +170,64 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState>
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(0.0))
         .background_color(theme.palette.surface)
+        .boxed()
+}
+
+fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
+    let header = flex_row((
+        svg_icon_button(Icon::Close, false, |s: &mut AppState| {
+            s.dispatch(Action::CloseForumTopics);
+        }),
+        flex_col((
+            heading_label(vm.title, theme),
+            label(vm.subtitle)
+                .text_size(theme.typography.small)
+                .color(theme.palette.text_secondary),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .flex(1.0),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(8.0))
+    .padding(Padding::from_vh(Length::px(10.0), Length::px(10.0)));
+
+    let mut rows: Vec<Box<xilem::AnyWidgetView<AppState>>> = vec![
+        action_row(
+            "All messages".to_owned(),
+            Some("View entire forum".to_owned()),
+            theme,
+            |s: &mut AppState| s.dispatch(Action::SelectTopic(None)),
+        )
+        .boxed(),
+    ];
+    rows.extend(vm.topics.into_iter().map(|t| {
+        let tid = t.topic_id;
+        let marker = if t.selected { "▸ " } else { "" };
+        let unread = if t.unread > 0 {
+            format!(" · {}", t.unread)
+        } else {
+            String::new()
+        };
+        action_row(
+            format!("{marker}# {}{unread}", t.name),
+            Some(format!("{} · {}", t.time, t.snippet)),
+            theme,
+            move |s: &mut AppState| s.dispatch(Action::SelectTopic(Some(tid))),
+        )
+        .boxed()
+    }));
+
+    flex_col((
+        header,
+        h_divider(theme),
+        portal(
+            flex_col(rows)
+                .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .gap(Length::px(2.0)),
+        )
+        .flex(1.0),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Stretch)
+    .gap(Length::px(0.0))
+    .background_color(theme.palette.surface)
 }

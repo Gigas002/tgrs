@@ -15,7 +15,7 @@ use xilem::{
 
 use crate::{
     atoms::{
-        avatar::{avatar_color, avatar_sized, initials_of},
+        avatar::{avatar_color, avatar_sized},
         button::chip_button,
         label::muted_label,
     },
@@ -32,6 +32,8 @@ pub struct MessageCardProps {
     pub sender_id: i64,
     /// Sender display name (shown on incoming messages; hidden on outgoing and grouped messages).
     pub sender: String,
+    /// The sender's initials, for the avatar.
+    pub initials: String,
     /// Whether this message continues a consecutive group from the same sender.
     pub is_grouped: bool,
     /// True when this is the final message in a consecutive sender group (anchors incoming group avatar).
@@ -54,8 +56,8 @@ pub struct MessageCardProps {
     pub is_sticker: bool,
     /// Formatted timestamp + edited/read indicators (`22:24 ✓✓`).
     pub meta: String,
-    /// Interactive reaction pills `(emoji, count, chosen)`.
-    pub reactions: Vec<(String, i32, bool)>,
+    /// Interactive reaction pills `(emoji, label, chosen)`.
+    pub reactions: Vec<(String, String, bool)>,
     /// Whether this message was sent by the current user (right-aligned blue bubble).
     pub is_outgoing: bool,
     /// Whether this message is currently selected or highlighted.
@@ -136,7 +138,7 @@ fn state_sel_card<
 
     // Telegram Desktop never prints "You" above outgoing messages, omits repeated sender
     // names within a consecutive author group, and colors incoming names by user id.
-    let sender_initials = initials_of(&props.sender);
+    let sender_initials = props.initials.clone();
     let sender_line =
         (!props.is_outgoing && !props.is_grouped && !transparent_sticker).then(|| {
             label(props.sender)
@@ -237,10 +239,9 @@ fn state_sel_card<
         let pills: Vec<_> = props
             .reactions
             .into_iter()
-            .map(|(emoji, count, chosen)| {
+            .map(|(emoji, text, chosen)| {
                 let on_react = on_react.clone();
                 let emoji_cb = emoji.clone();
-                let text = format!("{emoji} {count}");
                 let bg = if chosen {
                     theme.palette.accent
                 } else {

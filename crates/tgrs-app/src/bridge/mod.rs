@@ -7,4 +7,4 @@ pub mod types;
 
 pub use demo::run_demo_backend;
 pub use live::{run_logout, spawn_backend};
-pub use types::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent, NOTIFICATION_SCOPES};
+pub use types::{AuthAnswer, AuthPrompt, GuiCommand, GuiEvent};

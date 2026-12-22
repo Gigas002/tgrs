@@ -92,7 +92,7 @@ frontends, union of capabilities.
       backend events reduced into the state; tests without a toolkit.
 - [x] 4.2 `tgrs-gpui` on the session: `TelegramApp` keeps only GPUI handles (focus,
       inputs, list state, images, context-menu position) and dispatches actions.
-- [ ] 4.3 `tgrs-xilem` on the session: its copies of the commands, events and overlays go;
+- [x] 4.3 `tgrs-xilem` on the session: its copies of the commands, events and overlays go;
       the adapter keeps only image decoding.
 - [ ] 4.4 `tgrs-ratatui` use cases into `tgrs-app`: keychain and media helpers it copies,
       and the requests its action loop makes, go through the shared bridge.

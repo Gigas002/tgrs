@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 use tgrs_core::model::{
     BlockedSender, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry, NotificationOption,
-    NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
-    PrivacySettings, ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
-    StorageUsage, TdMessageSender,
+    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage,
+    TdMessageSender,
 };
 use tgrs_tdlib::client::SendAs;
 
@@ -380,10 +380,3 @@ pub enum GuiEvent {
         message: String,
     },
 }
-
-/// Default notification scopes for settings UI.
-pub const NOTIFICATION_SCOPES: [NotificationScope; 3] = [
-    NotificationScope::PrivateChats,
-    NotificationScope::Groups,
-    NotificationScope::Channels,
-];

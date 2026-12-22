@@ -7219,17 +7219,11 @@ dependencies = [
  "clap",
  "gpui",
  "gpui_platform",
- "image",
- "jiff 1.1.1",
- "qrcode",
  "tgrs-app",
  "tgrs-core",
  "tgrs-gpui-ui",
  "tgrs-tdlib",
- "thiserror 2.0.21",
  "tokio",
- "tracing",
- "tracing-appender",
 ]
 
 [[package]]
@@ -7299,16 +7293,12 @@ version = "0.2.1"
 dependencies = [
  "clap",
  "image",
- "jiff 1.1.1",
  "qrcode",
  "tgrs-app",
  "tgrs-core",
  "tgrs-tdlib",
  "tgrs-xilem-ui",
- "thiserror 2.0.21",
  "tokio",
- "tracing",
- "tracing-appender",
  "xilem",
 ]
 

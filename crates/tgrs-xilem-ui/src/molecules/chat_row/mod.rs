@@ -12,7 +12,7 @@ use xilem::{
 
 use crate::{
     atoms::{
-        avatar::{avatar, avatar_color, initials_of},
+        avatar::{avatar, avatar_color},
         badge::badge,
     },
     classes::ClassExt,
@@ -25,6 +25,8 @@ use crate::{
 pub struct ChatRowProps {
     /// Numeric id (for deterministic avatar tint).
     pub id: i64,
+    /// The title's initials, for the avatar.
+    pub initials: String,
     /// Chat display title.
     pub title: String,
     /// Last message preview snippet.
@@ -163,7 +165,7 @@ pub fn chat_row<
 
     let avatar_view = theme
         .show_avatars
-        .then(|| avatar(initials_of(&props.title), avatar_color(props.id), theme));
+        .then(|| avatar(props.initials.clone(), avatar_color(props.id), theme));
 
     let inner_w = (props.row_width - 24.0).max(160.0);
     let text_col_w = if theme.show_avatars {

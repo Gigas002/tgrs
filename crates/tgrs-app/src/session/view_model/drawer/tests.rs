@@ -1,4 +1,7 @@
-use tgrs_core::model::{Audience, PrivacyRules, SessionEntry, StorageUsage};
+use tgrs_core::model::{
+    Audience, ChatSettings, NotificationScope, NotificationSettings, PrivacyRules, PrivacySetting,
+    PrivacySettings, ScopeSettings, SessionEntry, StorageUsage,
+};
 
 use super::*;
 use crate::{
@@ -96,7 +99,7 @@ fn profile_shows_header_tabs_and_quick_actions() {
     let d = h.session.drawer_vm().unwrap();
     let p = d.profile.unwrap();
     assert_eq!(p.chat_id, CHAT_ALICE);
-    assert_eq!(p.buttons[1].label, "Unpin");
+    assert!(p.buttons.iter().any(|b| b.label == "Unpin"));
     assert_eq!(d.tabs.iter().filter(|t| t.active).count(), 1);
     assert_eq!(d.notice.as_deref(), Some("Loading…"));
 }
@@ -109,10 +112,72 @@ fn command_guide_lists_shortcuts() {
 }
 
 #[test]
-fn privacy_audiences_cycle() {
-    let rules = PrivacyRules {
-        audience: Audience::Nobody,
+fn opening_the_same_profile_again_closes_it() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Profile(CHAT_ALICE)));
+    h.act(Action::Open(Open::Profile(CHAT_ALICE)));
+    assert!(h.session.drawer_vm().is_none());
+}
+
+#[test]
+fn privacy_cycles_only_through_what_the_setting_takes() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Privacy));
+    let contacts = PrivacyRules {
+        audience: Audience::Contacts,
+        always_users: vec![1, 2],
         ..PrivacyRules::default()
     };
-    assert_eq!(next_audience(rules).audience, Audience::Everybody);
+    h.act(Action::Backend(GuiEvent::PrivacyLoaded(PrivacySettings {
+        rules: vec![
+            (PrivacySetting::FindByPhoneNumber, contacts.clone()),
+            (PrivacySetting::LastSeen, contacts),
+        ],
+        show_read_date: true,
+    })));
+    let d = h.session.drawer_vm().unwrap();
+    let next = |i: usize| match &d.rows[i].action {
+        Some(Action::Command(GuiCommand::SetPrivacyRules(_, r))) => r.audience,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(d.rows[1].subtitle, "My contacts (+2)");
+    assert_eq!(next(1), Audience::Everybody);
+    assert_eq!(next(2), Audience::Nobody);
+}
+
+#[test]
+fn chat_notification_settings_come_first_and_fall_back_to_the_scope() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::NotificationSettings(Some(CHAT_ALICE))));
+    h.act(Action::Backend(GuiEvent::NotificationSettingsLoaded(
+        NotificationSettings {
+            scopes: vec![ScopeSettings {
+                scope: NotificationScope::PrivateChats,
+                alerts: true,
+                preview: false,
+                mentions: false,
+                pinned_messages: false,
+            }],
+            chat: Some(ChatSettings {
+                chat_id: CHAT_ALICE,
+                title: "Alice".into(),
+                scope: NotificationScope::PrivateChats,
+                alerts: Some(false),
+                preview: None,
+                mentions: None,
+                pinned_messages: None,
+            }),
+        },
+    )));
+    let d = h.session.drawer_vm().unwrap();
+    let checked: Vec<_> = d.rows.iter().map(|r| r.checked).collect();
+    assert_eq!(checked, [Some(false), Some(false), Some(true), Some(false)]);
+    assert!(matches!(
+        d.rows[0].action,
+        Some(Action::Command(GuiCommand::SetNotificationOption(
+            NotificationTarget::Chat(CHAT_ALICE),
+            NotificationOption::Alerts,
+            true
+        )))
+    ));
 }
