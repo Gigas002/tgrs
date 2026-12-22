@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - `tgrs-ratatui`: search across every chat (leader `g`), the next unread mention (leader `@`), Saved Messages (leader `0`), inline bots (`@gif cats`), emoji and GIFs in the sticker picker, shared media in profiles, and a caption that can still be edited when sending files.
 - `tgrs-gpui`: widgets of `gpui-component` in the app's colors: a message box that grows and has undo, menus that work with the keyboard, scrollbars, and a password field that hides what is typed. `gui.show_avatars` and `gui.compact_mode` work.
 - `tgrs-xilem`: the keyboard shortcuts `tgrs-gpui` has, including `↑` to edit the last message, `Ctrl+B` and the other formatting keys (for the whole message) and `Ctrl+V` for pictures and files; text boxes that get the focus when they open, `Shift+Enter` for a new line, and topics that look like chats.
+- `tgrs-xilem`: messages with bold, italic, code, links and hidden spoilers, link previews, and the mouse as in `tgrs-gpui`: select part of a text to copy or quote it, right-click for the menu, double-click to reply, `Ctrl`+click or drag to select messages.
 - GUIs: more chats load as the chat list is scrolled; a search says when it is running and when it found nothing.
 
 ### Fixed
@@ -25,6 +26,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - `tgrs-gpui`: shortcuts work before anything is clicked, and after a side panel closes.
 - A message or draft of several lines takes one line in chat lists and quotes.
 - `tgrs-gpui`: the picker button closes the picker instead of opening it again.
+- `tgrs-gpui`: bold and italic text, code and spoilers are drawn as such with the default font, and the `↓` button is only there when there is something below.
+- `tgrs-xilem`: all text has the configured font.
 - GUIs: a group's header says `3 members`, not `3`.
 - `tgrs-xilem`: forwarded messages said "Forwarded from" twice.
 - GUIs: "Edit" is offered only for your own messages and a channel's posts; a private chat's info no longer lists "members"; bubbles wrap when the side panel narrows the chat.
