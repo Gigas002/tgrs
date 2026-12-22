@@ -126,6 +126,15 @@ impl ComponentName {
         Self::SendAs,
     ];
 
+    /// Whether the popup draws what is open in the shared session.
+    pub fn is_session_popup(&self) -> bool {
+        self.is_popup()
+            && !matches!(
+                self,
+                Self::CommandGuide | Self::LeaderMenu | Self::FileUploadExplorer
+            )
+    }
+
     /// Returns true if this component is a popup (overlay) component.
     /// Popup components are modal overlays that should hide other popups when shown.
     pub fn is_popup(&self) -> bool {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::test_support::DemoApp;
 use crate::ui::tests::create_test_app_context;
 use tgrs_tdlib::convert::OrderedChat;
 use tgrs_tdlib::tdlib_rs::enums::ChatList;
@@ -29,50 +30,6 @@ fn create_test_archive_list() -> ArchiveListWindow {
 fn selected_id(window: &ArchiveListWindow) -> Option<i64> {
     let index = window.chat_list_state.selected()?;
     window.visible_chats.get(index).map(|c| c.chat_id)
-}
-
-fn sent_actions(app_context: &AppContext) -> Vec<Action> {
-    let mut rx = app_context.action_rx();
-    std::iter::from_fn(|| rx.try_recv().ok()).collect()
-}
-
-#[test]
-fn moving_stops_at_the_ends_and_loads_more_chats() {
-    let mut window = create_test_archive_list();
-    window.update(Action::ArchiveListPrevious);
-    assert_eq!(selected_id(&window), Some(10));
-    for _ in 0..5 {
-        window.update(Action::ArchiveListNext);
-    }
-    assert_eq!(selected_id(&window), Some(30));
-    assert!(sent_actions(&window.app_context).contains(&Action::LoadChats(TdChatList::Archive)));
-}
-
-#[test]
-fn it_starts_at_the_open_chat() {
-    let mut window = create_test_archive_list();
-    window.update(Action::ArchiveListNext);
-    window.app_context.store().set_open_chat_id_i64(30);
-    // Shown again
-    window.update(Action::FocusComponent(ComponentName::ArchiveList));
-    window.refresh();
-    assert_eq!(selected_id(&window), Some(30));
-}
-
-#[test]
-fn opening_a_chat_makes_it_the_open_one() {
-    let mut window = create_test_archive_list();
-    window.update(Action::ArchiveListNext);
-    window.update(Action::ArchiveListOpen);
-    assert_eq!(window.app_context.store().open_chat_id().as_i64(), 20);
-    let actions = sent_actions(&window.app_context);
-    assert!(actions.contains(&Action::GetChatHistory), "{actions:?}");
-    assert!(
-        actions.contains(&Action::FocusComponent(ComponentName::Prompt)),
-        "{actions:?}"
-    );
-    // Staying in the archive
-    assert!(!actions.contains(&Action::CloseArchiveList), "{actions:?}");
 }
 
 #[test]
@@ -117,25 +74,25 @@ fn rows_are_padded_like_their_left_and_bottom() {
 }
 
 #[test]
-fn a_pinned_archived_chat_moves_in_the_archive() {
-    let app_context = create_test_app_context();
-    {
-        let mut index = app_context.store().archive_index();
-        for (chat_id, order) in [(10, 3), (20, 2)] {
-            index.insert(OrderedChat {
-                chat_id,
-                position: ChatPosition {
-                    list: ChatList::Archive,
-                    order,
-                    is_pinned: true,
-                    source: None,
-                },
-            });
-        }
+fn moving_stops_at_the_ends_and_loads_more_chats() {
+    let mut window = create_test_archive_list();
+    window.update(Action::ArchiveListPrevious);
+    assert_eq!(selected_id(&window), Some(10));
+    for _ in 0..5 {
+        window.update(Action::ArchiveListNext);
     }
-    let mut window = ArchiveListWindow::new(app_context);
-    window.update(Action::ArchiveListNext);
-    assert_eq!(selected_id(&window), Some(20));
-    window.update(Action::MovePinnedChat(true));
-    assert!(sent_actions(&window.app_context).contains(&Action::MoveChat(20, true)));
+    assert_eq!(selected_id(&window), Some(30));
+    let effects = window.app_context.take_effects();
+    assert!(effects.iter().any(|fx| {
+        fx.commands
+            .contains(&tgrs_app::bridge::BackendCommand::LoadMoreChats(true))
+    }));
+}
+
+#[test]
+fn opening_a_chat_keeps_the_archive_shown() {
+    let mut app = DemoApp::new();
+    app.press("space 3 right enter");
+    assert_eq!(app.focused(), Some(ComponentName::Prompt));
+    app.shows(&["┌ Archive ", "Message Old Releases"]);
 }

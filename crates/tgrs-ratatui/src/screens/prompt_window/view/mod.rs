@@ -5,11 +5,11 @@ use ratatui::{
     Frame,
     layout::{Position, Rect},
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Clear, Paragraph},
 };
-use tgrs_ratatui_ui::atoms::pane;
+use tgrs_ratatui_ui::{atoms::pane, molecules::popup_list};
 
-use super::view_model::{Body, PromptVm};
+use super::view_model::{Body, InlineVm, PromptVm};
 use crate::settings::{HighlightGroup, Theme};
 
 /// Draws `vm` in `area`.
@@ -57,6 +57,25 @@ pub fn draw(frame: &mut Frame<'_>, area: Rect, theme: &Theme, vm: &PromptVm) {
             y: area.y + row + 1,
         });
     }
+}
+
+/// Most answers of an inline bot shown at once.
+const INLINE_ROWS: usize = 8;
+
+/// Draws the answers of an inline bot right over the composer at `area`.
+pub fn draw_inline(frame: &mut Frame<'_>, area: Rect, theme: &Theme, vm: &InlineVm) {
+    let rows = popup_list::lines(theme, &vm.rows, vm.selected);
+    let height = (rows.len().min(INLINE_ROWS) as u16 + 2).min(area.y);
+    if height < 3 {
+        return;
+    }
+    let visible = usize::from(height - 2);
+    let offset = popup_list::scroll_offset(vm.selected, rows.len(), visible);
+    let panel = Rect::new(area.x, area.y - height, area.width, height);
+    let shown: Vec<Line> = rows.into_iter().skip(offset).take(visible).collect();
+    let block = pane::composer_block(theme, pane::title(&vm.title), true);
+    frame.render_widget(Clear, panel);
+    frame.render_widget(Paragraph::new(shown).block(block), panel);
 }
 
 #[cfg(test)]

@@ -1,9 +1,10 @@
 //! What the composer shows, from its state, for the area it is drawn in: the title, the
 //! character count, and the text wrapped to the width (or how to start writing).
 
-use super::{Mode, PromptWindow};
-use crate::attachment;
+use super::PromptWindow;
+use ratatui::text::Span;
 use tgrs_app::assets::Icon;
+use tgrs_ratatui_ui::molecules::popup_list::PopupRow;
 
 /// Longest text message Telegram accepts, in characters.
 const MESSAGE_MAX_CHARS: usize = 4096;
@@ -91,9 +92,7 @@ pub fn build(prompt: &PromptWindow, area: ratatui::layout::Rect) -> PromptVm {
     };
     PromptVm {
         title: title(prompt),
-        counter: (prompt.focused
-            && matches!(input.mode, Mode::Normal | Mode::Edit(_) | Mode::Reply(_)))
-        .then(|| Counter {
+        counter: prompt.focused.then(|| Counter {
             text: format!(" {character_count} / {MESSAGE_MAX_CHARS} "),
             over: character_count > MESSAGE_MAX_CHARS,
         }),
@@ -102,33 +101,71 @@ pub fn build(prompt: &PromptWindow, area: ratatui::layout::Rect) -> PromptVm {
     }
 }
 
-/// The title: the mode (sending, editing, replying, searching), after the attached files
-/// and whether it sends without sound.
+/// The answers of an inline bot, over the composer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InlineVm {
+    /// `@bot query`.
+    pub title: String,
+    /// The answers, or why there are none.
+    pub rows: Vec<PopupRow>,
+    /// The highlighted one; out of range for none.
+    pub selected: usize,
+}
+
+/// The answers of the inline bot `prompt` asks, while it asks one.
+pub fn inline(prompt: &PromptWindow) -> Option<InlineVm> {
+    if !prompt.focused {
+        return None;
+    }
+    let panel = prompt.app_context.session().composer_vm().inline?;
+    let say = |text: String| PopupRow {
+        label: vec![Span::raw(text)],
+        disabled: true,
+        ..PopupRow::default()
+    };
+    let mut rows: Vec<PopupRow> = panel
+        .results
+        .into_iter()
+        .map(|result| PopupRow {
+            label: vec![Span::raw(if result.description.is_empty() {
+                result.label
+            } else {
+                format!("{} · {}", result.label, result.description)
+            })],
+            ..PopupRow::default()
+        })
+        .collect();
+    let mut selected = prompt.inline_selected;
+    if rows.is_empty() {
+        selected = usize::MAX;
+        rows.extend(panel.error.map(say));
+        rows.extend(panel.notice.map(|notice| say(notice.to_owned())));
+    }
+    Some(InlineVm {
+        title: panel.title,
+        rows,
+        selected,
+    })
+}
+
+/// The title: the mode (sending, editing, replying), after whether it sends without sound.
 fn title(prompt: &PromptWindow) -> String {
     let store = prompt.app_context.store();
-    let title: String = match &prompt.input.mode {
-        Mode::SearchChatList => "Search chats".into(),
-        Mode::SearchChatMessages => "Search messages".into(),
-        Mode::Edit(_) => "Editing message".into(),
-        Mode::Reply(_) => reply_title(&store.reply_message_text()),
-        Mode::Normal => match (store.name_of_open_chat_id(), store.open_topic()) {
-            (Some(name), Some(topic)) => format!("Message {name} › {}", topic.name),
-            (Some(name), None) => format!("Message {name}"),
-            (None, _) => "Message".into(),
+    let session = prompt.app_context.session();
+    let composer = &session.composer;
+    // Edits aren't sent again
+    if composer.editing.is_some() {
+        return "Editing message".to_owned();
+    }
+    let title = match (&composer.reply_to, store.name_of_open_chat_id()) {
+        (Some((_, quote)), _) => reply_title(quote),
+        (None, Some(name)) => match store.open_topic() {
+            Some(topic) => format!("Message {name} › {}", topic.name),
+            None => format!("Message {name}"),
         },
+        (None, None) => "Message".to_owned(),
     };
-    // Attached files come first: they go with the next message
-    let title = if prompt.attachments.is_empty() || !prompt.can_attach() {
-        title
-    } else {
-        format!(
-            "{} {} · enter sends, esc makes it text · {title}",
-            Icon::Attach.glyph(),
-            attachment::names(&prompt.attachments)
-        )
-    };
-    // Edits and searches aren't sent
-    if store.sends_silently() && matches!(prompt.input.mode, Mode::Normal | Mode::Reply(_)) {
+    if composer.silent {
         format!("{} without sound · {title}", Icon::BellOff.glyph())
     } else {
         title

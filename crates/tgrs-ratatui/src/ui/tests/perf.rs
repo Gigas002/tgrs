@@ -5,6 +5,7 @@ use std::{sync::Arc, time::Instant};
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_app::{bridge::BackendEvent, session::Action as SessionAction};
 use tgrs_core::model::{MessageEntry, TdMessageSender};
 use tgrs_tdlib::{
     convert::OrderedChat,
@@ -109,6 +110,16 @@ fn populate(app_context: &AppContext) {
         }));
 }
 
+/// What the run loop does when the store changed.
+fn messages_came(app_context: &AppContext, tui: &mut Tui) {
+    app_context.act(SessionAction::Backend(BackendEvent::StoreUpdated {
+        sidebar: true,
+        timeline: true,
+    }));
+    app_context.take_effects();
+    tui.update(Action::SessionChanged);
+}
+
 fn frame_micros(f: impl FnMut()) -> f64 {
     let mut f = f;
     let rounds = 200;
@@ -132,8 +143,11 @@ fn frame_cost() {
         while let Ok(action) = rx.try_recv() {
             tui.update(action);
         }
+        if !app_context.take_effects().is_empty() {
+            tui.update(Action::SessionChanged);
+        }
     };
-    tui.update(Action::ChatHistoryAppended);
+    messages_came(&app_context, &mut tui);
     tui.update(Action::FocusComponent(ComponentName::Prompt));
     pump(&mut tui);
 
@@ -171,7 +185,7 @@ fn frame_cost() {
         draw(&mut tui);
     }) / 2.0;
     let new_message = frame_micros(|| {
-        tui.update(Action::ChatHistoryAppended);
+        messages_came(&app_context, &mut tui);
         pump(&mut tui);
         draw(&mut tui);
     });
@@ -206,8 +220,9 @@ fn a_steady_screen_is_quiet() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     tui.register_action_handler(tx).unwrap();
     let mut terminal = Terminal::new(TestBackend::new(160, 50)).unwrap();
+    messages_came(&app_context, &mut tui);
     let screens = [
-        vec![Action::ChatHistoryAppended],
+        vec![Action::SessionChanged],
         vec![Action::FocusComponent(ComponentName::Prompt)],
         vec![Action::Paste("a draft\nover\nlines".to_owned())],
         vec![Action::FocusComponent(ComponentName::Chat)],

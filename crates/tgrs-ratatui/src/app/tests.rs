@@ -5,36 +5,6 @@ fn test_app_context() -> Arc<AppContext> {
 }
 
 #[test]
-fn fold_compresses_long_cha_refresh_run() {
-    let v = vec![
-        Action::ChatHistoryAppended,
-        Action::ChatHistoryAppended,
-        Action::Refresh,
-        Action::ChatHistoryAppended,
-    ];
-    let f = fold_chat_list_refresh_actions(v);
-    assert_eq!(f.len(), 2);
-    assert!(matches!(f[0], Action::Refresh));
-    assert!(matches!(f[1], Action::ChatHistoryAppended));
-}
-
-#[test]
-fn fold_preserves_other_actions_in_order() {
-    let v = vec![
-        Action::ChatHistoryAppended,
-        Action::Quit,
-        Action::Refresh,
-        Action::ChatHistoryAppended,
-    ];
-    let f = fold_chat_list_refresh_actions(v);
-    assert_eq!(f.len(), 4);
-    assert!(matches!(f[0], Action::ChatHistoryAppended));
-    assert!(matches!(f[1], Action::Quit));
-    assert!(matches!(f[2], Action::Refresh));
-    assert!(matches!(f[3], Action::ChatHistoryAppended));
-}
-
-#[test]
 fn needs_render_returns_false_initially() {
     let ctx = test_app_context();
     assert!(!ctx.needs_render());

@@ -26,7 +26,11 @@ pub fn build(window: &CoreWindow) -> CoreVm {
         archive_list: window.side_pane_width(ComponentName::ArchiveList),
         topic_list: window.side_pane_width(ComponentName::TopicList),
         reply_rows: window
-            .show_reply_message
+            .app_context
+            .session()
+            .composer
+            .reply_to
+            .is_some()
             .then_some(window.size_message_reply),
         prompt_rows: (base + window.app_context.prompt_extra_rows()).min(MAX_PROMPT_SIZE.max(base)),
     }

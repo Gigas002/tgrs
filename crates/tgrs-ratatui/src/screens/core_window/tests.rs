@@ -1,7 +1,8 @@
 use super::*;
-use crate::{app::action::Action, app::event::Event, ui::tests::create_test_app_context};
-use tgrs_core::model::ChatCommand;
-use tgrs_tdlib::client::SendAs;
+use crate::{
+    app::{action::Action, event::Event, test_support::DemoApp},
+    ui::tests::create_test_app_context,
+};
 
 fn create_test_core_window() -> CoreWindow {
     let app_context = create_test_app_context();
@@ -42,121 +43,6 @@ fn test_alt_r_activates_chat_list_search_when_chat_list_focused() {
 }
 
 #[test]
-fn test_alt_r_activates_message_search_when_chat_focused() {
-    let mut window = create_test_core_window();
-    window.component_focused = Some(ComponentName::Chat);
-    if let Some(component) = window.components.get_mut(&ComponentName::Chat) {
-        component.focus();
-    }
-
-    // ChatWindowSearch opens the server search overlay
-    window.update(Action::ChatWindowSearch);
-
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::SearchOverlay),
-        "Search overlay should be focused after ChatWindowSearch"
-    );
-    assert!(
-        window.is_popup_visible(ComponentName::SearchOverlay),
-        "Search overlay should be visible"
-    );
-}
-
-#[test]
-fn test_alt_r_switches_from_message_search_to_chat_list_search() {
-    let mut window = create_test_core_window();
-    window.component_focused = Some(ComponentName::Chat);
-    if let Some(component) = window.components.get_mut(&ComponentName::Chat) {
-        component.focus();
-    }
-    // Open search overlay (server search)
-    window.update(Action::ChatWindowSearch);
-
-    // Now Alt+R (ChatListSearch) should close overlay and focus ChatList
-    window.update(Action::ChatListSearch);
-
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::ChatList),
-        "Should switch to ChatList search when Alt+R pressed during message search"
-    );
-    assert!(
-        !window.is_popup_visible(ComponentName::SearchOverlay),
-        "Search overlay should be closed"
-    );
-}
-
-#[test]
-fn test_alt_c_restores_chat_window_sort() {
-    let mut window = create_test_core_window();
-    window.component_focused = Some(ComponentName::Chat);
-
-    // Set a sort string first
-    window.update(Action::ChatWindowSortWithString("test".to_string()));
-
-    // Then restore
-    window.update(Action::ChatWindowRestoreSort);
-
-    // The action should be propagated to Chat component
-    // We can't directly check the internal state, but we verify the action is handled
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::Chat),
-        "Chat should remain focused"
-    );
-}
-
-#[test]
-fn test_alt_c_restores_chat_list_sort() {
-    let mut window = create_test_core_window();
-    window.component_focused = Some(ComponentName::ChatList);
-
-    // Set a sort string first
-    window.update(Action::ChatListSortWithString("test".to_string()));
-
-    // Then restore
-    window.update(Action::ChatListRestoreSort);
-
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::ChatList),
-        "ChatList should remain focused"
-    );
-}
-
-#[test]
-fn test_chat_list_search_propagates_to_component() {
-    let mut window = create_test_core_window();
-    window.component_focused = Some(ComponentName::ChatList);
-
-    window.update(Action::ChatListSearch);
-
-    // ChatList should receive the search action
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::ChatList),
-        "ChatList should be focused"
-    );
-}
-
-#[test]
-fn test_chat_window_search_opens_overlay() {
-    let mut window = create_test_core_window();
-    window.component_focused = Some(ComponentName::Chat);
-
-    window.update(Action::ChatWindowSearch);
-
-    // Search overlay should open and be focused
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::SearchOverlay),
-        "Search overlay should be focused"
-    );
-    assert!(window.is_popup_visible(ComponentName::SearchOverlay));
-}
-
-#[test]
 fn test_mouse_click_in_chat_list_when_not_focused_focuses_and_opens() {
     use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     use ratatui::layout::Rect;
@@ -186,59 +72,6 @@ fn test_mouse_click_in_chat_list_when_not_focused_focuses_and_opens() {
         Some(ComponentName::ChatList)
     );
     assert_eq!(result.unwrap(), None);
-}
-
-#[test]
-fn test_showing_popup_hides_other_popups() {
-    let mut window = create_test_core_window();
-
-    // Show command guide
-    window.update(Action::ShowCommandGuide);
-    assert!(
-        window.is_popup_visible(ComponentName::CommandGuide),
-        "Command guide should be visible"
-    );
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::CommandGuide),
-        "Command guide should be focused"
-    );
-
-    // Show upload explorer - should hide command guide (both show action and focus change)
-    window.update(Action::ShowFileUploadExplorer);
-    assert!(
-        window.is_popup_visible(ComponentName::FileUploadExplorer),
-        "Upload explorer should be visible"
-    );
-    assert!(
-        !window.is_popup_visible(ComponentName::CommandGuide),
-        "Command guide should be hidden when upload explorer is shown"
-    );
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::FileUploadExplorer),
-        "Upload explorer should be focused"
-    );
-
-    // Show search overlay - should hide upload explorer
-    window.update(Action::ChatWindowSearch);
-    assert!(
-        window.is_popup_visible(ComponentName::SearchOverlay),
-        "Search overlay should be visible"
-    );
-    assert!(
-        !window.is_popup_visible(ComponentName::FileUploadExplorer),
-        "Upload explorer should be hidden when search overlay is shown"
-    );
-    assert!(
-        !window.is_popup_visible(ComponentName::CommandGuide),
-        "Command guide should still be hidden"
-    );
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::SearchOverlay),
-        "Search overlay should be focused"
-    );
 }
 
 #[test]
@@ -336,33 +169,6 @@ fn test_focus_non_popup_does_not_hide_non_popup() {
         "Chat should be focused"
     );
     // No assertions about hiding because ChatList is not a popup component
-}
-
-#[test]
-fn message_actions_return_focus_to_the_chat() {
-    let mut window = create_test_core_window();
-    window.update(Action::FocusComponent(ComponentName::Chat));
-
-    window.update(Action::ShowMessageActionsFor(1));
-    assert!(window.is_popup_visible(ComponentName::MessageActions));
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::MessageActions)
-    );
-
-    window.update(Action::HideMessageActions);
-    assert_eq!(window.active_popup, None);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-}
-
-#[test]
-fn unfocus_hides_the_popup() {
-    let mut window = create_test_core_window();
-    window.update(Action::ShowMessageActionsFor(1));
-    window.update(Action::UnfocusComponent);
-    assert_eq!(window.active_popup, None);
-    // Message actions give the focus back to the chat
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
 }
 
 #[test]
@@ -710,343 +516,6 @@ fn wide_side_panes_are_narrowed_to_leave_room_for_the_chat() {
 }
 
 #[test]
-fn the_sticker_picker_needs_an_open_chat_and_gives_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowStickerPicker);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::StickerPicker));
-
-    window.app_context.store().set_open_chat_id_i64(5);
-    window.update(Action::ShowStickerPicker);
-    assert_eq!(window.component_focused, Some(ComponentName::StickerPicker));
-    window.update(Action::HideStickerPicker);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::StickerPicker));
-}
-
-fn sent_actions(window: &CoreWindow) -> Vec<Action> {
-    let mut rx = window.app_context.action_rx();
-    std::iter::from_fn(|| rx.try_recv().ok()).collect()
-}
-
-#[test]
-fn chat_actions_act_on_the_open_chat_outside_the_chat_lists() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowChatActions);
-    assert_eq!(
-        sent_actions(&window),
-        [Action::StatusMessage("Open a chat first.".into())]
-    );
-
-    window.app_context.store().set_open_chat_id_i64(5);
-    window.update(Action::ShowChatActions);
-    window.update(Action::SelectedChat(ChatCommand::ToggleMute));
-    window.update(Action::SelectedChat(ChatCommand::Remove));
-    assert_eq!(
-        sent_actions(&window),
-        [
-            Action::ShowChatActionsFor(5, None),
-            Action::RunChatCommand(ChatCommand::ToggleMute, 5),
-            Action::ShowChatActionsFor(5, Some(ChatCommand::Remove)),
-        ]
-    );
-
-    window.update(Action::ShowChatActionsFor(5, None));
-    assert_eq!(window.component_focused, Some(ComponentName::ChatActions));
-    window.update(Action::HideChatActions);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-}
-
-#[test]
-fn the_profile_shows_the_open_chat_or_yours_and_gives_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowProfile);
-    window.update(Action::ShowMyProfile);
-    assert_eq!(
-        sent_actions(&window),
-        [
-            Action::StatusMessage("Open a chat first.".into()),
-            Action::StatusMessage("Your profile isn't known yet.".into()),
-        ]
-    );
-
-    window.app_context.store().set_open_chat_id_i64(5);
-    window.app_context.store().set_me(9);
-    window.update(Action::ShowProfile);
-    window.update(Action::ShowMyProfile);
-    assert_eq!(
-        sent_actions(&window),
-        [Action::ShowProfileFor(5), Action::ShowProfileFor(9)]
-    );
-
-    // Chat 5 isn't known, so it has no profile
-    window.update(Action::ShowProfileFor(5));
-    assert_eq!(
-        sent_actions(&window),
-        [Action::StatusMessage("No profile for this chat.".into())]
-    );
-    assert!(!window.is_popup_visible(ComponentName::Profile));
-
-    window.update(Action::ShowProfileFor(9));
-    assert_eq!(window.component_focused, Some(ComponentName::Profile));
-    window.update(Action::HideProfile);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::Profile));
-}
-
-#[test]
-fn find_chat_gives_the_focus_back_or_opens_the_chat() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowFindChat);
-    assert_eq!(window.component_focused, Some(ComponentName::FindChat));
-    window.update(Action::HideFindChat);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::FindChat));
-
-    // Esc closes it like the other popups
-    window.update(Action::ShowFindChat);
-    window.update(Action::UnfocusComponent);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-
-    window.update(Action::ShowFindChat);
-    sent_actions(&window);
-    window.update(Action::OpenChatById(42));
-    assert!(!window.is_popup_visible(ComponentName::FindChat));
-    assert_eq!(window.app_context.store().open_chat_id().as_i64(), 42);
-    assert!(sent_actions(&window).contains(&Action::GetChatHistory));
-}
-
-#[test]
-fn report_and_blocked_list_popups_give_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowReport(5, vec![1]));
-    assert_eq!(window.component_focused, Some(ComponentName::Report));
-    window.update(Action::HideReport);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-
-    window.update(Action::ShowBlockedList);
-    assert_eq!(window.component_focused, Some(ComponentName::BlockedList));
-    window.update(Action::UnfocusComponent);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::BlockedList));
-}
-
-#[test]
-fn only_your_profile_is_edited_and_saving_shows_it_again() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowEditProfile);
-    assert_eq!(
-        sent_actions(&window),
-        [Action::StatusMessage(
-            "Your profile isn't known yet.".into()
-        )]
-    );
-    assert!(!window.is_popup_visible(ComponentName::EditProfile));
-
-    window.app_context.store().set_me(9);
-    window.update(Action::ShowEditProfile);
-    assert_eq!(window.component_focused, Some(ComponentName::EditProfile));
-    window.update(Action::HideEditProfile);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-
-    // From your own profile: saving shows it again, with the edit
-    window.update(Action::ShowProfileFor(9));
-    window.update(Action::ShowEditProfile);
-    assert!(!window.is_popup_visible(ComponentName::Profile));
-    assert!(window.is_popup_visible(ComponentName::EditProfile));
-    sent_actions(&window);
-    window.update(Action::ProfileSaved);
-    assert!(!window.is_popup_visible(ComponentName::EditProfile));
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert_eq!(
-        sent_actions(&window),
-        [
-            Action::StatusMessage("Profile saved.".into()),
-            Action::ShowMyProfile
-        ]
-    );
-}
-
-#[test]
-fn someone_else_s_profile_can_t_be_edited() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.app_context.store().set_me(9);
-    // Another chat's profile, as if it were known
-    window.profile_chat = Some(5);
-    window.show_popup(ComponentName::Profile, Action::ShowProfileFor(5));
-    sent_actions(&window);
-    window.update(Action::ShowEditProfile);
-    assert_eq!(
-        sent_actions(&window),
-        [Action::StatusMessage(
-            "Only your own profile can be edited.".into()
-        )]
-    );
-    assert!(window.is_popup_visible(ComponentName::Profile));
-}
-
-#[test]
-fn the_session_list_gives_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowSessions);
-    assert_eq!(window.component_focused, Some(ComponentName::Sessions));
-    window.update(Action::HideSessions);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::Sessions));
-}
-
-#[test]
-fn the_forward_popup_gives_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowForward(1, vec![7]));
-    assert_eq!(window.component_focused, Some(ComponentName::Forward));
-    window.update(Action::HideForward);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::Forward));
-}
-
-#[test]
-fn a_picked_file_goes_to_the_prompt_for_its_caption() {
-    let mut window = create_test_core_window();
-    let tx = window.app_context.action_tx().clone();
-    window.register_action_handler(tx).unwrap();
-    window.update(Action::ShowFileUploadExplorer);
-    window.update(Action::HideFileUploadExplorer);
-    sent_actions(&window);
-    window.update(Action::UploadFile("/tmp/a.pdf".into()));
-    assert!(sent_actions(&window).contains(&Action::SendFile(
-        "/tmp/a.pdf".into(),
-        String::new(),
-        None,
-        SendAs::Files
-    )));
-}
-
-/// Runs the actions the window sent itself, like the app's loop does.
-fn run_sent_actions(window: &mut CoreWindow) -> Vec<Action> {
-    let actions = sent_actions(window);
-    for action in &actions {
-        window.update(action.clone());
-    }
-    actions
-}
-
-#[test]
-fn files_picked_in_the_dialog_go_to_the_prompt() {
-    let mut window = create_test_core_window();
-    let tx = window.app_context.action_tx().clone();
-    window.register_action_handler(tx).unwrap();
-    window.focus_only(Some(ComponentName::Chat));
-    sent_actions(&window);
-    window.update(Action::UploadFiles(vec!["/tmp/a.png".into()]));
-    assert!(run_sent_actions(&mut window).contains(&Action::ShowSendAs(1, 0)));
-    window.update(Action::SendAsChosen(SendAs::Files));
-    assert!(sent_actions(&window).contains(&Action::SendFile(
-        "/tmp/a.png".into(),
-        String::new(),
-        None,
-        SendAs::Files
-    )));
-}
-
-#[test]
-fn images_are_sent_the_way_asked() {
-    let mut window = create_test_core_window();
-    let tx = window.app_context.action_tx().clone();
-    window.register_action_handler(tx).unwrap();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::AttachFile("/tmp/a.jpg".into()));
-    sent_actions(&window);
-    window.update(Action::UploadFile("/tmp/b.jpg".into()));
-    assert!(run_sent_actions(&mut window).contains(&Action::ShowSendAs(2, 0)));
-    assert_eq!(window.component_focused, Some(ComponentName::SendAs));
-    window.update(Action::SendAsChosen(SendAs::Photos));
-    assert!(sent_actions(&window).contains(&Action::SendAlbum(
-        vec!["/tmp/a.jpg".into(), "/tmp/b.jpg".into()],
-        String::new(),
-        None,
-        SendAs::Photos
-    )));
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-    assert!(!window.is_popup_visible(ComponentName::SendAs));
-}
-
-#[test]
-fn esc_keeps_the_images_unsent_and_attached() {
-    let mut window = create_test_core_window();
-    let tx = window.app_context.action_tx().clone();
-    window.register_action_handler(tx).unwrap();
-    window.focus_only(Some(ComponentName::Prompt));
-    window.update(Action::AttachFile("/tmp/a.jpg".into()));
-    window.update(Action::PromptSendMessage);
-    run_sent_actions(&mut window);
-    assert_eq!(window.component_focused, Some(ComponentName::SendAs));
-    window.update(Action::UnfocusComponent);
-    let after = sent_actions(&window);
-    assert!(
-        !after
-            .iter()
-            .any(|a| matches!(a, Action::SendFile(..) | Action::SendAlbum(..)))
-    );
-    // Back in the prompt, where enter asks again
-    assert_eq!(window.component_focused, Some(ComponentName::Prompt));
-    window.update(Action::PromptSendMessage);
-    assert!(sent_actions(&window).contains(&Action::ShowSendAs(1, 0)));
-}
-
-#[test]
-fn the_downloads_give_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowDownloads);
-    assert_eq!(window.component_focused, Some(ComponentName::Downloads));
-    window.update(Action::HideDownloads);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-}
-
-#[test]
-fn the_storage_popup_gives_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowStorage);
-    assert_eq!(window.component_focused, Some(ComponentName::Storage));
-    window.update(Action::HideStorage);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-}
-
-#[test]
-fn the_notification_settings_give_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowNotificationSettings);
-    assert_eq!(
-        window.component_focused,
-        Some(ComponentName::NotificationSettings)
-    );
-    window.update(Action::HideNotificationSettings);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-}
-
-#[test]
-fn the_privacy_settings_give_the_focus_back() {
-    let mut window = create_test_core_window();
-    window.focus_only(Some(ComponentName::Chat));
-    window.update(Action::ShowPrivacy);
-    assert_eq!(window.component_focused, Some(ComponentName::Privacy));
-    window.update(Action::HidePrivacy);
-    assert_eq!(window.component_focused, Some(ComponentName::Chat));
-}
-
-#[test]
 fn closing_the_command_guide_gives_the_focus_back() {
     let mut window = create_test_core_window();
     window.focus_only(Some(ComponentName::Chat));
@@ -1062,4 +531,125 @@ fn closing_the_command_guide_gives_the_focus_back() {
     window.update(Action::HideLeaderMenu);
     window.update(Action::HideCommandGuide);
     assert_eq!(window.component_focused, Some(ComponentName::Prompt));
+}
+
+/// Every popup, opened from the messages of a chat, gives the focus back when it closes.
+#[test]
+fn popups_give_the_focus_back() {
+    for (keys, popup) in [
+        ("enter", ComponentName::MessageActions),
+        ("alt+r", ComponentName::SearchOverlay),
+        ("f", ComponentName::Forward),
+        ("space c", ComponentName::ChatActions),
+        ("space g", ComponentName::SearchOverlay),
+        ("space i", ComponentName::Profile),
+        ("space m", ComponentName::Profile),
+        ("space e", ComponentName::EditProfile),
+        ("space n", ComponentName::FindChat),
+        ("space d", ComponentName::Sessions),
+        ("space b", ComponentName::BlockedList),
+        ("space t", ComponentName::Downloads),
+        ("space S", ComponentName::Storage),
+        ("space N", ComponentName::NotificationSettings),
+        ("space P", ComponentName::Privacy),
+        ("space s", ComponentName::StickerPicker),
+        ("alt+f1", ComponentName::CommandGuide),
+        ("space", ComponentName::LeaderMenu),
+    ] {
+        let mut app = DemoApp::in_chat("Alice");
+        app.press(keys);
+        assert_eq!(app.focused(), Some(popup), "{keys}:\n{}", app.screen());
+        app.press("esc");
+        assert_eq!(app.focused(), Some(ComponentName::Chat), "{keys}");
+    }
+}
+
+#[test]
+fn a_popup_takes_the_place_of_another() {
+    let mut app = DemoApp::in_chat("Alice");
+    // Without a file dialog on the desktop the explorer opens
+    app.press("alt+f1");
+    app.backend_says(tgrs_app::bridge::BackendEvent::NoFileDialog);
+    assert_eq!(app.focused(), Some(ComponentName::FileUploadExplorer));
+    // One of the session's
+    app.act(SessionAction::Open(Open::Downloads));
+    assert_eq!(app.focused(), Some(ComponentName::Downloads));
+    app.shows(&["No downloads yet"]);
+    // And back: the session's is closed with it
+    app.send(Action::ShowCommandGuide);
+    assert_eq!(app.focused(), Some(ComponentName::CommandGuide));
+    app.hides("No downloads yet");
+    app.press("esc");
+    assert_eq!(app.focused(), Some(ComponentName::Chat));
+}
+
+#[test]
+fn searching_the_chats_closes_the_message_search() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.act(SessionAction::Open(Open::SearchMessages));
+    assert_eq!(app.focused(), Some(ComponentName::SearchOverlay));
+    app.send(Action::ChatListSearch);
+    assert_eq!(app.focused(), Some(ComponentName::ChatList));
+    assert!(app.context.is_typing());
+    app.hides("Search messages");
+}
+
+#[test]
+fn what_needs_an_open_chat_says_so() {
+    let mut app = DemoApp::new();
+    app.context.store().set_open_chat_id_i64(0);
+    app.press("alt+2");
+    for keys in ["space c", "space i", "space s"] {
+        app.press(keys);
+        assert_eq!(app.focused(), Some(ComponentName::Chat), "{keys}");
+        app.shows(&["Open a chat "]);
+    }
+}
+
+#[test]
+fn a_chat_key_that_leaves_asks_first() {
+    let mut app = DemoApp::in_chat("Linebender");
+    app.send(Action::SelectedChat(tgrs_core::model::ChatCommand::Remove));
+    assert_eq!(app.focused(), Some(ComponentName::ChatActions));
+    app.shows(&["▸ D Once more to confirm: leave group"]);
+    assert!(app.sent().is_empty());
+    app.press("enter");
+    assert_eq!(app.sent().len(), 1);
+    assert_eq!(app.focused(), Some(ComponentName::Chat));
+}
+
+#[test]
+fn opening_a_chat_moves_to_the_prompt_and_a_forum_to_its_topics() {
+    let mut app = DemoApp::new();
+    app.click("Linebender");
+    assert_eq!(app.focused(), Some(ComponentName::TopicList));
+    app.click("Alice");
+    assert_eq!(app.focused(), Some(ComponentName::Prompt));
+    // Clicking a pane focuses it
+    app.click("Hey! Testing");
+    assert_eq!(app.focused(), Some(ComponentName::Chat));
+}
+
+#[test]
+fn the_reply_line_names_the_message_until_it_is_cancelled() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.press("up R");
+    app.shows(&["Replying to"]);
+    app.type_text("kept");
+    app.press("esc");
+    app.hides("Replying to");
+    assert_eq!(app.context.session().composer.text, "kept");
+}
+
+#[test]
+fn leaving_the_prompt_saves_the_draft() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.press("i");
+    app.type_text("later");
+    app.press("esc");
+    assert_eq!(app.focused(), Some(ComponentName::Chat));
+    assert!(matches!(
+        app.sent().last(),
+        Some(tgrs_app::bridge::BackendCommand::SaveDraft { text, .. }) if text == "later"
+    ));
 }

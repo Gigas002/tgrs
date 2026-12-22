@@ -1,9 +1,9 @@
-//! Popup to pick a sticker to send: the sticker sets as tabs (the recent
+//! Popup to pick a sticker, an emoji or a GIF search: the sticker sets as tabs (the recent
 //! stickers first) over a grid of their stickers, drawn as images with the
 //! `media-preview` feature and as their emoji otherwise.
 //!
 //! ```text
-//! ┌ Stickers ──────────────────────────────────────┐
+//! ┌ Emoji · [Stickers] · GIFs ─────────────────────┐
 //! │  Recent  ·  Cats  ·  Ferris                    │
 //! │                                                │
 //! │ ┌──────────┐                                   │
@@ -13,15 +13,18 @@
 //! └────────────────────────────────────────────────┘
 //! ```
 
-use std::{collections::HashSet, io, sync::Arc};
+use std::{io, sync::Arc};
 
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{Frame, layout::Rect};
-use tgrs_core::model::{StickerEntry, StickerSetEntry};
+use tgrs_app::session::{
+    Action as SessionAction, composer::PickerTab, view_model::composer::PickerVm as Picker,
+};
+use tgrs_core::model::StickerEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    app::action::Action,
+    app::action::{Action, PopupOp},
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
 };
@@ -34,30 +37,40 @@ pub const CELL_HEIGHT: u16 = 6;
 #[cfg(feature = "media-preview")]
 const PREVIEW_CACHE_SIZE: usize = 160;
 
+/// Something of the grid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Item {
+    /// An emoji for the prompt.
+    Emoji(&'static str),
+    /// A sticker to send.
+    Sticker(Box<StickerEntry>),
+    /// A GIF search to start: its topic and its label.
+    Gifs(&'static str, String),
+}
+
 /// Picks a sticker to send to the open chat.
 pub struct StickerPicker {
     app_context: Arc<AppContext>,
     name: String,
     action_tx: Option<UnboundedSender<Action>>,
     focused: bool,
-    /// The sticker sets, kept between openings; None until first loaded.
-    sets: Option<Vec<StickerSetEntry>>,
-    /// The shown set.
-    set_index: usize,
-    /// The selected sticker of the shown set.
+    /// What the grid shows, to start over when that changes: the tab and the sticker set.
+    shown: Option<(PickerTab, Option<i64>)>,
+    /// What can be picked in it.
+    items: Vec<Item>,
+    /// The selected item.
     selected: usize,
     /// The first grid row shown.
     scroll_row: usize,
-    /// Stickers per grid row at the last draw.
+    /// Items per grid row at the last draw.
     columns: usize,
     /// Geometry from the most recent draw, used to map clicks to tabs/cells.
     last_popup: Option<Rect>,
     last_tabs: Option<Rect>,
     last_grid: Option<Rect>,
     last_grid_left: u16,
+    last_cell: (u16, u16),
     last_tab_ranges: Vec<(u16, u16, usize)>,
-    /// Sets whose stickers were asked for since the picker opened.
-    requested: HashSet<i64>,
     #[cfg(feature = "media-preview")]
     previews: crate::ui::preview::ChatPreviews,
 }
@@ -70,8 +83,8 @@ impl StickerPicker {
             name: String::new(),
             action_tx: None,
             focused: false,
-            sets: None,
-            set_index: 0,
+            shown: None,
+            items: Vec::new(),
             selected: 0,
             scroll_row: 0,
             columns: 1,
@@ -79,8 +92,8 @@ impl StickerPicker {
             last_tabs: None,
             last_grid: None,
             last_grid_left: 0,
+            last_cell: (CELL_WIDTH, CELL_HEIGHT),
             last_tab_ranges: Vec::new(),
-            requested: HashSet::new(),
             #[cfg(feature = "media-preview")]
             previews: crate::ui::preview::ChatPreviews::with_capacity(PREVIEW_CACHE_SIZE),
         }
@@ -98,92 +111,93 @@ impl StickerPicker {
         }
     }
 
-    fn current_set(&self) -> Option<&StickerSetEntry> {
-        self.sets.as_ref()?.get(self.set_index)
+    /// The session's picker, while it's open.
+    fn picker(&self) -> Option<Picker> {
+        self.app_context.session().composer_vm().picker
     }
 
-    fn stickers(&self) -> &[StickerEntry] {
-        self.current_set().map_or(&[], |set| &set.stickers)
-    }
-
-    /// The selected sticker.
-    pub fn selected_sticker(&self) -> Option<&StickerEntry> {
-        self.stickers().get(self.selected)
-    }
-
-    /// Asks for the shown set's stickers unless they're loaded or asked for.
-    fn load_current_set(&mut self) {
-        let Some(set) = self.current_set() else {
+    /// Reads the session again: another tab, another set, or its stickers came.
+    fn sync(&mut self) {
+        let Some(picker) = self.picker() else {
+            self.shown = None;
+            self.items.clear();
             return;
         };
-        let id = set.id;
-        if !set.is_loaded() && self.requested.insert(id) {
-            self.send(Action::LoadStickerSet(id));
-        }
-    }
-
-    /// The new sets keep the stickers already loaded, except the recent ones,
-    /// which change with each sticker sent. The shown set stays shown.
-    fn merge_sets(&mut self, mut sets: Vec<StickerSetEntry>) {
-        let shown = self.current_set().map(|set| set.id);
-        if let Some(old) = self.sets.take() {
-            for set in &mut sets {
-                if let Some(loaded) = old.iter().find(|old| {
-                    old.id == set.id && old.id != StickerSetEntry::RECENT && old.is_loaded()
-                }) {
-                    set.stickers = loaded.stickers.clone();
-                    set.size = loaded.size;
-                }
-            }
-        }
-        let index = shown.and_then(|id| sets.iter().position(|set| set.id == id));
-        if index != Some(self.set_index) {
-            self.set_index = index.unwrap_or(0);
+        let set = self
+            .app_context
+            .session()
+            .composer
+            .picker
+            .shown_set()
+            .map(|set| set.id);
+        let shown = Some((
+            picker.tab,
+            set.filter(|_| picker.tab == PickerTab::Stickers),
+        ));
+        if shown != self.shown {
+            self.shown = shown;
             self.selected = 0;
             self.scroll_row = 0;
         }
-        self.sets = Some(sets);
-        self.selected = self.selected.min(self.stickers().len().saturating_sub(1));
-        self.load_current_set();
+        self.items = match picker.tab {
+            PickerTab::Emoji => picker.emojis.iter().copied().map(Item::Emoji).collect(),
+            PickerTab::Stickers => picker
+                .stickers
+                .into_iter()
+                .map(|sticker| Item::Sticker(Box::new(sticker.sticker)))
+                .collect(),
+            PickerTab::Gifs => picker
+                .gif_topics
+                .into_iter()
+                .map(|(topic, label)| Item::Gifs(topic, label))
+                .collect(),
+        };
+        self.selected = self.selected.min(self.items.len().saturating_sub(1));
     }
 
-    fn set_loaded(&mut self, set: StickerSetEntry) {
-        self.requested.remove(&set.id);
-        if let Some(old) = self
-            .sets
-            .as_mut()
-            .and_then(|sets| sets.iter_mut().find(|old| old.id == set.id))
-        {
-            *old = set;
-        }
+    /// The selected item.
+    pub fn selected_item(&self) -> Option<&Item> {
+        self.items.get(self.selected)
     }
 
     /// Shows the set `step` sets away, going around.
-    fn switch_set(&mut self, step: isize) {
-        let len = self.sets.as_ref().map_or(0, Vec::len);
-        if len == 0 {
+    fn switch_set(&self, step: isize) {
+        let Some(picker) = self.picker().filter(|p| p.tab == PickerTab::Stickers) else {
             return;
+        };
+        let len = picker.sets.len() as isize;
+        if len > 0 {
+            let shown = self.shown.and_then(|(_, set)| set);
+            let index = picker.sets.iter().position(|set| Some(set.id) == shown);
+            let next = (index.unwrap_or(0) as isize + step).rem_euclid(len);
+            self.select_set(next as usize);
         }
-        let len = len as isize;
-        self.set_index = (self.set_index as isize + step).rem_euclid(len) as usize;
-        self.selected = 0;
-        self.scroll_row = 0;
-        self.load_current_set();
     }
 
-    fn select_set(&mut self, index: usize) {
-        if self.set_index == index || index >= self.sets.as_ref().map_or(0, Vec::len) {
-            return;
+    fn select_set(&self, index: usize) {
+        let set = self
+            .picker()
+            .and_then(|picker| picker.sets.get(index).map(|set| set.id));
+        if let Some(set) = set
+            && self.shown.and_then(|(_, shown)| shown) != Some(set)
+        {
+            self.app_context.act(SessionAction::OpenStickerSet(set));
         }
-        self.set_index = index;
-        self.selected = 0;
-        self.scroll_row = 0;
-        self.load_current_set();
     }
 
-    /// Moves the selection `step` stickers, stopping at the ends.
+    /// Emoji, then stickers, then GIFs, going around.
+    fn next_tab(&self) {
+        let tab = match self.shown.map(|(tab, _)| tab) {
+            Some(PickerTab::Emoji) => PickerTab::Stickers,
+            Some(PickerTab::Stickers) => PickerTab::Gifs,
+            _ => PickerTab::Emoji,
+        };
+        self.app_context.act(SessionAction::SetPickerTab(tab));
+    }
+
+    /// Moves the selection `step` items, stopping at the ends.
     fn move_selection(&mut self, step: isize) {
-        let len = self.stickers().len();
+        let len = self.items.len();
         if len == 0 {
             return;
         }
@@ -199,13 +213,16 @@ impl StickerPicker {
         self.selected = target.clamp(0, len as isize - 1) as usize;
     }
 
-    /// Closes the picker and sends the selected sticker.
-    fn pick(&mut self) {
-        let Some(sticker) = self.selected_sticker().cloned() else {
+    /// Sends the selected sticker, writes the emoji, or searches the GIFs.
+    fn pick(&self) {
+        let Some(item) = self.selected_item() else {
             return;
         };
-        self.send(Action::HideStickerPicker);
-        self.send(Action::SendSticker(sticker));
+        self.app_context.act(match item {
+            Item::Emoji(emoji) => SessionAction::InsertText((*emoji).to_owned()),
+            Item::Sticker(sticker) => SessionAction::SendSticker((**sticker).clone()),
+            Item::Gifs(topic, _) => SessionAction::StartGifQuery((*topic).to_owned()),
+        });
     }
 
     /// Keeps the selected sticker's row among the `rows` shown.
@@ -222,7 +239,7 @@ impl StickerPicker {
     /// false when it has none loaded yet.
     fn draw_image(&mut self, frame: &mut Frame<'_>, index: usize, inner: Rect) -> bool {
         #[cfg(feature = "media-preview")]
-        if let Some(sticker) = self.stickers().get(index).cloned()
+        if let Some(Item::Sticker(sticker)) = self.items.get(index).cloned()
             && let Some(file) = sticker.preview.as_ref()
         {
             if self.previews.is_failed(file.id)
@@ -251,12 +268,6 @@ impl StickerPicker {
         #[cfg(not(feature = "media-preview"))]
         let _ = (frame, index, inner);
         false
-    }
-
-    /// The sticker sets, once loaded.
-    #[cfg(test)]
-    pub fn sets(&self) -> Option<&[StickerSetEntry]> {
-        self.sets.as_deref()
     }
 }
 
@@ -295,7 +306,7 @@ impl Component for StickerPicker {
                     && mouse.row >= popup.y
                     && mouse.row < popup.bottom();
                 if !inside {
-                    return Ok(Some(Action::HideStickerPicker));
+                    return Ok(Some(Action::Popup(PopupOp::Close)));
                 }
                 if self.last_tabs.is_some_and(|tabs| {
                     mouse.row == tabs.y && mouse.column >= tabs.x && mouse.column < tabs.right()
@@ -319,14 +330,16 @@ impl Component for StickerPicker {
                 {
                     return Ok(None);
                 }
-                let col = usize::from(mouse.column - self.last_grid_left) / usize::from(CELL_WIDTH);
-                let row = usize::from(mouse.row - grid.y) / usize::from(CELL_HEIGHT);
-                if col >= self.columns || row >= usize::from(grid.height) / usize::from(CELL_HEIGHT)
+                let col =
+                    usize::from(mouse.column - self.last_grid_left) / usize::from(self.last_cell.0);
+                let row = usize::from(mouse.row - grid.y) / usize::from(self.last_cell.1);
+                if col >= self.columns
+                    || row >= usize::from(grid.height) / usize::from(self.last_cell.1)
                 {
                     return Ok(None);
                 }
                 let index = (self.scroll_row + row) * self.columns + col;
-                if index >= self.stickers().len() {
+                if index >= self.items.len() {
                     return Ok(None);
                 }
                 if self.selected == index {
@@ -342,22 +355,14 @@ impl Component for StickerPicker {
 
     fn update(&mut self, action: Action) {
         match action {
-            // Opens at the recent stickers; the sets are reloaded for them
-            Action::ShowStickerPicker => {
-                self.set_index = 0;
-                self.selected = 0;
-                self.scroll_row = 0;
-                self.requested.clear();
-                self.send(Action::LoadStickerSets);
-            }
-            Action::StickerSetsLoaded(sets) => self.merge_sets(sets),
-            Action::StickerSetLoaded(set) => self.set_loaded(set),
+            Action::SessionChanged => self.sync(),
             Action::StickerPickerLeft => self.move_selection(-1),
             Action::StickerPickerRight => self.move_selection(1),
             Action::StickerPickerUp => self.move_selection(-(self.columns as isize)),
             Action::StickerPickerDown => self.move_selection(self.columns as isize),
             Action::StickerPickerNextSet => self.switch_set(1),
             Action::StickerPickerPreviousSet => self.switch_set(-1),
+            Action::StickerPickerNextTab => self.next_tab(),
             Action::StickerPickerSend => self.pick(),
             #[cfg(feature = "media-preview")]
             Action::PreviewDecoded(payload) => self.previews.decoded(payload),
@@ -367,7 +372,9 @@ impl Component for StickerPicker {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
         let app_context = Arc::clone(&self.app_context);
-        let vm = view_model::build(self);
+        let Some(vm) = self.picker().map(|picker| view_model::build(self, &picker)) else {
+            return Ok(());
+        };
         let layout = view::layout(area, &vm);
         self.last_popup = Some(layout.popup);
         if let Some(parts) = &layout.parts {
@@ -375,6 +382,7 @@ impl Component for StickerPicker {
             self.last_grid = Some(parts.grid);
             self.last_tab_ranges.clone_from(&parts.tab_ranges);
             if vm.placeholder.is_none() {
+                self.last_cell = vm.cell;
                 self.columns = parts.columns;
                 self.last_grid_left = parts.grid_left;
                 self.scroll_to_selection(parts.rows);

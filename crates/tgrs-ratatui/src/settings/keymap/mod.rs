@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// What a key does.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ActionBinding {
     /// A key (with modifiers) bound to an action.
     Single {
@@ -51,7 +51,7 @@ pub enum KeymapError {
 }
 
 /// Resolved key bindings: bundled defaults merged with the user's `keymap.toml`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Keymap {
     /// Bindings usable in every component.
     core_window: KeyMap,
@@ -140,7 +140,11 @@ impl Keymap {
         let mut seen: HashSet<Event> = core_window.keys().cloned().collect();
 
         for (component, name) in SECTIONS {
-            let own = to_map(&entries(*component), name)?;
+            let mut own = to_map(&entries(*component), name)?;
+            if *component == ComponentName::SendAs {
+                // It asked with single letters before it had a caption to type
+                own.retain(|key, _| !is_plain_char(key));
+            }
             for key in own.keys() {
                 if !seen.insert(key.clone()) {
                     tracing::debug!("keymap.toml [{name}]: {key} is also bound in another section");
@@ -156,6 +160,7 @@ impl Keymap {
                     | ComponentName::EditProfile
                     | ComponentName::Forward
                     | ComponentName::Report
+                    | ComponentName::SendAs
             ) {
                 // These take printable keys as text, so inherited plain keys
                 // (`q` to quit, Space for the leader menu) must not swallow

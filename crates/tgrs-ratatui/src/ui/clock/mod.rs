@@ -1,7 +1,7 @@
 //! The time, as a port: the UI reads it through a [`Clock`] it is given, so tests move it
 //! by hand instead of waiting, and know what day it is.
 
-use jiff::{ZonedDateTime, civil::Date};
+use jiff::{ZonedDateTime, civil::Date, tz::TimeZone};
 use std::{
     fmt::Debug,
     sync::Mutex,
@@ -14,6 +14,8 @@ pub trait Clock: Debug + Send + Sync {
     fn now(&self) -> Instant;
     /// Today, in the local time zone: timestamps are shown against it.
     fn today(&self) -> Date;
+    /// Seconds since the Unix epoch.
+    fn now_unix(&self) -> i64;
 }
 
 /// The system's monotonic clock.
@@ -27,6 +29,10 @@ impl Clock for SystemClock {
 
     fn today(&self) -> Date {
         ZonedDateTime::now().date()
+    }
+
+    fn now_unix(&self) -> i64 {
+        jiff::Timestamp::now().as_second()
     }
 }
 
@@ -68,6 +74,15 @@ impl Clock for ManualClock {
 
     fn today(&self) -> Date {
         self.today
+    }
+
+    /// Noon of its day.
+    fn now_unix(&self) -> i64 {
+        self.today
+            .to_zoned_datetime(TimeZone::system())
+            .map_or(0, |midnight| {
+                midnight.timestamp().as_second() + 12 * 60 * 60
+            })
     }
 }
 

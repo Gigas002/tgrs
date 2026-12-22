@@ -2,7 +2,10 @@
 //! the pinned strip, and the messages the list can reach, laid out for its width.
 
 use ratatui::layout::Rect;
-use tgrs_app::assets::Icon;
+use tgrs_app::{
+    assets::Icon,
+    session::{Action as SessionAction, Open},
+};
 
 use super::ChatWindow;
 use crate::{
@@ -99,7 +102,12 @@ fn laid_out(window: &ChatWindow, list: Rect, loading: bool) -> (Vec<message::Pro
     let app_context = &window.app_context;
     let store = app_context.store();
     let messages = &window.message_list;
-    let reply_message_id = store.reply_message_id().as_i64();
+    let reply_to = app_context
+        .session()
+        .composer
+        .reply_to
+        .as_ref()
+        .map(|(id, _)| *id);
     let me = store.me();
     let last_read_inbox = store.last_read_inbox_message_id();
     let first_unread = (last_read_inbox != 0)
@@ -132,7 +140,7 @@ fn laid_out(window: &ChatWindow, list: Rect, loading: bool) -> (Vec<message::Pro
                 new_day: message::starts_new_day(previous, entry),
                 first_unread: first_unread == Some(index),
                 selected: selected == Some(index),
-                reply_target: reply_message_id != 0 && entry.id() == reply_message_id,
+                reply_target: reply_to == Some(entry.id()),
                 preview_rows: ChatWindow::preview_rows(app_context.media(), entry),
             };
             message::props(entry, row, app_context, list.width)
@@ -150,24 +158,20 @@ fn title(window: &ChatWindow) -> Title {
     // Like Telegram, what they're doing takes the status' place
     let activity = store.open_chat_activity(window.app_context.now());
     let status = store.open_chat_user_status();
+    let marked = window.app_context.session().timeline.selected.len();
     Title::Chat {
         icon: store.open_chat_kind().map(|kind| kind.icon().to_owned()),
         name,
         topic: store
             .open_topic()
             .map(|topic| (topic.icon().to_owned(), topic.name)),
-        activity: if !window.selected_messages.is_empty() {
-            Some(format!(
-                "{} selected · f fwd · y copy · d del",
-                window.selected_messages.len()
-            ))
+        activity: if marked > 0 {
+            Some(format!("{marked} selected · f fwd · y copy · d del"))
         } else {
             activity.as_ref().map(|activity| activity.to_string())
         },
-        status: (window.selected_messages.is_empty()
-            && activity.is_none()
-            && !status.trim().is_empty())
-        .then(|| status.trim().to_owned()),
+        status: (marked == 0 && activity.is_none() && !status.trim().is_empty())
+            .then(|| status.trim().to_owned()),
     }
 }
 
@@ -175,10 +179,10 @@ fn title(window: &ChatWindow) -> Title {
 fn pins(window: &ChatWindow) -> Pins {
     use std::collections::BTreeSet;
     // Chords from the merged `[chat]` keymap that open the pinned popup
-    let keys = window
-        .app_context
-        .keymap_config()
-        .get_key_of_single_action(ComponentName::Chat, Action::ShowPinnedMessagesPopup);
+    let keys = window.app_context.keymap_config().get_key_of_single_action(
+        ComponentName::Chat,
+        Action::Session(SessionAction::Open(Open::PinnedMessages)),
+    );
     let labels: BTreeSet<String> = keys.into_iter().map(|e| e.to_string()).collect();
     let open_keys = if labels.is_empty() {
         "Shift+Tab".to_string()

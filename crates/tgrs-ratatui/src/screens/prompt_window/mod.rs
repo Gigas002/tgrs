@@ -1,5 +1,5 @@
 //! The composer under the chat: what you write, with its mode in the title (a message, a
-//! reply, an edit, a search), the attached files, and the characters left.
+//! reply, an edit) and the characters left; an inline bot's answers show over it.
 //!
 //! ```text
 //! ┌ Message Ferris ──────────────────────────── 12 / 4096 ┐
@@ -11,20 +11,17 @@ use crate::{
     app::action::{Action, Modifiers},
     app::context::AppContext,
     app::event::Event,
-    attachment,
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
 };
 use arboard::Clipboard;
 use crossterm::event::KeyCode;
 use ratatui::{Frame, layout::Rect};
-use std::{
-    io,
-    path::{Path, PathBuf},
-    sync::Arc,
+use std::{io, sync::Arc};
+use tgrs_app::{
+    attachment,
+    session::{Action as SessionAction, Input as SessionInput, Open, overlay::Overlay},
 };
-use tgrs_core::model::td_enums::TdMessageReplyToMessage;
-use tgrs_tdlib::client::SendAs;
 use tokio::sync::mpsc::UnboundedSender;
 use unicode_width::UnicodeWidthChar;
 
@@ -44,27 +41,6 @@ enum DirSelection {
     /// The user is selecting text down.
     Down,
 }
-/// `Mode` is an enum that represents the mode of the prompt.
-/// It is used to keep track of the mode of the prompt.
-#[cfg_attr(test, derive(PartialEq))]
-pub(crate) enum Mode {
-    /// The normal mode of the prompt.
-    Normal,
-    /// The edit mode of the prompt.
-    /// Usually, when the prompt is editing a message.
-    /// The parameter is the message id of the message that is being replied.
-    Edit(i64),
-    /// The reply mode of the prompt.
-    /// Usually, when the prompt is replying to a message.
-    /// The parameter is the message id of the message that is being replied.
-    Reply(i64),
-    /// The search mode of the prompt.
-    /// Used to sort the chat list window based on the search string.
-    SearchChatList,
-    /// The search mode for chat messages.
-    /// Used to filter and search messages within the current chat.
-    SearchChatMessages,
-}
 /// `InputCell` is a struct that represents a cell of the input.
 /// It is responsible for managing the input cell of the prompt.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -83,25 +59,13 @@ struct Input {
     cursor: (usize, usize),
     /// The area of the component where the input is displayed.
     area_input: Rect,
-    /// Sends search updates to the main event loop.
-    action_tx: Option<UnboundedSender<Action>>,
     /// An enum that represents the direction of the selection.
     /// Implicitly, it is used to keep track whether the user is selecting text
     /// or not.
     dir_selection: DirSelection,
-    /// The mode of the input.
-    /// It is used to keep track of the mode of the input.
-    mode: Mode,
 }
 /// Implement the `Input` struct.
 impl Input {
-    /// Set the command sender of the `Input` struct.
-    ///
-    /// # Arguments
-    /// * `command_tx` - An unbounded sender that send action for processing.
-    fn set_command_tx(&mut self, command_tx: UnboundedSender<Action>) {
-        self.action_tx = Some(command_tx);
-    }
     /// Returns the rendered width of a line in terminal columns.
     fn line_display_width(line: &[InputCell]) -> usize {
         line.iter().map(|cell| cell.c.width().unwrap_or(0)).sum()
@@ -110,30 +74,11 @@ impl Input {
     fn text(&self) -> &Vec<Vec<InputCell>> {
         &self.text
     }
-    /// Send search updates if in search mode.
-    /// This method sends the current search string to the appropriate component.
-    fn send_search_update(&mut self) {
-        match self.mode {
-            Mode::SearchChatList => {
-                if let Some(tx) = self.action_tx.as_ref() {
-                    let _ = tx.send(Action::ChatListSortWithString(self.text_to_string()));
-                }
-            }
-            Mode::SearchChatMessages => {
-                if let Some(tx) = self.action_tx.as_ref() {
-                    let _ = tx.send(Action::ChatWindowSortWithString(self.text_to_string()));
-                }
-            }
-            _ => {}
-        }
-    }
     /// Insert a character at the cursor. Long lines are only wrapped on
     /// screen: the text keeps the line breaks that were typed.
     fn insert(&mut self, c: char) {
         self.text[self.cursor.1].insert(self.cursor.0, InputCell { c, selected: false });
         self.cursor.0 += 1;
-        // Send search update if in search mode
-        self.send_search_update();
     }
     /// Insert a newline into the `Input` struct.
     /// A newline is inserted at the current cursor position.
@@ -162,8 +107,6 @@ impl Input {
             self.text[self.cursor.1].remove(self.cursor.0 - 1);
             self.cursor.0 -= 1;
         }
-        // Send search update if in search mode
-        self.send_search_update();
     }
     /// Delete the character next to the cursor position.
     fn delete(&mut self) {
@@ -175,8 +118,6 @@ impl Input {
         } else {
             self.text[self.cursor.1].remove(self.cursor.0);
         }
-        // Send search update if in search mode
-        self.send_search_update();
     }
     /// Move the cursor to the left.
     fn move_cursor_left(&mut self) {
@@ -261,17 +202,6 @@ impl Input {
         }
         line.drain(i..self.cursor.0);
         self.cursor.0 = i;
-        // Send search update if in search mode
-        self.send_search_update();
-    }
-    /// Puts the cursor at the start, e.g. after the text was sent.
-    fn reset_cursor(&mut self) {
-        self.cursor = (0, 0);
-    }
-    /// Clear the input text and reset the cursor.
-    fn clear_and_reset_cursor(&mut self) {
-        self.text = vec![vec![]];
-        self.cursor = (0, 0);
     }
     /// The text as rows `width` columns wide: (line, first cell, end cell)
     /// for each, and the row and column of the cursor. A row leaves a column
@@ -439,15 +369,6 @@ impl Input {
             }
         }
     }
-    /// Edit a message.
-    ///
-    /// # Arguments
-    /// * `message_id` - The message id of the message to edit.
-    /// * `message` - The message to edit.
-    fn edit_message(&mut self, message_id: i64, message: String) {
-        self.mode = Mode::Edit(message_id);
-        self.set_text(&message);
-    }
     /// Replaces the text, lines split at `\n`, with the cursor at its end
     /// to carry on writing.
     fn set_text(&mut self, message: &str) {
@@ -462,92 +383,6 @@ impl Input {
         self.move_cursor_to_text_end();
     }
 
-    /// Send a message.
-    /// The message is sent to the main event loop for processing.
-    ///
-    /// # Arguments
-    /// * `app_context` - An Arc wrapped AppContext struct.
-    fn send_message(&mut self, app_context: Arc<AppContext>) {
-        let action_tx = app_context.action_tx();
-        let composing = matches!(self.mode, Mode::Normal | Mode::Edit(_) | Mode::Reply(_));
-        // An empty caption is sent to remove it
-        let editing_caption = matches!(
-            self.mode,
-            Mode::Edit(id) if app_context.store().get_message(id).is_some_and(|m| m.media().is_some())
-        );
-        if composing && !editing_caption && self.text_to_string().trim().is_empty() {
-            // Nothing to send: Enter on an empty prompt does nothing
-            return;
-        }
-        {
-            match self.mode {
-                Mode::Normal => {
-                    let _ = action_tx.send(Action::SendMessage(self.text_to_string(), None));
-                    self.text = vec![vec![]];
-                    self.reset_cursor();
-                }
-                Mode::Edit(message_id) => {
-                    let _ = action_tx
-                        .send(Action::SendMessageEdited(message_id, self.text_to_string()));
-                    self.text = vec![vec![]];
-                    self.reset_cursor();
-                    self.mode = Mode::Normal;
-                }
-                Mode::Reply(message_id) => {
-                    let _ = action_tx.send(Action::SendMessage(
-                        self.text_to_string(),
-                        Some(TdMessageReplyToMessage {
-                            chat_id: 0, // This must be  0 and not `app_context.store().open_chat_id()` because the tdlib (maybe from the version 1.8.29 or before)  is able to know the chat id from the message_id; it will infer the chat id from the message_id.
-                            message_id,
-                        }),
-                    ));
-                    self.text = vec![vec![]];
-                    self.reset_cursor();
-                    self.mode = Mode::Normal;
-                }
-                Mode::SearchChatList => {
-                    // NOTE: This should probably change in the future. Currently CoreWindow
-                    // only propagates updates to the other components if they are in focus.
-                    // FocusComponent is sent first to work around this problem.
-                    //
-                    // Ideally CoreWindow should propagate updates regardless of focus, that
-                    // way components can handle their own state by themselves.
-                    self.action_tx
-                        .as_ref()
-                        .unwrap()
-                        .send(Action::FocusComponent(ComponentName::ChatList))
-                        .unwrap();
-                    self.action_tx
-                        .as_ref()
-                        .unwrap()
-                        .send(Action::ChatListSortWithString(self.text_to_string()))
-                        .unwrap();
-                    self.text = vec![vec![]];
-                    self.mode = Mode::Normal;
-                    self.reset_cursor();
-                }
-                Mode::SearchChatMessages => {
-                    // Open server search overlay and run search with prompt text
-                    let query = self.text_to_string();
-                    self.action_tx
-                        .as_ref()
-                        .unwrap()
-                        .send(Action::ChatWindowSearch)
-                        .unwrap();
-                    if !query.is_empty() {
-                        self.action_tx
-                            .as_ref()
-                            .unwrap()
-                            .send(Action::SearchChatMessages(query))
-                            .unwrap();
-                    }
-                    self.text = vec![vec![]];
-                    self.mode = Mode::Normal;
-                    self.reset_cursor();
-                }
-            }
-        }
-    }
     /// Convert the text of the `Input` struct to a string.
     /// Lines are joined with newlines so multiline input is sent as a single message.
     fn text_to_string(&self) -> String {
@@ -566,9 +401,7 @@ impl Default for Input {
             text: vec![vec![]],
             cursor: (0, 0),
             area_input: Rect::default(),
-            action_tx: None,
             dir_selection: DirSelection::Empty,
-            mode: Mode::Normal,
         }
     }
 }
@@ -588,43 +421,12 @@ pub struct PromptWindow {
     focused_keys: Vec<Event>,
     /// The current input of the `PromptWindow`.
     input: Input,
-    /// The chat (and forum topic) the text is the draft of.
-    draft_target: Option<DraftTarget>,
-    /// The draft as last loaded or saved, to tell whether it was edited.
-    saved_draft: String,
-    /// Files dropped or pasted into the prompt, sent with the next message.
-    attachments: Vec<PathBuf>,
-    /// Files with images waiting to be told how to send the images.
-    pending_send: Option<PendingSend>,
-    /// Reads what `alt+v` attaches; tests swap in one that doesn't touch the
-    /// real clipboard.
-    read_clipboard: fn() -> Result<Vec<PathBuf>, String>,
+    /// The pasted text that named the files being sent, put back when they aren't.
+    dropped: Option<String>,
+    /// The highlighted answer of an inline bot.
+    inline_selected: usize,
 }
 
-/// Files about to be sent, as they were when asked how to send their images:
-/// the prompt loses its reply mode while the question is shown.
-struct PendingSend {
-    paths: Vec<PathBuf>,
-    caption: String,
-    reply_to: Option<TdMessageReplyToMessage>,
-    /// Whether the text was the caption, cleared once the files are sent.
-    text_is_caption: bool,
-}
-
-/// A path as text that pastes back as the same file: quoted when it has
-/// spaces or quotes.
-fn quote_path(path: &Path) -> String {
-    let text = path.display().to_string();
-    if text.contains(|c: char| c.is_whitespace() || c == '\'' || c == '"' || c == '\\') {
-        format!("'{}'", text.replace('\'', r"'\''"))
-    } else {
-        text
-    }
-}
-
-/// A chat, and a forum topic of it (none for the General topic), that has
-/// its own draft.
-type DraftTarget = (i64, Option<i32>);
 /// Implement the `PromptWindow` struct.
 impl PromptWindow {
     /// Create a new instance of the `PromptWindow` struct.
@@ -657,209 +459,82 @@ impl PromptWindow {
             focused,
             focused_keys,
             input,
-            draft_target: None,
-            saved_draft: String::new(),
-            attachments: Vec::new(),
-            read_clipboard: attachment::clipboard_attachments,
-            pending_send: None,
+            dropped: None,
+            inline_selected: 0,
         }
     }
 
-    /// The chat and topic messages are written to now, if a chat is open.
-    fn current_draft_target(&self) -> Option<DraftTarget> {
-        let store = self.app_context.store();
-        let chat_id = store.open_chat_id().as_i64();
-        let topic_id = store
-            .open_topic()
-            .filter(|topic| !topic.is_general)
-            .map(|topic| topic.topic_id);
-        (chat_id != 0).then_some((chat_id, topic_id))
-    }
-
-    /// Saves the text as the draft of its chat if it was edited since it
-    /// was loaded or last saved. A message being edited isn't a draft.
-    fn save_draft(&mut self) {
-        let Some((chat_id, topic_id)) = self.draft_target else {
-            return;
-        };
-        if !matches!(self.input.mode, Mode::Normal | Mode::Reply(_)) {
-            return;
-        }
+    /// Tells the session what is written, when that changed.
+    fn text_changed(&mut self) {
         let text = self.input.text_to_string();
-        if text == self.saved_draft {
-            return;
-        }
-        if let Some(tx) = self.action_tx.as_ref() {
-            let _ = tx.send(Action::SaveDraft(chat_id, topic_id, text.clone()));
-        }
-        self.saved_draft = text;
-    }
-
-    /// Whether files can be attached now: not while editing or searching.
-    fn can_attach(&self) -> bool {
-        matches!(self.input.mode, Mode::Normal | Mode::Reply(_))
-    }
-
-    /// Sends files, the first with the text as its caption and as a reply
-    /// when replying, and clears the text. While editing or searching, the
-    /// text isn't a caption and stays. With images among them, asks first
-    /// whether to send those as photos or as files.
-    fn send_files(&mut self, paths: Vec<PathBuf>) {
-        if paths.is_empty() {
-            return;
-        }
-        let (caption, reply_to) = match self.input.mode {
-            Mode::Normal => (self.input.text_to_string(), None),
-            Mode::Reply(message_id) => (
-                self.input.text_to_string(),
-                // TDLib finds the chat from the message, like for text replies
-                Some(TdMessageReplyToMessage {
-                    chat_id: 0,
-                    message_id,
-                }),
-            ),
-            _ => (String::new(), None),
-        };
-        let pending = PendingSend {
-            paths,
-            caption: caption.trim().to_owned(),
-            reply_to,
-            text_is_caption: self.can_attach(),
-        };
-        let images = pending
-            .paths
-            .iter()
-            .filter(|p| crate::photo::can_send_as_photo(p))
-            .count();
-        if images == 0 {
-            self.send_pending(pending, SendAs::Files);
-            return;
-        }
-        let others = pending.paths.len() - images;
-        self.pending_send = Some(pending);
-        if let Some(tx) = self.action_tx.as_ref() {
-            let _ = tx.send(Action::ShowSendAs(images, others));
+        if self.app_context.session().composer.text != text {
+            self.inline_selected = 0;
+            self.app_context.act(SessionAction::SetComposerText(text));
         }
     }
 
-    /// Sends the files, images `send_as`, and clears the text that was
-    /// their caption.
-    fn send_pending(&mut self, pending: PendingSend, send_as: SendAs) {
-        let PendingSend {
-            paths,
-            caption,
-            reply_to,
-            text_is_caption,
-        } = pending;
-        if text_is_caption {
-            self.input.mode = Mode::Normal;
-            self.input.set_text("");
-            self.input.reset_cursor();
-        }
-        if let Some(tx) = self.action_tx.as_ref() {
-            let path = |p: &PathBuf| p.display().to_string();
-            let _ = tx.send(match paths.as_slice() {
-                [only] => Action::SendFile(path(only), caption, reply_to, send_as),
-                _ => {
-                    Action::SendAlbum(paths.iter().map(path).collect(), caption, reply_to, send_as)
-                }
-            });
-        }
-        // The caption was the draft: it's sent now
-        self.save_draft();
+    /// How many answers an inline bot shows; none once they are closed.
+    fn inline_results(&self) -> usize {
+        self.app_context
+            .session()
+            .composer
+            .inline_query
+            .as_ref()
+            .and_then(|query| query.response.as_ref())
+            .map_or(0, |response| response.results.len())
     }
 
-    /// Writes the text in the external editor: a new message, a reply, an
-    /// edit or a caption; not a search.
-    fn open_editor(&mut self) {
-        let Some(tx) = self.action_tx.as_ref() else {
-            return;
-        };
-        if matches!(
-            self.input.mode,
-            Mode::SearchChatList | Mode::SearchChatMessages
-        ) {
-            let _ = tx.send(Action::StatusMessage(
-                "Searches aren't written in the editor.".into(),
-            ));
-            return;
-        }
-        let _ = tx.send(Action::OpenEditor(self.input.text_to_string()));
-    }
-
-    /// Sends picked files after the attached ones.
-    fn upload(&mut self, paths: Vec<String>) {
-        let mut files = if self.can_attach() {
-            std::mem::take(&mut self.attachments)
+    /// Sends the highlighted answer of an inline bot, or what is written.
+    fn submit(&mut self) {
+        self.input.unselect_all();
+        self.text_changed();
+        let results = self.inline_results();
+        self.app_context.act(if results > 0 {
+            SessionAction::SendInlineResult(self.inline_selected.min(results - 1))
         } else {
-            Vec::new()
-        };
-        files.extend(paths.into_iter().map(PathBuf::from));
-        self.send_files(files);
+            SessionAction::SendComposer
+        });
     }
 
-    /// The files weren't sent: they are attached again, with the text and
-    /// the reply as they were.
-    fn cancel_pending(&mut self) {
-        let Some(pending) = self.pending_send.take() else {
-            return;
+    /// Esc: closes a bot's answers, then gives up the reply or the edit and goes back to the
+    /// chat.
+    fn escape(&self) {
+        let (inline, busy) = {
+            let session = self.app_context.session();
+            let composer = &session.composer;
+            (
+                composer.inline_query.is_some(),
+                composer.reply_to.is_some() || composer.editing.is_some(),
+            )
         };
-        if !pending.text_is_caption || !self.can_attach() {
-            return;
+        if inline {
+            self.app_context.act(SessionAction::CloseInlineResults);
+        } else if busy {
+            self.app_context.act(SessionAction::CancelReplyEdit);
+            let _ = self
+                .app_context
+                .action_tx()
+                .send(Action::FocusComponent(ComponentName::Chat));
         }
-        if let Some(reply) = pending.reply_to {
-            self.input.mode = Mode::Reply(reply.message_id);
-        }
-        let mut paths = pending.paths;
-        paths.append(&mut self.attachments);
-        self.attachments = paths;
     }
 
-    /// Puts the chat's draft back in the prompt, e.g. after editing a message.
-    fn restore_draft(&mut self) {
-        let draft = self.saved_draft.clone();
-        self.input.set_text(&draft);
-        self.input.move_cursor_to_text_end();
+    /// Pasted text that names files sends them, unless a message is being edited.
+    fn paste(&mut self, text: String) {
+        self.input.unselect_all();
+        let editing = self.app_context.session().composer.editing.is_some();
+        match attachment::dropped_files(&text) {
+            Some(paths) if !editing && self.app_context.store().open_chat_id_i64() != 0 => {
+                let paths = paths.iter().map(|p| p.display().to_string()).collect();
+                self.dropped = Some(text);
+                self.app_context.act(SessionAction::DropFiles(paths));
+            }
+            _ => {
+                self.input.paste(text);
+                self.text_changed();
+            }
+        }
     }
 
-    /// Keeps the text the draft of the open chat: switching chats (or
-    /// topics) saves the old one's and loads the new one's, and a draft
-    /// changed on another device is loaded unless the text was edited here.
-    fn sync_draft(&mut self) {
-        // Searching uses the prompt for the query, not a draft
-        if matches!(
-            self.input.mode,
-            Mode::SearchChatList | Mode::SearchChatMessages
-        ) {
-            return;
-        }
-        let target = self.current_draft_target();
-        if target != self.draft_target {
-            self.save_draft();
-            self.draft_target = target;
-            self.saved_draft = target
-                .map(|(chat_id, topic_id)| self.app_context.store().draft(chat_id, topic_id))
-                .unwrap_or_default();
-            self.input.mode = Mode::Normal;
-            // Files attached for the old chat aren't sent to the new one
-            self.attachments.clear();
-            let draft = self.saved_draft.clone();
-            self.input.set_text(&draft);
-            self.input.move_cursor_to_text_end();
-            return;
-        }
-        let Some((chat_id, topic_id)) = target else {
-            return;
-        };
-        let unedited = matches!(self.input.mode, Mode::Normal)
-            && self.input.text_to_string() == self.saved_draft;
-        let stored = self.app_context.store().draft(chat_id, topic_id);
-        if unedited && stored != self.saved_draft {
-            self.input.set_text(&stored);
-            self.input.move_cursor_to_text_end();
-            self.saved_draft = stored;
-        }
-    }
     /// Set the name of the `PromptWindow`.
     ///
     /// # Arguments
@@ -871,10 +546,194 @@ impl PromptWindow {
         self.name = name.as_ref().to_string();
         self
     }
-    /// Current prompt mode (for tests).
-    #[cfg(test)]
-    pub(crate) fn current_mode(&self) -> &Mode {
-        &self.input.mode
+    /// Handles a key typed in the prompt.
+    fn key(&mut self, key_code: KeyCode, modifiers: Modifiers) {
+        let results = self.inline_results();
+        match (key_code, modifiers) {
+            (KeyCode::Esc, ..) => self.escape(),
+            // The answers of an inline bot are over the prompt
+            (KeyCode::Up, Modifiers { shift: false, .. }) if results > 0 => {
+                self.inline_selected = self.inline_selected.saturating_sub(1);
+            }
+            (KeyCode::Down, Modifiers { shift: false, .. }) if results > 0 => {
+                self.inline_selected = (self.inline_selected + 1).min(results - 1);
+            }
+            (KeyCode::Home, ..)
+            | (
+                KeyCode::Char('b'),
+                Modifiers {
+                    shift: true,
+                    super_: true,
+                    ..
+                },
+            )
+            | (
+                KeyCode::Char('b'),
+                Modifiers {
+                    control: true,
+                    alt: true,
+                    ..
+                },
+            )
+            | (KeyCode::Char('a'), Modifiers { control: true, .. }) => {
+                self.input.unselect_all();
+                self.input.move_cursor_to_start();
+            }
+
+            (KeyCode::End, ..)
+            | (
+                KeyCode::Char('f'),
+                Modifiers {
+                    shift: true,
+                    super_: true,
+                    ..
+                },
+            )
+            | (
+                KeyCode::Char('f'),
+                Modifiers {
+                    control: true,
+                    alt: true,
+                    ..
+                },
+            )
+            | (KeyCode::Char('e'), Modifiers { control: true, .. }) => {
+                self.input.unselect_all();
+                self.input.move_cursor_to_end();
+            }
+
+            (
+                KeyCode::Left,
+                Modifiers {
+                    shift: true,
+                    control: true,
+                    ..
+                },
+            ) => {
+                self.input
+                    .move_cursor_to_previous_word_and_toggle_selection();
+            }
+
+            (
+                KeyCode::Right,
+                Modifiers {
+                    shift: true,
+                    control: true,
+                    ..
+                },
+            ) => {
+                self.input.move_cursor_to_next_word_and_toggle_selection();
+            }
+
+            (KeyCode::Left, Modifiers { shift: true, .. }) => {
+                self.input.move_cursor_left_and_toggle_selection();
+            }
+
+            (KeyCode::Right, Modifiers { shift: true, .. }) => {
+                self.input.move_cursor_right_and_toggle_selection();
+            }
+
+            (KeyCode::Up, Modifiers { shift: true, .. }) => {
+                self.input.move_cursor_up_and_toggle_selection();
+            }
+
+            (KeyCode::Down, Modifiers { shift: true, .. }) => {
+                self.input.move_cursor_down_and_toggle_selection();
+            }
+
+            (KeyCode::Char('c'), Modifiers { control: true, .. }) => {
+                self.input.copy_selected();
+                self.input.unselect_all();
+            }
+
+            (KeyCode::Char('v'), Modifiers { control: true, .. }) => {
+                if let Ok(mut clipboard) = Clipboard::new()
+                    && let Ok(text) = clipboard.get_text()
+                {
+                    self.input.paste(text);
+                }
+            }
+
+            (KeyCode::Left | KeyCode::Char('b'), Modifiers { control: true, .. }) => {
+                self.input.unselect_all();
+                self.input.move_cursor_to_previous_word();
+            }
+
+            (KeyCode::Right | KeyCode::Char('f'), Modifiers { control: true, .. }) => {
+                self.input.unselect_all();
+                self.input.move_cursor_to_next_word();
+            }
+
+            // Ctrl+J is a newline, like Shift/Ctrl/Alt+Enter (Enter sends)
+            (KeyCode::Char('j'), Modifiers { control: true, .. }) => {
+                self.input.unselect_all();
+                self.input.insert_newline();
+            }
+
+            (KeyCode::Backspace, Modifiers { control: true, .. })
+            | (KeyCode::Char('h'), Modifiers { control: true, .. })
+            | (KeyCode::Char('w'), Modifiers { control: true, .. }) => {
+                self.input.unselect_all();
+                self.input.delete_previous_word();
+            }
+
+            (
+                KeyCode::Char(c),
+                Modifiers {
+                    alt: false,
+                    control: false,
+                    meta: false,
+                    super_: false,
+                    hyper: false,
+                    ..
+                },
+            ) => {
+                self.input.unselect_all();
+                self.input.insert(c);
+            }
+
+            (KeyCode::Backspace, ..) => {
+                self.input.unselect_all();
+                self.input.backspace();
+            }
+
+            (KeyCode::Delete, ..) => {
+                self.input.unselect_all();
+                self.input.delete();
+            }
+
+            (KeyCode::Char('r'), Modifiers { alt: true, .. }) => {
+                // Alt+R from prompt: search the chat's messages
+                self.input.unselect_all();
+                self.app_context
+                    .act(SessionAction::Open(Open::SearchMessages));
+            }
+            (KeyCode::Enter, ..) => {
+                self.input.unselect_all();
+                self.input.insert_newline();
+            }
+
+            (KeyCode::Left, ..) => {
+                self.input.unselect_all();
+                self.input.move_cursor_left();
+            }
+
+            (KeyCode::Right, ..) => {
+                self.input.unselect_all();
+                self.input.move_cursor_right();
+            }
+
+            (KeyCode::Up, ..) => {
+                self.input.unselect_all();
+                self.input.move_cursor_up();
+            }
+
+            (KeyCode::Down, ..) => {
+                self.input.unselect_all();
+                self.input.move_cursor_down();
+            }
+            _ => {}
+        }
     }
 
     /// Update the input area of the `PromptWindow`.
@@ -900,327 +759,59 @@ impl HandleFocus for PromptWindow {
     /// Set the `focused` flag for the `PromptWindow`.
     fn unfocus(&mut self) {
         self.focused = false;
-        // Leaving the prompt keeps what was written as the chat's draft
-        self.save_draft();
-        match self.input.mode {
-            Mode::SearchChatList => {
-                if let Some(tx) = self.input.action_tx.as_ref() {
-                    let _ = tx.send(Action::ChatListRestoreSort);
-                }
-                self.input.mode = Mode::Normal;
-                self.input.clear_and_reset_cursor();
-            }
-            Mode::SearchChatMessages => {
-                if let Some(tx) = self.input.action_tx.as_ref() {
-                    let _ = tx.send(Action::ChatWindowRestoreSort);
-                }
-                self.input.mode = Mode::Normal;
-                self.input.clear_and_reset_cursor();
-            }
-            // Leaving an edit cancels it: the draft comes back
-            Mode::Edit(_) => {
-                self.input.mode = Mode::Normal;
-                self.restore_draft();
-            }
-            _ => {
-                // Normal / Reply: preserve the draft; only reset the mode
-                self.input.mode = Mode::Normal;
-            }
-        }
     }
 }
 
 /// Implement the `Component` trait for the `ChatListWindow` struct.
 impl Component for PromptWindow {
     fn register_action_handler(&mut self, tx: UnboundedSender<Action>) -> std::io::Result<()> {
-        self.action_tx = Some(tx.clone());
-        self.input.set_command_tx(tx);
+        self.action_tx = Some(tx);
         Ok(())
     }
 
     fn update(&mut self, action: Action) {
         match action {
-            Action::PromptSendMessage if !self.attachments.is_empty() && self.can_attach() => {
-                self.input.unselect_all();
-                let files = std::mem::take(&mut self.attachments);
-                self.send_files(files);
-            }
-            Action::PromptSendMessage => {
-                self.input.unselect_all();
-                let editing = matches!(self.input.mode, Mode::Edit(_));
-                self.input.send_message(Arc::clone(&self.app_context));
-                // The edit is sent: the draft comes back
-                if editing && matches!(self.input.mode, Mode::Normal) {
-                    self.restore_draft();
-                }
-            }
+            Action::PromptSendMessage => self.submit(),
             Action::PromptCopy => {
                 self.input.copy_selected();
                 self.input.unselect_all();
             }
-            Action::Key(key_code, modifiers) => match (key_code, modifiers) {
-                // Esc turns attached files back into the text that was pasted
-                (KeyCode::Esc, ..) if !self.attachments.is_empty() => {
-                    let paths = std::mem::take(&mut self.attachments);
-                    let text = paths
-                        .iter()
-                        .map(|path| quote_path(path))
-                        .collect::<Vec<_>>()
-                        .join(" ");
+            Action::Key(key_code, modifiers) => {
+                self.key(key_code, modifiers);
+                self.text_changed();
+            }
+            Action::Paste(text) => self.paste(text),
+            // The session's text: a draft, a message to edit, nothing once it's sent
+            Action::SetInput(SessionInput::Composer, text) => {
+                if self.input.text_to_string() != text {
+                    self.input.unselect_all();
+                    self.input.set_text(&text);
+                }
+            }
+            Action::SessionChanged => {
+                let sending = matches!(
+                    self.app_context.session().overlay,
+                    Overlay::SendAsPrompt { .. }
+                );
+                if !sending {
+                    self.dropped = None;
+                }
+            }
+            Action::FilesNotSent => {
+                if let Some(text) = self.dropped.take() {
                     self.input.paste(text);
-                }
-                (KeyCode::Esc, ..) => {
-                    // ESC cancels reply or edit mode and returns focus to chat:
-                    // a reply keeps its text as the draft, an edit brings the
-                    // draft back
-                    if matches!(self.input.mode, Mode::Reply(_) | Mode::Edit(_)) {
-                        if let Some(tx) = self.action_tx.as_ref() {
-                            let _ = tx.send(Action::HideChatWindowReply);
-                            let _ = tx.send(Action::FocusComponent(ComponentName::Chat));
-                        }
-                        let editing = matches!(self.input.mode, Mode::Edit(_));
-                        self.input.mode = Mode::Normal;
-                        if editing {
-                            self.restore_draft();
-                        }
-                    }
-                }
-                (KeyCode::Home, ..)
-                | (
-                    KeyCode::Char('b'),
-                    Modifiers {
-                        shift: true,
-                        super_: true,
-                        ..
-                    },
-                )
-                | (
-                    KeyCode::Char('b'),
-                    Modifiers {
-                        control: true,
-                        alt: true,
-                        ..
-                    },
-                )
-                | (KeyCode::Char('a'), Modifiers { control: true, .. }) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_to_start();
-                }
-
-                (KeyCode::End, ..)
-                | (
-                    KeyCode::Char('f'),
-                    Modifiers {
-                        shift: true,
-                        super_: true,
-                        ..
-                    },
-                )
-                | (
-                    KeyCode::Char('f'),
-                    Modifiers {
-                        control: true,
-                        alt: true,
-                        ..
-                    },
-                )
-                | (KeyCode::Char('e'), Modifiers { control: true, .. }) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_to_end();
-                }
-
-                (
-                    KeyCode::Left,
-                    Modifiers {
-                        shift: true,
-                        control: true,
-                        ..
-                    },
-                ) => {
-                    self.input
-                        .move_cursor_to_previous_word_and_toggle_selection();
-                }
-
-                (
-                    KeyCode::Right,
-                    Modifiers {
-                        shift: true,
-                        control: true,
-                        ..
-                    },
-                ) => {
-                    self.input.move_cursor_to_next_word_and_toggle_selection();
-                }
-
-                (KeyCode::Left, Modifiers { shift: true, .. }) => {
-                    self.input.move_cursor_left_and_toggle_selection();
-                }
-
-                (KeyCode::Right, Modifiers { shift: true, .. }) => {
-                    self.input.move_cursor_right_and_toggle_selection();
-                }
-
-                (KeyCode::Up, Modifiers { shift: true, .. }) => {
-                    self.input.move_cursor_up_and_toggle_selection();
-                }
-
-                (KeyCode::Down, Modifiers { shift: true, .. }) => {
-                    self.input.move_cursor_down_and_toggle_selection();
-                }
-
-                (KeyCode::Char('c'), Modifiers { control: true, .. }) => {
-                    self.input.copy_selected();
-                    self.input.unselect_all();
-                }
-
-                (KeyCode::Char('v'), Modifiers { control: true, .. }) => {
-                    if let Ok(mut clipboard) = Clipboard::new()
-                        && let Ok(text) = clipboard.get_text()
-                    {
-                        self.input.paste(text);
-                    }
-                }
-
-                (KeyCode::Left | KeyCode::Char('b'), Modifiers { control: true, .. }) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_to_previous_word();
-                }
-
-                (KeyCode::Right | KeyCode::Char('f'), Modifiers { control: true, .. }) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_to_next_word();
-                }
-
-                // Ctrl+J is a newline, like Shift/Ctrl/Alt+Enter (Enter sends)
-                (KeyCode::Char('j'), Modifiers { control: true, .. }) => {
-                    self.input.unselect_all();
-                    self.input.insert_newline();
-                }
-
-                (KeyCode::Backspace, Modifiers { control: true, .. })
-                | (KeyCode::Char('h'), Modifiers { control: true, .. })
-                | (KeyCode::Char('w'), Modifiers { control: true, .. }) => {
-                    self.input.unselect_all();
-                    self.input.delete_previous_word();
-                }
-
-                (
-                    KeyCode::Char(c),
-                    Modifiers {
-                        alt: false,
-                        control: false,
-                        meta: false,
-                        super_: false,
-                        hyper: false,
-                        ..
-                    },
-                ) => {
-                    self.input.unselect_all();
-                    self.input.insert(c);
-                    // Not for edits, which Telegram doesn't announce
-                    if matches!(self.input.mode, Mode::Normal | Mode::Reply(_))
-                        && let Some(tx) = self.action_tx.as_ref()
-                    {
-                        let _ = tx.send(Action::Typing);
-                    }
-                }
-
-                (KeyCode::Backspace, ..) => {
-                    self.input.unselect_all();
-                    self.input.backspace();
-                }
-
-                (KeyCode::Delete, ..) => {
-                    self.input.unselect_all();
-                    self.input.delete();
-                }
-
-                (KeyCode::Char('r'), Modifiers { alt: true, .. }) => {
-                    // Alt+R from prompt: activate chat message search if in chat context
-                    self.input.unselect_all();
-                    if let Some(tx) = self.action_tx.as_ref() {
-                        tx.send(Action::ChatWindowSearch).unwrap();
-                    }
-                }
-                (KeyCode::Enter, ..) => {
-                    self.input.unselect_all();
-                    // In search mode, Enter exits search mode instead of inserting newline
-                    match self.input.mode {
-                        Mode::SearchChatList => {
-                            self.action_tx
-                                .as_ref()
-                                .unwrap()
-                                .send(Action::ChatListRestoreSort)
-                                .unwrap();
-                            self.input.text = vec![vec![]];
-                            self.input.mode = Mode::Normal;
-                            self.input.reset_cursor();
-                        }
-                        Mode::SearchChatMessages => {
-                            self.action_tx
-                                .as_ref()
-                                .unwrap()
-                                .send(Action::ChatWindowRestoreSort)
-                                .unwrap();
-                            self.input.text = vec![vec![]];
-                            self.input.mode = Mode::Normal;
-                            self.input.reset_cursor();
-                        }
-                        _ => {
-                            self.input.insert_newline();
-                        }
-                    }
-                }
-
-                (KeyCode::Left, ..) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_left();
-                }
-
-                (KeyCode::Right, ..) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_right();
-                }
-
-                (KeyCode::Up, ..) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_up();
-                }
-
-                (KeyCode::Down, ..) => {
-                    self.input.unselect_all();
-                    self.input.move_cursor_down();
-                }
-                _ => {}
-            },
-            Action::Paste(text) => {
-                self.input.unselect_all();
-                match attachment::dropped_files(&text) {
-                    Some(paths) if self.can_attach() => self.attachments.extend(paths),
-                    _ => self.input.paste(text),
+                    self.text_changed();
                 }
             }
-            Action::PromptToggleSilent => {
-                let store = self.app_context.store();
-                store.set_send_silently(!store.sends_silently());
+            Action::PromptOpenEditor => {
+                let text = self.input.text_to_string();
+                let _ = self.app_context.action_tx().send(Action::OpenEditor(text));
             }
-            Action::PromptPasteImage if self.can_attach() => match (self.read_clipboard)() {
-                Ok(paths) => self.attachments.extend(paths),
-                Err(message) => {
-                    if let Some(tx) = self.action_tx.as_ref() {
-                        let _ = tx.send(Action::StatusMessage(message));
-                    }
-                }
-            },
-            Action::EditMessage(message_id, message) => {
-                self.input.edit_message(message_id, message);
-            }
-            Action::PromptOpenEditor => self.open_editor(),
             Action::EditorClosed(edited) => match edited {
                 Ok(text) => {
                     self.input.unselect_all();
                     self.input.set_text(&text);
-                    self.input.move_cursor_to_text_end();
+                    self.text_changed();
                 }
                 Err(message) => {
                     if let Some(tx) = self.action_tx.as_ref() {
@@ -1228,44 +819,11 @@ impl Component for PromptWindow {
                     }
                 }
             },
-            Action::SendAsChosen(send_as) => {
-                if let Some(pending) = self.pending_send.take() {
-                    self.send_pending(pending, send_as);
-                }
-            }
-            Action::HideSendAs => self.cancel_pending(),
-            // Picked files go with the files attached before them
-            Action::UploadFile(path) => self.upload(vec![path]),
-            Action::UploadFiles(paths) => self.upload(paths),
-            Action::AttachFile(path) => {
-                let message = if self.can_attach() {
-                    self.attachments.push(PathBuf::from(path));
-                    format!(
-                        "Attached {}: enter in the prompt sends them",
-                        attachment::names(&self.attachments)
-                    )
-                } else {
-                    "Finish editing the message before attaching files.".to_owned()
-                };
-                if let Some(tx) = self.action_tx.as_ref() {
-                    let _ = tx.send(Action::StatusMessage(message));
-                }
-            }
-            // A sticker answered the message; the text stays
-            Action::HideChatWindowReply if matches!(self.input.mode, Mode::Reply(_)) => {
-                self.input.mode = Mode::Normal;
-            }
-            Action::ReplyMessage(message_id, _) => {
-                self.input.mode = Mode::Reply(message_id);
-            }
-            Action::ChatListSearch => self.input.mode = Mode::SearchChatList,
-            Action::ChatWindowSearch => self.input.mode = Mode::SearchChatMessages,
             _ => {}
         }
     }
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
-        self.sync_draft();
         self.update_input(area);
         let vm = view_model::build(self, area);
         // The layout makes room for the wrapped text from the next frame on
@@ -1273,6 +831,9 @@ impl Component for PromptWindow {
             self.app_context.mark_dirty();
         }
         view::draw(frame, area, self.app_context.theme(), &vm);
+        if let Some(inline) = view_model::inline(self) {
+            view::draw_inline(frame, area, self.app_context.theme(), &inline);
+        }
         Ok(())
     }
 }

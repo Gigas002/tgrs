@@ -1,156 +1,80 @@
 use super::*;
-use crate::ui::tests::create_test_app_context;
-use tokio::sync::mpsc::UnboundedReceiver;
+use crate::{
+    app::test_support::DemoApp, ui::component_name::ComponentName,
+    ui::tests::create_test_app_context,
+};
+use tgrs_app::bridge::{BackendCommand, BackendEvent};
+use tgrs_core::model::{StickerEntry, StickerSetEntry};
 
-fn sticker(id: i64, emoji: &str) -> StickerEntry {
-    StickerEntry {
-        id,
-        file_id: id as i32,
-        emoji: emoji.to_owned(),
-        ..StickerEntry::default()
-    }
-}
-
-fn set(id: i64, title: &str, stickers: Vec<StickerEntry>) -> StickerSetEntry {
-    StickerSetEntry {
-        id,
-        title: title.to_owned(),
-        size: stickers.len(),
-        stickers,
-    }
-}
-
-/// An installed set whose stickers aren't loaded yet.
-fn unloaded(id: i64, title: &str, size: usize) -> StickerSetEntry {
-    StickerSetEntry {
-        id,
-        title: title.to_owned(),
-        stickers: Vec::new(),
-        size,
-    }
-}
-
-fn create_picker() -> (StickerPicker, UnboundedReceiver<Action>) {
-    let mut picker = StickerPicker::new(create_test_app_context());
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    picker.register_action_handler(tx).unwrap();
-    (picker, rx)
-}
-
-fn sent(rx: &mut UnboundedReceiver<Action>) -> Vec<Action> {
-    std::iter::from_fn(|| rx.try_recv().ok()).collect()
-}
-
-/// Opened, with the recent stickers 😀 😂 and an unloaded set of cats.
-fn opened() -> (StickerPicker, UnboundedReceiver<Action>) {
-    let (mut picker, mut rx) = create_picker();
-    picker.update(Action::ShowStickerPicker);
-    picker.update(Action::StickerSetsLoaded(vec![
-        StickerSetEntry::recent(vec![sticker(1, "😀"), sticker(2, "😂")]),
-        unloaded(7, "Cats", 3),
-    ]));
-    assert_eq!(sent(&mut rx), [Action::LoadStickerSets]);
-    (picker, rx)
+/// The picker over Alice's chat, on its stickers.
+fn opened() -> DemoApp {
+    let mut app = DemoApp::in_chat("Alice");
+    app.press("space s");
+    assert_eq!(app.focused(), Some(ComponentName::StickerPicker));
+    app
 }
 
 #[test]
-fn sets_are_loaded_when_shown() {
-    let (mut picker, mut rx) = opened();
-    picker.update(Action::StickerPickerNextSet);
-    picker.update(Action::StickerPickerPreviousSet);
-    picker.update(Action::StickerPickerNextSet);
-    // Asked for once
-    assert_eq!(sent(&mut rx), [Action::LoadStickerSet(7)]);
-    assert!(picker.selected_sticker().is_none());
-
-    picker.update(Action::StickerSetLoaded(set(
-        7,
-        "Cats",
-        vec![sticker(10, "🐱"), sticker(11, "😺"), sticker(12, "😸")],
-    )));
-    assert_eq!(picker.selected_sticker().map(|s| s.id), Some(10));
+fn it_shows_the_emoji_the_stickers_and_the_gifs_by_tab() {
+    let mut app = opened();
+    app.shows(&["[Stickers]", "Emoji", "GIFs", "🦀", "1/8"]);
+    app.press("space");
+    app.shows(&["[GIFs]", "@gif trending"]);
+    app.press("space");
+    app.shows(&["[Emoji]", "😂"]);
 }
 
 #[test]
-fn reopening_keeps_loaded_sets_but_not_the_recent_stickers() {
-    let (mut picker, mut rx) = opened();
-    picker.update(Action::StickerSetLoaded(set(
-        7,
-        "Cats",
-        vec![sticker(10, "🐱")],
-    )));
-    picker.update(Action::ShowStickerPicker);
-    picker.update(Action::StickerSetsLoaded(vec![
-        StickerSetEntry::recent(vec![sticker(10, "🐱")]),
-        unloaded(7, "Cats", 1),
-    ]));
-    let sets = picker.sets().unwrap();
-    assert_eq!(sets[0].stickers, [sticker(10, "🐱")]);
-    assert_eq!(sets[1].stickers, [sticker(10, "🐱")]);
-    assert_eq!(sent(&mut rx), [Action::LoadStickerSets]);
+fn sending_a_sticker_closes_the_picker() {
+    let mut app = opened();
+    app.press("right enter");
+    let sent = app.sent();
+    assert!(
+        sent.iter()
+            .any(|c| matches!(c, BackendCommand::SendSticker { .. })),
+        "{sent:?}"
+    );
+    assert_ne!(app.focused(), Some(ComponentName::StickerPicker));
+}
+
+#[test]
+fn an_emoji_goes_to_the_prompt_and_the_picker_stays() {
+    let mut app = opened();
+    app.press("space space enter enter");
+    assert_eq!(app.focused(), Some(ComponentName::StickerPicker));
+    let text = app.context.session().composer.text.clone();
+    assert_eq!(text.chars().count(), 2, "{text}");
+}
+
+#[test]
+fn a_gif_topic_starts_its_search_in_the_prompt() {
+    let mut app = opened();
+    app.press("space down enter");
+    assert_eq!(app.focused(), Some(ComponentName::Prompt));
+    assert!(app.context.session().composer.text.starts_with("@gif "));
 }
 
 #[test]
 fn arrows_move_through_the_grid() {
-    let (mut picker, _rx) = create_picker();
-    let stickers = (0..7).map(|id| sticker(id, "🙂")).collect();
-    picker.update(Action::StickerSetsLoaded(vec![set(1, "Smiles", stickers)]));
+    let mut picker = StickerPicker::new(create_test_app_context());
+    picker.items = (0..7).map(|_| Item::Emoji("🙂")).collect();
     picker.columns = 3;
-    let selected = |picker: &StickerPicker| picker.selected;
+    let at = |picker: &StickerPicker| picker.selected;
 
     picker.update(Action::StickerPickerUp);
     picker.update(Action::StickerPickerLeft);
-    assert_eq!(selected(&picker), 0);
+    assert_eq!(at(&picker), 0);
     picker.update(Action::StickerPickerRight);
     picker.update(Action::StickerPickerDown);
-    assert_eq!(selected(&picker), 4);
-    // The last row has only the 7th sticker
+    assert_eq!(at(&picker), 4);
+    // The last row has only the 7th
     picker.update(Action::StickerPickerDown);
-    assert_eq!(selected(&picker), 6);
+    assert_eq!(at(&picker), 6);
     picker.update(Action::StickerPickerDown);
     picker.update(Action::StickerPickerRight);
-    assert_eq!(selected(&picker), 6);
+    assert_eq!(at(&picker), 6);
     picker.update(Action::StickerPickerUp);
-    assert_eq!(selected(&picker), 3);
-}
-
-#[test]
-fn sending_closes_the_picker() {
-    let (mut picker, mut rx) = opened();
-    picker.update(Action::StickerPickerRight);
-    picker.update(Action::StickerPickerSend);
-    assert_eq!(
-        sent(&mut rx),
-        [
-            Action::HideStickerPicker,
-            Action::SendSticker(sticker(2, "😂"))
-        ]
-    );
-}
-
-#[test]
-fn draws_the_sets_and_the_stickers_emoji() {
-    use ratatui::{Terminal, backend::TestBackend};
-    let (mut picker, _rx) = opened();
-    let (width, height) = (100, 30);
-    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal
-        .draw(|frame| picker.draw(frame, frame.area()).unwrap())
-        .unwrap();
-    let screen: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .chunks(usize::from(width))
-        .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>() + "\n")
-        .collect();
-    assert!(screen.contains(" Stickers "), "{screen}");
-    assert!(screen.contains("Recent"), "{screen}");
-    assert!(screen.contains("Cats"), "{screen}");
-    assert!(screen.contains("😂"), "{screen}");
-    assert!(screen.contains("1/2"), "{screen}");
-    // Six stickers fit in a row
-    assert_eq!(picker.columns, 6);
+    assert_eq!(at(&picker), 3);
 }
 
 #[cfg(feature = "media-preview")]
@@ -173,17 +97,25 @@ fn sticker_images_are_requested_and_drawn_in_the_picker() {
         emoji: "🐱".to_owned(),
         ..StickerEntry::default()
     };
-    let (mut picker, mut rx) = create_picker();
-    picker.update(Action::StickerSetsLoaded(vec![StickerSetEntry::recent(
-        vec![entry],
-    )]));
+    let context = create_test_app_context();
+    context.store().set_open_chat_id_i64(1);
+    let mut picker = StickerPicker::new(Arc::clone(&context));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    picker.register_action_handler(tx).unwrap();
+    context.act(SessionAction::TogglePicker);
+    context.act(SessionAction::SetPickerTab(PickerTab::Stickers));
+    context.act(SessionAction::Backend(BackendEvent::StickerSetsLoaded(
+        vec![StickerSetEntry::recent(vec![entry])],
+    )));
+    picker.update(Action::SessionChanged);
+    let mut sent = || -> Vec<Action> { std::iter::from_fn(|| rx.try_recv().ok()).collect() };
 
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
         .draw(|frame| picker.draw(frame, frame.area()).unwrap())
         .unwrap();
     assert_eq!(
-        sent(&mut rx),
+        sent(),
         [Action::LoadPreview(PreviewRequest {
             message_id: 0,
             file_id: 55,
@@ -203,7 +135,7 @@ fn sticker_images_are_requested_and_drawn_in_the_picker() {
         .draw(|frame| picker.draw(frame, frame.area()).unwrap())
         .unwrap();
     assert_eq!(
-        sent(&mut rx),
+        sent(),
         [Action::LoadPreview(PreviewRequest {
             message_id: 0,
             file_id: 56,

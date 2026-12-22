@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tgrs_core::model::{ChatListEntry, Media, MediaFile, MediaKind, MessageEntry, TdMessageSender};
 
-use crate::{app::context::AppContext, ui::component_traits::Component};
+use crate::app::context::AppContext;
 
 pub fn create_test_app_context() -> Arc<AppContext> {
     AppContext::for_tests()
@@ -136,15 +136,6 @@ fn mouse(
         row,
         modifiers: crossterm::event::KeyModifiers::NONE,
     }
-}
-
-/// Draws `component` on a `width` x `height` screen.
-pub fn draw_component(component: &mut dyn Component, width: u16, height: u16) {
-    let mut terminal =
-        ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
-    terminal
-        .draw(|frame| component.draw(frame, frame.area()).unwrap())
-        .unwrap();
 }
 
 /// A popup list's title and rows as text: each row's key and label, `-` before a disabled

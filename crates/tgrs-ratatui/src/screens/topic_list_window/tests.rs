@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::tests::create_test_app_context;
+use crate::{app::test_support::DemoApp, ui::tests::create_test_app_context};
 use tgrs_core::model::{MessageEntry, TdMessageSender};
 
 fn topic(topic_id: i32, name: &str, order: i64) -> TopicEntry {
@@ -63,17 +63,15 @@ fn the_selection_follows_its_topic_when_topics_move() {
 }
 
 #[test]
-fn opening_a_topic_makes_it_the_open_one() {
-    let mut window = create_test_topic_list();
-    window.update(Action::TopicListNext);
-    window.update(Action::TopicListOpen);
-    let store = window.app_context.store();
-    assert_eq!(store.open_topic_id(), Some(2));
-    assert_eq!(store.open_topic().map(|t| t.name).as_deref(), Some("Rust"));
-
-    // A newly opened forum starts again at its first topic, unless one is open
-    store.set_open_topic_id(None);
-    window.update(Action::LoadForumTopics);
-    window.refresh();
-    assert_eq!(selected_name(&window).as_deref(), Some("General"));
+fn opening_a_topic_asks_for_its_messages() {
+    let mut app = DemoApp::in_chat("Linebender");
+    app.press("left");
+    assert_eq!(app.focused(), Some(ComponentName::TopicList));
+    app.press("down enter");
+    let sent = app.sent();
+    assert!(
+        sent.iter()
+            .any(|c| matches!(c, tgrs_app::bridge::BackendCommand::SelectTopic(Some(_)))),
+        "{sent:?}"
+    );
 }

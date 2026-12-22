@@ -5,7 +5,10 @@ use ratatui::style::{Color, Modifier};
 
 use super::*;
 use crate::{
-    app::{action::Action, event::Event},
+    app::{
+        action::{Action, PopupOp},
+        event::Event,
+    },
     config::{KeymapFile, keymap as keymap_file},
     ui::component_name::ComponentName,
 };
@@ -675,7 +678,7 @@ fn the_editor_setting_is_read_from_the_config() {
 fn keys_of_an_action_come_sorted() {
     let keymap = Keymap::resolve(&keymap_file::bundled(), None).unwrap();
     let keys: Vec<String> = keymap
-        .get_key_of_single_action(ComponentName::Privacy, Action::PrivacyCycle)
+        .get_key_of_single_action(ComponentName::Privacy, Action::Popup(PopupOp::Confirm))
         .iter()
         .map(ToString::to_string)
         .collect();
@@ -698,7 +701,7 @@ fn keys_of_an_action_come_sorted() {
     );
     let keymap = Keymap::resolve(&keymap_file::bundled(), Some(&user)).unwrap();
     let keys: Vec<String> = keymap
-        .get_key_of_single_action(ComponentName::Privacy, Action::PrivacyNext)
+        .get_key_of_single_action(ComponentName::Privacy, Action::Popup(PopupOp::Next))
         .iter()
         .map(ToString::to_string)
         .collect();

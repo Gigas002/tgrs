@@ -22,7 +22,7 @@ use tgrs_core::model::{
     ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, ForwardOrigin, Media,
     MemberPreview, MessageAlert, MessageEntry, Profile, ProfileEdit, ProfileSource,
     TdMessageSender, TopicEntry, Transfer, TransferPurpose, TransferState,
-    ids::{AtomicChatId, AtomicMessageId, ChatId, MessageId},
+    ids::{AtomicChatId, ChatId},
     profile::member_count_text,
 };
 
@@ -43,8 +43,6 @@ pub struct Store {
     transfers: Mutex<HashMap<i32, Transfer>>,
     /// Counts started downloads, to list newer first.
     transfers_started: AtomicU64,
-    /// The next message goes without sound.
-    send_silently: AtomicBool,
     /// What others are doing in each chat, latest first.
     activities: Mutex<HashMap<i64, Vec<ChatActivity>>>,
     users: Mutex<HashMap<i64, User>>,
@@ -85,14 +83,6 @@ pub struct Store {
 
     /// True while a "load more history" request is in flight; avoids duplicate requests.
     history_loading: AtomicBool,
-
-    /// After JumpToMessage completes, ChatWindow should select this message_id (MessageId::NONE = none).
-    jump_target_message_id: AtomicMessageId,
-
-    /// reply message id (MessageId::NONE = no reply)
-    reply_message_id: AtomicMessageId,
-    /// reply message text
-    reply_message_text: Mutex<String>,
 }
 
 impl Store {
@@ -236,7 +226,6 @@ impl Store {
         self.set_open_topic_id(topic_id);
         self.clear_open_chat_messages();
         self.set_open_chat_pinned(Vec::new());
-        self.set_jump_target_message_id_i64(0);
     }
 
     /// Forgets the open chat's messages and resets history pagination state.
@@ -305,28 +294,6 @@ impl Store {
         self.history_loading.store(value, Ordering::Release);
     }
 
-    /// Jump target message ID (set by run loop after JumpToMessage; ChatWindow selects it).
-    /// Returns MessageId::NONE if no jump target is set.
-    pub fn jump_target_message_id(&self) -> MessageId {
-        self.jump_target_message_id.load(Ordering::Relaxed)
-    }
-
-    /// Jump target message ID as i64 (-1 if none). For backward compatibility.
-    pub fn jump_target_message_id_i64(&self) -> i64 {
-        self.jump_target_message_id().as_i64()
-    }
-
-    /// Set jump target (run loop only). Use MessageId::NONE to clear.
-    pub fn set_jump_target_message_id(&self, message_id: MessageId) {
-        self.jump_target_message_id
-            .store(message_id, Ordering::Release);
-    }
-
-    /// Set jump target from i64 (-1 = none). For backward compatibility.
-    pub fn set_jump_target_message_id_i64(&self, message_id: i64) {
-        self.set_jump_target_message_id(MessageId::new(message_id));
-    }
-
     /// Sets the logged-in user's id.
     pub fn set_me(&self, me: i64) {
         self.me.store(me, Ordering::Relaxed);
@@ -339,38 +306,6 @@ impl Store {
     }
 
     // This is used to know if a message is being replied to.
-    /// Set reply message (use MessageId::NONE to clear).
-    pub fn set_reply_message(&self, message_id: MessageId, text: String) {
-        self.reply_message_id.store(message_id, Ordering::Relaxed);
-        *self.reply_message_text.lock().unwrap() = text;
-    }
-
-    /// Whether the next message goes without sound.
-    pub fn sends_silently(&self) -> bool {
-        self.send_silently.load(Ordering::Relaxed)
-    }
-
-    /// Makes the next message go without sound, or not.
-    pub fn set_send_silently(&self, silent: bool) {
-        self.send_silently.store(silent, Ordering::Relaxed);
-    }
-
-    /// Whether the message being sent goes without sound; the next one has
-    /// sound again.
-    pub fn take_send_silently(&self) -> bool {
-        self.send_silently.swap(false, Ordering::Relaxed)
-    }
-
-    /// Clears the message being replied to.
-    pub fn clear_reply_message(&self) {
-        self.set_reply_message(MessageId::NONE, String::new());
-    }
-
-    /// Set reply message from i64 (-1 = no reply). For backward compatibility.
-    pub fn set_reply_message_i64(&self, message_id: i64, text: String) {
-        self.set_reply_message(MessageId::new(message_id), text);
-    }
-
     /// Removes a message from the open chat.
     pub fn delete_message(&self, message_id: i64) {
         tracing::info!(message_id, "delete_message (local, user-initiated)");
@@ -454,21 +389,6 @@ impl Store {
             return Some(chat.title.clone());
         }
         None
-    }
-
-    /// Get reply message ID (MessageId::NONE if no reply).
-    pub fn reply_message_id(&self) -> MessageId {
-        self.reply_message_id.load(Ordering::Relaxed)
-    }
-
-    /// Get reply message ID as i64 (-1 if no reply). For backward compatibility.
-    pub fn reply_message_id_i64(&self) -> i64 {
-        self.reply_message_id().as_i64()
-    }
-
-    /// The text of the message being replied to.
-    pub fn reply_message_text(&self) -> MutexGuard<'_, String> {
-        self.reply_message_text.lock().unwrap()
     }
 
     /// What kind the open chat is, for its icon.
@@ -906,11 +826,6 @@ impl Store {
         })
     }
 
-    /// Whether your full info (with the bio) has been loaded.
-    pub fn my_full_info_loaded(&self) -> bool {
-        self.users_full_info().contains_key(&self.me())
-    }
-
     /// Whose full info the profile of `chat_id` shows; your own for your
     /// chat ID even before that chat is loaded. None for an unknown chat.
     pub fn profile_source(&self, chat_id: i64) -> Option<ProfileSource> {
@@ -1297,7 +1212,6 @@ impl Default for Store {
         Self {
             transfers: Mutex::default(),
             transfers_started: AtomicU64::new(0),
-            send_silently: AtomicBool::new(false),
             activities: Mutex::default(),
             users: Mutex::default(),
             basic_groups: Mutex::default(),
@@ -1320,9 +1234,6 @@ impl Default for Store {
             last_acknowledged_message_id: AtomicI64::new(0),
             from_message_id: AtomicI64::new(0),
             history_loading: AtomicBool::new(false),
-            jump_target_message_id: AtomicMessageId::new(MessageId::NONE),
-            reply_message_id: AtomicMessageId::new(MessageId::NONE),
-            reply_message_text: Mutex::default(),
         }
     }
 }

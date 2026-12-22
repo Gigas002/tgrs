@@ -8,6 +8,7 @@ fn vm(tabs: &[&str], current_tab: usize, stickers: usize) -> PickerVm {
         title: " Stickers ".to_owned(),
         tabs: tabs.iter().map(|tab| format!(" {tab} ")).collect(),
         current_tab,
+        cell: (super::super::CELL_WIDTH, super::super::CELL_HEIGHT),
         placeholder: None,
         stickers: (0..stickers).map(|_| "🐱".to_owned()).collect(),
         selected: 0,

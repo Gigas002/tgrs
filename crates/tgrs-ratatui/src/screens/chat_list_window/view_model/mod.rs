@@ -36,7 +36,7 @@ pub fn build(list: &ChatListWindow, reach: usize) -> ChatListVm {
             cursor: list.search_input.width(),
         }),
         list: PaneProps {
-            title: match list.active_folder {
+            title: match list.app_context.session().sidebar.folder {
                 tgrs_core::model::ChatFolderFilter::All => "Chats".to_owned(),
                 folder => format!("Chats [{}]", folder.label()),
             },

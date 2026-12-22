@@ -16,7 +16,7 @@ fn the_keys_count_the_attached_files() {
     let vm = build(&screen).unwrap();
     assert!(vm.selected.starts_with("Selected: "), "{vm:?}");
     assert_eq!(vm.hint, "Enter=upload  a=attach more  Esc/q=cancel");
-    screen.attached = 2;
+    screen.attached = vec!["a".to_owned(), "b".to_owned()];
     assert_eq!(
         build(&screen).unwrap().hint,
         "Enter=upload with the 2 attached  a=attach more  Esc/q=close"

@@ -4,6 +4,10 @@ use std::sync::{
 };
 
 use ratatui::style::Style;
+use tgrs_app::{
+    bridge::{AuthPrompt, BackendEvent},
+    session::{self, Action as SessionAction, Effects, Session, SessionConfig},
+};
 use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -27,6 +31,20 @@ macro_rules! theme_style_generate {
     };
 }
 
+/// The context's clock, as the session reads it.
+#[derive(Debug)]
+struct SessionClock(Arc<dyn Clock>);
+
+impl session::Clock for SessionClock {
+    fn now_unix(&self) -> i64 {
+        self.0.now_unix()
+    }
+
+    fn now_instant(&self) -> std::time::Instant {
+        self.0.now()
+    }
+}
+
 /// State shared between the run loop and the UI components.
 #[derive(Debug)]
 pub struct AppContext {
@@ -44,6 +62,10 @@ pub struct AppContext {
     /// When true, the run loop draws once and clears the flag.
     needs_render: AtomicBool,
     store: Arc<Store>,
+    /// What is open, selected, written and asked: the state every frontend shares.
+    session: Mutex<Session>,
+    /// What the session's updates left the run loop to do.
+    effects: Mutex<Vec<Effects>>,
     /// The focused component, for context-aware keymap lookup in the run loop.
     /// Encoded as: 0 = None, n = `ComponentName::ALL[n - 1]`.
     focused_component: AtomicU8,
@@ -71,6 +93,19 @@ impl AppContext {
     /// The context for `settings`, over `store`, reading the time from `clock`.
     pub fn with_clock(settings: &Settings, store: Arc<Store>, clock: Arc<dyn Clock>) -> Self {
         let (action_tx, action_rx) = tokio::sync::mpsc::unbounded_channel::<Action>();
+        let config = SessionConfig {
+            low_memory: false,
+            media: settings.media,
+            unread_in_title: settings.notifications.unread_in_title,
+            // The chat asks for the ones it draws
+            no_pictures: true,
+        };
+        let session_clock = Arc::new(SessionClock(Arc::clone(&clock)));
+        let mut session = Session::new(Arc::clone(&store), config, session_clock);
+        // The TUI starts once it's signed in
+        session.update(SessionAction::Backend(BackendEvent::AuthPrompt(
+            AuthPrompt::Ready,
+        )));
         Self {
             app: settings.app.clone(),
             keymap: settings.keymap.clone(),
@@ -84,6 +119,8 @@ impl AppContext {
             quit: AtomicBool::new(false),
             needs_render: AtomicBool::new(false),
             store,
+            session: Mutex::new(session),
+            effects: Mutex::default(),
             focused_component: AtomicU8::new(0),
             typing: AtomicBool::new(false),
             prompt_extra_rows: AtomicU16::new(0),
@@ -206,6 +243,24 @@ impl AppContext {
     /// The Telegram store shared with the client.
     pub fn store(&self) -> &Arc<Store> {
         &self.store
+    }
+
+    /// The shared session, to read. Let go of it before calling [`Self::act`].
+    pub fn session(&self) -> MutexGuard<'_, Session> {
+        self.session.lock().unwrap()
+    }
+
+    /// Does `action` in the shared session. The run loop does the rest: the backend's
+    /// commands, the focus, the text boxes ([`Self::take_effects`]).
+    pub fn act(&self, action: SessionAction) {
+        let effects = self.session().update(action);
+        self.effects.lock().unwrap().push(effects);
+        self.mark_dirty();
+    }
+
+    /// What the session's updates left to do since the last call, in order.
+    pub fn take_effects(&self) -> Vec<Effects> {
+        std::mem::take(&mut self.effects.lock().unwrap())
     }
 
     /// Encodes `Option<ComponentName>` to a `u8` for atomic storage.

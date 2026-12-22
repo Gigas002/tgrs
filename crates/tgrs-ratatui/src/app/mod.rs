@@ -14,6 +14,8 @@ pub mod event;
 pub mod media;
 
 #[cfg(test)]
+pub(crate) mod test_support;
+#[cfg(test)]
 mod tests;
 
 use std::{
@@ -37,7 +39,7 @@ use crate::{
         event::Event,
     },
     config::FileChooser,
-    editor, notifier,
+    editor,
     screens::leader_menu::LeaderMenu,
     settings::{ActionBinding, Command, Settings, is_plain_char},
     ui::component_name::ComponentName,
@@ -132,7 +134,8 @@ async fn run_tui(
     tui_backend.enter()?;
     if app_context.notifications().unread_in_title {
         terminal::save_window_title();
-        terminal::set_window_title(&notifier::window_title(0));
+        let title = app_context.session().window_title();
+        terminal::set_window_title(&title);
     }
     tui.register_action_handler(app_context.action_tx().clone())?;
     app_context.mark_dirty();
@@ -172,12 +175,13 @@ async fn run_tui(
                 )
                 .await?;
             }
-            for event in answer
+            let events = answer
                 .into_iter()
-                .chain(std::iter::from_fn(|| answers.try_recv().ok()))
-            {
+                .chain(std::iter::from_fn(|| answers.try_recv().ok()));
+            for event in backend::fold_updates(events) {
                 backend::handle_event(&app_context, event);
             }
+            backend::apply_effects(&app_context, &commands, &mut |action| tui.update(action))?;
             handle_app_actions(
                 Arc::clone(&app_context),
                 &mut tui,
@@ -335,59 +339,41 @@ fn handle_leader_key(app_context: &AppContext, key: &Event) -> Result<(), AppErr
     Ok(())
 }
 
-/// TDLib can emit long bursts of chat-list-related updates. The main loop would otherwise drain
-/// thousands of [`Action::ChatHistoryAppended`] / [`Action::Refresh`] in one turn, each forcing
-/// chat list work. Compress any run consisting only of those two variants to at most one refresh
-/// tick plus one list sync (order preserved relative to other actions).
-fn fold_chat_list_refresh_actions(actions: Vec<Action>) -> Vec<Action> {
-    if actions.is_empty() {
-        return actions;
-    }
-    let mut out = Vec::with_capacity(actions.len());
-    let mut i = 0;
-    while i < actions.len() {
-        if matches!(actions[i], Action::ChatHistoryAppended | Action::Refresh) {
-            let mut saw_refresh = false;
-            let mut saw_cha = false;
-            while i < actions.len()
-                && matches!(actions[i], Action::ChatHistoryAppended | Action::Refresh)
-            {
-                match &actions[i] {
-                    Action::Refresh => saw_refresh = true,
-                    Action::ChatHistoryAppended => saw_cha = true,
-                    _ => {}
-                }
-                i += 1;
-            }
-            if saw_refresh {
-                out.push(Action::Refresh);
-            }
-            if saw_cha {
-                out.push(Action::ChatHistoryAppended);
-            }
-        } else {
-            out.push(actions[i].clone());
-            i += 1;
+/// Gives `action` to the screen, and does what it changes in the session. What only the
+/// terminal does is left to the caller.
+fn perform(
+    app_context: &Arc<AppContext>,
+    tui: &mut Tui,
+    commands: &UnboundedSender<BackendCommand>,
+    action: Action,
+) -> Result<(), AppError> {
+    match &action {
+        Action::Quit => app_context.quit_store(true),
+        // The desktop's file dialog instead of the built-in explorer
+        Action::ShowFileUploadExplorer
+            if app_context.app_config().file_chooser == FileChooser::System
+                && !app_context.file_dialog_missing.load(Ordering::Acquire) =>
+        {
+            commands.send(BackendCommand::PickFiles)?;
+            return Ok(());
         }
+        #[cfg(feature = "media-preview")]
+        Action::LoadPreview(request) => {
+            if let Some(download) = media::load_preview(app_context, request.clone()) {
+                commands.send(download)?;
+            }
+        }
+        Action::Session(action) => app_context.act(action.clone()),
+        _ => {}
     }
-    out
+    tui.update(action);
+    backend::apply_effects(app_context, commands, &mut |action| tui.update(action))?;
+    Ok(())
 }
 
-/// Handle incoming actions from the application.
-///
-/// Bursts of [`Action::ChatHistoryAppended`] / [`Action::Refresh`] are folded before handling
-/// ([`fold_chat_list_refresh_actions`]) so one TDLib flurry does not run thousands of chat-list
-/// rebuilds in a single turn.
+/// Handles the actions waiting, the first being `first`: each goes to the screen, and what
+/// it changes in the session is done before the next one.
 #[allow(clippy::await_holding_lock)]
-///
-/// # Arguments
-/// * `app_context` - An Arc wrapped AppContext struct.
-/// * `tui` - A mutable reference to the Tui struct.
-/// * `tui_backend` - A mutable reference to the TuiBackend struct.
-/// * `commands` - What the backend is asked.
-///
-/// # Returns
-/// * `Result<(), AppError>` - An Ok result or an error.
 async fn handle_app_actions(
     app_context: Arc<AppContext>,
     tui: &mut Tui,
@@ -402,46 +388,19 @@ async fn handle_app_actions(
     if batch.is_empty() {
         return Ok(());
     }
-
-    let raw_len = batch.len();
-    let folded = fold_chat_list_refresh_actions(batch);
-    let folded_len = folded.len();
-    if raw_len > 64 {
-        tracing::debug!(
-            target: "tgrs::actions",
-            raw = raw_len,
-            folded = folded_len,
-            "folded action batch (TDLib/UI burst)"
-        );
-    }
+    let handled = batch.len();
 
     // Whatever the actions change is drawn: one frame for the whole batch
     app_context.mark_dirty();
-    for action in folded {
+    for action in batch {
         match &action {
-            Action::Render => {
-                // Actual draw happens at end of loop when should_render()
-            }
-            Action::Refresh => {
-                app_context.mark_dirty();
-            }
             Action::Resize(width, height) => {
                 tui_backend
                     .terminal
                     .resize(Rect::new(0, 0, *width, *height))?;
-                app_context.mark_dirty();
             }
-            Action::FocusLost => {
-                tui_backend.suspend()?;
-                app_context.mark_dirty();
-            }
-            Action::FocusGained => {
-                tui_backend.resume()?;
-                app_context.mark_dirty();
-            }
-            Action::Quit => {
-                app_context.quit_store(true);
-            }
+            Action::FocusLost => tui_backend.suspend()?,
+            Action::FocusGained => tui_backend.resume()?,
             // The editor takes the terminal until it exits
             Action::OpenEditor(text) => {
                 let command = app_context.app_config().editor.clone();
@@ -463,40 +422,12 @@ async fn handle_app_actions(
                 }
                 app_context.action_tx().send(Action::EditorClosed(edited))?;
             }
-            // The desktop's file dialog instead of the built-in explorer
-            Action::ShowFileUploadExplorer
-                if app_context.app_config().file_chooser == FileChooser::System
-                    && !app_context.file_dialog_missing.load(Ordering::Acquire) =>
-            {
-                commands.send(BackendCommand::PickFiles)?;
-                continue;
-            }
-            #[cfg(feature = "media-preview")]
-            Action::LoadPreview(request) => {
-                if let Some(download) = media::load_preview(&app_context, request.clone()) {
-                    commands.send(download)?;
-                }
-            }
-            Action::ReplyMessage(message_id, message) => {
-                app_context
-                    .store()
-                    .set_reply_message_i64(*message_id, message.to_string());
-            }
-            action => {
-                if let Some(command) = backend::command_for(&app_context, action) {
-                    let ends_reply = backend::ends_reply(&command);
-                    commands.send(command)?;
-                    if ends_reply {
-                        app_context.action_tx().send(Action::HideChatWindowReply)?;
-                    }
-                }
-            }
+            _ => {}
         }
-
-        tui.update(action)
+        perform(&app_context, tui, commands, action)?;
     }
 
-    if raw_len >= 32 {
+    if handled >= 32 {
         tokio::task::yield_now().await;
     }
     Ok(())

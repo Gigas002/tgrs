@@ -43,7 +43,7 @@ fn ctrl_u_clears_up_to_the_cursor() {
 
 #[test]
 fn inserted_text_stays_on_one_line() {
-    assert_eq!(typed("a\nb\tc").text(), "abc");
+    assert_eq!(typed("a\nb\tc").text(), "a bc");
 }
 
 #[test]

@@ -23,7 +23,7 @@ pub fn build(screen: &FileUploadExplorer) -> Option<ExplorerVm> {
     Some(ExplorerVm {
         title: "File Upload".to_owned(),
         selected: format!("Selected: {} ({kind})", current.name),
-        hint: match screen.attached {
+        hint: match screen.attached.len() {
             0 => "Enter=upload  a=attach more  Esc/q=cancel".to_owned(),
             n => format!("Enter=upload with the {n} attached  a=attach more  Esc/q=close"),
         },

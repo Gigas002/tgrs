@@ -305,3 +305,28 @@ symbolic link, so that a packaged crate has the files. `serde_json` reads the to
 apart. **Alternatives**: files read at run time (the packages would have to install them,
 and a missing one is found only when used); code generated from the tokens by a build
 script (one more build step, for values read a few times at start).
+
+## 2026-12-23 The TUI draws every session popup with one component
+
+**Decision** (supersedes "A list popup's view model is the popup list's props" for these
+popups): `screens/popup` draws whatever overlay or menu the shared session has open, from
+the session's `DrawerVm` and `MenuVm`, as text, a text box, tabs and one list. The
+seventeen popup screens it replaces are gone. The keymap keeps a section per popup with
+its old command names, which are now aliases of one small set of popup commands
+(`popup_next`, `popup_confirm`, `popup_bulk`...), so users' key files still work.
+`nucleo-matcher` moved to `tgrs-app` with the chat search. **Why**: the popups' state and
+rules live in the session (see "One shared session state machine"), and what was left of
+each was the same list. **Alternatives**: a thin screen per popup (seventeen copies of the
+same drawing, focus and mouse code). **Cost**: a popup looks as its shared view model
+says; only a new kind of row can make one look different. The options that don't apply
+are left out, as in the GUIs, no longer shown dimmed.
+
+## 2026-12-23 TUI tests run the app over the demo backend
+
+**Decision**: `app::test_support::DemoApp` runs the run loop's own functions on key and
+mouse events against the offline demo backend, polled by hand, and reads the screen back
+as text. **Why**: with the state in the session, what the TUI adds is the way from a key
+to the session and back to the screen, which a test of one component misses. Nothing
+waits or sleeps, so a run always gives the same result. **Alternatives**: hand-made
+stores and component calls per test (kept where only drawing is tested); a real terminal
+in a test (slow, and it needs one).

@@ -12,36 +12,20 @@
 //! ```
 
 use crate::{
-    app::action::Action,
+    app::action::{Action, PopupOp},
     app::context::AppContext,
     app::error::AppError,
     app::event::Event,
     screens::{
         archive_list_window::ArchiveListWindow,
-        blocked_list::BlockedList,
-        chat_actions::{ChatActions, chat_command_action},
-        chat_list_window::{ChatListWindow, open_chat},
+        chat_list_window::ChatListWindow,
         chat_window::ChatWindow,
         command_guide::CommandGuide,
-        downloads::Downloads,
-        edit_profile::EditProfile,
         file_upload_explorer::FileUploadExplorer,
-        find_chat::FindChat,
-        forward::Forward,
         leader_menu::LeaderMenu,
-        message_actions::MessageActions,
-        notification_settings::NotificationSettingsPopup,
-        picker::Picker,
-        pinned_messages_popup::PinnedMessagesPopup,
-        privacy::Privacy,
-        profile_popup::ProfilePopup,
+        popup::{Popup, open_popup},
         prompt_window::PromptWindow,
-        report::Report,
-        search_overlay::SearchOverlay,
-        send_as::SendAsPopup,
-        sessions::Sessions,
         sticker_picker::StickerPicker,
-        storage::Storage,
         topic_list_window::TopicListWindow,
     },
     settings::ActionBinding,
@@ -55,7 +39,9 @@ use crate::{
 use crossterm::event::{MouseButton, MouseEventKind};
 use ratatui::layout::Rect;
 use std::{collections::HashMap, io, sync::Arc};
-use tgrs_core::model::ChatListEntry;
+use tgrs_app::session::{
+    Action as SessionAction, ChatOp, Input, Menu, MessageOp, Open, Session, overlay::Overlay,
+};
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::reply_message::ReplyMessage;
@@ -82,40 +68,8 @@ pub struct CoreWindow {
     /// Rows added to the prompt by hand (Alt+Up/Down), on top of the rows
     /// its text needs.
     prompt_extra_rows: u16,
-    /// The pane focused when the leader menu opened, focused again after.
-    focus_before_leader: Option<ComponentName>,
-    /// Where the focus goes back to when the command guide closes.
-    focus_before_command_guide: Option<ComponentName>,
-    /// The pane focused when the sticker picker opened, focused again after.
-    focus_before_stickers: Option<ComponentName>,
-    /// The pane focused when the chat actions opened, focused again after.
-    focus_before_chat_actions: Option<ComponentName>,
-    /// The pane focused when the profile opened, focused again after.
-    focus_before_profile: Option<ComponentName>,
-    /// The pane focused when the username popup opened, focused again after.
-    focus_before_find_chat: Option<ComponentName>,
-    /// The pane focused when the profile editor opened, focused again after.
-    focus_before_edit_profile: Option<ComponentName>,
-    /// Whether the profile editor was opened from your profile, shown
-    /// again once the edit is saved.
-    edit_profile_from_profile: bool,
-    /// The chat whose profile is shown, while it's shown.
-    profile_chat: Option<i64>,
-    /// The pane focused when the report popup opened, focused again after.
-    focus_before_report: Option<ComponentName>,
-    /// The pane focused when the blocked list opened, focused again after.
-    focus_before_blocked_list: Option<ComponentName>,
-    /// The pane focused when asked how to send images, focused again after.
-    focus_before_send_as: Option<ComponentName>,
-    /// The pane focused when the session list opened, focused again after.
-    focus_before_sessions: Option<ComponentName>,
-    /// The pane focused when the forward popup opened, focused again after.
-    focus_before_forward: Option<ComponentName>,
-    /// The pane focused when the downloads opened, focused again after.
-    focus_before_downloads: Option<ComponentName>,
-    focus_before_storage: Option<ComponentName>,
-    focus_before_notification_settings: Option<ComponentName>,
-    focus_before_privacy: Option<ComponentName>,
+    /// The pane focused when a popup opened, focused again when it closes.
+    focus_before_popup: Option<ComponentName>,
     /// The size of the message reply component.
     size_message_reply: u16,
     /// The size of the chat list component.
@@ -132,12 +86,30 @@ pub struct CoreWindow {
     component_focused: Option<ComponentName>,
     /// Indicates whether the `CoreWindow` is focused or not.
     focused: bool,
-    /// Indicates whether the reply message should be shown.
-    show_reply_message: bool,
     /// The popup drawn over the window, if any; only one is shown at a time.
     active_popup: Option<ComponentName>,
     /// Last known screen areas for focusable sections (chat list, chat, prompt) for click-to-focus.
     last_focusable_areas: HashMap<ComponentName, Rect>,
+}
+
+/// Does what `action` asks for `chat_id`: a command, its menu, its profile or its place among
+/// the pinned chats. A command that can't be undone waits in the menu for a confirmation.
+pub(super) fn act_on_chat(app_context: &AppContext, chat_id: i64, action: &Action) {
+    let menu = SessionAction::OpenMenu(Menu::Chat { chat_id });
+    match action {
+        Action::SelectedChat(command) => {
+            let run = Session::chat_command(chat_id, *command);
+            if matches!(run, SessionAction::Confirm { .. }) {
+                app_context.act(menu);
+            }
+            app_context.act(run);
+        }
+        Action::ShowProfile => app_context.act(SessionAction::Open(Open::Profile(chat_id))),
+        Action::MovePinnedChat(up) => {
+            app_context.act(SessionAction::Chat(ChatOp::MovePin(*up), chat_id));
+        }
+        _ => app_context.act(menu),
+    }
 }
 
 impl CoreWindow {
@@ -193,100 +165,15 @@ impl CoreWindow {
                     .new_boxed(),
             ),
             (
-                ComponentName::SearchOverlay,
-                SearchOverlay::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::SearchOverlay.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::MessageActions,
-                MessageActions::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::MessageActions.to_string())
-                    .new_boxed(),
-            ),
-            (
                 ComponentName::LeaderMenu,
                 LeaderMenu::new(Arc::clone(&app_context))
                     .with_name(ComponentName::LeaderMenu.to_string())
                     .new_boxed(),
             ),
+            // Every overlay and menu of the shared session
             (
                 ComponentName::Picker,
-                Picker::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Picker.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::ChatActions,
-                ChatActions::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::ChatActions.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Report,
-                Report::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Report.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Downloads,
-                Downloads::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Downloads.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Privacy,
-                Privacy::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Privacy.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::NotificationSettings,
-                NotificationSettingsPopup::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::NotificationSettings.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Storage,
-                Storage::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Storage.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Forward,
-                Forward::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Forward.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Sessions,
-                Sessions::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Sessions.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::BlockedList,
-                BlockedList::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::BlockedList.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::FindChat,
-                FindChat::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::FindChat.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::EditProfile,
-                EditProfile::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::EditProfile.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::Profile,
-                ProfilePopup::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::Profile.to_string())
-                    .new_boxed(),
+                Popup::new(Arc::clone(&app_context)).new_boxed(),
             ),
             (
                 ComponentName::StickerPicker,
@@ -298,18 +185,6 @@ impl CoreWindow {
                 ComponentName::FileUploadExplorer,
                 FileUploadExplorer::new(Arc::clone(&app_context))
                     .with_name(ComponentName::FileUploadExplorer.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::SendAs,
-                SendAsPopup::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::SendAs.to_string())
-                    .new_boxed(),
-            ),
-            (
-                ComponentName::PinnedMessagesPopup,
-                PinnedMessagesPopup::new(Arc::clone(&app_context))
-                    .with_name(ComponentName::PinnedMessagesPopup.to_string())
                     .new_boxed(),
             ),
         ];
@@ -326,7 +201,6 @@ impl CoreWindow {
         // Some pane always has the focus; the chat list to start with
         let component_focused = Some(ComponentName::ChatList);
         let focused = true;
-        let show_reply_message = false;
         let last_focusable_areas = HashMap::new();
 
         let mut window = CoreWindow {
@@ -340,29 +214,11 @@ impl CoreWindow {
             archive_list_shown: false,
             size_prompt,
             prompt_extra_rows: 0,
-            focus_before_leader: None,
-            focus_before_command_guide: None,
-            focus_before_stickers: None,
-            focus_before_chat_actions: None,
-            focus_before_profile: None,
-            focus_before_find_chat: None,
-            focus_before_edit_profile: None,
-            edit_profile_from_profile: false,
-            profile_chat: None,
-            focus_before_report: None,
-            focus_before_blocked_list: None,
-            focus_before_send_as: None,
-            focus_before_sessions: None,
-            focus_before_forward: None,
-            focus_before_downloads: None,
-            focus_before_storage: None,
-            focus_before_notification_settings: None,
-            focus_before_privacy: None,
+            focus_before_popup: None,
             size_message_reply,
             small_area,
             component_focused,
             focused,
-            show_reply_message,
             active_popup: None,
             last_focusable_areas,
         };
@@ -404,7 +260,13 @@ impl CoreWindow {
 
     /// Whether the topic list is drawn: the open chat is a forum and it isn't hidden.
     fn topic_list_shown(&self) -> bool {
-        self.size_topic_list > 0 && self.app_context.store().open_chat_is_forum()
+        self.size_topic_list > 0 && self.forum_is_open()
+    }
+
+    /// Whether the open chat is a forum, or one is being opened.
+    fn forum_is_open(&self) -> bool {
+        self.app_context.store().open_chat_is_forum()
+            || self.app_context.session().sidebar.forum_chat_id.is_some()
     }
 
     /// Hides or shows the topic list.
@@ -590,32 +452,94 @@ impl CoreWindow {
         }
     }
 
-    /// The action that tells a popup it is being hidden.
+    /// The action that tells a popup of the terminal's own it is being hidden.
     fn hide_action(popup: ComponentName) -> Option<Action> {
         Some(match popup {
             ComponentName::CommandGuide => Action::HideCommandGuide,
-            ComponentName::SearchOverlay => Action::CloseSearchOverlay,
-            ComponentName::MessageActions => Action::HideMessageActions,
             ComponentName::FileUploadExplorer => Action::HideFileUploadExplorer,
-            ComponentName::PinnedMessagesPopup => Action::HidePinnedMessagesPopup,
-            ComponentName::Picker => Action::HidePicker,
-            ComponentName::StickerPicker => Action::HideStickerPicker,
-            ComponentName::ChatActions => Action::HideChatActions,
-            ComponentName::Profile => Action::HideProfile,
-            ComponentName::FindChat => Action::HideFindChat,
-            ComponentName::EditProfile => Action::HideEditProfile,
-            ComponentName::Report => Action::HideReport,
-            ComponentName::BlockedList => Action::HideBlockedList,
-            ComponentName::Sessions => Action::HideSessions,
-            ComponentName::Forward => Action::HideForward,
-            ComponentName::Downloads => Action::HideDownloads,
-            ComponentName::Storage => Action::HideStorage,
-            ComponentName::NotificationSettings => Action::HideNotificationSettings,
-            ComponentName::Privacy => Action::HidePrivacy,
             ComponentName::LeaderMenu => Action::HideLeaderMenu,
-            ComponentName::SendAs => Action::HideSendAs,
             _ => return None,
         })
+    }
+
+    /// The component that draws `name`: one draws every popup of the session but the
+    /// sticker picker.
+    fn drawn_by(name: ComponentName) -> ComponentName {
+        if name.is_session_popup() && name != ComponentName::StickerPicker {
+            ComponentName::Picker
+        } else {
+            name
+        }
+    }
+
+    /// Hands `action` to the component that draws `name`, focused or not.
+    fn tell(&mut self, name: ComponentName, action: Action) {
+        if let Some(component) = self.components.get_mut(&Self::drawn_by(name)) {
+            component.update(action);
+        }
+    }
+
+    /// The focused pane, or under a popup, the one focused before it.
+    fn pane(&self) -> ComponentName {
+        self.component_focused
+            .filter(|name| !name.is_popup())
+            .or(self.focus_before_popup)
+            .unwrap_or_else(|| self.default_pane())
+    }
+
+    /// The chat an action is about: the selected one in a chat list, the open one in the
+    /// other panes.
+    fn acts_on_open_chat(&self) -> Option<i64> {
+        match self.app_context.store().open_chat_id_i64() {
+            0 => {
+                self.status("Open a chat first.");
+                None
+            }
+            chat_id => Some(chat_id),
+        }
+    }
+
+    fn status(&self, message: &str) {
+        let _ = self
+            .app_context
+            .action_tx()
+            .send(Action::StatusMessage(message.to_owned()));
+    }
+
+    /// Shows the popup the session has open, or closes the one it closed.
+    fn sync_popup(&mut self) {
+        let open = open_popup(&self.app_context.session());
+        let shown = self.active_popup.filter(ComponentName::is_session_popup);
+        match open {
+            Some(popup) if open != shown => self.show_popup(popup, Action::SessionChanged),
+            None if shown.is_some() => {
+                self.active_popup = None;
+                let refocus = self.focus_before_popup.take();
+                self.focus_only(refocus);
+            }
+            _ => {}
+        }
+    }
+
+    /// Closes the popup the session has open.
+    fn close_session_popup(&mut self, popup: ComponentName) {
+        if popup == ComponentName::StickerPicker {
+            if self.app_context.session().composer.picker.open {
+                self.app_context.act(SessionAction::TogglePicker);
+            }
+        } else {
+            self.tell(popup, Action::Popup(PopupOp::Close));
+        }
+    }
+
+    /// Opens an edit, then the external editor on its text.
+    fn edit_in_editor(&self, message_id: i64) {
+        self.app_context
+            .act(SessionAction::Message(MessageOp::Edit, message_id));
+        if self.app_context.session().composer.editing == Some(message_id) {
+            // Once the prompt has the message
+            let _ = self.app_context.action_tx().send(Action::PromptOpenEditor);
+        }
     }
 
     fn is_popup_visible(&self, popup: ComponentName) -> bool {
@@ -636,14 +560,33 @@ impl CoreWindow {
     /// has the focus: `None` focuses the [default pane](Self::default_pane).
     fn focus_only(&mut self, name: Option<ComponentName>) {
         let name = Some(name.unwrap_or_else(|| self.default_pane()));
+        if self.component_focused != name {
+            self.leave_prompt(name);
+        }
         self.component_focused = name;
         self.app_context.set_focused_component(name);
+        let focused = name.map(Self::drawn_by);
         for (component_name, component) in self.components.iter_mut() {
-            if Some(*component_name) == name {
+            if Some(*component_name) == focused {
                 component.focus();
             } else {
                 component.unfocus();
             }
+        }
+    }
+
+    /// Going from the prompt to another pane, not to a popup over it, keeps what was
+    /// written as the chat's draft and gives up an edit.
+    fn leave_prompt(&self, to: Option<ComponentName>) {
+        let from_prompt = self.component_focused == Some(ComponentName::Prompt)
+            || (self.component_focused.is_some_and(|c| c.is_popup())
+                && self.focus_before_popup == Some(ComponentName::Prompt));
+        let to_pane = to.is_some_and(|c| !c.is_popup() && c != ComponentName::Prompt);
+        if from_prompt && to_pane {
+            if self.app_context.session().composer.editing.is_some() {
+                self.app_context.act(SessionAction::CancelReplyEdit);
+            }
+            self.app_context.act(SessionAction::SaveDraft);
         }
     }
 
@@ -652,8 +595,11 @@ impl CoreWindow {
         if !self.is_popup_visible(popup) {
             return;
         }
+        if popup.is_session_popup() {
+            self.close_session_popup(popup);
+        }
         self.active_popup = None;
-        if let Some(component) = self.components.get_mut(&popup) {
+        if let Some(component) = self.components.get_mut(&Self::drawn_by(popup)) {
             if let Some(action) = Self::hide_action(popup) {
                 component.update(action);
             }
@@ -666,39 +612,35 @@ impl CoreWindow {
         if let Some(active) = self.active_popup
             && active != popup
         {
-            self.hide_popup(active);
+            // The session shows one at a time: it closed the other one itself
+            if popup.is_session_popup() && active.is_session_popup() {
+                self.active_popup = None;
+            } else {
+                self.hide_popup(active);
+            }
+        }
+        if let Some(pane) = self.component_focused.filter(|c| !c.is_popup()) {
+            self.focus_before_popup = Some(pane);
         }
         self.active_popup = Some(popup);
         self.focus_only(Some(popup));
-        if let Some(component) = self.components.get_mut(&popup) {
-            component.update(action);
-        }
+        self.tell(popup, action);
     }
 
-    /// Hides `popup` and, when it had the focus, moves the focus to `refocus`.
-    fn close_popup(&mut self, popup: ComponentName, refocus: Option<ComponentName>) {
+    /// Hides `popup` and, when it had the focus, gives it back to the pane it was opened from.
+    fn close_popup(&mut self, popup: ComponentName) {
         let had_focus = self.component_focused == Some(popup);
-        if self.is_popup_visible(popup) {
-            self.hide_popup(popup);
-        } else if let Some(action) = Self::hide_action(popup)
-            && let Some(component) = self.components.get_mut(&popup)
-        {
-            component.update(action);
-        }
+        self.hide_popup(popup);
         if had_focus {
+            let refocus = self.focus_before_popup.take();
             self.focus_only(refocus);
         }
     }
 
     /// Shows `popup`, or closes it when it is already visible.
-    fn toggle_popup(
-        &mut self,
-        popup: ComponentName,
-        action: Action,
-        refocus: Option<ComponentName>,
-    ) {
+    fn toggle_popup(&mut self, popup: ComponentName, action: Action) {
         if self.is_popup_visible(popup) {
-            self.close_popup(popup, refocus);
+            self.close_popup(popup);
         } else {
             self.show_popup(popup, action);
         }
@@ -712,7 +654,7 @@ impl CoreWindow {
         area: Rect,
     ) -> io::Result<()> {
         self.components
-            .get_mut(&name)
+            .get_mut(&Self::drawn_by(name))
             .unwrap_or_else(|| panic!("Failed to get component: {name}"))
             .draw(frame, area)
     }
@@ -750,7 +692,7 @@ impl Component for CoreWindow {
             // their bounds and dismiss themselves for clicks outside; otherwise
             // the normal pane focus logic would close them on every click.
             if let Some(popup) = self.active_popup
-                && let Some(component) = self.components.get_mut(&popup)
+                && let Some(component) = self.components.get_mut(&Self::drawn_by(popup))
             {
                 return component.handle_mouse_events(mouse).map_err(AppError::from);
             }
@@ -806,8 +748,7 @@ impl Component for CoreWindow {
     fn update(&mut self, action: Action) {
         match action {
             // The topic list is only there for a forum; focusing it shows it again
-            Action::FocusComponent(ComponentName::TopicList)
-                if !self.app_context.store().open_chat_is_forum() => {}
+            Action::FocusComponent(ComponentName::TopicList) if !self.forum_is_open() => {}
             Action::FocusComponent(component_name) => {
                 if component_name == ComponentName::TopicList && self.size_topic_list == 0 {
                     self.toggle_topic_list();
@@ -815,37 +756,59 @@ impl Component for CoreWindow {
                 if component_name == ComponentName::ArchiveList {
                     self.show_archive_list();
                 }
-                // If the previously focused component was a popup, hide it automatically
-                if let Some(prev_focused) = self.component_focused
-                    && prev_focused.is_popup()
-                    && prev_focused != component_name
+                // Leaving a popup closes it
+                if let Some(popup) = self.active_popup
+                    && popup != component_name
                 {
-                    self.hide_popup(prev_focused);
+                    self.hide_popup(popup);
                 }
-
                 self.focus_only(Some(component_name));
             }
             // Esc closes a popup or leaves the prompt; a pane keeps the focus
-            // Not sending the files goes back to where they were sent from
-            Action::UnfocusComponent if self.active_popup == Some(ComponentName::SendAs) => {
-                self.update(Action::HideSendAs);
-            }
-            Action::UnfocusComponent => {
-                self.show_reply_message = false;
-                if let Some(popup) = self.active_popup {
-                    // Its own hide action gives the focus back where it was
-                    match Self::hide_action(popup) {
-                        Some(hide) => self.update(hide),
-                        None => self.hide_popup(popup),
+            Action::UnfocusComponent => match self.active_popup {
+                Some(popup) if popup.is_session_popup() => self.close_session_popup(popup),
+                Some(popup) => self.close_popup(popup),
+                // Leaving the prompt goes back to the messages, like concord
+                None if self.component_focused == Some(ComponentName::Prompt) => {
+                    if self.app_context.session().composer.inline_query.is_some() {
+                        // The bot's answers over it first
+                        self.app_context.act(SessionAction::CloseInlineResults);
+                        return;
                     }
+                    self.app_context.act(SessionAction::CancelReplyEdit);
+                    self.focus_only(Some(ComponentName::Chat));
                 }
-                match self.component_focused {
-                    // Leaving the prompt goes back to the messages, like concord
-                    Some(ComponentName::Prompt) => self.focus_only(Some(ComponentName::Chat)),
-                    Some(focused) if !focused.is_popup() => {}
-                    _ => self.focus_only(None),
+                // Marked messages first
+                None if !self.app_context.session().timeline.selected.is_empty() => {
+                    self.tell(ComponentName::Chat, Action::ChatWindowUnselect);
+                }
+                None => {}
+            },
+            Action::SessionChanged => {
+                self.sync_popup();
+                for component in self.components.values_mut() {
+                    component.update(Action::SessionChanged);
                 }
             }
+            // An open popup keeps the focus: the pane has it once it closes
+            Action::FocusUnderPopup(pane) => {
+                if self.active_popup.is_some() {
+                    self.focus_before_popup = Some(pane);
+                } else {
+                    self.update(Action::FocusComponent(pane));
+                }
+            }
+            Action::SetInput(input, _) => {
+                let name = match input {
+                    Input::Composer => ComponentName::Prompt,
+                    Input::ChatFilter => ComponentName::ChatList,
+                    Input::Overlay => ComponentName::Picker,
+                    // Signing in is over before the TUI starts
+                    Input::Auth | Input::AuthSecondary => return,
+                };
+                self.tell(name, action);
+            }
+            Action::Scroll(_) => self.tell(ComponentName::Chat, action),
             Action::FocusNextPane => self.focus_pane(1),
             Action::FocusPreviousPane => self.focus_pane(-1),
             Action::ResizePaneWider => self.resize_focused_width(true),
@@ -878,11 +841,6 @@ impl Component for CoreWindow {
                     self.focus_only(Some(ComponentName::Chat));
                 }
             }
-            Action::LoadForumTopics => {
-                if let Some(topics) = self.components.get_mut(&ComponentName::TopicList) {
-                    topics.update(action);
-                }
-            }
             Action::IncreaseChatListSize => {
                 self.increase_chat_list_size();
             }
@@ -904,325 +862,62 @@ impl Component for CoreWindow {
                         .unwrap_or_else(|_| panic!("Failed to send action Quit from CoreWindow"));
                 }
             }
-            Action::HideChatWindowReply => {
-                // The prompt stops replying too
-                if let Some(prompt) = self.components.get_mut(&ComponentName::Prompt) {
-                    prompt.update(action);
-                }
-                self.show_reply_message = false;
-                self.app_context
-                    .store()
-                    .set_reply_message_i64(-1, String::new());
-            }
-            Action::ShowCommandGuide => {
-                if !self.is_popup_visible(ComponentName::CommandGuide) {
-                    // Opened from the leader menu: where the menu was opened
-                    self.focus_before_command_guide = self
-                        .component_focused
-                        .filter(|c| !c.is_popup())
-                        .or(self.focus_before_leader);
-                }
-                let refocus = self.focus_before_command_guide;
-                self.toggle_popup(ComponentName::CommandGuide, action, refocus);
-            }
-            Action::HideCommandGuide => {
-                let refocus = self.focus_before_command_guide.take();
-                self.close_popup(ComponentName::CommandGuide, refocus);
-            }
-            Action::ShowMessageActionsFor(_) => {
-                self.show_popup(ComponentName::MessageActions, action);
-            }
-            Action::HideMessageActions => {
-                self.close_popup(ComponentName::MessageActions, Some(ComponentName::Chat));
-            }
-            Action::ShowLeaderMenu => {
-                self.focus_before_leader = self.component_focused;
-                self.show_popup(ComponentName::LeaderMenu, action);
-            }
-            Action::HideLeaderMenu => {
-                let refocus = self.focus_before_leader.take();
-                self.close_popup(ComponentName::LeaderMenu, refocus);
-            }
-            Action::ShowPicker(_) => self.show_popup(ComponentName::Picker, action),
-            Action::HidePicker => {
-                self.close_popup(ComponentName::Picker, Some(ComponentName::Chat))
-            }
+            Action::ShowCommandGuide => self.toggle_popup(ComponentName::CommandGuide, action),
+            Action::HideCommandGuide => self.close_popup(ComponentName::CommandGuide),
+            Action::ShowLeaderMenu => self.show_popup(ComponentName::LeaderMenu, action),
+            Action::HideLeaderMenu => self.close_popup(ComponentName::LeaderMenu),
             // The chat lists act on their selected chat, other panes on the open one
-            Action::ShowChatActions | Action::SelectedChat(_) | Action::ShowProfile => {
-                if let Some(list @ (ComponentName::ChatList | ComponentName::ArchiveList)) =
-                    self.component_focused
-                {
-                    if let Some(component) = self.components.get_mut(&list) {
-                        component.update(action);
-                    }
-                    return;
-                }
-                let action_tx = self.app_context.action_tx();
-                let chat_id = self.app_context.store().open_chat_id().as_i64();
-                let _ = action_tx.send(match (chat_id, action) {
-                    (0, _) => Action::StatusMessage("Open a chat first.".into()),
-                    (_, Action::SelectedChat(command)) => chat_command_action(command, chat_id),
-                    (_, Action::ShowProfile) => Action::ShowProfileFor(chat_id),
-                    _ => Action::ShowChatActionsFor(chat_id, None),
-                });
-            }
-            Action::ShowReport(..) => {
-                self.focus_before_report = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::Report, action);
-            }
-            Action::HideReport => {
-                let refocus = self.focus_before_report.take();
-                self.close_popup(ComponentName::Report, refocus);
-            }
-            Action::ReportStepped(_) | Action::ReportFailed(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Report) {
-                    component.update(action);
+            Action::ShowChatActions
+            | Action::SelectedChat(_)
+            | Action::ShowProfile
+            | Action::MovePinnedChat(_) => {
+                let pane = self.pane();
+                if matches!(pane, ComponentName::ChatList | ComponentName::ArchiveList) {
+                    self.tell(pane, action);
+                } else if let Some(chat_id) = self.acts_on_open_chat() {
+                    act_on_chat(&self.app_context, chat_id, &action);
                 }
             }
-            Action::ShowBlockedList => {
-                self.focus_before_blocked_list = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::BlockedList, action);
-            }
-            Action::HideBlockedList => {
-                let refocus = self.focus_before_blocked_list.take();
-                self.close_popup(ComponentName::BlockedList, refocus);
-            }
-            Action::BlockedListLoaded(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::BlockedList) {
-                    component.update(action);
-                }
-            }
-            Action::ShowSendAs(..) => {
-                self.focus_before_send_as = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::SendAs, action);
-            }
-            // The prompt keeps the files to send until it's told how, or not
-            // to send them
-            Action::HideSendAs | Action::SendAsChosen(_) => {
-                let refocus = self.focus_before_send_as.take();
-                self.close_popup(ComponentName::SendAs, refocus);
-                if let Some(component) = self.components.get_mut(&ComponentName::Prompt) {
-                    component.update(action);
-                }
-            }
-            // The prompt has the caption, whatever is focused
-            Action::UploadFile(_) | Action::UploadFiles(_) | Action::AttachFile(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Prompt) {
-                    component.update(action);
-                }
-            }
-            Action::ShowForward(..) => {
-                self.focus_before_forward = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::Forward, action);
-            }
-            Action::HideForward => {
-                let refocus = self.focus_before_forward.take();
-                self.close_popup(ComponentName::Forward, refocus);
-            }
-            Action::ShowDownloads => {
-                self.focus_before_downloads = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::Downloads, action);
-            }
-            Action::HideDownloads => {
-                let refocus = self.focus_before_downloads.take();
-                self.close_popup(ComponentName::Downloads, refocus);
-            }
-            Action::ShowPrivacy => {
-                self.focus_before_privacy = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::Privacy, action);
-            }
-            Action::HidePrivacy => {
-                let refocus = self.focus_before_privacy.take();
-                self.close_popup(ComponentName::Privacy, refocus);
-            }
-            Action::PrivacyLoaded(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Privacy) {
-                    component.update(action);
+            Action::ShowMyProfile | Action::ShowEditProfile => {
+                let me = self.app_context.store().me();
+                let others = matches!(
+                    self.app_context.session().overlay,
+                    Overlay::Profile { chat_id, .. } if chat_id != me
+                );
+                if me == 0 {
+                    self.status("Your profile isn't known yet.");
+                } else if action == Action::ShowMyProfile {
+                    // Your user ID is also the ID of your chat with yourself
+                    self.app_context.act(SessionAction::Open(Open::Profile(me)));
+                } else if others {
+                    self.status("Only your own profile can be edited.");
+                } else {
+                    self.app_context.act(SessionAction::Open(Open::EditProfile));
                 }
             }
             Action::ShowNotificationSettings => {
-                self.focus_before_notification_settings =
-                    self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::NotificationSettings, action);
-            }
-            Action::HideNotificationSettings => {
-                let refocus = self.focus_before_notification_settings.take();
-                self.close_popup(ComponentName::NotificationSettings, refocus);
-            }
-            Action::NotificationSettingsLoaded(_) => {
-                if let Some(component) = self
-                    .components
-                    .get_mut(&ComponentName::NotificationSettings)
-                {
-                    component.update(action);
-                }
-            }
-            Action::ShowStorage => {
-                self.focus_before_storage = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::Storage, action);
-            }
-            Action::HideStorage => {
-                let refocus = self.focus_before_storage.take();
-                self.close_popup(ComponentName::Storage, refocus);
-            }
-            Action::StorageLoaded(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Storage) {
-                    component.update(action);
-                }
-            }
-            Action::ShowSessions => {
-                self.focus_before_sessions = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::Sessions, action);
-            }
-            Action::HideSessions => {
-                let refocus = self.focus_before_sessions.take();
-                self.close_popup(ComponentName::Sessions, refocus);
-            }
-            Action::SessionsLoaded(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Sessions) {
-                    component.update(action);
-                }
-            }
-            Action::ShowFindChat => {
-                self.focus_before_find_chat = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::FindChat, action);
-            }
-            Action::HideFindChat => {
-                let refocus = self.focus_before_find_chat.take();
-                self.close_popup(ComponentName::FindChat, refocus);
-            }
-            Action::FindChatFailed(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::FindChat) {
-                    component.update(action);
-                }
-            }
-            // Opening the chat moves the focus to it
-            Action::OpenChatById(chat_id) => {
-                self.focus_before_find_chat = None;
-                self.close_popup(ComponentName::FindChat, None);
-                let store = self.app_context.store();
-                let entry = ChatListEntry {
-                    chat_id,
-                    chat_name: store.name_from_chats(chat_id).unwrap_or_default(),
-                    user_id: store.chat_user(chat_id).map(|u| u.id),
-                    is_online: store.chat_user(chat_id).is_some_and(|u| {
-                        matches!(u.status, tgrs_tdlib::tdlib_rs::enums::UserStatus::Online(_))
-                    }),
-                    ..ChatListEntry::default()
-                };
-                open_chat(&self.app_context, &entry);
-            }
-            Action::ShowMyProfile => {
-                let me = self.app_context.store().me();
-                let _ = self.app_context.action_tx().send(if me == 0 {
-                    Action::StatusMessage("Your profile isn't known yet.".into())
-                } else {
-                    // Your user ID is also the ID of your chat with yourself
-                    Action::ShowProfileFor(me)
-                });
-            }
-            Action::ShowProfileFor(chat_id) => {
-                if self.app_context.store().profile_source(chat_id).is_none() {
-                    let _ = self
-                        .app_context
-                        .action_tx()
-                        .send(Action::StatusMessage("No profile for this chat.".into()));
-                    return;
-                }
-                self.focus_before_profile = self.component_focused.filter(|c| !c.is_popup());
-                self.profile_chat = Some(chat_id);
-                self.show_popup(ComponentName::Profile, action);
-            }
-            Action::ProfileLoaded(_) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Profile) {
-                    component.update(action);
-                }
-            }
-            Action::HideProfile => {
-                let refocus = self.focus_before_profile.take();
-                self.profile_chat = None;
-                self.close_popup(ComponentName::Profile, refocus);
-            }
-            Action::ShowEditProfile => {
-                let me = self.app_context.store().me();
-                let from_profile = self.is_popup_visible(ComponentName::Profile);
-                let refusal = if me == 0 {
-                    Some("Your profile isn't known yet.")
-                } else if from_profile && self.profile_chat != Some(me) {
-                    Some("Only your own profile can be edited.")
-                } else {
-                    None
-                };
-                if let Some(refusal) = refusal {
-                    let _ = self
-                        .app_context
-                        .action_tx()
-                        .send(Action::StatusMessage(refusal.into()));
-                    return;
-                }
-                // Closing the profile goes back to where it was opened from
-                self.focus_before_edit_profile = if from_profile {
-                    self.profile_chat = None;
-                    self.focus_before_profile.take()
-                } else {
-                    self.component_focused.filter(|c| !c.is_popup())
-                };
-                self.edit_profile_from_profile = from_profile;
-                self.show_popup(ComponentName::EditProfile, action);
-            }
-            Action::HideEditProfile | Action::ProfileSaved => {
-                let refocus = self.focus_before_edit_profile.take();
-                let from_profile = std::mem::take(&mut self.edit_profile_from_profile);
-                self.close_popup(ComponentName::EditProfile, refocus);
-                if matches!(action, Action::ProfileSaved) {
-                    let tx = self.app_context.action_tx();
-                    let _ = tx.send(Action::StatusMessage("Profile saved.".into()));
-                    if from_profile {
-                        let _ = tx.send(Action::ShowMyProfile);
-                    }
-                }
-            }
-            Action::EditProfileLoaded | Action::EditProfileFailed(..) => {
-                if let Some(component) = self.components.get_mut(&ComponentName::EditProfile) {
-                    component.update(action);
-                }
-            }
-            Action::ShowChatActionsFor(..) => {
-                self.focus_before_chat_actions = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::ChatActions, action);
-            }
-            Action::HideChatActions => {
-                let refocus = self.focus_before_chat_actions.take();
-                self.close_popup(ComponentName::ChatActions, refocus);
+                let open = self.app_context.store().open_chat_id_i64();
+                let chat = (open != 0).then_some(open);
+                self.app_context
+                    .act(SessionAction::Open(Open::NotificationSettings(chat)));
             }
             Action::ShowStickerPicker => {
                 if self.app_context.store().open_chat_id().is_none() {
-                    let _ = self.app_context.action_tx().send(Action::StatusMessage(
-                        "Open a chat before sending a sticker.".into(),
-                    ));
-                    return;
-                }
-                self.focus_before_stickers = self.component_focused.filter(|c| !c.is_popup());
-                self.show_popup(ComponentName::StickerPicker, action);
-            }
-            Action::HideStickerPicker => {
-                let refocus = self
-                    .focus_before_stickers
-                    .take()
-                    .or(Some(ComponentName::Prompt));
-                self.close_popup(ComponentName::StickerPicker, refocus);
-            }
-            // Answers to the picker's requests, wherever the focus went meanwhile
-            Action::StickerSetsLoaded(_) | Action::StickerSetLoaded(_) => {
-                if let Some(picker) = self.components.get_mut(&ComponentName::StickerPicker) {
-                    picker.update(action);
+                    self.status("Open a chat before sending a sticker.");
+                } else if !self.app_context.session().composer.picker.open {
+                    self.app_context.act(SessionAction::TogglePicker);
                 }
             }
-            Action::RunMessageCommand(..) => {
-                // From the message actions menu, which may still be focused
-                if let Some(chat) = self.components.get_mut(&ComponentName::Chat) {
-                    chat.update(action);
-                }
+            Action::EditInEditor(message_id) => self.edit_in_editor(message_id),
+            Action::Popup(PopupOp::Close)
+                if self.active_popup == Some(ComponentName::StickerPicker) =>
+            {
+                self.close_session_popup(ComponentName::StickerPicker);
+            }
+            // The files weren't sent: what named them comes back in the prompt
+            Action::FilesNotSent => {
+                self.tell(ComponentName::Prompt, action);
+                self.app_context.act(SessionAction::CloseOverlay);
             }
             #[cfg(feature = "media-preview")]
             Action::PreviewDecoded(_) => {
@@ -1234,179 +929,24 @@ impl Component for CoreWindow {
                 }
             }
             Action::ShowFileUploadExplorer => {
-                self.toggle_popup(
-                    ComponentName::FileUploadExplorer,
-                    action,
-                    Some(ComponentName::Chat),
-                );
+                self.toggle_popup(ComponentName::FileUploadExplorer, action);
             }
-            Action::HideFileUploadExplorer => {
-                self.close_popup(ComponentName::FileUploadExplorer, Some(ComponentName::Chat));
-            }
-            Action::ShowPinnedMessagesPopup => {
-                if self
-                    .app_context
-                    .store()
-                    .open_chat_pinned_snapshot()
-                    .is_empty()
-                {
-                    return;
-                }
-                self.show_popup(ComponentName::PinnedMessagesPopup, action);
-            }
-            Action::HidePinnedMessagesPopup => {
-                self.close_popup(
-                    ComponentName::PinnedMessagesPopup,
-                    Some(ComponentName::Chat),
-                );
-            }
-            Action::Key(key_code, modifiers) => {
-                // Note: Popup components are focusable and use keymaps.
-                // Key events are routed to the focused component via the keymap system in run.rs.
-                // Send key events to focused component
-                if let Some(focused) = self.component_focused {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(Action::Key(key_code, modifiers));
-                }
-                // Don't pass action to focused component again below
-            }
+            Action::HideFileUploadExplorer => self.close_popup(ComponentName::FileUploadExplorer),
             Action::ChatListSearch => {
-                // If search overlay is open, close it first then focus ChatList
-                self.hide_popup(ComponentName::SearchOverlay);
-                // Activate ChatList search when ChatList is focused, nothing focused, or Chat focused
-                let should_activate_search = match self.component_focused {
-                    None => true,
-                    Some(ComponentName::ChatList) => true,
-                    Some(ComponentName::Chat) => true,
-                    Some(ComponentName::SearchOverlay) => true, // switching from overlay to ChatList search
-                    Some(ComponentName::Prompt) => false,
-                    _ => false,
-                };
-
-                if should_activate_search {
-                    // Focus ChatList and activate search mode
-                    self.focus_only(Some(ComponentName::ChatList));
-                    if let Some(component) = self.components.get_mut(&ComponentName::ChatList) {
-                        component.update(action.clone());
-                    }
+                // Not while writing, where its key may be typed
+                if self.component_focused != Some(ComponentName::Prompt) {
+                    self.update(Action::FocusComponent(ComponentName::ChatList));
+                    self.tell(ComponentName::ChatList, action);
                 }
             }
-            Action::ChatWindowSearch => {
-                // Show server-side search overlay and focus it
-                self.show_popup(ComponentName::SearchOverlay, Action::ShowSearchOverlay);
-            }
-            Action::CloseSearchOverlay => {
-                self.hide_popup(ComponentName::SearchOverlay);
-                // Refocus Chat after closing search
-                self.focus_only(Some(ComponentName::Chat));
-            }
-            Action::SearchResults(_) => {
-                // Propagate to SearchOverlay when visible
-                if self.is_popup_visible(ComponentName::SearchOverlay)
-                    && let Some(component) = self.components.get_mut(&ComponentName::SearchOverlay)
-                {
-                    component.update(action.clone());
-                }
-            }
-            Action::ChatListSortWithString(_) => {
-                // Propagate to ChatList component even if not focused
-                if let Some(component) = self.components.get_mut(&ComponentName::ChatList) {
-                    component.update(action.clone());
-                }
-                // Also update focused component if it's not ChatList
-                if let Some(focused) = self.component_focused
-                    && focused != ComponentName::ChatList
-                {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(action);
-                }
-            }
-            Action::ChatWindowSortWithString(_) => {
-                // Propagate to Chat component even if not focused
-                if let Some(component) = self.components.get_mut(&ComponentName::Chat) {
-                    component.update(action.clone());
-                }
-                // Also update focused component if it's not Chat
-                if let Some(focused) = self.component_focused
-                    && focused != ComponentName::Chat
-                {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(action);
-                }
-            }
-            Action::ChatListRestoreSort => {
-                // Propagate to ChatList component even if not focused
-                if let Some(component) = self.components.get_mut(&ComponentName::ChatList) {
-                    component.update(action.clone());
-                }
-                // Also update focused component if it's not ChatList
-                if let Some(focused) = self.component_focused
-                    && focused != ComponentName::ChatList
-                {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(action);
-                }
-            }
-            Action::ChatWindowRestoreSort => {
-                // Propagate to Chat component even if not focused
-                if let Some(component) = self.components.get_mut(&ComponentName::Chat) {
-                    component.update(action.clone());
-                }
-                // Also update focused component if it's not Chat
-                if let Some(focused) = self.component_focused
-                    && focused != ComponentName::Chat
-                {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(action);
-                }
-            }
-            Action::LoadPinnedMessages => {
-                if let Some(component) = self.components.get_mut(&ComponentName::Chat) {
-                    component.update(action.clone());
-                }
-                if let Some(focused) = self.component_focused
-                    && focused != ComponentName::Chat
-                {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(action);
-                }
-            }
-            Action::EditMessage(..) | Action::ReplyMessage(..) | Action::EditorClosed(_) => {
-                // Always dispatch to Prompt so the message is loaded regardless of focus order.
-                if let Some(component) = self.components.get_mut(&ComponentName::Prompt) {
-                    component.update(action);
-                }
-            }
-            Action::LoadChats(..) | Action::ChatHistoryAppended | Action::Resize(..) => {
-                // Always forward to ChatList so it can rebuild_visible_chats (populates visible_chats).
-                if let Some(component) = self.components.get_mut(&ComponentName::ChatList) {
-                    component.update(action.clone());
-                }
-                if let Some(focused) = self.component_focused
-                    && focused != ComponentName::ChatList
-                    && let Some(component) = self.components.get_mut(&focused)
-                {
-                    component.update(action);
-                }
+            Action::ChatListRestoreSort => self.tell(ComponentName::ChatList, action),
+            // Whatever is focused: they are about what is written
+            Action::PromptOpenEditor | Action::EditorClosed(_) => {
+                self.tell(ComponentName::Prompt, action);
             }
             _ => {
                 if let Some(focused) = self.component_focused {
-                    self.components
-                        .get_mut(&focused)
-                        .unwrap_or_else(|| panic!("Failed to get component: {focused}"))
-                        .update(action);
+                    self.tell(focused, action);
                 }
             }
         }

@@ -20,6 +20,7 @@ use crate::{
 };
 use crossterm::event::{KeyCode, MouseEvent};
 use ratatui::{Frame, layout::Rect};
+use tgrs_app::session::Action as SessionAction;
 use tgrs_ratatui_ui::molecules::explorer::{Explorer, Key};
 
 use crate::app::action::Modifiers;
@@ -35,7 +36,7 @@ pub struct FileUploadExplorer {
     visible: bool,
     explorer: Explorer,
     /// Files attached with `a` since the explorer opened, sent together.
-    attached: usize,
+    attached: Vec<String>,
     /// Where the popup was drawn, for mouse clicks.
     last_popup: Option<Rect>,
 }
@@ -56,7 +57,7 @@ impl FileUploadExplorer {
             focused: false,
             visible: false,
             explorer,
-            attached: 0,
+            attached: Vec::new(),
             last_popup: None,
         }
     }
@@ -89,7 +90,7 @@ impl Component for FileUploadExplorer {
             Action::ShowFileUploadExplorer => {
                 self.visible = true;
                 self.focused = true;
-                self.attached = 0;
+                self.attached.clear();
 
                 self.explorer.set_theme(self.app_context.theme());
 
@@ -121,12 +122,13 @@ impl Component for FileUploadExplorer {
                             // Best-effort quick validation before handing it to TDLib.
                             if current.path.is_file() {
                                 if let Some(tx) = self.action_tx.as_ref() {
-                                    let _ = tx.send(Action::StatusMessage(format!(
-                                        "Uploading: {}",
-                                        filename
-                                    )));
-                                    let _ = tx.send(Action::UploadFile(path));
+                                    let mut paths = std::mem::take(&mut self.attached);
+                                    if !paths.contains(&path) {
+                                        paths.push(path);
+                                    }
                                     let _ = tx.send(Action::HideFileUploadExplorer);
+                                    let _ =
+                                        tx.send(Action::Session(SessionAction::DropFiles(paths)));
                                 }
                             } else if let Some(tx) = self.action_tx.as_ref() {
                                 let _ = tx.send(Action::StatusMessage(format!(
@@ -142,8 +144,11 @@ impl Component for FileUploadExplorer {
                         let message = if current.is_dir {
                             None
                         } else if current.path.is_file() {
-                            self.attached += 1;
-                            Some(Action::AttachFile(current.path.display().to_string()))
+                            let path = current.path.display().to_string();
+                            if !self.attached.contains(&path) {
+                                self.attached.push(path);
+                            }
+                            Some(Action::StatusMessage(format!("Attached {}", current.name)))
                         } else {
                             Some(Action::StatusMessage(format!(
                                 "Selected path is not a file: {}",

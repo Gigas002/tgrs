@@ -1,9 +1,16 @@
 use super::*;
 use crate::{
-    app::action::{Action, MessageCommand, Modifiers},
-    ui::tests::{create_mock_message, create_test_app_context},
+    app::{
+        action::{Action, Modifiers},
+        test_support::DemoApp,
+    },
+    ui::{
+        component_name::ComponentName,
+        tests::{create_mock_message, create_test_app_context},
+    },
 };
 use crossterm::event::{KeyCode, KeyModifiers};
+use tgrs_app::bridge::{BackendCommand, BackendEvent};
 
 fn create_test_chat_window() -> ChatWindow {
     let app_context = create_test_app_context();
@@ -18,7 +25,25 @@ fn setup_messages(window: &mut ChatWindow, messages: Vec<MessageEntry>) {
         store.clear();
         store.insert_messages(messages);
     }
-    window.refresh_message_list_from_store();
+    window
+        .app_context
+        .act(SessionAction::Backend(BackendEvent::StoreUpdated {
+            sidebar: true,
+            timeline: true,
+        }));
+    window.sync();
+}
+
+#[cfg(feature = "media-preview")]
+fn with_action_rx(window: &mut ChatWindow) -> tokio::sync::mpsc::UnboundedReceiver<Action> {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    window.register_action_handler(tx).unwrap();
+    rx
+}
+
+#[cfg(feature = "media-preview")]
+fn sent(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
+    std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
 #[test]
@@ -51,154 +76,9 @@ fn test_chat_window_navigation() {
     let modifiers = Modifiers::from(KeyModifiers::empty());
     window.update(Action::Key(KeyCode::Down, modifiers.clone()));
     window.update(Action::Key(KeyCode::Up, modifiers.clone()));
+    // From the newest: it can't go further down
     let selected = window.message_list_state.selected();
-    assert_eq!(selected, Some(0));
-}
-
-#[test]
-fn test_chat_window_sort_actions_no_op() {
-    let mut window = create_test_chat_window();
-    window.update(Action::ChatWindowSortWithString("test".to_string()));
-    window.update(Action::ChatWindowRestoreSort);
-    // Chat message search is server-side only; these are no-ops
-    assert_eq!(window.message_list.len(), 0);
-}
-
-fn with_action_rx(window: &mut ChatWindow) -> tokio::sync::mpsc::UnboundedReceiver<Action> {
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    window.register_action_handler(tx).unwrap();
-    rx
-}
-
-fn sent(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
-    std::iter::from_fn(|| rx.try_recv().ok()).collect()
-}
-
-/// Edit on someone else's message only says why (no EditMessage, the selection stays).
-/// create_mock_message uses sender user_id 1; test app context has me() = 0, so all mock messages are "others".
-#[test]
-fn test_edit_on_others_message_only_explains() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    let messages = vec![
-        create_mock_message(100, "Other's message"),
-        create_mock_message(200, "Another other"),
-    ];
-    setup_messages(&mut window, messages);
-    window.message_list_state.select(Some(0));
-    window.update(Action::SelectedMessage(MessageCommand::Edit));
-    assert_eq!(window.message_list_state.selected(), Some(0));
-    assert_eq!(
-        sent(&mut rx),
-        vec![Action::StatusMessage(
-            "Only your own messages can be edited.".into()
-        )]
-    );
-}
-
-#[test]
-fn reply_focuses_the_prompt_with_the_message() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    setup_messages(&mut window, vec![create_mock_message(100, "hi")]);
-    window.update(Action::RunMessageCommand(MessageCommand::Reply, 100));
-    assert_eq!(
-        sent(&mut rx),
-        vec![
-            Action::FocusComponent(ComponentName::Prompt),
-            Action::ReplyMessage(100, "hi".into()),
-        ]
-    );
-}
-
-#[test]
-fn media_commands_need_media() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    setup_messages(&mut window, vec![create_mock_message(100, "text only")]);
-    for command in [MessageCommand::OpenMedia, MessageCommand::DownloadMedia] {
-        window.update(Action::RunMessageCommand(command, 100));
-        assert_eq!(
-            sent(&mut rx),
-            vec![Action::StatusMessage("This message has no media.".into())]
-        );
-    }
-}
-
-fn message_with_links(id: i64, links: &[&str]) -> MessageEntry {
-    use tgrs_core::model::{TdMessageSender, TextSpan, TextStyle};
-    let link = TextStyle {
-        link: true,
-        ..TextStyle::default()
-    };
-    let spans = links
-        .iter()
-        .map(|target| TextSpan::styled(*target, link))
-        .collect();
-    MessageEntry::formatted(id, TdMessageSender::User(2), vec![spans], 0)
-}
-
-#[test]
-fn one_link_opens_and_several_are_picked() {
-    use crate::app::action::PickerKind;
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    setup_messages(
-        &mut window,
-        vec![
-            message_with_links(1, &["a.example"]),
-            message_with_links(2, &["a.example", "b.example"]),
-        ],
-    );
-    window.update(Action::RunMessageCommand(MessageCommand::OpenLink, 1));
-    assert_eq!(sent(&mut rx), vec![Action::OpenUrl("a.example".into())]);
-    window.update(Action::RunMessageCommand(MessageCommand::OpenLink, 2));
-    assert_eq!(
-        sent(&mut rx),
-        vec![Action::ShowPicker(PickerKind::Links(vec![
-            "a.example".into(),
-            "b.example".into()
-        ]))]
-    );
-}
-
-#[test]
-fn react_pin_and_link_commands_go_to_telegram() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    setup_messages(&mut window, vec![create_mock_message(5, "hi")]);
-    for (command, expected) in [
-        (MessageCommand::React, Action::LoadReactions(5)),
-        (MessageCommand::TogglePin, Action::SetPinned(5, true)),
-        (MessageCommand::CopyLink, Action::CopyMessageLink(5)),
-    ] {
-        window.update(Action::RunMessageCommand(command, 5));
-        assert_eq!(sent(&mut rx), vec![expected], "{command:?}");
-    }
-    window.update(Action::RunMessageCommand(MessageCommand::GoToReply, 5));
-    assert!(matches!(
-        sent(&mut rx).as_slice(),
-        [Action::StatusMessage(_)]
-    ));
-}
-
-#[test]
-fn message_actions_open_for_the_selected_message() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    window.update(Action::ShowMessageActions);
-    assert_eq!(
-        sent(&mut rx),
-        vec![Action::StatusMessage("Select a message first.".into())]
-    );
-
-    setup_messages(
-        &mut window,
-        vec![create_mock_message(1, "a"), create_mock_message(2, "b")],
-    );
-    window.message_list_state.select(Some(1));
-    window.update(Action::ShowMessageActions);
-    assert_eq!(sent(&mut rx), vec![Action::ShowMessageActionsFor(2)]);
+    assert_eq!(selected, Some(1));
 }
 
 #[cfg(feature = "media-preview")]
@@ -448,26 +328,6 @@ fn without_an_open_chat_a_hint_is_shown() {
     assert!(text.contains("Select a chat to start messaging"), "{text}");
 }
 
-#[test]
-fn editing_a_media_message_edits_its_caption() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    // create_mock_media_message is from user 1
-    window.app_context.store().set_me(1);
-    setup_messages(
-        &mut window,
-        vec![crate::ui::tests::create_mock_media_message(100, "a.zip")],
-    );
-    window.update(Action::RunMessageCommand(MessageCommand::Edit, 100));
-    assert_eq!(
-        sent(&mut rx),
-        vec![
-            Action::FocusComponent(ComponentName::Prompt),
-            Action::EditMessage(100, String::new()),
-        ]
-    );
-}
-
 /// A photo whose chat preview is `size` bytes, on disk at `local_path` when given.
 #[cfg(feature = "media-preview")]
 fn photo_with_preview(size: i64, local_path: Option<&std::path::Path>) -> MessageEntry {
@@ -528,62 +388,67 @@ fn previews_follow_the_media_settings() {
 }
 
 #[test]
-fn editing_in_the_editor_puts_the_message_in_the_prompt_first() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    // create_mock_message is from user 1
-    window.app_context.store().set_me(1);
-    setup_messages(&mut window, vec![create_mock_message(100, "typo")]);
-    window.update(Action::RunMessageCommand(MessageCommand::EditInEditor, 100));
-    assert_eq!(
-        sent(&mut rx),
-        vec![
-            Action::FocusComponent(ComponentName::Prompt),
-            Action::EditMessage(100, "typo".into()),
-            Action::PromptOpenEditor,
-        ]
-    );
+fn message_keys_run_on_the_selected_message() {
+    let mut app = DemoApp::in_chat("Alice");
+    // Someone else's
+    app.press("e");
+    app.shows(&["Only your own"]);
+    app.press("g");
+    assert!(app.sent().is_empty());
+    app.press("P");
+    assert!(matches!(
+        app.sent()[..],
+        [BackendCommand::PinMessage { pin: true, .. }]
+    ));
+    app.press("L");
+    assert!(matches!(
+        app.sent()[..],
+        [BackendCommand::CopyMessageLink { .. }]
+    ));
+    app.press("d");
+    assert!(matches!(
+        app.sent()[..],
+        [BackendCommand::DeleteMessages { revoke: true, .. }]
+    ));
 }
 
 #[test]
-fn others_messages_dont_open_the_editor() {
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    setup_messages(&mut window, vec![create_mock_message(100, "theirs")]);
-    window.update(Action::RunMessageCommand(MessageCommand::EditInEditor, 100));
+fn marked_messages_are_forwarded_together() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.press("v up v");
+    app.shows(&["2 selected"]);
+    app.press("f");
+    app.type_text("design");
+    app.press("enter");
+    let sent = app.sent();
+    assert!(
+        matches!(
+            sent.last(),
+            Some(BackendCommand::ForwardMessages { message_ids, .. }) if message_ids.len() == 2
+        ),
+        "{sent:?}"
+    );
+    app.hides("2 selected");
+}
+
+#[test]
+fn esc_unmarks_the_messages_and_stays() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.press("v esc");
+    app.shows(&["Selection cleared"]);
+    assert_eq!(app.focused(), Some(ComponentName::Chat));
+    app.press("y");
+    assert!(matches!(app.sent()[..], [BackendCommand::CopyText(_)]));
+}
+
+#[test]
+fn g_goes_to_the_message_answered() {
+    let mut app = DemoApp::in_chat("Linebender");
+    app.press("g y");
     assert_eq!(
-        sent(&mut rx),
-        vec![Action::StatusMessage(
-            "Only your own messages can be edited.".into()
+        app.sent(),
+        [BackendCommand::CopyText(
+            "Welcome to GPUI 0.3 on Wayland!".into()
         )]
     );
-}
-
-#[test]
-fn v_toggles_multi_select_and_forwards_all_selected_messages() {
-    use crate::app::action::Modifiers;
-
-    let mut window = create_test_chat_window();
-    let mut rx = with_action_rx(&mut window);
-    setup_messages(
-        &mut window,
-        vec![
-            create_mock_message(10, "first"),
-            create_mock_message(20, "second"),
-        ],
-    );
-    window.app_context.store().set_open_chat_id_i64(42);
-    window.focused = true;
-
-    let none = Modifiers::from(crossterm::event::KeyModifiers::NONE);
-    window.message_list_state.select(Some(0));
-    window.update(Action::Key(KeyCode::Char('v'), none.clone()));
-    window.message_list_state.select(Some(1));
-    window.update(Action::Key(KeyCode::Char('v'), none));
-    assert_eq!(window.selected_messages.len(), 2);
-    let _ = sent(&mut rx);
-
-    window.update(Action::SelectedMessage(MessageCommand::Forward));
-    assert_eq!(sent(&mut rx), vec![Action::ShowForward(42, vec![10, 20])]);
-    assert!(window.selected_messages.is_empty());
 }

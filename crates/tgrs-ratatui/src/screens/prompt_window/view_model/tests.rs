@@ -9,9 +9,7 @@ use crate::{
 use ratatui::layout::Rect;
 
 fn prompt() -> PromptWindow {
-    let mut prompt = PromptWindow::new(create_test_app_context());
-    prompt.read_clipboard = || Err("No clipboard in tests.".to_owned());
-    prompt
+    PromptWindow::new(create_test_app_context())
 }
 
 #[test]

@@ -12,17 +12,18 @@
 //! ```
 
 use crate::{
-    app::action::{Action, MessageCommand, PickerKind},
+    app::action::{Action, MessageCommand},
     app::context::AppContext,
-    ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
 };
-use arboard::Clipboard;
 use crossterm::event::{KeyCode, MouseEventKind};
 use ratatui::{layout::Rect, widgets::ListState};
-use std::collections::HashSet;
 use std::sync::Arc;
-use tgrs_core::model::{MessageEntry, TdMessageReplyTo};
+use tgrs_app::session::{
+    Action as SessionAction, Menu, Open,
+    timeline::{TimelineRow, TimelineScroll},
+};
+use tgrs_core::model::MessageEntry;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `ChatWindow` is a struct that represents a window for displaying a chat.
@@ -40,12 +41,8 @@ pub struct ChatWindow {
     message_list_state: ListState,
     /// Indicates whether the `ChatWindow` is focused or not.
     focused: bool,
-    /// When true, next draw will select the newest message (Alt+C restore order).
-    request_jump_to_latest: bool,
-    /// Multi-selected message IDs (`v` to toggle, `Esc` to clear) for bulk Copy/Forward/Delete.
-    pub(crate) selected_messages: HashSet<i64>,
-    /// Last open chat ID observed, to clear multi-selection on chat switch.
-    last_open_chat_id: i64,
+    /// The session's timeline these messages are of.
+    revision: Option<u64>,
     /// Image previews shown under media messages.
     #[cfg(feature = "media-preview")]
     previews: crate::ui::preview::ChatPreviews,
@@ -77,9 +74,7 @@ impl ChatWindow {
             message_list,
             message_list_state,
             focused,
-            request_jump_to_latest: false,
-            selected_messages: HashSet::new(),
-            last_open_chat_id: 0,
+            revision: None,
             #[cfg(feature = "media-preview")]
             previews: Default::default(),
         }
@@ -96,98 +91,27 @@ impl ChatWindow {
         self
     }
 
-    /// Build message_list from data layer (read-only API). Uses a single-lock snapshot to avoid
-    /// TOCTOU: another thread clearing the store between ordered_message_ids() and get_message().
-    fn refresh_message_list_from_store(&mut self) {
-        let open_id = self.app_context.store().open_chat_id().as_i64();
-        if open_id != self.last_open_chat_id {
-            self.selected_messages.clear();
-            self.last_open_chat_id = open_id;
-        }
-        self.message_list = self.app_context.store().ordered_messages_snapshot();
-    }
-
-    /// Select the next message item in the list (down = towards newer messages).
-    fn next(&mut self) {
-        let len = self.message_list.len();
-        // Load more history when near top of loaded range (and not already loading)
-        if len > 0 && !self.app_context.store().is_history_loading() {
-            let oldest = self.app_context.store().oldest_message_id();
-            let selected_id = self
-                .message_list_state
-                .selected()
-                .and_then(|i| self.message_list.get(i).map(|m| m.id()));
-            let near_top = match (oldest, selected_id) {
-                (Some(old), Some(sel)) => sel == old,
-                (_, Some(_)) => self.message_list_state.selected() == Some(0),
-                _ => false,
-            };
-            if near_top {
-                let _ = self.app_context.action_tx().send(Action::GetChatHistory);
-            }
-        }
-
-        // Handle empty list: unselect and return early
-        if len == 0 {
-            self.message_list_state.select(None);
+    /// Moves the cursor `step` messages, stopping at the ends; near them, more messages are
+    /// loaded.
+    fn step(&mut self, step: isize) {
+        self.sync();
+        if self.message_list.is_empty() {
             return;
         }
-
-        // Bounds check: saturating_sub prevents going below 0 when already at oldest message (index 0).
-        // If no selection, start at index 0 (oldest message).
-        // Without these checks, scrolling past the ends could cause panics or invalid indices.
-        let i = self
+        let last = self.message_list.len() - 1;
+        let index = self
             .message_list_state
             .selected()
-            .map(|i| i.saturating_sub(1))
-            .unwrap_or(0);
-        self.message_list_state.select(Some(i));
-    }
-
-    /// Select the previous message item in the list (up = towards older messages).
-    fn previous(&mut self) {
-        let len = self.message_list.len();
-        // Load newer messages when near bottom (so user can scroll forward in time)
-        if len > 0 && !self.app_context.store().is_history_loading() {
-            let newest = self.app_context.store().newest_message_id();
-            let selected_id = self
-                .message_list_state
-                .selected()
-                .and_then(|i| self.message_list.get(i).map(|m| m.id()));
-            let near_bottom = match (newest, selected_id) {
-                (Some(new), Some(sel)) => sel == new,
-                (_, Some(_)) => self.message_list_state.selected() == Some(len.saturating_sub(1)),
-                _ => false,
-            };
-            if near_bottom {
-                let _ = self
-                    .app_context
-                    .action_tx()
-                    .send(Action::GetChatHistoryNewer);
-            }
+            .map_or(last, |index| index.saturating_add_signed(step).min(last));
+        self.message_list_state.select(Some(index));
+        let more = {
+            let session = self.app_context.session();
+            let row = session.timeline.row_of(self.message_list[index].id());
+            row.and_then(|row| session.row_shown(row))
+        };
+        if let Some(more) = more {
+            self.app_context.act(more);
         }
-
-        // Handle empty list: unselect and return early
-        if len == 0 {
-            self.message_list_state.select(None);
-            return;
-        }
-
-        // Bounds check: min(max_idx) prevents going above len-1 when already at newest message (index len-1).
-        // If no selection, start at index 0 (oldest message).
-        // Without these checks, scrolling past the ends could cause panics or invalid indices.
-        let max_idx = len.saturating_sub(1);
-        let i = self
-            .message_list_state
-            .selected()
-            .map(|i| (i + 1).min(max_idx))
-            .unwrap_or(0);
-        self.message_list_state.select(Some(i));
-    }
-
-    /// Unselect the message item in the list.
-    fn unselect(&mut self) {
-        self.message_list_state.select(None);
     }
 
     /// The id of the selected message.
@@ -198,273 +122,64 @@ impl ChatWindow {
             .map(MessageEntry::id)
     }
 
-    /// A message of the open chat, loaded or not (e.g. a pinned one).
-    fn message(&self, message_id: i64) -> Option<MessageEntry> {
-        self.message_list
-            .iter()
-            .find(|m| m.id() == message_id)
-            .cloned()
-            .or_else(|| self.app_context.store().get_message(message_id))
-    }
-
     fn send(&self, action: Action) {
         if let Some(tx) = self.action_tx.as_ref() {
             let _ = tx.send(action);
         }
     }
 
-    /// Runs `command` on the selected message.
-    fn run_on_selected(&mut self, command: MessageCommand) {
-        if !self.selected_messages.is_empty()
-            && matches!(
-                command,
-                MessageCommand::Copy
-                    | MessageCommand::Forward
-                    | MessageCommand::DeleteForMe
-                    | MessageCommand::DeleteForEveryone
-            )
-        {
-            self.run_bulk_command(command);
-            return;
+    /// Runs `command` on the marked messages, or on the one under the cursor.
+    fn run_on_selected(&self, command: MessageCommand) {
+        let marked = !self.app_context.session().timeline.selected.is_empty();
+        let bulk = match command {
+            MessageCommand::Copy => Some(SessionAction::CopySelected),
+            MessageCommand::Forward => Some(SessionAction::ForwardSelected),
+            MessageCommand::DeleteForMe => Some(SessionAction::DeleteSelected(false)),
+            MessageCommand::DeleteForEveryone => Some(SessionAction::DeleteSelected(true)),
+            _ => None,
+        };
+        if let Some(bulk) = bulk.filter(|_| marked) {
+            return self.app_context.act(bulk);
         }
-        match self.selected_message_id() {
-            Some(message_id) => self.run_command(command, message_id),
-            None => self.send(Action::StatusMessage("Select a message first.".into())),
+        let Some(message_id) = self.selected_message_id() else {
+            return self.send(Action::StatusMessage("Select a message first.".into()));
+        };
+        match command.op() {
+            Some(op) => self.app_context.act(SessionAction::Message(op, message_id)),
+            None => self.send(Action::EditInEditor(message_id)),
         }
     }
 
-    /// Toggles the highlighted message in `selected_messages` for multi-select bulk actions.
-    fn toggle_multi_select(&mut self) {
-        let Some(mid) = self.selected_message_id() else {
+    /// Marks the message under the cursor, or unmarks it, to act on several at once.
+    fn toggle_multi_select(&self) {
+        let Some(message_id) = self.selected_message_id() else {
             return;
         };
-        if !self.selected_messages.remove(&mid) {
-            self.selected_messages.insert(mid);
-        }
-        let n = self.selected_messages.len();
-        if n == 0 {
-            self.send(Action::StatusMessage("Selection cleared".into()));
+        self.app_context
+            .act(SessionAction::ToggleSelect(message_id));
+        let marked = self.app_context.session().timeline.selected.len();
+        self.send(Action::StatusMessage(if marked == 0 {
+            "Selection cleared".into()
         } else {
-            self.send(Action::StatusMessage(format!(
-                "{n} selected · f forward · y copy · d delete · Esc clear"
-            )));
-        }
+            format!("{marked} selected · f forward · y copy · d delete · Esc clear")
+        }));
     }
 
-    /// Executes Copy, Forward, or Delete across all multi-selected messages.
-    fn run_bulk_command(&mut self, command: MessageCommand) {
-        let mut entries: Vec<MessageEntry> = self
-            .message_list
-            .iter()
-            .filter(|m| self.selected_messages.contains(&m.id()))
-            .cloned()
-            .collect();
-        entries.sort_by_key(MessageEntry::id);
-        if entries.is_empty() {
-            self.selected_messages.clear();
-            return;
-        }
-        let store = self.app_context.store();
-        match command {
-            MessageCommand::Copy => {
-                let text = if entries.len() == 1 {
-                    entries[0].message_content_to_string()
-                } else {
-                    entries
-                        .iter()
-                        .map(|m| {
-                            let author = store
-                                .sender_name(m.sender())
-                                .unwrap_or_else(|| "Unknown".to_owned());
-                            format!("{author}: {}", m.message_content_to_string())
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                };
-                let count = entries.len();
-                match Clipboard::new().and_then(|mut cb| cb.set_text(&text)) {
-                    Ok(()) => self.send(Action::StatusMessage(format!("Yanked {count} messages"))),
-                    Err(e) => self.send(Action::StatusMessage(format!("Can't copy messages: {e}"))),
-                }
-                self.selected_messages.clear();
-            }
-            MessageCommand::Forward => {
-                let ids: Vec<i64> = entries
-                    .iter()
-                    .filter(|m| m.can_be_forwarded())
-                    .map(MessageEntry::id)
-                    .collect();
-                if ids.is_empty() {
-                    self.send(Action::StatusMessage(
-                        "None of the selected messages can be forwarded.".into(),
-                    ));
-                } else {
-                    let chat_id = store.open_chat_id().as_i64();
-                    self.send(Action::ShowForward(chat_id, ids));
-                }
-                self.selected_messages.clear();
-            }
-            MessageCommand::DeleteForMe | MessageCommand::DeleteForEveryone => {
-                let revoke = matches!(command, MessageCommand::DeleteForEveryone);
-                let me = store.me();
-                let ids: Vec<i64> = entries
-                    .iter()
-                    .filter(|m| m.sender_id() == me)
-                    .map(MessageEntry::id)
-                    .collect();
-                if ids.is_empty() {
-                    self.send(Action::StatusMessage(
-                        "Only your own messages can be deleted.".into(),
-                    ));
-                } else {
-                    self.send(Action::DeleteMessages(ids.clone(), revoke));
-                    for id in ids {
-                        store.delete_message(id);
-                    }
-                }
-                self.selected_messages.clear();
-            }
-            _ => {}
-        }
+    fn open_pinned(&self) {
+        self.app_context
+            .act(SessionAction::Open(Open::PinnedMessages));
     }
 
-    fn run_command(&mut self, command: MessageCommand, message_id: i64) {
-        let Some(entry) = self.message(message_id) else {
-            return;
-        };
-        match command {
-            MessageCommand::Reply => self.reply(&entry),
-            MessageCommand::Edit => {
-                self.edit(&entry);
-            }
-            // Once the prompt has the message
-            MessageCommand::EditInEditor => {
-                if self.edit(&entry) {
-                    self.send(Action::PromptOpenEditor);
-                }
-            }
-            MessageCommand::Copy => self.copy(&entry),
-            MessageCommand::DeleteForEveryone => self.delete(&entry, true),
-            MessageCommand::DeleteForMe => self.delete(&entry, false),
-            MessageCommand::OpenMedia if entry.media().is_some() => {
-                self.send(Action::OpenMedia(message_id));
-            }
-            MessageCommand::DownloadMedia if entry.media().is_some() => {
-                self.send(Action::DownloadMedia(message_id));
-            }
-            MessageCommand::OpenMedia | MessageCommand::DownloadMedia => {
-                self.send(Action::StatusMessage("This message has no media.".into()));
-            }
-            MessageCommand::React => self.send(Action::LoadReactions(message_id)),
-            MessageCommand::OpenLink => match entry.links().as_slice() {
-                [] => self.send(Action::StatusMessage("This message has no links.".into())),
-                [link] => self.send(Action::OpenUrl(link.clone())),
-                links => self.send(Action::ShowPicker(PickerKind::Links(links.to_vec()))),
-            },
-            MessageCommand::GoToReply => match entry.reply_to() {
-                Some(TdMessageReplyTo::Message(reply))
-                    if reply.chat_id == self.app_context.store().open_chat_id().as_i64() =>
-                {
-                    self.send(Action::JumpToMessage(reply.message_id));
-                }
-                _ => self.send(Action::StatusMessage(
-                    "This message isn't a reply in this chat.".into(),
-                )),
-            },
-            MessageCommand::TogglePin => {
-                self.send(Action::SetPinned(message_id, !entry.is_pinned()));
-            }
-            MessageCommand::CopyLink => self.send(Action::CopyMessageLink(message_id)),
-            MessageCommand::Report if entry.sender_id() == self.app_context.store().me() => {
-                self.send(Action::StatusMessage(
-                    "You can't report your own message.".into(),
-                ));
-            }
-            MessageCommand::Report => {
-                let chat_id = self.app_context.store().open_chat_id().as_i64();
-                self.send(Action::ShowReport(chat_id, vec![message_id]));
-            }
-            MessageCommand::Forward if !entry.can_be_forwarded() => {
-                self.send(Action::StatusMessage(
-                    "This chat doesn't allow forwarding its messages.".into(),
-                ));
-            }
-            MessageCommand::Forward => {
-                let chat_id = self.app_context.store().open_chat_id().as_i64();
-                self.send(Action::ShowForward(chat_id, vec![message_id]));
-            }
+    /// Unmarks every message; false when none was marked.
+    fn clear_marks(&self) -> bool {
+        let marked = !self.app_context.session().timeline.selected.is_empty();
+        if marked {
+            self.app_context.act(SessionAction::ClearSelection);
+            self.send(Action::StatusMessage("Selection cleared".into()));
         }
+        marked
     }
 
-    /// Deletes one of our messages.
-    ///
-    /// # Arguments
-    /// * `revoke` - A boolean flag indicating whether the message should be revoked or not.
-    fn delete(&self, entry: &MessageEntry, revoke: bool) {
-        if entry.sender_id() != self.app_context.store().me() {
-            self.send(Action::StatusMessage(
-                "Only your own messages can be deleted.".into(),
-            ));
-            return;
-        }
-        let message_id = entry.id();
-        self.send(Action::DeleteMessages(vec![message_id], revoke));
-        self.app_context.store().delete_message(message_id);
-    }
-
-    /// Copies the text of a message to the clipboard.
-    fn copy(&self, entry: &MessageEntry) {
-        let message = entry.message_content_to_string();
-        match Clipboard::new().and_then(|mut clipboard| clipboard.set_text(&message)) {
-            Ok(()) => self.send(Action::StatusMessage("Message yanked".into())),
-            Err(e) => {
-                tracing::warn!("Clipboard unavailable (copy message): {}", e);
-                self.send(Action::StatusMessage(format!(
-                    "Can't copy the message: {e}"
-                )));
-            }
-        }
-    }
-
-    /// Edits a message. Only our own messages can be edited.
-    /// Puts a message in the prompt to edit; false if it can't be edited.
-    fn edit(&self, entry: &MessageEntry) -> bool {
-        if entry.sender_id() != self.app_context.store().me() {
-            self.send(Action::StatusMessage(
-                "Only your own messages can be edited.".into(),
-            ));
-            return false;
-        }
-        // Media messages edit their caption
-        let text = match entry.media() {
-            Some(media) if !media.kind.has_caption() => {
-                self.send(Action::StatusMessage(
-                    "Stickers and round videos have no caption.".into(),
-                ));
-                return false;
-            }
-            Some(_) => entry.caption().unwrap_or_default(),
-            None => entry.message_content_to_string(),
-        };
-        // The prompt must be focused first: actions go to the focused component.
-        self.send(Action::FocusComponent(ComponentName::Prompt));
-        self.send(Action::EditMessage(entry.id(), text));
-        true
-    }
-
-    /// Replies to a message.
-    /// Focuses the prompt and sets reply mode so the user can type in the same prompt used for sending/editing.
-    fn reply(&self, entry: &MessageEntry) {
-        self.send(Action::FocusComponent(ComponentName::Prompt));
-        self.send(Action::ReplyMessage(
-            entry.id(),
-            entry.message_content_to_string(),
-        ));
-    }
-
-    /// Wraps each line with a border span on one side only (reply-target border-only highlight).
-    /// Messages from others: `│` at the start of each line. Messages from me: `│` at the end.
-    /// This keeps borders aligned and avoids broken vertical bars under each other.
     /// The image shown under a media message in the chat: one downloaded
     /// already, or one `[media]` lets load without being asked.
     #[cfg(feature = "media-preview")]
@@ -487,70 +202,58 @@ impl ChatWindow {
         0
     }
 
-    /// Refreshes the messages from the store and places the selection: on the message it
-    /// was on, on a message jumped to, or on the newest one when there was none, when asked
-    /// for, or when it was on the newest and newer ones came.
-    fn sync_selection(&mut self) {
-        // Capture selection by ID before any clear, so we can restore viewport on redraw (e.g. when unfocused)
-        let selected_message_id_before = self
-            .message_list_state
-            .selected()
-            .and_then(|idx| self.message_list.get(idx).map(|m| m.id()));
-
-        if !self.focused {
-            self.message_list_state.select(None);
-        }
-
-        // Always refresh message list from store (no local filtering; search is server-side).
-        let selected_message_id = selected_message_id_before;
-        let prev_len = self.message_list.len();
-        self.refresh_message_list_from_store();
-
-        // After jump-to-message: select the target and clear the flag
-        let jump_target = self.app_context.store().jump_target_message_id().as_i64();
-        if jump_target != 0 {
-            self.app_context.store().set_jump_target_message_id_i64(0);
-            if let Some(idx) = self.message_list.iter().position(|m| m.id() == jump_target) {
-                self.message_list_state.select(Some(idx));
+    /// Reads the session's messages again when they changed. The cursor stays on its message;
+    /// it goes to the newest one when it has none, or was on the newest and newer ones came.
+    fn sync(&mut self) {
+        let messages = {
+            let session = self.app_context.session();
+            let timeline = &session.timeline;
+            if self.revision == Some(timeline.revision) {
+                return;
             }
-        } else {
-            // Alt+C restore order: jump to latest message
-            if self.request_jump_to_latest {
-                self.request_jump_to_latest = false;
-                if !self.message_list.is_empty()
-                    && let Some(newest_id) = self.app_context.store().newest_message_id()
-                    && let Some(new_idx) =
-                        self.message_list.iter().position(|m| m.id() == newest_id)
-                {
-                    self.message_list_state.select(Some(new_idx));
-                }
-            } else {
-                // Restore selection by message ID when possible
-                let selection_restored = selected_message_id.and_then(|id| {
-                    self.message_list
-                        .iter()
-                        .position(|m| m.id() == id)
-                        .map(|idx| {
-                            self.message_list_state.select(Some(idx));
-                            id
-                        })
-                });
-                // When we have no valid selection (e.g. just entered chat), jump to latest by ID.
-                // When list grew and we were at bottom (selected was newest), stay at bottom.
-                let at_bottom = selection_restored
-                    .zip(self.app_context.store().newest_message_id())
-                    .is_some_and(|(sel_id, newest_id)| sel_id == newest_id);
-                let should_jump_to_latest = selection_restored.is_none()
-                    || (at_bottom && prev_len < self.message_list.len());
-                if should_jump_to_latest
-                    && !self.message_list.is_empty()
-                    && let Some(newest_id) = self.app_context.store().newest_message_id()
-                    && let Some(new_idx) =
-                        self.message_list.iter().position(|m| m.id() == newest_id)
-                {
-                    self.message_list_state.select(Some(new_idx));
-                }
+            self.revision = Some(timeline.revision);
+            timeline.messages.clone()
+        };
+        let was_newest = self.message_list_state.selected().map(|index| index + 1)
+            == Some(self.message_list.len());
+        let newer_before = self.message_list.last().map(MessageEntry::id);
+        let selected = self.selected_message_id();
+        self.message_list = messages;
+        let position = |id: i64| self.message_list.iter().position(|m| m.id() == id);
+        let index = selected.and_then(position);
+        // Older messages came, or the page after a jump: the cursor stays
+        let newer_came = newer_before
+            .and_then(position)
+            .is_some_and(|index| index + 1 < self.message_list.len());
+        let newest = self.message_list.len().checked_sub(1);
+        self.message_list_state.select(match index {
+            Some(_) if was_newest && newer_came => newest,
+            Some(index) => Some(index),
+            None => newest,
+        });
+    }
+
+    /// Puts the cursor where the session moved to.
+    fn scroll(&mut self, scroll: TimelineScroll) {
+        self.sync();
+        let index = match scroll {
+            TimelineScroll::Bottom => self.message_list.len().checked_sub(1),
+            TimelineScroll::Row(row) => {
+                let session = self.app_context.session();
+                // A divider scrolls to the message under it
+                session
+                    .timeline
+                    .rows
+                    .iter()
+                    .skip(row)
+                    .find_map(|row| match row {
+                        TimelineRow::Message { msg_index, .. } => Some(*msg_index),
+                        _ => None,
+                    })
             }
+        };
+        if index.is_some_and(|index| index < self.message_list.len()) {
+            self.message_list_state.select(index);
         }
     }
 
@@ -632,37 +335,26 @@ impl Component for ChatWindow {
 
     fn update(&mut self, action: Action) {
         match action {
-            Action::ChatWindowNext => self.next(),
-            Action::ChatWindowPrevious => self.previous(),
+            Action::ChatWindowNext => self.step(-1),
+            Action::ChatWindowPrevious => self.step(1),
             Action::ChatWindowUnselect => {
-                if !self.selected_messages.is_empty() {
-                    self.selected_messages.clear();
-                    self.send(Action::StatusMessage("Selection cleared".into()));
-                } else {
-                    self.unselect();
+                if !self.clear_marks() {
+                    self.message_list_state.select(None);
                 }
             }
             Action::SelectedMessage(command) => self.run_on_selected(command),
-            Action::RunMessageCommand(command, message_id) => {
-                self.run_command(command, message_id);
-            }
             Action::ShowMessageActions => match self.selected_message_id() {
-                Some(message_id) => self.send(Action::ShowMessageActionsFor(message_id)),
+                Some(message_id) => {
+                    let chat_id = self.app_context.store().open_chat_id_i64();
+                    self.app_context.act(SessionAction::OpenMenu(Menu::Message {
+                        chat_id,
+                        message_id,
+                    }));
+                }
                 None => self.send(Action::StatusMessage("Select a message first.".into())),
             },
-            Action::JumpCompleted(_message_id) => {
-                // Selection by message_id is applied in draw() when jump_target_message_id is set
-            }
-            Action::ChatWindowSortWithString(_) => {
-                // No-op: chat message search is server-side only (search overlay)
-            }
-            Action::ChatWindowRestoreSort => {
-                self.request_jump_to_latest = true;
-            }
-            Action::ChatWindowSearch | Action::ChatListSearch => {
-                // Handled by CoreWindow: opens search overlay or focuses ChatList
-            }
-            Action::LoadPinnedMessages => {}
+            Action::SessionChanged => self.sync(),
+            Action::Scroll(scroll) => self.scroll(scroll),
             #[cfg(feature = "media-preview")]
             Action::PreviewDecoded(payload) => self.previews.decoded(payload),
             Action::Key(key_code, modifiers) if self.focused => {
@@ -672,37 +364,20 @@ impl Component for ChatWindow {
                     .open_chat_pinned_snapshot()
                     .is_empty();
                 match key_code {
-                    KeyCode::Char('r') if modifiers.alt => {
-                        // Alt+R: switch to ChatList search (handled by CoreWindow)
-                        if let Some(tx) = self.action_tx.as_ref() {
-                            let _ = tx.send(Action::ChatListSearch);
-                        }
-                    }
-                    // Shift+Tab: open pinned popup when keymap misses modifier quirks.
-                    KeyCode::BackTab if has_message_pins => {
-                        if let Some(tx) = self.action_tx.as_ref() {
-                            let _ = tx.send(Action::ShowPinnedMessagesPopup);
-                        }
-                    }
-                    KeyCode::Tab if modifiers.shift && has_message_pins => {
-                        if let Some(tx) = self.action_tx.as_ref() {
-                            let _ = tx.send(Action::ShowPinnedMessagesPopup);
-                        }
-                    }
+                    // Alt+R: search the chats (handled by CoreWindow)
+                    KeyCode::Char('r') if modifiers.alt => self.send(Action::ChatListSearch),
+                    // Shift+Tab: the pinned messages, when the keymap misses modifier quirks
+                    KeyCode::BackTab if has_message_pins => self.open_pinned(),
+                    KeyCode::Tab if modifiers.shift && has_message_pins => self.open_pinned(),
                     KeyCode::Char('v') if !modifiers.control && !modifiers.alt => {
                         self.toggle_multi_select();
                     }
-                    KeyCode::Esc if !self.selected_messages.is_empty() => {
-                        self.selected_messages.clear();
-                        self.send(Action::StatusMessage("Selection cleared".into()));
+                    KeyCode::Esc => {
+                        self.clear_marks();
                     }
-                    KeyCode::Up => self.next(),
-                    KeyCode::Down => {
-                        self.previous();
-                    }
-                    KeyCode::Tab if !modifiers.shift => {
-                        self.next();
-                    }
+                    KeyCode::Up => self.step(-1),
+                    KeyCode::Down => self.step(1),
+                    KeyCode::Tab if !modifiers.shift => self.step(-1),
                     _ => {}
                 }
             }
@@ -711,7 +386,7 @@ impl Component for ChatWindow {
     }
 
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
-        self.sync_selection();
+        self.sync();
         let app_context = Arc::clone(&self.app_context);
         let theme = app_context.theme();
         let areas = view::areas(area, view_model::has_pins(self));

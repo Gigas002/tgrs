@@ -96,7 +96,7 @@ frontends, union of capabilities.
       the adapter keeps only image decoding.
 - [x] 4.4 `tgrs-ratatui` use cases into `tgrs-app`: keychain and media helpers it copies,
       and the requests its action loop makes, go through the shared bridge.
-- [ ] 4.5 `tgrs-ratatui` screens on the session's state and view models where a GUI screen
+- [x] 4.5 `tgrs-ratatui` screens on the session's state and view models where a GUI screen
       shows the same thing.
 
 ### M5. Shared assets
@@ -147,3 +147,4 @@ frontends, union of capabilities.
 - `57fb15f`, `743e4e4`, `f5ac2ff`, `ceb8b9f`: Deep `tdesktop` behavioral parity passes — `ForwardOrigin` headers, `ReplyReturnStack` (`↩` / `Ctrl+Click` `↓`), `MovePinnedChat`, TDLib `parseMarkdown` + GPUI `Ctrl+B/I/Shift+X/M/P` formatting shortcuts, Quote & Reply, smart `Ctrl+V` non-text attachment paste, window drag-and-drop (`ExternalPaths`), `SendAsPrompt` captions, rich formatted entity rendering (`bold`, `italic`, `underline`, `strikethrough`, `code`, `link`, `mention`, click-to-reveal `spoiler`), `Copy code`, cross-chat global message search, and real unread-mention (`@`) jump.
 - 4.4: `tgrs_app::bridge` runs every frontend's requests: `Connection` (sign-in, database key), `Backend` (commands in ordered queues, events back). The TUI's run loop lost its own copies of them (about 1,600 lines with keychain and media helpers); a chat's commands, their labels and why one doesn't apply moved to `tgrs-core`.
 - 5.1: `tgrs_app::assets`: `Icon` (SVG and terminal glyph) and `Tokens` (colours, sizes with `gui.font_size` and `gui.compact_mode` applied); the design systems take both as plain values. The TUI got `--demo` (`7d1e876`).
+- 4.5: The TUI runs on the shared session: `Session` holds its panes' and popups' state, one popup component draws every overlay and menu, and seventeen popup screens went (about 3,500 lines). It gained the GUIs' global search, next mention, Saved Messages, inline bots, emoji and GIF tabs, and shared media. Its tests drive the whole app over the demo backend.

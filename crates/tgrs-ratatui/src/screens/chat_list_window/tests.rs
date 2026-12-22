@@ -1,9 +1,13 @@
 use super::*;
 use crate::{
-    app::action::{Action, Modifiers},
+    app::{
+        action::{Action, Modifiers},
+        test_support::DemoApp,
+    },
     ui::tests::{create_mock_chat, create_test_app_context},
 };
 use crossterm::event::{KeyCode, KeyModifiers};
+use tgrs_app::bridge::BackendCommand;
 
 fn create_test_chat_list_window() -> ChatListWindow {
     let app_context = create_test_app_context();
@@ -49,50 +53,6 @@ fn test_chat_list_stop_search() {
 }
 
 #[test]
-fn test_chat_list_filtering_basic() {
-    let mut window = create_test_chat_list_window();
-    setup_chats(&mut window, &["Alice", "Bob", "Charlie", "David"]);
-
-    // Start search
-    window.update(Action::ChatListSearch);
-    assert!(window.search_mode);
-
-    // Type 'a' to filter
-    let modifiers = Modifiers::from(KeyModifiers::empty());
-    window.update(Action::Key(KeyCode::Char('a'), modifiers));
-    window.update(Action::ChatListSortWithString("a".to_string()));
-
-    // Simulate filtering result (visible_chats is updated in update() via rebuild_visible_chats)
-    window.visible_chats = vec![
-        create_mock_chat(1, "Alice"),
-        create_mock_chat(3, "Charlie"),
-        create_mock_chat(4, "David"),
-    ];
-    window.sort("a".to_string());
-
-    // Filter should match "Alice" and "Charlie" (contains 'a')
-    // Note: Actual filtering happens in draw(), but we can test the sort_string
-    assert_eq!(window.sort_string, Some("a".to_string()));
-}
-
-#[test]
-fn test_chat_list_filtering_fuzzy() {
-    let mut window = create_test_chat_list_window();
-    setup_chats(&mut window, &["Alice", "Bob", "Charlie", "David"]);
-
-    window.update(Action::ChatListSearch);
-    let modifiers = Modifiers::from(KeyModifiers::empty());
-
-    // Type 'al' - should match "Alice"
-    window.update(Action::Key(KeyCode::Char('a'), modifiers.clone()));
-    window.update(Action::Key(KeyCode::Char('l'), modifiers.clone()));
-    window.update(Action::ChatListSortWithString("al".to_string()));
-
-    assert_eq!(window.sort_string, Some("al".to_string()));
-    assert_eq!(window.search_input, "al");
-}
-
-#[test]
 fn test_chat_list_search_backspace() {
     let mut window = create_test_chat_list_window();
     window.update(Action::ChatListSearch);
@@ -128,35 +88,6 @@ fn test_chat_list_search_exit_with_esc() {
 }
 
 #[test]
-fn test_chat_list_navigation_in_search_mode() {
-    let mut window = create_test_chat_list_window();
-    setup_chats(&mut window, &["Alice", "Bob", "Charlie"]);
-
-    window.update(Action::ChatListSearch);
-    let modifiers = Modifiers::from(KeyModifiers::empty());
-
-    // Type to filter
-    window.update(Action::Key(KeyCode::Char('a'), modifiers.clone()));
-    window.update(Action::ChatListSortWithString("a".to_string()));
-
-    // Navigate with arrow keys
-    window.update(Action::Key(KeyCode::Down, modifiers.clone()));
-    // Navigation should work in search mode
-    // Note: Actual navigation state is managed by ListState which is harder to test directly
-    assert!(window.search_mode, "Should still be in search mode");
-}
-
-#[test]
-fn test_chat_list_restore_sort() {
-    let mut window = create_test_chat_list_window();
-    window.update(Action::ChatListSortWithString("test".to_string()));
-    assert_eq!(window.sort_string, Some("test".to_string()));
-
-    window.update(Action::ChatListRestoreSort);
-    assert_eq!(window.sort_string, None, "Sort should be restored to None");
-}
-
-#[test]
 fn test_chat_list_search_clear_on_exit() {
     let mut window = create_test_chat_list_window();
     window.update(Action::ChatListSearch);
@@ -172,10 +103,6 @@ fn test_chat_list_search_clear_on_exit() {
     assert!(
         window.search_input.is_empty(),
         "Search input should be cleared on exit"
-    );
-    assert_eq!(
-        window.sort_string, None,
-        "Sort string should be cleared on exit"
     );
 }
 
@@ -237,179 +164,57 @@ fn test_chat_list_left_click_on_item_when_focused_selects_and_returns_open() {
 
 #[test]
 fn the_archive_row_comes_first_and_opens_the_archived_chats() {
-    use tgrs_tdlib::convert::OrderedChat;
-    use tgrs_tdlib::store::ARCHIVE_NAME;
-    use tgrs_tdlib::tdlib_rs::{enums::ChatList, types::ChatPosition};
-    let mut window = create_test_chat_list_window();
-    let store = window.app_context.store();
-    store.chats_index().insert(OrderedChat {
-        chat_id: 1,
-        position: ChatPosition {
-            list: ChatList::Main,
-            order: 1,
-            is_pinned: false,
-            source: None,
-        },
-    });
-    store.archive_index().insert(OrderedChat {
-        chat_id: 2,
-        position: ChatPosition {
-            list: ChatList::Archive,
-            order: 1,
-            is_pinned: false,
-            source: None,
-        },
-    });
-    window.rebuild_visible_chats();
-    let kinds: Vec<ChatKind> = window.visible_chats.iter().map(|c| c.kind).collect();
-    assert_eq!(kinds, [ChatKind::Archive, ChatKind::Private]);
-    assert_eq!(window.visible_chats[0].chat_name, ARCHIVE_NAME);
-    // No chat open: the archive row isn't taken for it
-    assert_eq!(window.chat_list_state.selected(), None);
-
-    window.chat_list_state.select(Some(0));
-    window.update(Action::ChatListOpen);
-    let actions: Vec<Action> = {
-        let mut rx = window.app_context.action_rx();
-        std::iter::from_fn(|| rx.try_recv().ok()).collect()
-    };
-    assert_eq!(
-        actions,
-        [Action::FocusComponent(ComponentName::ArchiveList)]
-    );
-    assert_eq!(window.app_context.store().open_chat_id().as_i64(), 0);
+    let mut app = DemoApp::new();
+    app.shows(&["Archived cha"]);
+    app.press("up up up up enter");
+    assert_eq!(app.focused(), Some(ComponentName::ArchiveList));
+    app.shows(&["Old Rel"]);
+    assert!(app.sent().is_empty());
 }
 
 #[test]
 fn chat_keys_act_on_the_selected_chat_but_not_the_archive_row() {
-    use tgrs_core::model::ChatCommand;
-    let mut window = create_test_chat_list_window();
-    setup_chats(&mut window, &["Alice", "Bob"]);
-    let mut archive_row = create_mock_chat(0, "Archived chats");
-    archive_row.kind = ChatKind::Archive;
-    window.visible_chats.insert(0, archive_row);
-    let sent = |window: &ChatListWindow| -> Vec<Action> {
-        let mut rx = window.app_context.action_rx();
-        std::iter::from_fn(|| rx.try_recv().ok()).collect()
-    };
-
-    window.chat_list_state.select(Some(0));
-    window.update(Action::ShowChatActions);
-    assert!(matches!(sent(&window)[..], [Action::StatusMessage(_)]));
-
-    window.chat_list_state.select(Some(2));
-    let bob = window.visible_chats[2].chat_id;
-    window.update(Action::ShowChatActions);
-    window.update(Action::SelectedChat(ChatCommand::ToggleArchive));
-    assert_eq!(
-        sent(&window),
-        [
-            Action::ShowChatActionsFor(bob, None),
-            Action::RunChatCommand(ChatCommand::ToggleArchive, bob)
-        ]
+    let mut app = DemoApp::new();
+    app.press("up up up up");
+    for key in ["a", "m", "p"] {
+        app.press(key);
+        assert!(app.sent().is_empty(), "{key}");
+        assert_eq!(app.focused(), Some(ComponentName::ChatList), "{key}");
+    }
+    app.press("down down m");
+    let sent = app.sent();
+    assert!(
+        matches!(sent.last(), Some(BackendCommand::Chat { .. })),
+        "{sent:?}"
     );
-
-    window.update(Action::ShowProfile);
-    assert_eq!(sent(&window), [Action::ShowProfileFor(bob)]);
-    window.chat_list_state.select(Some(0));
-    window.update(Action::ShowProfile);
-    assert!(matches!(sent(&window)[..], [Action::StatusMessage(_)]));
-}
-
-/// Puts the chats in the main chat list, the first on top; `pinned` of them
-/// are pinned.
-fn pin_chats(app_context: &AppContext, chat_ids: &[i64], pinned: usize) {
-    use tgrs_tdlib::convert::OrderedChat;
-    use tgrs_tdlib::tdlib_rs::{enums::ChatList, types::ChatPosition};
-    let mut index = app_context.store().chats_index();
-    for (row, chat_id) in chat_ids.iter().enumerate() {
-        index.insert(OrderedChat {
-            chat_id: *chat_id,
-            position: ChatPosition {
-                list: ChatList::Main,
-                order: 100 - row as i64,
-                is_pinned: row < pinned,
-                source: None,
-            },
-        });
-    }
+    app.press("a");
+    app.shows(&["┌ Linebender & GPUI "]);
 }
 
 #[test]
-fn a_pinned_chat_moves_with_the_selection() {
-    let mut window = create_test_chat_list_window();
-    pin_chats(&window.app_context, &[1, 2, 3, 4], 3);
-    window.update(Action::ChatListRestoreSort);
-    let sent = |window: &ChatListWindow| -> Vec<Action> {
-        let mut rx = window.app_context.action_rx();
-        std::iter::from_fn(|| rx.try_recv().ok()).collect()
-    };
-
-    window.chat_list_state.select(Some(1));
-    window.update(Action::MovePinnedChat(false));
-    assert_eq!(sent(&window), [Action::MoveChat(2, false)]);
-    assert_eq!(window.chat_list_state.selected(), Some(2), "follows chat 2");
-
-    // The first one can't go up, and chat 4 isn't pinned: the backend says so
-    for (row, chat_id) in [(0, 1), (3, 4)] {
-        window.chat_list_state.select(Some(row));
-        window.update(Action::MovePinnedChat(true));
-        assert_eq!(sent(&window), [Action::MoveChat(chat_id, true)]);
-        assert_eq!(window.chat_list_state.selected(), Some(row));
-    }
+fn brackets_go_through_the_folders() {
+    let mut app = DemoApp::new();
+    app.press("]");
+    app.shows(&["Chats [Unread]"]);
+    app.press("]");
+    app.shows(&["Chats [Personal]", "Alice"]);
+    app.hides("Linebender");
+    app.press("[ [ [");
+    app.shows(&["Chats [Archive]", "Old Rel"]);
 }
 
 #[test]
-fn bracket_keys_cycle_chat_folder_filter_and_update_pane_title() {
-    use crate::app::action::Modifiers;
-    use tgrs_core::model::ChatFolderFilter;
-    use tgrs_tdlib::convert::OrderedChat;
-    use tgrs_tdlib::tdlib_rs::{enums::ChatList, types::ChatPosition};
-
-    let mut window = create_test_chat_list_window();
-    let store = window.app_context.store();
-    store.chats_index().insert(OrderedChat {
-        chat_id: 1,
-        position: ChatPosition {
-            list: ChatList::Main,
-            order: 1,
-            is_pinned: false,
-            source: None,
-        },
-    });
-    store.archive_index().insert(OrderedChat {
-        chat_id: 2,
-        position: ChatPosition {
-            list: ChatList::Archive,
-            order: 1,
-            is_pinned: false,
-            source: None,
-        },
-    });
-    window.rebuild_visible_chats();
-    window.focused = true;
-
-    assert_eq!(window.active_folder, ChatFolderFilter::All);
-    assert_eq!(view_model::build(&window, 10).list.title, "Chats");
-    assert_eq!(window.visible_chats.len(), 2); // Archive row + chat 1
-
-    let none = Modifiers::from(crossterm::event::KeyModifiers::NONE);
-    window.update(Action::Key(KeyCode::Char(']'), none.clone()));
-    assert_eq!(window.active_folder, ChatFolderFilter::Unread);
-    assert_eq!(view_model::build(&window, 10).list.title, "Chats [Unread]");
-    assert!(window.visible_chats.is_empty());
-
-    window.update(Action::Key(KeyCode::Char(']'), none.clone()));
-    assert_eq!(window.active_folder, ChatFolderFilter::Personal);
-    assert_eq!(window.visible_chats.len(), 1);
-    assert_eq!(window.visible_chats[0].chat_id, 1);
-
-    // Step backward past All to Archive
-    window.update(Action::Key(KeyCode::Char('['), none.clone()));
-    window.update(Action::Key(KeyCode::Char('['), none.clone()));
-    window.update(Action::Key(KeyCode::Char('['), none));
-    assert_eq!(window.active_folder, ChatFolderFilter::Archived);
-    assert_eq!(view_model::build(&window, 10).list.title, "Chats [Archive]");
-    assert_eq!(window.visible_chats.len(), 1);
-    assert_eq!(window.visible_chats[0].chat_id, 2);
+fn enter_opens_the_chat_found_and_ends_the_search() {
+    let mut app = DemoApp::new();
+    app.send(Action::ChatListSearch);
+    app.type_text("desi");
+    app.hides("Linebender");
+    app.press("enter");
+    assert!(!app.context.is_typing());
+    assert!(
+        app.sent()
+            .iter()
+            .any(|c| matches!(c, BackendCommand::OpenChat(_)))
+    );
+    app.shows(&["Message UI Design Notes", "Linebender"]);
 }

@@ -10,8 +10,7 @@
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
-use crate::screens::chat_actions::chat_command_action;
-use crate::screens::chat_list_window::open_chat;
+use crate::screens::{chat_list_window::open_chat, core_window::act_on_chat};
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
 use crate::widgets::list_row;
@@ -20,7 +19,8 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
-use tgrs_core::model::{ChatListEntry, TdChatList};
+use tgrs_app::{bridge::BackendCommand, session::Action as SessionAction};
+use tgrs_core::model::ChatListEntry;
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -103,10 +103,8 @@ impl ArchiveListWindow {
             .selected()
             .map_or(0, |index| index.saturating_add_signed(step).min(last));
         if index >= self.visible_chats.len() / 2 {
-            let _ = self
-                .app_context
-                .action_tx()
-                .send(Action::LoadChats(TdChatList::Archive));
+            self.app_context
+                .act(SessionAction::Command(BackendCommand::LoadMoreChats(true)));
         }
         self.select(Some(index));
     }
@@ -114,12 +112,8 @@ impl ArchiveListWindow {
     /// Opens the selected chat.
     fn confirm_selection(&mut self) {
         self.refresh();
-        if let Some(chat) = self
-            .chat_list_state
-            .selected()
-            .and_then(|index| self.visible_chats.get(index))
-        {
-            open_chat(&self.app_context, chat);
+        if let Some(chat_id) = self.selected_chat_id {
+            open_chat(&self.app_context, chat_id);
         }
     }
 }
@@ -170,24 +164,14 @@ impl Component for ArchiveListWindow {
             Action::ArchiveListNext => self.step(1),
             Action::ArchiveListPrevious => self.step(-1),
             Action::ArchiveListOpen => self.confirm_selection(),
-            Action::ShowChatActions | Action::SelectedChat(_) | Action::ShowProfile => {
-                self.refresh();
-                if let Some(chat_id) = self.selected_chat_id {
-                    let _ = self.app_context.action_tx().send(match action {
-                        Action::SelectedChat(command) => chat_command_action(command, chat_id),
-                        Action::ShowProfile => Action::ShowProfileFor(chat_id),
-                        _ => Action::ShowChatActionsFor(chat_id, None),
-                    });
-                }
-            }
             // The selection stays on its chat, which moves
-            Action::MovePinnedChat(up) => {
+            Action::MovePinnedChat(_)
+            | Action::ShowChatActions
+            | Action::SelectedChat(_)
+            | Action::ShowProfile => {
                 self.refresh();
                 if let Some(chat_id) = self.selected_chat_id {
-                    let _ = self
-                        .app_context
-                        .action_tx()
-                        .send(Action::MoveChat(chat_id, up));
+                    act_on_chat(&self.app_context, chat_id, &action);
                 }
             }
             // Shown again: start at the open chat, or the first

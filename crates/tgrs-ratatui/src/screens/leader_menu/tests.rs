@@ -16,15 +16,15 @@ fn sent(rx: &mut mpsc::UnboundedReceiver<Action>) -> Vec<Action> {
 }
 
 #[test]
-fn lists_the_pane_toggles_first() {
+fn digits_come_first_and_named_keys_last() {
     let menu = LeaderMenu::new(create_test_app_context());
     let entries = menu.entries();
     assert_eq!(
         entries.first(),
         Some(&LeaderEntry {
-            key: "1".to_owned(),
-            description: "Toggle the chat list".to_owned(),
-            action: Action::ToggleChatList,
+            key: "0".to_owned(),
+            description: "Saved Messages".to_owned(),
+            action: Action::Session(tgrs_app::session::Action::OpenSavedMessages),
         })
     );
     // Named keys like Space come last

@@ -39,10 +39,13 @@ Like [concord](https://github.com/chojs23/concord): `left`/`right` move between 
 | `3`     | Hide or show the archive.                    |
 | `a`     | Actions of the selected message.             |
 | `space` | Search chats.                                |
-| `/`     | Search messages.                             |
+| `/`     | Search the messages of the open chat.        |
+| `g`     | Search the messages of every chat.           |
+| `@`     | Go to the next unread mention.               |
+| `0`     | Saved Messages.                              |
 | `p`     | Pinned messages.                             |
 | `u`     | Upload a file, captioned by the prompt.      |
-| `s`     | Send a sticker.                              |
+| `s`     | Send an emoji, a sticker or a GIF.           |
 | `c`     | Actions of the open chat.                    |
 | `i`     | Profile of the open chat.                    |
 | `m`     | Your own profile.                            |
@@ -85,7 +88,7 @@ In the chat list and the archive, these keys act on the selected chat (leader `c
 | `i` | Show the chat's [profile](#profiles).                                                          |
 | `n` | [Open a chat by username](#opening-a-chat-by-username).                                        |
 
-The actions list (`a`) also has **clear history for everyone**, which deletes the messages for everyone in the chat, where Telegram allows it (private chats, and groups you run); it asks for confirmation too, and has no key unless you bind `clear_chat_history_for_everyone`. Actions that don't apply to the chat are shown dimmed with the reason.
+The actions list (`a`) also has **clear history for everyone**, which deletes the messages for everyone in the chat, where Telegram allows it (private chats, and groups you run); it asks for confirmation too, and has no key unless you bind `clear_chat_history_for_everyone`. Actions that don't apply to the chat aren't listed; pressing the key of one says why.
 
 ### Profiles
 
@@ -94,15 +97,15 @@ The actions list (`a`) also has **clear history for everyone**, which deletes th
 - a person or bot: name, usernames, phone number, bio, birthday, last seen and ID;
 - a group or channel: usernames, description and member count.
 
-The bio or description is loaded from Telegram when the profile opens. `j`/`k` scroll a long profile; `esc`, `q` or `i` close it. In your own profile, `e` [edits it](#editing-your-profile).
+The bio or description is loaded from Telegram when the profile opens. `j`/`k` move through its buttons and members, `enter` picks one and `tab`/`shift+tab` switch between the kinds of media shared in the chat; `esc`, `q` or `i` close it. In your own profile, `e` [edits it](#editing-your-profile).
 
 ### Editing your profile
 
-Leader `e` (or `e` in your own profile) edits your first and last name, bio and username. `tab`/`shift+tab` (or `down`/`up`, or a click) move between the fields, `enter` saves what changed and `esc` closes without saving. The fields can be edited once your bio has loaded. The first name can't be empty, and a username has 5 to 32 Latin letters, digits and underscores, starting with a letter; leave the username empty to remove it. Only your editable username can be changed, not collectible ones. If Telegram refuses a change, for example a taken username or a bio that's too long, the popup says why and moves to that field. When you opened the editor from your profile, saving shows your profile again.
+Leader `e` (or `e` in your own profile) edits your first and last name, bio and username. `tab`/`shift+tab` (or `down`/`up`, or a click) move between the fields, `enter` saves what changed and `esc` closes without saving. Your bio may take a moment to load; what you typed meanwhile stays. The first name can't be empty, and a username has 5 to 32 Latin letters, digits and underscores, starting with a letter; leave the username empty to remove it. Only your editable username can be changed, not collectible ones. If Telegram refuses a change, for example a taken username or a bio that's too long, the popup says why and moves to that field.
 
 ### Active sessions
 
-Leader `d` lists the devices and apps logged in to your account, in Telegram's order with tgrs's own session first: each shows the app and its version, the device and system, where it logged in from and when it was last active. `j`/`k` move, `D` (or `delete`) logs the highlighted session out and `T` logs out every session but tgrs's; both ask for the same key a second time, as the popup's title says. tgrs's own session is ended with `tgrs logout` instead. A new sign-in that hasn't been confirmed yet is marked `(new, unconfirmed)`: `c` confirms it as yours, or log it out if it isn't.
+Leader `d` lists the devices and apps logged in to your account, in Telegram's order with tgrs's own session first: each shows the app and its version, the device and system, where it logged in from and when it was last active. `j`/`k` move, `D` (or `delete`, or `enter`) logs the highlighted session out and `T` logs out every session but tgrs's; both ask for the same key a second time, as the row then says. Moving on takes it back. tgrs's own session is ended with `tgrs logout` instead. A new sign-in that hasn't been confirmed yet is marked `new, unconfirmed`: `c` confirms it as yours, or log it out if it isn't.
 
 When someone logs in to your account and the login is still unconfirmed, the status bar warns about it, naming the device and place, e.g. `New sign-in on Pixel 8 from Berlin, Germany. Not you? Review sessions with space d.`
 
@@ -124,16 +127,20 @@ In the prompt, `enter` sends; `alt+enter` or `ctrl+j` start a new line (also `sh
 
 What you write and don't send stays with its chat (or forum topic) as a draft, kept by Telegram and shared with your other devices: switching chats saves it and brings back the next chat's, and so does leaving the prompt. In the chat and topic lists, a chat with a draft shows `Draft:` and its text instead of its last message. A draft written on another device appears in the prompt unless you've changed the text here since. Editing a message doesn't touch the draft: once the edit is sent or cancelled, the draft comes back. Cancelling a reply keeps what you wrote.
 
-`alt+s` opens the sticker picker: your recent stickers and installed sets as tabs (`tab`/`shift+tab`) over a grid of stickers (arrows or `h`/`j`/`k`/`l`), drawn as images with the `media-preview` feature and as their emoji otherwise. `enter` sends the selected one, as a reply when you're replying.
+`alt+s` opens the picker on your stickers: the recent ones and the installed sets as tabs (`tab`/`shift+tab`) over a grid (arrows or `h`/`j`/`k`/`l`), drawn as images with the `media-preview` feature and as their emoji otherwise. `space` goes on to GIFs and emoji. `enter` sends the selected sticker, as a reply when you're replying, writes the selected emoji in the prompt, or starts a GIF search there.
+
+### Inline bots
+
+`@bot words` in the prompt asks an inline bot, for example `@gif cats`. Its answers are listed over the prompt: `up`/`down` move, `enter` sends the highlighted one and `esc` closes the list.
 
 ### Message actions
 
-Select a message in the chat (`up`/`down`) and press a key, or `enter` for the actions menu, which lists every action with its key and dims the ones that don't apply. In the menu, press an action's key, or move to it with `up`/`down` (or the mouse wheel, or a click) and press `enter` (or click it again); a click outside closes it, like in the other menus. The keys follow [concord](https://github.com/chojs23/concord)'s:
+Select a message in the chat (`up`/`down`) and press a key, or `enter` for the actions menu, which lists the actions that apply, with their keys. In the menu, press an action's key, or move to it with `up`/`down` (or the mouse wheel, or a click) and press `enter` (or click it again); a click outside closes it, like in the other menus. The keys follow [concord](https://github.com/chojs23/concord)'s:
 
 | Key | Action                                                                                             |
 | --- | -------------------------------------------------------------------------------------------------- |
 | `y` | Copy the text.                                                                                     |
-| `r` | React: pick an emoji the chat allows; picking one of yours removes it. `1`-`9`, `0` pick directly. |
+| `r` | React: pick an emoji the chat allows; picking one of yours removes it. `1`-`9` pick directly.    |
 | `R` | Reply.                                                                                             |
 | `e` | Edit your message, or the caption of your photo, video, file or other media.                       |
 | `E` | Edit your message (or caption) in your editor.                                                     |
@@ -147,17 +154,23 @@ Select a message in the chat (`up`/`down`) and press a key, or `enter` for the a
 | `!` | Report the message to Telegram's moderators (not your own).                                        |
 | `f` | [Forward](#forwarding) the message to another chat.                                                |
 
+`v` marks the message, or unmarks it, to act on several at once: `y`, `f`, `d` and `D` then take all the marked ones, and `esc` unmarks them. The prompt's title counts them.
+
 Reactions are shown under their messages, yours highlighted, and pinned messages get a 📌.
 
 ### Forwarding
 
-`f` on a selected message (or "forward message" in its actions menu) asks where to send it: type part of a chat's name to narrow your chats and archived chats down, best match first, move with `up`/`down` (or `ctrl+p`/`ctrl+n`, or a click) and press `enter` to forward. `tab` toggles **without the original author**, which sends a copy as your own message instead of a "Forwarded from" one. Forwarding to a forum goes to its General topic. Messages from chats that protect their content can't be forwarded, and the menu dims the action for them. The status bar says where the message went, or why Telegram refused, e.g. when you can't write in that chat.
+`f` on a selected message (or "forward message" in its actions menu) asks where to send it: type part of a chat's name to narrow your chats and archived chats down, best match first, move with `up`/`down` (or `ctrl+p`/`ctrl+n`, or a click) and press `enter` to forward. `tab` toggles **Hide sender name**, which sends a copy as your own message instead of a "Forwarded from" one. Forwarding to a forum goes to its General topic. Messages from chats that protect their content can't be forwarded, and the menu leaves the action out for them. The status bar says where the message went, or why Telegram refused, e.g. when you can't write in that chat.
 
 ### Media and files
 
-To send a file, write its caption in the prompt (or leave it empty), then press `alt+u` (leader `u`) and pick the file in your desktop's file dialog (several at once if you like): it's sent with the prompt's text as its caption, as a reply if you were replying, and the prompt is cleared. While you're editing a message, the text stays and the file goes without a caption. When images (JPEG, PNG or WebP, and JPEG XL with the `jxl` feature) are among the files, tgrs asks how to send them, like Telegram's apps: `p` as photos, compressed by Telegram and shown in the chat, or `d` (or `f`) as files, keeping their full quality; `enter` takes the highlighted choice. Telegram doesn't take JPEG XL as a photo, so tgrs sends a JPEG of it, like Telegram Desktop: the first frame, transparency over white, scaled down to 2560 pixels on the long side, with the image's color profile; if the file can't be decoded, it's sent as a file and the status bar says why. Other files go as files either way, and since an album can't mix photos and files, the photos come first in albums of their own. `esc` doesn't send anything: the files stay attached to the prompt with its text, and `enter` asks again. The dialog comes from the XDG desktop portal (GNOME, KDE, COSMIC, wlroots and others each show their own); without one, for example on a bare TTY, or with `app.file_chooser = "builtin"`, tgrs shows its built-in explorer instead. In the built-in explorer, `a` attaches the highlighted file and keeps the explorer open to pick more; `enter` then sends the attached files together with the highlighted one. `e` on one of your media messages edits its caption; send it empty to remove the caption. Stickers and round videos have none. If Telegram refuses an upload or an edit, the status bar says why.
+To send a file, press `alt+u` (leader `u`) and pick it in your desktop's file dialog (several at once if you like). tgrs then asks how to send it, like Telegram's apps: as **photos**, compressed by Telegram and shown in the chat, or as **files**, keeping their full quality. The text in the prompt becomes the caption, which you can still edit there; `up`/`down` and `enter` take a choice, or `alt+p` and `alt+f` directly. The files are a reply if you were replying, and the prompt is cleared. `esc` sends nothing and leaves the prompt as it was. Only images (JPEG, PNG or WebP, and JPEG XL with the `jxl` feature) are sent as photos. Telegram doesn't take JPEG XL as a photo, so tgrs sends a JPEG of it, like Telegram Desktop: the first frame, transparency over white, scaled down to 2560 pixels on the long side, with the image's color profile; if the file can't be decoded, it's sent as a file and the status bar says why. Other files go as files either way, and since an album can't mix photos and files, the photos come first in albums of their own, each of up to 10 files (split evenly, so 11 files are albums of 6 and 5).
 
-You can also drop files on the terminal window: most terminals paste the paths of dropped files, and a paste that is only paths of existing files (quoted, with escaped spaces or as `file://` URIs) attaches them to the prompt instead of typing them. `alt+v` attaches what's on the clipboard: files copied in a file manager, or an image, e.g. a screenshot, saved in the format it was copied in (PNG, JPEG, WebP, JPEG XL or GIF, in that order of preference when several are offered). On X11, and on Wayland compositors without the data-control protocol, only copied files and PNG images can be read, and images need the `media-preview` feature. The prompt's title lists what's attached: `enter` sends the files, the first with the prompt's text as its caption, grouped as albums of up to 10 (split evenly, so 11 files are albums of 6 and 5), and `esc` turns them back into the pasted text, for when you meant to paste a path. Files aren't attached while editing a message, and switching chats drops them. Dropping needs `app.paste_support`, which is on by default.
+The dialog comes from the XDG desktop portal (GNOME, KDE, COSMIC, wlroots and others each show their own); without one, for example on a bare TTY, or with `app.file_chooser = "builtin"`, tgrs shows its built-in explorer instead. There, `a` attaches the highlighted file and keeps the explorer open to pick more; `enter` then goes on with the attached files and the highlighted one.
+
+`e` on one of your media messages edits its caption; send it empty to remove the caption. Stickers and round videos have none. If Telegram refuses an upload or an edit, the status bar says why.
+
+You can also drop files on the terminal window: most terminals paste the paths of dropped files, and a paste that is only paths of existing files (quoted, with escaped spaces or as `file://` URIs) asks how to send them instead of typing them; `esc` then turns them back into the pasted text, for when you meant to paste a path. While a message is edited, paths are pasted as text. Dropping needs `app.paste_support`, which is on by default. `alt+v` sends what's on the clipboard the same way: files copied in a file manager, or an image, e.g. a screenshot, saved in the format it was copied in (PNG, JPEG, WebP, JPEG XL or GIF, in that order of preference when several are offered). On X11, and on Wayland compositors without the data-control protocol, only copied files and PNG images can be read, and images need the `media-preview` feature.
 
 `alt+e` writes the prompt's text in your editor: a new message, a reply, an edit or a caption. tgrs hands the terminal over to the editor; save and quit, and the text is back in the prompt, still a reply or an edit, for `enter` to send. If the editor exits with an error (e.g. `:cq` in Vim), the text stays as it was. `E` on one of your messages does both at once: it starts editing the message and opens it in your editor. The editor is `app.editor` in `config.toml`, else `$EDITOR`, else `$VISUAL`, else `vi`; `$EDITOR` comes before `$VISUAL` since the latter is often a graphical editor. A graphical editor must wait until the file is closed, e.g. `code --wait`.
 
@@ -205,7 +218,7 @@ Leader `P` lists your privacy settings, saved by Telegram for every device: who 
 
 With a private chat open, `a` always shares the highlighted setting with that person, `n` never does and `r` makes them follow the audience again.
 
-The last row is **Read time**: whether people see when you read their messages in private chats. Hiding it hides theirs from you too, unless you have Telegram Premium.
+The last row is **Show read date**: whether people see when you read their messages in private chats. Hiding it hides theirs from you too, unless you have Telegram Premium.
 
 The open chat's title shows what others are doing in it instead of their status: `typing…`, `Ferris is typing…`, `Ada is sending a file…`. In a forum, only the open topic's are shown.
 

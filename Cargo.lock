@@ -7246,7 +7246,6 @@ dependencies = [
  "futures",
  "image",
  "jiff 1.1.1",
- "nucleo-matcher",
  "qrcode",
  "ratatui",
  "serde",

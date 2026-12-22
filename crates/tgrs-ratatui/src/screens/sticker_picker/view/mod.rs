@@ -83,9 +83,9 @@ pub fn layout(area: Rect, vm: &PickerVm) -> Layout {
         tab_ranges.push((x, end, index));
         x = end;
     }
-    let columns = usize::from((grid.width / CELL_WIDTH).max(1));
+    let columns = usize::from((grid.width / vm.cell.0).max(1));
     // Center the grid in the popup
-    let grid_left = grid.x + (grid.width - (columns as u16 * CELL_WIDTH).min(grid.width)) / 2;
+    let grid_left = grid.x + (grid.width - (columns as u16 * vm.cell.0).min(grid.width)) / 2;
     Layout {
         popup,
         parts: Some(Parts {
@@ -94,7 +94,7 @@ pub fn layout(area: Rect, vm: &PickerVm) -> Layout {
             grid,
             grid_left,
             columns,
-            rows: usize::from(grid.height / CELL_HEIGHT),
+            rows: usize::from(grid.height / vm.cell.1),
             footer: Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
         }),
     }
@@ -187,10 +187,10 @@ pub fn draw(
                 break;
             };
             let cell = Rect::new(
-                parts.grid_left + column as u16 * CELL_WIDTH,
-                grid.y + row as u16 * CELL_HEIGHT,
-                CELL_WIDTH.min(grid.width),
-                CELL_HEIGHT,
+                parts.grid_left + column as u16 * vm.cell.0,
+                grid.y + row as u16 * vm.cell.1,
+                vm.cell.0.min(grid.width),
+                vm.cell.1,
             );
             if index == vm.selected {
                 frame.render_widget(

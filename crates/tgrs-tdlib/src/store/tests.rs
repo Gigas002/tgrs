@@ -550,10 +550,9 @@ mod profile {
             ("Ada", "Lovelace")
         );
         assert_eq!(edit.username, "ada_l");
-        assert!(edit.bio.is_empty() && !store.my_full_info_loaded());
+        assert!(edit.bio.is_empty());
 
         store.users_full_info().insert(9, user_full_info("Poet"));
-        assert!(store.my_full_info_loaded());
         assert_eq!(store.my_profile_edit().unwrap().bio, "Poet");
     }
 
@@ -804,21 +803,6 @@ mod activity {
             store.open_chat_activity(now).as_deref(),
             Some("recording a voice message…")
         );
-    }
-}
-
-mod send_silently {
-    use crate::store::Store;
-
-    #[test]
-    fn silence_lasts_for_one_message() {
-        let store = Store::default();
-        assert!(!store.take_send_silently());
-        store.set_send_silently(true);
-        assert!(store.sends_silently());
-        assert!(store.take_send_silently());
-        assert!(!store.sends_silently());
-        assert!(!store.take_send_silently());
     }
 }
 

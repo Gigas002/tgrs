@@ -18,6 +18,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
+use tgrs_app::session::Action as SessionAction;
 use tgrs_core::model::TopicEntry;
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
@@ -31,6 +32,8 @@ pub struct TopicListWindow {
     name: String,
     /// An unbounded sender that send action for processing.
     command_tx: Option<UnboundedSender<Action>>,
+    /// The chat the topics are of.
+    chat_id: i64,
     /// The topics shown, refreshed from the store before each use.
     visible_topics: Vec<TopicEntry>,
     /// The selected topic, kept by id while topics move around.
@@ -52,6 +55,7 @@ impl TopicListWindow {
             app_context,
             name: String::new(),
             command_tx: None,
+            chat_id: 0,
             visible_topics: Vec::new(),
             selected_topic_id: None,
             topic_list_state: ListState::default(),
@@ -71,6 +75,11 @@ impl TopicListWindow {
     /// or goes to the open one, or the first.
     fn refresh(&mut self) {
         let store = self.app_context.store();
+        // A newly opened chat starts at its first topic
+        if self.chat_id != store.open_chat_id_i64() {
+            self.chat_id = store.open_chat_id_i64();
+            self.selected_topic_id = None;
+        }
         self.visible_topics = store.open_chat_topics_snapshot();
         let index = [self.selected_topic_id, store.open_topic_id()]
             .into_iter()
@@ -111,17 +120,14 @@ impl TopicListWindow {
         else {
             return;
         };
-        let store = self.app_context.store();
-        let action_tx = self.app_context.action_tx();
-        if store.open_topic_id() != Some(topic.topic_id) {
-            store.show_topic(Some(topic.topic_id));
-            store.clear_reply_message();
-            let _ = action_tx.send(Action::HideChatWindowReply);
-            let _ = action_tx.send(Action::GetChatHistory);
+        if self.app_context.store().open_topic_id() != Some(topic.topic_id) {
+            self.app_context
+                .act(SessionAction::SelectTopic(Some(topic.topic_id)));
         }
-        let _ = action_tx.send(Action::FocusComponent(ComponentName::Prompt));
-        let _ = action_tx.send(Action::LoadPinnedMessages);
-        let _ = action_tx.send(Action::ViewAllMessages);
+        let _ = self
+            .app_context
+            .action_tx()
+            .send(Action::FocusComponent(ComponentName::Prompt));
     }
 }
 
@@ -171,8 +177,6 @@ impl Component for TopicListWindow {
             Action::TopicListNext => self.step(1),
             Action::TopicListPrevious => self.step(-1),
             Action::TopicListOpen => self.confirm_selection(),
-            // A newly opened chat starts at its first topic
-            Action::LoadForumTopics => self.select(None),
             _ => {}
         }
     }
