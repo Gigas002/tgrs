@@ -23,11 +23,11 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use super::types::{AuthPrompt, GuiCommand, GuiEvent};
 
-const ME_ID: i64 = 1;
-const CHAT_ALICE: i64 = 101;
-const CHAT_RUST: i64 = 102;
-const CHAT_DESIGN: i64 = 103;
-const CHAT_ARCHIVE: i64 = 104;
+pub(crate) const ME_ID: i64 = 1;
+pub(crate) const CHAT_ALICE: i64 = 101;
+pub(crate) const CHAT_RUST: i64 = 102;
+pub(crate) const CHAT_DESIGN: i64 = 103;
+pub(crate) const CHAT_ARCHIVE: i64 = 104;
 
 /// Runs the in-memory demo backend until the window closes.
 pub async fn run_demo_backend(
@@ -625,7 +625,7 @@ fn demo_chat(id: i64, title: &str, unread_count: i32, muted: bool) -> Chat {
     }
 }
 
-fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
+pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
     store.set_me(ME_ID);
 
     let add_chat = |id: i64,
@@ -837,7 +837,11 @@ fn demo_td_message(chat_id: i64, entry: &MessageEntry) -> Message {
     }
 }
 
-fn load_chat_into_store(store: &Store, chat_id: i64, history: &HashMap<i64, Vec<MessageEntry>>) {
+pub(crate) fn load_chat_into_store(
+    store: &Store,
+    chat_id: i64,
+    history: &HashMap<i64, Vec<MessageEntry>>,
+) {
     store.clear_open_chat_messages();
     if let Some(msgs) = history.get(&chat_id) {
         store

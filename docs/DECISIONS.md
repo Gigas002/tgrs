@@ -261,3 +261,21 @@ versions; the manifests change for a new major. **Alternatives**: full `x.y.z`
 requirements (every update edits the manifests). **Cost**: the manifests no longer state
 the lowest version the code works with; a minimal-versions resolution could pick a release
 without an API the code uses.
+
+## 2026-12-22 One shared session state machine for every frontend
+
+**Decision** (the user, QA selector: "shared view-models"): what a frontend shows and
+does lives once, in `tgrs-app::session`: `Session` (sign-in, chat list, timeline,
+composer, overlays, the menu, media, status), an `Action` enum (user input and the
+backend's `GuiEvent`s), and `Session::update(action) -> Effects`. `Effects` carries the
+backend commands to send and what the view must do to its retained widgets: scroll the
+timeline, how its rows changed (GPUI's `ListState`), new text for an input box, focus.
+Text boxes' text lives in the session; a toolkit with retained inputs (GPUI) reports
+changes as actions and applies `Effects::inputs`. Toolkit things stay in the frontends:
+focus handles, scroll handles, decoded images, the cursor position of a menu, mouse text
+selection. The time comes from an injected `Clock`. **Why**: the GPUI and Xilem frontends
+had copies of the same state and logic (sidebar filtering, timeline rows, jumps, the
+selection, inline bots, overlays), and the TUI a third; egui and Rune would add two more.
+One state machine makes every frontend behave the same, and it is tested without a
+toolkit. **Alternatives**: shared helpers only (state still copied per frontend); one
+view model per screen (more types, the same coupling through the store).

@@ -1,0 +1,157 @@
+//! The message composer: its text, what it replies to or edits, silent sending, the
+//! `@bot query` inline lookup and the Emoji / Stickers / GIFs picker.
+
+use tgrs_core::model::{InlineQueryResponse, StickerSetEntry, parse_inline_bot_query};
+
+/// A running `@bot query` lookup above the composer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InlineQueryState {
+    /// The bot's username, without `@`.
+    pub bot_username: String,
+    /// The text after `@bot `.
+    pub query: String,
+    /// A request is in flight.
+    pub loading: bool,
+    /// The latest answer (kept while a new query for the same bot loads).
+    pub response: Option<InlineQueryResponse>,
+    /// The last error.
+    pub error: Option<String>,
+}
+
+/// The picker's tab.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PickerTab {
+    /// Emoji to insert.
+    Emoji,
+    /// The installed sticker sets.
+    #[default]
+    Stickers,
+    /// `@gif` search shortcuts.
+    Gifs,
+}
+
+/// The Emoji / Stickers / GIFs picker.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PickerState {
+    /// It is shown.
+    pub open: bool,
+    /// The tab shown.
+    pub tab: PickerTab,
+    /// The installed sticker sets.
+    pub sets: Vec<StickerSetEntry>,
+    /// The set whose stickers are shown.
+    pub active_set: Option<StickerSetEntry>,
+}
+
+/// The composer's state.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ComposerState {
+    /// The text being written.
+    pub text: String,
+    /// The message replied to: id and a short quote.
+    pub reply_to: Option<(i64, String)>,
+    /// The message being edited.
+    pub editing: Option<i64>,
+    /// Send without a notification.
+    pub silent: bool,
+    /// The `@bot query` lookup.
+    pub inline_query: Option<InlineQueryState>,
+    /// The Emoji / Stickers / GIFs picker.
+    pub picker: PickerState,
+}
+
+/// The inline-bot request to send after the text changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineRequest {
+    /// The bot's username.
+    pub bot_username: String,
+    /// The query.
+    pub query: String,
+}
+
+impl ComposerState {
+    /// Sets the text and starts, keeps or ends the `@bot query` lookup. Returns the request
+    /// to send when the bot or the query changed. `in_chat` is false when no chat is open.
+    pub fn set_text(&mut self, text: String, in_chat: bool) -> Option<InlineRequest> {
+        self.text = text;
+        let parsed = in_chat
+            .then(|| parse_inline_bot_query(&self.text))
+            .flatten();
+        let Some((bot, query)) = parsed else {
+            self.inline_query = None;
+            return None;
+        };
+        let unchanged = self
+            .inline_query
+            .as_ref()
+            .is_some_and(|iq| iq.bot_username.eq_ignore_ascii_case(bot) && iq.query == query);
+        if unchanged {
+            return None;
+        }
+        let previous = self
+            .inline_query
+            .take()
+            .filter(|iq| iq.bot_username.eq_ignore_ascii_case(bot))
+            .and_then(|iq| iq.response);
+        let request = InlineRequest {
+            bot_username: bot.to_owned(),
+            query: query.to_owned(),
+        };
+        self.inline_query = Some(InlineQueryState {
+            bot_username: request.bot_username.clone(),
+            query: request.query.clone(),
+            loading: true,
+            response: previous,
+            error: None,
+        });
+        Some(request)
+    }
+
+    /// Takes an inline-bot answer if it is for the current query.
+    pub fn inline_loaded(&mut self, response: InlineQueryResponse) {
+        if let Some(iq) = self.inline_query.as_mut()
+            && iq.bot_username.eq_ignore_ascii_case(&response.bot_username)
+            && iq.query == response.query
+        {
+            iq.loading = false;
+            iq.error = None;
+            iq.response = Some(response);
+        }
+    }
+
+    /// Takes an inline-bot error if it is for the current query.
+    pub fn inline_failed(&mut self, bot_username: &str, query: &str, message: String) {
+        if let Some(iq) = self.inline_query.as_mut()
+            && iq.bot_username.eq_ignore_ascii_case(bot_username)
+            && iq.query == query
+        {
+            iq.loading = false;
+            iq.error = Some(message);
+        }
+    }
+
+    /// Takes what to send: the trimmed text, the reply and the edited message; clears them.
+    /// `None` (and nothing cleared) when the text is blank.
+    pub fn take_message(&mut self) -> Option<(String, Option<i64>, Option<i64>)> {
+        let text = self.text.trim().to_owned();
+        if text.is_empty() {
+            return None;
+        }
+        self.text.clear();
+        self.inline_query = None;
+        let reply = self.reply_to.take().map(|(id, _)| id);
+        Some((text, reply, self.editing.take()))
+    }
+
+    /// Forgets the reply, the edit, the lookup and closes the picker (a chat switch).
+    pub fn reset_for_chat(&mut self, draft: String) {
+        self.text = draft;
+        self.reply_to = None;
+        self.editing = None;
+        self.inline_query = None;
+        self.picker.open = false;
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,7 @@
 # tgrs-app
 
 The application and desktop services every tgrs frontend shares: the settings and
-`config.toml`, the logger, the headless session bridge the GUIs run on, and the desktop
+`config.toml`, the logger, the shared view-models (`session`) every frontend draws from, the headless session bridge the GUIs run on, and the desktop
 (keychain, portals, notifications, media). It parses no command line and draws nothing;
 the frontends (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`) do.
 
@@ -13,6 +13,7 @@ May depend on: `tgrs-core`, `tgrs-tdlib`; restricted libraries: `image`, `toml`,
 | `config` | Finding, reading and deserializing `config.toml` |
 | `settings` | The settings: command-line overrides > `config.toml` > built-in defaults |
 | `logger` | The `tracing` subscriber: a rotated file log, plus stderr when asked |
+| `session` | The shared view-models every frontend draws from: state, `Action`, `update` → `Effects` (backend commands, scroll, text boxes) for sign-in, the chat list, the timeline, the composer, overlays and media |
 | `bridge` | The headless Tokio session the GUIs share: the live TDLib backend and the offline demo |
 | `credentials` | The encrypted TDLib database's key, in the system keychain (feature `keychain`) |
 | `file_chooser` | Picking files to send through the XDG desktop portal (feature `file-chooser`) |

@@ -1,0 +1,172 @@
+use super::*;
+
+/// 2026-12-15 06:00 UTC: far from midnight in every time zone.
+const BASE: i32 = 1_797_314_400;
+const DAY: i32 = 86_400;
+const ME: i64 = 1;
+const ALICE: i64 = 2;
+
+fn msg(id: i64, from: i64, at: i32) -> MessageEntry {
+    MessageEntry::plain(id, TdMessageSender::User(from), "hi", at)
+}
+
+fn layout(last_read_inbox: i64) -> RowLayout {
+    RowLayout {
+        today: day_label(BASE + DAY),
+        me: ME,
+        last_read_inbox,
+        today_text: "Today".to_owned(),
+    }
+}
+
+fn message_row(idx: usize, is_grouped: bool, is_last_in_group: bool) -> TimelineRow {
+    TimelineRow::Message {
+        msg_index: idx,
+        is_grouped,
+        is_last_in_group,
+    }
+}
+
+#[test]
+fn rows_have_day_pills_groups_and_today() {
+    let messages = vec![
+        msg(1, ALICE, BASE),
+        msg(2, ALICE, BASE + 60),
+        msg(3, ME, BASE + 120),
+        msg(4, ME, BASE + DAY),
+    ];
+    let rows = build_rows(&messages, &layout(0));
+    assert_eq!(
+        rows,
+        vec![
+            TimelineRow::DateDivider(day_label(BASE)),
+            message_row(0, false, false),
+            message_row(1, true, true),
+            message_row(2, false, true),
+            TimelineRow::DateDivider("Today".to_owned()),
+            message_row(3, false, true),
+        ]
+    );
+}
+
+#[test]
+fn a_long_gap_starts_a_new_group() {
+    let messages = vec![
+        msg(1, ALICE, BASE),
+        msg(2, ALICE, BASE + GROUP_GAP_SECS + 1),
+    ];
+    let rows = build_rows(&messages, &layout(0));
+    assert_eq!(rows[1], message_row(0, false, true));
+    assert_eq!(rows[2], message_row(1, false, true));
+}
+
+#[test]
+fn unread_divider_counts_incoming_messages_only() {
+    let messages = vec![
+        msg(1, ALICE, BASE),
+        msg(2, ME, BASE + 10),
+        msg(3, ALICE, BASE + 20),
+        msg(4, ALICE, BASE + 30),
+    ];
+    let rows = build_rows(&messages, &layout(2));
+    assert_eq!(rows[3], TimelineRow::UnreadDivider(2));
+    assert_eq!(rows[4], message_row(2, false, false));
+}
+
+#[test]
+fn no_unread_divider_without_a_read_mark() {
+    let rows = build_rows(&[msg(1, ALICE, BASE)], &layout(0));
+    assert!(
+        !rows
+            .iter()
+            .any(|r| matches!(r, TimelineRow::UnreadDivider(_)))
+    );
+}
+
+#[test]
+fn refresh_reports_reset_prepend_and_replace() {
+    let mut t = TimelineState::default();
+    let first = t.refresh(vec![msg(5, ALICE, BASE)], &layout(0));
+    assert_eq!(
+        first,
+        (
+            TimelineChange::Reset { len: 2 },
+            Some(TimelineScroll::Bottom)
+        )
+    );
+    let prepended = t.refresh(
+        vec![
+            msg(3, ALICE, BASE - DAY),
+            msg(4, ALICE, BASE - DAY + 1),
+            msg(5, ALICE, BASE),
+        ],
+        &layout(0),
+    );
+    assert_eq!(prepended, (TimelineChange::Prepended { added: 3 }, None));
+    let replaced = t.refresh(
+        vec![
+            msg(3, ALICE, BASE - DAY),
+            msg(4, ALICE, BASE - DAY + 1),
+            msg(5, ALICE, BASE),
+            msg(6, ALICE, BASE + 1),
+        ],
+        &layout(0),
+    );
+    assert_eq!(
+        replaced,
+        (TimelineChange::Replaced { old: 5, new: 6 }, None)
+    );
+}
+
+#[test]
+fn jump_highlights_a_loaded_message_only() {
+    let mut t = TimelineState::default();
+    t.refresh(
+        vec![msg(1, ALICE, BASE), msg(2, ALICE, BASE + DAY)],
+        &layout(0),
+    );
+    assert_eq!(t.jump_to(2), Some(TimelineScroll::Row(3)));
+    assert_eq!(t.highlighted, Some(2));
+    assert_eq!(t.jump_to(99), None);
+    assert_eq!(t.highlighted, Some(2));
+}
+
+#[test]
+fn selection_toggles_ranges_and_sorts() {
+    let mut t = TimelineState::default();
+    t.refresh(
+        vec![
+            msg(1, ALICE, BASE),
+            msg(2, ALICE, BASE + 1),
+            msg(3, ME, BASE + 2),
+        ],
+        &layout(0),
+    );
+    t.select_range(3, 2);
+    assert_eq!(t.selected_ids(), vec![2, 3]);
+    t.toggle_selected(2);
+    t.toggle_selected(1);
+    assert_eq!(t.selected_ids(), vec![1, 3]);
+    let ids: Vec<i64> = t.selected_messages().iter().map(|m| m.id()).collect();
+    assert_eq!(ids, vec![1, 3]);
+}
+
+#[test]
+fn last_own_text_message_skips_others() {
+    let mut t = TimelineState::default();
+    t.refresh(vec![msg(1, ME, BASE), msg(2, ALICE, BASE + 1)], &layout(0));
+    assert_eq!(t.last_own_text_message(ME).map(MessageEntry::id), Some(1));
+    assert_eq!(t.last_own_text_message(42).map(MessageEntry::id), None);
+}
+
+#[test]
+fn chat_switch_forgets_per_chat_state() {
+    let mut t = TimelineState::default();
+    t.refresh(vec![msg(1, ALICE, BASE)], &layout(0));
+    t.toggle_selected(1);
+    t.highlighted = Some(1);
+    t.reply_returns.push(1);
+    t.clear_for_chat_switch();
+    assert!(t.rows.is_empty() && t.selected.is_empty() && t.reply_returns.is_empty());
+    assert_eq!(t.highlighted, None);
+}
