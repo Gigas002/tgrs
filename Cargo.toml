@@ -9,7 +9,9 @@ members = [
     "crates/tgrs-xilem",
     "crates/tgrs-gpui-ui",
     "crates/tgrs-gpui",
+    "crates/tgrs-egui-ui",
 ]
+exclude = ["patches"]
 resolver = "3"
 
 [workspace.package]
@@ -33,6 +35,25 @@ crossterm = { version = "0.29", features = ["event-stream"] }
 zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-secret-service-keyring-store", branch = "zbus-6", features = [
     "crypto-rust",
 ] }
+# Without `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants
+# another async runtime than Xilem's (docs/DECISIONS.md)
+eframe = { version = "0.38", default-features = false, features = [
+    "clipboard",
+    "links",
+    "system_fonts",
+    "wayland",
+    "wgpu",
+    "x11",
+] }
+egui = "0.38"
+egui_extras = { version = "0.38", default-features = false, features = [
+    "file",
+    "gif",
+    "image",
+    "svg",
+    "webp",
+] }
+egui_kittest = "0.38"
 fluent-bundle = "0.16"
 # The version Xilem has. All of them have to find fontconfig the same way, and egui looks
 # for it when it runs
@@ -87,9 +108,15 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
 unicode-width = "0.2"
 usvg = "0.47"
 wl-clipboard-rs = "0.9"
+winit = "0.30"
 xilem = "0.5"
 masonry_winit = "0.5"
 imaging_vello = "0.0.3"
+
+# Empty: only for the web, and its exact `unicode-properties` keeps egui out
+# (docs/DECISIONS.md). Remove once GPUI allows newer versions.
+[patch.crates-io]
+gpui_platform_web = { path = "patches/gpui_platform_web" }
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]

@@ -19,6 +19,8 @@ exceptions = [
     { allow = ["0BSD"], crate = "enum-iterator" },
     { allow = ["0BSD"], crate = "enum-iterator-derive" },
     { allow = ["CC0-1.0"], crate = "notify" },
+    # egui's own fonts, only in its tests
+    { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
 ]
 confidence-threshold = 0.8
 private = { ignore = true }

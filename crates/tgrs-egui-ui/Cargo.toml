@@ -1,0 +1,20 @@
+[package]
+name = "tgrs-egui-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "egui design system for tgrs-egui: tokens, icons, atoms, and molecules; no domain logic"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+egui.workspace = true
+egui_extras.workspace = true
+# The picture formats egui_extras decodes are features of `image`
+image.workspace = true
+
+[dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }
+
+[lints]
+workspace = true

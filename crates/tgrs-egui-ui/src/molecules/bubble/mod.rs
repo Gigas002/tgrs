@@ -1,0 +1,122 @@
+//! Message bubbles: as wide as what is in them, at the left or the right.
+
+use egui::{
+    Color32, CornerRadius, Frame, Layout, Margin, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2,
+    vec2,
+};
+
+use crate::tokens::NightPalette as P;
+
+/// How big `draw` comes out in at most `max` of space, without drawing it.
+pub fn measure(ui: &mut Ui, max: Vec2, draw: &mut dyn FnMut(&mut Ui)) -> Vec2 {
+    let area = Rect::from_min_size(ui.max_rect().min, max);
+    let mut probe = ui.new_child(
+        UiBuilder::new()
+            .id_salt("measure")
+            .max_rect(area)
+            .layout(Layout::top_down(egui::Align::Min))
+            .sizing_pass()
+            .invisible(),
+    );
+    draw(&mut probe);
+    probe.min_size()
+}
+
+/// What a bubble looks like.
+#[derive(Debug, Clone, Copy)]
+pub struct Bubble {
+    /// The user's own: at the right.
+    pub outgoing: bool,
+    /// Nothing around what is in it, for stickers.
+    pub bare: bool,
+    /// The widest it gets.
+    pub max_width: f32,
+}
+
+/// Draws `draw` in `bubble` at the bottom of the space there is.
+pub fn bubble(ui: &mut Ui, bubble: Bubble, draw: &mut dyn FnMut(&mut Ui)) {
+    let (pad, big, small, fill) = if bubble.bare {
+        (vec2(2.0, 2.0), 0, 0, Color32::TRANSPARENT)
+    } else if bubble.outgoing {
+        (vec2(12.0, 7.0), 12, 4, P::bubble_out())
+    } else {
+        (vec2(12.0, 7.0), 12, 4, P::bubble_in())
+    };
+    let space = ui.available_rect_before_wrap();
+    let widest = space.width().min(bubble.max_width) - pad.x * 2.0;
+    let inner = measure(ui, vec2(widest.max(0.0), f32::INFINITY), draw);
+    // Rounded up, or the last word of a line may wrap
+    let size = vec2(inner.x.ceil() + 0.5, inner.y) + pad * 2.0;
+    let left = if bubble.outgoing {
+        space.right() - size.x
+    } else {
+        space.left()
+    };
+    let rect = Rect::from_min_size(pos2(left, space.top()), size);
+    let (sw, se) = if bubble.outgoing {
+        (big, small)
+    } else {
+        (small, big)
+    };
+    let corners = CornerRadius {
+        nw: big,
+        ne: big,
+        sw,
+        se,
+    };
+    ui.painter().rect_filled(rect, corners, fill);
+    let mut content = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect.shrink2(pad))
+            .layout(Layout::top_down(egui::Align::Min)),
+    );
+    draw(&mut content);
+    ui.allocate_rect(rect, Sense::hover());
+}
+
+/// Something quoted in a bubble: `draw` beside a bar, on a darker background. It is hovered
+/// and clicked as one.
+pub fn quote(ui: &mut Ui, clickable: bool, draw: impl FnOnce(&mut Ui)) -> Response {
+    let sense = if clickable {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let inner = ui.scope_builder(UiBuilder::new().sense(sense), |ui| {
+        Frame::new()
+            .inner_margin(Margin {
+                left: 9,
+                right: 8,
+                top: 3,
+                bottom: 4,
+            })
+            .show(ui, |ui| {
+                if !ui.is_sizing_pass() {
+                    ui.set_width(ui.available_width());
+                }
+                ui.spacing_mut().item_spacing.y = 1.0;
+                draw(ui);
+            });
+    });
+    let response = inner.response;
+    let rect = response.rect;
+    let fill = if clickable && response.hovered() {
+        P::surface_elevated()
+    } else {
+        P::reply_bg()
+    };
+    let bar = Rect::from_min_max(rect.min, pos2(rect.left() + 2.0, rect.bottom()));
+    ui.painter().set(
+        behind,
+        egui::Shape::Vec(vec![
+            egui::Shape::rect_filled(rect, 6.0, fill),
+            egui::Shape::rect_filled(bar, 1.0, P::accent_text()),
+        ]),
+    );
+    if clickable {
+        crate::atoms::button::pointing(ui, response)
+    } else {
+        response
+    }
+}

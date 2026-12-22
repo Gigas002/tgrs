@@ -400,3 +400,31 @@ is selected; and the two-step password is shown while it is typed, because it ca
 text. Menus open in the side panel, not at the pointer, and files can be dropped on the
 window only on X11 (winit). **Alternatives**: a text box of our own on `parley` (a second editor with input
 methods, selection and accessibility to keep up with Masonry's).
+
+## 2026-12-23 egui for a frontend, tested through its accessibility tree
+
+**Decision** (the user asked for the frontend): `tgrs-egui` uses `eframe` 0.38 with its default
+features but two: it draws with `wgpu`, which Xilem already brings, and has Wayland, X11 and a
+clipboard. `default_fonts` is off because tgrs bundles no fonts; only the tests use egui's, to
+look the same everywhere. `accesskit` is off because it can't be built here: egui takes
+`accesskit_unix` on `async-io` and Xilem on `tokio`, Cargo turns both on in one workspace, and
+the crate refuses that. So **screen readers can't read `tgrs-egui`** until one of them lets us
+choose. `winit` is named only to have its own default features. `egui_extras` loads pictures, GIFs and SVGs. The session's shortcuts are
+taken out of the raw input before egui sees it (`keys/`), so egui's own handling of `Ctrl+C`,
+`Ctrl+X` and `Ctrl+V` is off. The timeline is a list of our own (`molecules/list`), because
+egui's `ScrollArea` needs all heights up front and starts at the top. Its tests run the whole
+app over the demo backend, polled by hand, and read the screen back from the tree made for
+screen readers (`egui_kittest`, tests only). Files can be dropped on the window only on X11
+(winit). **Alternatives**: a patched copy of `egui-winit`
+(three thousand lines to keep up to date for one line of its manifest); `eframe` with `glow` (a
+second graphics stack); comparing
+screenshots, which change with every font and driver.
+
+## 2026-12-23 An empty gpui_platform_web
+
+**Decision**: `[patch.crates-io]` replaces GPUI's browser backend with an empty crate
+(`patches/gpui_platform_web`). **Why**: it is never compiled for a desktop, but Cargo still
+resolves it, and it wants exactly `unicode-properties` 0.1.3 while egui 0.38 needs 0.1.5, so
+the two can't be in one workspace. Remove it once GPUI allows newer versions.
+**Alternatives**: egui 0.36, two releases old; a workspace of its own for egui, outside the
+gates and the shared lock file.
