@@ -297,7 +297,7 @@ pub enum GuiCommand {
 }
 
 /// Events sent from the shared Tokio backend to a GUI frontend.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum GuiEvent {
     /// Auth prompt changed.
     AuthPrompt(AuthPrompt),

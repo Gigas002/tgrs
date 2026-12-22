@@ -1,0 +1,833 @@
+//! The open overlay as one generic drawer: a title, maybe a text box, tabs, a profile
+//! header, lines of text, clickable rows, a grid of pictures and a members list. Every
+//! frontend draws any overlay with the same few widgets; what a click does is the
+//! [`Action`] the row carries.
+
+use std::path::{Path, PathBuf};
+
+use tgrs_core::model::{
+    Audience, MediaKind, MessageEntry, NotificationOption, NotificationTarget, PrivacyRules,
+    ProfileField, SharedMediaFilter, TransferState, format_short_timestamp, format_size,
+};
+
+use super::initials;
+use crate::{
+    bridge::{GuiCommand, NOTIFICATION_SCOPES},
+    photo::can_send_as_photo,
+    session::{Action, ChatOp, MessageOp, Open, Overlay, Session},
+};
+
+/// Shared media shown before `Load more` appears.
+const SHARED_MEDIA_PAGE: usize = 50;
+/// Chats offered by the forward picker.
+const FORWARD_CHATS: usize = 50;
+/// File names listed by the send prompt.
+const SEND_FILES_LISTED: usize = 6;
+
+/// The keyboard and mouse reference.
+pub const SHORTCUTS: &[&str] = &[
+    "Enter — Send message / Shift+Enter — Newline",
+    "Ctrl+B / Ctrl+I — Bold (**text**) / Italic (__text__)",
+    "Ctrl+Shift+X / M / P — Strike (~~) / Code (`) / Spoiler (||)",
+    "Ctrl+V — Paste text, clipboard image, or copied files",
+    "Drag & drop files onto chat — Send media/files with optional caption",
+    "↑ (empty composer) — Edit last outgoing message",
+    "Ctrl+C — Copy highlighted text or selected messages",
+    "Ctrl+F — Search messages in current chat",
+    "Ctrl+K — Focus sidebar chat search",
+    "Alt+↑/↓ or Ctrl+PgUp/PgDn — Previous / Next chat",
+    "Ctrl+Shift+↑/↓ — Previous / Next folder",
+    "Ctrl+1..8 — Open pinned chat 1..8 · Ctrl+0 Saved · Ctrl+9 Archive",
+    "Ctrl+R — Toggle chat read/unread",
+    "Esc — Close popover, drawer, reply, or selection",
+    "Drag inside bubble — Select text; right-click for Quote & Reply",
+    "Double-click message row — Quick reply",
+    "Click reply quote — Jump to original; click ↩ (Ctrl+Click ↓ for bottom)",
+    "Right-click chat or message — Context menu & reactions",
+    "Ctrl+Click or drag across rows — Multi-select for copy/forward/delete",
+    "@gif / @pic / @vid <query> — Inline bot results",
+    "Config — ~/.config/tgrs/config.toml (shared by every tgrs frontend)",
+];
+
+/// A clickable row.
+#[derive(Debug, Clone)]
+pub struct DrawerRow {
+    /// The main line.
+    pub title: String,
+    /// The second line; may be empty.
+    pub subtitle: String,
+    /// What a click does; `None`: not clickable.
+    pub action: Option<Action>,
+    /// A checkbox state, for rows that toggle.
+    pub checked: Option<bool>,
+}
+
+impl DrawerRow {
+    fn new(title: impl Into<String>, subtitle: impl Into<String>, action: Option<Action>) -> Self {
+        Self {
+            title: title.into(),
+            subtitle: subtitle.into(),
+            action,
+            checked: None,
+        }
+    }
+
+    fn toggle(
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        checked: bool,
+        action: Action,
+    ) -> Self {
+        Self {
+            checked: Some(checked),
+            ..Self::new(title, subtitle, Some(action))
+        }
+    }
+}
+
+/// A tab or a chip.
+#[derive(Debug, Clone)]
+pub struct DrawerTab {
+    /// Its name.
+    pub label: String,
+    /// It is the one shown.
+    pub active: bool,
+    /// What a click does.
+    pub action: Action,
+}
+
+/// A picture of a grid.
+#[derive(Debug, Clone)]
+pub struct DrawerTile {
+    /// The downloaded picture.
+    pub image: Option<PathBuf>,
+    /// What is shown without a picture.
+    pub label: String,
+    /// What a click does.
+    pub action: Option<Action>,
+}
+
+/// A member of a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberVm {
+    /// The user.
+    pub user_id: i64,
+    /// Their name.
+    pub name: String,
+    /// Their initials.
+    pub initials: String,
+    /// Their status; may be empty.
+    pub status: String,
+    /// They are online.
+    pub online: bool,
+    /// `admin`, `owner`...
+    pub role: Option<String>,
+}
+
+/// The header of a profile.
+#[derive(Debug, Clone)]
+pub struct ProfileHeaderVm {
+    /// The chat.
+    pub chat_id: i64,
+    /// Its name.
+    pub name: String,
+    /// The initials for the avatar placeholder.
+    pub initials: String,
+    /// The downloaded avatar.
+    pub avatar: Option<PathBuf>,
+    /// Online status or member count; may be empty.
+    pub status: String,
+    /// `@username`; may be empty.
+    pub username: String,
+    /// The bio; may be empty.
+    pub bio: String,
+    /// Quick actions: mute, pin, archive.
+    pub buttons: Vec<DrawerTab>,
+}
+
+/// A text box of the drawer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrawerInput {
+    /// The placeholder.
+    pub placeholder: &'static str,
+    /// What Enter does, under the box; may be empty.
+    pub hint: &'static str,
+}
+
+/// The open overlay as drawn.
+#[derive(Debug, Clone)]
+pub struct DrawerVm {
+    /// The heading.
+    pub title: String,
+    /// The profile header.
+    pub profile: Option<ProfileHeaderVm>,
+    /// Tabs or chips (profile fields, shared-media tabs).
+    pub tabs: Vec<DrawerTab>,
+    /// The text box.
+    pub input: Option<DrawerInput>,
+    /// `Loading…`, `No … yet`.
+    pub notice: Option<String>,
+    /// Lines of text (the shortcuts, the files to send).
+    pub lines: Vec<String>,
+    /// The rows.
+    pub rows: Vec<DrawerRow>,
+    /// A grid of pictures (photos, videos, GIFs).
+    pub grid: Vec<DrawerTile>,
+    /// The row after the list (`Load more`).
+    pub footer: Option<DrawerRow>,
+    /// `MEMBERS · N` and the members.
+    pub members: Option<(String, Vec<MemberVm>)>,
+}
+
+impl DrawerVm {
+    fn titled(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            profile: None,
+            tabs: Vec::new(),
+            input: None,
+            notice: None,
+            lines: Vec::new(),
+            rows: Vec::new(),
+            grid: Vec::new(),
+            footer: None,
+            members: None,
+        }
+    }
+}
+
+/// The next audience a privacy setting cycles to.
+pub fn next_audience(mut rules: PrivacyRules) -> PrivacyRules {
+    rules.audience = match rules.audience {
+        Audience::Everybody => Audience::Contacts,
+        Audience::Contacts => Audience::Nobody,
+        Audience::Nobody => Audience::Everybody,
+    };
+    rules
+}
+
+/// `On` or `Off`.
+fn on_off(on: bool) -> &'static str {
+    if on { "On" } else { "Off" }
+}
+
+fn cmd(c: GuiCommand) -> Option<Action> {
+    Some(Action::Command(c))
+}
+
+fn jump(message_id: i64) -> Option<Action> {
+    Some(Action::JumpTo {
+        message_id,
+        from: None,
+    })
+}
+
+impl Session {
+    /// The open overlay as drawn; `None` when no overlay is open.
+    pub fn drawer_vm(&self) -> Option<DrawerVm> {
+        Some(match &self.overlay {
+            Overlay::None => return None,
+            Overlay::MainMenu => self.main_menu_vm(),
+            Overlay::Report { .. } => {
+                let mut d = DrawerVm::titled("Report");
+                d.input = Some(DrawerInput {
+                    placeholder: "What is wrong (optional)",
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    "Submit report",
+                    "Send the report to Telegram",
+                    Some(Action::SubmitReport),
+                ));
+                d
+            }
+            Overlay::ReactionPicker {
+                message_id, emojis, ..
+            } => {
+                let mut d = DrawerVm::titled("Reactions");
+                if emojis.is_empty() {
+                    d.notice = Some("No reactions allowed here".to_owned());
+                }
+                d.tabs = emojis
+                    .iter()
+                    .map(|e| DrawerTab {
+                        label: e.clone(),
+                        active: false,
+                        action: Action::Message(MessageOp::React(e.clone()), *message_id),
+                    })
+                    .collect();
+                d
+            }
+            Overlay::CommandGuide => {
+                let mut d = DrawerVm::titled("Shortcuts & Guide");
+                d.lines = SHORTCUTS.iter().map(|&s| s.to_owned()).collect();
+                d
+            }
+            Overlay::EditProfile { field, .. } => {
+                let mut d = DrawerVm::titled("Edit profile");
+                d.tabs = ProfileField::ALL
+                    .into_iter()
+                    .map(|f| DrawerTab {
+                        label: f.label().to_owned(),
+                        active: f == *field,
+                        action: Action::EditProfileField(f),
+                    })
+                    .collect();
+                d.input = Some(DrawerInput {
+                    placeholder: field.label(),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    format!("Save {}", field.label().to_lowercase()),
+                    "Press Enter or click to update your Telegram profile",
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
+            Overlay::FindChat { .. } => {
+                let mut d = DrawerVm::titled("Find @username");
+                d.input = Some(DrawerInput {
+                    placeholder: "@username",
+                    hint: "Press Enter to open the chat",
+                });
+                d
+            }
+            Overlay::SearchMessages { results, .. } => {
+                let mut d = DrawerVm::titled("Search messages");
+                d.input = Some(DrawerInput {
+                    placeholder: "Search this chat",
+                    hint: "Press Enter to search",
+                });
+                d.rows = results
+                    .iter()
+                    .map(|m| {
+                        DrawerRow::new(
+                            m.pinned_strip_preview(60),
+                            format_short_timestamp(m.timestamp()),
+                            jump(m.id()),
+                        )
+                    })
+                    .collect();
+                d
+            }
+            Overlay::GlobalSearch { results, .. } => {
+                let mut d = DrawerVm::titled("Search all chats");
+                d.input = Some(DrawerInput {
+                    placeholder: "Search every chat",
+                    hint: "Press Enter to search",
+                });
+                d.rows = results
+                    .iter()
+                    .map(|hit| {
+                        DrawerRow::new(
+                            hit.message.pinned_strip_preview(60),
+                            format!(
+                                "{} · {}",
+                                hit.chat_title,
+                                format_short_timestamp(hit.message.timestamp())
+                            ),
+                            Some(Action::JumpToChatMessage {
+                                chat_id: hit.chat_id,
+                                message_id: hit.message.id(),
+                            }),
+                        )
+                    })
+                    .collect();
+                d
+            }
+            Overlay::PinnedMessages { messages } => {
+                let mut d = DrawerVm::titled("Pinned messages");
+                if messages.is_empty() {
+                    d.notice = Some("No pinned messages".to_owned());
+                }
+                d.rows = messages
+                    .iter()
+                    .map(|m| {
+                        DrawerRow::new(
+                            m.pinned_strip_preview(70),
+                            format_short_timestamp(m.timestamp()),
+                            jump(m.id()),
+                        )
+                    })
+                    .collect();
+                d
+            }
+            Overlay::Topics => {
+                let mut d = DrawerVm::titled("Topics");
+                d.rows.push(DrawerRow::new(
+                    "All messages",
+                    "View the entire forum",
+                    Some(Action::SelectTopic(None)),
+                ));
+                d.rows
+                    .extend(self.store.open_chat_topics_snapshot().into_iter().map(|t| {
+                        let sub = t
+                            .last_message
+                            .as_ref()
+                            .map(|m| m.pinned_strip_preview(40))
+                            .unwrap_or_default();
+                        DrawerRow::new(t.name, sub, Some(Action::SelectTopic(Some(t.topic_id))))
+                    }));
+                d
+            }
+            Overlay::Profile {
+                chat_id,
+                tab,
+                items,
+                loading,
+            } => self.profile_vm(*chat_id, *tab, items, *loading),
+            Overlay::ForwardPicker {
+                filter, send_copy, ..
+            } => {
+                let mut d = DrawerVm::titled("Forward to…");
+                d.input = Some(DrawerInput {
+                    placeholder: "Search chats",
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::toggle(
+                    "Hide sender name (send as copy)",
+                    "Forward without the author header",
+                    *send_copy,
+                    Action::ToggleForwardCopy,
+                ));
+                let needle = filter.trim().to_lowercase();
+                d.rows.extend(
+                    self.store
+                        .chat_list()
+                        .into_iter()
+                        .filter(|c| {
+                            needle.is_empty() || c.chat_name.to_lowercase().contains(&needle)
+                        })
+                        .take(FORWARD_CHATS)
+                        .map(|c| {
+                            DrawerRow::new(
+                                c.chat_name,
+                                format!("Chat #{}", c.chat_id),
+                                Some(Action::ForwardTo(c.chat_id)),
+                            )
+                        }),
+                );
+                d
+            }
+            Overlay::SendAsPrompt { paths, .. } => {
+                let mut d = DrawerVm::titled("Send media");
+                d.lines = paths
+                    .iter()
+                    .take(SEND_FILES_LISTED)
+                    .map(|p| {
+                        Path::new(p)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(p)
+                            .to_owned()
+                    })
+                    .collect();
+                let extra = paths.len().saturating_sub(d.lines.len());
+                if extra > 0 {
+                    d.lines.push(format!("+{extra} more file(s)"));
+                }
+                d.input = Some(DrawerInput {
+                    placeholder: "Optional caption",
+                    hint: "",
+                });
+                if paths.iter().any(can_send_as_photo) {
+                    d.rows.push(DrawerRow::new(
+                        "Send as compressed photo",
+                        "Fast inline preview",
+                        Some(Action::SendFilesAs(true)),
+                    ));
+                }
+                d.rows.push(DrawerRow::new(
+                    "Send as original file",
+                    "No compression",
+                    Some(Action::SendFilesAs(false)),
+                ));
+                d
+            }
+            Overlay::Sessions { sessions } => {
+                let mut d = DrawerVm::titled("Active sessions");
+                d.rows.push(DrawerRow::new(
+                    "Terminate all other sessions",
+                    "Log out all other devices",
+                    cmd(GuiCommand::TerminateAllOtherSessions),
+                ));
+                d.rows.extend(sessions.iter().map(|s| {
+                    DrawerRow::new(
+                        format!("{} · {}", s.application, s.device),
+                        format!(
+                            "{} · {}",
+                            s.location,
+                            if s.is_current {
+                                "current"
+                            } else {
+                                &s.last_active
+                            }
+                        ),
+                        (!s.is_current)
+                            .then_some(Action::Command(GuiCommand::TerminateSession(s.id))),
+                    )
+                }));
+                d
+            }
+            Overlay::Storage { usage } => {
+                let mut d = DrawerVm::titled("Storage & cache");
+                match usage {
+                    None => d.notice = Some("Loading…".to_owned()),
+                    Some(u) => {
+                        d.rows.push(DrawerRow::new(
+                            format!("Clear all cache ({})", format_size(u.files_size)),
+                            format!("{} cached files", u.file_count),
+                            cmd(GuiCommand::ClearCache(None)),
+                        ));
+                        d.rows.extend(u.chats.iter().map(|c| {
+                            DrawerRow::new(
+                                c.title.clone(),
+                                format!("{} ({} files)", format_size(c.size), c.count),
+                                cmd(GuiCommand::ClearCache(Some(c.chat_id))),
+                            )
+                        }));
+                    }
+                }
+                d
+            }
+            Overlay::Downloads => {
+                let mut d = DrawerVm::titled("Downloads");
+                let transfers = self.store.transfers();
+                if transfers.is_empty() {
+                    d.notice = Some("No downloads yet".to_owned());
+                }
+                d.rows = transfers
+                    .into_iter()
+                    .map(|t| {
+                        let icon = match t.state {
+                            TransferState::Downloading => "⬇",
+                            TransferState::Paused => "⏸",
+                            TransferState::Done => "✓",
+                            TransferState::Cancelled | TransferState::Failed(_) => "✗",
+                        };
+                        DrawerRow::new(
+                            format!("{icon} {}", t.name),
+                            t.status_text(),
+                            cmd(GuiCommand::ToggleTransfer(t.file_id)),
+                        )
+                    })
+                    .collect();
+                d
+            }
+            Overlay::BlockedList { blocked } => {
+                let mut d = DrawerVm::titled("Blocked users");
+                if blocked.is_empty() {
+                    d.notice = Some("Nobody is blocked".to_owned());
+                }
+                d.rows = blocked
+                    .iter()
+                    .map(|b| {
+                        DrawerRow::new(
+                            b.name.clone(),
+                            "Click to unblock",
+                            cmd(GuiCommand::UnblockSender(b.sender)),
+                        )
+                    })
+                    .collect();
+                d
+            }
+            Overlay::PrivacySettings { settings } => {
+                let mut d = DrawerVm::titled("Privacy & security");
+                match settings {
+                    None => d.notice = Some("Loading…".to_owned()),
+                    Some(ps) => {
+                        d.rows.push(DrawerRow::toggle(
+                            "Show read date",
+                            "Click to toggle",
+                            ps.show_read_date,
+                            Action::Command(GuiCommand::SetShowReadDate(!ps.show_read_date)),
+                        ));
+                        d.rows.extend(ps.rules.iter().map(|(setting, rules)| {
+                            DrawerRow::new(
+                                setting.label(),
+                                rules.audience.label(),
+                                cmd(GuiCommand::SetPrivacyRules(
+                                    *setting,
+                                    next_audience(rules.clone()),
+                                )),
+                            )
+                        }));
+                    }
+                }
+                d
+            }
+            Overlay::NotificationSettings { settings } => {
+                let mut d = DrawerVm::titled("Notifications");
+                match settings {
+                    None => d.notice = Some("Loading…".to_owned()),
+                    Some(ns) => {
+                        for scope in NOTIFICATION_SCOPES {
+                            let s = ns.scope(scope);
+                            for (option, on) in [
+                                (NotificationOption::Alerts, s.is_some_and(|s| s.alerts)),
+                                (NotificationOption::Preview, s.is_some_and(|s| s.preview)),
+                                (NotificationOption::Mentions, s.is_some_and(|s| s.mentions)),
+                                (
+                                    NotificationOption::PinnedMessages,
+                                    s.is_some_and(|s| s.pinned_messages),
+                                ),
+                            ] {
+                                d.rows.push(DrawerRow::toggle(
+                                    format!("{} · {}", scope.label(), option.label()),
+                                    on_off(on),
+                                    on,
+                                    Action::Command(GuiCommand::SetNotificationOption(
+                                        NotificationTarget::Scope(scope),
+                                        option,
+                                        !on,
+                                    )),
+                                ));
+                            }
+                        }
+                    }
+                }
+                d
+            }
+        })
+    }
+
+    fn main_menu_vm(&self) -> DrawerVm {
+        let mut d = DrawerVm::titled("Menu");
+        let open = |o: Open| Some(Action::Open(o));
+        d.rows = vec![
+            DrawerRow::new(
+                "Edit profile",
+                "Change first name, last name, bio, or @username",
+                open(Open::EditProfile),
+            ),
+            DrawerRow::new(
+                "Saved Messages",
+                "Your cloud notes",
+                Some(Action::OpenSavedMessages),
+            ),
+            DrawerRow::new(
+                "Search all chats",
+                "Search messages across every chat",
+                open(Open::GlobalSearch),
+            ),
+            DrawerRow::new(
+                "Find @username",
+                "Open a public chat or user",
+                open(Open::FindChat),
+            ),
+            DrawerRow::new(
+                "Active sessions",
+                "View and terminate devices",
+                open(Open::Sessions),
+            ),
+            DrawerRow::new(
+                "Storage & cache",
+                "Inspect and clear the TDLib cache",
+                open(Open::Storage),
+            ),
+            DrawerRow::new(
+                "Downloads",
+                "Active and recent file transfers",
+                open(Open::Downloads),
+            ),
+            DrawerRow::new(
+                "Blocked users",
+                "Manage blocked senders",
+                open(Open::BlockedList),
+            ),
+            DrawerRow::new(
+                "Privacy & security",
+                "Read dates and privacy rules",
+                open(Open::Privacy),
+            ),
+            DrawerRow::new(
+                "Notifications",
+                "Configure desktop alerts",
+                open(Open::NotificationSettings(None)),
+            ),
+            DrawerRow::new(
+                "Shortcuts & guide",
+                "Keyboard and mouse reference",
+                open(Open::CommandGuide),
+            ),
+        ];
+        d
+    }
+
+    fn profile_vm(
+        &self,
+        chat_id: i64,
+        tab: SharedMediaFilter,
+        items: &[MessageEntry],
+        loading: bool,
+    ) -> DrawerVm {
+        let mut d = DrawerVm::titled("Chat Info");
+        let prof = self.store.profile(chat_id);
+        let name = prof
+            .as_ref()
+            .map(|p| p.name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| format!("Chat #{chat_id}"));
+        let st = self.store.chat_state(chat_id);
+        let flag = |f: fn(&tgrs_core::model::ChatState) -> bool| st.as_ref().is_some_and(f);
+        let button = |on: bool, yes: &str, no: &str, op: ChatOp| DrawerTab {
+            label: if on { yes } else { no }.to_owned(),
+            active: false,
+            action: Action::Chat(op, chat_id),
+        };
+        d.profile = Some(ProfileHeaderVm {
+            chat_id,
+            initials: initials(&name),
+            avatar: self
+                .store
+                .chat_list()
+                .iter()
+                .chain(self.store.archived_chat_list().iter())
+                .find(|c| c.chat_id == chat_id)
+                .and_then(|c| c.photo.as_ref())
+                .and_then(|p| self.media.path(p.id).cloned()),
+            name,
+            status: prof.as_ref().map(|p| p.status.clone()).unwrap_or_default(),
+            username: prof
+                .as_ref()
+                .and_then(|p| p.usernames.first())
+                .map(|u| format!("@{u}"))
+                .unwrap_or_default(),
+            bio: prof.as_ref().map(|p| p.bio.clone()).unwrap_or_default(),
+            buttons: vec![
+                button(flag(|s| s.is_muted), "Unmute", "Mute", ChatOp::ToggleMute),
+                button(flag(|s| s.is_pinned), "Unpin", "Pin", ChatOp::TogglePin),
+                button(
+                    flag(|s| s.is_archived),
+                    "Unarchive",
+                    "Archive",
+                    ChatOp::ToggleArchive,
+                ),
+                DrawerTab {
+                    label: "Notifications".to_owned(),
+                    active: false,
+                    action: Action::Open(Open::NotificationSettings(Some(chat_id))),
+                },
+            ],
+        });
+        d.tabs = SharedMediaFilter::ALL
+            .into_iter()
+            .map(|t| DrawerTab {
+                label: t.label().to_owned(),
+                active: t == tab,
+                action: Action::SetProfileTab(t),
+            })
+            .collect();
+        let grid = matches!(
+            tab,
+            SharedMediaFilter::Photos | SharedMediaFilter::Videos | SharedMediaFilter::Gifs
+        );
+        if items.is_empty() {
+            d.notice = Some(if loading {
+                "Loading…".to_owned()
+            } else {
+                format!("No shared {} yet", tab.label().to_lowercase())
+            });
+        } else if grid {
+            d.grid = items
+                .iter()
+                .map(|m| {
+                    let media = m.media();
+                    let image = media.and_then(|md| {
+                        (md.kind == MediaKind::Animation)
+                            .then(|| self.media.path(md.file.id).cloned())
+                            .flatten()
+                            .or_else(|| {
+                                md.inline_preview()
+                                    .and_then(|p| self.media.path(p.id).cloned())
+                            })
+                    });
+                    DrawerTile {
+                        image,
+                        label: media
+                            .map(|md| md.kind.label())
+                            .unwrap_or("Media")
+                            .to_owned(),
+                        action: media
+                            .filter(|md| md.kind != MediaKind::Animation)
+                            .map(|md| Action::Command(GuiCommand::OpenMediaItem(md.clone()))),
+                    }
+                })
+                .collect();
+        } else {
+            d.rows = items
+                .iter()
+                .map(|m| {
+                    let ts = format_short_timestamp(m.timestamp());
+                    if tab == SharedMediaFilter::Links {
+                        let url = m
+                            .link_preview()
+                            .map(|lp| lp.url.clone())
+                            .or_else(|| m.links().into_iter().next())
+                            .unwrap_or_default();
+                        let title = m
+                            .link_preview()
+                            .map(|lp| {
+                                [&lp.title, &lp.site_name, &lp.url]
+                                    .into_iter()
+                                    .find(|s| !s.is_empty())
+                                    .cloned()
+                                    .unwrap_or_default()
+                            })
+                            .unwrap_or_else(|| m.pinned_strip_preview(56));
+                        let sub = if url.is_empty() {
+                            ts
+                        } else {
+                            format!("{ts} · {url}")
+                        };
+                        let action =
+                            (!url.is_empty()).then_some(Action::Command(GuiCommand::OpenUrl(url)));
+                        DrawerRow::new(title, sub, action)
+                    } else {
+                        let media = m.media();
+                        DrawerRow::new(
+                            media
+                                .map(tgrs_core::model::Media::suggested_file_name)
+                                .unwrap_or_else(|| m.pinned_strip_preview(48)),
+                            format!(
+                                "{} · {ts}",
+                                media
+                                    .map(|md| format_size(md.file.size))
+                                    .unwrap_or_default()
+                            ),
+                            media.map(|md| Action::Command(GuiCommand::OpenMediaItem(md.clone()))),
+                        )
+                    }
+                })
+                .collect();
+        }
+        if items.len() >= SHARED_MEDIA_PAGE && !loading {
+            d.footer = Some(DrawerRow::new(
+                "Load more",
+                "",
+                Some(Action::LoadMoreSharedMedia),
+            ));
+        }
+        let members = self.store.chat_members_preview(chat_id);
+        if !members.is_empty() {
+            d.members = Some((
+                format!("MEMBERS · {}", members.len()),
+                members
+                    .into_iter()
+                    .map(|m| MemberVm {
+                        user_id: m.user_id,
+                        initials: initials(&m.name),
+                        name: m.name,
+                        status: m.status,
+                        online: m.is_online,
+                        role: m.role,
+                    })
+                    .collect(),
+            ));
+        }
+        d
+    }
+}
+
+#[cfg(test)]
+mod tests;

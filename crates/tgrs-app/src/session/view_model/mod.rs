@@ -6,6 +6,8 @@ pub mod auth;
 pub mod chat;
 pub mod chat_list;
 pub mod composer;
+pub mod drawer;
+pub mod menu;
 pub mod message;
 
 /// How a chat or a message was read, for its check marks.

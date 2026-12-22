@@ -178,6 +178,10 @@ pub enum MessageOp {
     Select,
     /// Copy its text.
     Copy,
+    /// Copy this part of its text (a mouse selection).
+    CopyText(String),
+    /// Copy its code blocks.
+    CopyCode,
     /// Copy its link.
     CopyLink,
     /// Open its media with the default application.
@@ -232,7 +236,7 @@ pub enum Open {
 }
 
 /// Everything that can happen to a session: what the user did and what the backend said.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Action {
     /// The backend reported something.
     Backend(GuiEvent),
@@ -1291,6 +1295,16 @@ impl Session {
             MessageOp::Copy => {
                 if let Some(m) = msg {
                     fx.send(GuiCommand::CopyText(m.message_content_to_string()));
+                }
+            }
+            MessageOp::CopyText(text) => {
+                if !text.is_empty() {
+                    fx.send(GuiCommand::CopyText(text));
+                }
+            }
+            MessageOp::CopyCode => {
+                if let Some(code) = msg.and_then(|m| m.code_blocks_text()) {
+                    fx.send(GuiCommand::CopyText(code));
                 }
             }
             MessageOp::CopyLink => {
