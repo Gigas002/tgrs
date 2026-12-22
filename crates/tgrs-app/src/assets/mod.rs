@@ -79,6 +79,10 @@ icons! {
     Edit = "edit",
     /// Emoji, stickers and GIFs.
     Emoji = "emoji",
+    /// Show a password.
+    Eye = "eye",
+    /// Hide a password.
+    EyeOff = "eye_off",
     /// All chats.
     FolderAll = "folder_all",
     /// Archived chats.

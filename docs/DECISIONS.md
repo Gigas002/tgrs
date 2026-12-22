@@ -383,11 +383,13 @@ here for the same look). **Cost**: about 60 more crates; its version is tied to 
 
 ## 2026-12-23 fontique for the system's fonts
 
-**Decision**: `tgrs_app::fonts` (feature `fonts`, the GUIs only) asks `fontique` 0.14
-(Linebender's, part of Parley, already here through Xilem) which family `sans-serif` or
-`monospace` is on this system. **Why**: GPUI knows only family names: with the default
+**Decision**: `tgrs_app::fonts` (feature `fonts`, the GUIs only) asks `fontique` 0.12
+(Linebender's, part of Parley, the version Xilem has) which family `sans-serif` or
+`monospace` is on this system, and for egui which file it is in. **Why**: GPUI knows only family names: with the default
 `sans-serif` it took any font, one without bold here; Parley takes all sans-serif fonts at
-once, and with them emoji without color. **Alternatives**: `fontdb`, also here already,
+once, and with them emoji without color; egui takes files. It loads fontconfig when it
+runs (`fontconfig-dlopen`), because eframe turns that on for its own `fontique`, and the two
+share the binding to fontconfig. **Alternatives**: `fontdb`, also here already,
 takes the first alias in fontconfig's files, installed or not; running `fc-match`.
 
 ## 2026-12-23 What Xilem can't do yet

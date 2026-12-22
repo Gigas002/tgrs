@@ -15,8 +15,10 @@ fn a_family_stays_itself() {
             shared: false,
             system_fonts: false,
         }),
+        sources: SourceCache::default(),
     };
     assert_eq!(fonts.family("Noto Sans"), "Noto Sans");
     // Without fonts there is nothing better
     assert_eq!(fonts.family("monospace"), "monospace");
+    assert!(fonts.file("monospace", true).is_none());
 }

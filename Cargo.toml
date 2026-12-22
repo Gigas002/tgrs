@@ -34,7 +34,9 @@ zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-s
     "crypto-rust",
 ] }
 fluent-bundle = "0.16"
-fontique = "0.14"
+# The version Xilem has. All of them have to find fontconfig the same way, and egui looks
+# for it when it runs
+fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
 futures = { version = "0.3", default-features = false, features = [
     "std",
     "async-await",
