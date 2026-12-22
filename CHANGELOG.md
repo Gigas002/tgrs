@@ -16,10 +16,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 - `tgrs-ratatui --demo`: sample chats without Telegram or a network, as the GUIs have.
 - `tgrs-ratatui`: search across every chat (leader `g`), the next unread mention (leader `@`), Saved Messages (leader `0`), inline bots (`@gif cats`), emoji and GIFs in the sticker picker, shared media in profiles, and a caption that can still be edited when sending files.
+- `tgrs-xilem`: the keyboard shortcuts `tgrs-gpui` has, text boxes that get the focus when they open, and `Shift+Enter` for a new line.
 - GUIs: more chats load as the chat list is scrolled; a search says when it is running and when it found nothing.
 
 ### Fixed
 
+- `tgrs-gpui`: shortcuts work before anything is clicked, and after a side panel closes.
+- GUIs: a group's header says `3 members`, not `3`.
 - `tgrs-xilem`: forwarded messages said "Forwarded from" twice.
 - GUIs: "Edit" is offered only for your own messages and a channel's posts; a private chat's info no longer lists "members"; bubbles wrap when the side panel narrows the chat.
 - `tgrs-xilem`: tabs, emojis, stickers and shared pictures wrap in the side panel instead of running out of it.
