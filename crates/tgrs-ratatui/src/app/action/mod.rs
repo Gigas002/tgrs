@@ -250,8 +250,8 @@ pub enum Action {
 
     /// GetMe action.
     GetMe,
-    /// LoadChats action with a `ChatList` and a limit.
-    LoadChats(TdChatList, i32),
+    /// Load more chats of a list.
+    LoadChats(TdChatList),
     /// SendMessage action with a `String`.
     /// The first parameter is the `text`.
     /// The second parameter is the `reply_to` field.
@@ -536,8 +536,6 @@ pub enum Action {
     StorageClearChat,
     /// Delete cached files: one chat's, or all of them.
     ClearCache(Option<i64>),
-    /// Trim the file cache to the `[media]` limits.
-    TrimCache,
 
     /// List your active sessions.
     ShowSessions,

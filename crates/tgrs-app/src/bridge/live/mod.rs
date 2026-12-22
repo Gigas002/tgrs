@@ -281,7 +281,7 @@ async fn run_live_backend(
     });
     let result = connection.sign_in(&mut authenticator, &config).await;
     let _ = signed_in.send(());
-    let Ok((mut cmd_rx, mut quit, quitting)) = forward.await else {
+    let Ok((cmd_rx, quit, quitting)) = forward.await else {
         return;
     };
     if let Err(e) = result {
@@ -295,8 +295,23 @@ async fn run_live_backend(
     }
 
     let _ = ev_tx.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
-    let backend = Backend::new(connection.client.requests(), store, config, ev_tx.clone());
-    if settings.media.trims_cache() {
+    serve(&mut connection, store, config, cmd_rx, ev_tx, quit).await;
+    connection.close(&mut authenticator).await;
+}
+
+/// Runs `commands` on the signed-in `connection` and tells what comes of them, and of
+/// Telegram's updates, to `events`; until `quit`, or the client is signed out.
+pub async fn serve(
+    connection: &mut Connection,
+    store: Arc<Store>,
+    config: BackendConfig,
+    mut commands: UnboundedReceiver<BackendCommand>,
+    events: UnboundedSender<BackendEvent>,
+    mut quit: oneshot::Receiver<()>,
+) {
+    let trims_cache = config.media.trims_cache();
+    let backend = Backend::new(connection.client.requests(), store, config, events.clone());
+    if trims_cache {
         backend.run(BackendCommand::TrimCache);
     }
 
@@ -317,15 +332,14 @@ async fn run_live_backend(
                 }
                 None => break,
             },
-            command = cmd_rx.recv() => match command {
+            command = commands.recv() => match command {
                 Some(command) => backend.run(command),
                 None => break,
             },
             _ = flush.tick(), if changed != Changed::default() => {
                 let Changed { sidebar, timeline } = std::mem::take(&mut changed);
-                let _ = ev_tx.send(BackendEvent::StoreUpdated { sidebar, timeline });
+                let _ = events.send(BackendEvent::StoreUpdated { sidebar, timeline });
             }
         }
     }
-    connection.close(&mut authenticator).await;
 }

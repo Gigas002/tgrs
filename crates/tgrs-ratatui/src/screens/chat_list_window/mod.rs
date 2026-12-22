@@ -149,7 +149,7 @@ impl ChatListWindow {
                     let _ = self
                         .app_context
                         .action_tx()
-                        .send(Action::LoadChats(TdChatList::Main, 20));
+                        .send(Action::LoadChats(TdChatList::Main));
                 }
 
                 if i >= self.visible_chats.len() - 1 {

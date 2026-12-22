@@ -25,13 +25,11 @@ use std::{
 
 use crossterm::event::KeyCode;
 use ratatui::layout::Rect;
-use tgrs_app::bridge::{Backend, BackendCommand, BackendConfig, ConnectError, Connection};
-use tgrs_core::model::TdChatList;
-use tgrs_tdlib::{
-    client::{Client, Notification},
-    convert::chat_list_to_td,
-    store::Store,
+use tgrs_app::bridge::{
+    BackendCommand, BackendConfig, BackendEvent, ConnectError, Connection, run_demo_backend, serve,
 };
+use tgrs_tdlib::store::Store;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
     app::{
@@ -50,8 +48,6 @@ use crate::{
     },
 };
 
-/// Chats fetched at startup so the list reaches its latest state quickly.
-const INITIAL_CHATS: i32 = 200;
 /// How often the screen is redrawn with nothing else happening, for what
 /// expires with time (status messages, typing notices).
 const CLOCK_TICK: Duration = Duration::from_secs(1);
@@ -64,9 +60,17 @@ pub fn run(settings: &Settings) -> Result<(), AppError> {
         .block_on(run_telegram(settings))
 }
 
-/// Logs in, then runs the command that needs Telegram.
+/// Logs in, then runs the command that needs Telegram; the demo doesn't.
 async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     let store = Arc::new(Store::default());
+    let app_context = Arc::new(AppContext::new(settings, Arc::clone(&store)));
+    let (commands, commands_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (events_tx, events) = tokio::sync::mpsc::unbounded_channel();
+    if settings.command == Command::Demo {
+        tokio::spawn(run_demo_backend(store, commands_rx, events_tx));
+        return run_tui(app_context, commands, events).await;
+    }
+
     let mut auth = StdinAuthenticator::default();
     let mut connection = Connection::open(
         settings.telegram.clone(),
@@ -76,7 +80,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     )
     .await
     .map_err(ConnectError::from)?;
-    if matches!(settings.command, Command::Logout) {
+    if settings.command == Command::Logout {
         return Ok(connection.log_out(&mut auth).await?);
     }
 
@@ -86,14 +90,29 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         privacy: settings.privacy,
         download_dir: settings.app.download_dir.clone(),
     };
-    let result = match connection.sign_in(&mut auth, &config).await {
-        Ok(()) => {
-            let app_context = Arc::new(AppContext::new(settings, store));
-            run_tui(app_context, &mut connection, config).await
-        }
-        Err(e) => Err(e.into()),
-    };
-    connection.close(&mut auth).await;
+    if let Err(e) = connection.sign_in(&mut auth, &config).await {
+        connection.close(&mut auth).await;
+        return Err(e.into());
+    }
+    let (quit, quit_rx) = tokio::sync::oneshot::channel();
+    let serving = tokio::spawn(async move {
+        serve(
+            &mut connection,
+            store,
+            config,
+            commands_rx,
+            events_tx,
+            quit_rx,
+        )
+        .await;
+        connection
+    });
+    let result = run_tui(app_context, commands, events).await;
+    let _ = quit.send(());
+    match serving.await {
+        Ok(connection) => connection.close(&mut auth).await,
+        Err(e) => tracing::error!("the backend failed: {e}"),
+    }
     result
 }
 
@@ -103,21 +122,12 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
 #[allow(clippy::await_holding_lock)]
 async fn run_tui(
     app_context: Arc<AppContext>,
-    connection: &mut Connection,
-    config: BackendConfig,
+    commands: UnboundedSender<BackendCommand>,
+    mut answers: UnboundedReceiver<BackendEvent>,
 ) -> Result<(), AppError> {
     tracing::info!("starting the TUI");
     let mut tui = Tui::new(Arc::clone(&app_context));
     let mut tui_backend = TuiBackend::new(Arc::clone(&app_context))?;
-
-    connection.client.disable_animated_emoji(true).await;
-    let (events, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
-    let backend = Backend::new(
-        connection.client.requests(),
-        Arc::clone(app_context.store()),
-        config,
-        events,
-    );
 
     tui_backend.enter()?;
     if app_context.notifications().unread_in_title {
@@ -126,14 +136,6 @@ async fn run_tui(
     }
     tui.register_action_handler(app_context.action_tx().clone())?;
     app_context.mark_dirty();
-
-    // The chat list only rebuilds on LoadChats/ChatHistoryAppended/Resize.
-    app_context
-        .action_tx()
-        .send(Action::LoadChats(TdChatList::Main, INITIAL_CHATS))?;
-    if app_context.media().trims_cache() {
-        app_context.action_tx().send(Action::TrimCache)?;
-    }
 
     // Only for what changes with time alone: status messages and typing
     // notices expiring. Everything else redraws when it changes.
@@ -144,15 +146,17 @@ async fn run_tui(
     // once if anything changed.
     let result = loop {
         let mut event = None;
-        let mut notification = None;
         let mut answer = None;
+        let mut signed_out = false;
         let mut action = None;
         {
             let mut action_rx = app_context.action_rx();
             tokio::select! {
                 e = Events::next(&mut tui_backend) => event = e,
-                n = connection.notifications.recv() => notification = n,
-                a = events_rx.recv() => answer = a,
+                a = answers.recv() => {
+                    signed_out = a.is_none();
+                    answer = a;
+                }
                 a = action_rx.recv() => action = a,
                 _ = clock.tick() => app_context.mark_dirty(),
             }
@@ -168,14 +172,9 @@ async fn run_tui(
                 )
                 .await?;
             }
-            for n in notification.into_iter().chain(std::iter::from_fn(|| {
-                connection.notifications.try_recv().ok()
-            })) {
-                handle_notification(&app_context, &backend, n);
-            }
             for event in answer
                 .into_iter()
-                .chain(std::iter::from_fn(|| events_rx.try_recv().ok()))
+                .chain(std::iter::from_fn(|| answers.try_recv().ok()))
             {
                 backend::handle_event(&app_context, event);
             }
@@ -183,8 +182,7 @@ async fn run_tui(
                 Arc::clone(&app_context),
                 &mut tui,
                 &mut tui_backend,
-                &mut connection.client,
-                &backend,
+                &commands,
                 action,
             )
             .await
@@ -200,7 +198,7 @@ async fn run_tui(
             }
             app_context.clear_render_flag();
         }
-        if app_context.quit_acquire() || !connection.client.is_authorized() {
+        if app_context.quit_acquire() || signed_out {
             break Ok(());
         }
     };
@@ -213,18 +211,6 @@ async fn run_tui(
     // Clear the terminal and move the cursor to the top left corner.
     let _ = io::Write::write_all(&mut io::stdout().lock(), b"\x1b[2J\x1b[1;1H");
     result
-}
-
-/// Hands a store change to the backend and redraws what it touched.
-fn handle_notification(app_context: &AppContext, backend: &Backend, notification: Notification) {
-    // The chat pane follows new messages when the reader is already at the latest one
-    let added = matches!(notification, Notification::OpenChatMessageAdded(_));
-    let changed = backend.notify(notification);
-    if changed.sidebar || added {
-        let _ = app_context.action_tx().send(Action::ChatHistoryAppended);
-    } else if changed.timeline {
-        app_context.mark_dirty();
-    }
 }
 
 #[allow(clippy::await_holding_lock)]
@@ -398,8 +384,7 @@ fn fold_chat_list_refresh_actions(actions: Vec<Action>) -> Vec<Action> {
 /// * `app_context` - An Arc wrapped AppContext struct.
 /// * `tui` - A mutable reference to the Tui struct.
 /// * `tui_backend` - A mutable reference to the TuiBackend struct.
-/// * `client` - The Telegram client.
-/// * `backend` - What asks Telegram.
+/// * `commands` - What the backend is asked.
 ///
 /// # Returns
 /// * `Result<(), AppError>` - An Ok result or an error.
@@ -407,8 +392,7 @@ async fn handle_app_actions(
     app_context: Arc<AppContext>,
     tui: &mut Tui,
     tui_backend: &mut TuiBackend,
-    client: &mut Client,
-    backend: &Backend,
+    commands: &UnboundedSender<BackendCommand>,
     first: Option<Action>,
 ) -> Result<(), AppError> {
     let mut batch: Vec<Action> = first.into_iter().collect();
@@ -458,10 +442,6 @@ async fn handle_app_actions(
             Action::Quit => {
                 app_context.quit_store(true);
             }
-            Action::LoadChats(chat_list, limit) => {
-                app_context.mark_dirty();
-                client.load_chats(chat_list_to_td(*chat_list), *limit).await;
-            }
             // The editor takes the terminal until it exits
             Action::OpenEditor(text) => {
                 let command = app_context.app_config().editor.clone();
@@ -488,12 +468,14 @@ async fn handle_app_actions(
                 if app_context.app_config().file_chooser == FileChooser::System
                     && !app_context.file_dialog_missing.load(Ordering::Acquire) =>
             {
-                backend.run(BackendCommand::PickFiles);
+                commands.send(BackendCommand::PickFiles)?;
                 continue;
             }
             #[cfg(feature = "media-preview")]
             Action::LoadPreview(request) => {
-                media::load_preview(&app_context, client.files(), request.clone());
+                if let Some(download) = media::load_preview(&app_context, request.clone()) {
+                    commands.send(download)?;
+                }
             }
             Action::ReplyMessage(message_id, message) => {
                 app_context
@@ -503,7 +485,7 @@ async fn handle_app_actions(
             action => {
                 if let Some(command) = backend::command_for(&app_context, action) {
                     let ends_reply = backend::ends_reply(&command);
-                    backend.run(command);
+                    commands.send(command)?;
                     if ends_reply {
                         app_context.action_tx().send(Action::HideChatWindowReply)?;
                     }

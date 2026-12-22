@@ -54,6 +54,10 @@ pub struct AppContext {
     prompt_extra_rows: AtomicU16,
     /// This desktop has no file dialog: the built-in file explorer is used.
     pub(super) file_dialog_missing: AtomicBool,
+    /// Previews waiting for their file, by its ID.
+    #[cfg(feature = "media-preview")]
+    pub(super) previews_waiting:
+        Mutex<std::collections::HashMap<i32, Vec<super::action::PreviewRequest>>>,
     /// Where the time comes from.
     clock: Arc<dyn Clock>,
 }
@@ -84,6 +88,8 @@ impl AppContext {
             typing: AtomicBool::new(false),
             prompt_extra_rows: AtomicU16::new(0),
             file_dialog_missing: AtomicBool::new(false),
+            #[cfg(feature = "media-preview")]
+            previews_waiting: Mutex::default(),
             clock,
         }
     }

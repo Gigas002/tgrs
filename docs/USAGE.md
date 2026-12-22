@@ -7,6 +7,7 @@ How to run `tgrs`, move around, read and write messages, and configure it. For i
 | Command      | Description                                             |
 | ------------ | ------------------------------------------------------- |
 | `tgrs`        | Open the TUI (logs in on the terminal first if needed). |
+| `tgrs --demo` | Open the TUI over sample chats, without Telegram.       |
 | `tgrs logout` | Log out of Telegram and remove the database key.        |
 
 Global options: `--config`, `--keymap`, `--theme`, `--log-dir`, `--log-level`, `-v`/`-q`.

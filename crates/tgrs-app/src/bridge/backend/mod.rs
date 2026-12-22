@@ -83,6 +83,8 @@ pub struct Backend {
     /// The desktop's file dialog is open.
     dialog_open: Arc<AtomicBool>,
     typing: Arc<Mutex<TypingNotice>>,
+    /// Every chat of the main list is loaded, and of the archive.
+    all_chats: Arc<[AtomicBool; 2]>,
 }
 
 impl Backend {
@@ -104,6 +106,7 @@ impl Backend {
             view_pending: Arc::default(),
             dialog_open: Arc::default(),
             typing: Arc::default(),
+            all_chats: Arc::default(),
         }
     }
 
@@ -216,6 +219,7 @@ impl Backend {
             | BackendCommand::LoadStickerSets
             | BackendCommand::LoadStickerSet(_) => self.run_message(command).await,
             BackendCommand::Chat { .. }
+            | BackendCommand::LoadMoreChats(_)
             | BackendCommand::MovePinnedChat { .. }
             | BackendCommand::FindUsername(_)
             | BackendCommand::LoadProfile(_)

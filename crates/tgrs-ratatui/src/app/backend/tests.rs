@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use tgrs_core::model::MessageEntry;
 
 use super::*;

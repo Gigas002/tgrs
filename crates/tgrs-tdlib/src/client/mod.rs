@@ -1,6 +1,6 @@
 //! TDLib client: requests, the login flow and the update loop.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -19,7 +19,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 
 use crate::convert::{
-    apply_chat_option, apply_scope_option, chat_list_from_td, chat_settings_from_td,
+    apply_chat_option, apply_scope_option, chat_list_to_td, chat_settings_from_td,
     inline_bot_result_from_td, message_entry_from_td, message_sender_from_td, message_sender_to_td,
     privacy_rules_from_td, privacy_rules_to_td, privacy_setting_to_td,
     reply_to_message_to_input_td, report_step_from_td, scope_settings_from_td, scope_to_td,
@@ -83,7 +83,6 @@ pub struct Client {
     database_encrypted: bool,
     can_quit: Arc<AtomicBool>,
     /// Chat lists TDLib has loaded every chat of.
-    full_chat_lists: HashSet<TdChatList>,
     updates: Option<JoinHandle<()>>,
 }
 
@@ -102,7 +101,6 @@ impl Client {
             have_authorization: false,
             database_encrypted: false,
             can_quit: Arc::new(AtomicBool::new(false)),
-            full_chat_lists: HashSet::new(),
             updates: None,
         }
     }
@@ -361,26 +359,6 @@ impl Client {
             Err(e) => tracing::error!("Failed to get me: {e:?}"),
         }
     }
-
-    /// Loads up to `limit` more chats of `chat_list`.
-    pub async fn load_chats(&mut self, chat_list: ChatList, limit: i32) {
-        let list = chat_list_from_td(chat_list.clone());
-        if self.full_chat_lists.contains(&list) {
-            return;
-        }
-        // TDLib answers with a 404 once every chat is loaded
-        if let Err(e) = functions::load_chats(Some(chat_list), limit, self.client_id).await {
-            tracing::info!("Stopped loading chats of {list:?}: {e:?}");
-            self.full_chat_lists.insert(list);
-        }
-    }
-
-    /// Loads every chat of the main list.
-    pub async fn load_all_chats(&mut self) {
-        while !self.full_chat_lists.contains(&TdChatList::Main) {
-            self.load_chats(ChatList::Main, HISTORY_BATCH).await;
-        }
-    }
 }
 
 impl std::ops::Deref for Client {
@@ -397,6 +375,16 @@ impl Requests {
         Files {
             client_id: self.client_id,
         }
+    }
+
+    /// Loads up to `limit` more chats of `chat_list`; false once every chat is loaded.
+    pub async fn load_chats(&self, chat_list: TdChatList, limit: i32) -> bool {
+        // TDLib answers with a 404 once every chat is loaded
+        let list = Some(chat_list_to_td(chat_list));
+        functions::load_chats(list, limit, self.client_id)
+            .await
+            .inspect_err(|e| tracing::info!("stopped loading chats of {chat_list:?}: {e:?}"))
+            .is_ok()
     }
 
     /// Chats whose title matches `query`.

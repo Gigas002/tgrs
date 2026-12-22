@@ -21,6 +21,11 @@ fn no_arguments_opens_the_tui() {
 }
 
 #[test]
+fn the_demo_is_asked_for_with_a_flag() {
+    assert_eq!(overrides(&["--demo"]).command, SettingsCommand::Demo);
+}
+
+#[test]
 fn verbosity_flags_map_to_levels() {
     assert_eq!(overrides(&["-v"]).log_level, Some(LogLevel::Debug));
     assert_eq!(overrides(&["-vv"]).log_level, Some(LogLevel::Trace));

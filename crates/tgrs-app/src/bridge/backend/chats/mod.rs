@@ -1,6 +1,8 @@
 //! Acting on chats: muting, archiving, pinning, leaving, finding, profiles.
 
-use tgrs_core::model::{ChatCommand, PinMoveError, move_pinned};
+use std::sync::atomic::Ordering;
+
+use tgrs_core::model::{ChatCommand, PinMoveError, TdChatList, move_pinned};
 
 use super::Backend;
 use crate::bridge::types::{BackendCommand, BackendEvent};
@@ -8,6 +10,8 @@ use crate::bridge::types::{BackendCommand, BackendEvent};
 #[cfg(test)]
 mod tests;
 
+/// Chats loaded at once when the list's end comes near.
+const MORE_CHATS: i32 = 50;
 /// Results per page of shared media.
 const SHARED_MEDIA_PAGE: i32 = 50;
 
@@ -36,6 +40,18 @@ impl Backend {
         let requests = &self.requests;
         match command {
             BackendCommand::Chat { command, chat_id } => self.chat_command(command, chat_id).await,
+            BackendCommand::LoadMoreChats(archived) => {
+                let all_loaded = &self.all_chats[usize::from(archived)];
+                if !all_loaded.load(Ordering::Relaxed) {
+                    let list = if archived {
+                        TdChatList::Archive
+                    } else {
+                        TdChatList::Main
+                    };
+                    let more = requests.load_chats(list, MORE_CHATS).await;
+                    all_loaded.store(!more, Ordering::Relaxed);
+                }
+            }
             BackendCommand::MovePinnedChat { chat_id, up } => {
                 let archived = self.store.is_archived(chat_id);
                 match move_pinned(&self.store.pinned_chat_ids(archived), chat_id, up) {

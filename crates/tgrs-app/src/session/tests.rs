@@ -461,3 +461,15 @@ fn unread_messages_are_told_in_the_title() {
     h.act(Action::Backend(BackendEvent::UnreadCount(3)));
     assert_eq!(h.session.window_title(), "tgrs (3)");
 }
+
+#[test]
+fn more_chats_are_asked_for_once_per_page() {
+    let mut h = Harness::new();
+    let action = h.session.chat_shown(0).expect("the list is short");
+    let fx = h.act(action);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadMoreChats(false)]
+    ));
+    assert!(h.session.chat_shown(0).is_none());
+}

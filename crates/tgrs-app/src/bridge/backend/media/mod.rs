@@ -60,16 +60,17 @@ impl Backend {
             }
             BackendCommand::OpenUrl(target) => self.open_url(&target).await,
             BackendCommand::EnsureFileDownloaded { file_id, path } => {
-                if let Some(path) = self.local_file(file_id, path).await {
-                    self.emit(BackendEvent::FileReady { file_id, path });
-                }
+                let file = self.local_file(file_id, path).await;
+                self.file_ready(file_id, file);
             }
             BackendCommand::EnsureAnimationReady { file_id, path } => {
-                if let Some(path) = self.local_file(file_id, path).await
-                    && let Some(path) = playable_animation(file_id, path).await
-                {
-                    self.emit(BackendEvent::FileReady { file_id, path });
-                }
+                let file = match self.local_file(file_id, path).await {
+                    Ok(path) => playable_animation(file_id, path)
+                        .await
+                        .ok_or_else(|| "it can't be converted".to_owned()),
+                    Err(e) => Err(e),
+                };
+                self.file_ready(file_id, file);
             }
             BackendCommand::CopyText(text) => self.copy(text, "Copied to clipboard").await,
             BackendCommand::PasteAttachment => self.paste_attachment().await,
@@ -167,14 +168,23 @@ impl Backend {
         }
     }
 
-    /// A preview's file: `path` when it's there, else downloaded. A failure is only logged:
-    /// nobody asked for this file in particular.
-    async fn local_file(&self, file_id: i32, path: String) -> Option<PathBuf> {
+    /// A preview's file: `path` when it's there, else downloaded.
+    async fn local_file(&self, file_id: i32, path: String) -> Result<PathBuf, String> {
         if !path.is_empty() && Path::new(&path).is_file() {
-            return Some(PathBuf::from(path));
+            return Ok(PathBuf::from(path));
         }
-        let path = self.requests.files().download(file_id).await.ok()?;
-        (!path.is_empty()).then(|| PathBuf::from(path))
+        match self.requests.files().download(file_id).await {
+            Ok(path) if !path.is_empty() => Ok(PathBuf::from(path)),
+            Ok(_) => Err("no file".to_owned()),
+            Err(e) => Err(e.message),
+        }
+    }
+
+    fn file_ready(&self, file_id: i32, file: Result<PathBuf, String>) {
+        self.emit(match file {
+            Ok(path) => BackendEvent::FileReady { file_id, path },
+            Err(message) => BackendEvent::FileFailed { file_id, message },
+        });
     }
 
     /// Puts `text` on the clipboard and says `done`.

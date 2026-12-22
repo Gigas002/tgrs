@@ -14,5 +14,5 @@ pub mod types;
 pub use backend::{Backend, BackendConfig, Changed};
 pub use connect::{ConnectError, Connection};
 pub use demo::run_demo_backend;
-pub use live::{BackendThread, RunningBackend, run_logout, spawn_backend};
+pub use live::{BackendThread, RunningBackend, run_logout, serve, spawn_backend};
 pub use types::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, Panel, ReportRequest};

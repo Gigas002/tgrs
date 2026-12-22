@@ -198,7 +198,11 @@ impl TelegramApp {
         let chat_list = uniform_list(
             "sidebar-chats",
             chat_count,
-            cx.processor(move |_this, range: std::ops::Range<usize>, _window, cx| {
+            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                if let Some(action) = this.session.chat_shown(range.end) {
+                    let entity = cx.entity();
+                    cx.defer(move |cx| entity.update(cx, |this, cx| this.dispatch(action, cx)));
+                }
                 range
                     .filter_map(|idx| chats.get(idx).map(|c| chat_row(idx, c, cx)))
                     .collect()

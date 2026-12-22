@@ -13,10 +13,14 @@ use tgrs_tdlib::{
     convert::OrderedChat,
     store::Store,
     tdlib_rs::{
-        enums::{ChatAvailableReactions, ChatList, ChatType, MessageContent, MessageSender},
+        enums::{
+            ChatAvailableReactions, ChatList, ChatType, MessageContent, MessageSender, UserStatus,
+            UserType,
+        },
         types::{
-            Chat, ChatAvailableReactionsAll, ChatNotificationSettings, ChatPosition,
-            ChatTypePrivate, FormattedText, Message, MessageSenderUser, MessageText,
+            AcceptedGiftTypes, Chat, ChatAvailableReactionsAll, ChatNotificationSettings,
+            ChatPosition, ChatTypePrivate, FormattedText, GiftSettings, Message, MessageSenderUser,
+            MessageText, User, UserFullInfo,
         },
     },
 };
@@ -41,7 +45,7 @@ pub async fn run_demo_backend(
 
     let _ = ev_tx.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
     let _ = ev_tx.send(BackendEvent::Status(
-        "Demo mode — right-click chats/bubbles, drag to multi-select, or type @gif cat".into(),
+        "Demo mode: sample chats, nothing is sent".into(),
         false,
     ));
     let _ = ev_tx.send(BackendEvent::StoreUpdated {
@@ -167,6 +171,19 @@ pub async fn run_demo_backend(
             }
             BackendCommand::FindUsername(name) => {
                 let _ = ev_tx.send(BackendEvent::FindFailed(format!("No one is @{name}")));
+            }
+            BackendCommand::LoadProfile(chat_id) => {
+                store
+                    .users_full_info()
+                    .insert(chat_id, demo_full_info("Only here to show the app"));
+                let _ = ev_tx.send(BackendEvent::ProfileLoaded {
+                    chat_id,
+                    error: None,
+                });
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: false,
+                    timeline: true,
+                });
             }
             BackendCommand::SaveProfile(_) => {
                 let _ = ev_tx.send(BackendEvent::ProfileSaved);
@@ -557,14 +574,35 @@ pub async fn run_demo_backend(
                     timeline: true,
                 });
             }
-            BackendCommand::LoadMoreHistory
-            | BackendCommand::LoadNewerHistory
-            | BackendCommand::LoadTopics
-            | BackendCommand::LoadProfile(_)
+            // A frontend that opens chats in the store itself asks for the history this way
+            BackendCommand::LoadMoreHistory => {
+                let chat_id = store.open_chat_id_i64();
+                if store.open_chat_messages().is_empty() {
+                    load_chat_into_store(&store, chat_id, &history);
+                }
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: true,
+                    timeline: true,
+                });
+            }
+            BackendCommand::EnsureFileDownloaded { file_id, .. }
+            | BackendCommand::EnsureAnimationReady { file_id, .. } => {
+                let _ = ev_tx.send(BackendEvent::FileFailed {
+                    file_id,
+                    message: "the demo has no files".to_owned(),
+                });
+            }
+            BackendCommand::LoadTopics => {
+                if store.is_forum(store.open_chat_id_i64()) {
+                    store.set_open_chat_topics(demo_topics());
+                }
+            }
+            BackendCommand::LoadNewerHistory
+            | BackendCommand::LoadMoreChats(_)
+            | BackendCommand::TrimCache
             | BackendCommand::ViewMessages
             | BackendCommand::Typing
-            | BackendCommand::SaveDraft { .. }
-            | BackendCommand::EnsureAnimationReady { .. } => {}
+            | BackendCommand::SaveDraft { .. } => {}
             other => {
                 let _ = ev_tx.send(BackendEvent::Status(format!("Demo: {other:?}"), false));
             }
@@ -670,8 +708,91 @@ fn demo_chat(id: i64, title: &str, unread_count: i32, muted: bool) -> Chat {
     }
 }
 
+fn demo_user(id: i64, first_name: &str) -> User {
+    User {
+        id,
+        first_name: first_name.to_owned(),
+        last_name: String::new(),
+        usernames: None,
+        phone_number: String::new(),
+        status: UserStatus::Empty,
+        profile_photo: None,
+        accent_color_id: 0,
+        background_custom_emoji_id: 0,
+        upgraded_gift_colors: None,
+        profile_accent_color_id: 0,
+        profile_background_custom_emoji_id: 0,
+        emoji_status: None,
+        is_contact: false,
+        is_mutual_contact: false,
+        is_close_friend: false,
+        verification_status: None,
+        is_premium: false,
+        is_support: false,
+        restriction_info: None,
+        active_story_state: None,
+        restricts_new_chats: false,
+        paid_message_star_count: 0,
+        have_access: true,
+        r#type: UserType::Regular,
+        language_code: String::new(),
+        added_to_attachment_menu: false,
+    }
+}
+
+fn demo_full_info(bio: &str) -> UserFullInfo {
+    UserFullInfo {
+        personal_photo: None,
+        photo: None,
+        public_photo: None,
+        block_list: None,
+        can_be_called: false,
+        supports_video_calls: false,
+        has_private_calls: false,
+        has_private_forwards: false,
+        has_restricted_voice_and_video_note_messages: false,
+        has_posted_to_profile_stories: false,
+        has_sponsored_messages_enabled: false,
+        need_phone_number_privacy_exception: false,
+        set_chat_background: false,
+        uses_unofficial_app: false,
+        bio: Some(FormattedText {
+            text: bio.to_owned(),
+            entities: Vec::new(),
+        }),
+        birthdate: None,
+        personal_chat_id: 0,
+        gift_count: 0,
+        group_in_common_count: 0,
+        incoming_paid_message_star_count: 0,
+        outgoing_paid_message_star_count: 0,
+        gift_settings: GiftSettings {
+            show_gift_button: false,
+            accepted_gift_types: AcceptedGiftTypes {
+                unlimited_gifts: false,
+                limited_gifts: false,
+                upgraded_gifts: false,
+                gifts_from_channels: false,
+                premium_subscription: false,
+            },
+        },
+        bot_verification: None,
+        main_profile_tab: None,
+        first_profile_audio: None,
+        rating: None,
+        pending_rating: None,
+        pending_rating_date: 0,
+        note: None,
+        ton_wallet_card: None,
+        share_theme: None,
+        business_info: None,
+        bot_info: None,
+    }
+}
+
 pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
     store.set_me(ME_ID);
+    store.users().insert(ME_ID, demo_user(ME_ID, "Ferris"));
 
     let add_chat = |id: i64,
                     title: &str,

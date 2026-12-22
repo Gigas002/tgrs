@@ -150,7 +150,13 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         )
         .boxed()
     })
-    .direction(ScrollDirection::TopToBottom);
+    .direction(ScrollDirection::TopToBottom)
+    .on_scroll(|s: &mut AppState, range: std::ops::Range<usize>| {
+        if let Some(action) = s.session.chat_shown(range.end) {
+            s.dispatch(action);
+        }
+        xilem::core::MessageResult::Nop
+    });
 
     let top_bar = flex_row((text_input(
         state.session.sidebar.filter.clone(),

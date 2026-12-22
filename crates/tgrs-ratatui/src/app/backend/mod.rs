@@ -1,13 +1,13 @@
 //! Between the TUI's [`Action`]s and the shared backend: what an action asks of Telegram,
 //! and what the backend's answers do on screen.
 
-use std::sync::atomic::Ordering;
+use std::sync::{Arc, atomic::Ordering};
 
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, Panel},
     notifier,
 };
-use tgrs_core::model::{ReportStep, SignInAlert, TdMessageReplyToMessage};
+use tgrs_core::model::{ReportStep, SignInAlert, TdChatList, TdMessageReplyToMessage};
 
 use super::{
     action::{Action, PickerKind, ReactionChoice},
@@ -83,6 +83,7 @@ pub(super) fn command_for(app_context: &AppContext, action: &Action) -> Option<B
         },
         Action::ViewAllMessages => BackendCommand::ViewMessages,
 
+        Action::LoadChats(list) => BackendCommand::LoadMoreChats(*list == TdChatList::Archive),
         Action::GetChatHistory => BackendCommand::LoadMoreHistory,
         Action::GetChatHistoryNewer => BackendCommand::LoadNewerHistory,
         Action::JumpToMessage(message_id) => BackendCommand::JumpToMessage(*message_id),
@@ -151,7 +152,6 @@ pub(super) fn command_for(app_context: &AppContext, action: &Action) -> Option<B
         Action::SetShowReadDate(show) => BackendCommand::SetShowReadDate(*show),
         Action::ShowStorage => BackendCommand::LoadStorage,
         Action::ClearCache(chat_id) => BackendCommand::ClearCache(*chat_id),
-        Action::TrimCache => BackendCommand::TrimCache,
 
         Action::OpenMedia(message_id) => BackendCommand::OpenMedia(*message_id),
         Action::DownloadMedia(message_id) => BackendCommand::SaveMedia(*message_id),
@@ -180,7 +180,7 @@ pub(super) fn ends_reply(command: &BackendCommand) -> bool {
 }
 
 /// Shows what the backend said.
-pub(super) fn handle_event(app_context: &AppContext, event: BackendEvent) {
+pub(super) fn handle_event(app_context: &Arc<AppContext>, event: BackendEvent) {
     let store = app_context.store();
     let send = |action| {
         let _ = app_context.action_tx().send(action);
@@ -263,12 +263,21 @@ pub(super) fn handle_event(app_context: &AppContext, event: BackendEvent) {
         BackendEvent::NotificationSettingsLoaded(settings) => {
             send(Action::NotificationSettingsLoaded(settings));
         }
+        #[cfg(feature = "media-preview")]
+        BackendEvent::FileReady { file_id, path } => {
+            super::media::file_ready(app_context, file_id, Ok(path));
+        }
+        #[cfg(feature = "media-preview")]
+        BackendEvent::FileFailed { file_id, message } => {
+            super::media::file_ready(app_context, file_id, Err(message));
+        }
+        #[cfg(not(feature = "media-preview"))]
+        BackendEvent::FileReady { .. } | BackendEvent::FileFailed { .. } => {}
         // Signing in happens before the TUI starts, and it asks for none of the others
         BackendEvent::AuthPrompt(_)
         | BackendEvent::AuthError(_)
         | BackendEvent::GlobalSearchResults(_)
         | BackendEvent::SharedMediaLoaded { .. }
-        | BackendEvent::FileReady { .. }
         | BackendEvent::InlineResultsLoaded(_)
         | BackendEvent::InlineQueryFailed { .. } => {}
     }

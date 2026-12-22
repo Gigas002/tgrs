@@ -70,6 +70,10 @@ pub struct Cli {
     #[arg(short, long, global = true)]
     pub quiet: bool,
 
+    /// Run with offline sample chats and messages (no Telegram account).
+    #[arg(long)]
+    pub demo: bool,
+
     #[command(subcommand)]
     #[allow(missing_docs)] // clap would print a doc comment in `--help`
     pub command: Option<Command>,
@@ -103,9 +107,11 @@ impl From<Cli> for CliOverrides {
             theme: cli.theme,
             log_dir: cli.log_dir,
             log_level,
-            command: cli
-                .command
-                .map_or(SettingsCommand::Tui, SettingsCommand::from),
+            command: match cli.command {
+                Some(command) => command.into(),
+                None if cli.demo => SettingsCommand::Demo,
+                None => SettingsCommand::Tui,
+            },
         }
     }
 }

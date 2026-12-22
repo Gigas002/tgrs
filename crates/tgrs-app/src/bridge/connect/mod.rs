@@ -2,10 +2,10 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use tgrs_core::model::TdChatList;
 use tgrs_tdlib::{
     client::{Authenticator, Client, Notification, TdLogging, TdParams},
     store::Store,
-    tdlib_rs::enums::ChatList,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -94,9 +94,11 @@ impl Connection {
         let client = &mut self.client;
         client.use_quick_ack().await;
         client.get_me().await;
-        client.load_chats(ChatList::Main, INITIAL_CHATS).await;
+        // None of the frontends plays them: they arrive as text instead
+        client.disable_animated_emoji(true).await;
+        client.load_chats(TdChatList::Main, INITIAL_CHATS).await;
         // For the archive row's preview and unread count
-        client.load_chats(ChatList::Archive, INITIAL_CHATS).await;
+        client.load_chats(TdChatList::Archive, INITIAL_CHATS).await;
         if config.notifications.enabled {
             client.enable_notifications().await;
         }

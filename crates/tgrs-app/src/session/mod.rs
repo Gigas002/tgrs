@@ -289,6 +289,8 @@ pub enum Action {
         action: Box<Action>,
     },
 
+    /// Load more chats (the view reached the end of the chat list).
+    LoadMoreChats,
     /// Load older history (the view reached the top).
     LoadMoreHistory,
     /// Load newer history (the view reached the bottom of what's loaded).
@@ -473,6 +475,13 @@ impl Session {
         }
     }
 
+    /// What to do with the chat at `index` of the chat list in view, as
+    /// [`Self::row_shown`]: load more chats near the end of the loaded ones.
+    pub fn chat_shown(&self, index: usize) -> Option<Action> {
+        let near_end = index + LOAD_MORE_ROWS >= self.sidebar.chats.len();
+        (near_end && self.sidebar.has_more()).then_some(Action::LoadMoreChats)
+    }
+
     /// What to do with row `index` in view: load more messages when it's near an end of the
     /// loaded ones. `None` most of the time, so views can ask while they draw.
     pub fn row_shown(&self, index: usize) -> Option<Action> {
@@ -630,6 +639,12 @@ impl Session {
                 let now = self.clock.now_instant();
                 if self.timeline.ask_more(Edge::Older, now) {
                     fx.send(BackendCommand::LoadMoreHistory);
+                }
+            }
+            Action::LoadMoreChats => {
+                if self.sidebar.ask_more() {
+                    let archived = self.sidebar.folder == ChatFolderFilter::Archived;
+                    fx.send(BackendCommand::LoadMoreChats(archived));
                 }
             }
             Action::LoadNewerHistory => {
@@ -1112,6 +1127,10 @@ impl Session {
                 self.set_status(message, true);
             }
             BackendEvent::FileReady { file_id, path } => self.media.ready(file_id, path),
+            // Its preview stays as it is
+            BackendEvent::FileFailed { file_id, message } => {
+                tracing::debug!(file_id, "no preview: {message}");
+            }
             BackendEvent::InlineResultsLoaded(response) => self.composer.inline_loaded(response),
             BackendEvent::InlineQueryFailed {
                 bot_username,

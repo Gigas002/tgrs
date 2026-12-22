@@ -55,6 +55,8 @@ pub enum Command {
     /// Open the TUI.
     #[default]
     Tui,
+    /// Open the TUI over offline sample chats.
+    Demo,
     /// Log out of Telegram.
     Logout,
 }

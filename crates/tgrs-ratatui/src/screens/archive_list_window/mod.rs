@@ -24,9 +24,6 @@ use tgrs_core::model::{ChatListEntry, TdChatList};
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
-/// Archived chats loaded per request once the selection nears the end.
-const LOAD_MORE: i32 = 20;
-
 /// `ArchiveListWindow` lists the chats of the Archive chat list, opened from
 /// the archive row of the chat list; opening one shows it in the chat.
 pub struct ArchiveListWindow {
@@ -109,7 +106,7 @@ impl ArchiveListWindow {
             let _ = self
                 .app_context
                 .action_tx()
-                .send(Action::LoadChats(TdChatList::Archive, LOAD_MORE));
+                .send(Action::LoadChats(TdChatList::Archive));
         }
         self.select(Some(index));
     }

@@ -45,10 +45,7 @@ fn moving_stops_at_the_ends_and_loads_more_chats() {
         window.update(Action::ArchiveListNext);
     }
     assert_eq!(selected_id(&window), Some(30));
-    assert!(
-        sent_actions(&window.app_context)
-            .contains(&Action::LoadChats(TdChatList::Archive, LOAD_MORE))
-    );
+    assert!(sent_actions(&window.app_context).contains(&Action::LoadChats(TdChatList::Archive)));
 }
 
 #[test]

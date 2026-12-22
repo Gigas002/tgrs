@@ -59,6 +59,8 @@ pub enum BackendCommand {
     Auth(AuthAnswer),
     /// Open a chat and load its recent history.
     OpenChat(i64),
+    /// Load more chats of the main list, or of the archive (`true`).
+    LoadMoreChats(bool),
     /// Load older history for the open chat.
     LoadMoreHistory,
     /// Load history newer than what's loaded, after a jump back.
@@ -456,6 +458,14 @@ pub enum BackendEvent {
         file_id: i32,
         /// Local filesystem path.
         path: PathBuf,
+    },
+    /// A file asked for by [`BackendCommand::EnsureFileDownloaded`] or
+    /// [`BackendCommand::EnsureAnimationReady`] can't be had.
+    FileFailed {
+        /// TDLib file id.
+        file_id: i32,
+        /// Why.
+        message: String,
     },
     /// Inline bot results loaded.
     InlineResultsLoaded(InlineQueryResponse),
