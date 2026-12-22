@@ -79,6 +79,7 @@ chat-view-unread =
        *[other] { $count } unread messages
     }
 chat-view-topic = Topic: { $name }
+chat-view-forum = forum
 chat-view-chat = Chat { $id }
 chat-view-forward = Forward ({ $count })
 chat-view-copy = Copy ({ $count })

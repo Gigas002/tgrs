@@ -976,7 +976,7 @@ impl Session {
                 .and_then(|c| c.photo.as_ref())
                 .and_then(|p| self.media.path(p.id).cloned()),
             name,
-            status: prof.as_ref().map(|p| p.status.clone()).unwrap_or_default(),
+            status: prof.as_ref().map(|p| p.status_line()).unwrap_or_default(),
             fields: prof.as_ref().map(|p| p.fields()).unwrap_or_default(),
             buttons,
         });

@@ -43,6 +43,15 @@ pub struct Profile {
 }
 
 impl Profile {
+    /// The line under the name: when a user was last seen, or e.g. `3 members`.
+    pub fn status_line(&self) -> String {
+        match (self.kind, self.status.parse::<i64>()) {
+            (ChatKind::Channel, Ok(count)) => t!("profile-subscriber-count", count = count),
+            (ChatKind::Group, Ok(count)) => t!("profile-member-count", count = count),
+            _ => self.status.clone(),
+        }
+    }
+
     /// The rows of the profile as label and value, leaving out empty ones.
     pub fn fields(&self) -> Vec<(&'static str, String)> {
         let is_user = matches!(
@@ -69,7 +78,7 @@ impl Profile {
             ChatKind::Channel => t!("profile-subscribers"),
             ChatKind::Group => t!("profile-members"),
             // Not "Last seen online"
-            _ if self.status == "online" => t!("profile-status"),
+            _ if self.status == t!("status-online") => t!("profile-status"),
             _ => t!("profile-last-seen"),
         };
         [
@@ -112,3 +121,6 @@ pub fn member_count_text(count: i32) -> String {
         String::new()
     }
 }
+
+#[cfg(test)]
+mod tests;

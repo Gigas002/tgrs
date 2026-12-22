@@ -126,12 +126,12 @@ impl Session {
             .or_else(|| {
                 store
                     .profile(chat_id)
-                    .map(|p| p.status)
+                    .map(|p| p.status_line())
                     .filter(|s| !s.is_empty())
             })
             .unwrap_or_else(|| {
                 if is_forum {
-                    "forum".to_owned()
+                    t!("chat-view-forum").to_owned()
                 } else {
                     String::new()
                 }

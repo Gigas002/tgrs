@@ -161,6 +161,16 @@ profile-bio = Bio
 profile-description = Description
 profile-subscribers = Subscribers
 profile-members = Members
+profile-subscriber-count =
+    { $count ->
+        [one] { $count } subscriber
+       *[other] { $count } subscribers
+    }
+profile-member-count =
+    { $count ->
+        [one] { $count } member
+       *[other] { $count } members
+    }
 profile-status = Status
 profile-last-seen = Last seen
 profile-username = Username
