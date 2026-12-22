@@ -1,5 +1,5 @@
 //! The right-hand drawer: whatever overlay is open, drawn from the session's generic
-//! [`DrawerVm`](tgrs_app::session::view_model::drawer::DrawerVm).
+//! [`DrawerVm`].
 
 use egui::{Align, CentralPanel, Frame, Layout, Margin, Panel, ScrollArea, Ui, Vec2};
 use tgrs_app::{

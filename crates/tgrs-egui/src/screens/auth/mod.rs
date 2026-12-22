@@ -1,5 +1,5 @@
 //! The sign-in screen (phone, QR code, codes, password, registration), drawn from the
-//! session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
+//! session's [`AuthVm`].
 
 use egui::{
     Align, CentralPanel, Color32, Frame, ImageSource, Layout, Margin, Sense, Stroke, Ui, Vec2,
