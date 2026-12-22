@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- `tgrs-xilem`: forwarded messages said "Forwarded from" twice.
 - GUIs: "Edit" is offered only for your own messages and a channel's posts; a private chat's info no longer lists "members"; bubbles wrap when the side panel narrows the chat.
 - `tgrs-xilem`: tabs, emojis, stickers and shared pictures wrap in the side panel instead of running out of it.
 - GUIs: "mark as read" and "mark as unread" did each other's job; leaving a group deleted it instead; pausing a download cancelled it; "copy message link" only showed the link; most errors were never shown; new messages in the open chat weren't marked read; a clicked notification didn't open its chat.
@@ -30,6 +31,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Changed
 
 - **`tgrs-ratatui` runs on the same session as the GUIs** (`tgrs_app::session`): its popups show the same things in the same order. Dropped or pasted files are asked about at once instead of being attached to the prompt; in that popup `alt+p` and `alt+f` replace `p`, `d` and `f`, which are now text of the caption. Actions that don't apply are left out of the menus instead of dimmed.
+- **Texts in Fluent files** (`assets/locales/en/*.ftl`), shared by every frontend and built in; English is the only language so far.
 - **Shared icons and design tokens in `assets/`**: every frontend takes its icons (`assets/icons/*.svg`, with a terminal glyph for each) and the GUIs their colours and sizes (`assets/tokens/telegram-night.json`) from there, built into the binaries. `gui.font_size` now sizes all text of both GUIs.
 - **One shared session for every frontend**: `tgrs_app::session` holds what the GUIs used to keep each on their own (sign-in, chat list and folders, the timeline with jumps, reply-returns and selection, the composer with drafts, `@bot` inline queries and the sticker picker, every overlay and menu, media requests, status) as one state machine driven by actions, plus plain-data view models that already carry every string and flag a screen draws. `tgrs-gpui` and `tgrs-xilem` now only map input to actions and draw those view models. Both gained what only one had: a profile's phone, birthday and ID with its members, your own profile, every notification option per chat and per scope, cancelling a download.
 - **One shared backend for every frontend**: signing in, the encrypted database's key and every request to Telegram run in `tgrs_app::bridge`; the TUI and the GUIs send it the same commands and show the same answers. In the GUIs, reporting now goes through Telegram's own steps, menus offer only what a chat allows, and deleting a chat, clearing a history or the cache and logging out a session ask for a second click. Sessions can be confirmed, finished downloads cleared, and newer messages load after a jump far back.
