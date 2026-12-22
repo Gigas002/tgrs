@@ -18,7 +18,7 @@ onto this repository.
 | `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/`, `icons/`, `atoms/` (including `TextInput`), `molecules/` from plain values |
 | `tgrs-ratatui` | Frontend (Ratatui TUI) | Ratatui binary: cli, keymap, TUI theme adapter, `$EDITOR`, app loop, `screens/`, `widgets/` |
 | `tgrs-xilem` | Frontend (Xilem GUI) | Xilem binary: cli, state, thin bridge adapter, `screens/` |
-| `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, state, `app/`, `screens/` |
+| `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, `app/` (actions in, effects applied), `screens/` (session view models drawn) |
 
 What each may depend on, and who owns what: [crates/README.md](../crates/README.md). Each
 crate sits in `crates/<name>/` (§2).

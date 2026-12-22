@@ -1,33 +1,32 @@
-//! Core `TelegramApp` entity, key bindings, focus, and top-level `Render` dispatch.
+//! `TelegramApp`: the GPUI view over one shared [`Session`]. It turns key bindings, clicks
+//! and typed text into [`Action`]s, applies the returned [`Effects`] to its widgets (text
+//! boxes, the timeline list, focus) and draws the session's view models. What only GPUI
+//! needs stays here: focus, scroll state, the mouse text selection, drag-selecting, the
+//! menu's position and decoded images.
 
-pub mod events;
 pub mod helpers;
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use gpui::{
-    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Image, KeyBinding, ListAlignment,
-    ListState, UniformListScrollHandle, Window, actions, div, prelude::*, px,
+    App, Context, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ListAlignment,
+    ListState, Pixels, Point, UniformListScrollHandle, Window, actions, div, prelude::*, px,
 };
-use tgrs_app::settings::SharedSettings;
-use tgrs_core::model::{
-    ChatFolderFilter, ChatKind, ChatListEntry, MessageEntry, ReplyReturnStack, TdMessageSender,
-};
-use tgrs_tdlib::store::Store;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-
-use crate::state::{
-    ActiveOverlay, AuthPrompt, ContextMenu, GuiCommand, GuiEvent, InlineQueryState, StickerPopover,
-    TextSelectionState, TimelineRow,
+use tgrs_app::{
+    bridge::{GuiCommand, GuiEvent},
+    session::{
+        Action, Effects, Input, Menu, MessageOp, Open, Session, SessionConfig, SystemClock,
+        timeline::{TimelineChange, TimelineScroll},
+        view_model::decode_base64,
+    },
+    settings::SharedSettings,
 };
 use tgrs_gpui_ui::{
     atoms::text_input::{InputEvent, TextInput},
     tokens::NightPalette,
 };
+use tgrs_tdlib::store::Store;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 actions!(
     tgrs_gpui,
@@ -54,7 +53,7 @@ actions!(
     ]
 );
 
-/// Registers top-level `tdesktop`-compatible keybindings.
+/// Registers the window's key bindings (Telegram Desktop's).
 pub fn bind_app_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", DismissPopover, None),
@@ -81,74 +80,80 @@ pub fn bind_app_keys(cx: &mut App) {
     ]);
 }
 
-/// Official Telegram Desktop `st::msgMaxWidth` (430px).
+/// Telegram Desktop's `st::msgMaxWidth`.
 pub(crate) const MSG_MAX_WIDTH: f32 = 430.0;
+/// Decoded minithumbnails kept before the cache starts over.
+const MINITHUMBNAILS: usize = 48;
+/// How often backend events are drained.
+const EVENT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
 
-/// Main GPUI application entity.
+/// The text boxes, one per session [`Input`].
+pub(crate) struct Inputs {
+    pub(crate) auth: Entity<TextInput>,
+    pub(crate) auth_secondary: Entity<TextInput>,
+    pub(crate) chat_filter: Entity<TextInput>,
+    pub(crate) composer: Entity<TextInput>,
+    pub(crate) overlay: Entity<TextInput>,
+}
+
+impl Inputs {
+    fn get(&self, input: Input) -> &Entity<TextInput> {
+        match input {
+            Input::Auth => &self.auth,
+            Input::AuthSecondary => &self.auth_secondary,
+            Input::ChatFilter => &self.chat_filter,
+            Input::Composer => &self.composer,
+            Input::Overlay => &self.overlay,
+        }
+    }
+}
+
+/// A mouse text selection inside one message.
+#[derive(Debug, Clone)]
+pub(crate) struct TextSelection {
+    /// The message.
+    pub(crate) message_id: i64,
+    /// Its whole text.
+    pub(crate) text: String,
+    /// Where the drag started (byte offset).
+    pub(crate) anchor: usize,
+    /// Where it is now (byte offset).
+    pub(crate) cursor: usize,
+    /// The mouse button is still down.
+    pub(crate) dragging: bool,
+}
+
+impl TextSelection {
+    /// The selected byte range, ordered.
+    pub(crate) fn range(&self) -> std::ops::Range<usize> {
+        self.anchor.min(self.cursor)..self.anchor.max(self.cursor)
+    }
+
+    /// The selected text, when any.
+    pub(crate) fn selected_text(&self) -> Option<&str> {
+        let r = self.range();
+        (r.start < r.end).then(|| self.text.get(r)).flatten()
+    }
+}
+
+/// The GPUI window's root view.
 pub struct TelegramApp {
-    pub(crate) focus_handle: FocusHandle,
+    focus_handle: FocusHandle,
     pub(crate) settings: SharedSettings,
-    pub(crate) store: Arc<Store>,
-    pub(crate) cmd_tx: UnboundedSender<GuiCommand>,
-
-    // Auth state
-    pub(crate) auth: AuthPrompt,
-    pub(crate) auth_error: Option<String>,
-    pub(crate) qr_image: Option<Arc<Image>>,
-    pub(crate) auth_input: Entity<TextInput>,
-    pub(crate) auth_input_secondary: Entity<TextInput>,
-
-    // Sidebar state
-    pub(crate) search_input: Entity<TextInput>,
-    pub(crate) active_folder: tgrs_core::model::ChatFolderFilter,
-    /// When `Some(chat_id)`, the left sidebar shows that forum's topics list
-    /// (just like official Telegram Desktop) with a back button to all chats.
-    pub(crate) forum_sidebar_chat_id: Option<i64>,
-    pub(crate) cached_chats: Vec<ChatListEntry>,
+    pub(crate) session: Session,
+    cmd_tx: UnboundedSender<GuiCommand>,
+    pub(crate) inputs: Inputs,
+    pending_focus: Option<Input>,
+    qr: Option<(String, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
-
-    // Timeline state
-    pub(crate) cached_messages: Vec<MessageEntry>,
-    pub(crate) cached_message_index: HashMap<i64, usize>,
-    pub(crate) timeline_rows: Vec<TimelineRow>,
     pub(crate) timeline_list: ListState,
-    /// Multi-selected message ids (via drag-select or context menu "Select").
-    pub(crate) selected_messages: HashSet<i64>,
-    /// True while dragging with left mouse button across message rows.
+    /// History was requested since the timeline last changed.
+    pub(crate) load_more_requested: bool,
+    pub(crate) text_selection: Option<TextSelection>,
     pub(crate) dragging_select: bool,
-    /// Message id where a drag-select started.
-    pub(crate) drag_anchor_msg: Option<i64>,
-    /// Active mouse text selection inside a message bubble.
-    pub(crate) text_selection: Option<TextSelectionState>,
-    /// Message id highlighted after jumping from a reply quote or search result.
-    pub(crate) highlighted_message_id: Option<i64>,
-    /// Active pinned message cursor when cycling the `44px` Pinned Message Strip.
-    pub(crate) pinned_index: usize,
-    /// Stack of message IDs to return to after jumping to replied-to messages (`tdesktop` `_replyReturns`).
-    pub(crate) reply_returns: ReplyReturnStack,
-    /// Message IDs whose Telegram spoiler entities have been clicked/revealed.
-    pub(crate) revealed_spoilers: HashSet<i64>,
-    /// Deferred cross-chat jump target `(chat_id, message_id)` resolved once history loads.
-    pub(crate) pending_jump: Option<(i64, i64)>,
-
-    // Composer & popovers
-    pub(crate) composer_input: Entity<TextInput>,
-    pub(crate) reply_to: Option<(i64, String)>,
-    pub(crate) editing_message_id: Option<i64>,
-    pub(crate) send_silent: bool,
-    pub(crate) inline_query: Option<InlineQueryState>,
-    pub(crate) sticker_popover: StickerPopover,
-
-    // Floating cursor-anchored context menu & side drawers
-    pub(crate) context_menu: Option<ContextMenu>,
-    pub(crate) overlay: ActiveOverlay,
-    pub(crate) overlay_input: Entity<TextInput>,
-    pub(crate) status: Option<(String, bool)>,
-
-    // Downloaded media & instant minithumbnail caches
-    pub(crate) downloaded_files: HashMap<i32, PathBuf>,
-    pub(crate) requested_files: HashSet<i32>,
-    pub(crate) minithumbnails: HashMap<i64, Arc<Image>>,
+    pub(crate) drag_anchor: Option<i64>,
+    pub(crate) menu_position: Option<Point<Pixels>>,
+    minithumbnails: HashMap<i64, Arc<Image>>,
 }
 
 impl Focusable for TelegramApp {
@@ -158,7 +163,7 @@ impl Focusable for TelegramApp {
 }
 
 impl TelegramApp {
-    /// Creates the root GPUI view and starts polling the backend event channel.
+    /// The root view; starts draining the backend's events into the session.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
@@ -167,69 +172,53 @@ impl TelegramApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let auth_input = cx.new(|cx| TextInput::new("Type here…", cx));
-        let auth_input_secondary = cx.new(|cx| TextInput::new("Last name (optional)", cx));
-        let search_input = cx.new(|cx| TextInput::new("Search", cx));
-        let composer_input = cx.new(|cx| TextInput::new("Write a message...", cx));
-        let overlay_input = cx.new(|cx| TextInput::new("Search or @username…", cx));
+        let input = |cx: &mut Context<Self>| cx.new(|cx| TextInput::new("", cx));
+        let inputs = Inputs {
+            auth: input(cx),
+            auth_secondary: input(cx),
+            chat_filter: cx.new(|cx| TextInput::new("Search", cx)),
+            composer: input(cx),
+            overlay: input(cx),
+        };
 
-        cx.subscribe(&search_input, |this, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Changed(_)) {
-                this.refresh_sidebar_cache(cx);
-            }
+        cx.subscribe(&inputs.auth, |this, _, ev: &InputEvent, cx| match ev {
+            InputEvent::Changed(t) => this.dispatch(Action::SetAuthInput(t.clone()), cx),
+            InputEvent::Submitted(_) => this.dispatch(Action::SubmitAuth, cx),
+            _ => {}
         })
         .detach();
-
         cx.subscribe(
-            &composer_input,
-            |this, _, event: &InputEvent, cx| match event {
-                InputEvent::Changed(text) => {
-                    this.update_inline_query(text, cx);
-                }
-                InputEvent::Submitted(_) => {
-                    this.send_composer_message(cx);
-                }
-                InputEvent::UpPressed => {
-                    this.edit_last_own_message(cx);
-                }
-                InputEvent::PasteNonText => {
-                    this.send(GuiCommand::PasteAttachment);
-                }
+            &inputs.auth_secondary,
+            |this, _, ev: &InputEvent, cx| match ev {
+                InputEvent::Changed(t) => this.dispatch(Action::SetAuthSecondary(t.clone()), cx),
+                InputEvent::Submitted(_) => this.dispatch(Action::SubmitAuth, cx),
+                _ => {}
             },
         )
         .detach();
-
-        cx.subscribe(&auth_input, |this, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Submitted(_)) {
-                this.submit_auth(cx);
+        cx.subscribe(&inputs.chat_filter, |this, _, ev: &InputEvent, cx| {
+            if let InputEvent::Changed(t) = ev {
+                this.dispatch(Action::SetChatFilter(t.clone()), cx);
             }
         })
         .detach();
-
-        cx.subscribe(&overlay_input, |this, _, event: &InputEvent, cx| {
-            if let InputEvent::Submitted(text) = event {
-                match this.overlay {
-                    ActiveOverlay::SearchMessages { .. } => {
-                        this.send(GuiCommand::SearchMessages(text.clone()));
-                    }
-                    ActiveOverlay::GlobalSearch { .. } => {
-                        this.send(GuiCommand::SearchGlobalMessages(text.clone()));
-                    }
-                    ActiveOverlay::FindUsername => {
-                        this.send(GuiCommand::FindUsername(text.clone()));
-                        this.overlay = ActiveOverlay::None;
-                        cx.notify();
-                    }
-                    ActiveOverlay::EditProfile { field } => {
-                        this.submit_profile_edit(field, text.clone(), cx);
-                    }
-                    _ => {}
-                }
-            }
+        cx.subscribe(&inputs.composer, |this, _, ev: &InputEvent, cx| {
+            let action = match ev {
+                InputEvent::Changed(t) => Action::SetComposerText(t.clone()),
+                InputEvent::Submitted(_) => Action::SendComposer,
+                InputEvent::UpPressed => Action::EditLastOwn,
+                InputEvent::PasteNonText => Action::PasteAttachment,
+            };
+            this.dispatch(action, cx);
+        })
+        .detach();
+        cx.subscribe(&inputs.overlay, |this, _, ev: &InputEvent, cx| match ev {
+            InputEvent::Changed(t) => this.dispatch(Action::SetOverlayInput(t.clone()), cx),
+            InputEvent::Submitted(_) => this.dispatch(Action::SubmitOverlay, cx),
+            _ => {}
         })
         .detach();
 
-        // Pump events from the Tokio backend channel into GPUI cleanly at 60fps+.
         cx.spawn_in(window, async move |weak, cx| {
             loop {
                 let mut batch = Vec::new();
@@ -237,386 +226,176 @@ impl TelegramApp {
                     batch.push(ev);
                 }
                 if !batch.is_empty() {
-                    let ok = weak
+                    let alive = weak
                         .update(cx, |this, cx| {
                             for ev in batch {
-                                this.handle_event(ev, cx);
+                                this.dispatch(Action::Backend(ev), cx);
                             }
-                            cx.notify();
                         })
                         .is_ok();
-                    if !ok {
+                    if !alive {
                         break;
                     }
                 }
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(16))
-                    .await;
+                cx.background_executor().timer(EVENT_POLL).await;
             }
         })
         .detach();
 
+        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {
             focus_handle: cx.focus_handle(),
             settings,
-            store,
+            session,
             cmd_tx,
-            auth: AuthPrompt::Connecting,
-            auth_error: None,
-            qr_image: None,
-            auth_input,
-            auth_input_secondary,
-            search_input,
-            active_folder: tgrs_core::model::ChatFolderFilter::All,
-            forum_sidebar_chat_id: None,
-            cached_chats: Vec::new(),
+            inputs,
+            pending_focus: None,
+            qr: None,
             sidebar_scroll: UniformListScrollHandle::new(),
-            cached_messages: Vec::new(),
-            cached_message_index: HashMap::new(),
-            timeline_rows: Vec::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
-            selected_messages: HashSet::new(),
-            dragging_select: false,
-            drag_anchor_msg: None,
+            load_more_requested: false,
             text_selection: None,
-            highlighted_message_id: None,
-            pinned_index: 0,
-            reply_returns: ReplyReturnStack::default(),
-            revealed_spoilers: HashSet::new(),
-            pending_jump: None,
-            composer_input,
-            reply_to: None,
-            editing_message_id: None,
-            send_silent: false,
-            inline_query: None,
-            sticker_popover: StickerPopover::default(),
-            context_menu: None,
-            overlay: ActiveOverlay::None,
-            overlay_input,
-            status: None,
-            downloaded_files: HashMap::new(),
-            requested_files: HashSet::new(),
+            dragging_select: false,
+            drag_anchor: None,
+            menu_position: None,
             minithumbnails: HashMap::new(),
         }
     }
 
-    pub(crate) fn send(&self, cmd: GuiCommand) {
-        let _ = self.cmd_tx.send(cmd);
-    }
-
-    /// Saves a single edited field of the user's own profile via `GuiCommand::SaveProfile`.
-    pub(crate) fn submit_profile_edit(
-        &mut self,
-        field: tgrs_core::model::ProfileField,
-        value: String,
-        cx: &mut Context<Self>,
-    ) {
-        use tgrs_core::model::{ProfileChange, ProfileField};
-        let me_id = self.store.me();
-        let me = self.store.users().get(&me_id).cloned();
-        let (cur_first, cur_last) = me
-            .as_ref()
-            .map(|u| (u.first_name.clone(), u.last_name.clone()))
-            .unwrap_or_default();
-        let trimmed = value.trim().to_owned();
-        let change = match field {
-            ProfileField::FirstName => {
-                if trimmed.is_empty() {
-                    self.status = Some(("First name cannot be empty".to_owned(), true));
-                    cx.notify();
-                    return;
-                }
-                ProfileChange::Name {
-                    first_name: trimmed,
-                    last_name: cur_last,
-                }
-            }
-            ProfileField::LastName => ProfileChange::Name {
-                first_name: if cur_first.is_empty() {
-                    "User".to_owned()
-                } else {
-                    cur_first
-                },
-                last_name: trimmed,
-            },
-            ProfileField::Bio => ProfileChange::Bio(trimmed),
-            ProfileField::Username => {
-                ProfileChange::Username(trimmed.trim_start_matches('@').to_owned())
-            }
-        };
-        self.send(GuiCommand::SaveProfile(change));
-        self.status = Some((format!("Saved {}", field.label().to_lowercase()), false));
-        self.overlay = ActiveOverlay::None;
+    /// Runs `action` through the session and applies what it asks for.
+    pub(crate) fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
+        let fx = self.session.update(action);
+        self.apply(fx, cx);
         cx.notify();
     }
 
-    pub(crate) fn dismiss_popovers(
-        &mut self,
-        _: &DismissPopover,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.context_menu.is_some() {
-            self.context_menu = None;
-        } else if self.sticker_popover.open {
-            self.sticker_popover.open = false;
-        } else if self.inline_query.is_some() {
-            self.inline_query = None;
-        } else if self.text_selection.is_some() {
-            self.text_selection = None;
-        } else if !self.selected_messages.is_empty() {
-            self.selected_messages.clear();
-        } else if self.reply_to.is_some() || self.editing_message_id.is_some() {
-            self.reply_to = None;
-            self.editing_message_id = None;
-        } else if !matches!(self.overlay, ActiveOverlay::None) {
-            self.overlay = ActiveOverlay::None;
+    fn apply(&mut self, fx: Effects, cx: &mut Context<Self>) {
+        for cmd in fx.commands {
+            let _ = self.cmd_tx.send(cmd);
         }
-        cx.notify();
+        if let Some(change) = fx.timeline {
+            self.load_more_requested = false;
+            match change {
+                TimelineChange::Reset { len } => {
+                    self.timeline_list.reset(len);
+                    self.minithumbnails.clear();
+                    self.text_selection = None;
+                }
+                TimelineChange::Prepended { added } => self.timeline_list.splice(0..0, added),
+                TimelineChange::Replaced { old, new } => self.timeline_list.splice(0..old, new),
+            }
+        }
+        match fx.scroll {
+            Some(TimelineScroll::Row(row)) => self.timeline_list.scroll_to_reveal_item(row),
+            Some(TimelineScroll::Bottom) => {
+                if let Some(last) = self.session.timeline.rows.len().checked_sub(1) {
+                    self.timeline_list.scroll_to_reveal_item(last);
+                }
+            }
+            None => {}
+        }
+        for (input, text) in fx.inputs {
+            self.inputs
+                .get(input)
+                .update(cx, |i, cx| i.set_value(text, cx));
+        }
+        if let Some(input) = fx.focus {
+            self.pending_focus = Some(input);
+        }
+        if fx.media_evicted {
+            self.minithumbnails.clear();
+            self.minithumbnails.shrink_to_fit();
+        }
+        if self.session.menu.is_none() {
+            self.menu_position = None;
+        }
     }
 
-    /// Formats and copies either the active inline text selection or all multi-selected messages.
-    pub(crate) fn copy_selected_messages(&mut self, cx: &mut Context<Self>) {
-        if let Some(sel) = self
+    /// Opens a chat's or a message's menu at the pointer.
+    pub(crate) fn open_menu(
+        &mut self,
+        menu: Menu,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu_position = Some(position);
+        self.dispatch(Action::OpenMenu(menu), cx);
+        self.menu_position = Some(position);
+    }
+
+    /// The mouse selection inside the message whose menu is open.
+    pub(crate) fn selected_text_in_menu_message(&self) -> Option<String> {
+        let Some(Menu::Message { message_id, .. }) = self.session.menu else {
+            return None;
+        };
+        self.text_selection
+            .as_ref()
+            .filter(|s| s.message_id == message_id)
+            .and_then(TextSelection::selected_text)
+            .map(str::to_owned)
+    }
+
+    /// Message `message_id`'s minithumbnail, decoded once.
+    pub(crate) fn minithumbnail(&mut self, message_id: i64, base64: &str) -> Option<Arc<Image>> {
+        if let Some(img) = self.minithumbnails.get(&message_id) {
+            return Some(img.clone());
+        }
+        let bytes = decode_base64(base64)?;
+        if self.minithumbnails.len() >= MINITHUMBNAILS {
+            self.minithumbnails.clear();
+        }
+        let img = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+        self.minithumbnails.insert(message_id, img.clone());
+        Some(img)
+    }
+
+    /// The sign-in QR code's picture, decoded once per link.
+    pub(crate) fn qr_image(&mut self, link: &str, png: &[u8]) -> Option<Arc<Image>> {
+        if png.is_empty() {
+            return None;
+        }
+        if self.qr.as_ref().is_none_or(|(l, _)| l != link) {
+            let img = Arc::new(Image::from_bytes(ImageFormat::Png, png.to_vec()));
+            self.qr = Some((link.to_owned(), img));
+        }
+        self.qr.as_ref().map(|(_, img)| img.clone())
+    }
+
+    fn dismiss(&mut self, _: &DismissPopover, _: &mut Window, cx: &mut Context<Self>) {
+        if self.session.menu.is_none() && self.text_selection.take().is_some() {
+            cx.notify();
+            return;
+        }
+        self.dispatch(Action::Dismiss, cx);
+    }
+
+    fn copy(&mut self, _: &CopySelection, _: &mut Window, cx: &mut Context<Self>) {
+        let selected = self
             .text_selection
             .as_ref()
-            .and_then(|s| s.selected_text().map(str::to_owned))
-        {
-            cx.write_to_clipboard(ClipboardItem::new_string(sel));
-            self.status = Some(("Copied selected text".to_owned(), false));
-            cx.notify();
-            return;
+            .and_then(|s| s.selected_text().map(|t| (s.message_id, t.to_owned())));
+        match selected {
+            Some((id, text)) => self.dispatch(Action::Message(MessageOp::CopyText(text), id), cx),
+            None => self.dispatch(Action::CopySelected, cx),
         }
-        if self.selected_messages.is_empty() {
-            return;
-        }
-        let mut selected: Vec<&MessageEntry> = self
-            .cached_messages
-            .iter()
-            .filter(|m| self.selected_messages.contains(&m.id()))
-            .collect();
-        selected.sort_by_key(|m| m.id());
-        let formatted = if selected.len() == 1 {
-            selected[0].message_content_to_string()
-        } else {
-            selected
-                .iter()
-                .map(|m| {
-                    let author = self
-                        .store
-                        .sender_name(m.sender())
-                        .unwrap_or_else(|| "Unknown".to_owned());
-                    format!("{author}: {}", m.message_content_to_string())
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        let count = selected.len();
-        cx.write_to_clipboard(ClipboardItem::new_string(formatted));
-        self.status = Some((
-            if count == 1 {
-                "Copied message text".to_owned()
-            } else {
-                format!("Copied {count} messages")
-            },
-            false,
-        ));
-        cx.notify();
     }
 
-    pub(crate) fn copy_selection(
-        &mut self,
-        _: &CopySelection,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.copy_selected_messages(cx);
-    }
-
-    pub(crate) fn open_in_chat_search(
-        &mut self,
-        _: &FocusInChatSearch,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.auth != AuthPrompt::Ready || self.store.open_chat_id_i64() == 0 {
-            return;
-        }
-        self.overlay_input.update(cx, |i, cx| i.clear(cx));
-        self.overlay = ActiveOverlay::SearchMessages {
-            results: Vec::new(),
-        };
-        let fh = self.overlay_input.read(cx).focus_handle(cx);
-        window.focus(&fh, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn focus_sidebar_search(
-        &mut self,
-        _: &FocusChatSearch,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.auth != AuthPrompt::Ready {
-            return;
-        }
-        let fh = self.search_input.read(cx).focus_handle(cx);
-        window.focus(&fh, cx);
-        cx.notify();
-    }
-
-    /// Starts editing the most recent outgoing text message when pressing `Up` in an empty composer.
-    pub(crate) fn edit_last_own_message(&mut self, cx: &mut Context<Self>) {
-        let me_id = self.store.me();
-        if let Some(msg) = self.cached_messages.iter().rev().find(|m| {
-            matches!(m.sender(), TdMessageSender::User(uid) if uid == me_id)
-                && !m.message_content_to_string().trim().is_empty()
-        }) {
-            let mid = msg.id();
-            let text = msg.message_content_to_string();
-            self.editing_message_id = Some(mid);
-            self.reply_to = None;
-            self.composer_input
-                .update(cx, |inp, cx| inp.set_value(text, cx));
+    fn focus_chat_filter(&mut self, _: &FocusChatSearch, _: &mut Window, cx: &mut Context<Self>) {
+        if self.session.auth.is_ready() {
+            self.pending_focus = Some(Input::ChatFilter);
             cx.notify();
         }
-    }
-
-    fn step_chat(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.auth != AuthPrompt::Ready || self.cached_chats.is_empty() {
-            return;
-        }
-        let open = self.store.open_chat_id_i64();
-        let len = self.cached_chats.len() as isize;
-        let next_idx = match self.cached_chats.iter().position(|c| c.chat_id == open) {
-            Some(cur) => (cur as isize + delta).clamp(0, len - 1) as usize,
-            None => 0,
-        };
-        if let Some(cid) = self.cached_chats.get(next_idx).map(|c| c.chat_id)
-            && cid != open
-        {
-            self.open_chat(cid, cx);
-        }
-    }
-
-    fn step_folder(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.auth != AuthPrompt::Ready {
-            return;
-        }
-        let all = ChatFolderFilter::ALL;
-        let cur = all
-            .iter()
-            .position(|f| *f == self.active_folder)
-            .unwrap_or(0) as isize;
-        let next = (cur + delta).rem_euclid(all.len() as isize) as usize;
-        self.active_folder = all[next];
-        self.refresh_sidebar_cache(cx);
-    }
-
-    fn open_pinned_slot(&mut self, slot: usize, cx: &mut Context<Self>) {
-        if self.auth != AuthPrompt::Ready {
-            return;
-        }
-        let pinned = self
-            .store
-            .pinned_chat_ids(self.active_folder == ChatFolderFilter::Archived);
-        if let Some(&cid) = pinned.get(slot) {
-            self.open_chat(cid, cx);
-        }
-    }
-
-    fn open_saved_messages(
-        &mut self,
-        _: &OpenSavedMessages,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.auth != AuthPrompt::Ready {
-            return;
-        }
-        let me_id = self.store.me();
-        if let Some(cid) = self
-            .store
-            .chat_list()
-            .into_iter()
-            .find(|c| c.kind == ChatKind::Saved || c.chat_id == me_id)
-            .map(|c| c.chat_id)
-        {
-            self.open_chat(cid, cx);
-        }
-    }
-
-    fn open_archive(&mut self, _: &OpenArchive, _: &mut Window, cx: &mut Context<Self>) {
-        if self.auth != AuthPrompt::Ready {
-            return;
-        }
-        self.active_folder = if self.active_folder == ChatFolderFilter::Archived {
-            ChatFolderFilter::All
-        } else {
-            ChatFolderFilter::Archived
-        };
-        self.refresh_sidebar_cache(cx);
-    }
-
-    fn mark_open_chat_read(&mut self, _: &MarkChatRead, _: &mut Window, _cx: &mut Context<Self>) {
-        let cid = self.store.open_chat_id_i64();
-        if cid != 0 {
-            self.send(GuiCommand::ToggleRead(cid));
-        }
-    }
-
-    /// Scrolls the open chat timeline to `target_id` and highlights that row.
-    pub(crate) fn jump_to_message(&mut self, target_id: i64, cx: &mut Context<Self>) {
-        if let Some(row_idx) = self.timeline_rows.iter().position(|row| match row {
-            TimelineRow::Message { msg_index, .. } => self
-                .cached_messages
-                .get(*msg_index)
-                .is_some_and(|m| m.id() == target_id),
-            TimelineRow::DateDivider(_) | TimelineRow::UnreadDivider(_) => false,
-        }) {
-            self.highlighted_message_id = Some(target_id);
-            self.timeline_list.scroll_to_reveal_item(row_idx);
-            cx.notify();
-        } else {
-            self.status = Some(("Original message not in loaded history".to_owned(), false));
-            cx.notify();
-        }
-    }
-
-    /// Jumps to `target_id`, recording `from_id` on the reply-return stack (`tdesktop` `_replyReturns`)
-    /// so clicking the corner `↓` / `↩` button returns to the originating message.
-    pub(crate) fn jump_to_message_from(
-        &mut self,
-        target_id: i64,
-        from_id: Option<i64>,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(origin) = from_id {
-            self.reply_returns.push(origin);
-        }
-        self.jump_to_message(target_id, cx);
-    }
-
-    /// Handles clicking the corner `↓` / `↩` button: pops the reply-return stack unless
-    /// `force_bottom` (`Ctrl+Click`) is held or the stack is empty, in which case it jumps
-    /// straight to the newest message and clears the stack (matches `tdesktop`).
-    pub(crate) fn scroll_down_or_return(&mut self, force_bottom: bool, cx: &mut Context<Self>) {
-        if !force_bottom && let Some(return_id) = self.reply_returns.pop() {
-            self.jump_to_message(return_id, cx);
-            return;
-        }
-        self.reply_returns.clear();
-        self.highlighted_message_id = None;
-        if let Some(last_row) = self.timeline_rows.len().checked_sub(1) {
-            self.timeline_list.scroll_to_reveal_item(last_row);
-        }
-        cx.notify();
     }
 }
 
 impl Render for TelegramApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let main_body = if self.auth == AuthPrompt::Ready {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(input) = self.pending_focus.take() {
+            let handle = self.inputs.get(input).read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+        }
+
+        let main_body = if self.session.auth.is_ready() {
             let sidebar = self.render_sidebar(cx);
             let chat = self.render_chat_pane(cx);
             let drawer = self.render_overlay_drawer(cx);
@@ -630,32 +409,51 @@ impl Render for TelegramApp {
         } else {
             self.render_auth_screen(cx)
         };
-
         let ctx_menu = self.render_context_menu(cx);
-
         let font_family = self.settings.gui.font_family.clone();
+        let act =
+            |a: Action| move |this: &mut Self, cx: &mut Context<Self>| this.dispatch(a.clone(), cx);
+        let prev_chat = act(Action::StepChat(-1));
+        let next_chat = act(Action::StepChat(1));
+        let prev_folder = act(Action::StepFolder(-1));
+        let next_folder = act(Action::StepFolder(1));
+        let saved = act(Action::OpenSavedMessages);
+        let archive = act(Action::ToggleArchiveFolder);
+        let read = act(Action::MarkOpenChatRead);
+        let search = act(Action::Open(Open::SearchMessages));
+        let slot = |n: usize| act(Action::OpenPinnedSlot(n));
+        let (s1, s2, s3, s4, s5, s6, s7, s8) = (
+            slot(0),
+            slot(1),
+            slot(2),
+            slot(3),
+            slot(4),
+            slot(5),
+            slot(6),
+            slot(7),
+        );
 
         div()
             .track_focus(&self.focus_handle(cx))
-            .on_action(cx.listener(Self::dismiss_popovers))
-            .on_action(cx.listener(Self::copy_selection))
-            .on_action(cx.listener(Self::open_in_chat_search))
-            .on_action(cx.listener(Self::focus_sidebar_search))
-            .on_action(cx.listener(|this, _: &PrevChat, _, cx| this.step_chat(-1, cx)))
-            .on_action(cx.listener(|this, _: &NextChat, _, cx| this.step_chat(1, cx)))
-            .on_action(cx.listener(|this, _: &PrevFolder, _, cx| this.step_folder(-1, cx)))
-            .on_action(cx.listener(|this, _: &NextFolder, _, cx| this.step_folder(1, cx)))
-            .on_action(cx.listener(Self::open_saved_messages))
-            .on_action(cx.listener(Self::open_archive))
-            .on_action(cx.listener(|this, _: &OpenPinned1, _, cx| this.open_pinned_slot(0, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned2, _, cx| this.open_pinned_slot(1, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned3, _, cx| this.open_pinned_slot(2, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned4, _, cx| this.open_pinned_slot(3, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned5, _, cx| this.open_pinned_slot(4, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned6, _, cx| this.open_pinned_slot(5, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned7, _, cx| this.open_pinned_slot(6, cx)))
-            .on_action(cx.listener(|this, _: &OpenPinned8, _, cx| this.open_pinned_slot(7, cx)))
-            .on_action(cx.listener(Self::mark_open_chat_read))
+            .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::focus_chat_filter))
+            .on_action(cx.listener(move |this, _: &FocusInChatSearch, _, cx| search(this, cx)))
+            .on_action(cx.listener(move |this, _: &PrevChat, _, cx| prev_chat(this, cx)))
+            .on_action(cx.listener(move |this, _: &NextChat, _, cx| next_chat(this, cx)))
+            .on_action(cx.listener(move |this, _: &PrevFolder, _, cx| prev_folder(this, cx)))
+            .on_action(cx.listener(move |this, _: &NextFolder, _, cx| next_folder(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenSavedMessages, _, cx| saved(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenArchive, _, cx| archive(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned1, _, cx| s1(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned2, _, cx| s2(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned3, _, cx| s3(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned4, _, cx| s4(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned5, _, cx| s5(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned6, _, cx| s6(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned7, _, cx| s7(this, cx)))
+            .on_action(cx.listener(move |this, _: &OpenPinned8, _, cx| s8(this, cx)))
+            .on_action(cx.listener(move |this, _: &MarkChatRead, _, cx| read(this, cx)))
             .size_full()
             .flex()
             .flex_col()
@@ -663,7 +461,7 @@ impl Render for TelegramApp {
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
             .child(main_body)
-            .when_some(self.status.clone(), |root, (msg, is_err)| {
+            .when_some(self.session.status.clone(), |root, status| {
                 root.child(
                     div()
                         .px(px(12.))
@@ -672,12 +470,12 @@ impl Render for TelegramApp {
                         .border_t_1()
                         .border_color(NightPalette::border())
                         .text_xs()
-                        .text_color(if is_err {
+                        .text_color(if status.is_error {
                             NightPalette::danger()
                         } else {
                             NightPalette::text_secondary()
                         })
-                        .child(msg),
+                        .child(status.text),
                 )
             })
             .children(ctx_menu)

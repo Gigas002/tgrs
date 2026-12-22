@@ -2,8 +2,8 @@
 
 The GPUI GUI binary: a graphical Telegram client over the shared session of
 [tgrs-app](../tgrs-app/README.md), drawn with [tgrs-gpui-ui](../tgrs-gpui-ui/README.md). It
-reads the command line, keeps the GUI's state and renders it; TDLib calls go through
-`tgrs-tdlib` only.
+reads the command line, turns key bindings, clicks and typed text into the session's
+actions, and draws the session's view models; TDLib calls go through `tgrs-tdlib` only.
 
 May depend on: `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui`; restricted
 libraries: `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber`
@@ -12,6 +12,5 @@ libraries: `clap`, `gpui`, `gpui_platform`, `image`, `tracing-subscriber`
 | Module | What |
 | ------ | ---- |
 | `cli` | The `clap` arguments |
-| `app` | The `TelegramApp` entity: key bindings, focus, and what renders where |
-| `state` | GPUI's own view state (context menus, overlays, inline queries, stickers, timeline rows) and the shared session types |
-| `screens` | The screens, one module each |
+| `app` | `TelegramApp`: key bindings, dispatching actions, applying effects; keeps only GPUI's own state (focus, text boxes, list scroll, the mouse text selection, the menu's position, decoded images) |
+| `screens` | The screens, one module each, each drawing one view model |

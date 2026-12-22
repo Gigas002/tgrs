@@ -1,66 +1,33 @@
-//! Authentication screen (phone, QR code, code, 2FA password, registration).
+//! The sign-in screen (phone, QR code, codes, password, registration), drawn from the
+//! session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
 use gpui::{Context, Div, div, img, prelude::*, px, rgb};
+use tgrs_app::session::Action;
 use tgrs_gpui_ui::tokens::NightPalette;
 
-use crate::{
-    app::TelegramApp,
-    state::{AuthAnswer, AuthPrompt, GuiCommand},
-};
+use crate::app::TelegramApp;
+
+fn field() -> Div {
+    div()
+        .px(px(12.))
+        .py(px(8.))
+        .rounded(px(8.))
+        .bg(NightPalette::surface_elevated())
+}
 
 impl TelegramApp {
     pub(crate) fn render_auth_screen(&mut self, cx: &mut Context<Self>) -> Div {
-        let (title, hint, show_qr_btn, show_secondary) = match &self.auth {
-            AuthPrompt::Connecting => (
-                "Connecting to Telegram…",
-                "Initializing TDLib session",
-                false,
-                false,
-            ),
-            AuthPrompt::Login => (
-                "Sign in to Telegram",
-                "Enter your phone number with country code, or sign in with QR code.",
-                true,
-                false,
-            ),
-            AuthPrompt::QrCode { .. } => (
-                "Scan QR Code",
-                "Open Telegram on your phone → Settings → Devices → Link Desktop Device.",
-                false,
-                false,
-            ),
-            AuthPrompt::Code => (
-                "Verification Code",
-                "Enter the login code sent by Telegram.",
-                false,
-                false,
-            ),
-            AuthPrompt::EmailAddress => {
-                ("Email Address", "Enter your email address.", false, false)
-            }
-            AuthPrompt::EmailCode => (
-                "Email Code",
-                "Enter the code sent to your email.",
-                false,
-                false,
-            ),
-            AuthPrompt::Password => (
-                "Two-Step Verification",
-                "Enter your Telegram cloud password.",
-                false,
-                false,
-            ),
-            AuthPrompt::Registration => (
-                "Create Account",
-                "Enter your first name (and optional last name).",
-                false,
-                true,
-            ),
-            AuthPrompt::Ready => ("Ready", "", false, false),
-        };
-
-        let is_connecting = self.auth == AuthPrompt::Connecting;
-        let is_qr = matches!(self.auth, AuthPrompt::QrCode { .. });
+        let vm = self.session.auth_vm();
+        self.inputs
+            .auth
+            .update(cx, |i, cx| i.set_placeholder(vm.placeholder, cx));
+        self.inputs
+            .auth_secondary
+            .update(cx, |i, cx| i.set_placeholder(vm.secondary_placeholder, cx));
+        let qr = vm
+            .qr
+            .as_ref()
+            .and_then(|(link, png)| self.qr_image(link, png));
 
         div()
             .flex()
@@ -84,15 +51,15 @@ impl TelegramApp {
                             .text_lg()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
-                            .child(title),
+                            .child(vm.title),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(NightPalette::text_secondary())
-                            .child(hint),
+                            .child(vm.hint),
                     )
-                    .when_some(self.auth_error.clone(), |this, err| {
+                    .when_some(vm.error, |this, err| {
                         this.child(
                             div()
                                 .text_sm()
@@ -100,7 +67,7 @@ impl TelegramApp {
                                 .child(err),
                         )
                     })
-                    .when_some(self.qr_image.clone(), |this, qr_img| {
+                    .when_some(qr, |this, qr_img| {
                         this.child(
                             div().flex().justify_center().py(px(8.)).child(
                                 div()
@@ -111,27 +78,13 @@ impl TelegramApp {
                             ),
                         )
                     })
-                    .when(!is_connecting && !is_qr, |this| {
-                        this.child(
-                            div()
-                                .px(px(12.))
-                                .py(px(8.))
-                                .rounded(px(8.))
-                                .bg(NightPalette::surface_elevated())
-                                .child(self.auth_input.clone()),
-                        )
+                    .when(vm.show_input, |this| {
+                        this.child(field().child(self.inputs.auth.clone()))
                     })
-                    .when(show_secondary, |this| {
-                        this.child(
-                            div()
-                                .px(px(12.))
-                                .py(px(8.))
-                                .rounded(px(8.))
-                                .bg(NightPalette::surface_elevated())
-                                .child(self.auth_input_secondary.clone()),
-                        )
+                    .when(vm.show_secondary, |this| {
+                        this.child(field().child(self.inputs.auth_secondary.clone()))
                     })
-                    .when(!is_connecting && !is_qr, |this| {
+                    .when(vm.show_input, |this| {
                         this.child(
                             div()
                                 .flex()
@@ -149,11 +102,11 @@ impl TelegramApp {
                                         .text_color(rgb(0xFFFFFF))
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.submit_auth(cx);
+                                            this.dispatch(Action::SubmitAuth, cx);
                                         }))
-                                        .child("Continue"),
+                                        .child(vm.submit),
                                 )
-                                .when(show_qr_btn, |row| {
+                                .when_some(vm.qr_button, |row, label| {
                                     row.child(
                                         div()
                                             .id("auth-qr")
@@ -165,10 +118,10 @@ impl TelegramApp {
                                             .text_sm()
                                             .text_color(NightPalette::accent_text())
                                             .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, _| {
-                                                this.send(GuiCommand::Auth(AuthAnswer::QrCode));
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.dispatch(Action::UseQrLogin, cx);
                                             }))
-                                            .child("Log in with QR Code"),
+                                            .child(label),
                                     )
                                 }),
                         )

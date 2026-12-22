@@ -85,12 +85,12 @@ once in `tgrs-app::session`: the state, an `Action` enum, `update(action) -> Eff
 models. Decided with the user (QA selector, 2026-12-22): shared view-models, all
 frontends, union of capabilities.
 
-- [ ] 4.1 `tgrs-app::session`: auth, sidebar (folders, filter, forum topics), timeline
+- [x] 4.1 `tgrs-app::session`: auth, sidebar (folders, filter, forum topics), timeline
       rows (day pills, unread divider, grouping), jumps and reply-returns, selection and
       copy, composer (reply/edit, silent, drafts, `@bot` inline queries, sticker picker),
       overlays (the union of the GPUI and Xilem drawers), media requests and status,
       backend events reduced into the state; tests without a toolkit.
-- [ ] 4.2 `tgrs-gpui` on the session: `TelegramApp` keeps only GPUI handles (focus,
+- [x] 4.2 `tgrs-gpui` on the session: `TelegramApp` keeps only GPUI handles (focus,
       inputs, list state, images, context-menu position) and dispatches actions.
 - [ ] 4.3 `tgrs-xilem` on the session: its copies of the commands, events and overlays go;
       the adapter keeps only image decoding.
