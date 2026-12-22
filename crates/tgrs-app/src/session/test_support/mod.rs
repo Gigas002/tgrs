@@ -39,6 +39,7 @@ impl Harness {
         let store = Arc::new(Store::default());
         let history = seed_store(&store);
         let config = SessionConfig {
+            no_pictures: false,
             low_memory: false,
             unread_in_title: true,
             media: MediaSettings {

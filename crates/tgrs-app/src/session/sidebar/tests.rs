@@ -38,6 +38,11 @@ fn filter_by_folder_and_text() {
         ids(&filter_chats(sample(), ChatFolderFilter::All, "  rUsT ")),
         [2]
     );
+    // Fuzzily: the letters in order are enough
+    assert_eq!(
+        ids(&filter_chats(sample(), ChatFolderFilter::All, "rst")),
+        [2]
+    );
     assert_eq!(
         ids(&filter_chats(sample(), ChatFolderFilter::Channels, "alice")),
         [0; 0]

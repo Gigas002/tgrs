@@ -308,8 +308,9 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
     });
     let notice = d.notice.map(|n| muted_label(n, theme));
     let rows: Vec<Any> = d
-        .rows
+        .bulk
         .into_iter()
+        .chain(d.rows)
         .map(|r| {
             let secondary = (!r.subtitle.is_empty()).then_some(r.subtitle);
             let action = r.action;
@@ -324,14 +325,23 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
                     }
                 },
             );
-            match r.side {
-                Some(t) => flex_row((
-                    main.flex(1.0),
-                    chip_button(t.label, t.active, theme, act(t.action)),
-                ))
-                .gap(Length::px(6.0))
-                .boxed(),
-                None => main.boxed(),
+            let mut sides: Vec<_> = r.sides.into_iter().collect();
+            match sides.len() {
+                0 => main.boxed(),
+                1 => {
+                    let t = sides.remove(0);
+                    flex_row((
+                        main.flex(1.0),
+                        chip_button(t.label, t.active, theme, act(t.action)),
+                    ))
+                    .gap(Length::px(6.0))
+                    .boxed()
+                }
+                // Several don't fit beside the row
+                _ => flex_col((main, chips(sides, theme)))
+                    .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                    .gap(Length::px(4.0))
+                    .boxed(),
             }
         })
         .collect();

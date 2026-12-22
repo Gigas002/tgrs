@@ -35,6 +35,7 @@ image = { workspace = true, optional = true }
 jiff.workspace = true
 jxl = { workspace = true, optional = true }
 keyring-core = { workspace = true, optional = true }
+nucleo-matcher.workspace = true
 notify-rust = { workspace = true, optional = true }
 qrcode.workspace = true
 serde.workspace = true

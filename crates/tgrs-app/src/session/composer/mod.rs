@@ -58,6 +58,8 @@ pub struct ComposerState {
     pub inline_query: Option<InlineQueryState>,
     /// The Emoji / Stickers / GIFs picker.
     pub picker: PickerState,
+    /// The draft last loaded or saved: the text was edited here when it differs.
+    pub saved_draft: String,
 }
 
 /// The inline-bot request to send after the text changed.
@@ -131,13 +133,15 @@ impl ComposerState {
     }
 
     /// Takes what to send: the trimmed text, the reply and the edited message; clears them.
-    /// `None` (and nothing cleared) when the text is blank.
-    pub fn take_message(&mut self) -> Option<(String, Option<i64>, Option<i64>)> {
+    /// `None` (and nothing cleared) when the text is blank, unless `blank` is allowed: it
+    /// removes the caption of an edited message.
+    pub fn take_message(&mut self, blank: bool) -> Option<(String, Option<i64>, Option<i64>)> {
         let text = self.text.trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && !(blank && self.editing.is_some()) {
             return None;
         }
         self.text.clear();
+        self.saved_draft.clear();
         self.inline_query = None;
         let reply = self.reply_to.take().map(|(id, _)| id);
         Some((text, reply, self.editing.take()))
@@ -145,6 +149,7 @@ impl ComposerState {
 
     /// Forgets the reply, the edit, the lookup and closes the picker (a chat switch).
     pub fn reset_for_chat(&mut self, draft: String) {
+        self.saved_draft.clone_from(&draft);
         self.text = draft;
         self.reply_to = None;
         self.editing = None;

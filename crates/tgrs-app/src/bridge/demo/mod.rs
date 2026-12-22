@@ -7,7 +7,7 @@ use tgrs_core::model::{
     BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse, InlineResultKind,
     MessageEntry, NotificationScope, NotificationSettings, PrivacySettings, ReportOption,
     ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
-    TdMessageSender, TopicEntry,
+    TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextSpan, TextStyle, TopicEntry,
 };
 use tgrs_tdlib::{
     convert::OrderedChat,
@@ -75,9 +75,9 @@ pub async fn run_demo_backend(
             }
             BackendCommand::SendMessage {
                 text,
+                reply_to,
                 edit_id,
                 silent,
-                ..
             } => {
                 let text = text.trim().to_owned();
                 if text.is_empty() {
@@ -98,12 +98,14 @@ pub async fn run_demo_backend(
                 } else {
                     next_msg_id += 1;
                     let now_secs = jiff::Timestamp::now().as_second() as i32;
-                    history.entry(cid).or_default().push(MessageEntry::plain(
+                    let mut sent = MessageEntry::plain(
                         next_msg_id,
                         TdMessageSender::User(ME_ID),
                         &text,
                         now_secs,
-                    ));
+                    );
+                    sent.set_reply_to(reply_to.map(|id| reply_in(cid, id)));
+                    history.entry(cid).or_default().push(sent);
                     let suffix = if silent { " (silently)" } else { "" };
                     let _ = ev_tx.send(BackendEvent::Status(format!("Sent{suffix}"), false));
                 }
@@ -643,6 +645,35 @@ fn demo_sticker_set() -> StickerSetEntry {
     }
 }
 
+/// A reply to message `id` of `chat_id`.
+fn reply_in(chat_id: i64, id: i64) -> TdMessageReplyTo {
+    TdMessageReplyTo::Message(TdMessageReplyToMessage {
+        chat_id,
+        message_id: id,
+    })
+}
+
+/// A message with two links, in reply to the first one of the Rust chat.
+fn demo_links(id: i64, timestamp: i32) -> MessageEntry {
+    let link = |url: &str| TextSpan {
+        style: TextStyle {
+            link: true,
+            ..TextStyle::default()
+        },
+        ..TextSpan::plain(url)
+    };
+    let line = vec![
+        TextSpan::plain("See "),
+        link("https://www.rust-lang.org"),
+        TextSpan::plain(" and "),
+        link("https://docs.rs"),
+    ];
+    let mut message =
+        MessageEntry::formatted(id, TdMessageSender::User(200), vec![line], timestamp);
+    message.set_reply_to(Some(reply_in(CHAT_RUST, 10)));
+    message
+}
+
 fn demo_topics() -> Vec<TopicEntry> {
     vec![
         TopicEntry {
@@ -919,6 +950,7 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
                 "Welcome to GPUI 0.3 on Wayland!",
                 now - 900,
             ),
+            demo_links(12, now - 500),
             MessageEntry::plain(
                 11,
                 TdMessageSender::User(ME_ID),

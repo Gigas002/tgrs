@@ -7190,6 +7190,7 @@ dependencies = [
  "jxl",
  "keyring-core",
  "notify-rust",
+ "nucleo-matcher",
  "qrcode",
  "serde",
  "serde_json",

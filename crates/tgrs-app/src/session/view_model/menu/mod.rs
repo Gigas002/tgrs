@@ -1,6 +1,6 @@
 //! The menu opened on a chat or a message: a right-click menu in a GUI, a popup in the TUI.
 
-use tgrs_core::model::{ChatCommand, ChatKind, MessageEntry, TdMessageSender};
+use tgrs_core::model::{ChatCommand, MessageEntry};
 
 use crate::session::{Action, ChatOp, Menu, MessageOp, Session};
 
@@ -76,23 +76,14 @@ impl Session {
                 continue;
             }
             let label = capitalized(command.label(&st));
-            let action = op(ChatOp::Run(command));
-            items.push(if command.needs_confirmation() {
-                let key = format!("chat-{chat_id}-{command:?}");
-                let label = if self.is_armed(&key) {
-                    format!("Click again: {}", command.label(&st))
-                } else {
-                    label
-                };
-                danger(
-                    label,
-                    Action::Confirm {
-                        key,
-                        action: Box::new(action),
-                    },
-                )
-            } else {
-                item(label, action)
+            let action = Self::chat_command(chat_id, command);
+            items.push(match &action {
+                Action::Confirm { key, .. } if self.is_armed(key) => {
+                    let label = format!("Once more to confirm: {}", command.label(&st));
+                    danger(label, action)
+                }
+                Action::Confirm { .. } => danger(label, action),
+                _ => item(label, action),
             });
             if command == ChatCommand::TogglePin && st.is_pinned {
                 items.push(item("Move pinned up", op(ChatOp::MovePin(true))));
@@ -139,14 +130,19 @@ impl Session {
                 op(MessageOp::ToggleSpoiler),
             ));
         }
-        // A channel's posts are nobody's own
-        let in_channel = self.store.open_chat_kind() == Some(ChatKind::Channel);
-        let mine = msg.sender() == TdMessageSender::User(self.store.me());
-        if mine || in_channel {
+        if self.can_edit(msg) {
             items.push(item("Edit", op(MessageOp::Edit)));
         }
+        if msg.can_be_forwarded() {
+            items.push(item("Forward", op(MessageOp::Forward)));
+        }
+        if self.replied_here(msg).is_some() {
+            items.push(item("Go to replied message", op(MessageOp::GoToReply)));
+        }
+        if !msg.links().is_empty() {
+            items.push(item("Open link", op(MessageOp::OpenLink)));
+        }
         items.extend([
-            item("Forward", op(MessageOp::Forward)),
             item(
                 if msg.is_pinned() { "Unpin" } else { "Pin" },
                 op(MessageOp::TogglePin),
@@ -159,8 +155,10 @@ impl Session {
             items.push(item("Open media", op(MessageOp::OpenMedia)));
             items.push(item("Save media", op(MessageOp::SaveMedia)));
         }
+        if !self.is_own(msg) {
+            items.push(item("Report", op(MessageOp::Report)));
+        }
         items.extend([
-            item("Report", op(MessageOp::Report)),
             danger("Delete for me", op(MessageOp::Delete(false))),
             danger("Delete for everyone", op(MessageOp::Delete(true))),
         ]);

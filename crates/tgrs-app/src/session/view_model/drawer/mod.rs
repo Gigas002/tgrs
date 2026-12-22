@@ -6,8 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use tgrs_core::model::{
-    ChatCommand, MediaKind, MessageEntry, NotificationOption, NotificationTarget, ProfileField,
-    SharedMediaFilter, TransferPurpose, TransferState, format_short_timestamp, format_size,
+    ChatCommand, Exception, MediaKind, MessageEntry, NotificationOption, NotificationTarget,
+    PrivacyRules, PrivacySetting, ProfileField, SharedMediaFilter, TransferPurpose, TransferState,
+    format_short_timestamp, format_size,
 };
 
 use super::initials;
@@ -64,8 +65,8 @@ pub struct DrawerRow {
     pub action: Option<Action>,
     /// Drawn before the title: a checkbox, the state of a download.
     pub icon: Option<Icon>,
-    /// A second action, as a small button (`Cancel` on a download).
-    pub side: Option<DrawerTab>,
+    /// More actions, as small buttons (`Cancel` on a download).
+    pub sides: Vec<DrawerTab>,
 }
 
 impl DrawerRow {
@@ -75,7 +76,7 @@ impl DrawerRow {
             subtitle: subtitle.into(),
             action,
             icon: None,
-            side: None,
+            sides: Vec::new(),
         }
     }
 
@@ -207,6 +208,8 @@ pub struct DrawerVm {
     pub notice: Option<String>,
     /// Lines of text (the shortcuts, the files to send).
     pub lines: Vec<String>,
+    /// What is done to the whole list, above it (`Clear finished`).
+    pub bulk: Option<DrawerRow>,
     /// The rows.
     pub rows: Vec<DrawerRow>,
     /// A grid of pictures (photos, videos, GIFs).
@@ -227,6 +230,7 @@ impl DrawerVm {
             input: None,
             notice: None,
             lines: Vec::new(),
+            bulk: None,
             rows: Vec::new(),
             grid: Vec::new(),
             footer: None,
@@ -260,6 +264,15 @@ fn notification_row(
     )
 }
 
+/// A row's small button.
+fn side(label: impl Into<String>, action: Action) -> DrawerTab {
+    DrawerTab {
+        label: label.into(),
+        active: false,
+        action,
+    }
+}
+
 fn cmd(c: BackendCommand) -> Option<Action> {
     Some(Action::Command(c))
 }
@@ -271,12 +284,45 @@ fn jump(message_id: i64) -> Option<Action> {
     })
 }
 
+/// Whether a person is an exception to a privacy setting: always, never or neither.
+fn exceptions(
+    setting: PrivacySetting,
+    rules: &PrivacyRules,
+    user_id: i64,
+    name: &str,
+) -> Vec<DrawerTab> {
+    [
+        (Some(Exception::Always), format!("Always {name}")),
+        (Some(Exception::Never), format!("Never {name}")),
+        (None, "No exception".to_owned()),
+    ]
+    .into_iter()
+    .map(|(exception, label)| {
+        let mut next = rules.clone();
+        next.set_exception(user_id, exception);
+        DrawerTab {
+            active: rules.exception(user_id) == exception,
+            ..side(
+                label,
+                Action::Command(BackendCommand::SetPrivacyRules(setting, next)),
+            )
+        }
+    })
+    .collect()
+}
+
 impl Session {
+    /// The open chat's person, unless it's the user.
+    fn open_chat_person(&self) -> Option<(i64, String)> {
+        let user = self.store.chat_user(self.open_chat_id())?;
+        (user.id != self.store.me()).then_some((user.id, user.first_name))
+    }
+
     /// `row`, whose click only runs its action when repeated: it can't be undone.
     fn confirmed(&self, key: &str, row: DrawerRow) -> DrawerRow {
         DrawerRow {
             subtitle: if self.is_armed(key) {
-                "Click again to confirm".to_owned()
+                "Once more to confirm".to_owned()
             } else {
                 row.subtitle
             },
@@ -337,6 +383,7 @@ impl Session {
             Overlay::ReactionPicker {
                 message_id, emojis, ..
             } => {
+                let own = self.own_reactions(*message_id);
                 let mut d = DrawerVm::titled("Reactions");
                 if emojis.is_empty() {
                     d.notice = Some("No reactions allowed here".to_owned());
@@ -345,8 +392,19 @@ impl Session {
                     .iter()
                     .map(|e| DrawerTab {
                         label: e.clone(),
-                        active: false,
+                        active: own.contains(e),
                         action: Action::Message(MessageOp::React(e.clone()), *message_id),
+                    })
+                    .collect();
+                d
+            }
+            Overlay::LinkPicker { links } => {
+                let mut d = DrawerVm::titled("Open a link");
+                d.rows = links
+                    .iter()
+                    .map(|link| {
+                        let open = cmd(BackendCommand::OpenUrl(link.clone()));
+                        DrawerRow::new(link.clone(), "", open)
                     })
                     .collect();
                 d
@@ -375,7 +433,7 @@ impl Session {
                 });
                 d.rows.push(DrawerRow::new(
                     "Save",
-                    "Press Enter or click to update your Telegram profile",
+                    "Update your Telegram profile",
                     Some(Action::SubmitOverlay),
                 ));
                 d
@@ -445,8 +503,18 @@ impl Session {
                 }
                 d.rows = messages
                     .iter()
-                    .map(|m| {
-                        DrawerRow::new(
+                    .map(|m| DrawerRow {
+                        sides: m
+                            .media()
+                            .map(|_| {
+                                side(
+                                    "Open media",
+                                    Action::Command(BackendCommand::OpenMedia(m.id())),
+                                )
+                            })
+                            .into_iter()
+                            .collect(),
+                        ..DrawerRow::new(
                             m.pinned_strip_preview(70),
                             format_short_timestamp(m.timestamp()),
                             jump(m.id()),
@@ -488,7 +556,7 @@ impl Session {
                     placeholder: "Search chats",
                     hint: "",
                 });
-                d.rows.push(DrawerRow::toggle(
+                d.bulk = Some(DrawerRow::toggle(
                     "Hide sender name (send as copy)",
                     "Forward without the author header",
                     *send_copy,
@@ -555,7 +623,7 @@ impl Session {
                     return Some(d);
                 };
                 if sessions.len() > 1 {
-                    d.rows.push(self.confirmed(
+                    d.bulk = Some(self.confirmed(
                         "terminate-others",
                         DrawerRow::new(
                             "Terminate all other sessions",
@@ -579,14 +647,19 @@ impl Session {
                         }),
                     );
                     DrawerRow {
-                        side: s.is_unconfirmed.then(|| DrawerTab {
-                            label: "It's me".to_owned(),
-                            active: false,
-                            action: Action::Command(BackendCommand::ConfirmSession {
-                                id: s.id,
-                                name,
-                            }),
-                        }),
+                        sides: s
+                            .is_unconfirmed
+                            .then(|| {
+                                side(
+                                    "It's me",
+                                    Action::Command(BackendCommand::ConfirmSession {
+                                        id: s.id,
+                                        name,
+                                    }),
+                                )
+                            })
+                            .into_iter()
+                            .collect(),
                         ..self.confirmed(&format!("terminate-{}", s.id), row)
                     }
                 }));
@@ -597,7 +670,7 @@ impl Session {
                 match usage {
                     None => d.notice = Some("Loading…".to_owned()),
                     Some(u) => {
-                        d.rows.push(self.confirmed(
+                        d.bulk = Some(self.confirmed(
                             "clear-cache",
                             DrawerRow::new(
                                 format!("Clear all cache ({})", format_size(u.files_size)),
@@ -626,7 +699,7 @@ impl Session {
                     d.notice = Some("No downloads yet".to_owned());
                 }
                 if transfers.iter().any(|t| t.is_finished()) {
-                    d.footer = Some(DrawerRow::new(
+                    d.bulk = Some(DrawerRow::new(
                         "Clear finished",
                         "",
                         cmd(BackendCommand::ClearFinishedTransfers),
@@ -636,11 +709,15 @@ impl Session {
                     .into_iter()
                     .map(|t| DrawerRow {
                         icon: Some(transfer_icon(&t.state)),
-                        side: (!t.is_finished()).then(|| DrawerTab {
-                            label: "Cancel".to_owned(),
-                            active: false,
-                            action: Action::Command(BackendCommand::CancelTransfer(t.file_id)),
-                        }),
+                        sides: (!t.is_finished())
+                            .then(|| {
+                                side(
+                                    "Cancel",
+                                    Action::Command(BackendCommand::CancelTransfer(t.file_id)),
+                                )
+                            })
+                            .into_iter()
+                            .collect(),
                         ..DrawerRow::new(
                             t.name.clone(),
                             t.status_text(),
@@ -672,7 +749,7 @@ impl Session {
                     .map(|b| {
                         DrawerRow::new(
                             b.name.clone(),
-                            "Click to unblock",
+                            "Unblock",
                             cmd(BackendCommand::UnblockSender(b.sender)),
                         )
                     })
@@ -686,18 +763,25 @@ impl Session {
                     Some(ps) => {
                         d.rows.push(DrawerRow::toggle(
                             "Show read date",
-                            "Click to toggle",
+                            on_off(ps.show_read_date),
                             ps.show_read_date,
                             Action::Command(BackendCommand::SetShowReadDate(!ps.show_read_date)),
                         ));
+                        let person = self.open_chat_person();
                         d.rows.extend(ps.rules.iter().map(|(setting, rules)| {
                             let mut next = rules.clone();
                             next.audience = rules.audience.next(setting.audiences());
-                            DrawerRow::new(
-                                setting.label(),
-                                rules.summary(),
-                                cmd(BackendCommand::SetPrivacyRules(*setting, next)),
-                            )
+                            let person = person.as_ref().filter(|_| setting.has_exceptions());
+                            DrawerRow {
+                                sides: person
+                                    .map(|(id, name)| exceptions(*setting, rules, *id, name))
+                                    .unwrap_or_default(),
+                                ..DrawerRow::new(
+                                    setting.label(),
+                                    rules.summary(),
+                                    cmd(BackendCommand::SetPrivacyRules(*setting, next)),
+                                )
+                            }
                         }));
                     }
                 }

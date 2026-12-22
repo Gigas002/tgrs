@@ -21,7 +21,12 @@ fn secondary(text: impl Into<SharedString>) -> Div {
 impl TelegramApp {
     fn row(&self, idx: usize, row: DrawerRow, cx: &mut Context<Self>) -> gpui::AnyElement {
         let action = row.action;
-        let side = row.side.map(|t| self.chip(("drawer-row-side", idx), t, cx));
+        let sides: Vec<_> = row
+            .sides
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| self.chip(("drawer-row-side", idx * 8 + i), t, cx))
+            .collect();
         let main = drawer_row(
             ("drawer-row", idx),
             row.icon,
@@ -34,15 +39,30 @@ impl TelegramApp {
                 }
             }),
         );
-        match side {
-            Some(side) => div()
+        match sides.len() {
+            0 => main.into_any_element(),
+            1 => div()
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .child(div().flex_1().min_w_0().child(main))
-                .child(side)
+                .children(sides)
                 .into_any_element(),
-            None => main.into_any_element(),
+            // Several don't fit beside the row
+            _ => div()
+                .flex()
+                .flex_col()
+                .child(main)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(6.))
+                        .px(px(10.))
+                        .pb(px(6.))
+                        .children(sides),
+                )
+                .into_any_element(),
         }
     }
 
@@ -169,8 +189,9 @@ impl TelegramApp {
             body = body.child(div().py(px(18.)).child(secondary(notice)));
         }
         body = body.children(
-            d.rows
+            d.bulk
                 .into_iter()
+                .chain(d.rows)
                 .enumerate()
                 .map(|(i, r)| self.row(i, r, cx))
                 .collect::<Vec<_>>(),

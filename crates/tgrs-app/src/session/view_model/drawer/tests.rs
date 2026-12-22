@@ -1,6 +1,6 @@
 use tgrs_core::model::{
-    Audience, ChatSettings, NotificationScope, NotificationSettings, PrivacyRules, PrivacySetting,
-    PrivacySettings, ScopeSettings, SessionEntry, StorageUsage,
+    Audience, ChatSettings, Exception, NotificationScope, NotificationSettings, PrivacyRules,
+    PrivacySetting, PrivacySettings, Reaction, ScopeSettings, SessionEntry, StorageUsage,
 };
 
 use super::*;
@@ -55,10 +55,14 @@ fn sessions_cannot_terminate_the_current_one() {
         entry(2, false),
     ])));
     let d = h.session.drawer_vm().unwrap();
-    assert_eq!(d.rows.len(), 3);
-    assert!(d.rows[1].action.is_none() && d.rows[1].subtitle.ends_with("current"));
+    assert_eq!(
+        d.bulk.as_ref().map(|b| b.title.as_str()),
+        Some("Terminate all other sessions")
+    );
+    assert_eq!(d.rows.len(), 2);
+    assert!(d.rows[0].action.is_none() && d.rows[0].subtitle.ends_with("current"));
     assert!(matches!(
-        &d.rows[2].action,
+        &d.rows[1].action,
         Some(Action::Confirm { action, .. })
             if matches!(**action, Action::Command(BackendCommand::TerminateSession { id: 2, .. }))
     ));
@@ -78,7 +82,7 @@ fn storage_loads_then_lists_chats() {
         ..StorageUsage::default()
     })));
     let d = h.session.drawer_vm().unwrap();
-    assert!(d.notice.is_none() && d.rows[0].title.starts_with("Clear all cache"));
+    assert!(d.notice.is_none() && d.bulk.unwrap().title.starts_with("Clear all cache"));
 }
 
 #[test]
@@ -87,16 +91,67 @@ fn forward_picker_filters_and_toggles() {
     h.act(Action::Message(MessageOp::Forward, 1));
     h.act(Action::SetOverlayInput("des".into()));
     let d = h.session.drawer_vm().unwrap();
+    assert_eq!(titles(&d), ["UI Design Notes"]);
+    let copy = d.bulk.unwrap();
+    assert_eq!(copy.icon, Some(Icon::CheckboxOff));
+    h.act(copy.action.unwrap());
+    let copy = h.session.drawer_vm().unwrap().bulk.unwrap();
+    assert_eq!(copy.icon, Some(Icon::CheckboxOn));
+}
+
+#[test]
+fn privacy_offers_the_open_chats_person_as_an_exception() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Privacy));
+    let rules = PrivacyRules {
+        audience: Audience::Contacts,
+        ..PrivacyRules::default()
+    };
+    h.act(Action::Backend(BackendEvent::PrivacyLoaded(
+        PrivacySettings {
+            rules: vec![(PrivacySetting::LastSeen, rules)],
+            show_read_date: true,
+        },
+    )));
+    let d = h.session.drawer_vm().unwrap();
+    // The read time has none
+    assert!(d.rows[0].sides.is_empty());
+    let sides = &d.rows[1].sides;
+    let labels: Vec<_> = sides.iter().map(|s| (&*s.label, s.active)).collect();
     assert_eq!(
-        titles(&d),
-        ["Hide sender name (send as copy)", "UI Design Notes"]
+        labels,
+        [
+            ("Always Alice", false),
+            ("Never Alice", false),
+            ("No exception", true)
+        ]
     );
-    assert_eq!(d.rows[0].icon, Some(Icon::CheckboxOff));
-    h.act(d.rows[0].action.clone().unwrap());
-    assert_eq!(
-        h.session.drawer_vm().unwrap().rows[0].icon,
-        Some(Icon::CheckboxOn)
-    );
+    let fx = h.act(sides[1].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SetPrivacyRules(PrivacySetting::LastSeen, rules)]
+            if rules.exception(CHAT_ALICE) == Some(Exception::Never)
+    ));
+}
+
+#[test]
+fn our_own_reactions_are_marked_and_come_first() {
+    let mut h = Harness::new();
+    let own = Reaction {
+        emoji: "🔥".into(),
+        count: 1,
+        chosen: true,
+    };
+    h.session.timeline.messages[0].set_reactions(vec![own]);
+    let id = h.session.timeline.messages[0].id();
+    h.act(Action::Backend(BackendEvent::ReactionsLoaded {
+        chat_id: CHAT_ALICE,
+        message_id: id,
+        emojis: vec!["👍".into(), "🔥".into()],
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    let shown: Vec<_> = d.tabs.iter().map(|t| (&*t.label, t.active)).collect();
+    assert_eq!(shown, [("🔥", true), ("👍", false)]);
 }
 
 #[test]

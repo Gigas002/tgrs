@@ -1,4 +1,5 @@
 use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind, ReportStep};
+use tgrs_tdlib::convert::text_draft;
 
 use super::*;
 use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
@@ -472,4 +473,128 @@ fn more_chats_are_asked_for_once_per_page() {
         [BackendCommand::LoadMoreChats(false)]
     ));
     assert!(h.session.chat_shown(0).is_none());
+}
+
+/// The status bar reports a failure.
+fn failed(h: &Harness) -> bool {
+    h.session.status.as_ref().is_some_and(|s| s.is_error)
+}
+
+fn in_rust_chat() -> Harness {
+    let mut h = Harness::new();
+    h.act(Action::OpenChat(CHAT_RUST));
+    h.backend_opens(CHAT_RUST);
+    h
+}
+
+#[test]
+fn several_links_are_picked_from() {
+    let mut h = in_rust_chat();
+    h.act(Action::Message(MessageOp::OpenLink, 12));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows[1].title, "https://docs.rs");
+    let fx = h.act(d.rows[1].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::OpenUrl(url)] if url == "https://docs.rs"
+    ));
+    h.act(Action::CloseOverlay);
+    h.act(Action::Message(MessageOp::OpenLink, 11));
+    assert!(h.session.overlay.is_none());
+    assert!(failed(&h));
+}
+
+#[test]
+fn a_reply_leads_to_its_message_and_back() {
+    let mut h = in_rust_chat();
+    h.act(Action::Message(MessageOp::GoToReply, 12));
+    assert_eq!(h.session.timeline.highlighted, Some(10));
+    h.act(Action::ScrollDownOrReturn(false));
+    assert_eq!(h.session.timeline.highlighted, Some(12));
+    h.act(Action::Message(MessageOp::GoToReply, 11));
+    assert!(failed(&h));
+}
+
+#[test]
+fn only_your_own_messages_are_edited() {
+    let mut h = Harness::new();
+    h.act(Action::Message(MessageOp::Edit, 1));
+    assert!(h.session.composer.editing.is_none() && failed(&h));
+    h.act(Action::Message(MessageOp::Edit, 2));
+    assert_eq!(h.session.composer.editing, Some(2));
+}
+
+#[test]
+fn an_edit_gives_back_what_was_being_written() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("half a tho".into()));
+    h.act(Action::Message(MessageOp::Edit, 2));
+    assert!(h.session.composer.text.starts_with("Yes!"));
+    let fx = h.act(Action::CancelReplyEdit);
+    assert_eq!(fx.inputs, [(Input::Composer, "half a tho".to_owned())]);
+    h.act(Action::Message(MessageOp::Edit, 2));
+    h.act(Action::SetComposerText("Yes.".into()));
+    let fx = h.act(Action::SendComposer);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { edit_id: Some(2), text, .. }] if text == "Yes."
+    ));
+    assert_eq!(h.session.composer.text, "half a tho");
+}
+
+#[test]
+fn what_cant_be_forwarded_isnt() {
+    let mut h = Harness::new();
+    h.session.timeline.messages[0].set_can_be_forwarded(false);
+    h.act(Action::Message(MessageOp::Forward, 1));
+    assert!(h.session.overlay.is_none() && failed(&h));
+}
+
+#[test]
+fn files_take_the_written_text_as_their_caption() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("look".into()));
+    h.act(Action::DropFiles(vec!["/a.png".into()]));
+    // Another one joins them
+    let fx = h.act(Action::DropFiles(vec!["/b.png".into()]));
+    assert!(fx.inputs.is_empty());
+    let fx = h.act(Action::SendFilesAs(true));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendFiles { paths, caption, .. }] if paths.len() == 2 && caption == "look"
+    ));
+    assert_eq!(fx.inputs, [(Input::Composer, String::new())]);
+}
+
+#[test]
+fn a_draft_from_elsewhere_shows_unless_you_were_writing() {
+    let mut h = Harness::new();
+    let changed = || {
+        Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: true,
+            timeline: false,
+        })
+    };
+    let set = |h: &Harness, text: &str| {
+        let mut chats = h.session.store.chats();
+        chats.get_mut(&CHAT_ALICE).unwrap().draft_message = text_draft(text, 1);
+    };
+    set(&h, "from the phone");
+    let fx = h.act(changed());
+    assert_eq!(fx.inputs, [(Input::Composer, "from the phone".to_owned())]);
+    h.act(Action::SetComposerText("from here".into()));
+    set(&h, "again");
+    assert!(h.act(changed()).inputs.is_empty());
+    assert_eq!(h.session.composer.text, "from here");
+}
+
+#[test]
+fn a_frontend_that_loads_pictures_itself_is_sent_none() {
+    let mut h = Harness::new();
+    h.session.config.no_pictures = true;
+    let fx = h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: true,
+        timeline: true,
+    }));
+    assert!(fx.commands.is_empty());
 }

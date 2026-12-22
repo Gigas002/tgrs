@@ -64,6 +64,6 @@ fn deleting_a_chat_asks_first() {
     assert_eq!(last.label, "Delete chat");
     assert!(h.act(last.action.clone()).commands.is_empty());
     let armed = h.session.menu_vm(None).unwrap().items.pop().unwrap();
-    assert_eq!(armed.label, "Click again: delete chat");
+    assert_eq!(armed.label, "Once more to confirm: delete chat");
     assert_eq!(h.act(armed.action).commands.len(), 1);
 }

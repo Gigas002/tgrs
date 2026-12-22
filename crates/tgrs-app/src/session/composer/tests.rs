@@ -66,11 +66,11 @@ fn take_message_clears_reply_and_edit_but_not_on_blank_text() {
         reply_to: Some((7, "quote".into())),
         ..ComposerState::default()
     };
-    assert_eq!(c.take_message(), None);
+    assert_eq!(c.take_message(false), None);
     assert!(c.reply_to.is_some());
     c.text = " hi ".into();
     c.editing = Some(9);
-    assert_eq!(c.take_message(), Some(("hi".into(), Some(7), Some(9))));
+    assert_eq!(c.take_message(false), Some(("hi".into(), Some(7), Some(9))));
     assert!(c.text.is_empty() && c.reply_to.is_none() && c.editing.is_none());
 }
 

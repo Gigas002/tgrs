@@ -1,6 +1,7 @@
 //! The chat list: the folder tab, the search filter, the filtered chats and the forum
 //! whose topics replace the list.
 
+use nucleo_matcher::{Matcher, Utf32Str};
 use tgrs_core::model::{ChatFolderFilter, ChatListEntry};
 
 /// The chat list's state.
@@ -72,18 +73,36 @@ impl SidebarState {
     }
 }
 
-/// The chats of `folder` whose name contains `filter` (ignoring ASCII case and the
-/// surrounding blanks).
+/// The chats of `folder` whose name matches `filter` fuzzily (`rst` finds `Rust Talk`), the
+/// best match first; all of them, in their order, while `filter` is blank.
 pub fn filter_chats(
     all: Vec<ChatListEntry>,
     folder: ChatFolderFilter,
     filter: &str,
 ) -> Vec<ChatListEntry> {
-    let needle = filter.trim().to_ascii_lowercase();
-    all.into_iter()
-        .filter(|c| folder == ChatFolderFilter::Archived || folder.matches(c))
-        .filter(|c| needle.is_empty() || c.chat_name.to_ascii_lowercase().contains(&needle))
-        .collect()
+    let chats = all
+        .into_iter()
+        .filter(|c| folder == ChatFolderFilter::Archived || folder.matches(c));
+    let needle: Vec<char> = filter.trim().to_lowercase().chars().collect();
+    if needle.is_empty() {
+        return chats.collect();
+    }
+    let mut config = nucleo_matcher::Config::DEFAULT;
+    config.prefer_prefix = true;
+    let mut matcher = Matcher::new(config);
+    let mut name = Vec::new();
+    let mut scored: Vec<(u16, ChatListEntry)> = chats
+        .filter_map(|chat| {
+            name.clear();
+            name.extend(chat.chat_name.chars());
+            matcher
+                .fuzzy_match(Utf32Str::Unicode(&name), Utf32Str::Unicode(&needle))
+                .map(|score| (score, chat))
+        })
+        .collect();
+    // Equal scores keep the chat list's order, the recent ones first
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().map(|(_, chat)| chat).collect()
 }
 
 #[cfg(test)]

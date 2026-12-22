@@ -833,6 +833,11 @@ impl MessageEntry {
         self.is_edited = is_edited;
     }
 
+    /// Makes it a reply, or not.
+    pub fn set_reply_to(&mut self, reply_to: Option<TdMessageReplyTo>) {
+        self.reply_to = reply_to;
+    }
+
     /// Marks it pinned or not.
     pub fn set_is_pinned(&mut self, is_pinned: bool) {
         self.is_pinned = is_pinned;

@@ -104,6 +104,11 @@ pub enum Overlay {
         /// The reactions the chat allows.
         emojis: Vec<String>,
     },
+    /// Pick one of a message's links to open.
+    LinkPicker {
+        /// The links.
+        links: Vec<String>,
+    },
     /// Send the picked images as compressed photos or as files, with a caption.
     SendAsPrompt {
         /// The files.

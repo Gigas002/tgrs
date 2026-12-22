@@ -21,7 +21,8 @@ use std::{collections::HashSet, sync::Arc};
 
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, ChatKind, MediaKind, MessageEntry, ProfileField,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, parse_username,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
+    parse_username,
 };
 use tgrs_tdlib::{client::SendAs, store::Store};
 
@@ -91,6 +92,8 @@ pub struct SessionConfig {
     pub media: MediaSettings,
     /// `[notifications] unread_in_title`: the window's title tells unread messages.
     pub unread_in_title: bool,
+    /// The frontend loads pictures itself: avatars and previews aren't fetched for it.
+    pub no_pictures: bool,
 }
 
 impl From<&SharedSettings> for SessionConfig {
@@ -99,6 +102,7 @@ impl From<&SharedSettings> for SessionConfig {
             low_memory: s.app.low_memory,
             media: s.media,
             unread_in_title: s.notifications.unread_in_title,
+            no_pictures: false,
         }
     }
 }
@@ -178,6 +182,10 @@ pub enum MessageOp {
     CopyCode,
     /// Copy its link.
     CopyLink,
+    /// Open its link, or pick one when it has several.
+    OpenLink,
+    /// Jump to the message it replies to.
+    GoToReply,
     /// Open its media with the default application.
     OpenMedia,
     /// Save its media to the download directory.
@@ -337,6 +345,8 @@ pub enum Action {
     EditLastOwn,
     /// Stop replying or editing.
     CancelReplyEdit,
+    /// Keep the composer's text as the chat's draft (the view left the composer).
+    SaveDraft,
     /// Toggle sending without a notification.
     ToggleSilent,
     /// Pick files to send.
@@ -721,11 +731,14 @@ impl Session {
             }
             Action::CancelReplyEdit => {
                 if self.composer.editing.take().is_some() {
-                    self.composer.text.clear();
-                    fx.set_input(Input::Composer, "");
+                    // What was being written before the edit comes back
+                    let draft = self.composer.saved_draft.clone();
+                    self.composer.text.clone_from(&draft);
+                    fx.set_input(Input::Composer, draft);
                 }
                 self.composer.reply_to = None;
             }
+            Action::SaveDraft => self.save_draft(&mut fx),
             Action::ToggleSilent => self.composer.silent = !self.composer.silent,
             Action::PickFiles => fx.send(BackendCommand::PickFiles),
             Action::PasteAttachment => fx.send(BackendCommand::PasteAttachment),
@@ -819,6 +832,11 @@ impl Session {
                     } else {
                         SendAs::Files
                     };
+                    if self.composer.editing.is_none() {
+                        self.composer.text.clear();
+                        self.composer.saved_draft.clear();
+                        fx.set_input(Input::Composer, "");
+                    }
                     fx.send(BackendCommand::SendFiles {
                         paths,
                         send_as,
@@ -888,6 +906,7 @@ impl Session {
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);
+                    self.refresh_draft(fx);
                 }
                 if let Overlay::EditProfile {
                     original, draft, ..
@@ -947,8 +966,15 @@ impl Session {
             BackendEvent::ReactionsLoaded {
                 chat_id,
                 message_id,
-                emojis,
+                emojis: allowed,
             } => {
+                // Ours first: picking one again takes it back
+                let mut emojis = self.own_reactions(message_id);
+                for emoji in allowed {
+                    if !emojis.contains(&emoji) {
+                        emojis.push(emoji);
+                    }
+                }
                 self.overlay = Overlay::ReactionPicker {
                     chat_id,
                     message_id,
@@ -1196,7 +1222,7 @@ impl Session {
     }
 
     fn request_previews(&mut self, fx: &mut Effects) {
-        if !self.config.media.auto_download_previews {
+        if self.config.no_pictures || !self.config.media.auto_download_previews {
             return;
         }
         let window = if self.config.low_memory {
@@ -1235,7 +1261,7 @@ impl Session {
     }
 
     fn want_file(&mut self, file_id: i32, path: String, fx: &mut Effects) {
-        if self.media.request(file_id) {
+        if !self.config.no_pictures && self.media.request(file_id) {
             fx.send(BackendCommand::EnsureFileDownloaded { file_id, path });
         }
     }
@@ -1262,11 +1288,28 @@ impl Session {
             && self.composer.editing.is_none()
             && self.composer.text != self.store.draft(chat_id, topic_id)
         {
+            self.composer.saved_draft.clone_from(&self.composer.text);
             fx.send(BackendCommand::SaveDraft {
                 chat_id,
                 topic_id,
                 text: self.composer.text.clone(),
             });
+        }
+    }
+
+    /// Shows a draft changed on another device, unless the text was edited here.
+    fn refresh_draft(&mut self, fx: &mut Effects) {
+        let composer = &self.composer;
+        if composer.editing.is_some() || composer.text != composer.saved_draft {
+            return;
+        }
+        let draft = self
+            .store
+            .draft(self.open_chat_id(), self.store.open_topic_id());
+        if draft != composer.saved_draft {
+            self.composer.saved_draft.clone_from(&draft);
+            self.composer.text.clone_from(&draft);
+            fx.set_input(Input::Composer, draft);
         }
     }
 
@@ -1391,11 +1434,20 @@ impl Session {
         if paths.is_empty() {
             return;
         }
-        self.overlay = Overlay::SendAsPrompt {
-            paths,
-            caption: String::new(),
+        // More files for the same message
+        if let Overlay::SendAsPrompt { paths: picked, .. } = &mut self.overlay {
+            picked.extend(paths);
+            return;
+        }
+        // What was written goes with the files
+        let caption = if self.composer.editing.is_none() {
+            self.composer.text.trim().to_owned()
+        } else {
+            String::new()
         };
-        fx.set_input(Input::Overlay, "");
+        fx.set_input(Input::Overlay, caption.clone());
+        fx.focus = Some(Input::Overlay);
+        self.overlay = Overlay::SendAsPrompt { paths, caption };
     }
 
     fn set_composer_text(&mut self, text: String, fx: &mut Effects) {
@@ -1418,18 +1470,35 @@ impl Session {
         if self.open_chat_id() == 0 {
             return;
         }
-        if let Some((text, reply_to, edit_id)) = self.composer.take_message() {
-            fx.set_input(Input::Composer, "");
+        let editing = self.composer.editing;
+        let has_caption = editing
+            .and_then(|id| self.timeline.message(id))
+            .is_some_and(|m| m.media().is_some());
+        let draft = self.composer.saved_draft.clone();
+        if let Some((text, reply_to, edit_id)) = self.composer.take_message(has_caption) {
+            // What was being written before the edit comes back
+            let rest = if edit_id.is_some() {
+                draft
+            } else {
+                String::new()
+            };
+            self.composer.text.clone_from(&rest);
+            self.composer.saved_draft.clone_from(&rest);
+            fx.set_input(Input::Composer, rest);
             fx.send(BackendCommand::SendMessage {
                 text,
                 reply_to,
                 edit_id,
-                silent: self.composer.silent,
+                silent: self.composer.silent && edit_id.is_none(),
             });
         }
     }
 
     fn start_edit(&mut self, message_id: i64, text: String, fx: &mut Effects) {
+        if self.composer.editing.is_none() {
+            self.save_draft(fx);
+            self.composer.saved_draft.clone_from(&self.composer.text);
+        }
         self.composer.editing = Some(message_id);
         self.composer.reply_to = None;
         self.composer.inline_query = None;
@@ -1463,6 +1532,17 @@ impl Session {
         if chat_id != 0 {
             fx.send(cmd);
         }
+    }
+
+    /// The emoji reactions we gave a message.
+    pub fn own_reactions(&self, message_id: i64) -> Vec<String> {
+        let message = self.timeline.message(message_id);
+        message
+            .into_iter()
+            .flat_map(MessageEntry::reactions)
+            .filter(|r| r.chosen && r.is_emoji())
+            .map(|r| r.emoji.clone())
+            .collect()
     }
 
     fn chat_op(&mut self, op: ChatOp, chat_id: i64, fx: &mut Effects) {
@@ -1504,11 +1584,40 @@ impl Session {
                 fx.focus = Some(Input::Composer);
             }
             MessageOp::Edit => {
-                if let Some(m) = msg {
-                    self.start_edit(message_id, m.message_content_to_string(), fx);
+                let Some(m) = msg else { return };
+                if !self.can_edit(&m) {
+                    return self.set_status("Only your own messages can be edited", true);
                 }
+                // A media message's text is its caption
+                let text = match m.media() {
+                    Some(media) if !media.kind.has_caption() => {
+                        return self.set_status("Stickers and round videos have no caption", true);
+                    }
+                    Some(_) => m.caption().unwrap_or_default(),
+                    None => m.message_content_to_string(),
+                };
+                self.start_edit(message_id, text, fx);
+            }
+            MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
+                self.set_status("This chat doesn't allow forwarding its messages", true);
             }
             MessageOp::Forward => self.open_forward(vec![message_id], fx),
+            MessageOp::OpenLink => match msg.map(|m| m.links()).unwrap_or_default().as_slice() {
+                [] => self.set_status("This message has no links", true),
+                [link] => fx.send(BackendCommand::OpenUrl(link.clone())),
+                links => {
+                    self.overlay = Overlay::LinkPicker {
+                        links: links.to_vec(),
+                    };
+                }
+            },
+            MessageOp::GoToReply => match msg.as_ref().and_then(|m| self.replied_here(m)) {
+                Some(reply) => {
+                    self.timeline.reply_returns.push(message_id);
+                    self.jump(reply, fx);
+                }
+                None => self.set_status("This message isn't a reply in this chat", true),
+            },
             MessageOp::TogglePin => {
                 if chat_id != 0 {
                     let pinned = msg.is_some_and(|m| m.is_pinned());
@@ -1576,6 +1685,9 @@ impl Session {
                     self.timeline.revealed_spoilers.insert(message_id);
                 }
             }
+            MessageOp::Report if msg.as_ref().is_some_and(|m| self.is_own(m)) => {
+                self.set_status("You can't report your own message", true);
+            }
             MessageOp::Report => {
                 if chat_id != 0 {
                     self.open_report(chat_id, vec![message_id], fx);
@@ -1590,6 +1702,39 @@ impl Session {
                     });
                 }
             }
+        }
+    }
+
+    /// We sent it.
+    pub fn is_own(&self, message: &MessageEntry) -> bool {
+        message.sender() == TdMessageSender::User(self.store.me())
+    }
+
+    /// It's ours, or a post of the open channel: those are nobody's own.
+    pub fn can_edit(&self, message: &MessageEntry) -> bool {
+        self.is_own(message) || self.store.open_chat_kind() == Some(ChatKind::Channel)
+    }
+
+    /// The message of the open chat that `message` replies to.
+    pub fn replied_here(&self, message: &MessageEntry) -> Option<i64> {
+        match message.reply_to() {
+            Some(TdMessageReplyTo::Message(reply)) if reply.chat_id == self.open_chat_id() => {
+                Some(reply.message_id)
+            }
+            _ => None,
+        }
+    }
+
+    /// Runs `command` on a chat, asked twice when it can't be undone.
+    pub fn chat_command(chat_id: i64, command: ChatCommand) -> Action {
+        let action = Action::Chat(ChatOp::Run(command), chat_id);
+        if command.needs_confirmation() {
+            Action::Confirm {
+                key: format!("chat-{chat_id}-{command:?}"),
+                action: Box::new(action),
+            }
+        } else {
+            action
         }
     }
 
