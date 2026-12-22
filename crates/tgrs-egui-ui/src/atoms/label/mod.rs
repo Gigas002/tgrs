@@ -14,7 +14,7 @@ pub fn text(text: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(text).size(size).color(color)
 }
 
-/// Bold [`text`](self::text).
+/// Bold [`text`].
 pub fn strong(text: impl Into<String>, size: f32, color: Color32) -> RichText {
     self::text(text, size, color).font(bold_font(size))
 }
