@@ -124,7 +124,7 @@ frontends, union of capabilities.
 
 ### M9. Rune frontend
 
-- [ ] 9.1 `tgrs-rune-ui` and `tgrs-rune` on [anomalyco/rune](https://github.com/anomalyco/rune)
+- [x] 9.1 `tgrs-rune-ui` and `tgrs-rune` on [anomalyco/rune](https://github.com/anomalyco/rune)
       (git, pinned rev) on the session; widgets Rune lacks are built in `tgrs-rune-ui`.
 
 ## Progress
@@ -151,3 +151,4 @@ frontends, union of capabilities.
 - 6.1: `tgrs_core::i18n` and `t!`: about 600 texts of every crate moved to `assets/locales/en/*.ftl`, with tests that every key exists, is used and gets its arguments. The design systems lost the few texts they had.
 - 7.1: `tgrs-gpui` draws its text boxes, buttons, menus, popover, tabs and scrollbars with `gpui-component`, themed from the tokens (`install_theme`); the 850-line `TextInput` went. The composer grows with its text, menus work with the keyboard, the password is hidden. The keyboard shortcuts and the composer's keys are the session's (`session::shortcuts`), and Xilem has them.
 - 8.1: `tgrs-egui` draws every screen of the session with `tgrs-egui-ui`: styled and selectable message text, menus at the pointer, picker, drawer, topics, shortcuts. `tgrs_app::fonts` also gives font files, and there are two new icons, `eye` and `eye_off`.
+- 9.1: `tgrs-rune` draws every screen of the session with `tgrs-rune-ui`, on a pinned revision of Rune. Rune had every widget needed (text editor, virtual list, menus' focus, text selection), so the design system only gives them their look.

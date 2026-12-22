@@ -22,6 +22,7 @@ onto this repository.
 | `tgrs-xilem` | Frontend (Xilem GUI) | Xilem binary: cli, `state/` (the session plus decoded pictures), `bridge/` (backend task), `screens/` (session view models drawn) |
 | `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, `app/` (actions in, effects applied), `screens/` (session view models drawn) |
 | `tgrs-egui` | Frontend (egui GUI) | egui binary: cli, `keys/`, `app/` (actions in, effects applied), `screens/` (session view models drawn every frame) |
+| `tgrs-rune` | Frontend (Rune GUI) | Rune binary: cli, `keys/`, `app/` (actions in, effects applied), `screens/` (session view models drawn) |
 
 What each may depend on, and who owns what: [crates/README.md](../crates/README.md). Each
 crate sits in `crates/<name>/` (§2).

@@ -7680,6 +7680,7 @@ dependencies = [
  "libc",
  "procwatch",
  "rune-core",
+ "rune-deflate",
  "rune-font",
  "rune-objc",
  "rune-text-types",
@@ -9099,6 +9100,19 @@ dependencies = [
  "ratatui-image",
  "tempfile",
  "unicode-width",
+]
+
+[[package]]
+name = "tgrs-rune"
+version = "0.2.1"
+dependencies = [
+ "clap",
+ "rune",
+ "tgrs-app",
+ "tgrs-core",
+ "tgrs-rune-ui",
+ "tgrs-tdlib",
+ "tokio",
 ]
 
 [[package]]

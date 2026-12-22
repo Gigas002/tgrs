@@ -1,0 +1,218 @@
+//! The folders rail, the chat list and a forum's topic list, drawn from the session's
+//! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
+
+use std::{borrow::Cow, rc::Rc};
+
+use rune::{El, GrowthSpec, PointerPress, ScrollSpec, Tx, col, el, row};
+use tgrs_app::{
+    assets::Icon,
+    session::{
+        Action, Input, Menu, Open,
+        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+    },
+};
+use tgrs_core::t;
+use tgrs_rune_ui::{
+    atoms::{
+        avatar::{Avatar, Face},
+        button::{icon_button, pressable},
+        label::{line, strong, strong_line, text},
+        tag::badge,
+        text_box::Look,
+    },
+    icons::icon,
+    molecules::row::{ChatRow, chat_row, chat_row_height},
+    tokens::{NightPalette as P, Size},
+};
+
+use crate::app::{TelegramApp, run};
+
+/// Width of the folders rail.
+const RAIL: f32 = 68.0;
+
+/// A list that scrolls in what is left of a column.
+fn list(key: &'static str) -> El {
+    col()
+        .key(key)
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+}
+
+impl TelegramApp {
+    /// How wide [`Self::sidebar`] is.
+    pub(crate) fn sidebar_width(&self) -> f32 {
+        let list = self.settings.gui.sidebar_width as f32;
+        match self.session.chat_list_vm().topics {
+            Some(_) => list,
+            None => list + RAIL,
+        }
+    }
+
+    pub(crate) fn sidebar(&self) -> El {
+        let vm = self.session.chat_list_vm();
+        let pane = col()
+            .w(self.settings.gui.sidebar_width as f32)
+            .fill(P::surface())
+            .border_sides([0.0, 1.0, 0.0, 0.0], P::border());
+        if let Some(topics) = vm.topics {
+            return pane.key("topics").children(topics_pane(topics));
+        }
+        let menu = icon_button(Icon::Menu.path(), vm.menu_open);
+        let rail = col()
+            .w(RAIL)
+            .px(5.0)
+            .py(10.0)
+            .gap(4.0)
+            .items_center()
+            .child(menu.on_press(run(Action::Open(Open::MainMenu))))
+            .child(
+                list("folders")
+                    .w_full()
+                    .child(col().gap(4.0).children(vm.folders.iter().map(folder_tab))),
+            );
+        let filter = self.text_box(Input::ChatFilter, t!("gui-search"), Look::Search);
+        let filter = row().h(54.0).px(12.0).items_center().child(filter);
+        let pane = pane.child(filter).child(chats(vm.chats));
+        row().key("sidebar").child(rail).child(pane)
+    }
+
+    fn chat_row(&self, chat: &ChatRowVm) -> El {
+        let show = self.settings.gui.show_avatars;
+        let picture = chat.avatar.as_deref().filter(|_| show);
+        let picture = picture.and_then(|path| self.picture(path, 44.0));
+        let avatar = show.then(|| Avatar {
+            face: match &picture {
+                Some(picture) => Face::Picture(picture.pixels()),
+                None => Face::Text(&chat.initials),
+            },
+            color: P::peer(chat.avatar_seed),
+            online: chat.online,
+        });
+        let chat_id = chat.chat_id;
+        chat_row(&ChatRow {
+            avatar,
+            title: &chat.name,
+            time: &format!("{}{}", chat.read.prefix(), chat.time),
+            snippet: &chat.snippet,
+            draft: chat.has_draft.then(|| t!("gui-draft")),
+            mentioned: chat.unread_mentions > 0,
+            unread: chat.unread,
+            muted: chat.muted,
+            icon: chat.pinned.then(|| Icon::Pin.path()),
+            selected: chat.selected,
+        })
+        .on_press(run(Action::OpenChat(chat_id)))
+        .on_secondary_press(move |app: &mut Self, at: PointerPress, _: &mut Tx| {
+            app.open_menu(Menu::Chat { chat_id }, at.x, at.y);
+        })
+    }
+}
+
+/// The chat list, of which only what is in view is built.
+fn chats(chats: Vec<ChatRowVm>) -> El {
+    let chats: Rc<[ChatRowVm]> = chats.into();
+    let keys = Rc::clone(&chats);
+    let rows = col()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            chats.len(),
+            chat_row_height(),
+            move |_: &TelegramApp, i| Cow::Owned(keys[i].chat_id.to_string()),
+            move |app: &TelegramApp, i| app.chat_row(&chats[i]),
+        )
+        .on_visible_rows(|app: &mut TelegramApp, rows| {
+            let more = app.session.chat_shown(rows.end);
+            app.dispatch_later(more);
+            false
+        });
+    list("chats").child(rows)
+}
+
+fn topics_pane(vm: TopicListVm) -> [El; 2] {
+    let back = icon_button(Icon::Back.path(), false);
+    let title = col()
+        .grow(1.0)
+        .shrink()
+        .gap(1.0)
+        .child(strong_line(vm.title, Size::body(), P::text_primary()))
+        .child(line(vm.subtitle, Size::small(), P::text_secondary()));
+    let head = row()
+        .h(56.0)
+        .px(10.0)
+        .gap(Size::sm())
+        .items_center()
+        .child(back.on_press(run(Action::CloseForumTopics)))
+        .child(title);
+    let all = chat_row(&ChatRow {
+        avatar: Some(Avatar {
+            face: Face::Icon(Icon::Topics.path(), P::accent_text()),
+            color: P::surface_elevated(),
+            online: false,
+        }),
+        title: t!("gui-all-messages"),
+        snippet: t!("gui-all-messages-hint"),
+        selected: vm.all_selected,
+        ..ChatRow::default()
+    });
+    let topics = vm.topics.iter().map(|topic| {
+        let shown = chat_row(&ChatRow {
+            avatar: Some(Avatar {
+                face: Face::Text("#"),
+                color: P::peer(i64::from(topic.topic_id)),
+                online: false,
+            }),
+            title: &topic.name,
+            time: &topic.time,
+            snippet: &topic.snippet,
+            unread: topic.unread,
+            muted: topic.muted,
+            selected: topic.selected,
+            ..ChatRow::default()
+        });
+        shown
+            .key(topic.topic_id.to_string())
+            .on_press(run(Action::SelectTopic(Some(topic.topic_id))))
+    });
+    let rows = col()
+        .child(all.key("all").on_press(run(Action::SelectTopic(None))))
+        .children(topics);
+    [head, list("topic-list").child(rows)]
+}
+
+/// A folder in the rail: its icon over its name, and how many of its chats are unread.
+fn folder_tab(folder: &FolderVm) -> El {
+    let (fg, bg) = if folder.active {
+        (P::accent_text(), P::surface_elevated())
+    } else {
+        (P::text_secondary(), P::bg())
+    };
+    let label = if folder.active {
+        strong(folder.label, Size::micro(), fg)
+    } else {
+        text(folder.label, Size::micro(), fg)
+    };
+    let mut tab = pressable(col().w_full().h(50.0).gap(3.0).center())
+        .key(folder.label.to_string())
+        .label(folder.label)
+        .a11y_selected(folder.active)
+        .radius(10.0)
+        .fill(bg)
+        .hover_fill(P::surface_hover())
+        .child(icon(folder.icon.path(), 20.0, fg))
+        .child(label.truncate());
+    if folder.active {
+        let bar = el().w(3.0).h(28.0).radius(2.0).fill(P::accent_text());
+        tab = tab.child(bar.pin(Some(-5.0), Some(11.0), None, None));
+    }
+    if folder.unread > 0 {
+        let bg = if folder.active {
+            P::badge_unread()
+        } else {
+            P::badge_muted()
+        };
+        let count = badge(folder.unread.to_string(), bg, P::on_accent());
+        tab = tab.child(count.pin(None, Some(3.0), Some(3.0), None));
+    }
+    tab.on_press(run(Action::SetFolder(folder.folder)))
+}

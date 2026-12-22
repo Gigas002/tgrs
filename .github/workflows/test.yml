@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [tgrs-core, tgrs-tdlib, tgrs-app, tgrs-ratatui-ui, tgrs-ratatui, tgrs-xilem-ui, tgrs-xilem, tgrs-gpui-ui, tgrs-gpui, tgrs-egui-ui, tgrs-egui, tgrs-rune-ui]
+        package: [tgrs-core, tgrs-tdlib, tgrs-app, tgrs-ratatui-ui, tgrs-ratatui, tgrs-xilem-ui, tgrs-xilem, tgrs-gpui-ui, tgrs-gpui, tgrs-egui-ui, tgrs-egui, tgrs-rune-ui, tgrs-rune]
 
     name: codecov (${{ matrix.package }})
     runs-on: ubuntu-latest

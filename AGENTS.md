@@ -53,6 +53,7 @@ cargo run -p tgrs-ratatui -- --help  # Ratatui TUI binary
 cargo run -p tgrs-xilem -- --help    # Xilem GUI binary
 cargo run -p tgrs-gpui -- --help     # GPUI GUI binary
 cargo run -p tgrs-egui -- --help     # egui GUI binary
+cargo run -p tgrs-rune -- --help     # Rune GUI binary
 ```
 
 Tools the gates need: `typos` (`cargo install typos-cli`), `cargo-deny`, Python 3

@@ -1,0 +1,245 @@
+//! The composer, its reply/edit banner, the inline bot panel and the emoji/sticker/GIF
+//! picker, drawn from the session's
+//! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
+
+use std::path::Path;
+
+use rune::{Align, El, PointerButton, PointerEvent, ScrollSpec, Side, Tx, col, el, row};
+use tgrs_app::{
+    assets::Icon,
+    session::{
+        Action,
+        composer::PickerTab,
+        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+    },
+};
+use tgrs_rune_ui::{
+    atoms::{
+        button::{chip, emoji_button, icon_button, main_icon_button, pressable, tab},
+        label::{line, paragraph, strong_line, text},
+        picture::{contain, cover},
+        tag::badge,
+    },
+    molecules::row::two_line_row,
+    tokens::{NightPalette as P, Size},
+};
+
+use super::context_menu::popup;
+use crate::app::{TelegramApp, run};
+
+/// Width of the picker.
+const PICKER_WIDTH: f32 = 336.0;
+/// Height of what is under the picker's tabs.
+const PICKER_HEIGHT: f32 = 320.0;
+/// The key of the picker.
+const PICKER: &str = "picker";
+/// The key of the button that opens it.
+const PICKER_BUTTON: &str = "picker-button";
+
+impl TelegramApp {
+    /// The composer and what is over it.
+    pub(crate) fn composer(&self) -> El {
+        let vm = self.session.composer_vm();
+        let mut strips = col();
+        if let Some(inline) = vm.inline {
+            strips = strips.child(self.inline_panel(inline).key("inline-panel"));
+        }
+        if let Some(banner) = vm.banner {
+            let close = icon_button(Icon::Close.path(), false);
+            let words = line(banner.text, Size::small(), P::accent_text()).grow(1.0);
+            let banner = row()
+                .key("banner")
+                .px(14.0)
+                .py(2.0)
+                .items_center()
+                .fill(P::surface())
+                .child(words)
+                .child(close.on_press(run(Action::CancelReplyEdit)));
+            strips = strips.child(banner);
+        }
+
+        let attach = icon_button(Icon::Attach.path(), false);
+        let paste = icon_button(Icon::Paste.path(), false);
+        let bell = if vm.silent { Icon::BellOff } else { Icon::Bell };
+        let bell = icon_button(bell.path(), vm.silent);
+        let send = main_icon_button(Icon::Send.path());
+        let line = row()
+            .key("line")
+            .px(10.0)
+            .py(8.0)
+            .gap(Size::xs())
+            .items_end()
+            .fill(P::surface())
+            .child(attach.on_press(run(Action::PickFiles)))
+            .child(paste.on_press(run(Action::PasteAttachment)))
+            .child(self.message_box(vm.placeholder).grow(1.0).shrink())
+            .child(self.picker(vm.picker))
+            .child(bell.on_press(run(Action::ToggleSilent)))
+            .child(send.on_press(run(Action::SendComposer)));
+        strips.child(line)
+    }
+
+    /// The button of the picker, and the picker while it is open.
+    fn picker(&self, vm: Option<PickerVm>) -> El {
+        let button = icon_button(Icon::Emoji.path(), vm.is_some())
+            .key(PICKER_BUTTON)
+            .on_press(run(Action::TogglePicker));
+        let Some(vm) = vm else {
+            return el().child(button);
+        };
+        let tabs = vm.tabs.iter().map(|shown| {
+            tab(shown.label, shown.active)
+                .key(shown.label.to_string())
+                .on_press(run(Action::SetPickerTab(shown.tab)))
+        });
+        let content = match vm.tab {
+            PickerTab::Emoji => emojis(vm.emojis),
+            PickerTab::Gifs => gifs(&vm),
+            PickerTab::Stickers => self.stickers(&vm),
+        };
+        let line = el().w_full().h(1.0).mb(6.0).fill(P::popover_border());
+        let picker = popup(PICKER)
+            .w(PICKER_WIDTH)
+            .child(row().gap(4.0).children(tabs))
+            .child(line)
+            .child(content.h(PICKER_HEIGHT))
+            .anchored(PICKER_BUTTON, Side::Top, Align::End, 8.0)
+            .on_any_press(close_picker);
+        el().child(button).child(picker)
+    }
+
+    fn stickers(&self, vm: &PickerVm) -> El {
+        let sets = vm.sets.iter().map(|set| {
+            chip(&*set.title, set.active)
+                .key(set.id.to_string())
+                .on_press(run(Action::OpenStickerSet(set.id)))
+        });
+        let stickers = vm.stickers.iter().enumerate().map(|(i, sticker)| {
+            let picture = sticker.image.as_deref();
+            let picture = picture.and_then(|path| self.picture(path, 60.0));
+            let shown = match picture {
+                None => emoji_button(&sticker.emoji, 68.0),
+                Some(picture) => pressable(el().size(68.0, 68.0).center().radius(8.0))
+                    .label(&*sticker.emoji)
+                    .hover_fill(P::surface_hover())
+                    .child(contain(picture.pixels(), 60.0, 60.0, 0.0)),
+            };
+            shown
+                .key(i.to_string())
+                .on_press(run(Action::SendSticker(sticker.sticker.clone())))
+        });
+        let sets = row().gap(4.0).children(sets);
+        let sets = el().key("sets").pb(6.0).scroll_x().child(sets);
+        let stickers = row().flex_wrap().gap(4.0).children(stickers);
+        col()
+            .child(sets)
+            .child(scrolled("stickers").grow(1.0).child(stickers))
+    }
+
+    fn inline_panel(&self, vm: InlinePanelVm) -> El {
+        let close = icon_button(Icon::Close.path(), false);
+        let mut head = row()
+            .px(12.0)
+            .py(2.0)
+            .gap(Size::sm())
+            .items_center()
+            .child(badge(vm.badge, P::surface_elevated(), P::accent_text()))
+            .child(text(vm.title, Size::small(), P::text_primary()));
+        if let Some(notice) = vm.notice {
+            head = head.child(line(notice, Size::small(), P::text_secondary()));
+        }
+        let head = head
+            .child(el().grow(1.0))
+            .child(close.on_press(run(Action::CloseInlineResults)));
+
+        let mut results = col().padding(6.0);
+        if let Some(error) = vm.error {
+            results = results.child(paragraph(error, Size::small(), P::danger()));
+        }
+        if vm.grid {
+            let tiles = vm.results.iter().map(|result| self.inline_tile(result));
+            results = results.child(row().flex_wrap().gap(6.0).children(tiles));
+        } else {
+            results = results.children(vm.results.iter().map(|result| {
+                let title = format!("[{}] {}", result.label, result.title);
+                two_line_row(None, &title, &result.description, true)
+                    .key(result.index.to_string())
+                    .on_press(run(Action::SendInlineResult(result.index)))
+            }));
+        }
+        let height = if vm.grid { 232.0 } else { 180.0 };
+        col()
+            .fill(P::surface())
+            .child(head)
+            .child(scrolled("inline").max_h(height).child(results))
+    }
+
+    fn inline_tile(&self, result: &InlineResultVm) -> El {
+        let caption = [result.label.as_str(), &result.title];
+        self.tile(104.0, result.image.as_deref(), &caption)
+            .key(result.index.to_string())
+            .on_press(run(Action::SendInlineResult(result.index)))
+    }
+
+    /// A square to pick, `size` wide: a picture, or the `caption`'s lines.
+    pub(crate) fn tile(&self, size: f32, image: Option<&Path>, caption: &[&str]) -> El {
+        let tile = col().size(size, size).radius(8.0).center();
+        let tile = pressable(tile)
+            .label(caption.join(" "))
+            .fill(P::surface_elevated())
+            .hover_fill(P::surface_hover())
+            .border(1.0, P::border());
+        if let Some(picture) = image.and_then(|path| self.picture(path, size)) {
+            return tile.child(cover(picture.pixels(), size, size, 8.0));
+        }
+        let lines = caption.iter().enumerate().map(|(i, words)| {
+            let line = if i == 0 && caption.len() > 1 {
+                strong_line(*words, Size::small(), P::accent_text())
+            } else {
+                line(*words, Size::small(), P::text_secondary())
+            };
+            line.max_w(size - 12.0)
+        });
+        tile.children(lines)
+    }
+}
+
+/// Closes the picker with a press beside it, which still does what it is for.
+fn close_picker(_: &mut TelegramApp, _: PointerButton, at: PointerEvent, tx: &mut Tx) {
+    let at = at.window();
+    tx.elements_at(at.x, at.y, |app: &mut TelegramApp, under, _| {
+        let keys = under.iter().filter_map(|element| element.key());
+        let on_it = keys
+            .into_iter()
+            .any(|key| key == PICKER || key == PICKER_BUTTON);
+        if !on_it && app.session.composer_vm().picker.is_some() {
+            app.dispatch(Action::TogglePicker);
+        }
+    });
+}
+
+/// A part of the picker or the panel that scrolls.
+fn scrolled(key: &'static str) -> El {
+    col().key(key).min_h(0.0).scroll(ScrollSpec::default())
+}
+
+fn emojis(emojis: &[&str]) -> El {
+    let emojis = emojis.iter().map(|emoji| {
+        emoji_button(emoji, 38.0)
+            .key(emoji.to_string())
+            .on_press(run(Action::InsertText((*emoji).to_owned())))
+    });
+    scrolled("emojis").child(row().flex_wrap().gap(2.0).children(emojis))
+}
+
+fn gifs(vm: &PickerVm) -> El {
+    let topics = vm.gif_topics.iter().map(|(topic, name)| {
+        chip(&**name, false)
+            .key(topic.to_string())
+            .on_press(run(Action::StartGifQuery((*topic).to_owned())))
+    });
+    col()
+        .gap(6.0)
+        .child(paragraph(vm.gif_hint, Size::small(), P::text_secondary()))
+        .child(row().flex_wrap().gap(6.0).children(topics))
+}

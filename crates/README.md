@@ -20,6 +20,7 @@ flowchart TD
         tgrs_xilem[tgrs-xilem]
         tgrs_gpui[tgrs-gpui]
         tgrs_egui[tgrs-egui]
+        tgrs_rune[tgrs-rune]
     end
     subgraph l1 [Design systems: no domain logic]
         tgrs_ratatui_ui[tgrs-ratatui-ui]
@@ -57,6 +58,10 @@ flowchart TD
     tgrs_egui --> tgrs_tdlib
     tgrs_egui --> tgrs_app
     tgrs_egui --> tgrs_egui_ui
+    tgrs_rune --> tgrs_core
+    tgrs_rune --> tgrs_tdlib
+    tgrs_rune --> tgrs_app
+    tgrs_rune --> tgrs_rune_ui
 ```
 
 ## The rules
@@ -76,6 +81,7 @@ flowchart TD
 | `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
 | `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
 | `tgrs-egui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui` | `egui_kittest` | `clap`, `eframe`, `egui`, `winit` |
+| `tgrs-rune` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui` |  | `clap`, `rune` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -107,6 +113,7 @@ flowchart TD
 | `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, key bindings, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-egui` | Frontend (egui GUI) | The egui binary: cli, keys, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-rune` | Frontend (Rune GUI) | The Rune binary: cli, keys, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
 
 **Headless first**: everything tgrs does runs without a UI, so every frontend and the
 tests share it and behave the same; a frontend only reads input and draws.

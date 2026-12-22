@@ -1,0 +1,31 @@
+[package]
+name = "tgrs-rune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rune-based graphical UI for Telegram (tgrs)"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
+file-chooser = ["tgrs-app/file-chooser"]
+keychain = ["tgrs-app/keychain"]
+media-preview = ["tgrs-app/media-preview"]
+jxl = ["tgrs-app/jxl"]
+notifications = ["tgrs-app/notifications"]
+
+[dependencies]
+tgrs-core = { path = "../tgrs-core", version = "0.2" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
+tgrs-app = { path = "../tgrs-app", version = "0.2", default-features = false, features = ["fonts"] }
+tgrs-rune-ui = { path = "../tgrs-rune-ui", version = "0.2" }
+clap.workspace = true
+rune.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+rune = { workspace = true, features = ["embedded-fonts"] }
+
+[lints]
+workspace = true
