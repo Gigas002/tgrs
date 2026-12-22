@@ -10,7 +10,7 @@ use std::{
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
-        Action, Session, SessionConfig, SystemClock,
+        Action, Input, Session, SessionConfig, SystemClock,
         timeline::{TimelineChange, TimelineScroll},
         view_model::chat_list::ChatListVm,
     },
@@ -51,6 +51,8 @@ pub enum XEvent {
         /// Its frames.
         frames: Vec<ImageBrush>,
     },
+    /// A keyboard shortcut was pressed.
+    Shortcut(Action),
     /// Time to show an animation's next frame.
     AnimationTick,
 }
@@ -64,6 +66,8 @@ pub struct BackendChannels {
     pub commands: UnboundedSender<BackendCommand>,
     /// The backend's events.
     pub events: UnboundedReceiver<BackendEvent>,
+    /// What the keyboard shortcuts pressed do.
+    pub shortcuts: UnboundedReceiver<Action>,
 }
 
 /// The app's state.
@@ -86,6 +90,8 @@ pub struct AppState {
     pub timeline_jump_to: Option<usize>,
     /// Which animation frame shows.
     pub anim_tick: usize,
+    /// The text box that got the focus last, and how often one was given it.
+    focus: (Option<Input>, u64),
     tx: UnboundedSender<Outgoing>,
     previews: HashMap<PathBuf, Vec<ImageBrush>>,
     preview_order: VecDeque<PathBuf>,
@@ -107,6 +113,7 @@ impl AppState {
         store: Arc<Store>,
         commands: UnboundedSender<BackendCommand>,
         events: UnboundedReceiver<BackendEvent>,
+        shortcuts: UnboundedReceiver<Action>,
     ) -> Self {
         let theme = crate::theme::theme(&settings.gui);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
@@ -121,10 +128,12 @@ impl AppState {
                 requests,
                 commands,
                 events,
+                shortcuts,
             }),
             chat_list: None,
             timeline_jump_to: None,
             anim_tick: 0,
+            focus: (None, 0),
             tx,
             previews: HashMap::new(),
             preview_order: VecDeque::new(),
@@ -135,7 +144,7 @@ impl AppState {
     }
 
     /// Runs `action` through the session and applies what it asks for. Text boxes read
-    /// the session's text, so the effects on them need nothing here; Xilem can't move focus.
+    /// the session's text, so the new texts in the effects need nothing here.
     pub fn dispatch(&mut self, action: Action) {
         let fx = self.session.update(action);
         for cmd in fx.commands {
@@ -153,12 +162,24 @@ impl AppState {
             Some(TimelineScroll::Bottom) => self.timeline_jump_to = Some(0),
             _ => {}
         }
+        if let Some(input) = fx.focus {
+            self.focus = (Some(input), self.focus.1 + 1);
+        }
         if fx.media_evicted {
             let kept: HashSet<&PathBuf> = self.session.media.files.values().collect();
             self.previews.retain(|p, _| kept.contains(p));
             self.preview_order.retain(|p| kept.contains(p));
             self.preview_requested.retain(|p| kept.contains(p));
             self.minithumbnails.clear();
+        }
+    }
+
+    /// The focus request of `input`'s text box, for `focus_on`: 0 when another has it.
+    pub fn focus_request(&self, input: Input) -> u64 {
+        if self.focus.0 == Some(input) {
+            self.focus.1
+        } else {
+            0
         }
     }
 
@@ -182,6 +203,7 @@ impl AppState {
                 self.preview_order.push_back(path.clone());
                 self.previews.insert(path, frames);
             }
+            XEvent::Shortcut(action) => self.dispatch(action),
             XEvent::AnimationTick => {
                 if self.previews.values().any(|f| f.len() > 1) {
                     self.anim_tick = self.anim_tick.wrapping_add(1);

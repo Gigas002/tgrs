@@ -21,6 +21,7 @@ pub async fn run_backend(
         mut requests,
         commands,
         mut events,
+        mut shortcuts,
     }: BackendChannels,
     proxy: MessageProxy<XEvent>,
 ) {
@@ -42,6 +43,14 @@ pub async fn run_backend(
             }
         }
     });
+    let key_proxy = proxy.clone();
+    let key_task = tokio::spawn(async move {
+        while let Some(action) = shortcuts.recv().await {
+            if key_proxy.message(XEvent::Shortcut(action)).is_err() {
+                break;
+            }
+        }
+    });
     while let Some(out) = requests.recv().await {
         match out {
             Outgoing::Command(cmd) => {
@@ -50,6 +59,7 @@ pub async fn run_backend(
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
         }
     }
+    key_task.abort();
     ev_task.abort();
     tick_task.abort();
 }

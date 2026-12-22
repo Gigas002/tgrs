@@ -1,9 +1,10 @@
-//! Design system for `tgrs-gui`: tokens, SVG icons, class helpers, atoms, and molecules built on Xilem.
+//! Design system for `tgrs-xilem`: tokens, SVG icons, class helpers, atoms, and molecules built on Xilem.
 //!
-//! Never depends on `libtgrs` or `tgrs-app`: every view takes plain values.
+//! Never depends on a workspace crate: every view takes plain values.
 
 pub mod atoms;
 pub mod classes;
+pub mod focus;
 pub mod icons;
 pub mod max_width;
 pub mod molecules;

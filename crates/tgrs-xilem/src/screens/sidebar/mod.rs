@@ -2,11 +2,12 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use tgrs_app::assets::Icon;
-use tgrs_app::session::{Action, Menu, Open, view_model::chat_list::TopicListVm};
+use tgrs_app::session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm};
 use tgrs_core::t;
 use tgrs_xilem_ui::{
     atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
     classes::ClassExt,
+    focus::focus_on,
     icons::svg_icon,
     molecules::{
         action_row::action_row,
@@ -148,15 +149,18 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         xilem::core::MessageResult::Nop
     });
 
-    let top_bar = flex_row((text_input(
-        state.session.sidebar.filter.clone(),
-        |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+    let top_bar = flex_row((focus_on(
+        state.focus_request(Input::ChatFilter),
+        text_input(
+            state.session.sidebar.filter.clone(),
+            |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+        )
+        .font(theme.font_family())
+        .placeholder(t!("gui-search"))
+        .background_color(theme.palette.surface_elevated)
+        .corner_radius(Length::px(18.0))
+        .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0))),
     )
-    .font(theme.font_family())
-    .placeholder(t!("gui-search"))
-    .background_color(theme.palette.surface_elevated)
-    .corner_radius(Length::px(18.0))
-    .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0)))
     .flex(1.0),))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(8.0))

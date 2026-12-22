@@ -6,7 +6,7 @@ use tgrs_app::assets::Icon;
 use tgrs_app::{
     bridge::BackendCommand,
     session::{
-        Action, Menu, MessageOp, Open,
+        Action, Input, Menu, MessageOp, Open,
         view_model::{
             chat::{ChatVm, RowVm, no_chat},
             message::MessageVm,
@@ -22,6 +22,7 @@ use tgrs_xilem_ui::{
         divider::h_divider,
         label::{heading_label, muted_label},
     },
+    focus::focus_on,
     molecules::{
         action_row::action_row,
         message_card::{MessageCardProps, message_card},
@@ -29,7 +30,7 @@ use tgrs_xilem_ui::{
     tokens::Theme,
 };
 use xilem::{
-    Color, WidgetView,
+    Color, InsertNewline, WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{
@@ -443,6 +444,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
     });
 
     let text = state.session.composer.text.clone();
+    let focus = state.focus_request(Input::Composer);
     flex_col((
         inline_panel,
         banner,
@@ -454,15 +456,19 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
                 theme,
                 act(Action::PasteAttachment),
             ),
-            text_input(text, |s: &mut AppState, val| {
-                s.dispatch(Action::SetComposerText(val));
-            })
-            .font(theme.font_family())
-            .placeholder(vm.placeholder)
-            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
-            .background_color(Color::TRANSPARENT)
-            .corner_radius(Length::px(0.0))
-            .padding(Padding::from_vh(Length::px(8.0), Length::px(6.0)))
+            focus_on(
+                focus,
+                text_input(text, |s: &mut AppState, val| {
+                    s.dispatch(Action::SetComposerText(val));
+                })
+                .font(theme.font_family())
+                .placeholder(vm.placeholder)
+                .insert_newline(InsertNewline::OnShiftEnter)
+                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
+                .background_color(Color::TRANSPARENT)
+                .corner_radius(Length::px(0.0))
+                .padding(Padding::from_vh(Length::px(8.0), Length::px(6.0))),
+            )
             .flex(1.0),
             svg_icon_button(
                 Icon::Emoji.svg(),

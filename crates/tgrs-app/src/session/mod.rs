@@ -13,6 +13,7 @@ pub mod auth;
 pub mod composer;
 pub mod media;
 pub mod overlay;
+pub mod shortcuts;
 pub mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -261,6 +262,8 @@ pub enum Action {
 
     /// The chat list's search text changed.
     SetChatFilter(String),
+    /// Write in the chat list's search box.
+    FocusChatFilter,
     /// Show a folder tab.
     SetFolder(ChatFolderFilter),
     /// Move `n` folder tabs (wrapping).
@@ -593,6 +596,11 @@ impl Session {
                         ChatFolderFilter::Archived
                     };
                     self.set_folder(folder, &mut fx);
+                }
+            }
+            Action::FocusChatFilter => {
+                if self.auth.is_ready() {
+                    fx.focus = Some(Input::ChatFilter);
                 }
             }
             Action::StepChat(delta) => {

@@ -7349,6 +7349,8 @@ version = "0.2.1"
 dependencies = [
  "clap",
  "image",
+ "imaging_vello",
+ "masonry_winit",
  "qrcode",
  "tgrs-app",
  "tgrs-core",

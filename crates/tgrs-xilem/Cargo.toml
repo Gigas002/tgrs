@@ -25,6 +25,8 @@ image = { workspace = true, optional = true }
 qrcode.workspace = true
 tokio.workspace = true
 xilem.workspace = true
+imaging_vello.workspace = true
+masonry_winit.workspace = true
 
 [lints]
 workspace = true

@@ -64,7 +64,7 @@ flowchart TD
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs-gpui-ui` |  |  | `gpui` |
 | `tgrs-ratatui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
-| `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem` |
+| `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
 | `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui_platform`, `tracing-subscriber` |
 <!-- crates:end -->
 
@@ -76,7 +76,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `fluent-bundle`, `gpui`, `gpui_platform`, `image`, `masonry`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
+  `clap`, `crossterm`, `dirs`, `fluent-bundle`, `gpui`, `gpui_platform`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.

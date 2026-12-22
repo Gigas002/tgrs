@@ -4,7 +4,7 @@
 
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{
-    Action,
+    Action, Input,
     view_model::{
         composer::PickerVm,
         drawer::{DrawerTab, DrawerVm},
@@ -18,6 +18,7 @@ use tgrs_xilem_ui::{
         button::chip_button,
         label::{heading_label, muted_label},
     },
+    focus::focus_on,
     molecules::{action_row::action_row, modal_shell::modal_shell},
     tokens::Theme,
 };
@@ -293,15 +294,19 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .gap(Length::px(4.0))
     });
+    let focus = state.focus_request(Input::Overlay);
     let input = d.input.map(|i| {
         let value = state.session.overlay.input().unwrap_or_default().to_owned();
         flex_col((
-            text_input(value, |s: &mut AppState, val| {
-                s.dispatch(Action::SetOverlayInput(val));
-            })
-            .font(theme.font_family())
-            .placeholder(i.placeholder)
-            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitOverlay)),
+            focus_on(
+                focus,
+                text_input(value, |s: &mut AppState, val| {
+                    s.dispatch(Action::SetOverlayInput(val));
+                })
+                .font(theme.font_family())
+                .placeholder(i.placeholder)
+                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitOverlay)),
+            ),
             (!i.hint.is_empty()).then(|| muted_label(i.hint.to_owned(), theme)),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)

@@ -4,6 +4,7 @@ use tgrs_core::t;
 
 mod bridge;
 mod cli;
+mod run;
 mod screens;
 mod state;
 mod theme;
@@ -16,7 +17,7 @@ use tgrs_app::{
     settings::SharedSettings,
 };
 use tgrs_tdlib::store::Store;
-use xilem::{EventLoop, Xilem, dpi::LogicalSize, window};
+use xilem::{Xilem, dpi::LogicalSize, window};
 
 use crate::{
     cli::{Cli, Command},
@@ -63,7 +64,8 @@ fn main() -> ExitCode {
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
 
-    let state = AppState::new(settings, store, commands, events);
+    let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
+    let state = AppState::new(settings, store, commands, events, pressed);
     let theme = state.theme;
     let app = Xilem::new(state, move |state: &mut AppState| {
         let title = state.session.window_title();
@@ -75,10 +77,13 @@ fn main() -> ExitCode {
             }),
         )
     })
-    .with_default_properties(tgrs_xilem_ui::tokens::default_properties(theme))
     .with_default_base_color(theme.palette.bg);
 
-    let ran = app.run_in(EventLoop::with_user_event());
+    let ran = run::run(
+        app,
+        tgrs_xilem_ui::tokens::default_properties(theme),
+        shortcuts,
+    );
     thread.stop();
     if let Err(e) = ran {
         eprintln!("tgrs-gui: {e}");

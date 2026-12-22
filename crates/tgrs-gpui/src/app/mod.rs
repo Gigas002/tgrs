@@ -12,12 +12,13 @@ use std::{collections::HashMap, sync::Arc};
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ListAlignment,
-    ListState, Pixels, Point, UniformListScrollHandle, Window, actions, div, prelude::*, px,
+    ListState, Pixels, Point, UniformListScrollHandle, Window, div, prelude::*, px,
 };
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
-        Action, Effects, Input, Menu, MessageOp, Open, Session, SessionConfig, SystemClock,
+        Action, Effects, Input, Menu, MessageOp, Session, SessionConfig, SystemClock,
+        shortcuts::shortcuts,
         timeline::{TimelineChange, TimelineScroll},
         view_model::decode_base64,
     },
@@ -30,56 +31,19 @@ use tgrs_gpui_ui::{
 use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-actions!(
-    tgrs_gpui,
-    [
-        DismissPopover,
-        CopySelection,
-        FocusInChatSearch,
-        FocusChatSearch,
-        PrevChat,
-        NextChat,
-        PrevFolder,
-        NextFolder,
-        OpenSavedMessages,
-        OpenArchive,
-        OpenPinned1,
-        OpenPinned2,
-        OpenPinned3,
-        OpenPinned4,
-        OpenPinned5,
-        OpenPinned6,
-        OpenPinned7,
-        OpenPinned8,
-        MarkChatRead,
-    ]
-);
+/// The shortcut at this place in the session's list was pressed.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = tgrs_gpui, no_json)]
+struct RunShortcut(usize);
 
-/// Registers the window's key bindings (Telegram Desktop's).
+/// Registers the session's keyboard shortcuts.
 pub fn bind_app_keys(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("escape", DismissPopover, None),
-        KeyBinding::new("ctrl-c", CopySelection, None),
-        KeyBinding::new("ctrl-f", FocusInChatSearch, None),
-        KeyBinding::new("ctrl-k", FocusChatSearch, None),
-        KeyBinding::new("alt-up", PrevChat, None),
-        KeyBinding::new("ctrl-pageup", PrevChat, None),
-        KeyBinding::new("alt-down", NextChat, None),
-        KeyBinding::new("ctrl-pagedown", NextChat, None),
-        KeyBinding::new("ctrl-shift-up", PrevFolder, None),
-        KeyBinding::new("ctrl-shift-down", NextFolder, None),
-        KeyBinding::new("ctrl-0", OpenSavedMessages, None),
-        KeyBinding::new("ctrl-9", OpenArchive, None),
-        KeyBinding::new("ctrl-1", OpenPinned1, None),
-        KeyBinding::new("ctrl-2", OpenPinned2, None),
-        KeyBinding::new("ctrl-3", OpenPinned3, None),
-        KeyBinding::new("ctrl-4", OpenPinned4, None),
-        KeyBinding::new("ctrl-5", OpenPinned5, None),
-        KeyBinding::new("ctrl-6", OpenPinned6, None),
-        KeyBinding::new("ctrl-7", OpenPinned7, None),
-        KeyBinding::new("ctrl-8", OpenPinned8, None),
-        KeyBinding::new("ctrl-r", MarkChatRead, None),
-    ]);
+    cx.bind_keys(
+        shortcuts()
+            .into_iter()
+            .enumerate()
+            .map(|(at, (chord, _))| KeyBinding::new(chord, RunShortcut(at), None)),
+    );
 }
 
 /// Telegram Desktop's `st::msgMaxWidth`.
@@ -219,6 +183,13 @@ impl TelegramApp {
             _ => {}
         })
         .detach();
+
+        // On the app, not the window's view, which only hears of keys while something in it
+        // has the focus
+        let weak = cx.weak_entity();
+        App::on_action(cx, move |run: &RunShortcut, cx| {
+            let _ = weak.update(cx, |this, cx| this.run_shortcut(run, cx));
+        });
 
         cx.spawn_in(window, async move |weak, cx| {
             loop {
@@ -362,29 +333,31 @@ impl TelegramApp {
         self.qr.as_ref().map(|(_, img)| img.clone())
     }
 
-    fn dismiss(&mut self, _: &DismissPopover, _: &mut Window, cx: &mut Context<Self>) {
-        if self.session.menu.is_none() && self.text_selection.take().is_some() {
-            cx.notify();
+    /// Runs a keyboard shortcut; Escape and copying concern the mouse selection first.
+    fn run_shortcut(&mut self, run: &RunShortcut, cx: &mut Context<Self>) {
+        let Some((_, action)) = shortcuts().into_iter().nth(run.0) else {
             return;
-        }
-        self.dispatch(Action::Dismiss, cx);
-    }
-
-    fn copy(&mut self, _: &CopySelection, _: &mut Window, cx: &mut Context<Self>) {
-        let selected = self
-            .text_selection
-            .as_ref()
-            .and_then(|s| s.selected_text().map(|t| (s.message_id, t.to_owned())));
-        match selected {
-            Some((id, text)) => self.dispatch(Action::Message(MessageOp::CopyText(text), id), cx),
-            None => self.dispatch(Action::CopySelected, cx),
-        }
-    }
-
-    fn focus_chat_filter(&mut self, _: &FocusChatSearch, _: &mut Window, cx: &mut Context<Self>) {
-        if self.session.auth.is_ready() {
-            self.pending_focus = Some(Input::ChatFilter);
-            cx.notify();
+        };
+        match action {
+            Action::Dismiss
+                if self.session.menu.is_none() && self.text_selection.take().is_some() =>
+            {
+                cx.notify();
+            }
+            Action::CopySelected => {
+                let selected = self
+                    .text_selection
+                    .as_ref()
+                    .and_then(|s| s.selected_text().map(|t| (s.message_id, t.to_owned())));
+                self.dispatch(
+                    match selected {
+                        Some((id, text)) => Action::Message(MessageOp::CopyText(text), id),
+                        None => action,
+                    },
+                    cx,
+                );
+            }
+            action => self.dispatch(action, cx),
         }
     }
 }
@@ -417,49 +390,9 @@ impl Render for TelegramApp {
         };
         let ctx_menu = self.render_context_menu(cx);
         let font_family = self.settings.gui.font_family.clone();
-        let act =
-            |a: Action| move |this: &mut Self, cx: &mut Context<Self>| this.dispatch(a.clone(), cx);
-        let prev_chat = act(Action::StepChat(-1));
-        let next_chat = act(Action::StepChat(1));
-        let prev_folder = act(Action::StepFolder(-1));
-        let next_folder = act(Action::StepFolder(1));
-        let saved = act(Action::OpenSavedMessages);
-        let archive = act(Action::ToggleArchiveFolder);
-        let read = act(Action::MarkOpenChatRead);
-        let search = act(Action::Open(Open::SearchMessages));
-        let slot = |n: usize| act(Action::OpenPinnedSlot(n));
-        let (s1, s2, s3, s4, s5, s6, s7, s8) = (
-            slot(0),
-            slot(1),
-            slot(2),
-            slot(3),
-            slot(4),
-            slot(5),
-            slot(6),
-            slot(7),
-        );
 
         div()
             .track_focus(&self.focus_handle(cx))
-            .on_action(cx.listener(Self::dismiss))
-            .on_action(cx.listener(Self::copy))
-            .on_action(cx.listener(Self::focus_chat_filter))
-            .on_action(cx.listener(move |this, _: &FocusInChatSearch, _, cx| search(this, cx)))
-            .on_action(cx.listener(move |this, _: &PrevChat, _, cx| prev_chat(this, cx)))
-            .on_action(cx.listener(move |this, _: &NextChat, _, cx| next_chat(this, cx)))
-            .on_action(cx.listener(move |this, _: &PrevFolder, _, cx| prev_folder(this, cx)))
-            .on_action(cx.listener(move |this, _: &NextFolder, _, cx| next_folder(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenSavedMessages, _, cx| saved(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenArchive, _, cx| archive(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned1, _, cx| s1(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned2, _, cx| s2(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned3, _, cx| s3(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned4, _, cx| s4(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned5, _, cx| s5(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned6, _, cx| s6(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned7, _, cx| s7(this, cx)))
-            .on_action(cx.listener(move |this, _: &OpenPinned8, _, cx| s8(this, cx)))
-            .on_action(cx.listener(move |this, _: &MarkChatRead, _, cx| read(this, cx)))
             .size_full()
             .flex()
             .flex_col()

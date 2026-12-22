@@ -353,3 +353,16 @@ nothing could be translated. **Alternatives**: the loader in `tgrs-app`, as plan
 keys as generated Rust functions (a build step; the test finds the same mistakes).
 **Cost**: some messages are still put together from two, e.g. "Can't { $label }", which a
 language with cases may need to split.
+
+## 2026-12-23 One table of keyboard shortcuts; Xilem's event loop is ours
+
+**Decision**: the graphical frontends' shortcuts are a list in `session::shortcuts`: a chord
+such as `ctrl-shift-up` and its `Action`. A frontend only writes its toolkit's key press as
+a chord. `tgrs-xilem` runs Masonry's event loop itself (`run/`, on `masonry_winit` and
+`imaging_vello`, the versions Xilem uses) and takes the shortcuts out before Masonry sees
+them. The focus moves with two small widgets of `tgrs-xilem-ui` (`focus/`). **Why**: only
+GPUI had shortcuts, in its own code, and they were dead until something was clicked; Xilem
+has neither shortcuts nor a way to move the focus, and its text box writes the letter of
+`Ctrl+F`. **Alternatives**: a widget around the window that listens for keys (Masonry sends
+them to the focused widget first, and to none without a focus). **Cost**: two more direct
+dependencies to raise together with `xilem`.

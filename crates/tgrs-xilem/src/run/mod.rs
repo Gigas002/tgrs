@@ -1,0 +1,139 @@
+//! The event loop: Xilem's own, with the keyboard shortcuts taken out of it first. Masonry
+//! gives a key press to the widget with the focus only, and a text box would write the
+//! letter of `Ctrl+F`.
+
+use imaging_vello::VelloRenderer;
+use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
+use tgrs_app::session::{
+    Action,
+    shortcuts::{also_for_text, chord, shortcut},
+};
+use tokio::sync::mpsc::UnboundedSender;
+use xilem::{
+    AppState, EventLoop, WindowView, Xilem,
+    masonry::core::DefaultProperties,
+    winit::{
+        application::ApplicationHandler,
+        error::EventLoopError,
+        event::{ElementState, KeyEvent, StartCause, WindowEvent},
+        event_loop::{ActiveEventLoop, ControlFlow},
+        keyboard::{Key, ModifiersState, NamedKey},
+        window::WindowId,
+    },
+};
+
+/// Runs `app` until its window closes, sending what the shortcuts pressed do to
+/// `shortcuts`.
+pub fn run<State, Logic, Windows>(
+    app: Xilem<State, Logic>,
+    default_properties: DefaultProperties,
+    shortcuts: UnboundedSender<Action>,
+) -> Result<(), EventLoopError>
+where
+    State: AppState + 'static,
+    Logic: FnMut(&mut State) -> Windows + 'static,
+    Windows: Iterator<Item = WindowView<State>> + 'static,
+{
+    let event_loop = EventLoop::with_user_event().build()?;
+    let proxy = event_loop.create_proxy();
+    let (driver, windows) =
+        app.into_driver_and_windows(move |event| proxy.send_event(event).map_err(|e| e.0));
+    let mut main = Main {
+        masonry: MasonryState::new::<VelloRenderer>(
+            event_loop.create_proxy(),
+            event_loop.owned_display_handle(),
+            windows,
+            default_properties,
+        ),
+        driver: Box::new(driver),
+        modifiers: ModifiersState::empty(),
+        shortcuts,
+    };
+    event_loop.run_app(&mut main)
+}
+
+/// What the event loop calls.
+struct Main {
+    masonry: MasonryState,
+    driver: Box<dyn AppDriver>,
+    modifiers: ModifiersState,
+    shortcuts: UnboundedSender<Action>,
+}
+
+impl Main {
+    /// Runs the shortcut `event` is, if any; whether Masonry shouldn't see it.
+    fn take_shortcut(&self, event: &KeyEvent) -> bool {
+        let Some(chord) = pressed(self.modifiers, &event.logical_key) else {
+            return false;
+        };
+        let Some(action) = shortcut(&chord) else {
+            return false;
+        };
+        if event.state == ElementState::Pressed {
+            let _ = self.shortcuts.send(action);
+        }
+        !also_for_text(&chord)
+    }
+}
+
+/// The chord of `key` with the `modifiers` held; none for a key no shortcut uses.
+fn pressed(modifiers: ModifiersState, key: &Key) -> Option<String> {
+    let name = match key {
+        Key::Character(text) => text.as_str(),
+        Key::Named(NamedKey::Escape) => "escape",
+        Key::Named(NamedKey::ArrowUp) => "up",
+        Key::Named(NamedKey::ArrowDown) => "down",
+        Key::Named(NamedKey::PageUp) => "pageup",
+        Key::Named(NamedKey::PageDown) => "pagedown",
+        _ => return None,
+    };
+    Some(chord(
+        modifiers.control_key(),
+        modifiers.alt_key(),
+        modifiers.shift_key(),
+        name,
+    ))
+}
+
+impl ApplicationHandler<MasonryUserEvent> for Main {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.masonry.handle_resumed(event_loop, &mut *self.driver);
+    }
+
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.masonry.handle_suspended(event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        match &event {
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::KeyboardInput { event, .. } if self.take_shortcut(event) => return,
+            _ => {}
+        }
+        self.masonry
+            .handle_window_event(event_loop, id, event, &mut *self.driver);
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: MasonryUserEvent) {
+        self.masonry
+            .handle_user_event(event_loop, event, &mut *self.driver);
+    }
+
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        self.masonry
+            .handle_new_events(event_loop, cause, &mut *self.driver);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.masonry.handle_about_to_wait(event_loop);
+        let wakeup = self.masonry.next_timer_wakeup();
+        event_loop.set_control_flow(wakeup.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+    }
+
+    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        self.masonry.handle_exiting(event_loop);
+    }
+}
+
+#[cfg(test)]
+mod tests;

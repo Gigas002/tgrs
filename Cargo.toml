@@ -84,6 +84,8 @@ unicode-width = "0.2"
 usvg = "0.47"
 wl-clipboard-rs = "0.9"
 xilem = "0.5"
+masonry_winit = "0.5"
+imaging_vello = "0.0.3"
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]

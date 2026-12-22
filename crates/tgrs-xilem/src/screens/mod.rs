@@ -8,6 +8,7 @@ pub mod sidebar;
 
 use tgrs_xilem_ui::{
     atoms::{divider::v_divider, status_banner::status_banner},
+    focus::focus_scope,
     tokens::Theme,
 };
 use xilem::{
@@ -52,10 +53,12 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         .as_ref()
         .map(|s| status_banner(s.text.clone(), s.is_error, theme));
 
-    let ui = flex_col((body.flex(1.0), status))
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::px(0.0))
-        .background_color(theme.palette.bg);
+    let ui = focus_scope(
+        flex_col((body.flex(1.0), status))
+            .cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .gap(Length::px(0.0))
+            .background_color(theme.palette.bg),
+    );
     xilem::core::fork(ui, backend_task)
 }
 
