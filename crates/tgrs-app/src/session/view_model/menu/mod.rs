@@ -1,6 +1,6 @@
 //! The menu opened on a chat or a message: a right-click menu in a GUI, a popup in the TUI.
 
-use tgrs_core::model::MessageEntry;
+use tgrs_core::model::{ChatCommand, MessageEntry};
 
 use crate::session::{Action, ChatOp, Menu, MessageOp, Session};
 
@@ -42,6 +42,15 @@ fn danger(label: impl Into<String>, action: Action) -> MenuItem {
     }
 }
 
+/// `text` with its first letter in upper case.
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 impl Session {
     /// The open menu as drawn; `selected_text` is the text the user selected in the message
     /// with the mouse, for `Copy selected text` and `Quote & Reply`.
@@ -58,56 +67,38 @@ impl Session {
     fn chat_menu_vm(&self, chat_id: i64) -> MenuVm {
         let st = self.store.chat_state(chat_id).unwrap_or_default();
         let op = |op: ChatOp| Action::Chat(op, chat_id);
-        let mut items = vec![item(
-            if st.is_pinned {
-                "Unpin chat"
-            } else {
-                "Pin chat"
-            },
-            op(ChatOp::TogglePin),
-        )];
-        if st.is_pinned {
-            items.push(item("Move pinned up", op(ChatOp::MovePin(true))));
-            items.push(item("Move pinned down", op(ChatOp::MovePin(false))));
+        let mut items = Vec::new();
+        if let Some(profile) = (chat_id != 0).then(|| op(ChatOp::Profile)) {
+            items.push(item("View profile", profile));
         }
-        items.extend([
-            item(
-                if st.is_muted {
-                    "Unmute notifications"
+        for command in ChatCommand::ALL {
+            if command.unavailable(&st).is_some() {
+                continue;
+            }
+            let label = capitalized(command.label(&st));
+            let action = op(ChatOp::Run(command));
+            items.push(if command.needs_confirmation() {
+                let key = format!("chat-{chat_id}-{command:?}");
+                let label = if self.is_armed(&key) {
+                    format!("Click again: {}", command.label(&st))
                 } else {
-                    "Mute notifications"
-                },
-                op(ChatOp::ToggleMute),
-            ),
-            item(
-                if st.is_archived {
-                    "Unarchive"
-                } else {
-                    "Archive"
-                },
-                op(ChatOp::ToggleArchive),
-            ),
-            item(
-                if st.is_unread {
-                    "Mark as read"
-                } else {
-                    "Mark as unread"
-                },
-                op(ChatOp::ToggleRead),
-            ),
-            item("View profile", op(ChatOp::Profile)),
-            item("Report", op(ChatOp::Report)),
-            danger("Clear history", op(ChatOp::ClearHistory(false))),
-            danger(
-                if st.is_blocked {
-                    "Unblock"
-                } else {
-                    "Block user"
-                },
-                op(ChatOp::ToggleBlock),
-            ),
-            danger("Delete & leave chat", op(ChatOp::Leave)),
-        ]);
+                    label
+                };
+                danger(
+                    label,
+                    Action::Confirm {
+                        key,
+                        action: Box::new(action),
+                    },
+                )
+            } else {
+                item(label, action)
+            });
+            if command == ChatCommand::TogglePin && st.is_pinned {
+                items.push(item("Move pinned up", op(ChatOp::MovePin(true))));
+                items.push(item("Move pinned down", op(ChatOp::MovePin(false))));
+            }
+        }
         MenuVm {
             reactions: Vec::new(),
             items,

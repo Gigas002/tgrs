@@ -1,4 +1,4 @@
-use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind};
+use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind, ReportStep};
 
 use super::*;
 use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
@@ -35,7 +35,7 @@ fn opening_a_chat_saves_the_draft_and_resets_per_chat_state() {
     assert!(matches!(
         fx.commands.as_slice(),
         [
-            BackendCommand::SaveDraft { chat_id: CHAT_ALICE, text },
+            BackendCommand::SaveDraft { chat_id: CHAT_ALICE, topic_id: None, text },
             BackendCommand::OpenChat(CHAT_DESIGN),
         ] if text == "unsent"
     ));
@@ -140,17 +140,6 @@ fn jumps_highlight_and_return() {
 }
 
 #[test]
-fn a_jump_to_an_unloaded_message_says_so() {
-    let mut h = Harness::new();
-    let fx = h.act(Action::JumpTo {
-        message_id: 999,
-        from: None,
-    });
-    assert_eq!(fx.scroll, None);
-    assert!(h.session.status.as_ref().unwrap().text.contains("#999"));
-}
-
-#[test]
 fn a_jump_into_another_chat_waits_for_its_history() {
     let mut h = Harness::new();
     let fx = h.act(Action::JumpToChatMessage {
@@ -174,7 +163,7 @@ fn inline_bot_queries_go_out_and_results_send() {
     let fx = h.act(Action::SetComposerText("@gif cat".into()));
     assert!(matches!(
         fx.commands.as_slice(),
-        [BackendCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
+        [BackendCommand::Typing, BackendCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
             if bot_username == "gif" && query == "cat"
     ));
     h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
@@ -257,14 +246,6 @@ fn overlay_input_submits_searches() {
         fx.commands.as_slice(),
         [BackendCommand::SearchMessages(q)] if q == "gpui"
     ));
-    h.act(Action::Open(Open::FindChat));
-    h.act(Action::SetOverlayInput("@durov".into()));
-    let fx = h.act(Action::SubmitOverlay);
-    assert!(matches!(
-        fx.commands.as_slice(),
-        [BackendCommand::FindUsername(n)] if n == "durov"
-    ));
-    assert!(h.session.overlay.is_none());
 }
 
 #[test]
@@ -291,22 +272,141 @@ fn dismiss_closes_the_innermost_thing_first() {
 fn chat_ops_close_the_menu_and_send() {
     let mut h = Harness::new();
     h.act(Action::OpenMenu(Menu::Chat { chat_id: CHAT_RUST }));
-    let fx = h.act(Action::Chat(ChatOp::ClearHistory(true), CHAT_RUST));
+    let mute = ChatOp::Run(ChatCommand::ToggleMute);
+    let fx = h.act(Action::Chat(mute, CHAT_RUST));
     assert!(matches!(
         fx.commands.as_slice(),
-        [BackendCommand::ClearHistory {
+        [BackendCommand::Chat {
+            command: ChatCommand::ToggleMute,
             chat_id: CHAT_RUST,
-            for_everyone: true
         }]
     ));
     assert!(h.session.menu.is_none());
-    h.act(Action::Chat(ChatOp::Report, CHAT_RUST));
-    h.act(Action::SetOverlayInput(" spam ".into()));
-    let fx = h.act(Action::SubmitReport);
+}
+
+#[test]
+fn what_cant_be_undone_runs_the_second_time_in_a_row() {
+    let mut h = Harness::new();
+    let leave = || Action::Confirm {
+        key: "leave".into(),
+        action: Box::new(Action::Chat(ChatOp::Run(ChatCommand::Remove), CHAT_RUST)),
+    };
+    assert!(h.act(leave()).commands.is_empty());
+    assert!(h.session.is_armed("leave"));
+    // Something else in between starts over; what the backend says doesn't
+    h.act(Action::CloseMenu);
+    assert!(h.act(leave()).commands.is_empty());
+    h.act(Action::Backend(BackendEvent::Status("hi".into(), false)));
+    assert_eq!(h.act(leave()).commands.len(), 1);
+    assert!(!h.session.is_armed("leave"));
+}
+
+#[test]
+fn a_report_goes_step_by_step() {
+    let mut h = Harness::new();
+    let sent = |fx: Effects| match fx.commands.as_slice() {
+        [BackendCommand::Report(request)] => request.clone(),
+        other => panic!("{other:?}"),
+    };
+    let step = |step| Action::Backend(BackendEvent::ReportStepped(step));
+    let report = ChatOp::Run(ChatCommand::Report);
+    let first = sent(h.act(Action::Chat(report, CHAT_RUST)));
+    assert_eq!((first.chat_id, first.option_id.as_str()), (CHAT_RUST, ""));
+
+    h.act(step(ReportStep::ChooseOption {
+        title: "Why?".into(),
+        options: Vec::new(),
+    }));
+    let picked = sent(h.act(Action::PickReportOption("spam".into())));
+    assert_eq!(picked.option_id, "spam");
+
+    h.act(step(ReportStep::WriteText {
+        option_id: "spam".into(),
+        optional: false,
+    }));
+    assert!(h.act(Action::SubmitOverlay).commands.is_empty());
+    h.act(Action::SetOverlayInput(" ads ".into()));
+    let written = sent(h.act(Action::SubmitOverlay));
+    assert_eq!(
+        (written.option_id.as_str(), written.text.as_str()),
+        ("spam", "ads")
+    );
+    h.act(step(ReportStep::Done));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn an_answer_for_a_closed_panel_doesnt_open_it() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Sessions));
+    h.act(Action::CloseOverlay);
+    h.act(Action::Backend(BackendEvent::SessionsLoaded(Vec::new())));
+    assert!(h.session.overlay.is_none());
+    h.act(Action::Open(Open::Privacy));
+    h.act(Action::Backend(BackendEvent::PanelFailed(Panel::Storage)));
+    assert!(!h.session.overlay.is_none());
+    h.act(Action::Backend(BackendEvent::PanelFailed(Panel::Privacy)));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn a_jump_the_backend_answered_doesnt_ask_again() {
+    let mut h = Harness::new();
+    h.backend_opens(CHAT_ALICE);
+    let jump = Action::JumpTo {
+        message_id: 987_654,
+        from: None,
+    };
+    assert!(matches!(
+        h.act(jump).commands.as_slice(),
+        [BackendCommand::JumpToMessage(987_654)]
+    ));
+    let fx = h.act(Action::Backend(BackendEvent::JumpToMessage {
+        chat_id: CHAT_ALICE,
+        message_id: 987_654,
+    }));
+    assert!(
+        !fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::JumpToMessage(_)))
+    );
+    assert_eq!(fx.scroll, None);
+    assert_eq!(
+        h.session.status.as_ref().unwrap().text,
+        "That message is gone"
+    );
+}
+
+#[test]
+fn finding_a_chat_stays_open_until_its_found() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::FindChat));
+    h.act(Action::SetOverlayInput("no".into()));
+    assert!(h.act(Action::SubmitOverlay).commands.is_empty());
+    h.act(Action::SetOverlayInput("@ferris".into()));
+    assert!(matches!(
+        h.act(Action::SubmitOverlay).commands.as_slice(),
+        [BackendCommand::FindUsername(name)] if name == "ferris"
+    ));
+    h.act(Action::Backend(BackendEvent::FindFailed("nope".into())));
+    assert!(matches!(
+        &h.session.overlay,
+        Overlay::FindChat { lookup: Lookup::Failed(why), .. } if why == "nope"
+    ));
+    h.act(Action::Backend(BackendEvent::OpenChat(CHAT_RUST)));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn reopening_the_open_chat_keeps_it() {
+    let mut h = Harness::new();
+    h.backend_opens(CHAT_ALICE);
+    let fx = h.act(Action::OpenChat(CHAT_ALICE));
     assert!(matches!(
         fx.commands.as_slice(),
-        [BackendCommand::Report { chat_id: CHAT_RUST, message_id: None, comment }] if comment == "spam"
+        [BackendCommand::ViewMessages]
     ));
+    assert!(!h.session.timeline.messages.is_empty());
 }
 
 #[test]
@@ -317,7 +417,7 @@ fn dropped_files_ask_how_to_send() {
     let fx = h.act(Action::SendFilesAs(false));
     assert!(matches!(
         fx.commands.as_slice(),
-        [BackendCommand::SendFiles { paths, send_as: SendAs::Files, caption }]
+        [BackendCommand::SendFiles { paths, send_as: SendAs::Files, caption, .. }]
             if *paths == ["/a.png"] && caption == "caption"
     ));
 }
@@ -341,7 +441,7 @@ fn the_pinned_strip_cycles_through_pinned_messages() {
     let fx = h.act(Action::CyclePinned);
     assert!(matches!(
         fx.commands.as_slice(),
-        [BackendCommand::LoadPinnedMessages(CHAT_ALICE)]
+        [BackendCommand::LoadPinnedMessages]
     ));
     let pinned: Vec<MessageEntry> = [4, 1]
         .iter()

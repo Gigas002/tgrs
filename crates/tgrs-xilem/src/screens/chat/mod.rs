@@ -47,8 +47,6 @@ use crate::state::AppState;
 
 /// Telegram Desktop's `st::msgMaxWidth`.
 const MSG_MAX_WIDTH: f64 = 430.0;
-/// Rows from the top (the older end) at which older history is requested.
-const LOAD_MORE_ROWS: usize = 8;
 
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
     move |s: &mut AppState| s.dispatch(action.clone())
@@ -194,8 +192,11 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     .direction(ScrollDirection::BottomToTop)
     .jump_to(jump_to)
     .on_scroll(move |s: &mut AppState, range: std::ops::Range<usize>| {
-        if row_count > 0 && range.end + LOAD_MORE_ROWS >= row_count {
-            s.dispatch(Action::LoadMoreHistory);
+        // Counted from the bottom here, from the top in the session
+        for row in [range.end, range.start + 1] {
+            if let Some(action) = s.session.row_shown(row_count.saturating_sub(row)) {
+                s.dispatch(action);
+            }
         }
         xilem::core::MessageResult::Nop
     });

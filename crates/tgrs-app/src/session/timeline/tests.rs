@@ -84,7 +84,7 @@ fn no_unread_divider_without_a_read_mark() {
 }
 
 #[test]
-fn refresh_reports_reset_prepend_and_replace() {
+fn refresh_reports_only_the_rows_that_changed() {
     let mut t = TimelineState::default();
     let first = t.refresh(vec![msg(5, ALICE, BASE)], &layout(0));
     assert_eq!(
@@ -102,7 +102,17 @@ fn refresh_reports_reset_prepend_and_replace() {
         ],
         &layout(0),
     );
-    assert_eq!(prepended, (TimelineChange::Prepended { added: 3 }, None));
+    assert_eq!(
+        prepended,
+        (
+            TimelineChange::Spliced {
+                start: 0,
+                old: 0,
+                new: 3
+            },
+            None
+        )
+    );
     let replaced = t.refresh(
         vec![
             msg(3, ALICE, BASE - DAY),
@@ -114,7 +124,14 @@ fn refresh_reports_reset_prepend_and_replace() {
     );
     assert_eq!(
         replaced,
-        (TimelineChange::Replaced { old: 5, new: 6 }, None)
+        (
+            TimelineChange::Spliced {
+                start: 5,
+                old: 0,
+                new: 1
+            },
+            None
+        )
     );
 }
 
@@ -169,4 +186,31 @@ fn chat_switch_forgets_per_chat_state() {
     t.clear_for_chat_switch();
     assert!(t.rows.is_empty() && t.selected.is_empty() && t.reply_returns.is_empty());
     assert_eq!(t.highlighted, None);
+}
+
+#[test]
+fn a_page_is_asked_for_once() {
+    let now = Instant::now();
+    let mut t = TimelineState::default();
+    assert!(!t.ask_more(Edge::Older, now));
+    t.refresh(vec![msg(5, ALICE, BASE)], &layout(0));
+    assert!(t.ask_more(Edge::Older, now));
+    assert!(!t.ask_more(Edge::Older, now));
+    assert!(t.ask_more(Edge::Older, now + RETRY_AFTER));
+    // Something came: the next page can be asked for
+    t.refresh(vec![msg(4, ALICE, BASE), msg(5, ALICE, BASE)], &layout(0));
+    assert!(t.ask_more(Edge::Older, now + RETRY_AFTER));
+}
+
+#[test]
+fn newer_messages_are_missing_only_after_a_jump_back() {
+    let now = Instant::now();
+    let mut t = TimelineState::default();
+    t.refresh(vec![msg(50, ALICE, BASE)], &layout(0));
+    assert!(!t.misses_newer() && !t.ask_more(Edge::Newer, now));
+    t.refresh(vec![msg(5, ALICE, BASE)], &layout(0));
+    assert!(t.misses_newer() && t.ask_more(Edge::Newer, now));
+    t.clear_for_chat_switch();
+    t.refresh(vec![msg(5, ALICE, BASE)], &layout(0));
+    assert!(!t.misses_newer());
 }

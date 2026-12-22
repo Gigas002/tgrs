@@ -26,9 +26,6 @@ use crate::{
     screens::pill,
 };
 
-/// Rows from the top at which older history is requested.
-const LOAD_MORE_ROWS: usize = 4;
-
 fn bar_button(id: &'static str, label: String, primary: bool, danger: bool) -> gpui::Stateful<Div> {
     div()
         .id(id)
@@ -328,12 +325,9 @@ impl TelegramApp {
         let timeline = list(
             self.timeline_list.clone(),
             cx.processor(move |this, ix, _window, cx| {
-                if ix <= LOAD_MORE_ROWS && !this.load_more_requested {
-                    this.load_more_requested = true;
+                if let Some(action) = this.session.row_shown(ix) {
                     let entity = cx.entity();
-                    cx.defer(move |cx| {
-                        entity.update(cx, |this, cx| this.dispatch(Action::LoadMoreHistory, cx));
-                    });
+                    cx.defer(move |cx| entity.update(cx, |this, cx| this.dispatch(action, cx)));
                 }
                 match this.session.row_vm(ix, is_group) {
                     None => div().into_any_element(),

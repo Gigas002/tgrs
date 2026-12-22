@@ -19,7 +19,7 @@ use tgrs_app::{
 use tgrs_tdlib::store::Store;
 use tgrs_xilem_ui::{icons::QrTree, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use xilem::ImageBrush;
+use xilem::{ImageBrush, WindowId};
 
 /// Decoded pictures kept (normal, low memory).
 const PREVIEWS: (usize, usize) = (32, 12);
@@ -55,6 +55,17 @@ pub enum XEvent {
     AnimationTick,
 }
 
+/// What the backend task passes on: the app's requests, and the backend's channels.
+#[derive(Debug)]
+pub struct BackendChannels {
+    /// What the app asks for.
+    pub requests: UnboundedReceiver<Outgoing>,
+    /// The backend's commands.
+    pub commands: UnboundedSender<BackendCommand>,
+    /// The backend's events.
+    pub events: UnboundedReceiver<BackendEvent>,
+}
+
 /// The app's state.
 pub struct AppState {
     /// The resolved settings.
@@ -63,10 +74,12 @@ pub struct AppState {
     pub theme: Theme,
     /// The shared session.
     pub session: Session,
-    /// Run the offline demo backend.
-    pub demo: bool,
-    /// The backend task's end of the channel, taken when it starts.
-    pub backend_rx: Option<UnboundedReceiver<Outgoing>>,
+    /// The window.
+    pub window: WindowId,
+    /// The window is open.
+    pub running: bool,
+    /// The channels of the backend task, taken when it starts.
+    pub backend: Option<BackendChannels>,
     /// The chat list as drawn, refreshed once per rebuild for the virtual list.
     pub chat_list: Option<ChatListVm>,
     /// The timeline row (counted from the bottom) to scroll to.
@@ -81,9 +94,20 @@ pub struct AppState {
     qr: Option<(String, Arc<QrTree>)>,
 }
 
+impl xilem::AppState for AppState {
+    fn keep_running(&self) -> bool {
+        self.running
+    }
+}
+
 impl AppState {
     /// The state before the event loop starts.
-    pub fn new(settings: SharedSettings, demo: bool) -> Self {
+    pub fn new(
+        settings: SharedSettings,
+        store: Arc<Store>,
+        commands: UnboundedSender<BackendCommand>,
+        events: UnboundedReceiver<BackendEvent>,
+    ) -> Self {
         let font_family: &'static str = match settings.gui.font_family.trim() {
             "" | "sans-serif" => "sans-serif",
             "system-ui" => "system-ui",
@@ -98,18 +122,19 @@ impl AppState {
             settings.gui.inline_media_max_width,
         )
         .with_font_family(font_family);
-        let (tx, backend_rx) = tokio::sync::mpsc::unbounded_channel();
-        let session = Session::new(
-            Arc::new(Store::default()),
-            SessionConfig::from(&settings),
-            Arc::new(SystemClock),
-        );
+        let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
+        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {
             settings,
             theme,
             session,
-            demo,
-            backend_rx: Some(backend_rx),
+            window: WindowId::next(),
+            running: true,
+            backend: Some(BackendChannels {
+                requests,
+                commands,
+                events,
+            }),
             chat_list: None,
             timeline_jump_to: None,
             anim_tick: 0,
@@ -120,11 +145,6 @@ impl AppState {
             minithumbnails: HashMap::new(),
             qr: None,
         }
-    }
-
-    /// The store the backend writes into.
-    pub fn store(&self) -> Arc<Store> {
-        Arc::clone(&self.session.store)
     }
 
     /// Runs `action` through the session and applies what it asks for. Text boxes read

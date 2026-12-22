@@ -4,6 +4,7 @@ use super::*;
 fn input_routes_to_the_overlays_text_field() {
     let mut o = Overlay::FindChat {
         query: String::new(),
+        lookup: Lookup::Typing,
     };
     assert!(o.set_input("@alice".into()));
     assert_eq!(o.input(), Some("@alice"));
@@ -11,6 +12,7 @@ fn input_routes_to_the_overlays_text_field() {
         original: ProfileEdit::default(),
         draft: ProfileEdit::default(),
         field: ProfileField::Bio,
+        saving: false,
     };
     assert!(edit.set_input("hello".into()));
     assert_eq!(edit.input(), Some("hello"));

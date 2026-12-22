@@ -21,7 +21,7 @@ fn chat_menu_offers_pinned_moves_for_pinned_chats() {
     }));
     let m = h.session.menu_vm(None).unwrap();
     let l = labels(&m);
-    assert_eq!(l[0], "Unpin chat");
+    assert!(l.contains(&"Unpin chat"));
     assert!(l.contains(&"Move pinned up"));
     assert!(m.items.last().unwrap().danger);
     assert!(m.reactions.is_empty());
@@ -52,4 +52,18 @@ fn message_menu_uses_the_mouse_selection() {
     }));
     let l2 = h.session.menu_vm(None).unwrap();
     assert!(labels(&l2).contains(&"Copy text") && !labels(&l2).contains(&"Quote & Reply"));
+}
+
+#[test]
+fn deleting_a_chat_asks_first() {
+    let mut h = Harness::new();
+    h.act(Action::OpenMenu(Menu::Chat {
+        chat_id: CHAT_ALICE,
+    }));
+    let last = h.session.menu_vm(None).unwrap().items.pop().unwrap();
+    assert_eq!(last.label, "Delete chat");
+    assert!(h.act(last.action.clone()).commands.is_empty());
+    let armed = h.session.menu_vm(None).unwrap().items.pop().unwrap();
+    assert_eq!(armed.label, "Click again: delete chat");
+    assert_eq!(h.act(armed.action).commands.len(), 1);
 }

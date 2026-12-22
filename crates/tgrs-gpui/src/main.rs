@@ -8,7 +8,10 @@ use std::{process::ExitCode, sync::Arc};
 
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
-use tgrs_app::settings::SharedSettings;
+use tgrs_app::{
+    bridge::{RunningBackend, run_logout, spawn_backend},
+    settings::SharedSettings,
+};
 use tgrs_gpui_ui::{atoms::text_input::bind_input_keys, icons::Icons};
 use tgrs_tdlib::store::Store;
 
@@ -36,7 +39,7 @@ fn main() -> ExitCode {
     };
 
     if cli.command == Some(Command::Logout) {
-        return match tgrs_app::bridge::run_logout(&settings) {
+        return match run_logout(&settings) {
             Ok(()) => {
                 println!("Logged out of Telegram.");
                 ExitCode::SUCCESS
@@ -49,8 +52,11 @@ fn main() -> ExitCode {
     }
 
     let store = Arc::new(Store::default());
-    let (cmd_tx, ev_rx) =
-        tgrs_app::bridge::spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
+    let RunningBackend {
+        commands,
+        events,
+        thread,
+    } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
     let win_w = settings.gui.window_width as f32;
     let win_h = settings.gui.window_height as f32;
 
@@ -61,7 +67,7 @@ fn main() -> ExitCode {
             bind_app_keys(cx);
 
             let bounds = Bounds::centered(None, size(px(win_w), px(win_h)), cx);
-            let mut ev_rx = Some(ev_rx);
+            let mut events = Some(events);
             let open_task = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -69,9 +75,8 @@ fn main() -> ExitCode {
                     ..Default::default()
                 },
                 move |window, cx| {
-                    window.set_window_title("tgrs");
-                    let rx = ev_rx.take().expect("window opened once");
-                    cx.new(|cx| TelegramApp::new(settings, store, cmd_tx, rx, window, cx))
+                    let events = events.take().expect("window opened once");
+                    cx.new(|cx| TelegramApp::new(settings, store, commands, events, window, cx))
                 },
             );
             cx.spawn(async move |_| {
@@ -82,6 +87,7 @@ fn main() -> ExitCode {
             .detach();
             cx.activate(true);
         });
+    thread.stop();
 
     ExitCode::SUCCESS
 }

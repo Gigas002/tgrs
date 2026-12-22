@@ -29,6 +29,7 @@ tgrs-core = { path = "../tgrs-core", version = "0.2" }
 tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
 arboard.workspace = true
 ashpd.workspace = true
+futures.workspace = true
 getrandom = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 jiff.workspace = true

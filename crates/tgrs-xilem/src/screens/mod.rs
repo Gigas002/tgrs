@@ -31,13 +31,10 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
 
     let backend_task = task(
         |proxy, state: &mut AppState| {
-            let settings = state.settings.clone();
-            let store = state.store();
-            let rx = state.backend_rx.take();
-            let demo = state.demo;
+            let backend = state.backend.take();
             async move {
-                if let Some(rx) = rx {
-                    run_backend(settings, store, demo, rx, proxy).await;
+                if let Some(backend) = backend {
+                    run_backend(backend, proxy).await;
                 }
             }
         },

@@ -1,0 +1,143 @@
+//! Acting on chats: muting, archiving, pinning, leaving, finding, profiles.
+
+use tgrs_core::model::{ChatCommand, PinMoveError, move_pinned};
+
+use super::Backend;
+use crate::bridge::types::{BackendCommand, BackendEvent};
+
+#[cfg(test)]
+mod tests;
+
+/// Results per page of shared media.
+const SHARED_MEDIA_PAGE: i32 = 50;
+
+/// What to tell when TDLib can't find the chat of `@username`.
+pub(super) fn find_failure(username: &str, error: &str) -> String {
+    if error.contains("NOT_OCCUPIED") || error.contains("not found") {
+        format!("No one is @{username}")
+    } else if error.contains("INVALID") {
+        format!("@{username} isn't a valid username")
+    } else {
+        format!("Can't find @{username}: {error}")
+    }
+}
+
+/// Why a pinned chat can't move further.
+pub(super) fn pin_move_failure(error: PinMoveError, up: bool) -> &'static str {
+    match error {
+        PinMoveError::NotPinned => "Only pinned chats can be moved: pin it first.",
+        PinMoveError::AtEdge if up => "It's already the first pinned chat.",
+        PinMoveError::AtEdge => "It's already the last pinned chat.",
+    }
+}
+
+impl Backend {
+    pub(super) async fn run_chat(&self, command: BackendCommand) {
+        let requests = &self.requests;
+        match command {
+            BackendCommand::Chat { command, chat_id } => self.chat_command(command, chat_id).await,
+            BackendCommand::MovePinnedChat { chat_id, up } => {
+                let archived = self.store.is_archived(chat_id);
+                match move_pinned(&self.store.pinned_chat_ids(archived), chat_id, up) {
+                    Ok(order) => {
+                        if let Err(e) = requests.set_pinned_chats(archived, order).await {
+                            self.error(format!("Can't move the chat: {}", e.message));
+                        }
+                    }
+                    Err(e) => self.status(pin_move_failure(e, up)),
+                }
+            }
+            BackendCommand::FindUsername(username) => {
+                let username = username.trim().trim_start_matches('@');
+                match requests.search_public_chat(username).await {
+                    Ok(chat_id) => self.emit(BackendEvent::OpenChat(chat_id)),
+                    Err(e) => {
+                        self.emit(BackendEvent::FindFailed(find_failure(username, &e.message)))
+                    }
+                }
+            }
+            BackendCommand::LoadProfile(chat_id) => {
+                let failed = requests.load_profile(chat_id).await.err();
+                self.emit(BackendEvent::ProfileLoaded {
+                    chat_id,
+                    error: failed.map(|e| e.message),
+                });
+                self.changed(false, true);
+            }
+            BackendCommand::LoadSharedMedia {
+                chat_id,
+                filter,
+                from_message_id,
+            } => {
+                let topic = (self.store.open_chat_id_i64() == chat_id)
+                    .then(|| self.store.open_message_topic())
+                    .flatten();
+                let items = match requests
+                    .search_shared_media(chat_id, topic, filter, from_message_id, SHARED_MEDIA_PAGE)
+                    .await
+                {
+                    Ok(items) => items,
+                    Err(e) => {
+                        self.error(format!("No shared media: {}", e.message));
+                        Vec::new()
+                    }
+                };
+                // Even when it failed, so that nothing stays loading
+                self.emit(BackendEvent::SharedMediaLoaded {
+                    chat_id,
+                    filter,
+                    items,
+                    append: from_message_id != 0,
+                });
+            }
+            other => unreachable!("{other:?} isn't about a chat"),
+        }
+    }
+
+    /// Runs `command` and tells how it went. A chat left or deleted while open is closed.
+    async fn chat_command(&self, command: ChatCommand, chat_id: i64) {
+        let Some(state) = self.store.chat_state(chat_id) else {
+            return;
+        };
+        if let Some(reason) = command.unavailable(&state) {
+            self.status(format!("Can't {}: {reason}.", command.label(&state)));
+            return;
+        }
+        let requests = &self.requests;
+        let result = match command {
+            ChatCommand::ToggleMute => requests.set_chat_muted(chat_id, !state.is_muted).await,
+            ChatCommand::ToggleArchive => {
+                requests
+                    .set_chat_archived(chat_id, !state.is_archived)
+                    .await
+            }
+            ChatCommand::TogglePin => requests.set_chat_pinned(chat_id, !state.is_pinned).await,
+            ChatCommand::ToggleRead => {
+                requests
+                    .set_chat_read(chat_id, state.is_unread, state.last_message_id)
+                    .await
+            }
+            ChatCommand::ToggleBlock => requests.set_chat_blocked(chat_id, !state.is_blocked).await,
+            // Reported step by step, with `BackendCommand::Report`
+            ChatCommand::Report => return,
+            ChatCommand::ClearHistory => requests.clear_chat_history(chat_id, false).await,
+            ChatCommand::ClearHistoryForEveryone => {
+                requests.clear_chat_history(chat_id, true).await
+            }
+            ChatCommand::Remove if state.is_left() => requests.leave_chat(chat_id).await,
+            ChatCommand::Remove => requests.delete_chat(chat_id).await,
+        };
+        match result {
+            Ok(()) => {
+                if command == ChatCommand::Remove && self.store.open_chat_id_i64() == chat_id {
+                    self.store.open_chat(0);
+                    self.store.clear_reply_message();
+                    self.emit(BackendEvent::ChatClosed(chat_id));
+                }
+                self.status(format!("{}: {}", state.title, command.done_label(&state)));
+            }
+            Err(e) => self.error(format!("Can't {}: {}", command.label(&state), e.message)),
+        }
+        self.changed(true, true);
+    }
+}

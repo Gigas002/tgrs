@@ -14,6 +14,7 @@ use gpui::{
 };
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    notifier::window_title,
     session::{
         Action, Effects, Input, Menu, MessageOp, Open, Session, SessionConfig, SystemClock,
         timeline::{TimelineChange, TimelineScroll},
@@ -147,13 +148,13 @@ pub struct TelegramApp {
     qr: Option<(String, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
-    /// History was requested since the timeline last changed.
-    pub(crate) load_more_requested: bool,
     pub(crate) text_selection: Option<TextSelection>,
     pub(crate) dragging_select: bool,
     pub(crate) drag_anchor: Option<i64>,
     pub(crate) menu_position: Option<Point<Pixels>>,
     minithumbnails: HashMap<i64, Arc<Image>>,
+    /// The unread count the window's title has.
+    titled_unread: Option<i32>,
 }
 
 impl Focusable for TelegramApp {
@@ -253,12 +254,12 @@ impl TelegramApp {
             qr: None,
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
-            load_more_requested: false,
             text_selection: None,
             dragging_select: false,
             drag_anchor: None,
             menu_position: None,
             minithumbnails: HashMap::new(),
+            titled_unread: None,
         }
     }
 
@@ -274,15 +275,15 @@ impl TelegramApp {
             let _ = self.cmd_tx.send(cmd);
         }
         if let Some(change) = fx.timeline {
-            self.load_more_requested = false;
             match change {
                 TimelineChange::Reset { len } => {
                     self.timeline_list.reset(len);
                     self.minithumbnails.clear();
                     self.text_selection = None;
                 }
-                TimelineChange::Prepended { added } => self.timeline_list.splice(0..0, added),
-                TimelineChange::Replaced { old, new } => self.timeline_list.splice(0..old, new),
+                TimelineChange::Spliced { start, old, new } => {
+                    self.timeline_list.splice(start..start + old, new);
+                }
             }
         }
         match fx.scroll {
@@ -393,6 +394,10 @@ impl Render for TelegramApp {
         if let Some(input) = self.pending_focus.take() {
             let handle = self.inputs.get(input).read(cx).focus_handle(cx);
             window.focus(&handle, cx);
+        }
+        if self.titled_unread != Some(self.session.unread) {
+            window.set_window_title(&window_title(self.session.unread));
+            self.titled_unread = Some(self.session.unread);
         }
 
         let main_body = if self.session.auth.is_ready() {

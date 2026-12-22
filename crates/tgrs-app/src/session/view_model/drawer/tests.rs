@@ -58,8 +58,9 @@ fn sessions_cannot_terminate_the_current_one() {
     assert_eq!(d.rows.len(), 3);
     assert!(d.rows[1].action.is_none() && d.rows[1].subtitle.ends_with("current"));
     assert!(matches!(
-        d.rows[2].action,
-        Some(Action::Command(BackendCommand::TerminateSession(2)))
+        &d.rows[2].action,
+        Some(Action::Confirm { action, .. })
+            if matches!(**action, Action::Command(BackendCommand::TerminateSession { id: 2, .. }))
     ));
 }
 
@@ -179,10 +180,11 @@ fn chat_notification_settings_come_first_and_fall_back_to_the_scope() {
     assert_eq!(checked, [Some(false), Some(false), Some(true), Some(false)]);
     assert!(matches!(
         d.rows[0].action,
-        Some(Action::Command(BackendCommand::SetNotificationOption(
-            NotificationTarget::Chat(CHAT_ALICE),
-            NotificationOption::Alerts,
-            true
-        )))
+        Some(Action::Command(BackendCommand::SetNotificationOption {
+            target: NotificationTarget::Chat(CHAT_ALICE),
+            option: NotificationOption::Alerts,
+            value: Some(true),
+            chat_id: Some(CHAT_ALICE),
+        }))
     ));
 }

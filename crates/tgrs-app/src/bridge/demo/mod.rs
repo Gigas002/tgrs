@@ -1,12 +1,13 @@
-//! Offline demo backend (`--demo`) for `tgrs-gpui` — realistic chats, grouped
+//! Offline demo backend (`--demo`) — realistic chats, grouped
 //! messages, multi-day date dividers, stickers, and `@` inline bots.
 
 use std::{collections::HashMap, sync::Arc};
 
 use tgrs_core::model::{
     BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse, InlineResultKind,
-    MessageEntry, NotificationScope, NotificationSettings, PrivacySettings, ScopeSettings,
-    SessionEntry, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TopicEntry,
+    MessageEntry, NotificationScope, NotificationSettings, PrivacySettings, ReportOption,
+    ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
+    TdMessageSender, TopicEntry,
 };
 use tgrs_tdlib::{
     convert::OrderedChat,
@@ -142,11 +143,39 @@ pub async fn run_demo_backend(
                     ],
                 });
             }
-            BackendCommand::Report { .. } => {
-                let _ = ev_tx.send(BackendEvent::Status(
-                    "Report submitted (demo)".to_owned(),
-                    false,
-                ));
+            BackendCommand::Report(request) => {
+                let step = match request.option_id.as_str() {
+                    "" => ReportStep::ChooseOption {
+                        title: "What is wrong with it?".to_owned(),
+                        options: ["Spam", "Violence", "Other"]
+                            .map(|text| ReportOption {
+                                id: text.to_owned(),
+                                text: text.to_owned(),
+                            })
+                            .to_vec(),
+                    },
+                    "Other" if request.text.is_empty() => ReportStep::WriteText {
+                        option_id: "Other".to_owned(),
+                        optional: false,
+                    },
+                    _ => ReportStep::Done,
+                };
+                if step == ReportStep::Done {
+                    let _ = ev_tx.send(BackendEvent::Status("Reported (demo)".to_owned(), false));
+                }
+                let _ = ev_tx.send(BackendEvent::ReportStepped(step));
+            }
+            BackendCommand::FindUsername(name) => {
+                let _ = ev_tx.send(BackendEvent::FindFailed(format!("No one is @{name}")));
+            }
+            BackendCommand::SaveProfile(_) => {
+                let _ = ev_tx.send(BackendEvent::ProfileSaved);
+            }
+            BackendCommand::JumpToMessage(message_id) => {
+                let _ = ev_tx.send(BackendEvent::JumpToMessage {
+                    chat_id: store.open_chat_id_i64(),
+                    message_id,
+                });
             }
             BackendCommand::CopyText(text) => {
                 let res = tokio::task::spawn_blocking(move || {
@@ -166,7 +195,8 @@ pub async fn run_demo_backend(
                     false,
                 ));
             }
-            BackendCommand::LoadPinnedMessages(cid) => {
+            BackendCommand::LoadPinnedMessages => {
+                let cid = store.open_chat_id_i64();
                 let pinned = history
                     .get(&cid)
                     .and_then(|v| v.first().cloned())
@@ -238,7 +268,8 @@ pub async fn run_demo_backend(
             BackendCommand::LoadStickerSet(_) => {
                 let _ = ev_tx.send(BackendEvent::StickerSetLoaded(demo_sticker_set()));
             }
-            BackendCommand::SendSticker { chat_id, sticker } => {
+            BackendCommand::SendSticker { sticker, .. } => {
+                let chat_id = store.open_chat_id_i64();
                 next_msg_id += 1;
                 let now_secs = jiff::Timestamp::now().as_second() as i32;
                 history
@@ -264,7 +295,7 @@ pub async fn run_demo_backend(
                         is_current: true,
                         is_unconfirmed: false,
                         is_password_pending: false,
-                        application: "tgrs-gpui 0.2.1".into(),
+                        application: "tgrs 0.2.1".into(),
                         device: "Linux Wayland (GPUI)".into(),
                         location: "Tokyo, JP".into(),
                         ip_address: "127.0.0.1".into(),
@@ -494,6 +525,7 @@ pub async fn run_demo_backend(
                 paths,
                 send_as,
                 caption,
+                ..
             } => {
                 let cid = store.open_chat_id_i64();
                 let mode = if send_as == tgrs_tdlib::client::SendAs::Photos {
@@ -526,6 +558,11 @@ pub async fn run_demo_backend(
                 });
             }
             BackendCommand::LoadMoreHistory
+            | BackendCommand::LoadNewerHistory
+            | BackendCommand::LoadTopics
+            | BackendCommand::LoadProfile(_)
+            | BackendCommand::ViewMessages
+            | BackendCommand::Typing
             | BackendCommand::SaveDraft { .. }
             | BackendCommand::EnsureAnimationReady { .. } => {}
             other => {

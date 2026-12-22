@@ -7183,6 +7183,7 @@ version = "0.2.1"
 dependencies = [
  "arboard",
  "ashpd 0.14.3",
+ "futures",
  "getrandom 0.4.4",
  "image",
  "jiff 1.1.1",

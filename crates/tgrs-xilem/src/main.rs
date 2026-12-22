@@ -5,11 +5,16 @@ mod cli;
 mod screens;
 mod state;
 
-use std::process::ExitCode;
+use std::{process::ExitCode, sync::Arc};
 
 use clap::Parser;
-use tgrs_app::settings::SharedSettings;
-use xilem::{EventLoop, WindowOptions, Xilem, dpi::LogicalSize};
+use tgrs_app::{
+    bridge::{RunningBackend, run_logout, spawn_backend},
+    notifier::window_title,
+    settings::SharedSettings,
+};
+use tgrs_tdlib::store::Store;
+use xilem::{EventLoop, Xilem, dpi::LogicalSize, window};
 
 use crate::{
     cli::{Cli, Command},
@@ -36,7 +41,7 @@ fn main() -> ExitCode {
     };
 
     if cli.command == Some(Command::Logout) {
-        return match tgrs_app::bridge::run_logout(&settings) {
+        return match run_logout(&settings) {
             Ok(()) => {
                 println!("Logged out of Telegram.");
                 ExitCode::SUCCESS
@@ -48,18 +53,32 @@ fn main() -> ExitCode {
         };
     }
 
-    let window_options = WindowOptions::new("tgrs").with_initial_inner_size(LogicalSize::new(
-        settings.gui.window_width,
-        settings.gui.window_height,
-    ));
+    let size = LogicalSize::new(settings.gui.window_width, settings.gui.window_height);
+    let store = Arc::new(Store::default());
+    let RunningBackend {
+        commands,
+        events,
+        thread,
+    } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
 
-    let state = AppState::new(settings, cli.demo);
+    let state = AppState::new(settings, store, commands, events);
     let theme = state.theme;
-    let app = Xilem::new_simple(state, app_logic, window_options)
-        .with_default_properties(tgrs_xilem_ui::tokens::default_properties(theme))
-        .with_default_base_color(theme.palette.bg);
+    let app = Xilem::new(state, move |state: &mut AppState| {
+        let title = window_title(state.session.unread);
+        std::iter::once(
+            window(state.window, title, app_logic(state)).with_options(|options| {
+                options
+                    .with_initial_inner_size(size)
+                    .on_close(|state: &mut AppState| state.running = false)
+            }),
+        )
+    })
+    .with_default_properties(tgrs_xilem_ui::tokens::default_properties(theme))
+    .with_default_base_color(theme.palette.bg);
 
-    if let Err(e) = app.run_in(EventLoop::with_user_event()) {
+    let ran = app.run_in(EventLoop::with_user_event());
+    thread.stop();
+    if let Err(e) = ran {
         eprintln!("tgrs-gui: {e}");
         return ExitCode::FAILURE;
     }

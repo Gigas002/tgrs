@@ -3,8 +3,66 @@
 
 use tgrs_core::model::{
     BlockedSender, GlobalSearchHit, MessageEntry, NotificationSettings, PrivacySettings,
-    ProfileEdit, ProfileField, SessionEntry, SharedMediaFilter, StorageUsage,
+    ProfileEdit, ProfileField, ReportOption, ReportStep, SessionEntry, SharedMediaFilter,
+    StorageUsage,
 };
+
+/// Where a report stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportStage {
+    /// Waiting for Telegram.
+    Sending,
+    /// Pick one of the reasons.
+    Choose {
+        /// The question.
+        title: String,
+        /// The reasons.
+        options: Vec<ReportOption>,
+    },
+    /// Write a comment.
+    Write {
+        /// The reason picked.
+        option_id: String,
+        /// The comment may be empty.
+        optional: bool,
+    },
+    /// The report can't go on; why.
+    Failed(String),
+}
+
+/// Told when Telegram wants messages along with a chat report.
+pub const REPORT_NEEDS_MESSAGES: &str =
+    "This chat can only be reported with its messages: select one in the chat and report it.";
+
+impl ReportStage {
+    /// What Telegram's answer leads to; `None` once the report is sent.
+    pub fn after(step: ReportStep) -> Option<Self> {
+        Some(match step {
+            ReportStep::Done => return None,
+            ReportStep::ChooseOption { title, options } => Self::Choose { title, options },
+            ReportStep::WriteText {
+                option_id,
+                optional,
+            } => Self::Write {
+                option_id,
+                optional,
+            },
+            ReportStep::NeedsMessages => Self::Failed(REPORT_NEEDS_MESSAGES.to_owned()),
+        })
+    }
+}
+
+/// Where looking a chat up by name stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Lookup {
+    /// Not asked yet.
+    #[default]
+    Typing,
+    /// Waiting for Telegram.
+    Searching,
+    /// Not found; why.
+    Failed(String),
+}
 
 /// What is shown over the main view.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -81,11 +139,13 @@ pub enum Overlay {
         draft: ProfileEdit,
         /// The field being edited.
         field: ProfileField,
+        /// Waiting for Telegram to save it.
+        saving: bool,
     },
     /// The account's active sessions.
     Sessions {
-        /// The sessions.
-        sessions: Vec<SessionEntry>,
+        /// The sessions, once loaded.
+        sessions: Option<Vec<SessionEntry>>,
     },
     /// Storage use and clearing the cache.
     Storage {
@@ -96,8 +156,8 @@ pub enum Overlay {
     Downloads,
     /// Blocked people and chats.
     BlockedList {
-        /// The list.
-        blocked: Vec<BlockedSender>,
+        /// The list, once loaded.
+        blocked: Option<Vec<BlockedSender>>,
     },
     /// Privacy settings.
     PrivacySettings {
@@ -109,19 +169,23 @@ pub enum Overlay {
         /// The settings, once loaded.
         settings: Option<NotificationSettings>,
     },
-    /// Report a chat or a message.
+    /// Report a chat or messages, step by step as Telegram asks.
     Report {
         /// The chat.
         chat_id: i64,
-        /// The message, if one.
-        message_id: Option<i64>,
-        /// The comment.
+        /// The messages; empty to report the whole chat.
+        message_ids: Vec<i64>,
+        /// Where the report stands.
+        stage: ReportStage,
+        /// The comment, when Telegram asks for one.
         comment: String,
     },
     /// Open a chat by `@username`.
     FindChat {
         /// The username typed.
         query: String,
+        /// Where the lookup stands.
+        lookup: Lookup,
     },
     /// Keyboard shortcuts and commands.
     CommandGuide,
@@ -140,8 +204,12 @@ impl Overlay {
             Self::SendAsPrompt { caption, .. } => Some(caption),
             Self::SearchMessages { query, .. }
             | Self::GlobalSearch { query, .. }
-            | Self::FindChat { query } => Some(query),
-            Self::Report { comment, .. } => Some(comment),
+            | Self::FindChat { query, .. } => Some(query),
+            Self::Report {
+                comment,
+                stage: ReportStage::Write { .. },
+                ..
+            } => Some(comment),
             Self::EditProfile { draft, field, .. } => Some(draft.get(*field)),
             _ => None,
         }
@@ -154,8 +222,11 @@ impl Overlay {
             | Self::SendAsPrompt { caption: s, .. }
             | Self::SearchMessages { query: s, .. }
             | Self::GlobalSearch { query: s, .. }
-            | Self::FindChat { query: s }
             | Self::Report { comment: s, .. } => *s = text,
+            Self::FindChat { query, lookup } => {
+                *query = text;
+                *lookup = Lookup::Typing;
+            }
             Self::EditProfile { draft, field, .. } => draft.set(*field, text),
             _ => return false,
         }

@@ -1,33 +1,29 @@
-//! The backend task: runs the shared `tgrs_app::bridge` backend (live or `--demo`),
-//! hands its events to the app and its commands to it, and decodes pictures into Xilem
+//! The backend task: hands the shared backend's events to the app and its commands to it, and decodes pictures into Xilem
 //! [`ImageBrush`] frames off the UI thread.
 
 #[cfg(feature = "media-preview")]
 use std::path::Path;
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
 use qrcode::{Color as QrColor, QrCode};
-use tgrs_app::{bridge as shared, settings::SharedSettings};
-use tgrs_tdlib::store::Store;
-use tokio::sync::mpsc::UnboundedReceiver;
 #[cfg(feature = "media-preview")]
 use xilem::{Blob, ImageFormat, peniko::ImageData};
 use xilem::{ImageBrush, core::MessageProxy};
 
-use crate::state::{Outgoing, XEvent};
+use crate::state::{BackendChannels, Outgoing, XEvent};
 
 /// How often animations advance.
 const ANIMATION_TICK: std::time::Duration = std::time::Duration::from_millis(120);
 
-/// Runs the backend until the app goes away.
+/// Passes commands and events between the app and the backend until the app goes away.
 pub async fn run_backend(
-    settings: SharedSettings,
-    store: Arc<Store>,
-    demo: bool,
-    mut rx: UnboundedReceiver<Outgoing>,
+    BackendChannels {
+        mut requests,
+        commands,
+        mut events,
+    }: BackendChannels,
     proxy: MessageProxy<XEvent>,
 ) {
-    let (cmd_tx, mut ev_rx) = shared::spawn_backend(settings, store, demo);
     let tick_proxy = proxy.clone();
     let tick_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(ANIMATION_TICK);
@@ -40,16 +36,16 @@ pub async fn run_backend(
     });
     let ev_proxy = proxy.clone();
     let ev_task = tokio::spawn(async move {
-        while let Some(ev) = ev_rx.recv().await {
+        while let Some(ev) = events.recv().await {
             if ev_proxy.message(XEvent::Backend(ev)).is_err() {
                 break;
             }
         }
     });
-    while let Some(out) = rx.recv().await {
+    while let Some(out) = requests.recv().await {
         match out {
             Outgoing::Command(cmd) => {
-                let _ = cmd_tx.send(cmd);
+                let _ = commands.send(cmd);
             }
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
         }

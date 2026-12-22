@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 
 use tgrs_core::model::{
-    BlockedSender, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry, NotificationOption,
-    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage,
-    TdMessageSender,
+    BlockedSender, ChatCommand, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry,
+    NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
+    PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter,
+    SignInAlert, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TransferPurpose,
 };
 use tgrs_tdlib::client::SendAs;
 
@@ -52,7 +52,7 @@ pub enum AuthAnswer {
     Registration(String, String),
 }
 
-/// Commands dispatched from a GUI frontend to the shared Tokio backend.
+/// What a frontend asks of the backend.
 #[derive(Debug, Clone)]
 pub enum BackendCommand {
     /// Answer an interactive login step.
@@ -61,6 +61,15 @@ pub enum BackendCommand {
     OpenChat(i64),
     /// Load older history for the open chat.
     LoadMoreHistory,
+    /// Load history newer than what's loaded, after a jump back.
+    LoadNewerHistory,
+    /// Load the history around a message of the open chat, then
+    /// [`BackendEvent::JumpToMessage`].
+    JumpToMessage(i64),
+    /// Mark the open chat's messages read.
+    ViewMessages,
+    /// Tell the open chat we're typing; sent every few seconds at most.
+    Typing,
     /// Select a forum topic (`None` = all messages).
     SelectTopic(Option<i32>),
     /// Send a text message (or edit an existing one).
@@ -120,6 +129,8 @@ pub enum BackendCommand {
         message_id: i64,
         /// Emoji string.
         emoji: String,
+        /// Add it, or take it back.
+        add: bool,
     },
     /// Copy a Telegram message link to the system clipboard.
     CopyMessageLink {
@@ -140,6 +151,10 @@ pub enum BackendCommand {
         send_as: SendAs,
         /// Optional caption attached to the first file/album item.
         caption: String,
+        /// Optional message id to reply to.
+        reply_to: Option<i64>,
+        /// Send silently.
+        silent: bool,
     },
     /// Open the media attached to a message via XDG Desktop Portal.
     OpenMedia(i64),
@@ -179,25 +194,30 @@ pub enum BackendCommand {
     SearchGlobalMessages(String),
     /// Find and jump to the next unread `@mention` or reply in a chat.
     JumpNextUnreadMention(i64),
-    /// Load pinned messages for a chat.
-    LoadPinnedMessages(i64),
-    /// Load forum topics for a chat.
-    LoadTopics(i64),
+    /// Load the open chat's pinned messages.
+    LoadPinnedMessages,
+    /// Load the open forum's topics.
+    LoadTopics,
     /// Load installed sticker sets.
     LoadStickerSets,
     /// Load one sticker set by id.
     LoadStickerSet(i64),
-    /// Send a sticker.
+    /// Send a sticker to the open chat.
     SendSticker {
-        /// Chat id.
-        chat_id: i64,
         /// Sticker entry.
         sticker: StickerEntry,
+        /// Optional message id to reply to.
+        reply_to: Option<i64>,
+        /// Send silently.
+        silent: bool,
     },
-    /// Toggle mute on a chat.
-    ToggleMute(i64),
-    /// Toggle pin on a chat.
-    TogglePinChat(i64),
+    /// Do something to a chat; what can't be done to it says why.
+    Chat {
+        /// What to do.
+        command: ChatCommand,
+        /// The chat.
+        chat_id: i64,
+    },
     /// Reorder a pinned chat up or down within its chat list (Main or Archive).
     MovePinnedChat {
         /// Pinned chat id.
@@ -205,48 +225,44 @@ pub enum BackendCommand {
         /// `true` moves up, `false` moves down.
         up: bool,
     },
-    /// Toggle archive on a chat.
-    ToggleArchive(i64),
-    /// Toggle read/unread on a chat.
-    ToggleRead(i64),
-    /// Clear chat history.
-    ClearHistory {
-        /// Chat id.
-        chat_id: i64,
-        /// For everyone when true.
-        for_everyone: bool,
-    },
-    /// Leave or delete a chat.
-    LeaveChat(i64),
-    /// Block or unblock a chat/sender.
-    ToggleBlock(i64),
-    /// Report a chat or message.
-    Report {
-        /// Chat id.
-        chat_id: i64,
-        /// Optional message id.
-        message_id: Option<i64>,
-        /// Optional user comment.
-        comment: String,
-    },
-    /// Open a chat by `@username`.
+    /// One step of reporting a chat or messages; [`BackendEvent::ReportStepped`] answers.
+    Report(ReportRequest),
+    /// Look a chat up by `@username`, then [`BackendEvent::OpenChat`].
     FindUsername(String),
     /// Load profile details for a chat.
     LoadProfile(i64),
-    /// Apply a profile edit.
-    SaveProfile(ProfileChange),
+    /// Apply profile edits, in order, up to the first that fails.
+    SaveProfile(Vec<ProfileChange>),
     /// Load active sessions.
     LoadSessions,
-    /// Terminate a session.
-    TerminateSession(i64),
+    /// Log a session out.
+    TerminateSession {
+        /// The session.
+        id: i64,
+        /// Its name, to tell how it went.
+        name: String,
+    },
+    /// Confirm that a new session is ours.
+    ConfirmSession {
+        /// The session.
+        id: i64,
+        /// Its name, to tell how it went.
+        name: String,
+    },
     /// Terminate all other sessions.
     TerminateAllOtherSessions,
     /// Load storage usage.
     LoadStorage,
     /// Clear TDLib cache.
     ClearCache(Option<i64>),
-    /// Pause or resume a file transfer.
-    ToggleTransfer(i32),
+    /// Trim TDLib's cache to the limits in `[media]`.
+    TrimCache,
+    /// Pause a download, keeping what was downloaded.
+    PauseTransfer(i32),
+    /// Resume a paused download or start a finished one again, to open or save it.
+    ResumeTransfer(i32, TransferPurpose),
+    /// Stop following finished downloads.
+    ClearFinishedTransfers,
     /// Cancel a file transfer.
     CancelTransfer(i32),
     /// Load blocked senders.
@@ -262,11 +278,22 @@ pub enum BackendCommand {
     /// Load notification settings.
     LoadNotificationSettings(Option<i64>),
     /// Update a notification option.
-    SetNotificationOption(NotificationTarget, NotificationOption, bool),
+    SetNotificationOption {
+        /// Whose option.
+        target: NotificationTarget,
+        /// The option.
+        option: NotificationOption,
+        /// Its value; `None` makes a chat follow its scope.
+        value: Option<bool>,
+        /// The chat whose settings are shown, to load them again.
+        chat_id: Option<i64>,
+    },
     /// Save draft text for a chat.
     SaveDraft {
         /// Chat id.
         chat_id: i64,
+        /// Forum topic.
+        topic_id: Option<i32>,
         /// Draft text.
         text: String,
     },
@@ -296,7 +323,35 @@ pub enum BackendCommand {
     },
 }
 
-/// Events sent from the shared Tokio backend to a GUI frontend.
+/// One step of reporting a chat or messages in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportRequest {
+    /// The chat reported.
+    pub chat_id: i64,
+    /// The messages reported; empty to report the whole chat.
+    pub message_ids: Vec<i64>,
+    /// The reason picked; empty to start.
+    pub option_id: String,
+    /// A comment, when asked for one.
+    pub text: String,
+}
+
+/// A panel that shows something Telegram has to be asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// Active sessions.
+    Sessions,
+    /// Storage use.
+    Storage,
+    /// Blocked people.
+    Blocked,
+    /// Privacy settings.
+    Privacy,
+    /// Notification settings.
+    Notifications,
+}
+
+/// What the backend tells a frontend.
 #[derive(Debug, Clone)]
 pub enum BackendEvent {
     /// Auth prompt changed.
@@ -312,8 +367,42 @@ pub enum BackendEvent {
     },
     /// Status banner message (`text`, `is_error`).
     Status(String, bool),
-    /// Files picked via XDG portal.
+    /// Files picked in the file dialog or pasted.
     FilesPicked(Vec<String>),
+    /// This desktop has no file dialog.
+    NoFileDialog,
+    /// Open this chat: it was found by name, or its notification was clicked.
+    OpenChat(i64),
+    /// The open chat was left or deleted.
+    ChatClosed(i64),
+    /// No chat by that `@username`; why.
+    FindFailed(String),
+    /// Unread messages over all chats.
+    UnreadCount(i32),
+    /// Someone signed in to the account on another device.
+    NewSignIn(SignInAlert),
+    /// Telegram's answer to a report's step.
+    ReportStepped(ReportStep),
+    /// A report's step failed; why.
+    ReportFailed(String),
+    /// A profile was loaded into the store, or why not.
+    ProfileLoaded {
+        /// The chat.
+        chat_id: i64,
+        /// Why it couldn't be loaded.
+        error: Option<String>,
+    },
+    /// Every profile edit was saved.
+    ProfileSaved,
+    /// A profile edit was refused; the ones after it weren't sent.
+    ProfileNotSaved {
+        /// The field to fix.
+        field: ProfileField,
+        /// Why.
+        message: String,
+    },
+    /// What a panel shows couldn't be loaded.
+    PanelFailed(Panel),
     /// Search results returned.
     SearchResults(Vec<MessageEntry>),
     /// Cross-chat global search results returned.

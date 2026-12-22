@@ -6,15 +6,18 @@
 use std::path::{Path, PathBuf};
 
 use tgrs_core::model::{
-    MediaKind, MessageEntry, NotificationOption, NotificationTarget, ProfileField,
-    SharedMediaFilter, TransferState, format_short_timestamp, format_size,
+    ChatCommand, MediaKind, MessageEntry, NotificationOption, NotificationTarget, ProfileField,
+    SharedMediaFilter, TransferPurpose, TransferState, format_short_timestamp, format_size,
 };
 
 use super::initials;
 use crate::{
     bridge::BackendCommand,
     photo::can_send_as_photo,
-    session::{Action, ChatOp, MessageOp, Open, Overlay, Session},
+    session::{
+        Action, ChatOp, MessageOp, Open, Session,
+        overlay::{Lookup, Overlay, ReportStage},
+    },
 };
 
 /// Shared media shown before `Load more` appears.
@@ -210,12 +213,18 @@ fn notification_row(
     target: NotificationTarget,
     option: NotificationOption,
     on: bool,
+    chat_id: Option<i64>,
 ) -> DrawerRow {
     DrawerRow::toggle(
         format!("{whose} · {}", option.label()),
         on_off(on),
         on,
-        Action::Command(BackendCommand::SetNotificationOption(target, option, !on)),
+        Action::Command(BackendCommand::SetNotificationOption {
+            target,
+            option,
+            value: Some(!on),
+            chat_id,
+        }),
     )
 }
 
@@ -231,22 +240,66 @@ fn jump(message_id: i64) -> Option<Action> {
 }
 
 impl Session {
+    /// `row`, whose click only runs its action when repeated: it can't be undone.
+    fn confirmed(&self, key: &str, row: DrawerRow) -> DrawerRow {
+        DrawerRow {
+            subtitle: if self.is_armed(key) {
+                "Click again to confirm".to_owned()
+            } else {
+                row.subtitle
+            },
+            action: row.action.map(|action| Action::Confirm {
+                key: key.to_owned(),
+                action: Box::new(action),
+            }),
+            ..row
+        }
+    }
+
     /// The open overlay as drawn; `None` when no overlay is open.
     pub fn drawer_vm(&self) -> Option<DrawerVm> {
         Some(match &self.overlay {
             Overlay::None => return None,
             Overlay::MainMenu => self.main_menu_vm(),
-            Overlay::Report { .. } => {
+            Overlay::Report {
+                message_ids, stage, ..
+            } => {
                 let mut d = DrawerVm::titled("Report");
-                d.input = Some(DrawerInput {
-                    placeholder: "What is wrong (optional)",
-                    hint: "",
-                });
-                d.rows.push(DrawerRow::new(
-                    "Submit report",
-                    "Send the report to Telegram",
-                    Some(Action::SubmitReport),
-                ));
+                if !message_ids.is_empty() {
+                    d.subtitle = "To Telegram's moderators, with the message".to_owned();
+                }
+                match stage {
+                    ReportStage::Sending => d.notice = Some("Waiting for Telegram…".to_owned()),
+                    ReportStage::Failed(why) => d.notice = Some(why.clone()),
+                    ReportStage::Choose { title, options } => {
+                        d.subtitle.clone_from(title);
+                        d.rows = options
+                            .iter()
+                            .map(|o| {
+                                DrawerRow::new(
+                                    o.text.clone(),
+                                    "",
+                                    Some(Action::PickReportOption(o.id.clone())),
+                                )
+                            })
+                            .collect();
+                    }
+                    ReportStage::Write { optional, .. } => {
+                        d.input = Some(DrawerInput {
+                            placeholder: if *optional {
+                                "What is wrong (optional)"
+                            } else {
+                                "What is wrong"
+                            },
+                            hint: "",
+                        });
+                        d.rows.push(DrawerRow::new(
+                            "Send the report",
+                            "",
+                            Some(Action::SubmitOverlay),
+                        ));
+                    }
+                }
                 d
             }
             Overlay::ReactionPicker {
@@ -271,8 +324,11 @@ impl Session {
                 d.lines = SHORTCUTS.iter().map(|&s| s.to_owned()).collect();
                 d
             }
-            Overlay::EditProfile { field, .. } => {
+            Overlay::EditProfile { field, saving, .. } => {
                 let mut d = DrawerVm::titled("Edit profile");
+                if *saving {
+                    d.notice = Some("Saving…".to_owned());
+                }
                 d.tabs = ProfileField::ALL
                     .into_iter()
                     .map(|f| DrawerTab {
@@ -286,14 +342,19 @@ impl Session {
                     hint: "",
                 });
                 d.rows.push(DrawerRow::new(
-                    format!("Save {}", field.label().to_lowercase()),
+                    "Save",
                     "Press Enter or click to update your Telegram profile",
                     Some(Action::SubmitOverlay),
                 ));
                 d
             }
-            Overlay::FindChat { .. } => {
+            Overlay::FindChat { lookup, .. } => {
                 let mut d = DrawerVm::titled("Find @username");
+                d.notice = match lookup {
+                    Lookup::Typing => None,
+                    Lookup::Searching => Some("Searching…".to_owned()),
+                    Lookup::Failed(why) => Some(why.clone()),
+                };
                 d.input = Some(DrawerInput {
                     placeholder: "@username",
                     hint: "Press Enter to open the chat",
@@ -455,26 +516,45 @@ impl Session {
             }
             Overlay::Sessions { sessions } => {
                 let mut d = DrawerVm::titled("Active sessions");
-                d.rows.push(DrawerRow::new(
-                    "Terminate all other sessions",
-                    "Log out all other devices",
-                    cmd(BackendCommand::TerminateAllOtherSessions),
-                ));
-                d.rows.extend(sessions.iter().map(|s| {
-                    DrawerRow::new(
-                        format!("{} · {}", s.application, s.device),
-                        format!(
-                            "{} · {}",
-                            s.location,
-                            if s.is_current {
-                                "current"
-                            } else {
-                                &s.last_active
-                            }
+                let Some(sessions) = sessions else {
+                    d.notice = Some("Loading…".to_owned());
+                    return Some(d);
+                };
+                if sessions.len() > 1 {
+                    d.rows.push(self.confirmed(
+                        "terminate-others",
+                        DrawerRow::new(
+                            "Terminate all other sessions",
+                            "Log out all other devices",
+                            cmd(BackendCommand::TerminateAllOtherSessions),
                         ),
-                        (!s.is_current)
-                            .then_some(Action::Command(BackendCommand::TerminateSession(s.id))),
-                    )
+                    ));
+                }
+                d.rows.extend(sessions.iter().map(|s| {
+                    let title = format!("{} · {}", s.application, s.device);
+                    if s.is_current {
+                        return DrawerRow::new(title, format!("{} · current", s.location), None);
+                    }
+                    let name = s.application.clone();
+                    let row = DrawerRow::new(
+                        title,
+                        format!("{} · {}", s.location, s.last_active),
+                        cmd(BackendCommand::TerminateSession {
+                            id: s.id,
+                            name: name.clone(),
+                        }),
+                    );
+                    DrawerRow {
+                        side: s.is_unconfirmed.then(|| DrawerTab {
+                            label: "It's me".to_owned(),
+                            active: false,
+                            action: Action::Command(BackendCommand::ConfirmSession {
+                                id: s.id,
+                                name,
+                            }),
+                        }),
+                        ..self.confirmed(&format!("terminate-{}", s.id), row)
+                    }
                 }));
                 d
             }
@@ -483,16 +563,22 @@ impl Session {
                 match usage {
                     None => d.notice = Some("Loading…".to_owned()),
                     Some(u) => {
-                        d.rows.push(DrawerRow::new(
-                            format!("Clear all cache ({})", format_size(u.files_size)),
-                            format!("{} cached files", u.file_count),
-                            cmd(BackendCommand::ClearCache(None)),
+                        d.rows.push(self.confirmed(
+                            "clear-cache",
+                            DrawerRow::new(
+                                format!("Clear all cache ({})", format_size(u.files_size)),
+                                format!("{} cached files", u.file_count),
+                                cmd(BackendCommand::ClearCache(None)),
+                            ),
                         ));
                         d.rows.extend(u.chats.iter().map(|c| {
-                            DrawerRow::new(
-                                c.title.clone(),
-                                format!("{} ({} files)", format_size(c.size), c.count),
-                                cmd(BackendCommand::ClearCache(Some(c.chat_id))),
+                            self.confirmed(
+                                &format!("clear-cache-{}", c.chat_id),
+                                DrawerRow::new(
+                                    c.title.clone(),
+                                    format!("{} ({} files)", format_size(c.size), c.count),
+                                    cmd(BackendCommand::ClearCache(Some(c.chat_id))),
+                                ),
                             )
                         }));
                     }
@@ -504,6 +590,13 @@ impl Session {
                 let transfers = self.store.transfers();
                 if transfers.is_empty() {
                     d.notice = Some("No downloads yet".to_owned());
+                }
+                if transfers.iter().any(|t| t.is_finished()) {
+                    d.footer = Some(DrawerRow::new(
+                        "Clear finished",
+                        "",
+                        cmd(BackendCommand::ClearFinishedTransfers),
+                    ));
                 }
                 d.rows = transfers
                     .into_iter()
@@ -523,7 +616,16 @@ impl Session {
                             ..DrawerRow::new(
                                 format!("{icon} {}", t.name),
                                 t.status_text(),
-                                cmd(BackendCommand::ToggleTransfer(t.file_id)),
+                                cmd(match t.state {
+                                    TransferState::Downloading => {
+                                        BackendCommand::PauseTransfer(t.file_id)
+                                    }
+                                    TransferState::Done => BackendCommand::ResumeTransfer(
+                                        t.file_id,
+                                        TransferPurpose::Open,
+                                    ),
+                                    _ => BackendCommand::ResumeTransfer(t.file_id, t.purpose),
+                                }),
                             )
                         }
                     })
@@ -532,6 +634,10 @@ impl Session {
             }
             Overlay::BlockedList { blocked } => {
                 let mut d = DrawerVm::titled("Blocked users");
+                let Some(blocked) = blocked else {
+                    d.notice = Some("Loading…".to_owned());
+                    return Some(d);
+                };
                 if blocked.is_empty() {
                     d.notice = Some("Nobody is blocked".to_owned());
                 }
@@ -584,6 +690,7 @@ impl Session {
                                     NotificationTarget::Chat(chat.chat_id),
                                     option,
                                     ns.effective(chat, option),
+                                    Some(chat.chat_id),
                                 )
                             }));
                         }
@@ -594,6 +701,7 @@ impl Session {
                                     NotificationTarget::Scope(scope.scope),
                                     option,
                                     scope.get(option),
+                                    ns.chat.as_ref().map(|c| c.chat_id),
                                 )
                             }));
                         }
@@ -706,13 +814,23 @@ impl Session {
             buttons.push(plain("Open chat", Action::OpenChat(chat_id)));
         }
         buttons.extend([
-            button(flag(|s| s.is_muted), "Unmute", "Mute", ChatOp::ToggleMute),
-            button(flag(|s| s.is_pinned), "Unpin", "Pin", ChatOp::TogglePin),
+            button(
+                flag(|s| s.is_muted),
+                "Unmute",
+                "Mute",
+                ChatOp::Run(ChatCommand::ToggleMute),
+            ),
+            button(
+                flag(|s| s.is_pinned),
+                "Unpin",
+                "Pin",
+                ChatOp::Run(ChatCommand::TogglePin),
+            ),
             button(
                 flag(|s| s.is_archived),
                 "Unarchive",
                 "Archive",
-                ChatOp::ToggleArchive,
+                ChatOp::Run(ChatCommand::ToggleArchive),
             ),
             plain(
                 "Notifications",

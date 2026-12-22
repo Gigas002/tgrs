@@ -2,7 +2,10 @@
 //! the unread divider, sender groups), the multi-selection, the highlighted message,
 //! jumps and the reply-return stack.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
 
 use tgrs_core::model::{MessageEntry, ReplyReturnStack, TdMessageSender, local_time};
 
@@ -45,18 +48,36 @@ pub enum TimelineChange {
         /// The new row count.
         len: usize,
     },
-    /// Older history came in above: `added` rows at the top.
-    Prepended {
-        /// Rows added at the top.
-        added: usize,
-    },
-    /// Anything else: `old` rows replaced by `new` rows.
-    Replaced {
-        /// The row count before.
+    /// `old` rows from `start` on are now `new` rows; the rows around them stay, though
+    /// what they show may have changed.
+    Spliced {
+        /// The first row replaced.
+        start: usize,
+        /// How many rows were there.
         old: usize,
-        /// The row count now.
+        /// How many are there now.
         new: usize,
     },
+}
+
+/// What makes a row the same row after a change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RowKey {
+    Day(String),
+    Unread,
+    Message(i64),
+}
+
+/// How long until the same page of history may be asked for again: it came back empty.
+const RETRY_AFTER: Duration = Duration::from_secs(5);
+
+/// Which end of the loaded messages to load more at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    /// Above the oldest.
+    Older,
+    /// Below the newest.
+    Newer,
 }
 
 /// The timeline of the open chat.
@@ -80,6 +101,11 @@ pub struct TimelineState {
     pub revealed_spoilers: HashSet<i64>,
     /// A jump `(chat_id, message_id)` waiting for that chat's history to load.
     pub pending_jump: Option<(i64, i64)>,
+    /// The newest message seen since the chat was opened: after a jump far back, newer
+    /// ones than those loaded exist.
+    newest_seen: i64,
+    /// The last page asked for: at which end, from which message, and when.
+    asked: Option<(Edge, i64, Instant)>,
     /// Bumped on every refresh, for views that memoize on it.
     pub revision: u64,
 }
@@ -91,26 +117,78 @@ impl TimelineState {
         messages: Vec<MessageEntry>,
         layout: &RowLayout,
     ) -> (TimelineChange, Option<TimelineScroll>) {
-        let old = self.rows.len();
-        let old_first = self.messages.first().map(MessageEntry::id);
+        let old = self.row_keys();
         self.index.clear();
         self.index.reserve(messages.len());
         for (idx, m) in messages.iter().enumerate() {
             self.index.insert(m.id(), idx);
         }
         self.rows = build_rows(&messages, layout);
-        let new_first = messages.first().map(MessageEntry::id);
         self.messages = messages;
+        self.newest_seen = self.newest_seen.max(self.newest());
         self.revision = self.revision.wrapping_add(1);
-        let new = self.rows.len();
-        if old == 0 || old_first.is_none() {
-            let scroll = (new > 0).then_some(TimelineScroll::Bottom);
-            (TimelineChange::Reset { len: new }, scroll)
-        } else if new > old && new_first != old_first {
-            (TimelineChange::Prepended { added: new - old }, None)
-        } else {
-            (TimelineChange::Replaced { old, new }, None)
+        let new = self.row_keys();
+        if old.is_empty() {
+            let scroll = (!new.is_empty()).then_some(TimelineScroll::Bottom);
+            return (TimelineChange::Reset { len: new.len() }, scroll);
         }
+        let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let end = old[start..]
+            .iter()
+            .rev()
+            .zip(new[start..].iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let change = TimelineChange::Spliced {
+            start,
+            old: old.len() - start - end,
+            new: new.len() - start - end,
+        };
+        (change, None)
+    }
+
+    fn row_keys(&self) -> Vec<RowKey> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                TimelineRow::DateDivider(day) => RowKey::Day(day.clone()),
+                TimelineRow::UnreadDivider(_) => RowKey::Unread,
+                TimelineRow::Message { msg_index, .. } => {
+                    RowKey::Message(self.messages.get(*msg_index).map_or(0, MessageEntry::id))
+                }
+            })
+            .collect()
+    }
+
+    fn newest(&self) -> i64 {
+        self.messages.last().map_or(0, MessageEntry::id)
+    }
+
+    /// Whether newer messages than the loaded ones exist, as after a jump far back.
+    pub fn misses_newer(&self) -> bool {
+        !self.messages.is_empty() && self.newest() < self.newest_seen
+    }
+
+    /// The message to load more from at `edge`; `None` when there is nothing more, or this
+    /// page was asked for just before.
+    pub fn more_from(&self, edge: Edge, now: Instant) -> Option<i64> {
+        let from = match edge {
+            Edge::Older => self.messages.first().map(MessageEntry::id),
+            Edge::Newer => self.misses_newer().then(|| self.newest()),
+        }?;
+        let asked = self.asked.is_some_and(|(e, id, at)| {
+            e == edge && id == from && now.saturating_duration_since(at) < RETRY_AFTER
+        });
+        (!asked).then_some(from)
+    }
+
+    /// Remembers that more was asked for; whether it's worth asking, as [`Self::more_from`].
+    pub fn ask_more(&mut self, edge: Edge, now: Instant) -> bool {
+        let from = self.more_from(edge, now);
+        if let Some(from) = from {
+            self.asked = Some((edge, from, now));
+        }
+        from.is_some()
     }
 
     /// Forgets everything about the previous chat.
@@ -123,6 +201,8 @@ impl TimelineState {
         self.pinned_index = 0;
         self.reply_returns.clear();
         self.revealed_spoilers.clear();
+        self.newest_seen = 0;
+        self.asked = None;
         self.revision = self.revision.wrapping_add(1);
     }
 
