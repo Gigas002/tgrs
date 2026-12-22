@@ -1,5 +1,7 @@
 //! What the reply line says, from the text of the message replied to.
 
+use tgrs_core::t;
+
 /// The reply line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplyMessageVm {
@@ -12,7 +14,7 @@ pub struct ReplyMessageVm {
 /// The reply line for a message saying `text`.
 pub fn build(text: &str) -> ReplyMessageVm {
     ReplyMessageVm {
-        title: "Replying to".to_owned(),
+        title: t!("tui-replying-to").to_owned(),
         text: text.to_owned(),
     }
 }

@@ -1,6 +1,7 @@
 //! The sign-in screen.
 
 use crate::{bridge::AuthPrompt, session::Session};
+use tgrs_core::t;
 
 /// The sign-in screen as drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,36 +37,15 @@ impl Session {
     pub fn auth_vm(&self) -> AuthVm {
         let prompt = &self.auth.prompt;
         let (title, hint) = match prompt {
-            AuthPrompt::Connecting => ("Connecting to Telegram…", "Initializing TDLib session"),
-            AuthPrompt::Login => (
-                "Sign in to Telegram",
-                "Enter your phone number with country code (e.g. +15551234567), or sign in with a QR code.",
-            ),
-            AuthPrompt::QrCode { .. } => (
-                "Scan QR Code",
-                "Open Telegram on your phone → Settings → Devices → Link Desktop Device.",
-            ),
-            AuthPrompt::Code => (
-                "Verification Code",
-                "Enter the login code sent by Telegram.",
-            ),
-            AuthPrompt::EmailAddress => (
-                "Email Address",
-                "Telegram requires an email address to continue.",
-            ),
-            AuthPrompt::EmailCode => (
-                "Email Code",
-                "Enter the verification code sent to your email.",
-            ),
-            AuthPrompt::Password => (
-                "Two-Step Verification",
-                "Enter your Telegram cloud password.",
-            ),
-            AuthPrompt::Registration => (
-                "Create Account",
-                "Enter your first name (and optional last name).",
-            ),
-            AuthPrompt::Ready => ("Ready", ""),
+            AuthPrompt::Connecting => (t!("auth-connecting"), t!("auth-connecting-hint")),
+            AuthPrompt::Login => (t!("auth-phone"), t!("auth-phone-hint")),
+            AuthPrompt::QrCode { .. } => (t!("auth-qr"), t!("auth-qr-hint")),
+            AuthPrompt::Code => (t!("auth-code"), t!("auth-code-hint")),
+            AuthPrompt::EmailAddress => (t!("auth-email"), t!("auth-email-hint")),
+            AuthPrompt::EmailCode => (t!("auth-email-code"), t!("auth-email-code-hint")),
+            AuthPrompt::Password => (t!("auth-two-step"), t!("auth-two-step-hint")),
+            AuthPrompt::Registration => (t!("auth-register"), t!("auth-register-hint")),
+            AuthPrompt::Ready => (t!("auth-ready"), ""),
         };
         let show_input = !matches!(
             prompt,
@@ -75,9 +55,9 @@ impl Session {
             AuthPrompt::Login => "+15551234567",
             AuthPrompt::Code | AuthPrompt::EmailCode => "12345",
             AuthPrompt::EmailAddress => "name@example.com",
-            AuthPrompt::Password => "Password",
-            AuthPrompt::Registration => "First name",
-            _ => "Type here…",
+            AuthPrompt::Password => t!("auth-password"),
+            AuthPrompt::Registration => t!("auth-first-name"),
+            _ => t!("auth-placeholder"),
         };
         AuthVm {
             title,
@@ -87,9 +67,9 @@ impl Session {
             secret: *prompt == AuthPrompt::Password,
             placeholder,
             show_secondary: *prompt == AuthPrompt::Registration,
-            secondary_placeholder: "Last name (optional)",
-            submit: "Continue",
-            qr_button: (*prompt == AuthPrompt::Login).then_some("Log in with QR Code"),
+            secondary_placeholder: t!("auth-last-name-optional"),
+            submit: t!("auth-continue"),
+            qr_button: (*prompt == AuthPrompt::Login).then_some(t!("auth-use-qr")),
             qr: match prompt {
                 AuthPrompt::QrCode { link, qr_png } => Some((link.clone(), qr_png.clone())),
                 _ => None,

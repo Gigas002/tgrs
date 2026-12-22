@@ -18,6 +18,7 @@ use tgrs_app::assets::Icon;
 use tgrs_core::model::{
     ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
 };
+use tgrs_core::t;
 use tgrs_ratatui_ui::atoms::pane;
 use tgrs_tdlib::store::Store;
 use unicode_width::UnicodeWidthStr;
@@ -31,7 +32,9 @@ use crate::{
 pub const ROWS: u16 = 3;
 
 /// Before the text of an unsent message.
-pub const DRAFT_LABEL: &str = "Draft:";
+pub fn draft_label() -> &'static str {
+    t!("tui-list-row-draft")
+}
 
 /// A list row, as plain values.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,10 +199,10 @@ pub fn message_preview(
         .unwrap_or_default();
     let first_line = text.lines().map(str::trim).find(|line| !line.is_empty());
     let (Some(message), Some(first_line)) = (last_message, first_line) else {
-        return Preview::Empty("No messages".to_owned());
+        return Preview::Empty(t!("tui-list-row-no-messages").to_owned());
     };
     let author = if message.sender_id() == store.me() {
-        Some("You".to_owned())
+        Some(t!("tui-list-row-you").to_owned())
     } else if is_group {
         store.try_name_from_chats_or_users(message.sender_id())
     } else {
@@ -386,7 +389,7 @@ fn preview_spans(theme: &Theme, preview: &Preview, width: usize) -> Vec<Span<'st
             theme.style(HighlightGroup::ChatPreview),
         )],
         Preview::Draft(draft) => {
-            let label = format!("{DRAFT_LABEL} ");
+            let label = format!("{} ", draft_label());
             let rest = width.saturating_sub(label.width()).max(1);
             vec![
                 Span::styled(label, theme.style(HighlightGroup::Warning)),

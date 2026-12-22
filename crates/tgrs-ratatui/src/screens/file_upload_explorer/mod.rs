@@ -21,6 +21,7 @@ use crate::{
 use crossterm::event::{KeyCode, MouseEvent};
 use ratatui::{Frame, layout::Rect};
 use tgrs_app::session::Action as SessionAction;
+use tgrs_core::t;
 use tgrs_ratatui_ui::molecules::explorer::{Explorer, Key};
 
 use crate::app::action::Modifiers;
@@ -47,8 +48,10 @@ impl FileUploadExplorer {
         let home_dir = app_context.dirs().home.clone();
         // Like ratatui-explorer, which tgrs used directly: a working directory that can't
         // be read either is a bug of the start-up, not an input
-        let explorer = Explorer::new(home_dir, app_context.theme())
-            .expect("the working directory can be read");
+        let explorer = Explorer::new(home_dir, app_context.theme(), |count| {
+            t!("tui-explorer-entries", count = count)
+        })
+        .expect("the working directory can be read");
 
         FileUploadExplorer {
             app_context,
@@ -131,9 +134,9 @@ impl Component for FileUploadExplorer {
                                         tx.send(Action::Session(SessionAction::DropFiles(paths)));
                                 }
                             } else if let Some(tx) = self.action_tx.as_ref() {
-                                let _ = tx.send(Action::StatusMessage(format!(
-                                    "Selected path is not a file: {}",
-                                    filename
+                                let _ = tx.send(Action::StatusMessage(t!(
+                                    "tui-explorer-not-a-file",
+                                    name = filename
                                 )));
                             }
                         }
@@ -148,11 +151,14 @@ impl Component for FileUploadExplorer {
                             if !self.attached.contains(&path) {
                                 self.attached.push(path);
                             }
-                            Some(Action::StatusMessage(format!("Attached {}", current.name)))
+                            Some(Action::StatusMessage(t!(
+                                "tui-explorer-attached",
+                                name = current.name
+                            )))
                         } else {
-                            Some(Action::StatusMessage(format!(
-                                "Selected path is not a file: {}",
-                                current.name
+                            Some(Action::StatusMessage(t!(
+                                "tui-explorer-not-a-file",
+                                name = current.name
                             )))
                         };
                         if let (Some(tx), Some(message)) = (self.action_tx.as_ref(), message) {

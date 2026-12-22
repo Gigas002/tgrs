@@ -2,6 +2,7 @@
 
 use crate::settings::Notifications;
 use tgrs_core::model::MessageAlert;
+use tgrs_core::t;
 
 #[cfg(test)]
 mod tests;
@@ -19,7 +20,7 @@ pub fn body(alert: &MessageAlert, show_preview: bool) -> String {
             format!("{}…", cut.trim_end())
         }
         Some(text) => text.to_owned(),
-        None => "New message".to_owned(),
+        None => t!("notifier-new-message").to_owned(),
     }
 }
 
@@ -87,7 +88,7 @@ pub fn show(
             let clickable =
                 open_on_click && CLICKABLE.fetch_add(1, Ordering::AcqRel) < MAX_CLICKABLE;
             if clickable {
-                notification.action("default", "Open");
+                notification.action("default", t!("notifier-open"));
             } else if open_on_click {
                 CLICKABLE.fetch_sub(1, Ordering::AcqRel);
             }

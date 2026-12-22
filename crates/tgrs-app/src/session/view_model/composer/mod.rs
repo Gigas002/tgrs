@@ -2,6 +2,7 @@
 //! GIFs picker, and the buttons' states.
 
 use std::path::PathBuf;
+use tgrs_core::t;
 
 use tgrs_core::model::{InlineResultKind, StickerEntry};
 
@@ -146,11 +147,11 @@ impl Session {
         let c = &self.composer;
         let banner = match (c.editing, &c.reply_to) {
             (Some(id), _) => Some(BannerVm {
-                text: format!("Editing message #{id}"),
+                text: t!("composer-editing-message", id = id),
                 editing: true,
             }),
             (None, Some((id, quote))) => Some(BannerVm {
-                text: format!("Replying to #{id}: {quote}"),
+                text: t!("composer-replying-to", id = id, quote = quote),
                 editing: false,
             }),
             (None, None) => None,
@@ -195,16 +196,16 @@ impl Session {
                 })
                 .collect();
             InlinePanelVm {
-                badge: "INLINE BOT",
+                badge: t!("composer-inline-bot"),
                 title: if iq.query.is_empty() {
                     format!("@{}", iq.bot_username)
                 } else {
                     format!("@{} {}", iq.bot_username, iq.query)
                 },
                 notice: if iq.loading {
-                    Some("Loading…")
+                    Some(t!("composer-loading"))
                 } else if iq.error.is_none() && results.is_empty() {
-                    Some("No results")
+                    Some(t!("composer-no-results"))
                 } else {
                     None
                 },
@@ -218,9 +219,9 @@ impl Session {
             let active_id = p.active_set.as_ref().map(|s| s.id);
             PickerVm {
                 tabs: [
-                    (PickerTab::Emoji, "Emoji"),
-                    (PickerTab::Stickers, "Stickers"),
-                    (PickerTab::Gifs, "GIFs"),
+                    (PickerTab::Emoji, t!("composer-emoji")),
+                    (PickerTab::Stickers, t!("composer-stickers")),
+                    (PickerTab::Gifs, t!("composer-gifs")),
                 ]
                 .into_iter()
                 .map(|(tab, label)| PickerTabVm {
@@ -231,7 +232,7 @@ impl Session {
                 .collect(),
                 tab: p.tab,
                 emojis: QUICK_EMOJIS,
-                gif_hint: "Pick a GIF search or type @gif <query> in the composer:",
+                gif_hint: t!("composer-gif-hint"),
                 gif_topics: QUICK_GIF_TOPICS
                     .iter()
                     .map(|&t| (t, format!("@gif {t}")))
@@ -262,7 +263,7 @@ impl Session {
             }
         });
         ComposerVm {
-            placeholder: "Write a message...",
+            placeholder: t!("composer-write-a-message"),
             banner,
             inline,
             picker,

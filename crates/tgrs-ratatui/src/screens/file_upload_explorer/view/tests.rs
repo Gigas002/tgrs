@@ -8,7 +8,7 @@ fn the_selection_and_keys_sit_under_the_files() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("photo.jpg"), b"").unwrap();
     let theme = Theme::default();
-    let explorer = Explorer::new(dir.path().to_path_buf(), &theme).unwrap();
+    let explorer = Explorer::new(dir.path().to_path_buf(), &theme, |n| n.to_string()).unwrap();
     let vm = ExplorerVm {
         title: "Files".to_owned(),
         selected: "Selected: photo.jpg (file)".to_owned(),

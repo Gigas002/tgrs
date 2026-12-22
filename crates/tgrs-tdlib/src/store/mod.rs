@@ -5,6 +5,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use tgrs_core::t;
 
 use tdlib_rs::{
     enums::{BlockList, ChatList, ChatType, MessageTopic, UserStatus, UserType},
@@ -32,7 +33,9 @@ mod tests;
 pub use tgrs_core::open_chat::OpenChatMessageStore;
 
 /// The name of the row standing for the archive in the main chat list.
-pub const ARCHIVE_NAME: &str = "Archived chats";
+pub fn archive_name() -> &'static str {
+    t!("store-archived-chats")
+}
 /// Archived chats named in the archive row's preview at most.
 const ARCHIVE_PREVIEW_CHATS: usize = 10;
 
@@ -318,11 +321,18 @@ impl Store {
             // The profile's wording (`user_status_text`), after "Last seen".
             return match &user.status {
                 UserStatus::Empty => String::new(),
-                UserStatus::Online(_) => "Online".to_string(),
-                status => format!("Last seen {}", user_status_text(status)),
+                UserStatus::Online(_) => t!("store-online").to_string(),
+                status => t!("store-last-seen", when = user_status_text(status)),
             };
         }
         "".to_string()
+    }
+
+    /// Whether the open chat is with a user who is online.
+    pub fn open_chat_user_is_online(&self) -> bool {
+        self.open_chat_user()
+            .as_ref()
+            .is_some_and(|user| matches!(user.status, UserStatus::Online(_)))
     }
 
     /// The open chat's loaded messages newer than the last read one.
@@ -574,7 +584,7 @@ impl Store {
             .map(|a| {
                 let name = self
                     .sender_name(a.sender)
-                    .unwrap_or_else(|| "Someone".to_owned());
+                    .unwrap_or_else(|| t!("store-someone").to_owned());
                 let first = name.split_whitespace().next().unwrap_or(&name).to_owned();
                 (first, a.kind)
             })
@@ -883,7 +893,7 @@ impl Store {
                     profile.phone_number = user.phone_number.clone();
                     profile.status = match user.r#type {
                         UserType::Bot(_) => String::new(),
-                        _ if profile.is_me => "online".to_owned(),
+                        _ if profile.is_me => t!("status-online").to_owned(),
                         _ => user_status_text(&user.status),
                     };
                 }
@@ -975,10 +985,10 @@ impl Store {
         match origin {
             ForwardOrigin::User(uid) => self
                 .sender_name(TdMessageSender::User(*uid))
-                .unwrap_or_else(|| format!("User {uid}")),
+                .unwrap_or_else(|| t!("store-user", id = uid)),
             ForwardOrigin::HiddenUser(name) => {
                 if name.trim().is_empty() {
-                    "Hidden user".to_owned()
+                    t!("store-hidden-user").to_owned()
                 } else {
                     name.clone()
                 }
@@ -990,7 +1000,7 @@ impl Store {
                     .get(chat_id)
                     .map(|c| c.title.clone())
                     .filter(|t| !t.is_empty())
-                    .unwrap_or_else(|| format!("Channel {chat_id}"));
+                    .unwrap_or_else(|| t!("store-channel", id = chat_id));
                 if signature.trim().is_empty() {
                     title
                 } else {
@@ -1044,10 +1054,10 @@ impl Store {
                             };
                             let role = match m.status {
                                 tdlib_rs::enums::ChatMemberStatus::Creator(_) => {
-                                    Some("owner".to_owned())
+                                    Some(t!("store-owner").to_owned())
                                 }
                                 tdlib_rs::enums::ChatMemberStatus::Administrator(_) => {
-                                    Some("admin".to_owned())
+                                    Some(t!("store-admin").to_owned())
                                 }
                                 _ => None,
                             };
@@ -1068,14 +1078,14 @@ impl Store {
                         .to_owned();
                     let is_online = matches!(u.status, UserStatus::Online(_));
                     let status = if is_online {
-                        "online".to_owned()
+                        t!("status-online").to_owned()
                     } else {
                         user_status_text(&u.status)
                     };
                     out.push(MemberPreview {
                         user_id: uid,
                         name: if name.is_empty() {
-                            format!("User {uid}")
+                            t!("store-user", id = uid)
                         } else {
                             name
                         },
@@ -1106,14 +1116,14 @@ impl Store {
                         .to_owned();
                     let is_online = matches!(u.status, UserStatus::Online(_));
                     let status = if is_online {
-                        "online".to_owned()
+                        t!("status-online").to_owned()
                     } else {
                         user_status_text(&u.status)
                     };
                     out.push(MemberPreview {
                         user_id: uid,
                         name: if name.is_empty() {
-                            format!("User {uid}")
+                            t!("store-user", id = uid)
                         } else {
                             name
                         },
@@ -1149,7 +1159,7 @@ impl Store {
             .take(ARCHIVE_PREVIEW_CHATS)
             .collect();
         Some(ChatListEntry {
-            chat_name: ARCHIVE_NAME.to_owned(),
+            chat_name: archive_name().to_owned(),
             kind: ChatKind::Archive,
             last_message: archived
                 .iter()

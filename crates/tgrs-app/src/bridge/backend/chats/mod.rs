@@ -1,6 +1,7 @@
 //! Acting on chats: muting, archiving, pinning, leaving, finding, profiles.
 
 use std::sync::atomic::Ordering;
+use tgrs_core::t;
 
 use tgrs_core::model::{ChatCommand, PinMoveError, TdChatList, move_pinned};
 
@@ -18,20 +19,20 @@ const SHARED_MEDIA_PAGE: i32 = 50;
 /// What to tell when TDLib can't find the chat of `@username`.
 pub(super) fn find_failure(username: &str, error: &str) -> String {
     if error.contains("NOT_OCCUPIED") || error.contains("not found") {
-        format!("No one is @{username}")
+        t!("chats-username-unknown", username = username)
     } else if error.contains("INVALID") {
-        format!("@{username} isn't a valid username")
+        t!("chats-username-invalid", username = username)
     } else {
-        format!("Can't find @{username}: {error}")
+        t!("chats-username-failed", username = username, error = error)
     }
 }
 
 /// Why a pinned chat can't move further.
 pub(super) fn pin_move_failure(error: PinMoveError, up: bool) -> &'static str {
     match error {
-        PinMoveError::NotPinned => "Only pinned chats can be moved: pin it first.",
-        PinMoveError::AtEdge if up => "It's already the first pinned chat.",
-        PinMoveError::AtEdge => "It's already the last pinned chat.",
+        PinMoveError::NotPinned => t!("chats-move-not-pinned"),
+        PinMoveError::AtEdge if up => t!("chats-move-first"),
+        PinMoveError::AtEdge => t!("chats-move-last"),
     }
 }
 
@@ -57,7 +58,7 @@ impl Backend {
                 match move_pinned(&self.store.pinned_chat_ids(archived), chat_id, up) {
                     Ok(order) => {
                         if let Err(e) = requests.set_pinned_chats(archived, order).await {
-                            self.error(format!("Can't move the chat: {}", e.message));
+                            self.error(t!("chats-move-failed", error = e.message));
                         }
                     }
                     Err(e) => self.status(pin_move_failure(e, up)),
@@ -94,7 +95,7 @@ impl Backend {
                 {
                     Ok(items) => items,
                     Err(e) => {
-                        self.error(format!("No shared media: {}", e.message));
+                        self.error(t!("chats-no-shared-media", error = e.message));
                         Vec::new()
                     }
                 };
@@ -116,7 +117,11 @@ impl Backend {
             return;
         };
         if let Some(reason) = command.unavailable(&state) {
-            self.status(format!("Can't {}: {reason}.", command.label(&state)));
+            self.status(t!(
+                "chats-cant-because",
+                label = command.label(&state),
+                reason = reason
+            ));
             return;
         }
         let requests = &self.requests;
@@ -151,7 +156,11 @@ impl Backend {
                 }
                 self.status(format!("{}: {}", state.title, command.done_label(&state)));
             }
-            Err(e) => self.error(format!("Can't {}: {}", command.label(&state), e.message)),
+            Err(e) => self.error(t!(
+                "chats-cant",
+                label = command.label(&state),
+                error = e.message
+            )),
         }
         self.changed(true, true);
     }

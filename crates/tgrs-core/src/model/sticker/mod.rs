@@ -1,4 +1,5 @@
 use super::message::MediaFile;
+use crate::t;
 
 /// A sticker that can be sent.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -40,7 +41,7 @@ impl StickerSetEntry {
     pub fn recent(stickers: Vec<StickerEntry>) -> Self {
         Self {
             id: Self::RECENT,
-            title: "Recent".to_owned(),
+            title: t!("sticker-recent").to_owned(),
             size: stickers.len(),
             stickers,
         }

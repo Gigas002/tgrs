@@ -1,5 +1,7 @@
 //! `tgrs-xilem`: Xilem-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
+use tgrs_core::t;
+
 mod bridge;
 mod cli;
 mod screens;
@@ -43,7 +45,7 @@ fn main() -> ExitCode {
     if cli.command == Some(Command::Logout) {
         return match run_logout(&settings) {
             Ok(()) => {
-                println!("Logged out of Telegram.");
+                println!("{}", t!("cli-logged-out"));
                 ExitCode::SUCCESS
             }
             Err(e) => {

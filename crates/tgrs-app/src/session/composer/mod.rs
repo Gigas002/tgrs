@@ -2,6 +2,7 @@
 //! `@bot query` inline lookup and the Emoji / Stickers / GIFs picker.
 
 use tgrs_core::model::{InlineQueryResponse, StickerSetEntry, parse_inline_bot_query};
+use tgrs_core::t;
 
 /// A running `@bot query` lookup above the composer.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,10 +59,10 @@ impl PickerState {
     /// Why no sticker is shown.
     pub fn empty_notice(&self) -> &'static str {
         match self.shown_set() {
-            None if self.loaded => "No sticker sets installed",
-            None => "Loading sticker sets…",
-            Some(set) if set.is_loaded() => "This set has no stickers",
-            Some(_) => "Loading stickers…",
+            None if self.loaded => t!("composer-no-sticker-sets-installed"),
+            None => t!("composer-loading-sticker-sets"),
+            Some(set) if set.is_loaded() => t!("composer-this-set-has-no-stickers"),
+            Some(_) => t!("composer-loading-stickers"),
         }
     }
 

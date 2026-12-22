@@ -6,6 +6,7 @@ use tgrs_core::model::{
     ProfileEdit, ProfileField, ReportOption, ReportStep, SessionEntry, SharedMediaFilter,
     StorageUsage,
 };
+use tgrs_core::t;
 
 /// Where a report stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,8 +32,9 @@ pub enum ReportStage {
 }
 
 /// Told when Telegram wants messages along with a chat report.
-pub const REPORT_NEEDS_MESSAGES: &str =
-    "This chat can only be reported with its messages: select one in the chat and report it.";
+pub fn report_needs_messages() -> &'static str {
+    t!("overlay-report-messages-only")
+}
 
 impl ReportStage {
     /// What Telegram's answer leads to; `None` once the report is sent.
@@ -47,7 +49,7 @@ impl ReportStage {
                 option_id,
                 optional,
             },
-            ReportStep::NeedsMessages => Self::Failed(REPORT_NEEDS_MESSAGES.to_owned()),
+            ReportStep::NeedsMessages => Self::Failed(report_needs_messages().to_owned()),
         })
     }
 }

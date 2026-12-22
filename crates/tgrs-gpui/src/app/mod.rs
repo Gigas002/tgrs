@@ -4,6 +4,8 @@
 //! needs stays here: focus, scroll state, the mouse text selection, drag-selecting, the
 //! menu's position and decoded images.
 
+use tgrs_core::t;
+
 pub mod helpers;
 
 use std::{collections::HashMap, sync::Arc};
@@ -175,7 +177,7 @@ impl TelegramApp {
         let inputs = Inputs {
             auth: input(cx),
             auth_secondary: input(cx),
-            chat_filter: cx.new(|cx| TextInput::new("Search", cx)),
+            chat_filter: cx.new(|cx| TextInput::new(t!("gui-search"), cx)),
             composer: input(cx),
             overlay: input(cx),
         };

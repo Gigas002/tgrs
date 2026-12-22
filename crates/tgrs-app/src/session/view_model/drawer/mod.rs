@@ -4,6 +4,7 @@
 //! [`Action`] the row carries.
 
 use std::path::{Path, PathBuf};
+use tgrs_core::t;
 
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, Exception, MediaKind, MessageEntry, NotificationOption,
@@ -31,29 +32,31 @@ const FORWARD_CHATS: usize = 50;
 const SEND_FILES_LISTED: usize = 6;
 
 /// The keyboard and mouse reference.
-pub const SHORTCUTS: &[&str] = &[
-    "Enter — Send message / Shift+Enter — Newline",
-    "Ctrl+B / Ctrl+I — Bold (**text**) / Italic (__text__)",
-    "Ctrl+Shift+X / M / P — Strike (~~) / Code (`) / Spoiler (||)",
-    "Ctrl+V — Paste text, clipboard image, or copied files",
-    "Drag & drop files onto chat — Send media/files with optional caption",
-    "↑ (empty composer) — Edit last outgoing message",
-    "Ctrl+C — Copy highlighted text or selected messages",
-    "Ctrl+F — Search messages in current chat",
-    "Ctrl+K — Focus sidebar chat search",
-    "Alt+↑/↓ or Ctrl+PgUp/PgDn — Previous / Next chat",
-    "Ctrl+Shift+↑/↓ — Previous / Next folder",
-    "Ctrl+1..8 — Open pinned chat 1..8 · Ctrl+0 Saved · Ctrl+9 Archive",
-    "Ctrl+R — Toggle chat read/unread",
-    "Esc — Close popover, drawer, reply, or selection",
-    "Drag inside bubble — Select text; right-click for Quote & Reply",
-    "Double-click message row — Quick reply",
-    "Click reply quote — Jump to original; click ↩ (Ctrl+Click ↓ for bottom)",
-    "Right-click chat or message — Context menu & reactions",
-    "Ctrl+Click or drag across rows — Multi-select for copy/forward/delete",
-    "@gif / @pic / @vid <query> — Inline bot results",
-    "Config — ~/.config/tgrs/config.toml (shared by every tgrs frontend)",
-];
+pub fn shortcuts() -> [&'static str; 21] {
+    [
+        t!("shortcut-send"),
+        t!("shortcut-bold"),
+        t!("shortcut-strike"),
+        t!("shortcut-paste"),
+        t!("shortcut-drop"),
+        t!("shortcut-edit-last"),
+        t!("shortcut-copy"),
+        t!("shortcut-find"),
+        t!("shortcut-chats"),
+        t!("shortcut-next-chat"),
+        t!("shortcut-next-folder"),
+        t!("shortcut-open-pinned"),
+        t!("shortcut-mark-read"),
+        t!("shortcut-close"),
+        t!("shortcut-select-text"),
+        t!("shortcut-reply"),
+        t!("shortcut-jump"),
+        t!("shortcut-menu"),
+        t!("shortcut-select"),
+        t!("shortcut-inline-bot"),
+        t!("shortcut-config"),
+    ]
+}
 
 /// A clickable row.
 #[derive(Debug, Clone)]
@@ -108,8 +111,8 @@ fn found<T>(results: &Search<T>) -> &[T] {
 /// What a search says instead of results.
 fn search_notice<T>(results: &Search<T>) -> Option<String> {
     let notice = match results {
-        Search::Searching => "Searching…",
-        Search::Found(found) if found.is_empty() => "Nothing found",
+        Search::Searching => t!("drawer-searching"),
+        Search::Found(found) if found.is_empty() => t!("drawer-nothing-found"),
         Search::Typing | Search::Found(_) => return None,
     };
     Some(notice.to_owned())
@@ -242,7 +245,11 @@ impl DrawerVm {
 
 /// `On` or `Off`.
 fn on_off(on: bool) -> &'static str {
-    if on { "On" } else { "Off" }
+    if on {
+        t!("drawer-on")
+    } else {
+        t!("drawer-off")
+    }
 }
 
 fn notification_row(
@@ -293,9 +300,9 @@ fn exceptions(
     name: &str,
 ) -> Vec<DrawerTab> {
     [
-        (Some(Exception::Always), format!("Always {name}")),
-        (Some(Exception::Never), format!("Never {name}")),
-        (None, "No exception".to_owned()),
+        (Some(Exception::Always), t!("drawer-always", name = name)),
+        (Some(Exception::Never), t!("drawer-never", name = name)),
+        (None, t!("drawer-no-exception").to_owned()),
     ]
     .into_iter()
     .map(|(exception, label)| {
@@ -323,7 +330,7 @@ impl Session {
     fn confirmed(&self, key: &str, row: DrawerRow) -> DrawerRow {
         DrawerRow {
             subtitle: if self.is_armed(key) {
-                "Once more to confirm".to_owned()
+                t!("drawer-once-more-to-confirm").to_owned()
             } else {
                 row.subtitle
             },
@@ -343,12 +350,14 @@ impl Session {
             Overlay::Report {
                 message_ids, stage, ..
             } => {
-                let mut d = DrawerVm::titled("Report");
+                let mut d = DrawerVm::titled(t!("drawer-report"));
                 if !message_ids.is_empty() {
-                    d.subtitle = "To Telegram's moderators, with the message".to_owned();
+                    d.subtitle = t!("drawer-report-hint").to_owned();
                 }
                 match stage {
-                    ReportStage::Sending => d.notice = Some("Waiting for Telegram…".to_owned()),
+                    ReportStage::Sending => {
+                        d.notice = Some(t!("drawer-waiting-for-telegram").to_owned())
+                    }
                     ReportStage::Failed(why) => d.notice = Some(why.clone()),
                     ReportStage::Choose { title, options } => {
                         d.subtitle.clone_from(title);
@@ -366,14 +375,14 @@ impl Session {
                     ReportStage::Write { optional, .. } => {
                         d.input = Some(DrawerInput {
                             placeholder: if *optional {
-                                "What is wrong (optional)"
+                                t!("drawer-what-is-wrong-optional")
                             } else {
-                                "What is wrong"
+                                t!("drawer-what-is-wrong")
                             },
                             hint: "",
                         });
                         d.rows.push(DrawerRow::new(
-                            "Send the report",
+                            t!("drawer-send-the-report"),
                             "",
                             Some(Action::SubmitOverlay),
                         ));
@@ -385,9 +394,9 @@ impl Session {
                 message_id, emojis, ..
             } => {
                 let own = self.own_reactions(*message_id);
-                let mut d = DrawerVm::titled("Reactions");
+                let mut d = DrawerVm::titled(t!("drawer-reactions"));
                 if emojis.is_empty() {
-                    d.notice = Some("No reactions allowed here".to_owned());
+                    d.notice = Some(t!("drawer-no-reactions-allowed-here").to_owned());
                 }
                 d.tabs = emojis
                     .iter()
@@ -400,7 +409,7 @@ impl Session {
                 d
             }
             Overlay::LinkPicker { links } => {
-                let mut d = DrawerVm::titled("Open a link");
+                let mut d = DrawerVm::titled(t!("drawer-open-a-link"));
                 d.rows = links
                     .iter()
                     .map(|link| {
@@ -411,14 +420,14 @@ impl Session {
                 d
             }
             Overlay::CommandGuide => {
-                let mut d = DrawerVm::titled("Shortcuts & Guide");
-                d.lines = SHORTCUTS.iter().map(|&s| s.to_owned()).collect();
+                let mut d = DrawerVm::titled(t!("drawer-shortcuts-guide"));
+                d.lines = shortcuts().map(str::to_owned).to_vec();
                 d
             }
             Overlay::EditProfile { field, saving, .. } => {
-                let mut d = DrawerVm::titled("Edit profile");
+                let mut d = DrawerVm::titled(t!("drawer-edit-profile"));
                 if *saving {
-                    d.notice = Some("Saving…".to_owned());
+                    d.notice = Some(t!("drawer-saving").to_owned());
                 }
                 d.tabs = ProfileField::ALL
                     .into_iter()
@@ -433,30 +442,30 @@ impl Session {
                     hint: "",
                 });
                 d.rows.push(DrawerRow::new(
-                    "Save",
-                    "Update your Telegram profile",
+                    t!("drawer-save"),
+                    t!("drawer-update-your-telegram-profile"),
                     Some(Action::SubmitOverlay),
                 ));
                 d
             }
             Overlay::FindChat { lookup, .. } => {
-                let mut d = DrawerVm::titled("Find @username");
+                let mut d = DrawerVm::titled(t!("drawer-find-username"));
                 d.notice = match lookup {
                     Lookup::Typing => None,
-                    Lookup::Searching => Some("Searching…".to_owned()),
+                    Lookup::Searching => Some(t!("drawer-searching").to_owned()),
                     Lookup::Failed(why) => Some(why.clone()),
                 };
                 d.input = Some(DrawerInput {
                     placeholder: "@username",
-                    hint: "Press Enter to open the chat",
+                    hint: t!("drawer-press-enter-to-open-the"),
                 });
                 d
             }
             Overlay::SearchMessages { results, .. } => {
-                let mut d = DrawerVm::titled("Search messages");
+                let mut d = DrawerVm::titled(t!("drawer-search-messages"));
                 d.input = Some(DrawerInput {
-                    placeholder: "Search this chat",
-                    hint: "Press Enter to search",
+                    placeholder: t!("drawer-search-this-chat"),
+                    hint: t!("drawer-press-enter-to-search"),
                 });
                 d.notice = search_notice(results);
                 d.rows = found(results)
@@ -472,10 +481,10 @@ impl Session {
                 d
             }
             Overlay::GlobalSearch { results, .. } => {
-                let mut d = DrawerVm::titled("Search all chats");
+                let mut d = DrawerVm::titled(t!("drawer-search-all-chats"));
                 d.input = Some(DrawerInput {
-                    placeholder: "Search every chat",
-                    hint: "Press Enter to search",
+                    placeholder: t!("drawer-search-every-chat"),
+                    hint: t!("drawer-press-enter-to-search"),
                 });
                 d.notice = search_notice(results);
                 d.rows = found(results)
@@ -498,9 +507,9 @@ impl Session {
                 d
             }
             Overlay::PinnedMessages { messages } => {
-                let mut d = DrawerVm::titled("Pinned messages");
+                let mut d = DrawerVm::titled(t!("drawer-pinned-messages"));
                 if messages.is_empty() {
-                    d.notice = Some("No pinned messages".to_owned());
+                    d.notice = Some(t!("drawer-no-pinned-messages").to_owned());
                 }
                 d.rows = messages
                     .iter()
@@ -509,7 +518,7 @@ impl Session {
                             .media()
                             .map(|_| {
                                 side(
-                                    "Open media",
+                                    t!("drawer-open-media"),
                                     Action::Command(BackendCommand::OpenMedia(m.id())),
                                 )
                             })
@@ -525,10 +534,10 @@ impl Session {
                 d
             }
             Overlay::Topics => {
-                let mut d = DrawerVm::titled("Topics");
+                let mut d = DrawerVm::titled(t!("drawer-topics"));
                 d.rows.push(DrawerRow::new(
-                    "All messages",
-                    "View the entire forum",
+                    t!("drawer-all-messages"),
+                    t!("drawer-view-the-entire-forum"),
                     Some(Action::SelectTopic(None)),
                 ));
                 d.rows
@@ -551,21 +560,21 @@ impl Session {
             Overlay::ForwardPicker {
                 filter, send_copy, ..
             } => {
-                let mut d = DrawerVm::titled("Forward to…");
-                d.subtitle = "Select a destination chat".to_owned();
+                let mut d = DrawerVm::titled(t!("drawer-forward-to"));
+                d.subtitle = t!("drawer-select-a-destination-chat").to_owned();
                 d.input = Some(DrawerInput {
-                    placeholder: "Search chats",
+                    placeholder: t!("drawer-search-chats"),
                     hint: "",
                 });
                 d.bulk = Some(DrawerRow::toggle(
-                    "Hide sender name (send as copy)",
-                    "Forward without the author header",
+                    t!("drawer-hide-sender-name-send-as"),
+                    t!("drawer-forward-without-the-author-header"),
                     *send_copy,
                     Action::ToggleForwardCopy,
                 ));
                 let chats = filter_chats(self.store.chat_list(), ChatFolderFilter::All, filter);
                 if chats.is_empty() {
-                    d.notice = Some("No matching chats".to_owned());
+                    d.notice = Some(t!("drawer-no-matching-chats").to_owned());
                 }
                 d.rows.extend(
                     chats.into_iter().take(FORWARD_CHATS).map(|c| {
@@ -575,7 +584,7 @@ impl Session {
                 d
             }
             Overlay::SendAsPrompt { paths, .. } => {
-                let mut d = DrawerVm::titled("Send media");
+                let mut d = DrawerVm::titled(t!("drawer-send-media"));
                 d.lines = paths
                     .iter()
                     .take(SEND_FILES_LISTED)
@@ -589,38 +598,38 @@ impl Session {
                     .collect();
                 let extra = paths.len().saturating_sub(d.lines.len());
                 if extra > 0 {
-                    d.lines.push(format!("+{extra} more file(s)"));
+                    d.lines.push(t!("drawer-more-files", count = extra));
                 }
                 d.input = Some(DrawerInput {
-                    placeholder: "Optional caption",
+                    placeholder: t!("drawer-optional-caption"),
                     hint: "",
                 });
                 if paths.iter().any(can_send_as_photo) {
                     d.rows.push(DrawerRow::new(
-                        "Send as compressed photo",
-                        "Fast inline preview",
+                        t!("drawer-send-as-photo"),
+                        t!("drawer-fast-inline-preview"),
                         Some(Action::SendFilesAs(true)),
                     ));
                 }
                 d.rows.push(DrawerRow::new(
-                    "Send as original file",
-                    "No compression",
+                    t!("drawer-send-as-file"),
+                    t!("drawer-no-compression"),
                     Some(Action::SendFilesAs(false)),
                 ));
                 d
             }
             Overlay::Sessions { sessions } => {
-                let mut d = DrawerVm::titled("Active sessions");
+                let mut d = DrawerVm::titled(t!("drawer-active-sessions"));
                 let Some(sessions) = sessions else {
-                    d.notice = Some("Loading…".to_owned());
+                    d.notice = Some(t!("drawer-loading").to_owned());
                     return Some(d);
                 };
                 if sessions.len() > 1 {
                     d.bulk = Some(self.confirmed(
                         "terminate-others",
                         DrawerRow::new(
-                            "Terminate all other sessions",
-                            "Log out all other devices",
+                            t!("drawer-terminate-all-other-sessions"),
+                            t!("drawer-log-out-all-other-devices"),
                             cmd(BackendCommand::TerminateAllOtherSessions),
                         ),
                     ));
@@ -628,13 +637,21 @@ impl Session {
                 d.rows.extend(sessions.iter().map(|s| {
                     let title = format!("{} · {}", s.application, s.device);
                     if s.is_current {
-                        return DrawerRow::new(title, format!("{} · current", s.location), None);
+                        return DrawerRow::new(
+                            title,
+                            t!("drawer-current", location = s.location),
+                            None,
+                        );
                     }
                     let name = s.application.clone();
                     let row = DrawerRow::new(
                         title,
                         if s.is_unconfirmed {
-                            format!("{} · {} · new, unconfirmed", s.location, s.last_active)
+                            t!(
+                                "drawer-new-unconfirmed",
+                                location = s.location,
+                                last_active = s.last_active
+                            )
                         } else {
                             format!("{} · {}", s.location, s.last_active)
                         },
@@ -648,7 +665,7 @@ impl Session {
                             .is_unconfirmed
                             .then(|| {
                                 side(
-                                    "It's me",
+                                    t!("drawer-its-me"),
                                     Action::Command(BackendCommand::ConfirmSession {
                                         id: s.id,
                                         name,
@@ -663,15 +680,15 @@ impl Session {
                 d
             }
             Overlay::Storage { usage } => {
-                let mut d = DrawerVm::titled("Storage & cache");
+                let mut d = DrawerVm::titled(t!("drawer-storage-cache"));
                 match usage {
-                    None => d.notice = Some("Loading…".to_owned()),
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
                     Some(u) => {
                         d.bulk = Some(self.confirmed(
                             "clear-cache",
                             DrawerRow::new(
-                                format!("Clear all cache ({})", format_size(u.files_size)),
-                                format!("{} cached files", u.file_count),
+                                t!("drawer-clear-all-cache", size = format_size(u.files_size)),
+                                t!("drawer-cached-files", count = u.file_count),
                                 cmd(BackendCommand::ClearCache(None)),
                             ),
                         ));
@@ -680,7 +697,7 @@ impl Session {
                                 &format!("clear-cache-{}", c.chat_id),
                                 DrawerRow::new(
                                     c.title.clone(),
-                                    format!("{} ({} files)", format_size(c.size), c.count),
+                                    t!("drawer-files", size = format_size(c.size), count = c.count),
                                     cmd(BackendCommand::ClearCache(Some(c.chat_id))),
                                 ),
                             )
@@ -690,14 +707,14 @@ impl Session {
                 d
             }
             Overlay::Downloads => {
-                let mut d = DrawerVm::titled("Downloads");
+                let mut d = DrawerVm::titled(t!("drawer-downloads"));
                 let transfers = self.store.transfers();
                 if transfers.is_empty() {
-                    d.notice = Some("No downloads yet".to_owned());
+                    d.notice = Some(t!("drawer-no-downloads-yet").to_owned());
                 }
                 if transfers.iter().any(|t| t.is_finished()) {
                     d.bulk = Some(DrawerRow::new(
-                        "Clear finished",
+                        t!("drawer-clear-finished"),
                         "",
                         cmd(BackendCommand::ClearFinishedTransfers),
                     ));
@@ -709,7 +726,7 @@ impl Session {
                         sides: (!t.is_finished())
                             .then(|| {
                                 side(
-                                    "Cancel",
+                                    t!("drawer-cancel"),
                                     Action::Command(BackendCommand::CancelTransfer(t.file_id)),
                                 )
                             })
@@ -733,20 +750,20 @@ impl Session {
                 d
             }
             Overlay::BlockedList { blocked } => {
-                let mut d = DrawerVm::titled("Blocked users");
+                let mut d = DrawerVm::titled(t!("drawer-blocked-users"));
                 let Some(blocked) = blocked else {
-                    d.notice = Some("Loading…".to_owned());
+                    d.notice = Some(t!("drawer-loading").to_owned());
                     return Some(d);
                 };
                 if blocked.is_empty() {
-                    d.notice = Some("Nobody is blocked".to_owned());
+                    d.notice = Some(t!("drawer-nobody-is-blocked").to_owned());
                 }
                 d.rows = blocked
                     .iter()
                     .map(|b| {
                         DrawerRow::new(
                             b.name.clone(),
-                            "Unblock",
+                            t!("drawer-unblock"),
                             cmd(BackendCommand::UnblockSender(b.sender)),
                         )
                     })
@@ -754,12 +771,12 @@ impl Session {
                 d
             }
             Overlay::PrivacySettings { settings } => {
-                let mut d = DrawerVm::titled("Privacy & security");
+                let mut d = DrawerVm::titled(t!("drawer-privacy-security"));
                 match settings {
-                    None => d.notice = Some("Loading…".to_owned()),
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
                     Some(ps) => {
                         d.rows.push(DrawerRow::toggle(
-                            "Show read date",
+                            t!("drawer-show-read-date"),
                             on_off(ps.show_read_date),
                             ps.show_read_date,
                             Action::Command(BackendCommand::SetShowReadDate(!ps.show_read_date)),
@@ -785,9 +802,9 @@ impl Session {
                 d
             }
             Overlay::NotificationSettings { settings } => {
-                let mut d = DrawerVm::titled("Notifications");
+                let mut d = DrawerVm::titled(t!("drawer-notifications"));
                 match settings {
-                    None => d.notice = Some("Loading…".to_owned()),
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
                     Some(ns) => {
                         if let Some(chat) = &ns.chat {
                             d.subtitle = chat.title.clone();
@@ -820,68 +837,68 @@ impl Session {
     }
 
     fn main_menu_vm(&self) -> DrawerVm {
-        let mut d = DrawerVm::titled("Menu");
+        let mut d = DrawerVm::titled(t!("drawer-menu"));
         d.subtitle = self.store.my_name().unwrap_or_default();
         let open = |o: Open| Some(Action::Open(o));
         d.rows = vec![
             DrawerRow::new(
-                "My profile",
-                "How others see you",
+                t!("drawer-my-profile"),
+                t!("drawer-how-others-see-you"),
                 open(Open::Profile(self.store.me())),
             ),
             DrawerRow::new(
-                "Edit profile",
-                "Change first name, last name, bio, or @username",
+                t!("drawer-edit-profile"),
+                t!("drawer-change-first-name-last-name"),
                 open(Open::EditProfile),
             ),
             DrawerRow::new(
-                "Saved Messages",
-                "Your cloud notes",
+                t!("drawer-saved-messages"),
+                t!("drawer-your-cloud-notes"),
                 Some(Action::OpenSavedMessages),
             ),
             DrawerRow::new(
-                "Search all chats",
-                "Search messages across every chat",
+                t!("drawer-search-all-chats"),
+                t!("drawer-search-messages-across-every-chat"),
                 open(Open::GlobalSearch),
             ),
             DrawerRow::new(
-                "Find @username",
-                "Open a public chat or user",
+                t!("drawer-find-username"),
+                t!("drawer-open-a-public-chat-or"),
                 open(Open::FindChat),
             ),
             DrawerRow::new(
-                "Active sessions",
-                "View and terminate devices",
+                t!("drawer-active-sessions"),
+                t!("drawer-view-and-terminate-devices"),
                 open(Open::Sessions),
             ),
             DrawerRow::new(
-                "Storage & cache",
-                "Inspect and clear the TDLib cache",
+                t!("drawer-storage-cache"),
+                t!("drawer-inspect-and-clear-the-tdlib"),
                 open(Open::Storage),
             ),
             DrawerRow::new(
-                "Downloads",
-                "Active and recent file transfers",
+                t!("drawer-downloads"),
+                t!("drawer-active-and-recent-file-transfers"),
                 open(Open::Downloads),
             ),
             DrawerRow::new(
-                "Blocked users",
-                "Manage blocked senders",
+                t!("drawer-blocked-users"),
+                t!("drawer-manage-blocked-senders"),
                 open(Open::BlockedList),
             ),
             DrawerRow::new(
-                "Privacy & security",
-                "Read dates and privacy rules",
+                t!("drawer-privacy-security"),
+                t!("drawer-read-dates-and-privacy-rules"),
                 open(Open::Privacy),
             ),
             DrawerRow::new(
-                "Notifications",
-                "Configure desktop alerts",
+                t!("drawer-notifications"),
+                t!("drawer-configure-desktop-alerts"),
                 open(Open::NotificationSettings(None)),
             ),
             DrawerRow::new(
-                "Shortcuts & guide",
-                "Keyboard and mouse reference",
+                t!("drawer-shortcuts-guide"),
+                t!("drawer-keyboard-and-mouse-reference"),
                 open(Open::CommandGuide),
             ),
         ];
@@ -895,13 +912,13 @@ impl Session {
         items: &[MessageEntry],
         loading: bool,
     ) -> DrawerVm {
-        let mut d = DrawerVm::titled("Chat Info");
+        let mut d = DrawerVm::titled(t!("drawer-chat-info"));
         let prof = self.store.profile(chat_id);
         let name = prof
             .as_ref()
             .map(|p| p.name.clone())
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| format!("Chat #{chat_id}"));
+            .unwrap_or_else(|| t!("drawer-chat", id = chat_id));
         let st = self.store.chat_state(chat_id);
         let flag = |f: fn(&tgrs_core::model::ChatState) -> bool| st.as_ref().is_some_and(f);
         let button = |on: bool, yes: &str, no: &str, op: ChatOp| DrawerTab {
@@ -916,31 +933,34 @@ impl Session {
         };
         let mut buttons = Vec::new();
         if chat_id == self.store.me() {
-            buttons.push(plain("Edit profile", Action::Open(Open::EditProfile)));
+            buttons.push(plain(
+                t!("drawer-edit-profile"),
+                Action::Open(Open::EditProfile),
+            ));
         } else if chat_id != self.open_chat_id() {
-            buttons.push(plain("Open chat", Action::OpenChat(chat_id)));
+            buttons.push(plain(t!("drawer-open-chat"), Action::OpenChat(chat_id)));
         }
         buttons.extend([
             button(
                 flag(|s| s.is_muted),
-                "Unmute",
-                "Mute",
+                t!("drawer-unmute"),
+                t!("drawer-mute"),
                 ChatOp::Run(ChatCommand::ToggleMute),
             ),
             button(
                 flag(|s| s.is_pinned),
-                "Unpin",
-                "Pin",
+                t!("drawer-unpin"),
+                t!("drawer-pin"),
                 ChatOp::Run(ChatCommand::TogglePin),
             ),
             button(
                 flag(|s| s.is_archived),
-                "Unarchive",
-                "Archive",
+                t!("drawer-unarchive"),
+                t!("drawer-archive"),
                 ChatOp::Run(ChatCommand::ToggleArchive),
             ),
             plain(
-                "Notifications",
+                t!("drawer-notifications"),
                 Action::Open(Open::NotificationSettings(Some(chat_id))),
             ),
         ]);
@@ -974,9 +994,9 @@ impl Session {
         );
         if items.is_empty() {
             d.notice = Some(if loading {
-                "Loading…".to_owned()
+                t!("drawer-loading").to_owned()
             } else {
-                format!("No shared {} yet", tab.label().to_lowercase())
+                t!("drawer-no-shared-yet", tab = tab.label().to_lowercase())
             });
         } else if grid {
             d.grid = items
@@ -996,7 +1016,7 @@ impl Session {
                         image,
                         label: media
                             .map(|md| md.kind.label())
-                            .unwrap_or("Media")
+                            .unwrap_or(t!("drawer-media"))
                             .to_owned(),
                         action: media
                             .filter(|md| md.kind != MediaKind::Animation)
@@ -1055,7 +1075,7 @@ impl Session {
         }
         if items.len() >= SHARED_MEDIA_PAGE && !loading {
             d.footer = Some(DrawerRow::new(
-                "Load more",
+                t!("drawer-load-more"),
                 "",
                 Some(Action::LoadMoreSharedMedia),
             ));
@@ -1063,7 +1083,7 @@ impl Session {
         let members = self.store.chat_members_preview(chat_id);
         if !members.is_empty() {
             d.members = Some((
-                format!("MEMBERS · {}", members.len()),
+                t!("drawer-members", count = members.len()),
                 members
                     .into_iter()
                     .map(|m| MemberVm {

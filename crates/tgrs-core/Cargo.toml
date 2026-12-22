@@ -8,6 +8,7 @@ keywords.workspace = true
 repository.workspace = true
 
 [dependencies]
+fluent-bundle.workspace = true
 jiff.workspace = true
 tracing.workspace = true
 

@@ -1,6 +1,7 @@
 //! What others are doing in a chat right now: typing, recording, choosing
 //! a sticker. Telegram repeats an action every few seconds while it lasts.
 
+use crate::t;
 use std::time::{Duration, Instant};
 
 use super::td_enums::TdMessageSender;
@@ -26,21 +27,28 @@ pub enum ActivityKind {
 }
 
 impl ActivityKind {
-    /// E.g. `is typing`, said of one person.
-    fn one(self) -> &'static str {
+    /// E.g. `Ferris is typing…`.
+    fn of(self, name: &str) -> String {
         match self {
-            Self::Typing => "is typing",
-            Self::RecordingVoice => "is recording a voice message",
-            Self::RecordingVideo => "is recording a video",
-            Self::SendingFile => "is sending a file",
-            Self::ChoosingSticker => "is choosing a sticker",
-            Self::Other => "is busy",
+            Self::Typing => t!("activity-typing-named", name = name),
+            Self::RecordingVoice => t!("activity-recording-voice-named", name = name),
+            Self::RecordingVideo => t!("activity-recording-video-named", name = name),
+            Self::SendingFile => t!("activity-sending-file-named", name = name),
+            Self::ChoosingSticker => t!("activity-choosing-sticker-named", name = name),
+            Self::Other => t!("activity-busy-named", name = name),
         }
     }
 
     /// The same, of a private chat's other party, without a name.
     fn alone(self) -> &'static str {
-        self.one().trim_start_matches("is ")
+        match self {
+            Self::Typing => t!("activity-typing"),
+            Self::RecordingVoice => t!("activity-recording-voice"),
+            Self::RecordingVideo => t!("activity-recording-video"),
+            Self::SendingFile => t!("activity-sending-file"),
+            Self::ChoosingSticker => t!("activity-choosing-sticker"),
+            Self::Other => t!("activity-busy"),
+        }
     }
 }
 
@@ -63,19 +71,19 @@ pub struct ChatActivity {
 pub fn activity_text(names: &[(String, ActivityKind)], named: bool) -> Option<String> {
     let (first, kind) = names.first()?;
     if !named {
-        return Some(format!("{}…", kind.alone()));
+        return Some(kind.alone().to_owned());
     }
     Some(match names.len() {
-        1 => format!("{first} {}…", kind.one()),
+        1 => kind.of(first),
         2 => {
             let second = &names[1].0;
             if names[1].1 == *kind && *kind == ActivityKind::Typing {
-                format!("{first} and {second} are typing…")
+                t!("activity-two-typing", first = first, second = second)
             } else {
-                format!("{first} and {second} are busy…")
+                t!("activity-two-busy", first = first, second = second)
             }
         }
-        n => format!("{first} and {} others are busy…", n - 1),
+        n => t!("activity-many-busy", first = first, others = n - 1),
     })
 }
 

@@ -105,11 +105,11 @@ frontends, union of capabilities.
       the SVGs hard-coded in the GUI design systems) and `tokens/*.json` (W3C design
       tokens, moved from `design/`). The GUI design systems map the tokens to their
       toolkit; the TUI keeps `theme.toml` and takes its glyphs from `icons/glyphs.json`.
-      The strings (`locales/en/*.ftl`) come with M6.
+      The strings are in `locales/en/*.ftl` (M6).
 
 ### M6. Fluent i18n
 
-- [ ] 6.1 Loader in `tgrs-app` (English); every user-facing string of every frontend
+- [x] 6.1 Loader in `tgrs-core` (English); every user-facing string of every frontend
       and of the session's view models comes from `assets/locales/en`.
 
 ### M7. `gpui-component`
@@ -148,3 +148,4 @@ frontends, union of capabilities.
 - 4.4: `tgrs_app::bridge` runs every frontend's requests: `Connection` (sign-in, database key), `Backend` (commands in ordered queues, events back). The TUI's run loop lost its own copies of them (about 1,600 lines with keychain and media helpers); a chat's commands, their labels and why one doesn't apply moved to `tgrs-core`.
 - 5.1: `tgrs_app::assets`: `Icon` (SVG and terminal glyph) and `Tokens` (colours, sizes with `gui.font_size` and `gui.compact_mode` applied); the design systems take both as plain values. The TUI got `--demo` (`7d1e876`).
 - 4.5: The TUI runs on the shared session: `Session` holds its panes' and popups' state, one popup component draws every overlay and menu, and seventeen popup screens went (about 3,500 lines). It gained the GUIs' global search, next mention, Saved Messages, inline bots, emoji and GIF tabs, and shared media. Its tests drive the whole app over the demo backend.
+- 6.1: `tgrs_core::i18n` and `t!`: about 600 texts of every crate moved to `assets/locales/en/*.ftl`, with tests that every key exists, is used and gets its arguments. The design systems lost the few texts they had.

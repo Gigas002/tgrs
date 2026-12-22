@@ -16,7 +16,10 @@ fn folder() -> tempfile::TempDir {
 #[test]
 fn keys_move_through_the_folders() {
     let dir = folder();
-    let mut explorer = Explorer::new(dir.path().to_owned(), &Theme::default()).unwrap();
+    let mut explorer = Explorer::new(dir.path().to_owned(), &Theme::default(), |n| {
+        format!("[{n} entries]")
+    })
+    .unwrap();
     assert_eq!(explorer.current().name, "../");
     explorer.handle(Key::Down).unwrap();
     let photos = explorer.current();
@@ -46,7 +49,10 @@ fn keys_move_through_the_folders() {
 #[test]
 fn a_folder_that_cant_be_read_leaves_it_where_it_was() {
     let dir = folder();
-    let mut explorer = Explorer::new(dir.path().to_owned(), &Theme::default()).unwrap();
+    let mut explorer = Explorer::new(dir.path().to_owned(), &Theme::default(), |n| {
+        format!("[{n} entries]")
+    })
+    .unwrap();
     assert!(explorer.set_cwd(dir.path().join("missing")).is_err());
     explorer.handle(Key::Down).unwrap();
     assert_eq!(explorer.current().path, dir.path().join("photos"));
@@ -55,7 +61,10 @@ fn a_folder_that_cant_be_read_leaves_it_where_it_was() {
 #[test]
 fn it_shows_the_folder_and_how_many_entries() {
     let dir = folder();
-    let explorer = Explorer::new(dir.path().to_owned(), &Theme::default()).unwrap();
+    let explorer = Explorer::new(dir.path().to_owned(), &Theme::default(), |n| {
+        format!("[{n} entries]")
+    })
+    .unwrap();
     let mut terminal = Terminal::new(TestBackend::new(60, 6)).unwrap();
     terminal
         .draw(|frame| explorer.render(frame, frame.area()))

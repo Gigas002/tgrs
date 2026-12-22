@@ -3,6 +3,7 @@
 
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{Action, Menu, Open, view_model::chat_list::TopicListVm};
+use tgrs_core::t;
 use tgrs_xilem_ui::{
     atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
     classes::ClassExt,
@@ -124,7 +125,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
             is_pinned: c.pinned,
             is_selected: c.selected,
             is_online: c.online,
-            has_draft: c.has_draft,
+            draft_label: c.has_draft.then(|| t!("gui-draft").to_owned()),
             row_width: sidebar_width,
         };
         chat_row(
@@ -152,7 +153,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
     )
     .font(theme.font_family())
-    .placeholder("Search")
+    .placeholder(t!("gui-search"))
     .background_color(theme.palette.surface_elevated)
     .corner_radius(Length::px(18.0))
     .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0)))
@@ -189,8 +190,8 @@ fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use
     let mut rows: Vec<Box<xilem::AnyWidgetView<AppState>>> = vec![
         action_row(
             None,
-            "All messages".to_owned(),
-            Some("View entire forum".to_owned()),
+            t!("gui-all-messages").to_owned(),
+            Some(t!("gui-all-messages-hint").to_owned()),
             theme,
             |s: &mut AppState| s.dispatch(Action::SelectTopic(None)),
         )

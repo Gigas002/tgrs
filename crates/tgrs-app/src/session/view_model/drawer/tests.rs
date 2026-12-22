@@ -170,7 +170,10 @@ fn profile_shows_header_tabs_and_quick_actions() {
 fn command_guide_lists_shortcuts() {
     let mut h = Harness::new();
     h.act(Action::Open(Open::CommandGuide));
-    assert_eq!(h.session.drawer_vm().unwrap().lines.len(), SHORTCUTS.len());
+    assert_eq!(
+        h.session.drawer_vm().unwrap().lines.len(),
+        shortcuts().len()
+    );
 }
 
 #[test]

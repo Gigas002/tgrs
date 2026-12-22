@@ -12,6 +12,7 @@
 //! ```
 
 use std::{io, sync::Arc};
+use tgrs_core::t;
 
 use crossterm::event::{KeyCode, MouseEvent};
 use ratatui::{Frame, layout::Rect};
@@ -122,7 +123,7 @@ impl Popup {
                 // A report asks one question after the other
                 let step = match &session.overlay {
                     Overlay::Report { .. } => session.drawer_vm().map(|d| d.subtitle),
-                    Overlay::GlobalSearch { .. } => Some("every chat".to_owned()),
+                    Overlay::GlobalSearch { .. } => Some(t!("tui-popup-every-chat").to_owned()),
                     _ => None,
                 };
                 (name, step.unwrap_or_default())

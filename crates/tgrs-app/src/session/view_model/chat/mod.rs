@@ -2,6 +2,7 @@
 //! buttons, and the timeline rows.
 
 use tgrs_core::model::ChatKind;
+use tgrs_core::t;
 
 use super::message::MessageVm;
 use crate::session::{Overlay, Session, timeline::TimelineRow};
@@ -94,15 +95,13 @@ pub struct ChatVm {
 }
 
 /// What the timeline shows with no chat open.
-pub const NO_CHAT: &str = "Select a chat to start messaging";
+pub fn no_chat() -> &'static str {
+    t!("chat-view-empty")
+}
 
 /// The unread divider's text.
 pub fn unread_label(count: usize) -> String {
-    if count == 1 {
-        "1 unread message".to_owned()
-    } else {
-        format!("{count} unread messages")
-    }
+    t!("chat-view-unread", count = count)
 }
 
 impl Session {
@@ -116,9 +115,13 @@ impl Session {
         let is_forum = store.open_chat_is_forum();
         let activity = store.open_chat_activity(self.clock.now_instant());
         let user_status = store.open_chat_user_status();
-        let subtitle_active = activity.is_some() || user_status == "Online";
+        let subtitle_active = activity.is_some() || store.open_chat_user_is_online();
         let subtitle = activity
-            .or_else(|| store.open_topic().map(|t| format!("Topic: {}", t.name)))
+            .or_else(|| {
+                store
+                    .open_topic()
+                    .map(|t| t!("chat-view-topic", name = t.name))
+            })
             .or_else(|| (!user_status.is_empty()).then_some(user_status))
             .or_else(|| {
                 store
@@ -137,7 +140,7 @@ impl Session {
             chat_id,
             title: store
                 .name_of_open_chat_id()
-                .unwrap_or_else(|| format!("Chat {chat_id}")),
+                .unwrap_or_else(|| t!("chat-view-chat", id = chat_id)),
             subtitle,
             subtitle_active,
             is_forum,
@@ -148,10 +151,10 @@ impl Session {
         };
         let count = self.timeline.selected.len();
         let selection = (count > 0).then(|| SelectionBarVm {
-            forward: format!("Forward ({count})"),
-            copy: format!("Copy ({count})"),
-            delete: format!("Delete ({count})"),
-            cancel: "Cancel",
+            forward: t!("chat-view-forward", count = count),
+            copy: t!("chat-view-copy", count = count),
+            delete: t!("chat-view-delete", count = count),
+            cancel: t!("chat-view-cancel"),
         });
         let pinned_msgs = store.open_chat_pinned_snapshot();
         let pinned = (!pinned_msgs.is_empty()).then(|| {
@@ -160,9 +163,9 @@ impl Session {
             let msg = &pinned_msgs[idx];
             PinnedStripVm {
                 label: if total == 1 {
-                    "Pinned message".to_owned()
+                    t!("chat-view-pinned-message").to_owned()
                 } else {
-                    format!("Pinned message #{}", idx + 1)
+                    t!("chat-view-pinned-message-number", number = idx + 1)
                 },
                 snippet: msg.pinned_strip_preview(PINNED_SNIPPET),
                 message_id: msg.id(),

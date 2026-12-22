@@ -1,6 +1,8 @@
 //! Privacy settings: who sees your last seen time, phone number, profile
 //! photo and more, with people and groups as exceptions.
 
+use crate::t;
+
 /// A setting the privacy popup changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrivacySetting {
@@ -41,15 +43,15 @@ impl PrivacySetting {
     /// The setting's name, as shown.
     pub fn label(self) -> &'static str {
         match self {
-            Self::LastSeen => "Last seen & online",
-            Self::PhoneNumber => "Phone number",
-            Self::FindByPhoneNumber => "Find me by number",
-            Self::ProfilePhoto => "Profile photo",
-            Self::Bio => "Bio",
-            Self::Birthday => "Birthday",
-            Self::ForwardedMessages => "Link in forwards",
-            Self::Calls => "Calls",
-            Self::ChatInvites => "Invites to groups",
+            Self::LastSeen => t!("privacy-last-seen-online"),
+            Self::PhoneNumber => t!("privacy-phone-number"),
+            Self::FindByPhoneNumber => t!("privacy-find-me-by-number"),
+            Self::ProfilePhoto => t!("privacy-profile-photo"),
+            Self::Bio => t!("privacy-bio"),
+            Self::Birthday => t!("privacy-birthday"),
+            Self::ForwardedMessages => t!("privacy-link-in-forwards"),
+            Self::Calls => t!("privacy-calls"),
+            Self::ChatInvites => t!("privacy-invites-to-groups"),
         }
     }
 
@@ -84,9 +86,9 @@ impl Audience {
     /// The audience's name, as shown.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Everybody => "Everybody",
-            Self::Contacts => "My contacts",
-            Self::Nobody => "Nobody",
+            Self::Everybody => t!("privacy-everybody"),
+            Self::Contacts => t!("privacy-my-contacts"),
+            Self::Nobody => t!("privacy-nobody"),
         }
     }
 

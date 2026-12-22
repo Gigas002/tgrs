@@ -2,6 +2,7 @@
 //! drawn with the design system's image atom.
 
 use std::collections::{HashMap, VecDeque};
+use tgrs_core::t;
 
 use ratatui::{
     Frame,
@@ -122,8 +123,8 @@ impl ChatPreviews {
     ) {
         let placeholder = match self.entries.get_mut(&file_id) {
             Some(Entry::Loaded(image)) => return image.draw(frame, area, alignment, true),
-            Some(Entry::Failed) => "[no preview]",
-            Some(Entry::Loading) | None => "[loading preview…]",
+            Some(Entry::Failed) => t!("tui-preview-no-preview"),
+            Some(Entry::Loading) | None => t!("tui-preview-loading-preview"),
         };
         frame.render_widget(
             Paragraph::new(placeholder)

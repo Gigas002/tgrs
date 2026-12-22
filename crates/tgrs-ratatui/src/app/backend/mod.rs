@@ -2,6 +2,7 @@
 //! session, and what the session's updates ask for goes to the backend and the screen.
 
 use std::sync::{Arc, atomic::Ordering};
+use tgrs_core::t;
 
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
@@ -44,9 +45,7 @@ pub(super) fn handle_event(app_context: &Arc<AppContext>, event: BackendEvent) {
                 .file_dialog_missing
                 .store(true, Ordering::Release);
             for action in [
-                Action::StatusMessage(
-                    "No file dialog on this desktop: using the built-in explorer".into(),
-                ),
+                Action::StatusMessage(t!("tui-builtin-explorer").into()),
                 Action::ShowFileUploadExplorer,
             ] {
                 let _ = app_context.action_tx().send(action);

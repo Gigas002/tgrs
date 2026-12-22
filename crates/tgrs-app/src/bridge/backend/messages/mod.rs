@@ -1,6 +1,7 @@
 //! Sending messages and acting on them.
 
 use std::time::{Duration, Instant};
+use tgrs_core::t;
 
 use tgrs_core::model::ReportStep;
 use tgrs_tdlib::client::{Destination, SendAs};
@@ -48,14 +49,26 @@ pub(super) fn forward_status(
     result: Result<usize, String>,
 ) -> (String, bool) {
     match result {
-        Ok(0) if count == 1 => (format!("Forwarded to {to}"), false),
-        Ok(0) => (format!("Forwarded {count} messages to {to}"), false),
-        Ok(failed) if failed == count => (format!("Can't forward to {to}"), true),
+        Ok(0) if count == 1 => (t!("messages-forwarded-to", to = to), false),
+        Ok(0) => (t!("messages-forwarded-many", count = count, to = to), false),
+        Ok(failed) if failed == count => (t!("messages-cant-forward-to", to = to), true),
         Ok(failed) => (
-            format!("Forwarded {} of {count} messages to {to}", count - failed),
+            t!(
+                "messages-forwarded-some",
+                done = count - failed,
+                count = count,
+                to = to
+            ),
             true,
         ),
-        Err(e) => (format!("Can't forward to {to}: {e}"), true),
+        Err(e) => (
+            t!(
+                "messages-cant-forward-to-because",
+                to = to,
+                error = e.to_string()
+            ),
+            true,
+        ),
     }
 }
 
@@ -104,7 +117,7 @@ impl Backend {
                 if let Some(id) = edit_id {
                     self.send.run(async move {
                         if let Err(e) = this.requests.edit_message(id, text).await {
-                            this.error(format!("Not edited: {}", e.message));
+                            this.error(t!("messages-not-edited", error = e.message));
                         }
                         this.changed(true, true);
                     });
@@ -117,7 +130,7 @@ impl Backend {
                 let to = destination(reply_to, silent);
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_message(to, text).await {
-                        this.error(format!("Message not sent: {}", e.message));
+                        this.error(t!("messages-message-not-sent", error = e.message));
                     }
                     this.changed(true, true);
                 });
@@ -130,16 +143,19 @@ impl Backend {
                 silent,
             } => {
                 if chat_id == 0 {
-                    self.status("Open a chat before sending files.");
+                    self.status(t!("messages-open-a-chat-before-sending"));
                     return;
                 }
                 let to = destination(reply_to, silent);
                 self.send.run(async move {
-                    let many = paths.len() > 1;
+                    let files = paths.len();
                     let paths = this.photos_to_send(paths, send_as).await;
                     if let Err(e) = this.requests.send_files(to, paths, caption, send_as).await {
-                        let what = if many { "Files" } else { "File" };
-                        this.error(format!("{what} not sent: {}", e.message));
+                        this.error(t!(
+                            "messages-files-not-sent",
+                            count = files,
+                            error = e.message
+                        ));
                     }
                     this.changed(true, true);
                 });
@@ -155,7 +171,7 @@ impl Backend {
                 let to = destination(reply_to, silent);
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_sticker(to, &sticker).await {
-                        this.error(format!("Sticker not sent: {}", e.message));
+                        this.error(t!("messages-sticker-not-sent", error = e.message));
                     }
                     this.changed(true, true);
                 });
@@ -177,7 +193,7 @@ impl Backend {
                         .send_inline_query_result(to, query_id, result_id)
                         .await
                     {
-                        this.error(format!("Not sent: {}", e.message));
+                        this.error(t!("messages-not-sent", error = e.message));
                     }
                     this.changed(true, true);
                 });
@@ -188,7 +204,7 @@ impl Backend {
                 text,
             } => self.send.run(async move {
                 if let Err(e) = this.requests.set_draft(chat_id, topic_id, &text).await {
-                    this.error(format!("Can't save the draft: {}", e.message));
+                    this.error(t!("messages-cant-save-the-draft", error = e.message));
                 }
             }),
             BackendCommand::SetReaction {
@@ -202,7 +218,7 @@ impl Backend {
                     .set_reaction(chat_id, message_id, emoji, add)
                     .await
                 {
-                    this.error(format!("Can't react: {}", e.message));
+                    this.error(t!("messages-cant-react", error = e.message));
                 }
             }),
             BackendCommand::DeleteMessages {
@@ -230,7 +246,7 @@ impl Backend {
                 let to = this
                     .store
                     .chat_state(to_chat_id)
-                    .map_or_else(|| "the chat".to_owned(), |chat| chat.title);
+                    .map_or_else(|| t!("messages-the-chat").to_owned(), |chat| chat.title);
                 let (text, failed) = forward_status(&to, count, result);
                 this.emit(BackendEvent::Status(text, failed));
             }),
@@ -250,7 +266,7 @@ impl Backend {
                 paths
             }
             Err(e) => {
-                self.error(format!("Photos not converted: {e}"));
+                self.error(t!("messages-photos-not-converted", error = e.to_string()));
                 fallback
             }
         }
@@ -287,21 +303,24 @@ impl Backend {
                 pin,
             } => match requests.set_pinned(chat_id, message_id, pin).await {
                 Ok(()) => self.status(if pin {
-                    "Message pinned"
+                    t!("messages-message-pinned")
                 } else {
-                    "Message unpinned"
+                    t!("messages-message-unpinned")
                 }),
                 Err(e) => {
-                    let verb = if pin { "pin" } else { "unpin" };
-                    self.error(format!("Can't {verb}: {}", e.message));
+                    self.error(if pin {
+                        t!("messages-pin-failed", error = e.message)
+                    } else {
+                        t!("messages-unpin-failed", error = e.message)
+                    });
                 }
             },
             BackendCommand::CopyMessageLink {
                 chat_id,
                 message_id,
             } => match requests.message_link(chat_id, message_id).await {
-                Ok(link) => self.copy(link, "Message link copied").await,
-                Err(e) => self.error(format!("No link: {}", e.message)),
+                Ok(link) => self.copy(link, t!("messages-message-link-copied")).await,
+                Err(e) => self.error(t!("messages-no-link", error = e.message)),
             },
             BackendCommand::LoadReactions {
                 chat_id,
@@ -312,7 +331,7 @@ impl Backend {
                     message_id,
                     emojis,
                 }),
-                Err(e) => self.error(format!("Can't react: {}", e.message)),
+                Err(e) => self.error(t!("messages-cant-react", error = e.message)),
             },
             BackendCommand::Report(ReportRequest {
                 chat_id,
@@ -325,23 +344,23 @@ impl Backend {
             {
                 Ok(step) => {
                     if step == ReportStep::Done {
-                        self.status("Reported. Thank you.");
+                        self.status(t!("messages-reported-thank-you"));
                     }
                     self.emit(BackendEvent::ReportStepped(step));
                 }
-                Err(e) => self.emit(BackendEvent::ReportFailed(format!(
-                    "Can't report: {}",
-                    e.message
+                Err(e) => self.emit(BackendEvent::ReportFailed(t!(
+                    "messages-cant-report",
+                    error = e.message
                 ))),
             },
             BackendCommand::LoadStickerSets => match requests.get_sticker_sets().await {
                 Ok(sets) => self.emit(BackendEvent::StickerSetsLoaded(sets)),
-                Err(e) => self.error(format!("No stickers: {}", e.message)),
+                Err(e) => self.error(t!("messages-no-stickers", error = e.message)),
             },
             BackendCommand::LoadStickerSet(set_id) => {
                 match requests.get_sticker_set(set_id).await {
                     Ok(set) => self.emit(BackendEvent::StickerSetLoaded(set)),
-                    Err(e) => self.error(format!("No stickers: {}", e.message)),
+                    Err(e) => self.error(t!("messages-no-stickers", error = e.message)),
                 }
             }
             other => unreachable!("{other:?} isn't about a message"),

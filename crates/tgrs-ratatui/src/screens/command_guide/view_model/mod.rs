@@ -2,6 +2,7 @@
 //! and the keymap file work.
 
 use std::collections::HashMap;
+use tgrs_core::t;
 
 use super::CommandGuide;
 use crate::{app::event::Event, settings::ActionBinding, ui::component_name::ComponentName};
@@ -65,7 +66,7 @@ impl GuideLine {
 /// What `guide` shows: None while it's closed.
 pub fn build(guide: &CommandGuide) -> Option<CommandGuideVm> {
     guide.visible.then(|| CommandGuideVm {
-        title: "Command Guide".to_owned(),
+        title: t!("tui-guide-title").to_owned(),
         lines: guide_lines(guide),
     })
 }
@@ -75,22 +76,23 @@ pub fn build(guide: &CommandGuide) -> Option<CommandGuideVm> {
 fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
     let keymap_config = guide.app_context.keymap_config();
     let mut lines = vec![
-        GuideLine::heading("Command Guide - Keybindings"),
+        GuideLine::heading(t!("tui-guide-heading")),
         GuideLine::plain(""),
-        GuideLine::note("Scroll: ↑/↓ PgUp/PgDn  |  Close: Esc or Alt+F1"),
+        GuideLine::note(t!("tui-guide-hint")),
         GuideLine::plain(""),
     ];
 
     let empty = HashMap::new();
     // Keybindings available everywhere
-    let core_window_lines = keybindings_section("Everywhere", keymap_config.core_window());
+    let core_window_lines =
+        keybindings_section(t!("tui-guide-everywhere"), keymap_config.core_window());
     for line in core_window_lines {
         lines.push(GuideLine::plain(line));
     }
 
     // Chat List
     let chat_list_lines = keybindings_section(
-        "Chat List",
+        t!("tui-guide-chat-list"),
         keymap_config
             .section(ComponentName::ChatList)
             .unwrap_or(&empty),
@@ -101,7 +103,7 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
 
     // Archive List
     let archive_list_lines = keybindings_section(
-        "Archive List",
+        t!("tui-guide-archive-list"),
         keymap_config
             .section(ComponentName::ArchiveList)
             .unwrap_or(&empty),
@@ -112,7 +114,7 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
 
     // Topic List
     let topic_list_lines = keybindings_section(
-        "Topic List",
+        t!("tui-guide-topic-list"),
         keymap_config
             .section(ComponentName::TopicList)
             .unwrap_or(&empty),
@@ -123,7 +125,7 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
 
     // Chat — copy (y/Ctrl+C), edit (e), reply (r), delete (d/D)
     let chat_lines = keybindings_section(
-        "Chat",
+        t!("tui-guide-chat"),
         keymap_config.section(ComponentName::Chat).unwrap_or(&empty),
     );
     for line in chat_lines {
@@ -132,7 +134,7 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
 
     // Prompt
     let prompt_lines = keybindings_section(
-        "Prompt",
+        t!("tui-guide-prompt"),
         keymap_config
             .section(ComponentName::Prompt)
             .unwrap_or(&empty),
@@ -143,72 +145,78 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
 
     // Popups opened from the chat
     for (title, component) in [
-        ("Message Actions", ComponentName::MessageActions),
-        ("Send Images As", ComponentName::SendAs),
-        ("Pinned Messages", ComponentName::PinnedMessagesPopup),
-        ("Reaction and URL Picker", ComponentName::Picker),
-        ("Sticker Picker", ComponentName::StickerPicker),
-        ("Chat Actions", ComponentName::ChatActions),
-        ("Profile", ComponentName::Profile),
-        ("Open Chat by Username", ComponentName::FindChat),
-        ("Edit Profile", ComponentName::EditProfile),
-        ("Report", ComponentName::Report),
-        ("Blocked List", ComponentName::BlockedList),
-        ("Sessions", ComponentName::Sessions),
-        ("Forward", ComponentName::Forward),
-        ("Downloads", ComponentName::Downloads),
-        ("Storage", ComponentName::Storage),
-        ("Notification Settings", ComponentName::NotificationSettings),
-        ("Privacy", ComponentName::Privacy),
-        ("Leader Menu (Space)", ComponentName::LeaderMenu),
+        (
+            t!("tui-guide-message-actions"),
+            ComponentName::MessageActions,
+        ),
+        (t!("tui-guide-send-images-as"), ComponentName::SendAs),
+        (
+            t!("tui-guide-pinned-messages"),
+            ComponentName::PinnedMessagesPopup,
+        ),
+        (
+            t!("tui-guide-reaction-and-url-picker"),
+            ComponentName::Picker,
+        ),
+        (t!("tui-guide-sticker-picker"), ComponentName::StickerPicker),
+        (t!("tui-guide-chat-actions"), ComponentName::ChatActions),
+        (t!("tui-guide-profile"), ComponentName::Profile),
+        (
+            t!("tui-guide-open-chat-by-username"),
+            ComponentName::FindChat,
+        ),
+        (t!("tui-guide-edit-profile"), ComponentName::EditProfile),
+        (t!("tui-guide-report"), ComponentName::Report),
+        (t!("tui-guide-blocked-list"), ComponentName::BlockedList),
+        (t!("tui-guide-sessions"), ComponentName::Sessions),
+        (t!("tui-guide-forward"), ComponentName::Forward),
+        (t!("tui-guide-downloads"), ComponentName::Downloads),
+        (t!("tui-guide-storage"), ComponentName::Storage),
+        (
+            t!("tui-guide-notification-settings"),
+            ComponentName::NotificationSettings,
+        ),
+        (t!("tui-guide-privacy"), ComponentName::Privacy),
+        (t!("tui-guide-leader-menu"), ComponentName::LeaderMenu),
     ] {
         let section_lines =
             keybindings_section(title, keymap_config.section(component).unwrap_or(&empty));
         lines.extend(section_lines.into_iter().map(GuideLine::plain));
     }
 
-    lines.push(GuideLine::heading("Media"));
+    lines.push(GuideLine::heading(t!("tui-guide-media")));
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::plain(
-        "  Media is opened with the default application (via XDG desktop portal), e.g. mpv or an image viewer.",
-    ));
-    lines.push(GuideLine::plain(format!(
-        "  Downloads are saved to {}.",
-        guide.app_context.app_config().download_dir.display()
+    lines.push(GuideLine::plain(t!("tui-guide-media-hint")));
+    lines.push(GuideLine::plain(t!(
+        "tui-guide-media-downloads",
+        folder = guide
+            .app_context
+            .app_config()
+            .download_dir
+            .display()
+            .to_string()
     )));
     lines.push(GuideLine::plain(""));
 
     // Mouse
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::heading("Mouse"));
+    lines.push(GuideLine::heading(t!("tui-guide-mouse")));
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::plain(
-        "  Scroll: chat list / chat to move selection or messages.",
-    ));
-    lines.push(GuideLine::plain(
-        "  Chat list: first click focuses list, second click opens selected chat.",
-    ));
-    lines.push(GuideLine::plain(
-        "  Menus: click a row to select it; click the selected row again to activate.",
-    ));
-    lines.push(GuideLine::plain(
-        "  Stickers: click a sticker to select it and click again to send; click a set tab to switch sets.",
-    ));
-    lines.push(GuideLine::plain(
-        "  Sticker sets: Tab / Shift+Tab switches sets; scroll moves the sticker selection.",
-    ));
+    lines.push(GuideLine::plain(t!("tui-guide-mouse-scroll")));
+    lines.push(GuideLine::plain(t!("tui-guide-mouse-chats")));
+    lines.push(GuideLine::plain(t!("tui-guide-mouse-menus")));
+    lines.push(GuideLine::plain(t!("tui-guide-mouse-stickers")));
+    lines.push(GuideLine::plain(t!("tui-guide-mouse-sets")));
     lines.push(GuideLine::plain(""));
 
     // Configuration section
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::heading("Configuration"));
+    lines.push(GuideLine::heading(t!("tui-guide-configuration")));
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::plain(
-        "Keybindings can be customized by editing:",
-    ));
+    lines.push(GuideLine::plain(t!("tui-guide-keymap-file")));
     lines.push(GuideLine::code("  ~/.config/tgrs/keymap.toml"));
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::plain("Format:"));
+    lines.push(GuideLine::plain(t!("tui-guide-format")));
     lines.push(GuideLine::plain("  [component_name]"));
     lines.push(GuideLine::plain("  keymap = ["));
     lines.push(GuideLine::plain(
@@ -216,11 +224,9 @@ fn guide_lines(guide: &CommandGuide) -> Vec<GuideLine> {
     ));
     lines.push(GuideLine::plain("  ]"));
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::plain(
-        "Available components: core_window, chat_list, archive_list, topic_list, chat, prompt, command_guide, search_overlay, message_actions, file_upload_explorer, pinned_messages_popup, picker, sticker_picker, chat_actions, profile, find_chat, edit_profile, report, blocked_list, sessions, forward, downloads, storage, notification_settings, privacy, leader_menu, send_as",
-    ));
+    lines.push(GuideLine::plain(t!("tui-guide-components")));
     lines.push(GuideLine::plain(""));
-    lines.push(GuideLine::plain("Example:"));
+    lines.push(GuideLine::plain(t!("tui-guide-example")));
     lines.push(GuideLine::code("  [core_window]"));
     lines.push(GuideLine::code("  keymap = ["));
     lines.push(GuideLine::code(
@@ -249,7 +255,7 @@ fn keybindings_section(title: &str, keymap: &HashMap<Event, ActionBinding>) -> V
                 // For multiple key bindings, just show the first key
                 bindings.push(format_keybinding(
                     event,
-                    Some(&"Multiple keys...".to_string()),
+                    Some(&t!("tui-guide-multiple-keys").to_string()),
                 ));
             }
         }

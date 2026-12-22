@@ -2,6 +2,7 @@
 //! paths, or an image pasted from the clipboard.
 
 use std::path::{Path, PathBuf};
+use tgrs_core::t;
 
 /// The files in a paste that is nothing but paths of existing files, as
 /// terminals paste them when files are dropped on the window: separated by
@@ -135,7 +136,9 @@ pub fn uri_list_files(list: &str) -> Option<Vec<PathBuf>> {
     all_files.then_some(paths)
 }
 
-const NOTHING_TO_PASTE: &str = "No image or file on the clipboard.";
+fn nothing_to_paste() -> &'static str {
+    t!("attachment-empty")
+}
 
 /// The files to attach from the clipboard: copied files as they are, or the
 /// image on it saved in the temporary directory, in the format it was
@@ -155,12 +158,12 @@ pub fn clipboard_attachments() -> Result<Vec<PathBuf>, String> {
 /// temporary directory.
 fn save_pasted(bytes: &[u8], ext: &str) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join("tgrs-clipboard");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't save the image: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
     let path = dir.join(format!("clipboard-{stamp}.{ext}"));
-    std::fs::write(&path, bytes).map_err(|e| format!("Can't save the image: {e}"))?;
+    std::fs::write(&path, bytes).map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
     Ok(path)
 }
 
@@ -176,7 +179,9 @@ mod wayland {
 
     use wl_clipboard_rs::paste::{self, ClipboardType, Error, MimeType, Seat};
 
-    use super::{ClipboardPick, NOTHING_TO_PASTE, clipboard_picks, save_pasted, uri_list_files};
+    use tgrs_core::t;
+
+    use super::{ClipboardPick, clipboard_picks, nothing_to_paste, save_pasted, uri_list_files};
 
     /// None when there's no Wayland clipboard to ask (an X11 session, or a
     /// compositor without the protocol), so the fallback is tried.
@@ -185,7 +190,7 @@ mod wayland {
         {
             Ok(offered) => offered,
             Err(Error::ClipboardEmpty | Error::NoSeats) => {
-                return Some(Err(NOTHING_TO_PASTE.to_owned()));
+                return Some(Err(nothing_to_paste().to_owned()));
             }
             Err(e) => {
                 tracing::debug!("No Wayland clipboard: {e}");
@@ -199,7 +204,7 @@ mod wayland {
             };
             let bytes = match read(mime) {
                 Ok(bytes) => bytes,
-                Err(e) => return Some(Err(format!("Can't read the clipboard: {e}"))),
+                Err(e) => return Some(Err(t!("attachment-not-read", error = e.to_string()))),
             };
             match pick {
                 ClipboardPick::Files => {
@@ -212,7 +217,7 @@ mod wayland {
                 }
             }
         }
-        Some(Err(NOTHING_TO_PASTE.to_owned()))
+        Some(Err(nothing_to_paste().to_owned()))
     }
 
     fn read(mime: &str) -> Result<Vec<u8>, String> {
@@ -232,7 +237,7 @@ mod wayland {
 /// and Wayland compositors without the data-control protocol.
 fn fallback_attachments() -> Result<Vec<PathBuf>, String> {
     let mut clipboard =
-        arboard::Clipboard::new().map_err(|e| format!("Can't read the clipboard: {e}"))?;
+        arboard::Clipboard::new().map_err(|e| t!("attachment-not-read", error = e.to_string()))?;
     if let Ok(files) = clipboard.get().file_list()
         && !files.is_empty()
         && files.iter().all(|path| path.is_file())
@@ -245,24 +250,24 @@ fn fallback_attachments() -> Result<Vec<PathBuf>, String> {
 #[cfg(feature = "media-preview")]
 fn fallback_image(clipboard: &mut arboard::Clipboard) -> Result<PathBuf, String> {
     let image = clipboard.get_image().map_err(|e| match e {
-        arboard::Error::ContentNotAvailable => NOTHING_TO_PASTE.to_owned(),
-        e => format!("Can't read the clipboard: {e}"),
+        arboard::Error::ContentNotAvailable => nothing_to_paste().to_owned(),
+        e => t!("attachment-not-read", error = e.to_string()),
     })?;
     let width = u32::try_from(image.width).map_err(|e| e.to_string())?;
     let height = u32::try_from(image.height).map_err(|e| e.to_string())?;
     let buffer = image::RgbaImage::from_raw(width, height, image.bytes.into_owned())
-        .ok_or("The clipboard image is malformed.")?;
+        .ok_or(t!("attachment-malformed"))?;
     let mut png = std::io::Cursor::new(Vec::new());
     buffer
         .write_to(&mut png, image::ImageFormat::Png)
-        .map_err(|e| format!("Can't save the image: {e}"))?;
+        .map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
     save_pasted(png.get_ref(), "png")
 }
 
 /// arboard hands images over decoded; without an encoder they can't be saved.
 #[cfg(not(feature = "media-preview"))]
 fn fallback_image(_: &mut arboard::Clipboard) -> Result<PathBuf, String> {
-    Err("Pasting images here needs tgrs built with the media-preview feature.".to_owned())
+    Err(t!("attachment-needs-feature").to_owned())
 }
 
 #[cfg(test)]

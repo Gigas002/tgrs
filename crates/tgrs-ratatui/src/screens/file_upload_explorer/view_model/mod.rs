@@ -1,6 +1,7 @@
 //! What the file explorer shows around the files: the title, what is selected, and the keys.
 
 use super::FileUploadExplorer;
+use tgrs_core::t;
 
 /// The file explorer's frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,13 +20,17 @@ pub fn build(screen: &FileUploadExplorer) -> Option<ExplorerVm> {
         return None;
     }
     let current = screen.explorer.current();
-    let kind = if current.is_dir { "dir" } else { "file" };
+    let kind = if current.is_dir {
+        t!("tui-explorer-dir")
+    } else {
+        t!("tui-explorer-file")
+    };
     Some(ExplorerVm {
-        title: "File Upload".to_owned(),
-        selected: format!("Selected: {} ({kind})", current.name),
+        title: t!("tui-explorer-title").to_owned(),
+        selected: t!("tui-explorer-selected", name = current.name, kind = kind),
         hint: match screen.attached.len() {
-            0 => "Enter=upload  a=attach more  Esc/q=cancel".to_owned(),
-            n => format!("Enter=upload with the {n} attached  a=attach more  Esc/q=close"),
+            0 => t!("tui-explorer-hint").to_owned(),
+            n => t!("tui-explorer-hint-attached", count = n),
         },
     })
 }

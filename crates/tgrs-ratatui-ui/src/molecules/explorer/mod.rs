@@ -51,29 +51,39 @@ pub struct Entry {
 /// A file explorer, starting in a folder.
 pub struct Explorer {
     inner: FileExplorer,
+    entries_label: fn(usize) -> String,
 }
 
 impl Explorer {
     /// An explorer in `dir`, or in the working directory when `dir` can't be read.
     ///
+    /// `entries_label` says how many entries a folder has.
+    ///
     /// # Errors
     ///
     /// Neither folder can be read.
-    pub fn new(dir: PathBuf, theme: &Theme) -> io::Result<Self> {
+    pub fn new(
+        dir: PathBuf,
+        theme: &Theme,
+        entries_label: fn(usize) -> String,
+    ) -> io::Result<Self> {
         let inner = match FileExplorerBuilder::default()
             .working_dir(dir)
-            .theme(look(theme))
+            .theme(look(theme, entries_label))
             .build()
         {
             Ok(inner) => inner,
-            Err(_) => FileExplorerBuilder::build_with_theme(look(theme))?,
+            Err(_) => FileExplorerBuilder::build_with_theme(look(theme, entries_label))?,
         };
-        Ok(Self { inner })
+        Ok(Self {
+            inner,
+            entries_label,
+        })
     }
 
     /// Takes the look of `theme`.
     pub fn set_theme(&mut self, theme: &Theme) {
-        self.inner.set_theme(look(theme));
+        self.inner.set_theme(look(theme, self.entries_label));
     }
 
     /// Goes to `dir`.
@@ -120,8 +130,8 @@ impl Explorer {
     }
 }
 
-/// The explorer's look from `theme`.
-fn look(theme: &Theme) -> ratatui_explorer::Theme {
+/// The explorer's look from `theme`; `entries_label` says how many entries there are.
+fn look(theme: &Theme, entries_label: fn(usize) -> String) -> ratatui_explorer::Theme {
     let base = theme.style(HighlightGroup::Normal);
     let label = theme.style(HighlightGroup::Timestamp);
     let selected = theme.style(HighlightGroup::SelectedRow);
@@ -140,7 +150,7 @@ fn look(theme: &Theme) -> ratatui_explorer::Theme {
         })
         .with_title_bottom(move |explorer: &FileExplorer| {
             let entries = explorer.files().len();
-            Line::from(vec![Span::styled(format!("[{entries} entries]"), label)])
+            Line::from(vec![Span::styled(entries_label(entries), label)])
                 .alignment(Alignment::Right)
         })
         .with_style(base)

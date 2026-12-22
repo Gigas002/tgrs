@@ -7,6 +7,7 @@ use tdlib_rs::{
 use tgrs_core::model::{
     DeviceKind, SessionEntry, SignInAlert, format_timestamp, session::join_non_empty,
 };
+use tgrs_core::t;
 
 fn device_kind(device_type: &SessionDeviceType) -> DeviceKind {
     match device_type {
@@ -40,7 +41,7 @@ pub fn session_entry_from_td(session: &Session) -> SessionEntry {
         location: session.location.trim().to_owned(),
         ip_address: session.ip_address.trim().to_owned(),
         last_active: if session.is_current {
-            "online".to_owned()
+            t!("status-online").to_owned()
         } else {
             format_timestamp(session.last_active_date)
         },

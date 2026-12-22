@@ -8,11 +8,12 @@ use tgrs_app::{
     session::{
         Action, Menu, MessageOp, Open,
         view_model::{
-            chat::{ChatVm, NO_CHAT, RowVm},
+            chat::{ChatVm, RowVm, no_chat},
             message::MessageVm,
         },
     },
 };
+use tgrs_core::t;
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
@@ -55,11 +56,8 @@ fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
     let Some(vm) = state.session.chat_vm() else {
         return flex_col((
-            date_pill(NO_CHAT.to_owned(), theme),
-            muted_label(
-                "Shared config: ~/.config/tgrs/config.toml".to_owned(),
-                theme,
-            ),
+            date_pill(no_chat().to_owned(), theme),
+            muted_label(t!("gui-config-hint").to_owned(), theme),
         ))
         .main_axis_alignment(MainAxisAlignment::Center)
         .cross_axis_alignment(CrossAxisAlignment::Center)
@@ -231,7 +229,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
             )
         });
         let down_label = if c.can_return {
-            "↩ Back".to_owned()
+            t!("gui-back").to_owned()
         } else if c.unread > 0 {
             format!("↓ {}", c.unread)
         } else {
@@ -239,7 +237,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         };
         flex_row((
             chip_button(
-                "↑ Edit last".to_owned(),
+                t!("gui-edit-last").to_owned(),
                 false,
                 theme,
                 act(Action::EditLastOwn),
@@ -321,7 +319,11 @@ fn message_view(
         is_outgoing: m.outgoing,
         is_selected: m.selected || m.highlighted || menu_target == Some(mid),
         is_multi_select: multi,
-        can_open_media: m.media.as_ref().is_some_and(|md| md.opens_externally),
+        open_label: m
+            .media
+            .as_ref()
+            .is_some_and(|md| md.opens_externally)
+            .then(|| t!("gui-open").to_owned()),
         first_link: link.clone(),
         max_bubble_width: MSG_MAX_WIDTH,
     };

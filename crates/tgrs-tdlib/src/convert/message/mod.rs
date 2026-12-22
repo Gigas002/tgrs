@@ -9,6 +9,7 @@ use tgrs_core::model::{
     ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
     Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle, format_timestamp,
 };
+use tgrs_core::t;
 
 use super::td_enums::{reply_to_message_from_td, reply_to_story_from_td};
 
@@ -377,45 +378,35 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
             },
         ),
         MessageContent::MessageCall(call) => {
-            let call_type = if call.is_video {
-                "📹 Video Call"
-            } else {
-                "📞 Call"
+            let text = match (call.is_video, call.duration > 0) {
+                (true, false) => t!("message-video-call").to_owned(),
+                (false, false) => t!("message-call").to_owned(),
+                (true, true) => t!("message-video-call-lasted", seconds = call.duration),
+                (false, true) => t!("message-call-lasted", seconds = call.duration),
             };
-            let duration_text = if call.duration > 0 {
-                format!(" ({}s)", call.duration)
-            } else {
-                String::new()
-            };
-            (
-                single_line(format!("{call_type}{duration_text}")),
-                MessageContentType::Other,
-            )
+            (single_line(text), MessageContentType::Other)
         }
         MessageContent::MessageVideoChatStarted(_) => (
-            single_line("📹 Video chat started"),
+            single_line(t!("message-video-chat-started")),
             MessageContentType::Other,
         ),
         MessageContent::MessageVideoChatEnded(ended) => {
-            let duration_text = if ended.duration > 0 {
-                format!(" ({}s)", ended.duration)
+            let text = if ended.duration > 0 {
+                t!("message-video-chat-lasted", seconds = ended.duration)
             } else {
-                String::new()
+                t!("message-video-chat-ended").to_owned()
             };
-            (
-                single_line(format!("📹 Video chat ended{duration_text}")),
-                MessageContentType::Other,
-            )
+            (single_line(text), MessageContentType::Other)
         }
         MessageContent::MessageVideoChatScheduled(scheduled) => (
-            single_line(format!(
-                "📹 Video chat scheduled for {}",
-                format_timestamp(scheduled.start_date)
+            single_line(t!(
+                "message-video-chat-scheduled",
+                time = format_timestamp(scheduled.start_date)
             )),
             MessageContentType::Other,
         ),
         MessageContent::MessageInviteVideoChatParticipants(_) => (
-            single_line("📹 Invited to video chat"),
+            single_line(t!("message-invited-to-video-chat")),
             MessageContentType::Other,
         ),
         _ => (vec![Vec::new()], MessageContentType::Other),

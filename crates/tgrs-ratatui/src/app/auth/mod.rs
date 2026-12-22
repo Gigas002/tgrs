@@ -1,6 +1,7 @@
 //! Interactive login on the terminal, before the TUI starts.
 
 use std::io::{self, BufRead, IsTerminal, Write};
+use tgrs_core::t;
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -160,47 +161,43 @@ pub(crate) fn read_masked(
 
 impl Authenticator for StdinAuthenticator {
     fn login(&mut self) -> Login {
-        parse_login(&Self::ask(
-            "Enter your phone number (include the country calling code), or `qr` to log in with a QR code:",
-        ))
+        parse_login(&Self::ask(t!("cli-sign-in-phone")))
     }
 
     fn code(&mut self) -> String {
-        Self::ask("Enter the verification code:")
+        Self::ask(t!("cli-sign-in-code"))
     }
 
     fn email_address(&mut self) -> String {
-        Self::ask("Enter your email address:")
+        Self::ask(t!("cli-sign-in-email"))
     }
 
     fn email_code(&mut self) -> String {
-        Self::ask("Enter the email authentication code:")
+        Self::ask(t!("cli-sign-in-email-code"))
     }
 
     fn password(&mut self) -> String {
-        Self::ask_secret("Enter your password:")
+        Self::ask_secret(t!("cli-sign-in-password"))
     }
 
     fn registration(&mut self) -> (String, String) {
         (
-            Self::ask("Enter your first name:"),
-            Self::ask("Enter your last name:"),
+            Self::ask(t!("cli-sign-in-first-name")),
+            Self::ask(t!("cli-sign-in-last-name")),
         )
     }
 
     fn confirm_link(&mut self, link: &str) {
         if std::mem::replace(&mut self.qr_code_shown, true) {
-            println!("\nThe QR code expired, scan this one instead:");
+            println!("\n{}", t!("cli-sign-in-qr-expired"));
         } else {
-            println!(
-                "On a phone logged in to Telegram, open Settings > Devices > Link Desktop Device and scan this QR code:"
-            );
+            println!("{}", t!("cli-sign-in-qr"));
         }
         match qr_code_text(link, io::stdout().is_terminal()) {
             Some(code) => println!("{code}"),
             None => tracing::error!("the login link doesn't fit in a QR code"),
         }
-        println!("Or open this link there: {link}");
+        println!("{}", t!("cli-sign-in-link", link = link));
     }
 
     fn report_error(&mut self, message: &str) {

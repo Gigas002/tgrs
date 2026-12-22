@@ -1,5 +1,7 @@
 //! What the title bar says, from the version and who is signed in.
 
+use tgrs_core::t;
+
 /// The title bar's line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleBarVm {
@@ -29,10 +31,10 @@ pub fn build(version: &str, my_name: Option<&str>) -> TitleBarVm {
         title: format!("tgrs - v{version}"),
         status: match my_name {
             Some(name) => Status::Connected {
-                label: "Connected as".to_owned(),
+                label: t!("tui-title-bar-connected-as").to_owned(),
                 name: name.to_owned(),
             },
-            None => Status::Loading("Loading...".to_owned()),
+            None => Status::Loading(t!("tui-title-bar-loading").to_owned()),
         },
     }
 }

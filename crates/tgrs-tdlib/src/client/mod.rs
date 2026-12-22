@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tgrs_core::t;
 
 use tdlib_rs::enums::{
     self, AuthorizationState, BlockList, ChatList, ForumTopics, FoundChatMessages,
@@ -1303,7 +1304,7 @@ impl Requests {
             _ => {
                 return Err(TdError {
                     code: 400,
-                    message: format!("@{bot_username} is not a bot"),
+                    message: t!("client-not-a-bot", name = bot_username),
                 });
             }
         };
@@ -1364,7 +1365,7 @@ impl Requests {
         message: String,
     ) -> Result<tdlib_rs::types::Message, TdError> {
         let formatted = self.parse_formatted_text(message).await;
-        self.send_content(to, text_content(formatted), "a message")
+        self.send_content(to, text_content(formatted), t!("client-a-message"))
             .await
     }
 
@@ -1441,7 +1442,9 @@ impl Requests {
             };
             let sent = if let [path] = group.as_slice() {
                 let content = file_content(path.clone(), caption, send_as);
-                self.send_content(to, content, "a file").await.map(|_| ())
+                self.send_content(to, content, t!("client-a-file"))
+                    .await
+                    .map(|_| ())
             } else {
                 let contents = group
                     .iter()
@@ -1490,7 +1493,7 @@ impl Requests {
             },
             emoji: sticker.emoji.clone(),
         });
-        self.send_content(to, content, "a sticker").await
+        self.send_content(to, content, t!("client-a-sticker")).await
     }
 
     /// The installed sticker sets, without their stickers, and before them
@@ -1581,7 +1584,7 @@ impl Requests {
         if available.unavailability_reason.is_some() {
             return Err(TdError {
                 code: 400,
-                message: "reactions aren't available to you here".to_owned(),
+                message: t!("client-no-reactions").to_owned(),
             });
         }
         let mut emoji: Vec<String> = Vec::new();

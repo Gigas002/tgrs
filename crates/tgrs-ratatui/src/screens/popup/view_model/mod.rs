@@ -13,6 +13,7 @@ use tgrs_app::{
         },
     },
 };
+use tgrs_core::t;
 
 use crate::{
     app::{
@@ -239,7 +240,7 @@ fn menu_popup(session: &Session, keymap: &Keymap, menu: Menu, vm: MenuVm) -> Pop
             ..Entry::default()
         });
         entries.extend(editable.map(|id| Entry {
-            label: "Edit in the external editor".to_owned(),
+            label: t!("tui-popup-external-editor").to_owned(),
             keys: shortest_first(keymap.get_key_of_single_action(
                 ComponentName::Chat,
                 Action::SelectedMessage(MessageCommand::EditInEditor),
@@ -249,17 +250,17 @@ fn menu_popup(session: &Session, keymap: &Keymap, menu: Menu, vm: MenuVm) -> Pop
         }));
     }
     entries.extend(vm.reactions.into_iter().map(|(emoji, action)| Entry {
-        label: format!("React {emoji}"),
+        label: t!("tui-popup-react", emoji = emoji),
         action: Some(Action::Session(action)),
         ..Entry::default()
     }));
     PopupVm {
         title: match menu {
-            Menu::Message { .. } => "Message".to_owned(),
+            Menu::Message { .. } => t!("tui-popup-message").to_owned(),
             Menu::Chat { chat_id } => session
                 .store
                 .name_from_chats(chat_id)
-                .unwrap_or_else(|| "Chat".to_owned()),
+                .unwrap_or_else(|| t!("tui-popup-chat").to_owned()),
         },
         entries,
         ..PopupVm::default()

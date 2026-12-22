@@ -2,6 +2,7 @@
 //! sending: a JPEG XL becomes a JPEG, as Telegram Desktop does.
 
 use std::path::{Path, PathBuf};
+use tgrs_core::t;
 
 use tgrs_tdlib::client::{self, SendAs};
 
@@ -57,7 +58,11 @@ fn prepare_in(paths: Vec<String>, send_as: SendAs, dir: &Path) -> (Vec<String>, 
                     let name = Path::new(&path)
                         .file_name()
                         .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                    problems.push(format!("{name} is sent as a file: {e}"));
+                    problems.push(t!(
+                        "photo-is-sent-as-a-file",
+                        name = name,
+                        error = e.to_string()
+                    ));
                     path
                 }
             }
@@ -69,9 +74,10 @@ fn prepare_in(paths: Vec<String>, send_as: SendAs, dir: &Path) -> (Vec<String>, 
 /// A JPEG of the JPEG XL at `path`, saved in `dir`.
 #[cfg(feature = "jxl")]
 fn convert(path: &Path, dir: &Path) -> Result<PathBuf, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("can't read it: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| t!("photo-cant-read-it", error = e.to_string()))?;
     let jpeg = jxl_to_jpeg(&bytes)?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("can't save the photo: {e}"))?;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| t!("photo-cant-save-the-photo", error = e.to_string()))?;
     let stem = path
         .file_stem()
         .map_or_else(|| "photo".into(), |s| s.to_string_lossy());
@@ -79,13 +85,14 @@ fn convert(path: &Path, dir: &Path) -> Result<PathBuf, String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
     let out = dir.join(format!("{stem}-{stamp}.jpg"));
-    std::fs::write(&out, jpeg).map_err(|e| format!("can't save the photo: {e}"))?;
+    std::fs::write(&out, jpeg)
+        .map_err(|e| t!("photo-cant-save-the-photo", error = e.to_string()))?;
     Ok(out)
 }
 
 #[cfg(not(feature = "jxl"))]
 fn convert(_: &Path, _: &Path) -> Result<PathBuf, String> {
-    Err("tgrs is built without the jxl feature".to_owned())
+    Err(t!("photo-needs-feature").to_owned())
 }
 
 /// The first frame of a JPEG XL as a JPEG: oriented, flattened onto white,
@@ -94,7 +101,7 @@ fn convert(_: &Path, _: &Path) -> Result<PathBuf, String> {
 pub fn jxl_to_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let decoded = decode_jxl(bytes)?;
     let rgba = image::RgbaImage::from_raw(decoded.width, decoded.height, decoded.rgba)
-        .ok_or("the decoded image has the wrong size")?;
+        .ok_or(t!("photo-wrong-size"))?;
     let rgba = fit(rgba, MAX_SIDE);
     let rgb = on_white(&rgba);
     let mut jpeg = Vec::new();
@@ -111,7 +118,7 @@ pub fn jxl_to_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
             rgb.height(),
             image::ExtendedColorType::Rgb8,
         )
-        .map_err(|e| format!("can't encode it as a JPEG: {e}"))?;
+        .map_err(|e| t!("photo-not-encoded", error = e.to_string()))?;
     Ok(jpeg)
 }
 
@@ -135,7 +142,7 @@ fn decode_jxl(mut input: &[u8]) -> Result<Decoded, String> {
         JxlPixelFormat,
     };
 
-    let invalid = |e: jxl::error::Error| format!("not a valid JPEG XL image ({e})");
+    let invalid = |e: jxl::error::Error| t!("photo-not-jxl", error = e.to_string());
     let mut options = JxlDecoderOptions::default();
     options.sample_limit = Some(SAMPLE_LIMIT);
     let mut decoder = JxlDecoder::new(options);
@@ -149,7 +156,7 @@ fn decode_jxl(mut input: &[u8]) -> Result<Decoded, String> {
             .map_err(invalid)?;
         match event {
             Event::BasicInfo => {
-                let info = decoder.basic_info().ok_or("no image header")?;
+                let info = decoder.basic_info().ok_or(t!("photo-no-image-header"))?;
                 let (width, height) = info.size;
                 let extra_channels = info.extra_channels.len();
                 decoder
@@ -158,16 +165,16 @@ fn decode_jxl(mut input: &[u8]) -> Result<Decoded, String> {
                 let len = width
                     .checked_mul(height)
                     .and_then(|n| n.checked_mul(4))
-                    .ok_or("the image is too large")?;
+                    .ok_or(t!("photo-the-image-is-too-large"))?;
                 pixels = Some((width, height, vec![0; len]));
             }
             Event::FrameHeader => {}
             // The first frame is the photo; an animation's others are left.
             Event::FrameComplete { .. } | Event::Complete => break,
-            Event::NeedMoreInput { .. } => return Err("the file is cut short".to_owned()),
+            Event::NeedMoreInput { .. } => return Err(t!("photo-the-file-is-cut-short").to_owned()),
         }
     }
-    let (width, height, rgba) = pixels.ok_or("no image in the file")?;
+    let (width, height, rgba) = pixels.ok_or(t!("photo-no-image-in-the-file"))?;
     let srgb = JxlColorProfile::Simple(JxlColorEncoding::srgb(false));
     let icc = decoder
         .output_color_profile()
@@ -175,8 +182,8 @@ fn decode_jxl(mut input: &[u8]) -> Result<Decoded, String> {
         .and_then(|profile| profile.try_as_icc())
         .map(|icc| icc.into_owned());
     Ok(Decoded {
-        width: u32::try_from(width).map_err(|_| "the image is too wide")?,
-        height: u32::try_from(height).map_err(|_| "the image is too tall")?,
+        width: u32::try_from(width).map_err(|_| t!("photo-the-image-is-too-wide"))?,
+        height: u32::try_from(height).map_err(|_| t!("photo-the-image-is-too-tall"))?,
         rgba,
         icc,
     })

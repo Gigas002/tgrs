@@ -6,6 +6,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, CString, c_char};
+use tgrs_core::t;
 
 use serde_json::{Value, json};
 
@@ -24,7 +25,7 @@ pub(crate) fn execute(request: &Value) -> Result<Value, String> {
     let response = unsafe {
         let response = td_execute(request.as_ptr());
         if response.is_null() {
-            return Err("TDLib returned no response".into());
+            return Err(t!("execute-no-response").into());
         }
         CStr::from_ptr(response).to_string_lossy().into_owned()
     };
@@ -32,7 +33,7 @@ pub(crate) fn execute(request: &Value) -> Result<Value, String> {
     if response["@type"] == "error" {
         return Err(response["message"]
             .as_str()
-            .unwrap_or("unknown error")
+            .unwrap_or(t!("execute-unknown-error"))
             .into());
     }
     Ok(response)

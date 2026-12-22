@@ -57,7 +57,7 @@ flowchart TD
 <!-- crates:begin -->
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
-| `tgrs-core` |  |  |  |
+| `tgrs-core` |  |  | `fluent-bundle` |
 | `tgrs-tdlib` | `tgrs-core` |  | `serde_json`, `tdlib-rs` |
 | `tgrs-app` | `tgrs-core`, `tgrs-tdlib` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
@@ -76,7 +76,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `gpui`, `gpui_platform`, `image`, `masonry`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
+  `clap`, `crossterm`, `dirs`, `fluent-bundle`, `gpui`, `gpui_platform`, `image`, `masonry`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -85,7 +85,7 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, and open-chat message cache (`open_chat/`) | IO, TDLib, rendering, config |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`), and the texts of every frontend (`i18n/`, Fluent files embedded from [assets/locales/](../assets/locales/)) | IO, TDLib, rendering, config |
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` | replacing `tdlib-rs`, rendering, CLI, config |
 | `tgrs-app` | Application and desktop services | The shared icons and design tokens (`assets`, embedded from the repository's [assets/](../assets/)), shared view-models (`session`: screen state, actions, `update`), every request to Telegram and its answer (`bridge`: sign-in, the database's key, the ordered queues, the offline demo), shared config (`config.toml`, `theme.toml`), resolved settings, XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | The terminal's look: `tokens/`, `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |

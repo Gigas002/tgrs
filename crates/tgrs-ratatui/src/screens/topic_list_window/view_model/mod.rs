@@ -2,6 +2,7 @@
 
 use super::TopicListWindow;
 use crate::widgets::list_row::{self, PaneProps};
+use tgrs_core::t;
 
 /// What `list` shows.
 pub fn build(list: &TopicListWindow) -> PaneProps {
@@ -9,9 +10,9 @@ pub fn build(list: &TopicListWindow) -> PaneProps {
     let today = list.app_context.today();
     let open = list.app_context.store().open_topic_id();
     PaneProps {
-        title: "Topics".to_owned(),
+        title: t!("tui-topic-list-topics").to_owned(),
         focused: list.focused,
-        empty: Some("Loading topics…".to_owned()),
+        empty: Some(t!("tui-topic-list-loading-topics").to_owned()),
         rows: list
             .visible_topics
             .iter()

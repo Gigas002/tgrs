@@ -1,6 +1,7 @@
 //! How much disk space Telegram's files and database take, to free some.
 
 use super::message::format_size;
+use crate::t;
 
 /// The files kept for one chat.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,9 +20,9 @@ impl ChatStorage {
     /// The title, or what stands for it, e.g. `Other files`.
     pub fn name(&self) -> String {
         match (self.chat_id, self.title.is_empty()) {
-            (0, _) => "Other files".to_owned(),
+            (0, _) => t!("storage-other-files").to_owned(),
             (_, false) => self.title.clone(),
-            (id, true) => format!("Chat {id}"),
+            (id, true) => t!("storage-chat", id = id),
         }
     }
 
@@ -59,20 +60,16 @@ impl StorageUsage {
 
     /// E.g. `Files 120.0 MiB (300 files) · Database 20.0 MiB · Log 1.0 MiB`.
     pub fn summary(&self) -> String {
-        format!(
-            "Files {} ({}) · Database {} · Log {}",
-            format_size(self.files_size),
-            files(self.file_count),
-            format_size(self.database_size),
-            format_size(self.log_size)
+        t!(
+            "storage-summary",
+            size = format_size(self.files_size),
+            files = files(self.file_count),
+            database = format_size(self.database_size),
+            log = format_size(self.log_size),
         )
     }
 }
 
 fn files(count: i32) -> String {
-    if count == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{count} files")
-    }
+    t!("storage-files", count = count)
 }

@@ -1,3 +1,5 @@
+use crate::t;
+
 /// A new message TDLib wants the user to be notified about.
 ///
 /// TDLib already applied the chat's notification settings (muted chats,
@@ -22,7 +24,7 @@ impl MessageAlert {
     /// The notification title: `Sender in Chat`, or just the chat.
     pub fn title(&self) -> String {
         match &self.sender_name {
-            Some(sender) => format!("{sender} in {}", self.chat_title),
+            Some(sender) => t!("alert-title", sender = sender, chat = self.chat_title),
             None => self.chat_title.clone(),
         }
     }

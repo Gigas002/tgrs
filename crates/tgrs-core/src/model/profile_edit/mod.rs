@@ -1,5 +1,7 @@
 //! Your own profile as you edit it: name, bio and username.
 
+use crate::t;
+
 /// Longest first or last name Telegram takes.
 pub const NAME_MAX_LENGTH: usize = 64;
 /// Shortest username you can set yourself.
@@ -27,10 +29,10 @@ impl ProfileField {
     /// The field's name, as shown.
     pub fn label(self) -> &'static str {
         match self {
-            Self::FirstName => "First name",
-            Self::LastName => "Last name",
-            Self::Bio => "Bio",
-            Self::Username => "Username",
+            Self::FirstName => t!("profile-edit-first-name"),
+            Self::LastName => t!("profile-edit-last-name"),
+            Self::Bio => t!("profile-edit-bio"),
+            Self::Username => t!("profile-edit-username"),
         }
     }
 
@@ -130,12 +132,16 @@ impl ProfileEdit {
         if edit.first_name.is_empty() {
             return Some((
                 ProfileField::FirstName,
-                "The first name can't be empty".into(),
+                t!("profile-edit-first-name-empty").into(),
             ));
         }
         for field in [ProfileField::FirstName, ProfileField::LastName] {
             if edit.get(field).chars().count() > NAME_MAX_LENGTH {
-                let message = format!("{} has at most {NAME_MAX_LENGTH} characters", field.label());
+                let message = t!(
+                    "profile-edit-too-long",
+                    field = field.label(),
+                    limit = NAME_MAX_LENGTH
+                );
                 return Some((field, message));
             }
         }
@@ -150,7 +156,7 @@ impl ProfileEdit {
         if !valid_username {
             return Some((
                 ProfileField::Username,
-                "A username has 5-32 letters, digits or _".into(),
+                t!("profile-edit-username-rules").into(),
             ));
         }
         None
@@ -181,34 +187,36 @@ impl ProfileEdit {
 pub fn profile_change_failure(change: &ProfileChange, error: &str) -> (ProfileField, String) {
     let message = match change {
         ProfileChange::Username(name) if error.contains("OCCUPIED") => {
-            format!("@{name} is taken")
+            t!("profile-edit-username-taken", name = name)
         }
         ProfileChange::Username(name) if error.contains("INVALID") => {
-            format!("@{name} isn't a valid username")
+            t!("profile-edit-username-invalid", name = name)
         }
         ProfileChange::Username(_) if error.contains("FLOOD") => {
-            "Too many username changes, try again later".to_owned()
+            t!("profile-edit-username-flood").to_owned()
         }
-        ProfileChange::Bio(_) if error.contains("TOO_LONG") => "The bio is too long".to_owned(),
+        ProfileChange::Bio(_) if error.contains("TOO_LONG") => {
+            t!("profile-edit-bio-too-long").to_owned()
+        }
         ProfileChange::Name { .. } if error.contains("FIRSTNAME_INVALID") => {
-            "The first name isn't valid".to_owned()
+            t!("profile-edit-first-name-invalid").to_owned()
         }
         ProfileChange::Name { .. } if error.contains("LASTNAME_INVALID") => {
             return (
                 ProfileField::LastName,
-                "The last name isn't valid".to_owned(),
+                t!("profile-edit-last-name-invalid").to_owned(),
             );
         }
-        change => format!("Can't save the {}: {error}", noun(change)),
+        change => t!("profile-edit-failed", what = noun(change), error = error),
     };
     (change.field(), message)
 }
 
 fn noun(change: &ProfileChange) -> &'static str {
     match change {
-        ProfileChange::Name { .. } => "name",
-        ProfileChange::Bio(_) => "bio",
-        ProfileChange::Username(_) => "username",
+        ProfileChange::Name { .. } => t!("profile-edit-the-name"),
+        ProfileChange::Bio(_) => t!("profile-edit-the-bio"),
+        ProfileChange::Username(_) => t!("profile-edit-the-username"),
     }
 }
 

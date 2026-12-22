@@ -3,6 +3,8 @@
 //! D-Bus: GNOME, KDE and wlroots desktops each show their native dialog.
 
 use std::path::PathBuf;
+#[cfg(not(feature = "file-chooser"))]
+use tgrs_core::t;
 
 #[cfg(test)]
 mod tests;
@@ -151,6 +153,6 @@ pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer,
 #[cfg(not(feature = "file-chooser"))]
 pub async fn pick_files<F: Fn() -> bool>(_title: &str, _stop: F) -> Result<Answer, ChooserError> {
     Err(ChooserError::Unavailable(
-        "tgrs was built without the file-chooser feature".to_owned(),
+        t!("file-chooser-needs-feature").to_owned(),
     ))
 }

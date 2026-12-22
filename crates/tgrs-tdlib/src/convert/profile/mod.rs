@@ -2,16 +2,17 @@
 
 use tdlib_rs::{enums::UserStatus, types::Birthdate};
 use tgrs_core::model::format_timestamp;
+use tgrs_core::t;
 
 /// When a user was last seen, e.g. `online` or `recently`; empty if unknown.
 pub fn user_status_text(status: &UserStatus) -> String {
     match status {
         UserStatus::Empty => String::new(),
-        UserStatus::Online(_) => "online".to_owned(),
+        UserStatus::Online(_) => t!("status-online").to_owned(),
         UserStatus::Offline(offline) => format_timestamp(offline.was_online),
-        UserStatus::Recently(_) => "recently".to_owned(),
-        UserStatus::LastWeek(_) => "within a week".to_owned(),
-        UserStatus::LastMonth(_) => "within a month".to_owned(),
+        UserStatus::Recently(_) => t!("status-recently").to_owned(),
+        UserStatus::LastWeek(_) => t!("status-within-a-week").to_owned(),
+        UserStatus::LastMonth(_) => t!("status-within-a-month").to_owned(),
     }
 }
 

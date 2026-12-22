@@ -1,6 +1,7 @@
 //! Loading the open chat: its history, topics and pinned messages, searches and jumps.
 
 use std::sync::atomic::Ordering;
+use tgrs_core::t;
 
 use tgrs_core::model::GlobalSearchHit;
 
@@ -185,8 +186,8 @@ impl Backend {
                 chat_id,
                 message_id: message.id(),
             }),
-            Ok(None) => self.status("No unread mentions"),
-            Err(e) => self.error(format!("Can't find mentions: {}", e.message)),
+            Ok(None) => self.status(t!("history-no-unread-mentions")),
+            Err(e) => self.error(t!("history-cant-find-mentions", error = e.message)),
         }
     }
 
@@ -216,14 +217,14 @@ impl Backend {
                 self.changed(true, true);
             }
             Ok(_) => {}
-            Err(e) => self.error(format!("No topics: {}", e.message)),
+            Err(e) => self.error(t!("history-no-topics", error = e.message)),
         }
     }
 
     pub(super) async fn search(&self, query: String) {
         let chat_id = self.store.open_chat_id_i64();
         if chat_id == 0 {
-            self.status("Open a chat before searching messages.");
+            self.status(t!("history-search-no-chat"));
             return;
         }
         let topic = self.store.open_message_topic();
@@ -233,11 +234,11 @@ impl Backend {
             .await
         {
             Ok(found) => {
-                self.status(format!("Search results: {}", found.len()));
+                self.status(t!("history-search-results", count = found.len()));
                 found
             }
             Err(e) => {
-                self.error(format!("Search failed: {}", e.message));
+                self.error(t!("history-search-failed", error = e.message));
                 Vec::new()
             }
         };
@@ -259,12 +260,12 @@ impl Backend {
                     chat_title: self
                         .store
                         .chat_state(chat_id)
-                        .map_or_else(|| format!("Chat #{chat_id}"), |chat| chat.title),
+                        .map_or_else(|| t!("history-chat", id = chat_id), |chat| chat.title),
                     message,
                 })
                 .collect(),
             Err(e) => {
-                self.error(format!("Search failed: {}", e.message));
+                self.error(t!("history-search-failed", error = e.message));
                 Vec::new()
             }
         };

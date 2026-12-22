@@ -1,5 +1,7 @@
 //! Application orchestration: runs the chosen command and the TUI event loop.
 
+use tgrs_core::t;
+
 /// What the keys and the client ask the app and the UI to do.
 pub mod action;
 pub mod auth;
@@ -415,7 +417,7 @@ async fn handle_app_actions(
                 tui_backend.terminal.clear()?;
                 let edited = match edited {
                     Ok(edited) => edited.map_err(|e| e.to_string()),
-                    Err(e) => Err(format!("The editor failed: {e}")),
+                    Err(e) => Err(t!("tui-editor-failed", error = e.to_string())),
                 };
                 if let Err(e) = &edited {
                     tracing::warn!("{e}");

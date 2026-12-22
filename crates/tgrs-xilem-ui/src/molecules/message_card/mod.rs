@@ -60,8 +60,8 @@ pub struct MessageCardProps {
     pub is_selected: bool,
     /// Whether the chat timeline is currently in multi-select mode.
     pub is_multi_select: bool,
-    /// Whether the message has openable media.
-    pub can_open_media: bool,
+    /// The button that opens the media, e.g. `Open`; none if it can't be.
+    pub open_label: Option<String>,
     /// First clickable link in the message.
     pub first_link: Option<String>,
     /// Maximum bubble width in logical pixels (official `tdesktop` `st::msgMaxWidth = 430.0`).
@@ -144,7 +144,7 @@ fn state_sel_card<
         });
 
     let forward = props.forward_origin.map(|orig| {
-        label(format!("Forwarded from {orig}"))
+        label(orig)
             .text_size(theme.typography.micro)
             .color(theme.palette.accent_text)
     });
@@ -194,8 +194,8 @@ fn state_sel_card<
         .flatten()
         .map(|ml| {
             let open_btn = props
-                .can_open_media
-                .then(|| chip_button("Open".to_owned(), false, theme, on_open_media));
+                .open_label
+                .map(|open| chip_button(open, false, theme, on_open_media));
             flex_row((muted_label(ml, theme), open_btn))
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .gap(Length::px(theme.spacing.sm))

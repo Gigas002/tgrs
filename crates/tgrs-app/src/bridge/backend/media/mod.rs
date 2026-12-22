@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
 };
+use tgrs_core::t;
 
 use tgrs_core::model::{Media, TransferPurpose, TransferState};
 
@@ -38,7 +39,7 @@ impl Backend {
                 if let Err(e) = self.requests.files().pause(file_id).await {
                     self.store
                         .set_transfer_state(file_id, TransferState::Downloading);
-                    self.error(format!("Can't pause: {}", e.message));
+                    self.error(t!("media-cant-pause", error = e.message));
                 }
                 self.changed(false, true);
             }
@@ -50,7 +51,7 @@ impl Backend {
                     if let Some(state) = before {
                         self.store.set_transfer_state(file_id, state);
                     }
-                    self.error(format!("Can't cancel: {}", e.message));
+                    self.error(t!("media-cant-cancel", error = e.message));
                 }
                 self.changed(false, true);
             }
@@ -67,12 +68,14 @@ impl Backend {
                 let file = match self.local_file(file_id, path).await {
                     Ok(path) => playable_animation(file_id, path)
                         .await
-                        .ok_or_else(|| "it can't be converted".to_owned()),
+                        .ok_or_else(|| t!("media-it-cant-be-converted").to_owned()),
                     Err(e) => Err(e),
                 };
                 self.file_ready(file_id, file);
             }
-            BackendCommand::CopyText(text) => self.copy(text, "Copied to clipboard").await,
+            BackendCommand::CopyText(text) => {
+                self.copy(text, t!("media-copied-to-clipboard")).await
+            }
             BackendCommand::PasteAttachment => self.paste_attachment().await,
             BackendCommand::PickFiles => self.pick_files().await,
             other => unreachable!("{other:?} isn't about files"),
@@ -86,7 +89,7 @@ impl Backend {
             .and_then(|message| message.media().cloned());
         match media {
             Some(media) => self.fetch(media, purpose).await,
-            None => self.status("This message has no media."),
+            None => self.status(t!("media-none")),
         }
     }
 
@@ -98,10 +101,14 @@ impl Backend {
         };
         match purpose {
             TransferPurpose::Open => {
-                self.status(format!("Opening {name}…"));
+                self.status(t!("media-opening", name = name));
                 match media::open_with_default_app(Path::new(&path)).await {
-                    Ok(()) => self.status(format!("Opened {name}")),
-                    Err(e) => self.error(format!("Failed to open {name}: {e}")),
+                    Ok(()) => self.status(t!("media-opened", name = name)),
+                    Err(e) => self.error(t!(
+                        "media-failed-to-open",
+                        name = name,
+                        error = e.to_string()
+                    )),
                 }
             }
             TransferPurpose::Save => {
@@ -112,8 +119,14 @@ impl Backend {
                 })
                 .await;
                 match saved {
-                    Ok(Ok(dest)) => self.status(format!("Saved to {}", dest.display())),
-                    Ok(Err(e)) => self.error(format!("Failed to save {name}: {e}")),
+                    Ok(Ok(dest)) => {
+                        self.status(t!("media-saved-to", dest = dest.display().to_string()))
+                    }
+                    Ok(Err(e)) => self.error(t!(
+                        "media-failed-to-save",
+                        name = name,
+                        error = e.to_string()
+                    )),
                     Err(e) => tracing::error!("saving a file failed: {e}"),
                 }
             }
@@ -129,7 +142,7 @@ impl Backend {
         }
         let name = media.suggested_file_name();
         self.store.start_transfer(media, purpose);
-        self.status(format!("Downloading {name}…"));
+        self.status(t!("media-downloading", name = name));
         self.changed(false, true);
         let result = self.requests.files().download(file.id).await;
         // Paused or cancelled meanwhile: not a failure
@@ -146,10 +159,10 @@ impl Backend {
                 self.changed(false, true);
                 return Some(path);
             }
-            Ok(_) => "no file".to_owned(),
+            Ok(_) => t!("media-no-file").to_owned(),
             Err(e) => e.message,
         };
-        self.error(format!("Failed to download {name}: {failure}"));
+        self.error(t!("media-failed-to-download", name = name, error = failure));
         self.store
             .set_transfer_state(file.id, TransferState::Failed(failure));
         self.changed(false, true);
@@ -159,12 +172,16 @@ impl Backend {
     /// Opens a link in the default browser; links with unknown schemes are refused.
     async fn open_url(&self, target: &str) {
         let Some(url) = media::link_url(target) else {
-            self.status(format!("Not opened, not a web link: {target}"));
+            self.status(t!("media-not-a-web-link", target = target));
             return;
         };
         match media::open_url(&url).await {
-            Ok(()) => self.status(format!("Opened {url}")),
-            Err(e) => self.error(format!("Failed to open {url}: {e}")),
+            Ok(()) => self.status(t!("media-opened", name = url)),
+            Err(e) => self.error(t!(
+                "media-failed-to-open",
+                name = url,
+                error = e.to_string()
+            )),
         }
     }
 
@@ -175,7 +192,7 @@ impl Backend {
         }
         match self.requests.files().download(file_id).await {
             Ok(path) if !path.is_empty() => Ok(PathBuf::from(path)),
-            Ok(_) => Err("no file".to_owned()),
+            Ok(_) => Err(t!("media-no-file").to_owned()),
             Err(e) => Err(e.message),
         }
     }
@@ -195,17 +212,17 @@ impl Backend {
         .await;
         match copied {
             Ok(Ok(())) => self.status(done),
-            Ok(Err(e)) => self.error(format!("Can't copy: {e}")),
-            Err(e) => self.error(format!("Can't copy: {e}")),
+            Ok(Err(e)) => self.error(t!("media-cant-copy", error = e.to_string())),
+            Err(e) => self.error(t!("media-cant-copy", error = e.to_string())),
         }
     }
 
     async fn paste_attachment(&self) {
         match tokio::task::spawn_blocking(crate::attachment::clipboard_attachments).await {
-            Ok(Ok(paths)) if paths.is_empty() => self.status("Clipboard has no files or image"),
+            Ok(Ok(paths)) if paths.is_empty() => self.status(t!("media-nothing-to-paste")),
             Ok(Ok(paths)) => self.files_picked(&paths),
             Ok(Err(e)) => self.error(e),
-            Err(e) => self.error(format!("Can't paste: {e}")),
+            Err(e) => self.error(t!("media-cant-paste", error = e.to_string())),
         }
     }
 
@@ -218,35 +235,35 @@ impl Backend {
     async fn pick_files(&self) {
         let chat_id = self.store.open_chat_id_i64();
         if chat_id == 0 {
-            self.status("Open a chat before sending files.");
+            self.status(t!("media-send-no-chat"));
             return;
         }
         if self.dialog_open.swap(true, Ordering::AcqRel) {
-            self.status("The file dialog is open already.");
+            self.status(t!("media-dialog-open"));
             return;
         }
         let title = match self.store.name_of_open_chat_id() {
-            Some(name) => format!("Send files to {name}"),
-            None => "Send files".to_owned(),
+            Some(name) => t!("media-send-files-to", name = name),
+            None => t!("media-send-files").to_owned(),
         };
         // Quitting closes the dialog
         let picked = file_chooser::pick_files(&title, || self.events.is_closed()).await;
         self.dialog_open.store(false, Ordering::Release);
         match picked {
             Ok(Answer::Picked(paths)) if paths.is_empty() => {
-                self.status("Only local files can be sent.");
+                self.status(t!("media-only-local-files"));
             }
             // Not to another chat opened while picking
             Ok(Answer::Picked(paths)) if self.store.open_chat_id_i64() == chat_id => {
                 self.files_picked(&paths);
             }
-            Ok(Answer::Picked(_)) => self.status("Not sent: another chat was opened meanwhile."),
+            Ok(Answer::Picked(_)) => self.status(t!("media-send-other-chat")),
             Ok(Answer::Cancelled) => {}
             Err(e @ ChooserError::Unavailable(_)) => {
                 tracing::warn!("{e}");
                 self.emit(BackendEvent::NoFileDialog);
             }
-            Err(e) => self.error(format!("Can't pick files: {e}")),
+            Err(e) => self.error(t!("media-cant-pick-files", error = e.to_string())),
         }
     }
 }

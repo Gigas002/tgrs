@@ -9,11 +9,12 @@ use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Menu, MessageOp, Open,
     view_model::{
-        chat::{ChatVm, NO_CHAT, RowVm},
+        chat::{ChatVm, RowVm, no_chat},
         message::MessageVm,
     },
 };
 use tgrs_core::model::TextStyle;
+use tgrs_core::t;
 use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
@@ -114,7 +115,7 @@ impl TelegramApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(pill(NO_CHAT));
+                .child(pill(no_chat()));
         };
         let ChatVm {
             header: h,
@@ -604,7 +605,7 @@ impl TelegramApp {
                                 .text_xs()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
-                                .child("Open"),
+                                .child(t!("gui-open")),
                         ),
                 );
             }

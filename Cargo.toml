@@ -33,6 +33,7 @@ crossterm = { version = "0.29", features = ["event-stream"] }
 zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-secret-service-keyring-store", branch = "zbus-6", features = [
     "crypto-rust",
 ] }
+fluent-bundle = "0.16"
 futures = { version = "0.3", default-features = false, features = [
     "std",
     "async-await",

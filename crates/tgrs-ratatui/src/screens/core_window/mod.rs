@@ -42,6 +42,7 @@ use std::{collections::HashMap, io, sync::Arc};
 use tgrs_app::session::{
     Action as SessionAction, ChatOp, Input, Menu, MessageOp, Open, Session, overlay::Overlay,
 };
+use tgrs_core::t;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::reply_message::ReplyMessage;
@@ -492,7 +493,7 @@ impl CoreWindow {
     fn acts_on_open_chat(&self) -> Option<i64> {
         match self.app_context.store().open_chat_id_i64() {
             0 => {
-                self.status("Open a chat first.");
+                self.status(t!("tui-open-a-chat-first"));
                 None
             }
             chat_id => Some(chat_id),
@@ -885,12 +886,12 @@ impl Component for CoreWindow {
                     Overlay::Profile { chat_id, .. } if chat_id != me
                 );
                 if me == 0 {
-                    self.status("Your profile isn't known yet.");
+                    self.status(t!("tui-own-profile-unknown"));
                 } else if action == Action::ShowMyProfile {
                     // Your user ID is also the ID of your chat with yourself
                     self.app_context.act(SessionAction::Open(Open::Profile(me)));
                 } else if others {
-                    self.status("Only your own profile can be edited.");
+                    self.status(t!("tui-not-own-profile"));
                 } else {
                     self.app_context.act(SessionAction::Open(Open::EditProfile));
                 }
@@ -903,7 +904,7 @@ impl Component for CoreWindow {
             }
             Action::ShowStickerPicker => {
                 if self.app_context.store().open_chat_id().is_none() {
-                    self.status("Open a chat before sending a sticker.");
+                    self.status(t!("tui-sticker-no-chat"));
                 } else if !self.app_context.session().composer.picker.open {
                     self.app_context.act(SessionAction::TogglePicker);
                 }

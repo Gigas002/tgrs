@@ -6,6 +6,7 @@ use tgrs_app::{
     assets::Icon,
     session::{Action as SessionAction, Open},
 };
+use tgrs_core::t;
 
 use super::ChatWindow;
 use crate::{
@@ -77,8 +78,7 @@ pub fn has_pins(window: &ChatWindow) -> bool {
 pub fn build(window: &ChatWindow, list: Rect) -> ChatVm {
     let app_context = &window.app_context;
     let store = app_context.store();
-    let empty =
-        (store.open_chat_id().as_i64() == 0).then(|| "Select a chat to start messaging".to_owned());
+    let empty = (store.open_chat_id().as_i64() == 0).then(|| t!("tui-chat-empty").to_owned());
     let loading = store.is_history_loading();
     let (messages, first_laid_out) = if empty.is_some() {
         (Vec::new(), window.message_list.len())
@@ -92,7 +92,7 @@ pub fn build(window: &ChatWindow, list: Rect) -> ChatVm {
         pins: has_pins(window).then(|| pins(window)),
         messages,
         first_laid_out,
-        loading: loading.then(|| "Loading…".to_owned()),
+        loading: loading.then(|| t!("tui-chat-loading").to_owned()),
     }
 }
 
@@ -153,7 +153,7 @@ fn laid_out(window: &ChatWindow, list: Rect, loading: bool) -> (Vec<message::Pro
 fn title(window: &ChatWindow) -> Title {
     let store = window.app_context.store();
     let Some(name) = store.name_of_open_chat_id() else {
-        return Title::Plain("Chat".to_owned());
+        return Title::Plain(t!("tui-chat-chat").to_owned());
     };
     // Like Telegram, what they're doing takes the status' place
     let activity = store.open_chat_activity(window.app_context.now());
@@ -166,7 +166,7 @@ fn title(window: &ChatWindow) -> Title {
             .open_topic()
             .map(|topic| (topic.icon().to_owned(), topic.name)),
         activity: if marked > 0 {
-            Some(format!("{marked} selected · f fwd · y copy · d del"))
+            Some(t!("tui-chat-selected-short", count = marked))
         } else {
             activity.as_ref().map(|activity| activity.to_string())
         },
@@ -195,17 +195,21 @@ fn pins(window: &ChatWindow) -> Pins {
         Some(latest) => {
             let preview = latest.pinned_strip_preview(200);
             if pinned.len() > 1 {
-                format!("{} · +{} pinned", preview, pinned.len() - 1)
+                t!(
+                    "tui-chat-pinned-more",
+                    preview = preview,
+                    count = pinned.len() - 1
+                )
             } else {
                 preview
             }
         }
     };
     Pins {
-        label: format!("{} Pinned", Icon::Pin.glyph()),
-        hint: format!("  {open_keys} to browse"),
+        label: t!("tui-chat-pinned", icon = Icon::Pin.glyph()),
+        hint: t!("tui-chat-to-browse", keys = open_keys),
         preview: if preview.is_empty() {
-            "(no preview)".to_owned()
+            t!("tui-chat-no-preview").to_owned()
         } else {
             preview
         },

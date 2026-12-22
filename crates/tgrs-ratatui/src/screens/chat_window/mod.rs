@@ -24,6 +24,7 @@ use tgrs_app::session::{
     timeline::{TimelineRow, TimelineScroll},
 };
 use tgrs_core::model::MessageEntry;
+use tgrs_core::t;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `ChatWindow` is a struct that represents a window for displaying a chat.
@@ -142,7 +143,9 @@ impl ChatWindow {
             return self.app_context.act(bulk);
         }
         let Some(message_id) = self.selected_message_id() else {
-            return self.send(Action::StatusMessage("Select a message first.".into()));
+            return self.send(Action::StatusMessage(
+                t!("tui-chat-select-message-first").into(),
+            ));
         };
         match command.op() {
             Some(op) => self.app_context.act(SessionAction::Message(op, message_id)),
@@ -159,9 +162,9 @@ impl ChatWindow {
             .act(SessionAction::ToggleSelect(message_id));
         let marked = self.app_context.session().timeline.selected.len();
         self.send(Action::StatusMessage(if marked == 0 {
-            "Selection cleared".into()
+            t!("tui-chat-selection-cleared").into()
         } else {
-            format!("{marked} selected · f forward · y copy · d delete · Esc clear")
+            t!("tui-chat-selected", count = marked)
         }));
     }
 
@@ -175,7 +178,9 @@ impl ChatWindow {
         let marked = !self.app_context.session().timeline.selected.is_empty();
         if marked {
             self.app_context.act(SessionAction::ClearSelection);
-            self.send(Action::StatusMessage("Selection cleared".into()));
+            self.send(Action::StatusMessage(
+                t!("tui-chat-selection-cleared").into(),
+            ));
         }
         marked
     }
@@ -351,7 +356,9 @@ impl Component for ChatWindow {
                         message_id,
                     }));
                 }
-                None => self.send(Action::StatusMessage("Select a message first.".into())),
+                None => self.send(Action::StatusMessage(
+                    t!("tui-chat-select-message-first").into(),
+                )),
             },
             Action::SessionChanged => self.sync(),
             Action::Scroll(scroll) => self.scroll(scroll),

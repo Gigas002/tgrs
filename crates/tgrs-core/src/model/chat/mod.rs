@@ -1,4 +1,5 @@
 use super::message::{MediaFile, MessageEntry};
+use crate::t;
 
 /// What a chat is, for its icon.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -160,14 +161,14 @@ impl ChatFolderFilter {
     ];
 
     /// Short tab label shown in the sidebar.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Unread => "Unread",
-            Self::Personal => "Personal",
-            Self::Groups => "Groups",
-            Self::Channels => "Channels",
-            Self::Archived => "Archive",
+            Self::All => t!("chat-all"),
+            Self::Unread => t!("chat-unread"),
+            Self::Personal => t!("chat-personal"),
+            Self::Groups => t!("chat-groups"),
+            Self::Channels => t!("chat-channels"),
+            Self::Archived => t!("chat-archive"),
         }
     }
 

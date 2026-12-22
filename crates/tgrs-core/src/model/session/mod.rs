@@ -1,5 +1,7 @@
 //! Your active sessions: the devices and apps logged in to your account.
 
+use crate::t;
+
 /// A device or app logged in to your account, as the session list shows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionEntry {
@@ -72,14 +74,14 @@ impl SessionEntry {
             " · ",
         );
         if summary.is_empty() {
-            summary = "Unknown device".to_owned();
+            summary = t!("session-unknown-device").to_owned();
         }
         if self.is_current {
-            summary.push_str(" (this app)");
+            summary.push_str(t!("session-this-app"));
         } else if self.is_unconfirmed {
-            summary.push_str(" (new, unconfirmed)");
+            summary.push_str(t!("session-new-unconfirmed"));
         } else if self.is_password_pending {
-            summary.push_str(" (waiting for password)");
+            summary.push_str(t!("session-waiting-for-password"));
         }
         summary
     }
@@ -98,14 +100,18 @@ impl SignInAlert {
     /// The warning to show, e.g. `New sign-in on Pixel 8 from Berlin, Germany`.
     pub fn text(&self) -> String {
         let device = if self.device_model.is_empty() {
-            "a new device"
+            t!("session-a-new-device")
         } else {
             &self.device_model
         };
         if self.location.is_empty() {
-            format!("New sign-in on {device}")
+            t!("session-new-sign-in", device = device)
         } else {
-            format!("New sign-in on {device} from {}", self.location)
+            t!(
+                "session-new-sign-in-from",
+                device = device,
+                location = self.location
+            )
         }
     }
 }

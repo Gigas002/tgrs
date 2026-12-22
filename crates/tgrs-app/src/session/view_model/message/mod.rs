@@ -2,6 +2,7 @@
 //! media, the formatted text, the link card, reactions and the time line.
 
 use std::{ops::Range, path::PathBuf};
+use tgrs_core::t;
 
 use tgrs_core::model::{
     MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_short_timestamp,
@@ -236,7 +237,14 @@ impl Session {
         let sender = store
             .sender_name(sender_ref)
             .or_else(|| (!outgoing).then(|| store.name_of_open_chat_id()).flatten())
-            .unwrap_or_else(|| if outgoing { "You" } else { "Unknown" }.to_owned());
+            .unwrap_or_else(|| {
+                if outgoing {
+                    t!("bubble-you")
+                } else {
+                    t!("bubble-unknown")
+                }
+                .to_owned()
+            });
         let read = if !outgoing {
             ReadMark::None
         } else if store.last_read_outbox_message_id() >= id {
@@ -246,7 +254,7 @@ impl Session {
         };
         let time = format_short_timestamp(msg.timestamp());
         let meta = if msg.is_edited() {
-            format!("edited {time}{}", read.suffix())
+            t!("bubble-edited", time = time, suffix = read.suffix())
         } else {
             format!("{time}{}", read.suffix())
         };
@@ -290,19 +298,19 @@ impl Session {
                     target: Some(rm.message_id),
                     sender: store
                         .sender_name(target.sender())
-                        .unwrap_or_else(|| "Message".to_owned()),
+                        .unwrap_or_else(|| t!("bubble-message").to_owned()),
                     text: target.pinned_strip_preview(REPLY_SNIPPET),
                 },
                 None => ReplyVm {
                     target: Some(rm.message_id),
-                    sender: "Reply".to_owned(),
-                    text: format!("Message #{}", rm.message_id),
+                    sender: t!("bubble-reply").to_owned(),
+                    text: t!("bubble-message-number", id = rm.message_id),
                 },
             },
             TdMessageReplyTo::Story(_) => ReplyVm {
                 target: None,
-                sender: "Story".to_owned(),
-                text: "Replied to story".to_owned(),
+                sender: t!("bubble-story").to_owned(),
+                text: t!("bubble-replied-to-story").to_owned(),
             },
         });
         let link_card = msg.link_preview().map(|lp| LinkCardVm {
@@ -341,10 +349,12 @@ impl Session {
             grouped,
             selected: self.timeline.selected.contains(&id),
             highlighted: self.timeline.highlighted == Some(id),
-            forwarded: (!bare)
-                .then(|| msg.forward_origin())
-                .flatten()
-                .map(|o| format!("Forwarded from {}", store.forward_origin_label(o))),
+            forwarded: (!bare).then(|| msg.forward_origin()).flatten().map(|o| {
+                t!(
+                    "bubble-forwarded-from",
+                    name = store.forward_origin_label(o)
+                )
+            }),
             reply,
             media,
             bare,

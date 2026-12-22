@@ -1,6 +1,7 @@
 //! Inline bot query parsing (`@gif cat`, `@pic sunset`) and result models.
 
 use crate::model::MediaFile;
+use crate::t;
 
 /// Category of an inline bot result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,20 +34,20 @@ pub enum InlineResultKind {
 
 impl InlineResultKind {
     /// Short human-readable badge label for UI display.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Article => "Article",
-            Self::Gif => "GIF",
-            Self::Photo => "Photo",
-            Self::Video => "Video",
-            Self::Sticker => "Sticker",
-            Self::Document => "File",
-            Self::Audio => "Audio",
-            Self::Voice => "Voice",
-            Self::Contact => "Contact",
-            Self::Location => "Location",
-            Self::Venue => "Venue",
-            Self::Game => "Game",
+            Self::Article => t!("inline-query-article"),
+            Self::Gif => t!("inline-query-gif"),
+            Self::Photo => t!("inline-query-photo"),
+            Self::Video => t!("inline-query-video"),
+            Self::Sticker => t!("inline-query-sticker"),
+            Self::Document => t!("inline-query-file"),
+            Self::Audio => t!("inline-query-audio"),
+            Self::Voice => t!("inline-query-voice"),
+            Self::Contact => t!("inline-query-contact"),
+            Self::Location => t!("inline-query-location"),
+            Self::Venue => t!("inline-query-venue"),
+            Self::Game => t!("inline-query-game"),
         }
     }
 }

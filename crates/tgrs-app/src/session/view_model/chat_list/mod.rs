@@ -1,6 +1,7 @@
 //! The chat list: the folder rail, the chat rows and a forum's topics.
 
 use std::path::PathBuf;
+use tgrs_core::t;
 
 use tgrs_core::model::{ChatFolderFilter, ChatListEntry, TdMessageSender, format_short_timestamp};
 
@@ -247,11 +248,11 @@ impl Session {
             title: self
                 .store
                 .name_of_open_chat_id()
-                .unwrap_or_else(|| format!("Forum {chat_id}")),
+                .unwrap_or_else(|| t!("chat-list-forum", id = chat_id)),
             subtitle: if topics.is_empty() {
-                "Loading topics…".to_owned()
+                t!("chat-list-loading-topics").to_owned()
             } else {
-                format!("{} topics", topics.len())
+                t!("chat-list-topics", count = topics.len())
             },
             all_selected: open_topic.is_none(),
             topics,

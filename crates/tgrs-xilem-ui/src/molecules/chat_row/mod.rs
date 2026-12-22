@@ -44,8 +44,8 @@ pub struct ChatRowProps {
     pub is_selected: bool,
     /// Whether the other party is currently online.
     pub is_online: bool,
-    /// Whether there is an unsent draft.
-    pub has_draft: bool,
+    /// Before the snippet when it is an unsent draft, e.g. `Draft:`.
+    pub draft_label: Option<String>,
     /// Sidebar width in logical pixels so rows span edge-to-edge without overflowing.
     pub row_width: f64,
 }
@@ -104,8 +104,8 @@ pub fn chat_row<
     .gap(Length::px(6.0))
     .width(Dim::Stretch);
 
-    let draft_prefix = props.has_draft.then(|| {
-        label("Draft:")
+    let draft_prefix = props.draft_label.map(|draft| {
+        label(draft)
             .text_size(theme.typography.small)
             .weight(FontWeight::MEDIUM)
             .color(theme.palette.danger)

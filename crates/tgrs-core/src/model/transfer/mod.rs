@@ -1,6 +1,7 @@
 //! Downloads of message media that the user started, to follow and control.
 
 use super::message::{Media, format_size};
+use crate::t;
 
 /// What to do with a file once it's downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,13 +91,16 @@ impl Transfer {
             format_size(self.downloaded)
         };
         let state = match &self.state {
-            TransferState::Downloading => "downloading".to_owned(),
-            TransferState::Paused => "paused".to_owned(),
+            TransferState::Downloading => t!("transfer-downloading").to_owned(),
+            TransferState::Paused => t!("transfer-paused").to_owned(),
             TransferState::Done => {
-                return format!("{} · done", format_size(self.size.max(self.downloaded)));
+                return t!(
+                    "transfer-done",
+                    size = format_size(self.size.max(self.downloaded))
+                );
             }
-            TransferState::Cancelled => return "cancelled".to_owned(),
-            TransferState::Failed(why) => format!("failed: {why}"),
+            TransferState::Cancelled => return t!("transfer-cancelled").to_owned(),
+            TransferState::Failed(why) => t!("transfer-failed", reason = why),
         };
         match self.percent() {
             Some(percent) => format!("{amount} · {percent}% · {state}"),

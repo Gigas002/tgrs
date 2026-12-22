@@ -3,6 +3,7 @@
 
 use super::ChatListWindow;
 use crate::widgets::list_row::{self, PaneProps};
+use tgrs_core::t;
 use unicode_width::UnicodeWidthStr;
 
 /// The chat list.
@@ -31,14 +32,14 @@ pub fn build(list: &ChatListWindow, reach: usize) -> ChatListVm {
     let today = list.app_context.today();
     ChatListVm {
         search: list.search_mode.then(|| SearchVm {
-            title: "Search chats".to_owned(),
+            title: t!("tui-chat-list-search-chats").to_owned(),
             text: format!("{}_", list.search_input),
             cursor: list.search_input.width(),
         }),
         list: PaneProps {
             title: match list.app_context.session().sidebar.folder {
-                tgrs_core::model::ChatFolderFilter::All => "Chats".to_owned(),
-                folder => format!("Chats [{}]", folder.label()),
+                tgrs_core::model::ChatFolderFilter::All => t!("tui-chat-list-chats").to_owned(),
+                folder => t!("tui-chat-list-chats-folder", folder = folder.label()),
             },
             focused: list.focused,
             empty: None,

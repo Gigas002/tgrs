@@ -20,6 +20,7 @@ use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
     TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
 };
+use tgrs_core::t;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{
@@ -133,9 +134,14 @@ pub fn full_props(
     let store = app_context.store();
     let use_emoji = app_context.app_config().use_emoji_icons;
     let (reply_prefix, edited_str, sent_str, seen_str) = if use_emoji {
-        ("↩️ Reply to: ", "✏️", "📤", "👀")
+        (t!("tui-message-reply-to"), "✏️", "📤", "👀")
     } else {
-        ("<-- Reply to: ", "[edited]", "[✓]", "[o o]")
+        (
+            t!("tui-message-reply-to-plain"),
+            t!("tui-message-edited-plain"),
+            "[✓]",
+            "[o o]",
+        )
     };
     let reply = entry.reply_to().and_then(|reply_to| match reply_to {
         TdMessageReplyTo::Message(message) => {
@@ -158,7 +164,7 @@ pub fn full_props(
         }
         TdMessageReplyTo::Story(_) => Some(FullReply {
             prefix: reply_prefix.to_owned(),
-            name: "Story".to_owned(),
+            name: t!("tui-message-story").to_owned(),
             lines: None,
         }),
     });
@@ -475,7 +481,7 @@ fn sender_name(entry: &MessageEntry, app_context: &AppContext) -> String {
         TdMessageSender::Chat(chat_id) => store.name_from_chats(chat_id),
     }
     .filter(|name| !name.is_empty())
-    .unwrap_or_else(|| "Unknown".to_owned())
+    .unwrap_or_else(|| t!("tui-message-unknown").to_owned())
 }
 
 /// What `entry` replies to, its preview at most `width` characters; none for a message in
@@ -492,10 +498,10 @@ fn reply(entry: &MessageEntry, app_context: &AppContext, width: usize) -> Option
                     sender_name(&original, app_context),
                     original.pinned_strip_preview(width),
                 ),
-                None => (String::new(), "Original message".to_owned()),
+                None => (String::new(), t!("tui-message-original-message").to_owned()),
             }
         }
-        TdMessageReplyTo::Story(_) => (String::new(), "Story".to_owned()),
+        TdMessageReplyTo::Story(_) => (String::new(), t!("tui-message-story").to_owned()),
     };
     Some(Reply { name, preview })
 }
@@ -678,14 +684,14 @@ fn reply_spans(reply: &Reply, theme: &Theme, width: usize) -> Vec<Span<'static>>
 /// `[photo] 1.2 MiB`, `[file: report.pdf] 2.0 KiB`, `[video] 1:15 · 3.4 MiB`.
 pub fn attachment_label(media: &Media) -> String {
     let kind = match media.kind {
-        MediaKind::Photo => "photo",
-        MediaKind::Video => "video",
-        MediaKind::Animation => "gif",
-        MediaKind::Audio => "audio",
-        MediaKind::Voice => "voice",
-        MediaKind::VideoNote => "video message",
-        MediaKind::Sticker => "sticker",
-        MediaKind::Document => "file",
+        MediaKind::Photo => t!("tui-message-photo"),
+        MediaKind::Video => t!("tui-message-video"),
+        MediaKind::Animation => t!("tui-message-gif"),
+        MediaKind::Audio => t!("tui-message-audio"),
+        MediaKind::Voice => t!("tui-message-voice"),
+        MediaKind::VideoNote => t!("tui-message-video-message"),
+        MediaKind::Sticker => t!("tui-message-sticker"),
+        MediaKind::Document => t!("tui-message-file"),
     };
     let mut label = if media.file_name.is_empty() {
         format!("[{kind}]")

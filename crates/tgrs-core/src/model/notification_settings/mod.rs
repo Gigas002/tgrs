@@ -2,6 +2,7 @@
 //! and channels, and a chat's own overrides.
 
 use super::chat::ChatKind;
+use crate::t;
 
 /// `mute_for` that TDLib takes as forever (more than a year, in seconds).
 pub const MUTE_FOREVER: i32 = i32::MAX;
@@ -37,9 +38,9 @@ impl NotificationScope {
     /// The scope's name, as shown.
     pub fn label(self) -> &'static str {
         match self {
-            Self::PrivateChats => "Private chats",
-            Self::Groups => "Groups",
-            Self::Channels => "Channels",
+            Self::PrivateChats => t!("notification-settings-private-chats"),
+            Self::Groups => t!("notification-settings-groups"),
+            Self::Channels => t!("notification-settings-channels"),
         }
     }
 
@@ -73,10 +74,10 @@ impl NotificationOption {
     /// The option's name, as shown.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Alerts => "Notifications",
-            Self::Preview => "Message preview",
-            Self::Mentions => "Mentions and replies",
-            Self::PinnedMessages => "Pinned messages",
+            Self::Alerts => t!("notification-settings-notifications"),
+            Self::Preview => t!("notification-settings-message-preview"),
+            Self::Mentions => t!("notification-settings-mentions-and-replies"),
+            Self::PinnedMessages => t!("notification-settings-pinned-messages"),
         }
     }
 }

@@ -168,7 +168,7 @@ mod archive {
     };
 
     use crate::convert::OrderedChat;
-    use crate::store::{ARCHIVE_NAME, Store};
+    use crate::store::{Store, archive_name};
     use tgrs_core::model::ChatKind;
 
     pub(super) fn chat(id: i64, title: &str, unread_count: i32, muted: bool) -> Chat {
@@ -270,7 +270,7 @@ mod archive {
         add(&store, chat(3, "Old bot", 0, false), ChatList::Archive, 2);
         let entry = store.archive_entry().unwrap();
         assert_eq!(entry.kind, ChatKind::Archive);
-        assert_eq!(entry.chat_name, ARCHIVE_NAME);
+        assert_eq!(entry.chat_name, archive_name());
         assert_eq!(entry.summary.as_deref(), Some("Old bot, Old group"));
         assert_eq!(entry.unread_count, 1);
         // Only muted chats are unread

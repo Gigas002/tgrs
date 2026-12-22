@@ -11,6 +11,7 @@ use tgrs_app::session::{
         menu::MenuVm,
     },
 };
+use tgrs_core::t;
 use tgrs_xilem_ui::{
     atoms::{
         avatar::avatar_sized,
@@ -174,7 +175,7 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
         })
         .collect();
     modal_shell(
-        "Actions".to_owned(),
+        t!("gui-actions").to_owned(),
         None,
         flex_col((
             reactions,
@@ -252,7 +253,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
         }
     };
     modal_shell(
-        "Emoji, stickers & GIFs".to_owned(),
+        t!("gui-picker").to_owned(),
         None,
         flex_col((tabs, body))
             .cross_axis_alignment(CrossAxisAlignment::Stretch)

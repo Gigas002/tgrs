@@ -2,6 +2,7 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use std::rc::Rc;
+use tgrs_core::t;
 
 use gpui::{
     Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, uniform_list,
@@ -312,13 +313,13 @@ impl TelegramApp {
                             .text_sm()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
-                            .child("All messages"),
+                            .child(t!("gui-all-messages")),
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(NightPalette::text_secondary())
-                            .child("View entire forum"),
+                            .child(t!("gui-all-messages-hint")),
                     ),
             );
 
@@ -531,7 +532,7 @@ fn chat_row(idx: usize, c: &ChatRowVm, cx: &mut Context<TelegramApp>) -> gpui::S
                                             .text_xs()
                                             .font_weight(gpui::FontWeight::MEDIUM)
                                             .text_color(NightPalette::danger())
-                                            .child("Draft:"),
+                                            .child(t!("gui-draft")),
                                     )
                                 })
                                 .child(

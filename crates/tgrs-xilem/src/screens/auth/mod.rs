@@ -2,6 +2,7 @@
 //! [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
 use tgrs_app::session::Action;
+use tgrs_core::t;
 use tgrs_xilem_ui::{
     atoms::{
         button::chip_button,
@@ -42,7 +43,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         qr.map(|(tree, link)| {
             flex_col((
                 tree.map(|tree| {
-                    flex_row((qr_code_card(tree, 240.0),))
+                    flex_row((qr_code_card(tree, 240.0, t!("gui-qr-code")),))
                         .main_axis_alignment(MainAxisAlignment::Center)
                         .width(Dim::Stretch)
                 }),

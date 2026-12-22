@@ -5,6 +5,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+use tgrs_core::t;
 
 #[cfg(test)]
 mod tests;
@@ -111,14 +112,22 @@ fn phone_url(target: &str) -> Option<String> {
 /// Opens `url` in the default browser (or mail/phone application) via the
 /// XDG desktop portal (`org.freedesktop.portal.OpenURI`).
 pub async fn open_url(url: &str) -> io::Result<()> {
-    let uri = ashpd::Uri::parse(url)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("invalid URI: {e}")))?;
+    let uri = ashpd::Uri::parse(url).map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            t!("media-invalid-uri", error = e.to_string()),
+        )
+    })?;
     ashpd::desktop::open_uri::OpenFileRequest::default()
         .send_uri(&uri)
         .await
-        .map_err(|e| io::Error::other(format!("XDG portal OpenURI failed: {e}")))?
+        .map_err(|e| {
+            io::Error::other(t!("media-xdg-portal-openuri-failed", error = e.to_string()))
+        })?
         .response()
-        .map_err(|e| io::Error::other(format!("XDG portal OpenURI failed: {e}")))?;
+        .map_err(|e| {
+            io::Error::other(t!("media-xdg-portal-openuri-failed", error = e.to_string()))
+        })?;
     Ok(())
 }
 
@@ -130,16 +139,26 @@ pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
     if is_executable_type(path) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "programs and scripts aren't opened, download the file instead",
+            t!("media-not-opened-program"),
         ));
     }
     let file = fs::File::open(path)?;
     ashpd::desktop::open_uri::OpenFileRequest::default()
         .send_file(&file)
         .await
-        .map_err(|e| io::Error::other(format!("XDG portal OpenFile failed: {e}")))?
+        .map_err(|e| {
+            io::Error::other(t!(
+                "media-xdg-portal-openfile-failed",
+                error = e.to_string()
+            ))
+        })?
         .response()
-        .map_err(|e| io::Error::other(format!("XDG portal OpenFile failed: {e}")))?;
+        .map_err(|e| {
+            io::Error::other(t!(
+                "media-xdg-portal-openfile-failed",
+                error = e.to_string()
+            ))
+        })?;
     Ok(())
 }
 

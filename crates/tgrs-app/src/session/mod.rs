@@ -7,6 +7,8 @@
 //! widgets (scroll, input boxes, focus), and draws from the session's state. All wording,
 //! what's enabled, what a click does, and which requests go out are decided here, once.
 
+use tgrs_core::t;
+
 pub mod auth;
 pub mod composer;
 pub mod media;
@@ -57,7 +59,9 @@ const MAX_FILES_LOW_MEMORY: usize = 48;
 /// Rows from an end of the loaded messages where more are loaded.
 const LOAD_MORE_ROWS: usize = 6;
 /// Told when what's typed can't be a username.
-pub const INVALID_USERNAME: &str = "A username has 4-32 letters, digits or _";
+pub fn invalid_username() -> &'static str {
+    t!("notice-username-rules")
+}
 /// Characters of a message quoted in the reply bar.
 const REPLY_SNIPPET: usize = 64;
 
@@ -725,7 +729,7 @@ impl Session {
                 let none = ids.is_empty() && !self.timeline.selected.is_empty();
                 self.timeline.selected.clear();
                 if none {
-                    self.set_status("This chat doesn't allow forwarding its messages", true);
+                    self.set_status(t!("notice-no-forwarding"), true);
                 }
                 self.open_forward(ids, &mut fx);
             }
@@ -983,7 +987,7 @@ impl Session {
                 self.timeline.pending_jump = None;
                 match self.timeline.jump_to(message_id) {
                     Some(scroll) => fx.scroll = Some(scroll),
-                    None => self.set_status("That message is gone", false),
+                    None => self.set_status(t!("notice-that-message-is-gone"), false),
                 }
             }
             BackendEvent::JumpToMessage {
@@ -1119,10 +1123,7 @@ impl Session {
                 }
             }
             BackendEvent::NoFileDialog => {
-                self.set_status(
-                    "No file dialog on this desktop: drop files here instead",
-                    true,
-                );
+                self.set_status(t!("notice-no-file-dialog"), true);
             }
             BackendEvent::OpenChat(chat_id) => {
                 if matches!(self.overlay, Overlay::FindChat { .. }) {
@@ -1146,7 +1147,7 @@ impl Session {
             }
             BackendEvent::UnreadCount(unread) => self.unread = unread,
             BackendEvent::NewSignIn(alert) => {
-                let text = format!("{}. Not you? Review the active sessions.", alert.text());
+                let text = t!("notice-sign-in", alert = alert.text());
                 self.set_status(text, true);
             }
             BackendEvent::ReportStepped(step) => {
@@ -1172,9 +1173,9 @@ impl Session {
             BackendEvent::ProfileLoaded { chat_id, error } => {
                 if let Some(e) = error {
                     let what = if chat_id == self.store.me() {
-                        "Can't load your profile"
+                        t!("notice-cant-load-your-profile")
                     } else {
-                        "No profile"
+                        t!("notice-no-profile")
                     };
                     self.set_status(format!("{what}: {e}"), true);
                 }
@@ -1183,7 +1184,7 @@ impl Session {
                 if matches!(self.overlay, Overlay::EditProfile { .. }) {
                     self.overlay = Overlay::None;
                 }
-                self.set_status("Profile saved.", false);
+                self.set_status(t!("notice-profile-saved"), false);
             }
             BackendEvent::ProfileNotSaved {
                 field: bad,
@@ -1261,7 +1262,7 @@ impl Session {
             today: day_label(self.clock.now_unix() as i32),
             me: self.store.me(),
             last_read_inbox: self.store.open_chat_last_read_inbox(),
-            today_text: "Today".to_owned(),
+            today_text: t!("notice-today").to_owned(),
         };
         let messages = self.store.ordered_messages_snapshot();
         let (change, scroll) = self.timeline.refresh(messages, &layout);
@@ -1443,7 +1444,7 @@ impl Session {
                         let author = self
                             .store
                             .sender_name(m.sender())
-                            .unwrap_or_else(|| "Unknown".to_owned());
+                            .unwrap_or_else(|| t!("notice-unknown").to_owned());
                         format!("{author}: {}", m.message_content_to_string())
                     })
                     .collect();
@@ -1458,12 +1459,7 @@ impl Session {
         };
         fx.send(BackendCommand::CopyText(text));
         self.timeline.selected.clear();
-        let what = if count == 1 {
-            "Copied message".to_owned()
-        } else {
-            format!("Copied {count} messages")
-        };
-        self.set_status(what, false);
+        self.set_status(t!("notice-copied", count = count), false);
     }
 
     fn open_forward(&mut self, message_ids: Vec<i64>, fx: &mut Effects) {
@@ -1637,12 +1633,12 @@ impl Session {
             MessageOp::Edit => {
                 let Some(m) = msg else { return };
                 if !self.can_edit(&m) {
-                    return self.set_status("Only your own messages can be edited", true);
+                    return self.set_status(t!("notice-edit-not-own"), true);
                 }
                 // A media message's text is its caption
                 let text = match m.media() {
                     Some(media) if !media.kind.has_caption() => {
-                        return self.set_status("Stickers and round videos have no caption", true);
+                        return self.set_status(t!("notice-no-caption"), true);
                     }
                     Some(_) => m.caption().unwrap_or_default(),
                     None => m.message_content_to_string(),
@@ -1650,11 +1646,11 @@ impl Session {
                 self.start_edit(message_id, text, fx);
             }
             MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
-                self.set_status("This chat doesn't allow forwarding its messages", true);
+                self.set_status(t!("notice-no-forwarding"), true);
             }
             MessageOp::Forward => self.open_forward(vec![message_id], fx),
             MessageOp::OpenLink => match msg.map(|m| m.links()).unwrap_or_default().as_slice() {
-                [] => self.set_status("This message has no links", true),
+                [] => self.set_status(t!("notice-no-links"), true),
                 [link] => fx.send(BackendCommand::OpenUrl(link.clone())),
                 links => {
                     self.overlay = Overlay::LinkPicker {
@@ -1667,7 +1663,7 @@ impl Session {
                     self.timeline.reply_returns.push(message_id);
                     self.jump(reply, fx);
                 }
-                None => self.set_status("This message isn't a reply in this chat", true),
+                None => self.set_status(t!("notice-not-a-reply"), true),
             },
             MessageOp::TogglePin => {
                 if chat_id != 0 {
@@ -1737,7 +1733,7 @@ impl Session {
                 }
             }
             MessageOp::Report if msg.as_ref().is_some_and(|m| self.is_own(m)) => {
-                self.set_status("You can't report your own message", true);
+                self.set_status(t!("notice-report-own"), true);
             }
             MessageOp::Report => {
                 if chat_id != 0 {
@@ -1974,7 +1970,7 @@ impl Session {
                         fx.send(BackendCommand::FindUsername(name));
                         Lookup::Searching
                     }
-                    None => Lookup::Failed(INVALID_USERNAME.to_owned()),
+                    None => Lookup::Failed(invalid_username().to_owned()),
                 };
                 if let Overlay::FindChat { lookup: shown, .. } = &mut self.overlay {
                     *shown = lookup;

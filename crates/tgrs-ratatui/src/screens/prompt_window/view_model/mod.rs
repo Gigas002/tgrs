@@ -4,6 +4,7 @@
 use super::PromptWindow;
 use ratatui::text::Span;
 use tgrs_app::assets::Icon;
+use tgrs_core::t;
 use tgrs_ratatui_ui::molecules::popup_list::PopupRow;
 
 /// Longest text message Telegram accepts, in characters.
@@ -78,9 +79,9 @@ pub fn build(prompt: &PromptWindow, area: ratatui::layout::Rect) -> PromptVm {
         )
     } else {
         (
-            Body::Placeholder(format!(
-                "Press {} to write a message",
-                prompt
+            Body::Placeholder(t!(
+                "tui-prompt-hint",
+                keys = prompt
                     .focused_keys
                     .iter()
                     .map(|e| e.to_string())
@@ -155,18 +156,22 @@ fn title(prompt: &PromptWindow) -> String {
     let composer = &session.composer;
     // Edits aren't sent again
     if composer.editing.is_some() {
-        return "Editing message".to_owned();
+        return t!("tui-prompt-editing-message").to_owned();
     }
     let title = match (&composer.reply_to, store.name_of_open_chat_id()) {
         (Some((_, quote)), _) => reply_title(quote),
         (None, Some(name)) => match store.open_topic() {
-            Some(topic) => format!("Message {name} › {}", topic.name),
-            None => format!("Message {name}"),
+            Some(topic) => t!("tui-prompt-message-topic", name = name, topic = topic.name),
+            None => t!("tui-prompt-message-to", name = name),
         },
-        (None, None) => "Message".to_owned(),
+        (None, None) => t!("tui-prompt-message").to_owned(),
     };
     if composer.silent {
-        format!("{} without sound · {title}", Icon::BellOff.glyph())
+        t!(
+            "tui-prompt-without-sound",
+            icon = Icon::BellOff.glyph(),
+            title = title
+        )
     } else {
         title
     }
@@ -175,7 +180,7 @@ fn title(prompt: &PromptWindow) -> String {
 /// The title while replying: the replied message's text, cut at 40 characters.
 fn reply_title(preview: &str) -> String {
     if preview.is_empty() {
-        return "Replying to message".into();
+        return t!("tui-prompt-replying-to-message").into();
     }
 
     const MAX_TITLE_CHARS: usize = 40;
@@ -189,11 +194,11 @@ fn reply_title(preview: &str) -> String {
 
         if char_index == MAX_TITLE_CHARS {
             let cutoff = cutoff.unwrap_or(byte_index);
-            return format!("Replying to: {}...", &preview[..cutoff]);
+            return t!("tui-prompt-replying-to-long", quote = &preview[..cutoff]);
         }
     }
 
-    format!("Replying to: {preview}")
+    t!("tui-prompt-replying-to", quote = preview)
 }
 
 #[cfg(test)]

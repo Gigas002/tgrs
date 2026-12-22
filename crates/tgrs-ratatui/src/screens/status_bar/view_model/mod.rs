@@ -2,6 +2,7 @@
 
 use super::StatusBar;
 use crate::{app::action::Action, settings::is_plain_char, ui::component_name::ComponentName};
+use tgrs_core::t;
 
 /// The status bar's line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,23 +58,23 @@ fn first_key(bar: &StatusBar, component: ComponentName, action: Action) -> Optio
 
 /// The keys worth a hint where the focus is: what Enter does there first.
 fn hints(focused: Option<ComponentName>) -> (ComponentName, Vec<(Action, &'static str)>) {
-    let menu = (Action::ShowLeaderMenu, "menu");
-    let help = (Action::ShowCommandGuide, "help");
-    let quit = (Action::TryQuit, "quit");
+    let menu = (Action::ShowLeaderMenu, t!("tui-status-bar-menu"));
+    let help = (Action::ShowCommandGuide, t!("tui-status-bar-help"));
+    let quit = (Action::TryQuit, t!("tui-status-bar-quit"));
     match focused {
         Some(ComponentName::Prompt) => (
             ComponentName::Prompt,
             vec![
-                (Action::PromptSendMessage, "send"),
-                (Action::UnfocusComponent, "leave"),
+                (Action::PromptSendMessage, t!("tui-status-bar-send")),
+                (Action::UnfocusComponent, t!("tui-status-bar-leave")),
                 help,
             ],
         ),
         Some(ComponentName::ChatList) => (
             ComponentName::ChatList,
             vec![
-                (Action::ChatListOpen, "open"),
-                (Action::ShowChatActions, "chat actions"),
+                (Action::ChatListOpen, t!("tui-status-bar-open")),
+                (Action::ShowChatActions, t!("tui-status-bar-chat-actions")),
                 menu,
                 help,
                 quit,
@@ -82,8 +83,8 @@ fn hints(focused: Option<ComponentName>) -> (ComponentName, Vec<(Action, &'stati
         Some(ComponentName::ArchiveList) => (
             ComponentName::ArchiveList,
             vec![
-                (Action::ArchiveListOpen, "open"),
-                (Action::ShowChatActions, "chat actions"),
+                (Action::ArchiveListOpen, t!("tui-status-bar-open")),
+                (Action::ShowChatActions, t!("tui-status-bar-chat-actions")),
                 menu,
                 help,
                 quit,
@@ -91,15 +92,26 @@ fn hints(focused: Option<ComponentName>) -> (ComponentName, Vec<(Action, &'stati
         ),
         Some(ComponentName::TopicList) => (
             ComponentName::TopicList,
-            vec![(Action::TopicListOpen, "open"), menu, help, quit],
+            vec![
+                (Action::TopicListOpen, t!("tui-status-bar-open")),
+                menu,
+                help,
+                quit,
+            ],
         ),
         // Popups show their own keys
         Some(component) if component != ComponentName::Chat => (component, Vec::new()),
         _ => (
             ComponentName::Chat,
             vec![
-                (Action::ShowMessageActions, "message actions"),
-                (Action::FocusComponent(ComponentName::Prompt), "write"),
+                (
+                    Action::ShowMessageActions,
+                    t!("tui-status-bar-message-actions"),
+                ),
+                (
+                    Action::FocusComponent(ComponentName::Prompt),
+                    t!("tui-status-bar-write"),
+                ),
                 menu,
                 help,
                 quit,

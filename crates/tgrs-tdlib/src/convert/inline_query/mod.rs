@@ -2,6 +2,7 @@
 
 use tdlib_rs::enums::InlineQueryResult;
 use tgrs_core::model::{InlineBotResult, InlineResultKind};
+use tgrs_core::t;
 
 use super::message::media_file_from_td;
 
@@ -11,7 +12,7 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Article(a) => InlineBotResult {
             id: a.id.clone(),
             kind: InlineResultKind::Article,
-            title: non_empty(&a.title, "Article"),
+            title: non_empty(&a.title, t!("inline-query-article")),
             description: if !a.description.is_empty() {
                 a.description.clone()
             } else {
@@ -23,7 +24,10 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Animation(a) => InlineBotResult {
             id: a.id.clone(),
             kind: InlineResultKind::Gif,
-            title: non_empty(&a.title, non_empty_str(&a.animation.file_name, "GIF")),
+            title: non_empty(
+                &a.title,
+                non_empty_str(&a.animation.file_name, t!("inline-query-gif")),
+            ),
             description: format!("{}×{}", a.animation.width, a.animation.height),
             preview: a
                 .animation
@@ -35,7 +39,7 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Photo(p) => InlineBotResult {
             id: p.id.clone(),
             kind: InlineResultKind::Photo,
-            title: non_empty(&p.title, "Photo"),
+            title: non_empty(&p.title, t!("inline-query-photo")),
             description: p.description.clone(),
             preview: p.photo.sizes.first().map(|s| media_file_from_td(&s.photo)),
             animation: None,
@@ -43,7 +47,10 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Video(v) => InlineBotResult {
             id: v.id.clone(),
             kind: InlineResultKind::Video,
-            title: non_empty(&v.title, non_empty_str(&v.video.file_name, "Video")),
+            title: non_empty(
+                &v.title,
+                non_empty_str(&v.video.file_name, t!("inline-query-video")),
+            ),
             description: v.description.clone(),
             preview: v
                 .video
@@ -55,7 +62,10 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Document(d) => InlineBotResult {
             id: d.id.clone(),
             kind: InlineResultKind::Document,
-            title: non_empty(&d.title, non_empty_str(&d.document.file_name, "Document")),
+            title: non_empty(
+                &d.title,
+                non_empty_str(&d.document.file_name, t!("inline-query-file")),
+            ),
             description: d.description.clone(),
             preview: d
                 .document
@@ -67,8 +77,8 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Sticker(s) => InlineBotResult {
             id: s.id.clone(),
             kind: InlineResultKind::Sticker,
-            title: non_empty(&s.sticker.emoji, "Sticker"),
-            description: "Sticker".to_owned(),
+            title: non_empty(&s.sticker.emoji, t!("inline-query-sticker")),
+            description: t!("inline-query-sticker").to_owned(),
             preview: s
                 .sticker
                 .thumbnail
@@ -80,7 +90,10 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Audio(a) => InlineBotResult {
             id: a.id.clone(),
             kind: InlineResultKind::Audio,
-            title: non_empty(&a.audio.title, non_empty_str(&a.audio.file_name, "Audio")),
+            title: non_empty(
+                &a.audio.title,
+                non_empty_str(&a.audio.file_name, t!("inline-query-audio")),
+            ),
             description: a.audio.performer.clone(),
             preview: None,
             animation: None,
@@ -88,7 +101,7 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::VoiceNote(v) => InlineBotResult {
             id: v.id.clone(),
             kind: InlineResultKind::Voice,
-            title: non_empty(&v.title, "Voice note"),
+            title: non_empty(&v.title, t!("inline-query-voice")),
             description: format!("{}s", v.voice_note.duration),
             preview: None,
             animation: None,
@@ -106,7 +119,7 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Location(l) => InlineBotResult {
             id: l.id.clone(),
             kind: InlineResultKind::Location,
-            title: non_empty(&l.title, "Location"),
+            title: non_empty(&l.title, t!("inline-query-location")),
             description: format!("{:.4}, {:.4}", l.location.latitude, l.location.longitude),
             preview: l.thumbnail.as_ref().map(|t| media_file_from_td(&t.file)),
             animation: None,
@@ -114,7 +127,7 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Venue(v) => InlineBotResult {
             id: v.id.clone(),
             kind: InlineResultKind::Venue,
-            title: non_empty(&v.venue.title, "Venue"),
+            title: non_empty(&v.venue.title, t!("inline-query-venue")),
             description: v.venue.address.clone(),
             preview: v.thumbnail.as_ref().map(|t| media_file_from_td(&t.file)),
             animation: None,
@@ -122,7 +135,7 @@ pub fn inline_bot_result_from_td(result: &InlineQueryResult) -> InlineBotResult 
         InlineQueryResult::Game(g) => InlineBotResult {
             id: g.id.clone(),
             kind: InlineResultKind::Game,
-            title: non_empty(&g.game.title, "Game"),
+            title: non_empty(&g.game.title, t!("inline-query-game")),
             description: g.game.description.clone(),
             preview: g
                 .game

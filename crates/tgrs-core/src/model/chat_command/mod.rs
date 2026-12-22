@@ -1,6 +1,7 @@
 //! What can be done with a chat, how it's worded, and when it's allowed.
 
 use super::chat::{ChatKind, ChatState};
+use crate::t;
 
 #[cfg(test)]
 mod tests;
@@ -53,23 +54,23 @@ impl ChatCommand {
     /// What it does to a chat in `state`, e.g. `unmute`.
     pub fn label(self, state: &ChatState) -> &'static str {
         match self {
-            Self::ToggleMute if state.is_muted => "unmute",
-            Self::ToggleMute => "mute",
-            Self::ToggleArchive if state.is_archived => "unarchive",
-            Self::ToggleArchive => "archive",
-            Self::TogglePin if state.is_pinned => "unpin chat",
-            Self::TogglePin => "pin chat",
-            Self::ToggleRead if state.is_unread => "mark as read",
-            Self::ToggleRead => "mark as unread",
-            Self::ToggleBlock if state.is_blocked => "unblock",
-            Self::ToggleBlock => "block",
-            Self::Report => "report",
-            Self::ClearHistory => "clear history",
-            Self::ClearHistoryForEveryone => "clear history for everyone",
+            Self::ToggleMute if state.is_muted => t!("chat-command-unmute"),
+            Self::ToggleMute => t!("chat-command-mute"),
+            Self::ToggleArchive if state.is_archived => t!("chat-command-unarchive"),
+            Self::ToggleArchive => t!("chat-command-archive"),
+            Self::TogglePin if state.is_pinned => t!("chat-command-unpin-chat"),
+            Self::TogglePin => t!("chat-command-pin-chat"),
+            Self::ToggleRead if state.is_unread => t!("chat-command-mark-as-read"),
+            Self::ToggleRead => t!("chat-command-mark-as-unread"),
+            Self::ToggleBlock if state.is_blocked => t!("chat-command-unblock"),
+            Self::ToggleBlock => t!("chat-command-block"),
+            Self::Report => t!("chat-command-report"),
+            Self::ClearHistory => t!("chat-command-clear-history"),
+            Self::ClearHistoryForEveryone => t!("chat-command-clear-history-for-everyone"),
             Self::Remove => match state.kind {
-                ChatKind::Channel => "leave channel",
-                ChatKind::Group => "leave group",
-                _ => "delete chat",
+                ChatKind::Channel => t!("chat-command-leave-channel"),
+                ChatKind::Group => t!("chat-command-leave-group"),
+                _ => t!("chat-command-delete-chat"),
             },
         }
     }
@@ -77,21 +78,21 @@ impl ChatCommand {
     /// What happened to a chat that was in `state` once it ran, e.g. `unmuted`.
     pub fn done_label(self, state: &ChatState) -> &'static str {
         match self {
-            Self::ToggleMute if state.is_muted => "unmuted",
-            Self::ToggleMute => "muted",
-            Self::ToggleArchive if state.is_archived => "unarchived",
-            Self::ToggleArchive => "archived",
-            Self::TogglePin if state.is_pinned => "unpinned",
-            Self::TogglePin => "pinned",
-            Self::ToggleRead if state.is_unread => "marked as read",
-            Self::ToggleRead => "marked as unread",
-            Self::ToggleBlock if state.is_blocked => "unblocked",
-            Self::ToggleBlock => "blocked",
-            Self::Report => "reported",
-            Self::ClearHistory => "history cleared",
-            Self::ClearHistoryForEveryone => "history cleared for everyone",
-            Self::Remove if state.is_left() => "left",
-            Self::Remove => "deleted",
+            Self::ToggleMute if state.is_muted => t!("chat-command-unmuted"),
+            Self::ToggleMute => t!("chat-command-muted"),
+            Self::ToggleArchive if state.is_archived => t!("chat-command-unarchived"),
+            Self::ToggleArchive => t!("chat-command-archived"),
+            Self::TogglePin if state.is_pinned => t!("chat-command-unpinned"),
+            Self::TogglePin => t!("chat-command-pinned"),
+            Self::ToggleRead if state.is_unread => t!("chat-command-marked-as-read"),
+            Self::ToggleRead => t!("chat-command-marked-as-unread"),
+            Self::ToggleBlock if state.is_blocked => t!("chat-command-unblocked"),
+            Self::ToggleBlock => t!("chat-command-blocked"),
+            Self::Report => t!("chat-command-reported"),
+            Self::ClearHistory => t!("chat-command-history-cleared"),
+            Self::ClearHistoryForEveryone => t!("chat-command-history-cleared-for-everyone"),
+            Self::Remove if state.is_left() => t!("chat-command-left"),
+            Self::Remove => t!("chat-command-deleted"),
         }
     }
 
@@ -99,15 +100,17 @@ impl ChatCommand {
     pub fn unavailable(self, state: &ChatState) -> Option<&'static str> {
         match self {
             Self::ToggleArchive | Self::Report if state.kind == ChatKind::Saved => {
-                Some("saved messages")
+                Some(t!("chat-command-saved-messages"))
             }
-            Self::ToggleBlock if !state.is_blockable() => Some("not a person"),
-            Self::ClearHistory if !state.can_clear_history => Some("not allowed here"),
+            Self::ToggleBlock if !state.is_blockable() => Some(t!("chat-command-not-a-person")),
+            Self::ClearHistory if !state.can_clear_history => {
+                Some(t!("chat-command-not-allowed-here"))
+            }
             Self::ClearHistoryForEveryone if !state.can_clear_history_for_everyone => {
                 Some(if state.can_clear_history {
-                    "only for you here"
+                    t!("chat-command-only-for-you-here")
                 } else {
-                    "not allowed here"
+                    t!("chat-command-not-allowed-here")
                 })
             }
             _ => None,

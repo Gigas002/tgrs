@@ -1,6 +1,7 @@
 //! What the profile popup shows of a chat: a user's or a group's details.
 
 use super::chat::ChatKind;
+use crate::t;
 
 /// Whose full info a profile needs from the backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,24 +61,27 @@ impl Profile {
             format!("+{}", self.phone_number)
         };
         let bio_label = match self.kind {
-            ChatKind::Bot => "About",
-            _ if is_user => "Bio",
-            _ => "Description",
+            ChatKind::Bot => t!("profile-about"),
+            _ if is_user => t!("profile-bio"),
+            _ => t!("profile-description"),
         };
         let status_label = match self.kind {
-            ChatKind::Channel => "Subscribers",
-            ChatKind::Group => "Members",
+            ChatKind::Channel => t!("profile-subscribers"),
+            ChatKind::Group => t!("profile-members"),
             // Not "Last seen online"
-            _ if self.status == "online" => "Status",
-            _ => "Last seen",
+            _ if self.status == "online" => t!("profile-status"),
+            _ => t!("profile-last-seen"),
         };
         [
-            ("Username", usernames),
-            ("Phone", phone),
+            (t!("profile-username"), usernames),
+            (t!("profile-phone"), phone),
             (bio_label, self.bio.clone()),
-            ("Birthday", self.birthdate.clone().unwrap_or_default()),
+            (
+                t!("profile-birthday"),
+                self.birthdate.clone().unwrap_or_default(),
+            ),
             (status_label, self.status.clone()),
-            ("ID", self.id.to_string()),
+            (t!("profile-id"), self.id.to_string()),
         ]
         .into_iter()
         .filter(|(_, value)| !value.is_empty())

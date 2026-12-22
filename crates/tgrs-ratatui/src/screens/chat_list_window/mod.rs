@@ -25,6 +25,7 @@ use ratatui::widgets::ListState;
 use std::sync::Arc;
 use tgrs_app::session::{Action as SessionAction, Input};
 use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry};
+use tgrs_core::t;
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -142,7 +143,7 @@ impl ChatListWindow {
         match self.selected() {
             Some(chat) if chat.kind == ChatKind::Archive => {
                 let _ = self.app_context.action_tx().send(Action::StatusMessage(
-                    "Open the archive to act on its chats.".into(),
+                    t!("tui-chat-list-archive-first").into(),
                 ));
             }
             Some(chat) => act_on_chat(&self.app_context, chat.chat_id, action),
@@ -204,9 +205,9 @@ impl ChatListWindow {
         self.sync();
         let folder = self.app_context.session().sidebar.folder;
         if let Some(tx) = self.command_tx.as_ref() {
-            let _ = tx.send(Action::StatusMessage(format!(
-                "Folder: {} ([ / ] to switch)",
-                folder.label()
+            let _ = tx.send(Action::StatusMessage(t!(
+                "tui-chat-list-folder",
+                folder = folder.label()
             )));
         }
     }

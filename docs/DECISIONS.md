@@ -330,3 +330,26 @@ to the session and back to the screen, which a test of one component misses. Not
 waits or sleeps, so a run always gives the same result. **Alternatives**: hand-made
 stores and component calls per test (kept where only drawing is tested); a real terminal
 in a test (slow, and it needs one).
+
+## 2026-12-23 Fluent texts in `assets/locales`, read by `tgrs_core::i18n`
+
+**Decision** (the user, QA selector: Fluent, "en only, all frontends"; the place is ours):
+every text a user reads in a UI is a message in `assets/locales/en/*.ftl`, built in, and
+code asks for it with `t!("key", name = value)`. The loader is in `tgrs-core` on
+`fluent-bundle` (last released in May 2025, over a year ago, but Project Fluent's own
+implementation, worked on this autumn, and what every other Fluent crate builds on): the
+model's labels and TDLib's conversions need texts too, and every
+crate that has any depends on `tgrs-core`. The design systems still take plain strings.
+Messages without arguments are written out once and given as `&'static str`, since views
+ask for them on every frame. Tests read the workspace's sources and fail when a key is
+missing or unused, or its arguments differ from the message's. Left in the code: log
+lines, `--help`, the errors of the config files and other start-up failures, search terms
+sent to `@gif`, and the keymap's descriptions, which are the user's own file.
+`crates/tgrs-core/locales` is a symbolic link, so that a packaged crate has the files.
+**Why**: the same text was written in several frontends, in slightly different words, and
+nothing could be translated. **Alternatives**: the loader in `tgrs-app`, as planned first
+(the labels of core and tdlib would have to move there, away from their types);
+`fluent-templates` or `i18n-embed` (macros and file watching for one embedded language);
+keys as generated Rust functions (a build step; the test finds the same mistakes).
+**Cost**: some messages are still put together from two, e.g. "Can't { $label }", which a
+language with cases may need to split.

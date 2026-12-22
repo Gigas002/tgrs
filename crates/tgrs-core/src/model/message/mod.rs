@@ -1,3 +1,4 @@
+use crate::t;
 use std::path::Path;
 
 use super::td_enums::{TdMessageReplyTo, TdMessageSender};
@@ -30,7 +31,7 @@ pub fn format_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
         .yesterday()
         .is_ok_and(|yesterday| time.date() == yesterday)
     {
-        "Yesterday %H:%M"
+        t!("message-yesterday-format")
     } else {
         "%Y-%m-%d %H:%M"
     };
@@ -212,14 +213,14 @@ impl MediaKind {
     /// Human-readable name, e.g. for popup titles.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Photo => "Photo",
-            Self::Video => "Video",
-            Self::Animation => "GIF",
-            Self::Audio => "Audio",
-            Self::Voice => "Voice message",
-            Self::VideoNote => "Video message",
-            Self::Sticker => "Sticker",
-            Self::Document => "File",
+            Self::Photo => t!("message-photo"),
+            Self::Video => t!("message-video"),
+            Self::Animation => t!("message-gif"),
+            Self::Audio => t!("message-audio"),
+            Self::Voice => t!("message-voice-message"),
+            Self::VideoNote => t!("message-video-message"),
+            Self::Sticker => t!("message-sticker"),
+            Self::Document => t!("message-file"),
         }
     }
 }
@@ -451,15 +452,15 @@ impl SharedMediaFilter {
     ];
 
     /// Short tab label for the UI.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Photos => "Photos",
-            Self::Videos => "Videos",
-            Self::Files => "Files",
-            Self::Links => "Links",
-            Self::Music => "Music",
-            Self::Voice => "Voice",
-            Self::Gifs => "GIFs",
+            Self::Photos => t!("message-photos"),
+            Self::Videos => t!("message-videos"),
+            Self::Files => t!("message-files"),
+            Self::Links => t!("message-links"),
+            Self::Music => t!("message-music"),
+            Self::Voice => t!("message-voice"),
+            Self::Gifs => t!("message-gifs"),
         }
     }
 }
@@ -779,8 +780,8 @@ impl MessageEntry {
         }
         match self.content_type() {
             MessageContentType::Media(media) => media.summary(),
-            MessageContentType::Text => "[Empty]".to_string(),
-            MessageContentType::Other => "Attachment".to_string(),
+            MessageContentType::Text => t!("message-empty").to_string(),
+            MessageContentType::Other => t!("message-attachment").to_string(),
         }
     }
 

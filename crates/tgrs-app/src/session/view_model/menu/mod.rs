@@ -1,6 +1,7 @@
 //! The menu opened on a chat or a message: a right-click menu in a GUI, a popup in the TUI.
 
 use tgrs_core::model::{ChatCommand, MessageEntry};
+use tgrs_core::t;
 
 use crate::session::{Action, ChatOp, Menu, MessageOp, Session};
 
@@ -72,7 +73,7 @@ impl Session {
         let op = |op: ChatOp| Action::Chat(op, chat_id);
         let mut items = Vec::new();
         if let Some(profile) = (chat_id != 0).then(|| op(ChatOp::Profile)) {
-            items.push(item("View profile", profile));
+            items.push(item(t!("menu-view-profile"), profile));
         }
         for command in ChatCommand::ALL {
             if command.unavailable(&st).is_some() {
@@ -82,7 +83,7 @@ impl Session {
             let action = Self::chat_command(chat_id, command);
             items.push(match &action {
                 Action::Confirm { key, .. } if self.is_armed(key) => {
-                    let label = format!("Once more to confirm: {}", command.label(&st));
+                    let label = t!("menu-once-more-to-confirm", label = command.label(&st));
                     MenuItem {
                         armed: true,
                         ..danger(label, action)
@@ -92,8 +93,11 @@ impl Session {
                 _ => item(label, action),
             });
             if command == ChatCommand::TogglePin && st.is_pinned {
-                items.push(item("Move pinned up", op(ChatOp::MovePin(true))));
-                items.push(item("Move pinned down", op(ChatOp::MovePin(false))));
+                items.push(item(t!("menu-move-pinned-up"), op(ChatOp::MovePin(true))));
+                items.push(item(
+                    t!("menu-move-pinned-down"),
+                    op(ChatOp::MovePin(false)),
+                ));
             }
         }
         MenuVm {
@@ -106,67 +110,74 @@ impl Session {
         let id = msg.id();
         let op = |op: MessageOp| Action::Message(op, id);
         let selected = selected.filter(|s| !s.trim().is_empty());
-        let mut items = vec![item("Reply", op(MessageOp::Reply))];
+        let mut items = vec![item(t!("menu-reply"), op(MessageOp::Reply))];
         if let Some(sel) = selected {
             items.push(item(
-                "Quote & Reply",
+                t!("menu-quote-reply"),
                 op(MessageOp::QuoteReply(sel.to_owned())),
             ));
         }
         let full = msg.message_content_to_string();
         match selected {
             Some(sel) => items.push(item(
-                "Copy selected text",
+                t!("menu-copy-selected-text"),
                 op(MessageOp::CopyText(sel.to_owned())),
             )),
-            None if !full.is_empty() => items.push(item("Copy text", op(MessageOp::Copy))),
+            None if !full.is_empty() => items.push(item(t!("menu-copy-text"), op(MessageOp::Copy))),
             None => {}
         }
         if msg.code_blocks_text().is_some() {
-            items.push(item("Copy code", op(MessageOp::CopyCode)));
+            items.push(item(t!("menu-copy-code"), op(MessageOp::CopyCode)));
         }
         if msg.has_spoiler() {
             let shown = self.timeline.revealed_spoilers.contains(&id);
             items.push(item(
                 if shown {
-                    "Hide spoiler"
+                    t!("menu-hide-spoiler")
                 } else {
-                    "Reveal spoiler"
+                    t!("menu-reveal-spoiler")
                 },
                 op(MessageOp::ToggleSpoiler),
             ));
         }
         if self.can_edit(msg) {
-            items.push(item("Edit", op(MessageOp::Edit)));
+            items.push(item(t!("menu-edit"), op(MessageOp::Edit)));
         }
         if msg.can_be_forwarded() {
-            items.push(item("Forward", op(MessageOp::Forward)));
+            items.push(item(t!("menu-forward"), op(MessageOp::Forward)));
         }
         if self.replied_here(msg).is_some() {
-            items.push(item("Go to replied message", op(MessageOp::GoToReply)));
+            items.push(item(
+                t!("menu-go-to-replied-message"),
+                op(MessageOp::GoToReply),
+            ));
         }
         if !msg.links().is_empty() {
-            items.push(item("Open link", op(MessageOp::OpenLink)));
+            items.push(item(t!("menu-open-link"), op(MessageOp::OpenLink)));
         }
         items.extend([
             item(
-                if msg.is_pinned() { "Unpin" } else { "Pin" },
+                if msg.is_pinned() {
+                    t!("menu-unpin")
+                } else {
+                    t!("menu-pin")
+                },
                 op(MessageOp::TogglePin),
             ),
-            item("Select", op(MessageOp::Select)),
-            item("Copy message link", op(MessageOp::CopyLink)),
-            item("More reactions…", op(MessageOp::LoadReactions)),
+            item(t!("menu-select"), op(MessageOp::Select)),
+            item(t!("menu-copy-message-link"), op(MessageOp::CopyLink)),
+            item(t!("menu-more-reactions"), op(MessageOp::LoadReactions)),
         ]);
         if msg.media().is_some() {
-            items.push(item("Open media", op(MessageOp::OpenMedia)));
-            items.push(item("Save media", op(MessageOp::SaveMedia)));
+            items.push(item(t!("menu-open-media"), op(MessageOp::OpenMedia)));
+            items.push(item(t!("menu-save-media"), op(MessageOp::SaveMedia)));
         }
         if !self.is_own(msg) {
-            items.push(item("Report", op(MessageOp::Report)));
+            items.push(item(t!("menu-report"), op(MessageOp::Report)));
         }
         items.extend([
-            danger("Delete for me", op(MessageOp::Delete(false))),
-            danger("Delete for everyone", op(MessageOp::Delete(true))),
+            danger(t!("menu-delete-for-me"), op(MessageOp::Delete(false))),
+            danger(t!("menu-delete-for-everyone"), op(MessageOp::Delete(true))),
         ]);
         MenuVm {
             reactions: QUICK_REACTIONS
