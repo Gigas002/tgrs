@@ -42,7 +42,7 @@ pub use message::{
     ForwardOrigin, GlobalSearchHit, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
     MessageEntry, Reaction, ReplyReturnStack, SharedMediaFilter, TextLine, TextSpan, TextStyle,
     format_duration, format_short_timestamp, format_short_timestamp_on, format_size,
-    format_timestamp, format_timestamp_on, local_time,
+    format_timestamp, format_timestamp_on, local_time, one_line,
 };
 pub use moderation::{BlockedSender, ReportOption, ReportStep};
 pub use notification_settings::{

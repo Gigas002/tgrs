@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 use tgrs_core::t;
 
-use tgrs_core::model::{ChatFolderFilter, ChatListEntry, TdMessageSender, format_short_timestamp};
+use tgrs_core::model::{
+    ChatFolderFilter, ChatListEntry, TdMessageSender, format_short_timestamp, one_line,
+};
 
 use super::{ReadMark, initials};
 use crate::{
@@ -172,7 +174,7 @@ impl Session {
     }
 
     fn chat_row_vm(&self, c: &ChatListEntry, open: i64, me: i64) -> ChatRowVm {
-        let draft = self.store.draft(c.chat_id, None);
+        let draft = one_line(&self.store.draft(c.chat_id, None), SNIPPET);
         let (snippet, time, read) = c
             .last_message
             .as_ref()

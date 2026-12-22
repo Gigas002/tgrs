@@ -465,6 +465,17 @@ impl SharedMediaFilter {
     }
 }
 
+/// `text` without line breaks and other runs of spaces, cut to `max_chars`.
+pub fn one_line(text: &str, max_chars: usize) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let line = words.join(" ");
+    if line.chars().count() <= max_chars {
+        return line;
+    }
+    let cut: String = line.chars().take(max_chars.saturating_sub(1)).collect();
+    format!("{cut}…")
+}
+
 /// Rich link preview card attached to a text message (from TDLib `linkPreview`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkPreview {
@@ -768,15 +779,9 @@ impl MessageEntry {
 
     /// One-line preview for the pinned strip (handles media where `message_content_to_string` is empty).
     pub fn pinned_strip_preview(&self, max_chars: usize) -> String {
-        let text = self.message_content_to_string();
-        let trimmed = text.trim();
-        if !trimmed.is_empty() {
-            let n = trimmed.chars().count();
-            if n <= max_chars {
-                return trimmed.to_string();
-            }
-            let take = max_chars.saturating_sub(1);
-            return format!("{}…", trimmed.chars().take(take).collect::<String>());
+        let text = one_line(&self.message_content_to_string(), max_chars);
+        if !text.is_empty() {
+            return text;
         }
         match self.content_type() {
             MessageContentType::Media(media) => media.summary(),
@@ -859,3 +864,6 @@ impl MessageEntry {
 fn single_line(text: impl Into<String>) -> Vec<TextLine> {
     vec![vec![TextSpan::plain(text)]]
 }
+
+#[cfg(test)]
+mod tests;
