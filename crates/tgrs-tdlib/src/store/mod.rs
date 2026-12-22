@@ -222,6 +222,23 @@ impl Store {
         self.set_open_chat_id(ChatId::new(chat_id));
     }
 
+    /// Points the store at `chat_id` (0: no chat), with nothing of it loaded yet.
+    pub fn open_chat(&self, chat_id: i64) {
+        self.set_open_chat_user(self.chat_user(chat_id));
+        self.set_open_chat_id_i64(chat_id);
+        self.set_open_chat_is_forum(self.is_forum(chat_id));
+        self.set_open_chat_topics(Vec::new());
+        self.show_topic(None);
+    }
+
+    /// Shows `topic_id` of the open forum (None: all of it), with nothing of it loaded yet.
+    pub fn show_topic(&self, topic_id: Option<i32>) {
+        self.set_open_topic_id(topic_id);
+        self.clear_open_chat_messages();
+        self.set_open_chat_pinned(Vec::new());
+        self.set_jump_target_message_id_i64(0);
+    }
+
     /// Forgets the open chat's messages and resets history pagination state.
     pub fn clear_open_chat_messages(&self) {
         let open_id = self.open_chat_id.load(Ordering::Relaxed);

@@ -155,6 +155,11 @@ pub enum Login {
 ///
 /// The library has no terminal of its own; the binary decides how to ask.
 pub trait Authenticator {
+    /// Whether anyone is there to answer. When not (the window closed, or there is no
+    /// terminal), the client closes instead of asking.
+    fn can_answer(&self) -> bool {
+        true
+    }
     /// How to log in.
     fn login(&mut self) -> Login;
     /// The code Telegram sent.
@@ -172,4 +177,44 @@ pub trait Authenticator {
     fn confirm_link(&mut self, link: &str);
     /// TDLib rejected the last answer.
     fn report_error(&mut self, message: &str);
+}
+
+/// Answers nothing: signs in only when the database holds a session already.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Unattended;
+
+impl Authenticator for Unattended {
+    fn can_answer(&self) -> bool {
+        false
+    }
+
+    fn login(&mut self) -> Login {
+        Login::PhoneNumber(String::new())
+    }
+
+    fn code(&mut self) -> String {
+        String::new()
+    }
+
+    fn email_address(&mut self) -> String {
+        String::new()
+    }
+
+    fn email_code(&mut self) -> String {
+        String::new()
+    }
+
+    fn password(&mut self) -> String {
+        String::new()
+    }
+
+    fn registration(&mut self) -> (String, String) {
+        (String::new(), String::new())
+    }
+
+    fn confirm_link(&mut self, _link: &str) {}
+
+    fn report_error(&mut self, message: &str) {
+        tracing::error!("signing in: {message}");
+    }
 }

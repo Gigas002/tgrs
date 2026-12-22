@@ -46,7 +46,7 @@ mod updates;
 #[cfg(test)]
 mod tests;
 
-pub use auth::{Authenticator, Login, Proxy, ProxyKind, TdLogging, TdParams};
+pub use auth::{Authenticator, Login, Proxy, ProxyKind, TdLogging, TdParams, Unattended};
 pub use execute::configure_logging;
 pub use updates::Notification;
 
@@ -66,7 +66,7 @@ const NOTIFICATION_GROUP_COUNT_MAX: i64 = 25;
 
 /// The requests that only need the client id and the store. Cheap to
 /// clone into background tasks, so slow requests don't hold up the caller.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Requests {
     client_id: i32,
     store: Arc<Store>,
@@ -178,7 +178,22 @@ impl Client {
     /// Drives the authorization state machine until the client is ready or closed.
     pub async fn authorize(&mut self, auth: &mut impl Authenticator) {
         tracing::info!("Handling authorization state");
-        while let Some(state) = self.auth_rx.recv().await {
+        // The step to ask again, after a rejected answer
+        let mut again = None;
+        while let Some(state) = match again.take() {
+            Some(state) => Some(state),
+            None => self.auth_rx.recv().await,
+        } {
+            if asks(&state) {
+                if !auth.can_answer() {
+                    tracing::info!("Nobody to sign in: closing");
+                    self.close().await;
+                } else if let Err(e) = self.answer(&state, auth).await {
+                    auth.report_error(&e.message);
+                    again = Some(state);
+                }
+                continue;
+            }
             match state {
                 AuthorizationState::WaitTdlibParameters => {
                     let key = self.params.database_encryption_key.clone();
@@ -206,73 +221,7 @@ impl Client {
                         self.add_proxy(proxy).await;
                     }
                 }
-                AuthorizationState::WaitPhoneNumber => loop {
-                    let response = match auth.login() {
-                        Login::PhoneNumber(phone_number) => {
-                            functions::set_authentication_phone_number(
-                                phone_number,
-                                None,
-                                self.client_id,
-                            )
-                            .await
-                        }
-                        Login::QrCode => {
-                            functions::request_qr_code_authentication(Vec::new(), self.client_id)
-                                .await
-                        }
-                    };
-                    match response {
-                        Ok(_) => break,
-                        Err(e) => auth.report_error(&e.message),
-                    }
-                },
                 AuthorizationState::WaitOtherDeviceConfirmation(x) => auth.confirm_link(&x.link),
-                AuthorizationState::WaitEmailAddress(_) => loop {
-                    let email_address = auth.email_address();
-                    match functions::set_authentication_email_address(email_address, self.client_id)
-                        .await
-                    {
-                        Ok(_) => break,
-                        Err(e) => auth.report_error(&e.message),
-                    }
-                },
-                AuthorizationState::WaitEmailCode(_) => loop {
-                    let code = auth.email_code();
-                    match functions::check_authentication_email_code(
-                        enums::EmailAddressAuthentication::Code(
-                            tdlib_rs::types::EmailAddressAuthenticationCode { code },
-                        ),
-                        self.client_id,
-                    )
-                    .await
-                    {
-                        Ok(_) => break,
-                        Err(e) => auth.report_error(&e.message),
-                    }
-                },
-                AuthorizationState::WaitCode(_) => loop {
-                    let code = auth.code();
-                    match functions::check_authentication_code(code, self.client_id).await {
-                        Ok(_) => break,
-                        Err(e) => auth.report_error(&e.message),
-                    }
-                },
-                AuthorizationState::WaitRegistration(_) => loop {
-                    let (first_name, last_name) = auth.registration();
-                    match functions::register_user(first_name, last_name, false, self.client_id)
-                        .await
-                    {
-                        Ok(_) => break,
-                        Err(e) => auth.report_error(&e.message),
-                    }
-                },
-                AuthorizationState::WaitPassword(_) => loop {
-                    let password = auth.password();
-                    match functions::check_authentication_password(password, self.client_id).await {
-                        Ok(_) => break,
-                        Err(e) => auth.report_error(&e.message),
-                    }
-                },
                 AuthorizationState::Ready => {
                     self.have_authorization = true;
                     break;
@@ -293,7 +242,51 @@ impl Client {
                 AuthorizationState::WaitPremiumPurchase(_) => {
                     tracing::info!("Waiting for premium purchase confirmation");
                 }
+                // Answered above
+                _ => {}
             }
+        }
+    }
+
+    /// Asks `auth` for what `state` waits for and sends it.
+    async fn answer(
+        &self,
+        state: &AuthorizationState,
+        auth: &mut impl Authenticator,
+    ) -> Result<(), TdError> {
+        let id = self.client_id;
+        match state {
+            AuthorizationState::WaitPhoneNumber => match auth.login() {
+                Login::PhoneNumber(phone_number) => {
+                    functions::set_authentication_phone_number(phone_number, None, id).await
+                }
+                Login::QrCode => functions::request_qr_code_authentication(Vec::new(), id).await,
+            },
+            AuthorizationState::WaitEmailAddress(_) => {
+                functions::set_authentication_email_address(auth.email_address(), id).await
+            }
+            AuthorizationState::WaitEmailCode(_) => {
+                functions::check_authentication_email_code(
+                    enums::EmailAddressAuthentication::Code(
+                        tdlib_rs::types::EmailAddressAuthenticationCode {
+                            code: auth.email_code(),
+                        },
+                    ),
+                    id,
+                )
+                .await
+            }
+            AuthorizationState::WaitCode(_) => {
+                functions::check_authentication_code(auth.code(), id).await
+            }
+            AuthorizationState::WaitRegistration(_) => {
+                let (first_name, last_name) = auth.registration();
+                functions::register_user(first_name, last_name, false, id).await
+            }
+            AuthorizationState::WaitPassword(_) => {
+                functions::check_authentication_password(auth.password(), id).await
+            }
+            _ => Ok(()),
         }
     }
 
@@ -1799,6 +1792,19 @@ impl Requests {
             Err(e) => tracing::error!("Failed to set option {name}: {e:?}"),
         }
     }
+}
+
+/// Whether `state` waits for something only the user knows.
+fn asks(state: &AuthorizationState) -> bool {
+    matches!(
+        state,
+        AuthorizationState::WaitPhoneNumber
+            | AuthorizationState::WaitEmailAddress(_)
+            | AuthorizationState::WaitEmailCode(_)
+            | AuthorizationState::WaitCode(_)
+            | AuthorizationState::WaitRegistration(_)
+            | AuthorizationState::WaitPassword(_)
+    )
 }
 
 /// Downloads files; cheap to copy into background tasks.
