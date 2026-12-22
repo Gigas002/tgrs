@@ -77,6 +77,55 @@ Asked (the user, 2026-12-17, QA selector):
 - [x] 3.5 Fix Telegram session identity (`device_model`, `system_version`, document `api_id` / `tdlibexample`), implement RAM optimizations (`low_memory`, bounded caches, chat-switch eviction, 1 Tokio worker, explicit `gui.font_family` wiring), and audit local `tdesktop` repo into `docs/TDESKTOP_UI_SPEC.md` + `design/tokens.json` (`f8e8ac8`, `3d67653`, `15e9eef`).
 - [x] 3.6 Final verification: `scripts/gates.sh` across all 9 crates.
 
+### M4. Shared view-models in `tgrs-app` (the user, 2026-12-22)
+
+Every frontend only maps input to actions and draws; what a screen holds and does lives
+once in `tgrs-app::session`: the state, an `Action` enum, `update(action) -> Effects`
+(commands for the backend, scroll and input changes for the view) and plain-data view
+models. Decided with the user (QA selector, 2026-12-22): shared view-models, all
+frontends, union of capabilities.
+
+- [ ] 4.1 `tgrs-app::session`: auth, sidebar (folders, filter, forum topics), timeline
+      rows (day pills, unread divider, grouping), jumps and reply-returns, selection and
+      copy, composer (reply/edit, silent, drafts, `@bot` inline queries, sticker picker),
+      overlays (the union of the GPUI and Xilem drawers), media requests and status,
+      backend events reduced into the state; tests without a toolkit.
+- [ ] 4.2 `tgrs-gpui` on the session: `TelegramApp` keeps only GPUI handles (focus,
+      inputs, list state, images, context-menu position) and dispatches actions.
+- [ ] 4.3 `tgrs-xilem` on the session: its copies of the commands, events and overlays go;
+      the adapter keeps only image decoding.
+- [ ] 4.4 `tgrs-ratatui` use cases into `tgrs-app`: keychain and media helpers it copies,
+      and the requests its action loop makes, go through the shared bridge.
+- [ ] 4.5 `tgrs-ratatui` screens on the session's state and view models where a GUI screen
+      shows the same thing.
+
+### M5. Shared assets
+
+- [ ] 5.1 `assets/` at the repository root, embedded at build time: `icons/*.svg` (from
+      the SVGs hard-coded in the GUI design systems), `tokens/*.json` (W3C design tokens,
+      from `design/tokens.json`), `locales/en/*.ftl`. The GUI design systems map the
+      tokens to their toolkit; the TUI keeps `theme.toml` and takes icons and strings.
+
+### M6. Fluent i18n
+
+- [ ] 6.1 Loader in `tgrs-app` (English); every user-facing string of every frontend
+      and of the session's view models comes from `assets/locales/en`.
+
+### M7. `gpui-component`
+
+- [ ] 7.1 `tgrs-gpui-ui` builds on `gpui-component` 1.1 (input, button, list, popover,
+      tabs, scrollbar) themed from the shared tokens; the hand-rolled atoms go.
+
+### M8. egui frontend
+
+- [ ] 8.1 `tgrs-egui-ui` (design system) and `tgrs-egui` (frontend, `eframe`) on the
+      session, with every capability of the other frontends.
+
+### M9. Rune frontend
+
+- [ ] 9.1 `tgrs-rune-ui` and `tgrs-rune` on [anomalyco/rune](https://github.com/anomalyco/rune)
+      (git, pinned rev) on the session; widgets Rune lacks are built in `tgrs-rune-ui`.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
