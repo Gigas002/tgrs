@@ -78,20 +78,3 @@ fn media_box_fits_and_has_a_floor() {
     assert_eq!(media_box(0, 0, false), (260.0, 190.0));
     assert_eq!(media_box(10, 1000, false).0, 64.0);
 }
-
-#[test]
-fn plain_text_masks_spoilers_until_revealed() {
-    let spoiler = TextStyle {
-        spoiler: true,
-        ..TextStyle::default()
-    };
-    let t = TextVm {
-        text: "see it now".to_owned(),
-        runs: vec![TextRun {
-            range: 4..6,
-            style: spoiler,
-        }],
-    };
-    assert_eq!(t.plain(false), "see ░░ now");
-    assert_eq!(t.plain(true), "see it now");
-}

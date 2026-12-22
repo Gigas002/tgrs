@@ -11,13 +11,6 @@ use tgrs_xilem_ui::{
 
 /// The theme `gui` asks for.
 pub fn theme(gui: &Gui) -> Theme {
-    let font_family: &'static str = match gui.font_family.trim() {
-        "" | "sans-serif" => "sans-serif",
-        "system-ui" => "system-ui",
-        "serif" => "serif",
-        "monospace" => "monospace",
-        custom => Box::leak(custom.to_owned().into_boxed_str()),
-    };
     let tokens = Tokens::new(gui);
     Theme {
         palette: Palette::new(|name| tokens.color(name)),
@@ -31,7 +24,6 @@ pub fn theme(gui: &Gui) -> Theme {
             check: Icon::Check.svg(),
             circle: Icon::Circle.svg(),
         },
-        font_family_name: font_family,
         show_avatars: gui.show_avatars,
         inline_media_max_width: gui.inline_media_max_width,
     }

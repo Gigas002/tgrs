@@ -381,10 +381,20 @@ counts and the chat rows. **Alternatives**: `gpui-base` alone, its unstyled laye
 here for the same look). **Cost**: about 60 more crates; its version is tied to `gpui`'s
 (`=0.3.0`), so both are raised together.
 
+## 2026-12-23 fontique for the system's fonts
+
+**Decision**: `tgrs_app::fonts` (feature `fonts`, the GUIs only) asks `fontique` 0.14
+(Linebender's, part of Parley, already here through Xilem) which family `sans-serif` or
+`monospace` is on this system. **Why**: GPUI knows only family names: with the default
+`sans-serif` it took any font, one without bold here; Parley takes all sans-serif fonts at
+once, and with them emoji without color. **Alternatives**: `fontdb`, also here already,
+takes the first alias in fontconfig's files, installed or not; running `fc-match`.
+
 ## 2026-12-23 What Xilem can't do yet
 
-**Decision**: two things differ in `tgrs-xilem` until Masonry allows them. `Ctrl+B` and the
+**Decision**: some things differ in `tgrs-xilem` until its toolkit allows them. `Ctrl+B` and the
 other formatting keys format the whole message, because Masonry's text box doesn't tell what
 is selected; and the two-step password is shown while it is typed, because it can't hide its
-text. **Alternatives**: a text box of our own on `parley` (a second editor with input
+text. Menus open in the side panel, not at the pointer, and files can be dropped on the
+window only on X11 (winit). **Alternatives**: a text box of our own on `parley` (a second editor with input
 methods, selection and accessibility to keep up with Masonry's).

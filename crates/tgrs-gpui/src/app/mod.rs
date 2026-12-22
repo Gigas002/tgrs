@@ -1,7 +1,7 @@
 //! `TelegramApp`: the GPUI view over one shared [`Session`]. It turns key bindings, clicks
 //! and typed text into [`Action`]s, applies the returned [`Effects`] to its widgets (text
 //! boxes, the timeline list, focus) and draws the session's view models. What only GPUI
-//! needs stays here: focus, scroll state, the mouse text selection, drag-selecting, the
+//! needs stays here: focus, scroll state, the
 //! menu's position and decoded images.
 
 use tgrs_core::t;
@@ -12,6 +12,7 @@ use gpui::{
     App, Context, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ListAlignment,
     ListState, Pixels, Point, Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
 };
+use gpui_component::ActiveTheme;
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
     menu::PopupMenu,
@@ -144,8 +145,6 @@ pub struct TelegramApp {
     qr: Option<(String, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
-    pub(crate) dragging_select: bool,
-    pub(crate) drag_anchor: Option<i64>,
     /// The open menu, where it was opened, and what closes it.
     pub(crate) menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
     minithumbnails: HashMap<i64, Arc<Image>>,
@@ -264,8 +263,6 @@ impl TelegramApp {
             qr: None,
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
-            dragging_select: false,
-            drag_anchor: None,
             menu: None,
             minithumbnails: HashMap::new(),
             window_title: String::new(),
@@ -423,7 +420,7 @@ impl Render for TelegramApp {
             self.render_auth_screen(window, cx)
         };
         let ctx_menu = self.render_context_menu(cx);
-        let font_family = self.settings.gui.font_family.clone();
+        let font_family = cx.theme().font_family.clone();
 
         div()
             .track_focus(&self.focus_handle(cx))

@@ -1,10 +1,11 @@
 //! Small pill badge atom (unread counter or reaction pill).
 
+use crate::atoms::label::label;
 use xilem::{
     Color, FontWeight, WidgetView,
     masonry::{layout::Length, properties::Padding},
     style::Style,
-    view::{label, sized_box},
+    view::sized_box,
 };
 
 use crate::tokens::Theme;

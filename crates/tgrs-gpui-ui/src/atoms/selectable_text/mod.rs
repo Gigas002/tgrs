@@ -88,6 +88,7 @@ pub struct SelectableText {
     text_color: Hsla,
     accent_color: Hsla,
     code_bg: Hsla,
+    code_family: SharedString,
     spoiler_bg: Hsla,
     selection_bg: Hsla,
     font_size: Pixels,
@@ -115,6 +116,7 @@ impl SelectableText {
             text_color,
             accent_color: text_color,
             code_bg: NightPalette::code_bg().into(),
+            code_family: SharedString::default(),
             spoiler_bg: NightPalette::spoiler().into(),
             selection_bg,
             font_size: px(14.0),
@@ -156,6 +158,12 @@ impl SelectableText {
     /// Marks whether a mouse drag selection is currently active for this text.
     pub fn dragging(mut self, is_dragging: bool) -> Self {
         self.is_dragging = is_dragging;
+        self
+    }
+
+    /// The font family of code.
+    pub fn code_family(mut self, family: impl Into<SharedString>) -> Self {
+        self.code_family = family.into();
         self
     }
 
@@ -229,7 +237,7 @@ impl SelectableText {
                                 run_font.style = FontStyle::Italic;
                             }
                             if st.code {
-                                run_font.family = SharedString::from("monospace");
+                                run_font.family = self.code_family.clone();
                                 background_color = Some(self.code_bg);
                             }
                             if st.link || st.mention {
@@ -350,6 +358,7 @@ impl Element for SelectableText {
         let text_color = self.text_color;
         let accent_color = self.accent_color;
         let code_bg = self.code_bg;
+        let code_family = self.code_family.clone();
         let spoiler_bg = self.spoiler_bg;
         let selection_bg = self.selection_bg;
         let font_size = self.font_size;
@@ -370,6 +379,7 @@ impl Element for SelectableText {
                     text_color,
                     accent_color,
                     code_bg,
+                    code_family: code_family.clone(),
                     spoiler_bg,
                     selection_bg,
                     font_size,
@@ -424,6 +434,20 @@ impl Element for SelectableText {
         }
 
         let _ = prepaint.total_height;
+
+        // Behind code and hidden spoilers
+        let mut y = bounds.origin.y;
+        for (_, wl) in prepaint.lines.iter() {
+            let _ = wl.paint_background(
+                point(bounds.origin.x, y),
+                self.line_height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+            y += wl.size(self.line_height).height.max(self.line_height);
+        }
 
         // 1. Paint selection highlight rectangles across wrapped lines.
         if let Some(sel) = &self.selection

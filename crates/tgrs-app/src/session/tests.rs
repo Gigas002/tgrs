@@ -45,7 +45,7 @@ fn opening_a_chat_saves_the_draft_and_resets_per_chat_state() {
     assert!(h.session.timeline.selected.is_empty());
     let fx = h.backend_opens(CHAT_DESIGN);
     assert_eq!(fx.scroll, Some(TimelineScroll::Bottom));
-    assert_eq!(h.session.timeline.messages.len(), 1);
+    assert_eq!(h.session.timeline.messages.len(), 2);
 }
 
 #[test]
@@ -451,7 +451,10 @@ fn the_pinned_strip_cycles_through_pinned_messages() {
     h.session.store.set_open_chat_pinned(pinned);
     h.act(Action::CyclePinned);
     assert_eq!(h.session.timeline.highlighted, Some(4));
-    assert_eq!(h.session.chat_vm().unwrap().pinned.unwrap().message_id, 1);
+    assert_eq!(
+        h.session.chat_vm(true).unwrap().pinned.unwrap().message_id,
+        1
+    );
     h.act(Action::CyclePinned);
     assert_eq!(h.session.timeline.highlighted, Some(1));
 }
@@ -677,4 +680,44 @@ fn moving_on_forgets_the_confirmation() {
     h.act(Action::Disarm);
     assert!(h.act(leave()).commands.is_empty());
     assert_eq!(h.act(leave()).commands.len(), 1);
+}
+
+fn press(message_id: i64, clicks: usize, toggle: bool) -> Action {
+    Action::MessagePress {
+        message_id,
+        clicks,
+        toggle,
+    }
+}
+
+#[test]
+fn a_double_click_on_a_message_replies() {
+    let mut h = Harness::new();
+    h.act(press(4, 1, false));
+    h.act(Action::MessageRelease);
+    let fx = h.act(press(4, 2, false));
+    assert_eq!(fx.focus, Some(Input::Composer));
+    let reply = h.session.composer.reply_to.as_ref();
+    assert_eq!(reply.map(|(id, _)| *id), Some(4));
+    assert!(h.session.timeline.selected.is_empty());
+}
+
+#[test]
+fn ctrl_clicks_and_drags_select_messages() {
+    let mut h = Harness::new();
+    h.act(press(1, 1, true));
+    h.act(Action::MessageRelease);
+    // More are picked without Ctrl
+    h.act(press(3, 1, false));
+    h.act(Action::MessageRelease);
+    assert_eq!(h.session.timeline.selected_ids(), [1, 3]);
+    h.act(press(3, 1, false));
+    h.act(Action::MessageRelease);
+    // Not dragging: nothing is pressed
+    h.act(Action::MessageDrag(5));
+    assert_eq!(h.session.timeline.selected_ids(), [1]);
+    h.act(Action::ClearSelection);
+    h.act(press(2, 1, false));
+    h.act(Action::MessageDrag(4));
+    assert_eq!(h.session.timeline.selected_ids(), [2, 3, 4]);
 }

@@ -1,5 +1,6 @@
 //! Circular initials avatar atom.
 
+use crate::atoms::label::label;
 use xilem::{
     Color, FontWeight, WidgetView,
     masonry::{
@@ -10,7 +11,7 @@ use xilem::{
         },
     },
     style::Style,
-    view::{flex_row, label, sized_box},
+    view::{flex_row, sized_box},
 };
 
 use crate::tokens::Theme;

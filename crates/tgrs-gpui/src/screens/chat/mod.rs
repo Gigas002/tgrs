@@ -5,6 +5,7 @@ use gpui::{
     Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
     Window, div, img, list, prelude::*, px,
 };
+use gpui_component::ActiveTheme;
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{
@@ -82,7 +83,8 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
 
 impl TelegramApp {
     pub(crate) fn render_chat_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let Some(vm) = self.session.chat_vm() else {
+        let at_bottom = self.timeline_list.is_scrolled_to_end().unwrap_or(true);
+        let Some(vm) = self.session.chat_vm(at_bottom) else {
             return div()
                 .flex_1()
                 .h_full()
@@ -340,44 +342,31 @@ impl TelegramApp {
             .flex_col()
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
-            .when_some(corner, |w, c| {
-                w.when(c.mentions > 0, |w| {
-                    w.child(
-                        corner_button("btn-unread-mentions", 60.)
-                            .text_color(NightPalette::text_primary())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::JumpNextMention, cx);
-                            }))
-                            .child("@")
-                            .child(corner_badge(c.mentions)),
-                    )
-                })
-                .child(
+            .when(corner.mentions > 0, |w| {
+                w.child(
+                    corner_button("btn-unread-mentions", if corner.down { 60. } else { 12. })
+                        .text_color(NightPalette::text_primary())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.dispatch(Action::JumpNextMention, cx);
+                        }))
+                        .child("@")
+                        .child(corner_badge(corner.mentions)),
+                )
+            })
+            .when(corner.down, |w| {
+                let (glyph, color) = if corner.can_return {
+                    (Icon::Return, NightPalette::accent_text())
+                } else {
+                    (Icon::Down, NightPalette::text_primary())
+                };
+                w.child(
                     corner_button("btn-scroll-bottom", 12.)
-                        .text_color(if c.can_return {
-                            NightPalette::accent_text()
-                        } else {
-                            NightPalette::text_primary()
-                        })
                         .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
                             this.dispatch(Action::ScrollDownOrReturn(ev.modifiers().control), cx);
                         }))
-                        .child(icon(
-                            if c.can_return {
-                                Icon::Return
-                            } else {
-                                Icon::Down
-                            }
-                            .path(),
-                            20.,
-                            if c.can_return {
-                                NightPalette::accent_text()
-                            } else {
-                                NightPalette::text_primary()
-                            },
-                        ))
-                        .when(c.unread > 0 && !c.can_return, |b| {
-                            b.child(corner_badge(c.unread))
+                        .child(icon(glyph.path(), 20., color))
+                        .when(corner.unread > 0 && !corner.can_return, |b| {
+                            b.child(corner_badge(corner.unread))
                         }),
                 )
             });
@@ -391,9 +380,10 @@ impl TelegramApp {
             .bg(NightPalette::bg())
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, _| {
-                    this.dragging_select = false;
-                    this.drag_anchor = None;
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.session.timeline.pressed.is_some() {
+                        this.dispatch(Action::MessageRelease, cx);
+                    }
                 }),
             )
             .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
@@ -592,6 +582,7 @@ impl TelegramApp {
                     NightPalette::text_selection().into(),
                 )
                 .styled_runs(runs)
+                .code_family(cx.theme().mono_font_family.clone())
                 .accent_color(NightPalette::accent_text().into())
                 .spoiler_revealed(!m.has_spoiler || m.spoiler_revealed)
                 .selection(m.text_selection.clone())
@@ -806,30 +797,19 @@ impl TelegramApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
-                    if this.session.menu.is_some() {
-                        this.dispatch(Action::CloseMenu, cx);
-                    }
-                    this.dispatch(Action::ClearTextSelection, cx);
-                    let selecting = !this.session.timeline.selected.is_empty();
-                    if ev.click_count == 2 && !ev.modifiers.control && !selecting {
-                        this.dispatch(Action::Message(MessageOp::Reply, mid), cx);
-                        return;
-                    }
-                    if ev.modifiers.control || selecting {
-                        this.dispatch(Action::ToggleSelect(mid), cx);
-                        this.dragging_select = true;
-                    }
-                    this.drag_anchor = Some(mid);
-                    cx.notify();
+                    let press = Action::MessagePress {
+                        message_id: mid,
+                        clicks: ev.click_count,
+                        toggle: ev.modifiers.control,
+                    };
+                    this.dispatch(press, cx);
                 }),
             )
             .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
-                if ev.pressed_button == Some(MouseButton::Left)
-                    && let Some(anchor) = this.drag_anchor
-                    && anchor != mid
+                let from = this.session.timeline.pressed;
+                if ev.pressed_button == Some(MouseButton::Left) && from.is_some_and(|id| id != mid)
                 {
-                    this.dragging_select = true;
-                    this.dispatch(Action::SelectRange(anchor, mid), cx);
+                    this.dispatch(Action::MessageDrag(mid), cx);
                 }
             }))
             .child(

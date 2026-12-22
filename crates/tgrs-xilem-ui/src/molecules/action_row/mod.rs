@@ -1,5 +1,6 @@
 //! Clean flat clickable row molecule for menus, drawers, and lists.
 
+use crate::atoms::label::label;
 use xilem::{
     WidgetView,
     masonry::{
@@ -7,7 +8,7 @@ use xilem::{
         properties::{LineBreaking, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{button, flex_col, flex_row, label},
+    view::{button, flex_col, flex_row},
 };
 
 use crate::{classes::ClassExt, icons::svg_icon, tokens::Theme};
@@ -30,7 +31,6 @@ pub fn action_row<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         .gap(Length::px(8.0)),
         secondary.map(|s| {
             label(s)
-                .font(theme.font_family())
                 .text_size(theme.typography.small)
                 .color(theme.palette.text_secondary)
                 .line_break_mode(LineBreaking::WordWrap)

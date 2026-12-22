@@ -1,7 +1,7 @@
 //! Telegram Desktop-style message bubble molecule.
 
 use xilem::{
-    FontWeight, ImageBrush, WidgetView,
+    Color, FontWeight, ImageBrush, WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{
@@ -10,14 +10,20 @@ use xilem::{
         },
     },
     style::Style,
-    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, label, prose, sized_box},
+    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box},
 };
 
 use crate::{
-    atoms::{avatar::avatar_sized, button::chip_button, label::muted_label},
+    atoms::{
+        avatar::avatar_sized,
+        button::chip_button,
+        label::{label, muted_label},
+        message_text::{MessageText, TextEvent, message_text},
+    },
     classes::ClassExt,
     icons::svg_icon,
     max_width::max_width,
+    pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::Theme,
 };
 
@@ -41,7 +47,7 @@ pub struct MessageCardProps {
     /// Optional forward origin label.
     pub forward_origin: Option<String>,
     /// Main message body text.
-    pub text: String,
+    pub text: MessageText,
     /// Optional media/attachment summary (hidden when an inline preview or sticker is rendered cleanly).
     pub media_label: Option<String>,
     /// Optional decoded inline preview image (photo, GIF thumbnail, video thumbnail, or sticker).
@@ -62,15 +68,33 @@ pub struct MessageCardProps {
     pub is_multi_select: bool,
     /// The button that opens the media, e.g. `Open`; none if it can't be.
     pub open_label: Option<String>,
-    /// First clickable link in the message.
+    /// The preview of the link in the message.
+    pub link_card: Option<LinkCardProps>,
+    /// What to call the link in the message, when there is no preview.
     pub first_link: Option<String>,
     /// Maximum bubble width in logical pixels (official `tdesktop` `st::msgMaxWidth = 430.0`).
     pub max_bubble_width: f64,
 }
 
+/// A link preview.
+#[derive(Debug, Clone)]
+pub struct LinkCardProps {
+    /// The site's name; may be empty.
+    pub site_name: String,
+    /// The page's title; may be empty.
+    pub title: String,
+    /// The description; may be empty.
+    pub description: String,
+    /// The thumbnail.
+    pub thumbnail: Option<ImageBrush>,
+    /// The thumbnail is large, under the text, rather than a square beside it.
+    pub large: bool,
+}
+
 /// Telegram Desktop-style message bubble: incoming left-aligned dark blue-gray,
 /// outgoing right-aligned Telegram blue, selectable body text, clickable reply quote,
-/// clickable reaction pills, and timestamp/action trigger at bottom-right.
+/// clickable reaction pills, and timestamp/action trigger at bottom-right. `on_area` hears
+/// of the mouse on the message's whole row, `on_text` of it on the text.
 #[allow(clippy::too_many_arguments)]
 pub fn message_card<
     State: 'static,
@@ -79,6 +103,8 @@ pub fn message_card<
     FLink: Fn(&mut State) + Send + Sync + 'static,
     FReact: Fn(&mut State, String) + Clone + Send + Sync + 'static,
     FReply: Fn(&mut State) + Send + Sync + 'static,
+    FText: Fn(&mut State, TextEvent) + Send + Sync + 'static,
+    FArea: Fn(&mut State, AreaEvent) + Send + Sync + 'static,
 >(
     props: MessageCardProps,
     theme: Theme,
@@ -87,35 +113,9 @@ pub fn message_card<
     on_open_link: FLink,
     on_react: FReact,
     on_reply_click: FReply,
-) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink, FReact, FReply> {
-    state_sel_card(
-        props,
-        theme,
-        on_select,
-        on_open_media,
-        on_open_link,
-        on_react,
-        on_reply_click,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn state_sel_card<
-    State: 'static,
-    FSel: Fn(&mut State) + Send + Sync + 'static,
-    FMedia: Fn(&mut State) + Send + Sync + 'static,
-    FLink: Fn(&mut State) + Send + Sync + 'static,
-    FReact: Fn(&mut State, String) + Clone + Send + Sync + 'static,
-    FReply: Fn(&mut State) + Send + Sync + 'static,
->(
-    props: MessageCardProps,
-    theme: Theme,
-    on_select: FSel,
-    on_open_media: FMedia,
-    on_open_link: FLink,
-    on_react: FReact,
-    on_reply_click: FReply,
-) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink, FReact, FReply> {
+    on_text: FText,
+    on_area: FArea,
+) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink, FReact, FReply, FText, FArea> {
     let transparent_sticker = props.is_sticker && props.preview_image.is_some();
     let bubble_bg = if props.is_selected {
         theme.palette.bubble_selected
@@ -126,7 +126,9 @@ fn state_sel_card<
     } else {
         theme.palette.bubble_in
     };
-    let meta_color = if props.is_outgoing {
+    let meta_color = if props.is_selected {
+        theme.palette.text_primary
+    } else if props.is_outgoing {
         theme.palette.meta_out
     } else {
         theme.palette.meta_in
@@ -150,7 +152,7 @@ fn state_sel_card<
     });
 
     let reply = props.reply_preview.map(|(reply_sender, quote)| {
-        button(
+        let quote = button(
             flex_row((
                 sized_box(label(""))
                     .width(Length::px(2.0))
@@ -172,13 +174,14 @@ fn state_sel_card<
             ))
             .gap(Length::px(6.0))
             .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
-            .background_color(xilem::Color::from_rgba8(0x0E, 0x16, 0x21, 0x55))
+            .background_color(theme.palette.reply_bg)
             .corner_radius(Length::px(6.0)),
             on_reply_click,
         )
         .with_class("bubble-action")
         .padding(Padding::all(Length::px(0.0)))
-        .corner_radius(Length::px(6.0))
+        .corner_radius(Length::px(6.0));
+        keep_clicks(quote)
     });
 
     let (pw, ph) = props.preview_size;
@@ -196,40 +199,39 @@ fn state_sel_card<
             let open_btn = props
                 .open_label
                 .map(|open| chip_button(open, false, theme, on_open_media));
-            flex_row((muted_label(ml, theme), open_btn))
+            flex_row((muted_label(ml, theme), open_btn.map(keep_clicks)))
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .gap(Length::px(theme.spacing.sm))
         });
 
-    // Rendered directly outside any button wrapper so Masonry/Parley supports native
-    // mouse drag-selection and Ctrl+C copying inside every message bubble.
-    let body = (!props.text.is_empty() && !transparent_sticker).then(|| {
-        prose(props.text)
-            .text_size(theme.typography.body)
-            .color(theme.palette.text_primary)
-    });
+    let has_text = !props.text.text.is_empty() && !transparent_sticker;
+    let body = has_text.then(|| message_text(props.text, theme, on_text));
 
-    let link_btn = props.first_link.map(|url| {
-        let short = if url.chars().count() > 48 {
-            let cut: String = url.chars().take(48).collect();
-            format!("{cut}…")
-        } else {
-            url
-        };
-        let link_inner = flex_row((
-            svg_icon(theme.icons.link, theme.palette.accent_text, 14.0),
-            label(short)
-                .text_size(theme.typography.small)
-                .color(theme.palette.accent_text),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(5.0));
-
-        button(link_inner, on_open_link)
-            .with_class("bubble-action")
-            .corner_radius(Length::px(6.0))
-            .padding(Padding::from_vh(Length::px(3.0), Length::px(6.0)))
-    });
+    let link: Option<Box<xilem::AnyWidgetView<State>>> = match (props.link_card, props.first_link) {
+        (Some(card), _) => {
+            let frame = button(link_card(card, theme), on_open_link)
+                .with_class("bubble-action")
+                .corner_radius(Length::px(6.0))
+                .padding(Padding::all(Length::px(0.0)));
+            Some(keep_clicks(frame).boxed())
+        }
+        (None, Some(text)) => {
+            let line = flex_row((
+                svg_icon(theme.icons.link, theme.palette.accent_text, 14.0),
+                label(text)
+                    .text_size(theme.typography.small)
+                    .color(theme.palette.accent_text),
+            ))
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::px(5.0));
+            let line = button(line, on_open_link)
+                .with_class("bubble-action")
+                .corner_radius(Length::px(6.0))
+                .padding(Padding::from_vh(Length::px(3.0), Length::px(6.0)));
+            Some(keep_clicks(line).boxed())
+        }
+        (None, None) => None,
+    };
 
     let reactions_row = (!props.reactions.is_empty()).then(|| {
         let pills: Vec<_> = props
@@ -256,7 +258,7 @@ fn state_sel_card<
                 .padding(Padding::from_vh(Length::px(2.0), Length::px(7.0)))
             })
             .collect();
-        flex_row(pills).gap(Length::px(4.0))
+        keep_clicks(flex_row(pills).gap(Length::px(4.0)))
     });
 
     let (footer_fg, footer_bg, footer_pad, footer_radius) = if transparent_sticker {
@@ -293,7 +295,7 @@ fn state_sel_card<
         .corner_radius(Length::px(6.0))
         .padding(Padding::from_vh(Length::px(1.0), Length::px(5.0)));
 
-    let footer = flex_row((footer_label, action_btn))
+    let footer = flex_row((footer_label, keep_clicks(action_btn)))
         .main_axis_alignment(MainAxisAlignment::End)
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(4.0));
@@ -313,7 +315,7 @@ fn state_sel_card<
             preview,
             media_bar,
             body,
-            link_btn,
+            link,
             reactions_row,
             footer,
         ))
@@ -348,7 +350,7 @@ fn state_sel_card<
 
     // The column is as wide as the row leaves it, so a long bubble wraps in a narrow chat
     let column = flex_col((bubble,)).cross_axis_alignment(align);
-    flex_row((group_avatar, column.flex(1.0)))
+    let row = flex_row((group_avatar, column.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::End)
         .gap(Length::px(8.0))
         .padding(Padding {
@@ -357,5 +359,60 @@ fn state_sel_card<
             top: Length::px(top_pad),
             bottom: Length::px(1.0),
         })
-        .width(Dim::Stretch)
+        .width(Dim::Stretch);
+    pointer_area(row, on_area)
+}
+
+/// The preview of a link: a colored bar, what the page is, and its picture.
+fn link_card<State: 'static>(
+    card: LinkCardProps,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let line = |text: String, weight: FontWeight, color: Color| {
+        (!text.is_empty()).then(|| {
+            label(text)
+                .text_size(theme.typography.small)
+                .weight(weight)
+                .color(color)
+                .line_break_mode(LineBreaking::WordWrap)
+        })
+    };
+    let palette = theme.palette;
+    let texts = flex_col((
+        line(card.site_name, FontWeight::SEMI_BOLD, palette.accent_text),
+        line(card.title, FontWeight::SEMI_BOLD, palette.text_primary),
+        line(card.description, FontWeight::NORMAL, palette.text_secondary),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Start)
+    .gap(Length::px(2.0));
+    let picture = |thumbnail: ImageBrush, width: f64, height: f64| {
+        sized_box(image(thumbnail).fit(ObjectFit::Cover))
+            .width(Length::px(width))
+            .height(Length::px(height))
+            .corner_radius(Length::px(6.0))
+    };
+    let (beside, under) = match card.thumbnail {
+        Some(thumbnail) if card.large => (None, Some(picture(thumbnail, 380.0, 190.0))),
+        Some(thumbnail) => (Some(picture(thumbnail, 54.0, 54.0)), None),
+        None => (None, None),
+    };
+    let content = flex_col((
+        flex_row((texts.flex(1.0), beside))
+            .cross_axis_alignment(CrossAxisAlignment::Start)
+            .gap(Length::px(8.0)),
+        under,
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Start)
+    .gap(Length::px(6.0));
+    flex_row((
+        sized_box(label(""))
+            .width(Length::px(2.0))
+            .height(Dim::Stretch)
+            .background_color(palette.accent_text),
+        content.flex(1.0),
+    ))
+    .gap(Length::px(8.0))
+    .padding(Padding::from_vh(Length::px(6.0), Length::px(8.0)))
+    .background_color(palette.reply_bg)
+    .corner_radius(Length::px(6.0))
 }

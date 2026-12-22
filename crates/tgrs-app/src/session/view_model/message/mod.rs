@@ -37,33 +37,6 @@ pub struct TextVm {
     pub runs: Vec<TextRun>,
 }
 
-impl TextVm {
-    /// The text for a frontend without styled text: spoilers shown as `░` until revealed.
-    pub fn plain(&self, reveal_spoilers: bool) -> String {
-        if reveal_spoilers {
-            return self.text.clone();
-        }
-        let mut out = String::with_capacity(self.text.len());
-        let mut at = 0;
-        for run in self.runs.iter().filter(|r| r.style.spoiler) {
-            if run.range.start < at || run.range.end > self.text.len() {
-                continue;
-            }
-            out.push_str(&self.text[at..run.range.start]);
-            out.extend(
-                self.text[run.range.clone()].chars().map(
-                    |c| {
-                        if c.is_whitespace() { c } else { '░' }
-                    },
-                ),
-            );
-            at = run.range.end;
-        }
-        out.push_str(&self.text[at..]);
-        out
-    }
-}
-
 /// The header of a reply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplyVm {

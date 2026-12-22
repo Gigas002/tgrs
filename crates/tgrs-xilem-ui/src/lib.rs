@@ -8,4 +8,5 @@ pub mod focus;
 pub mod icons;
 pub mod max_width;
 pub mod molecules;
+pub mod pointer_area;
 pub mod tokens;

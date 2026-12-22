@@ -20,19 +20,21 @@ use tgrs_xilem_ui::{
         button::{chip_button, svg_accent_button, svg_icon_button},
         date_pill::date_pill,
         divider::h_divider,
-        label::{heading_label, muted_label},
+        label::{heading_label, label, muted_label},
+        message_text::{MessageText, StyledRun, TextEvent},
     },
     focus::focus_on,
     molecules::{
         action_row::action_row,
-        message_card::{MessageCardProps, message_card},
+        message_card::{LinkCardProps, MessageCardProps, message_card},
     },
-    tokens::Theme,
+    pointer_area::AreaEvent,
+    tokens::{Theme, font::font_family},
 };
 use xilem::{
     Color, InsertNewline, WidgetView,
     masonry::{
-        layout::{Dim, Length},
+        layout::{Dim, Length, UnitPoint},
         properties::{
             Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
@@ -40,8 +42,8 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, flex_col, flex_row, label, portal, sized_box, text_input,
-        virtual_scroll,
+        FlexExt, ScrollDirection, flex_col, flex_row, portal, sized_box, text_input,
+        virtual_scroll, zstack,
     },
 };
 
@@ -55,7 +57,7 @@ fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
 }
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
-    let Some(vm) = state.session.chat_vm() else {
+    let Some(vm) = state.session.chat_vm(state.at_bottom) else {
         return flex_col((
             date_pill(no_chat().to_owned(), theme),
             muted_label(t!("gui-config-hint").to_owned(), theme),
@@ -197,7 +199,6 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
                 .boxed(),
             Some(RowVm::Unread(text)) => sized_box(
                 label(text)
-                    .font(theme.font_family())
                     .text_size(theme.typography.small)
                     .color(theme.palette.accent_text),
             )
@@ -211,6 +212,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     .direction(ScrollDirection::BottomToTop)
     .jump_to(jump_to)
     .on_scroll(move |s: &mut AppState, range: std::ops::Range<usize>| {
+        s.at_bottom = range.start == 0;
         // Counted from the bottom here, from the top in the session
         for row in [range.end, range.start + 1] {
             if let Some(action) = s.session.row_shown(row_count.saturating_sub(row)) {
@@ -220,42 +222,38 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         xilem::core::MessageResult::Nop
     });
 
-    let quick_bar = corner.map(|c| {
-        let mention_btn = (c.mentions > 0).then(|| {
-            chip_button(
-                format!("@ {}", c.mentions),
-                true,
-                theme,
-                act(Action::JumpNextMention),
-            )
-        });
-        let down_label = if c.can_return {
+    let mention_btn = (corner.mentions > 0).then(|| {
+        chip_button(
+            format!("@ {}", corner.mentions),
+            true,
+            theme,
+            act(Action::JumpNextMention),
+        )
+    });
+    let down_btn = corner.down.then(|| {
+        let text = if corner.can_return {
             t!("gui-back").to_owned()
-        } else if c.unread > 0 {
-            format!("↓ {}", c.unread)
+        } else if corner.unread > 0 {
+            format!("↓ {}", corner.unread)
         } else {
             "↓".to_owned()
         };
-        flex_row((
-            chip_button(
-                t!("gui-edit-last").to_owned(),
-                false,
-                theme,
-                act(Action::EditLastOwn),
-            ),
-            mention_btn,
-            chip_button(
-                down_label,
-                c.can_return || c.unread > 0,
-                theme,
-                act(Action::ScrollDownOrReturn(false)),
-            ),
-        ))
-        .main_axis_alignment(MainAxisAlignment::End)
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(6.0))
-        .padding(Padding::from_vh(Length::px(4.0), Length::px(14.0)))
+        chip_button(
+            text,
+            corner.can_return || corner.unread > 0,
+            theme,
+            act(Action::ScrollDownOrReturn(false)),
+        )
     });
+    // Each by itself: a column of them would lie over the messages, and take their clicks
+    let above = |bottom: f64| Padding {
+        right: Length::px(12.0),
+        bottom: Length::px(bottom),
+        ..Padding::ZERO
+    };
+    let mention_btn = mention_btn
+        .map(|button| sized_box(button).padding(above(if corner.down { 48.0 } else { 12.0 })));
+    let down_btn = down_btn.map(|button| sized_box(button).padding(above(12.0)));
 
     let composer = composer_view(state, theme);
 
@@ -263,8 +261,9 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         header,
         h_divider(theme),
         pinned_strip,
-        timeline.flex(1.0),
-        quick_bar,
+        zstack((timeline, mention_btn, down_btn))
+            .alignment(UnitPoint::BOTTOM_RIGHT)
+            .flex(1.0),
         h_divider(theme),
         composer,
     ))
@@ -293,6 +292,13 @@ fn message_view(
         .as_ref()
         .map(|c| c.url.clone())
         .or_else(|| m.bare_link.as_ref().map(|(url, _)| url.clone()));
+    let link_card = m.link_card.as_ref().map(|card| LinkCardProps {
+        site_name: card.site_name.clone(),
+        title: card.title.clone(),
+        description: card.description.clone(),
+        thumbnail: card.thumbnail.as_ref().and_then(|path| s.image(path)),
+        large: card.large,
+    });
     let reply_target = m.reply.as_ref().and_then(|r| r.target);
     let multi = !s.session.timeline.selected.is_empty();
     let props = MessageCardProps {
@@ -304,7 +310,7 @@ fn message_view(
         is_group_chat: m.avatar_column,
         reply_preview: m.reply.as_ref().map(|r| (r.sender.clone(), r.text.clone())),
         forward_origin: m.forwarded.clone(),
-        text: m.text.plain(!m.has_spoiler || m.spoiler_revealed),
+        text: body_text(m),
         media_label: m.media.as_ref().and_then(|md| md.file_label.clone()),
         preview_image,
         preview_size: m.media.as_ref().map_or((240.0, 180.0), |md| {
@@ -325,7 +331,8 @@ fn message_view(
             .as_ref()
             .is_some_and(|md| md.opens_externally)
             .then(|| t!("gui-open").to_owned()),
-        first_link: link.clone(),
+        link_card,
+        first_link: m.bare_link.as_ref().map(|(_, label)| label.clone()),
         max_bubble_width: MSG_MAX_WIDTH,
     };
     message_card(
@@ -358,7 +365,57 @@ fn message_view(
                 });
             }
         },
+        move |st: &mut AppState, event| {
+            st.dispatch(match event {
+                TextEvent::Press { at, clicks } => Action::TextPress {
+                    message_id: mid,
+                    at,
+                    clicks,
+                },
+                TextEvent::Drag { at } => Action::TextDrag { at },
+                TextEvent::Release => Action::TextRelease,
+            });
+        },
+        move |st: &mut AppState, event| {
+            st.dispatch(match event {
+                AreaEvent::Press { clicks, ctrl } => Action::MessagePress {
+                    message_id: mid,
+                    clicks,
+                    toggle: ctrl,
+                },
+                AreaEvent::Drag => Action::MessageDrag(mid),
+                AreaEvent::Release => Action::MessageRelease,
+                AreaEvent::Menu => Action::OpenMenu(Menu::Message {
+                    chat_id,
+                    message_id: mid,
+                }),
+            });
+        },
     )
+}
+
+/// The message's text for its bubble.
+fn body_text(m: &MessageVm) -> MessageText {
+    let runs = m.text.runs.iter().map(|run| {
+        let style = run.style;
+        StyledRun {
+            range: run.range.clone(),
+            bold: style.bold,
+            italic: style.italic,
+            underline: style.underline,
+            strikethrough: style.strikethrough,
+            dim: style.dim,
+            code: style.code,
+            link: style.link,
+            mention: style.mention,
+            hidden: style.spoiler && !m.spoiler_revealed,
+        }
+    });
+    MessageText {
+        text: m.text.text.as_str().into(),
+        runs: runs.collect(),
+        selection: m.text_selection.clone(),
+    }
 }
 
 fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
@@ -461,7 +518,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
                 text_input(text, |s: &mut AppState, val| {
                     s.dispatch(Action::SetComposerText(val));
                 })
-                .font(theme.font_family())
+                .font(font_family())
                 .placeholder(vm.placeholder)
                 .insert_newline(InsertNewline::OnShiftEnter)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))

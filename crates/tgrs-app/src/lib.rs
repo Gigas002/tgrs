@@ -6,6 +6,8 @@ pub mod bridge;
 pub mod config;
 pub mod credentials;
 pub mod file_chooser;
+#[cfg(feature = "fonts")]
+pub mod fonts;
 pub mod logger;
 pub mod media;
 pub mod notifier;

@@ -1,10 +1,14 @@
 //! The event loop: Xilem's own, with the keyboard shortcuts taken out of it first. Masonry
 //! gives a key press to the widget with the focus only, and a text box would write the
-//! letter of `Ctrl+F`.
+//! letter of `Ctrl+F`. Files dropped on the window are taken here too (winit tells of them
+//! on X11 only).
 
 use imaging_vello::VelloRenderer;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
-use tgrs_app::session::shortcuts::{ComposerKey, also_for_text, chord, composer_key, shortcut};
+use tgrs_app::session::{
+    Action,
+    shortcuts::{ComposerKey, also_for_text, chord, composer_key, shortcut},
+};
 use tokio::sync::mpsc::UnboundedSender;
 use xilem::{
     AppState, EventLoop, WindowView, Xilem,
@@ -47,6 +51,7 @@ where
         driver: Box::new(driver),
         modifiers: ModifiersState::empty(),
         shortcuts,
+        dropped: Vec::new(),
     };
     event_loop.run_app(&mut main)
 }
@@ -57,6 +62,8 @@ struct Main {
     driver: Box<dyn AppDriver>,
     modifiers: ModifiersState,
     shortcuts: UnboundedSender<KeyPress>,
+    /// Files dropped, which come one by one.
+    dropped: Vec<String>,
 }
 
 impl Main {
@@ -111,6 +118,7 @@ impl ApplicationHandler<MasonryUserEvent> for Main {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         match &event {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::DroppedFile(path) => self.dropped.push(path.display().to_string()),
             WindowEvent::KeyboardInput { event, .. } if self.take_shortcut(event) => return,
             _ => {}
         }
@@ -129,6 +137,10 @@ impl ApplicationHandler<MasonryUserEvent> for Main {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.dropped.is_empty() {
+            let files = Action::DropFiles(std::mem::take(&mut self.dropped));
+            let _ = self.shortcuts.send(KeyPress::Shortcut(files));
+        }
         self.masonry.handle_about_to_wait(event_loop);
         let wakeup = self.masonry.next_timer_wakeup();
         event_loop.set_control_flow(wakeup.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));

@@ -5,9 +5,10 @@ use std::{collections::HashMap, sync::Arc};
 
 use tgrs_core::model::{
     BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse, InlineResultKind,
-    MessageEntry, NotificationScope, NotificationSettings, PrivacySettings, ReportOption,
-    ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
-    TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextSpan, TextStyle, TopicEntry,
+    LinkPreview, MessageEntry, NotificationScope, NotificationSettings, PrivacySettings,
+    ReportOption, ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry,
+    StorageUsage, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextSpan, TextStyle,
+    TopicEntry,
 };
 use tgrs_tdlib::{
     convert::OrderedChat,
@@ -675,6 +676,36 @@ fn demo_links(id: i64, timestamp: i32) -> MessageEntry {
     message
 }
 
+/// A message with every text style and a link preview.
+fn demo_styles(id: i64, timestamp: i32) -> MessageEntry {
+    let line = [
+        ("bold", TextStyle::BOLD),
+        ("italic", TextStyle::ITALIC),
+        ("underlined", TextStyle::UNDERLINE),
+        ("struck", TextStyle::STRIKETHROUGH),
+        ("code", TextStyle::CODE),
+        ("@mention", TextStyle::MENTION),
+        ("a spoiler nobody should see at once", TextStyle::SPOILER),
+        ("https://www.rust-lang.org", TextStyle::LINK),
+    ]
+    .into_iter()
+    .flat_map(|(text, style)| [TextSpan::styled(text, style), TextSpan::plain(" ")])
+    .collect();
+    let mut message = MessageEntry::formatted(id, TdMessageSender::User(ME_ID), vec![], timestamp);
+    let preview = LinkPreview {
+        url: "https://www.rust-lang.org".into(),
+        site_name: "rust-lang.org".into(),
+        title: "Rust Programming Language".into(),
+        description: "A language empowering everyone to build reliable and efficient software."
+            .into(),
+        thumbnail: None,
+        show_large_media: false,
+    };
+    let kind = message.content_type().clone();
+    message.set_parsed_content(vec![line], kind, Some(Box::new(preview)));
+    message
+}
+
 fn demo_topics() -> Vec<TopicEntry> {
     vec![
         TopicEntry {
@@ -997,12 +1028,15 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
     );
     history.insert(
         CHAT_DESIGN,
-        vec![MessageEntry::plain(
-            20,
-            TdMessageSender::User(ME_ID),
-            "Night theme palette matches official tdesktop.",
-            now - 1200,
-        )],
+        vec![
+            demo_styles(19, now - 1300),
+            MessageEntry::plain(
+                20,
+                TdMessageSender::User(ME_ID),
+                "Night theme palette matches official tdesktop.",
+                now - 1200,
+            ),
+        ],
     );
     history.insert(
         CHAT_ARCHIVE,

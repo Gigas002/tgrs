@@ -102,6 +102,8 @@ pub struct AppState {
     pub anim_tick: usize,
     /// The text box that got the focus last, and how often one was given it.
     focus: (Option<Input>, u64),
+    /// The newest row is in view.
+    pub at_bottom: bool,
     /// The composer has the focus.
     pub composer_focused: bool,
     tx: UnboundedSender<Outgoing>,
@@ -146,6 +148,7 @@ impl AppState {
             timeline_jump_to: None,
             anim_tick: 0,
             focus: (None, 0),
+            at_bottom: true,
             composer_focused: false,
             tx,
             previews: HashMap::new(),

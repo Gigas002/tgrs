@@ -1,5 +1,6 @@
 //! Bottom status toast/banner atom.
 
+use crate::atoms::label::label;
 use xilem::{
     WidgetView,
     masonry::{
@@ -7,7 +8,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{flex_col, flex_row, label},
+    view::{flex_col, flex_row},
 };
 
 use crate::{atoms::divider::h_divider, tokens::Theme};

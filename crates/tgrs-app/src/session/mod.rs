@@ -337,8 +337,21 @@ pub enum Action {
     JumpNextMention,
     /// Select or deselect a message.
     ToggleSelect(i64),
-    /// Select every message between two.
-    SelectRange(i64, i64),
+    /// The left button went down on a message, beside its text: a double click replies to
+    /// it, and with `toggle` (`Ctrl`) or others selected already it (un)selects it.
+    MessagePress {
+        /// The message.
+        message_id: i64,
+        /// 2 for a double click.
+        clicks: usize,
+        /// `Ctrl` is held.
+        toggle: bool,
+    },
+    /// The pointer came to this message with the button down: selects all from the one
+    /// pressed on to it.
+    MessageDrag(i64),
+    /// The left button went up.
+    MessageRelease,
     /// Clear the selection.
     ClearSelection,
     /// The mouse went down on byte `at` of a message's text, for the `clicks`th time.
@@ -357,8 +370,6 @@ pub enum Action {
     },
     /// The mouse button went up.
     TextRelease,
-    /// Select no text.
-    ClearTextSelection,
     /// Copy the selected messages.
     CopySelected,
     /// Forward the selected messages.
@@ -746,7 +757,29 @@ impl Session {
                 }
             }
             Action::ToggleSelect(id) => self.timeline.toggle_selected(id),
-            Action::SelectRange(a, b) => self.timeline.select_range(a, b),
+            Action::MessagePress {
+                message_id,
+                clicks,
+                toggle,
+            } => {
+                self.menu = None;
+                self.timeline.text_selection = None;
+                let selecting = toggle || !self.timeline.selected.is_empty();
+                if clicks == 2 && !selecting {
+                    self.message_op(MessageOp::Reply, message_id, &mut fx);
+                    return fx;
+                }
+                if selecting {
+                    self.timeline.toggle_selected(message_id);
+                }
+                self.timeline.pressed = Some(message_id);
+            }
+            Action::MessageDrag(id) => {
+                if let Some(from) = self.timeline.pressed.filter(|&from| from != id) {
+                    self.timeline.select_range(from, id);
+                }
+            }
+            Action::MessageRelease => self.timeline.pressed = None,
             Action::ClearSelection => self.timeline.selected.clear(),
             Action::TextPress {
                 message_id,
@@ -765,7 +798,6 @@ impl Session {
                 }
             }
             Action::TextRelease => self.release_text(),
-            Action::ClearTextSelection => self.timeline.text_selection = None,
             Action::CopySelected => self.copy_selected(&mut fx),
             Action::ForwardSelected => {
                 let selected = self.timeline.selected_messages();
@@ -982,6 +1014,7 @@ impl Session {
                 self.auth.set_prompt(prompt);
                 fx.set_input(Input::Auth, "");
                 fx.set_input(Input::AuthSecondary, "");
+                fx.focus = Some(Input::Auth);
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
             BackendEvent::StoreUpdated { sidebar, timeline } => {

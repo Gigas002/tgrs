@@ -4,13 +4,14 @@
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm};
 use tgrs_core::t;
+use tgrs_xilem_ui::atoms::label::label;
 use tgrs_xilem_ui::{
     atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,
     molecules::chat_row::{ChatRowProps, chat_row},
-    tokens::Theme,
+    tokens::{Theme, font::font_family},
 };
 use xilem::{
     FontWeight, WidgetView,
@@ -20,7 +21,7 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, button, flex_col, flex_row, label, portal, sized_box, text_input,
+        FlexExt, ScrollDirection, button, flex_col, flex_row, portal, sized_box, text_input,
         virtual_scroll,
     },
 };
@@ -58,7 +59,6 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             let inner = flex_col((
                 svg_icon(f.icon.svg(), fg, 20.0),
                 label(f.label)
-                    .font(theme.font_family())
                     .text_size(10.0)
                     .weight(if active {
                         FontWeight::SEMI_BOLD
@@ -152,7 +152,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
             state.session.sidebar.filter.clone(),
             |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
         )
-        .font(theme.font_family())
+        .font(font_family())
         .placeholder(t!("gui-search"))
         .background_color(theme.palette.surface_elevated)
         .corner_radius(Length::px(18.0))

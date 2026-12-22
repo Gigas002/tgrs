@@ -7,6 +7,7 @@ pub mod date_pill;
 pub mod divider;
 pub mod folder_tab;
 pub mod label;
+pub mod message_text;
 pub mod status_banner;
 
 pub use avatar::avatar;

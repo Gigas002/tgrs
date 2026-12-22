@@ -16,11 +16,11 @@ use tgrs_xilem_ui::{
     atoms::{
         avatar::avatar_sized,
         button::chip_button,
-        label::{heading_label, muted_label},
+        label::{heading_label, label, muted_label},
     },
     focus::focus_on,
     molecules::{action_row::action_row, modal_shell::modal_shell},
-    tokens::Theme,
+    tokens::{Theme, font::font_family},
 };
 use xilem::{
     WidgetView,
@@ -32,7 +32,7 @@ use xilem::{
         },
     },
     style::Style,
-    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, label, sized_box, text_input},
+    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box, text_input},
 };
 
 use tgrs_app::session::composer::PickerTab;
@@ -160,7 +160,6 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
         .into_iter()
         .map(|item| {
             let text = label(item.label)
-                .font(theme.font_family())
                 .text_size(theme.typography.body)
                 .color(if item.danger {
                     theme.palette.danger
@@ -303,7 +302,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
                 text_input(value, |s: &mut AppState, val| {
                     s.dispatch(Action::SetOverlayInput(val));
                 })
-                .font(theme.font_family())
+                .font(font_family())
                 .placeholder(i.placeholder)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitOverlay)),
                 |_: &mut AppState, _| (),

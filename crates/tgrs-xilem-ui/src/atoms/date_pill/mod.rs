@@ -1,5 +1,6 @@
 //! Centered subtle date/system pill atom inside the chat canvas.
 
+use crate::atoms::label::label;
 use xilem::{
     FontWeight, WidgetView,
     masonry::{
@@ -7,7 +8,7 @@ use xilem::{
         properties::{Padding, types::MainAxisAlignment},
     },
     style::Style,
-    view::{flex_row, label, sized_box},
+    view::{flex_row, sized_box},
 };
 
 use crate::tokens::Theme;

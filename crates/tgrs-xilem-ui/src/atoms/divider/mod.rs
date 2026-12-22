@@ -1,5 +1,6 @@
 //! Crisp 1px horizontal and vertical hairline divider atoms.
 
+use crate::atoms::label::label;
 use xilem::{
     WidgetView,
     masonry::{
@@ -7,7 +8,7 @@ use xilem::{
         properties::Dimensions,
     },
     style::Style,
-    view::{label, sized_box},
+    view::sized_box,
 };
 
 use crate::tokens::Theme;

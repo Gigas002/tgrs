@@ -1,5 +1,6 @@
 //! Telegram Desktop-style folder tab atom with active underline indicator.
 
+use crate::atoms::label::label;
 use xilem::{
     Color, FontWeight, WidgetView,
     masonry::{
@@ -7,7 +8,7 @@ use xilem::{
         properties::{Dimensions, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{button, flex_col, label, sized_box},
+    view::{button, flex_col, sized_box},
 };
 
 use crate::{classes::ClassExt, tokens::Theme};

@@ -1,5 +1,6 @@
 //! Full-width, borderless Telegram Desktop chat list row molecule.
 
+use crate::atoms::label::label;
 use xilem::{
     FontWeight, WidgetView,
     masonry::{
@@ -7,7 +8,7 @@ use xilem::{
         properties::{LineBreaking, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, PointerButton, button_any_pointer, flex_col, flex_row, label, sized_box},
+    view::{FlexExt, PointerButton, button_any_pointer, flex_col, flex_row, sized_box},
 };
 
 use crate::{

@@ -11,6 +11,7 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_component::Root;
+use tgrs_app::fonts::Fonts;
 use tgrs_app::{
     assets::{Icon, Tokens},
     bridge::{RunningBackend, run_logout, spawn_backend},
@@ -79,8 +80,10 @@ fn main() -> ExitCode {
         })
         .run(move |cx| {
             gpui_component::init(cx);
+            let mut fonts = Fonts::system();
             install_theme(
-                settings.gui.font_family.clone(),
+                fonts.family(&settings.gui.font_family),
+                fonts.family("monospace"),
                 tokens.size("text.body") * 16.0 / 14.0,
                 cx,
             );

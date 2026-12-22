@@ -17,6 +17,7 @@ May depend on: `tgrs-core`, `tgrs-tdlib`; restricted libraries: `image`, `serde_
 | `session` | The shared view-models every frontend draws from: state, `Action`, `update` → `Effects` (backend commands, scroll, text boxes) for sign-in, the chat list, the timeline, the composer, overlays and media |
 | `bridge` | Everything asked of Telegram, for every frontend: signing in, the encrypted database's key, the backend that runs commands in ordered queues and reports events, and the offline demo |
 | `credentials` | The encrypted TDLib database's key, in the system keychain (feature `keychain`) |
+| `fonts` | The system's fonts, for toolkits that don't know generic families (feature `fonts`) |
 | `file_chooser` | Picking files to send through the XDG desktop portal (feature `file-chooser`) |
 | `media` | Opening media in the default application and saving it to the download directory |
 | `notifier` | Desktop notifications for new messages (feature `notifications`) |

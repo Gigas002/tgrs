@@ -18,7 +18,7 @@ notifications = ["tgrs-app/notifications"]
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.2" }
 tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
-tgrs-app = { path = "../tgrs-app", version = "0.2", default-features = false }
+tgrs-app = { path = "../tgrs-app", version = "0.2", default-features = false, features = ["fonts"] }
 tgrs-gpui-ui = { path = "../tgrs-gpui-ui", version = "0.2" }
 clap.workspace = true
 gpui.workspace = true

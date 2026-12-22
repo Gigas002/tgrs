@@ -1,15 +1,16 @@
 //! The sign-in screen, drawn from the session's
 //! [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
-use tgrs_app::session::Action;
+use tgrs_app::session::{Action, Input};
 use tgrs_core::t;
 use tgrs_xilem_ui::{
     atoms::{
         button::chip_button,
-        label::{heading_label, muted_label},
+        label::{heading_label, label, muted_label},
     },
+    focus::focus_on,
     icons::qr_code_card,
-    tokens::Theme,
+    tokens::{Theme, font::font_family},
 };
 use xilem::{
     WidgetView,
@@ -18,7 +19,7 @@ use xilem::{
         properties::types::{CrossAxisAlignment, MainAxisAlignment},
     },
     style::Style,
-    view::{flex_col, flex_row, label, sized_box, text_input},
+    view::{flex_col, flex_row, sized_box, text_input},
 };
 
 use crate::state::AppState;
@@ -31,6 +32,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         .map(|(link, _)| (state.qr_tree(link), link.clone()));
     let input = state.session.auth.input.clone();
     let secondary = state.session.auth.secondary.clone();
+    let focus = state.focus_request(Input::Auth);
 
     let card = flex_col((
         heading_label(vm.title.to_owned(), theme),
@@ -54,16 +56,22 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
             .width(Dim::Stretch)
         }),
         vm.show_input.then(|| {
-            text_input(input, |s: &mut AppState, val| {
-                s.dispatch(Action::SetAuthInput(val));
-            })
-            .placeholder(vm.placeholder)
-            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth))
+            focus_on(
+                focus,
+                text_input(input, |s: &mut AppState, val| {
+                    s.dispatch(Action::SetAuthInput(val));
+                })
+                .font(font_family())
+                .placeholder(vm.placeholder)
+                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth)),
+                |_: &mut AppState, _| (),
+            )
         }),
         vm.show_secondary.then(|| {
             text_input(secondary, |s: &mut AppState, val| {
                 s.dispatch(Action::SetAuthSecondary(val));
             })
+            .font(font_family())
             .placeholder(vm.secondary_placeholder)
             .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth))
         }),

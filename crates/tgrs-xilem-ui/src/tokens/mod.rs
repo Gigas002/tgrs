@@ -1,6 +1,7 @@
 //! Design tokens and Masonry `DefaultProperties` for `tgrs-xilem`,
 //! modeled on official Telegram Desktop (Night theme).
 
+pub mod font;
 pub mod palette;
 pub mod properties;
 pub mod spacing;

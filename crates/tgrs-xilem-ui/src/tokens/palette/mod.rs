@@ -73,6 +73,14 @@ palette! {
     bubble_out = "message.outBg",
     /// Selected bubble.
     bubble_selected = "message.selectedBg",
+    /// Behind a quote or link preview in a bubble.
+    reply_bg = "message.replyBg",
+    /// Behind code in a bubble.
+    code_bg = "message.codeBg",
+    /// Over a hidden spoiler.
+    spoiler = "message.spoiler",
+    /// Behind selected text.
+    text_selection = "message.textSelection",
     /// Unread count.
     badge_unread = "accent.unread",
     /// Unread count of a muted chat.

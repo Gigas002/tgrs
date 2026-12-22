@@ -1,10 +1,11 @@
 //! Button atoms: SVG icon button, accent SVG button, text icon button, and chip button.
 
+use crate::atoms::label::label;
 use xilem::{
     FontWeight, WidgetView,
     masonry::{layout::Length, properties::Padding},
     style::Style,
-    view::{button, label},
+    view::button,
 };
 
 use crate::{classes::ClassExt, icons::svg_icon, tokens::Theme};

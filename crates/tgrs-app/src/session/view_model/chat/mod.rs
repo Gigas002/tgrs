@@ -64,6 +64,8 @@ pub struct CornerVm {
     pub mentions: i32,
     /// Unread messages, on the down button when there is nothing to return to.
     pub unread: i32,
+    /// There is a down button: something is below what is in view.
+    pub down: bool,
     /// The down button returns to where a jump started (`↩`) instead of the bottom (`↓`).
     pub can_return: bool,
 }
@@ -88,8 +90,8 @@ pub struct ChatVm {
     pub selection: Option<SelectionBarVm>,
     /// The pinned strip, when the chat has pinned messages.
     pub pinned: Option<PinnedStripVm>,
-    /// The floating buttons, when there are rows.
-    pub corner: Option<CornerVm>,
+    /// The floating buttons.
+    pub corner: CornerVm,
     /// It is a group: incoming messages show avatars.
     pub is_group: bool,
 }
@@ -105,8 +107,9 @@ pub fn unread_label(count: usize) -> String {
 }
 
 impl Session {
-    /// The open chat's frame, or `None` with no chat open.
-    pub fn chat_vm(&self) -> Option<ChatVm> {
+    /// The open chat's frame, or `None` with no chat open. `at_bottom` is whether the last
+    /// row is in view.
+    pub fn chat_vm(&self, at_bottom: bool) -> Option<ChatVm> {
         let chat_id = self.open_chat_id();
         if chat_id == 0 {
             return None;
@@ -172,11 +175,13 @@ impl Session {
             }
         });
         let (unread, mentions) = store.open_chat_unread_counts();
-        let corner = (!self.timeline.rows.is_empty()).then(|| CornerVm {
+        let can_return = !self.timeline.reply_returns.is_empty();
+        let corner = CornerVm {
             mentions,
             unread,
-            can_return: !self.timeline.reply_returns.is_empty(),
-        });
+            down: can_return || !at_bottom || self.timeline.misses_newer(),
+            can_return,
+        };
         let is_group = store
             .chat_state(chat_id)
             .is_some_and(|cs| cs.kind == ChatKind::Group);

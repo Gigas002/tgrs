@@ -11,13 +11,19 @@ const RADIUS: f32 = 8.0;
 /// Corners of menus and popovers.
 const RADIUS_LARGE: f32 = 10.0;
 
-/// Makes gpui-component's widgets use the palette, `font_family` and `font_size`. Has to
+/// Makes gpui-component's widgets use the palette, the font families and `font_size`. Has to
 /// run after `gpui_component::init` and [`NightPalette::install`](P::install).
-pub fn install_theme(font_family: impl Into<SharedString>, font_size: f32, cx: &mut App) {
+pub fn install_theme(
+    font_family: impl Into<SharedString>,
+    code_family: impl Into<SharedString>,
+    font_size: f32,
+    cx: &mut App,
+) {
     Theme::change(ThemeMode::Dark, None, cx);
-    let font_family = font_family.into();
+    let (font_family, code_family) = (font_family.into(), code_family.into());
     Theme::update(cx, |theme| {
         theme.font_family = font_family;
+        theme.mono_font_family = code_family;
         theme.font_size = px(font_size);
         theme.radius = px(RADIUS);
         theme.radius_lg = px(RADIUS_LARGE);

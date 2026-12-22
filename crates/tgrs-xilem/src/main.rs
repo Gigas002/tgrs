@@ -1,6 +1,8 @@
 //! `tgrs-xilem`: Xilem-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
+use tgrs_app::fonts::Fonts;
 use tgrs_core::t;
+use tgrs_xilem_ui::tokens::font::install_font;
 
 mod bridge;
 mod cli;
@@ -64,6 +66,7 @@ fn main() -> ExitCode {
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
 
+    install_font(Fonts::system().family(&settings.gui.font_family));
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
     let state = AppState::new(settings, store, commands, events, pressed);
     let theme = state.theme;

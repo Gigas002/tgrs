@@ -95,6 +95,8 @@ pub struct TimelineState {
     pub selected: HashSet<i64>,
     /// The text selected with the mouse.
     pub text_selection: Option<TextSelection>,
+    /// The message the mouse went down on, where a drag over others starts.
+    pub pressed: Option<i64>,
     /// The message highlighted after a jump.
     pub highlighted: Option<i64>,
     /// Which pinned message the pinned strip shows.
@@ -209,6 +211,7 @@ impl TimelineState {
         self.rows.clear();
         self.selected.clear();
         self.text_selection = None;
+        self.pressed = None;
         self.highlighted = None;
         self.pinned_index = 0;
         self.reply_returns.clear();

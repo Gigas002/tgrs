@@ -34,6 +34,7 @@ zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-s
     "crypto-rust",
 ] }
 fluent-bundle = "0.16"
+fontique = "0.14"
 futures = { version = "0.3", default-features = false, features = [
     "std",
     "async-await",

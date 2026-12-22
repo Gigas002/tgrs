@@ -4,7 +4,6 @@
 
 gui-config-hint = Shared config: ~/.config/tgrs/config.toml
 gui-back = ↩ Back
-gui-edit-last = ↑ Edit last
 gui-open = Open
 
 ## overlays

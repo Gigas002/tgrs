@@ -145,7 +145,7 @@ fn enter_searches_what_was_typed_then_opens_what_is_found() {
 fn a_result_of_the_search_everywhere_opens_its_chat_at_the_message() {
     let mut app = alice();
     app.press("space g");
-    app.type_text("rust-lang");
+    app.type_text("docs.rs");
     app.press("enter");
     app.shows(&["▸ See https://www.rust-lang.org"]);
     app.press("enter");
