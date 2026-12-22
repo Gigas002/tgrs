@@ -1,6 +1,6 @@
 //! The menu opened on a chat or a message: a right-click menu in a GUI, a popup in the TUI.
 
-use tgrs_core::model::{ChatCommand, MessageEntry};
+use tgrs_core::model::{ChatCommand, ChatKind, MessageEntry, TdMessageSender};
 
 use crate::session::{Action, ChatOp, Menu, MessageOp, Session};
 
@@ -139,8 +139,13 @@ impl Session {
                 op(MessageOp::ToggleSpoiler),
             ));
         }
+        // A channel's posts are nobody's own
+        let in_channel = self.store.open_chat_kind() == Some(ChatKind::Channel);
+        let mine = msg.sender() == TdMessageSender::User(self.store.me());
+        if mine || in_channel {
+            items.push(item("Edit", op(MessageOp::Edit)));
+        }
         items.extend([
-            item("Edit", op(MessageOp::Edit)),
             item("Forward", op(MessageOp::Forward)),
             item(
                 if msg.is_pinned() { "Unpin" } else { "Pin" },

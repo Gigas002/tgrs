@@ -1172,7 +1172,10 @@ impl Store {
             }
         }
 
-        if out.is_empty() && self.open_chat_id_i64() == chat_id {
+        let in_group = self
+            .chat_state(chat_id)
+            .is_some_and(|chat| chat.kind == ChatKind::Group);
+        if out.is_empty() && in_group && self.open_chat_id_i64() == chat_id {
             let msgs = self.ordered_messages_snapshot();
             let users = self.users();
             for m in msgs.iter().rev() {

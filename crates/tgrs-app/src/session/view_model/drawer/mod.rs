@@ -16,7 +16,7 @@ use crate::{
     photo::can_send_as_photo,
     session::{
         Action, ChatOp, MessageOp, Open, Session,
-        overlay::{Lookup, Overlay, ReportStage},
+        overlay::{Lookup, Overlay, ReportStage, Search},
     },
 };
 
@@ -367,7 +367,8 @@ impl Session {
                     placeholder: "Search this chat",
                     hint: "Press Enter to search",
                 });
-                d.rows = results
+                d.notice = search_notice(results);
+                d.rows = found(results)
                     .iter()
                     .map(|m| {
                         DrawerRow::new(
@@ -385,7 +386,8 @@ impl Session {
                     placeholder: "Search every chat",
                     hint: "Press Enter to search",
                 });
-                d.rows = results
+                d.notice = search_notice(results);
+                d.rows = found(results)
                     .iter()
                     .map(|hit| {
                         DrawerRow::new(
@@ -976,3 +978,20 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
+
+fn found<T>(results: &Search<T>) -> &[T] {
+    match results {
+        Search::Found(found) => found,
+        Search::Typing | Search::Searching => &[],
+    }
+}
+
+/// What a search says instead of results.
+fn search_notice<T>(results: &Search<T>) -> Option<String> {
+    let notice = match results {
+        Search::Searching => "Searching…",
+        Search::Found(found) if found.is_empty() => "Nothing found",
+        Search::Typing | Search::Found(_) => return None,
+    };
+    Some(notice.to_owned())
+}

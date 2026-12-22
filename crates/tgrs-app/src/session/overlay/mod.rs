@@ -64,6 +64,18 @@ pub enum Lookup {
     Failed(String),
 }
 
+/// How far a search for messages is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Search<T> {
+    /// The text is being typed.
+    #[default]
+    Typing,
+    /// Waiting for Telegram.
+    Searching,
+    /// What matched.
+    Found(Vec<T>),
+}
+
 /// What is shown over the main view.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Overlay {
@@ -104,14 +116,14 @@ pub enum Overlay {
         /// The search text.
         query: String,
         /// What matched.
-        results: Vec<MessageEntry>,
+        results: Search<MessageEntry>,
     },
     /// Search every chat.
     GlobalSearch {
         /// The search text.
         query: String,
         /// What matched.
-        results: Vec<GlobalSearchHit>,
+        results: Search<GlobalSearchHit>,
     },
     /// The open chat's pinned messages.
     PinnedMessages {

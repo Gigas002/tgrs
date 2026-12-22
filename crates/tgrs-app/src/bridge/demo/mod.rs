@@ -19,8 +19,8 @@ use tgrs_tdlib::{
         },
         types::{
             AcceptedGiftTypes, Chat, ChatAvailableReactionsAll, ChatNotificationSettings,
-            ChatPosition, ChatTypePrivate, FormattedText, GiftSettings, Message, MessageSenderUser,
-            MessageText, User, UserFullInfo,
+            ChatPosition, ChatTypePrivate, ChatTypeSupergroup, FormattedText, GiftSettings,
+            Message, MessageSenderUser, MessageText, User, UserFullInfo,
         },
     },
 };
@@ -65,6 +65,9 @@ pub async fn run_demo_backend(
                     store.set_open_chat_topics(Vec::new());
                 }
                 load_chat_into_store(&store, cid, &history);
+                if let Some(chat) = store.chats().get_mut(&cid) {
+                    chat.unread_count = 0;
+                }
                 let _ = ev_tx.send(BackendEvent::StoreUpdated {
                     sidebar: true,
                     timeline: true,
@@ -592,6 +595,15 @@ pub async fn run_demo_backend(
                     message: "the demo has no files".to_owned(),
                 });
             }
+            BackendCommand::ViewMessages => {
+                if let Some(chat) = store.chats().get_mut(&store.open_chat_id_i64()) {
+                    chat.unread_count = 0;
+                }
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: true,
+                    timeline: true,
+                });
+            }
             BackendCommand::LoadTopics => {
                 if store.is_forum(store.open_chat_id_i64()) {
                     store.set_open_chat_topics(demo_topics());
@@ -600,7 +612,6 @@ pub async fn run_demo_backend(
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)
             | BackendCommand::TrimCache
-            | BackendCommand::ViewMessages
             | BackendCommand::Typing
             | BackendCommand::SaveDraft { .. } => {}
             other => {
@@ -656,7 +667,13 @@ fn demo_topics() -> Vec<TopicEntry> {
 fn demo_chat(id: i64, title: &str, unread_count: i32, muted: bool) -> Chat {
     Chat {
         id,
-        r#type: ChatType::Private(ChatTypePrivate { user_id: id }),
+        r#type: match id {
+            CHAT_RUST | CHAT_DESIGN | CHAT_ARCHIVE => ChatType::Supergroup(ChatTypeSupergroup {
+                supergroup_id: id,
+                is_channel: id == CHAT_ARCHIVE,
+            }),
+            user_id => ChatType::Private(ChatTypePrivate { user_id }),
+        },
         title: title.to_owned(),
         photo: None,
         accent_color_id: 0,
@@ -792,6 +809,9 @@ fn demo_full_info(bio: &str) -> UserFullInfo {
 
 pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
     store.set_me(ME_ID);
+    store
+        .users()
+        .insert(CHAT_ALICE, demo_user(CHAT_ALICE, "Alice"));
     store.users().insert(ME_ID, demo_user(ME_ID, "Ferris"));
 
     let add_chat = |id: i64,

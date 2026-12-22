@@ -29,7 +29,7 @@ use self::{
     auth::AuthState,
     composer::{ComposerState, PickerTab},
     media::MediaState,
-    overlay::{Lookup, Overlay, ReportStage},
+    overlay::{Lookup, Overlay, ReportStage, Search},
     sidebar::SidebarState,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
 };
@@ -915,12 +915,12 @@ impl Session {
             BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
             BackendEvent::SearchResults(found) => {
                 if let Overlay::SearchMessages { results, .. } = &mut self.overlay {
-                    *results = found;
+                    *results = Search::Found(found);
                 }
             }
             BackendEvent::GlobalSearchResults(found) => {
                 if let Overlay::GlobalSearch { results, .. } = &mut self.overlay {
-                    *results = found;
+                    *results = Search::Found(found);
                 }
             }
             BackendEvent::JumpToMessage {
@@ -1639,7 +1639,7 @@ impl Session {
                 }
                 self.overlay = Overlay::SearchMessages {
                     query: String::new(),
-                    results: Vec::new(),
+                    results: Search::Typing,
                 };
                 fx.set_input(Input::Overlay, "");
                 fx.focus = Some(Input::Overlay);
@@ -1647,7 +1647,7 @@ impl Session {
             Open::GlobalSearch => {
                 self.overlay = Overlay::GlobalSearch {
                     query: String::new(),
-                    results: Vec::new(),
+                    results: Search::Typing,
                 };
                 fx.set_input(Input::Overlay, "");
                 fx.focus = Some(Input::Overlay);
@@ -1756,16 +1756,18 @@ impl Session {
     }
 
     fn submit_overlay(&mut self, fx: &mut Effects) {
-        match &self.overlay {
-            Overlay::SearchMessages { query, .. } => {
+        match &mut self.overlay {
+            Overlay::SearchMessages { query, results } => {
                 let q = query.trim().to_owned();
                 if !q.is_empty() {
+                    *results = Search::Searching;
                     fx.send(BackendCommand::SearchMessages(q));
                 }
             }
-            Overlay::GlobalSearch { query, .. } => {
+            Overlay::GlobalSearch { query, results } => {
                 let q = query.trim().to_owned();
                 if !q.is_empty() {
+                    *results = Search::Searching;
                     fx.send(BackendCommand::SearchGlobalMessages(q));
                 }
             }

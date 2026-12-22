@@ -188,3 +188,17 @@ fn chat_notification_settings_come_first_and_fall_back_to_the_scope() {
         }))
     ));
 }
+
+#[test]
+fn a_search_says_how_far_it_is() {
+    let mut h = Harness::new();
+    h.act(Action::OpenChat(CHAT_ALICE));
+    h.act(Action::Open(Open::SearchMessages));
+    let notice = |h: &Harness| h.session.drawer_vm().unwrap().notice;
+    assert_eq!(notice(&h), None);
+    h.act(Action::SetOverlayInput("crab".into()));
+    h.act(Action::SubmitOverlay);
+    assert_eq!(notice(&h).as_deref(), Some("Searching…"));
+    h.act(Action::Backend(BackendEvent::SearchResults(Vec::new())));
+    assert_eq!(notice(&h).as_deref(), Some("Nothing found"));
+}
