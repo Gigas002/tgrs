@@ -35,6 +35,7 @@ use self::{
 };
 use crate::{
     bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
+    notifier::window_title,
     settings::{Media as MediaSettings, SharedSettings},
 };
 
@@ -88,6 +89,8 @@ pub struct SessionConfig {
     pub low_memory: bool,
     /// `[media]`: which previews load without being asked.
     pub media: MediaSettings,
+    /// `[notifications] unread_in_title`: the window's title tells unread messages.
+    pub unread_in_title: bool,
 }
 
 impl From<&SharedSettings> for SessionConfig {
@@ -95,6 +98,7 @@ impl From<&SharedSettings> for SessionConfig {
         Self {
             low_memory: s.app.low_memory,
             media: s.media,
+            unread_in_title: s.notifications.unread_in_title,
         }
     }
 }
@@ -433,7 +437,7 @@ pub struct Session {
     pub media: MediaState,
     /// The status bar's line.
     pub status: Option<Status>,
-    /// Unread messages over all chats, for the window's title.
+    /// Unread messages over all chats.
     pub unread: i32,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
@@ -481,6 +485,15 @@ impl Session {
         } else {
             None
         }
+    }
+
+    /// The window's title, e.g. `tgrs (3)`.
+    pub fn window_title(&self) -> String {
+        window_title(if self.config.unread_in_title {
+            self.unread
+        } else {
+            0
+        })
     }
 
     /// Whether [`Action::Confirm`] with `key` runs the next time it's asked.

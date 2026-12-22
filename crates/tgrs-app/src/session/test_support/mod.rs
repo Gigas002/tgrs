@@ -40,6 +40,7 @@ impl Harness {
         let history = seed_store(&store);
         let config = SessionConfig {
             low_memory: false,
+            unread_in_title: true,
             media: MediaSettings {
                 auto_download_previews: true,
                 ..MediaSettings::default()

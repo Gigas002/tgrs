@@ -14,7 +14,6 @@ use gpui::{
 };
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
-    notifier::window_title,
     session::{
         Action, Effects, Input, Menu, MessageOp, Open, Session, SessionConfig, SystemClock,
         timeline::{TimelineChange, TimelineScroll},
@@ -153,8 +152,7 @@ pub struct TelegramApp {
     pub(crate) drag_anchor: Option<i64>,
     pub(crate) menu_position: Option<Point<Pixels>>,
     minithumbnails: HashMap<i64, Arc<Image>>,
-    /// The unread count the window's title has.
-    titled_unread: Option<i32>,
+    window_title: String,
 }
 
 impl Focusable for TelegramApp {
@@ -259,7 +257,7 @@ impl TelegramApp {
             drag_anchor: None,
             menu_position: None,
             minithumbnails: HashMap::new(),
-            titled_unread: None,
+            window_title: String::new(),
         }
     }
 
@@ -395,9 +393,10 @@ impl Render for TelegramApp {
             let handle = self.inputs.get(input).read(cx).focus_handle(cx);
             window.focus(&handle, cx);
         }
-        if self.titled_unread != Some(self.session.unread) {
-            window.set_window_title(&window_title(self.session.unread));
-            self.titled_unread = Some(self.session.unread);
+        let title = self.session.window_title();
+        if self.window_title != title {
+            window.set_window_title(&title);
+            self.window_title = title;
         }
 
         let main_body = if self.session.auth.is_ready() {

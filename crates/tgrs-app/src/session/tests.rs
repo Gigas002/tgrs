@@ -454,3 +454,10 @@ fn the_pinned_strip_cycles_through_pinned_messages() {
     h.act(Action::CyclePinned);
     assert_eq!(h.session.timeline.highlighted, Some(1));
 }
+
+#[test]
+fn unread_messages_are_told_in_the_title() {
+    let mut h = Harness::new();
+    h.act(Action::Backend(BackendEvent::UnreadCount(3)));
+    assert_eq!(h.session.window_title(), "tgrs (3)");
+}

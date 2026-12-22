@@ -10,7 +10,6 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
-    notifier::window_title,
     settings::SharedSettings,
 };
 use tgrs_tdlib::store::Store;
@@ -64,7 +63,7 @@ fn main() -> ExitCode {
     let state = AppState::new(settings, store, commands, events);
     let theme = state.theme;
     let app = Xilem::new(state, move |state: &mut AppState| {
-        let title = window_title(state.session.unread);
+        let title = state.session.window_title();
         std::iter::once(
             window(state.window, title, app_logic(state)).with_options(|options| {
                 options
