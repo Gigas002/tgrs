@@ -21,6 +21,8 @@ exceptions = [
     { allow = ["CC0-1.0"], crate = "notify" },
     # egui's own fonts, only in its tests
     { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+    # The fonts in it (Inter, IBM Plex Mono) are built in only for tests
+    { allow = ["OFL-1.1"], crate = "rune-text-fonts" },
 ]
 confidence-threshold = 0.8
 private = { ignore = true }
@@ -34,7 +36,9 @@ multiple-versions = "warn"
 [sources]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # tdlib-rs fork pinned to the TDLib version tgrs is built against, plus zbus-6 keyring store fork.
+# Rune isn't on crates.io (the `rune` there is a scripting language).
 allow-git = [
     "https://github.com/Gigas002/tdlib-rs",
     "https://github.com/7schmiede/zbus-secret-service-keyring-store",
+    "https://github.com/anomalyco/rune",
 ]

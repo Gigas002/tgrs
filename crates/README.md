@@ -26,6 +26,7 @@ flowchart TD
         tgrs_xilem_ui[tgrs-xilem-ui]
         tgrs_gpui_ui[tgrs-gpui-ui]
         tgrs_egui_ui[tgrs-egui-ui]
+        tgrs_rune_ui[tgrs-rune-ui]
     end
     subgraph l2 [Shared application and desktop services]
         tgrs_app[tgrs-app]
@@ -70,6 +71,7 @@ flowchart TD
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component` |
 | `tgrs-egui-ui` |  |  | `egui`, `egui_extras`, `image` |
+| `tgrs-rune-ui` |  |  | `rune` |
 | `tgrs-ratatui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
 | `tgrs-xilem` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
 | `tgrs-gpui` | `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
@@ -84,7 +86,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `winit`, `xilem`
+  `clap`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rune`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `winit`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -100,6 +102,7 @@ flowchart TD
 | `tgrs-xilem-ui` | Design system (Xilem) | The Xilem GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `atoms/`, `molecules/`, `icons/` (draws the SVGs it is given) on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |
 | `tgrs-gpui-ui` | Design system (GPUI) | The GPUI GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `icons/` (serves the SVGs it is given), `atoms/`, `molecules/` on GPUI and gpui-component, which gets its theme here, from plain values | domain types; it never depends on a workspace crate |
 | `tgrs-egui-ui` | Design system (egui) | The egui GUI's look: `tokens/` (filled in by the frontend from the shared design tokens, and egui's style and fonts made of them), `icons/` (draws the SVGs it is given), `atoms/`, `molecules/` on egui, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs-rune-ui` | Design system (Rune) | The Rune GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `icons/` (draws the SVGs it is given), `atoms/`, `molecules/` on Rune, from plain values | domain types; it never depends on a workspace crate |
 | `tgrs-ratatui` | Frontend (Ratatui TUI) | The Ratatui TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
 | `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, key bindings, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |

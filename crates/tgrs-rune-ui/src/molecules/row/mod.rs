@@ -1,0 +1,165 @@
+//! Rows of a list.
+
+use rune::{Cursor, El, col, el, row};
+
+use crate::{
+    atoms::{
+        avatar::{Avatar, avatar},
+        button::pressable,
+        label::{line, strong_line, text},
+        tag::{badge, unread_colors},
+    },
+    icons::icon,
+    tokens::{NightPalette as P, Size},
+};
+
+/// Width of an avatar in a [`chat_row`].
+const AVATAR: f32 = 44.0;
+
+/// Height of a [`chat_row`].
+pub fn chat_row_height() -> f32 {
+    46.0 + Size::sm() * 2.0
+}
+
+/// A chat or a forum's topic in a list.
+#[derive(Clone, Default)]
+pub struct ChatRow<'a> {
+    /// Its picture, if they are shown.
+    pub avatar: Option<Avatar<'a>>,
+    /// Its name.
+    pub title: &'a str,
+    /// The time, after a read mark.
+    pub time: &'a str,
+    /// The last message.
+    pub snippet: &'a str,
+    /// The word before a draft.
+    pub draft: Option<&'a str>,
+    /// Someone mentioned the user.
+    pub mentioned: bool,
+    /// How many messages are unread.
+    pub unread: i32,
+    /// It makes no sound.
+    pub muted: bool,
+    /// The SVG shown in the place of the count when all is read.
+    pub icon: Option<&'static str>,
+    /// It is open.
+    pub selected: bool,
+}
+
+/// A row for `chat`, as wide as there is space.
+pub fn chat_row(chat: &ChatRow<'_>) -> El {
+    let (bg, hovered) = if chat.selected {
+        (P::surface_selected(), P::surface_selected_hover())
+    } else {
+        (P::surface(), P::surface_hover())
+    };
+    let (meta, snippet) = if chat.selected {
+        (P::meta_out(), P::text_primary())
+    } else {
+        (P::text_secondary(), P::text_secondary())
+    };
+    let title = strong_line(chat.title, Size::body(), P::text_primary()).grow(1.0);
+    let time = text(chat.time, Size::micro(), meta);
+    let mut under = row().items_center().gap(6.0).h(20.0);
+    if let Some(draft) = chat.draft {
+        under = under.child(text(draft, Size::small(), P::danger()));
+    }
+    under = under.child(line(chat.snippet, Size::small(), snippet).grow(1.0));
+    if chat.mentioned {
+        under = under.child(badge("@", P::badge_unread(), P::on_accent()));
+    }
+    if chat.unread > 0 {
+        let (bg, fg) = unread_colors(chat.selected, chat.muted);
+        under = under.child(badge(chat.unread.to_string(), bg, fg));
+    } else if let Some(path) = chat.icon {
+        under = under.child(icon(path, 14.0, meta));
+    }
+    let words = col()
+        .grow(1.0)
+        .shrink()
+        .gap(2.0)
+        .child(
+            row()
+                .items_center()
+                .gap(6.0)
+                .h(20.0)
+                .child(title)
+                .child(time),
+        )
+        .child(under);
+    let line = row()
+        .w_full()
+        .h(chat_row_height())
+        .px(10.0)
+        .gap(11.0)
+        .items_center();
+    let line = match chat.avatar {
+        Some(face) => line.child(avatar(face, AVATAR)),
+        None => line,
+    };
+    pressable(line)
+        .label(chat.title)
+        .a11y_selected(chat.selected)
+        .fill(bg)
+        .hover_fill(hovered)
+        .child(words)
+}
+
+/// `primary` over `secondary` (left out when empty), after the SVG at `path`; `clickable`
+/// adds the hover and the pointer.
+pub fn two_line_row(
+    path: Option<&'static str>,
+    primary: &str,
+    secondary: &str,
+    clickable: bool,
+) -> El {
+    let mut first = row().items_center().gap(8.0);
+    if let Some(path) = path {
+        first = first.child(icon(path, 16.0, P::text_secondary()));
+    }
+    first = first.child(line(primary, Size::body(), P::text_primary()));
+    let mut lines = col()
+        .shrink()
+        .px(12.0)
+        .py(8.0)
+        .gap(2.0)
+        .radius(8.0)
+        .child(first);
+    if !secondary.is_empty() {
+        lines = lines.child(line(secondary, Size::small(), P::text_secondary()));
+    }
+    if clickable {
+        pressable(lines)
+            .label(primary)
+            .hover_fill(P::surface_hover())
+    } else {
+        lines.cursor(Cursor::Default)
+    }
+}
+
+/// A person: the avatar, the name over the status, and what they are in the group.
+pub fn person_row(face: Avatar<'_>, name: &str, status: &str, role: Option<&str>) -> El {
+    let color = if face.online {
+        P::accent_text()
+    } else {
+        P::text_secondary()
+    };
+    let mut words =
+        col()
+            .grow(1.0)
+            .shrink()
+            .child(strong_line(name, Size::small(), P::text_primary()));
+    if !status.is_empty() {
+        words = words.child(line(status, Size::small(), color));
+    }
+    let person = row()
+        .w_full()
+        .items_center()
+        .gap(10.0)
+        .child(avatar(face, 34.0))
+        .child(words);
+    match role {
+        Some(role) => person.child(text(role, Size::small(), P::accent_text())),
+        None => person.child(el()),
+    }
+}

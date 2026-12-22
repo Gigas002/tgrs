@@ -428,3 +428,19 @@ resolves it, and it wants exactly `unicode-properties` 0.1.3 while egui 0.38 nee
 the two can't be in one workspace. Remove it once GPUI allows newer versions.
 **Alternatives**: egui 0.36, two releases old; a workspace of its own for egui, outside the
 gates and the shared lock file.
+
+## 2026-12-23 Rune for a frontend, from git
+
+**Decision** (the user asked for the frontend): `tgrs-rune` uses
+[anomalyco/rune](https://github.com/anomalyco/rune) from git at a pinned revision. It has no
+releases, and `rune` on crates.io is a scripting language. Its default features are off and the
+ones for a desktop window, text, pictures and screen readers on; fonts are the system's, and only
+the tests build Rune's own in (`embedded-fonts`), to look the same everywhere. Rune calls
+`TelegramApp::poll` before each frame and after each handler, so handlers only dispatch the
+session's actions and `poll` applies their effects (focus, scrolling, the window's title). What
+changes while Rune lays the screen out, such as rows coming into view, is dispatched after the
+frame (`dispatch_later`). The session's shortcuts are taken before Rune's (`keys/`). Its tests
+run the whole app without a window over the demo backend and read the elements back.
+**Alternatives**: a fork or a vendored copy (ours to keep up to date). **Cost**: updating means
+moving the revision by hand and reading what changed, since the API promises nothing yet; a
+version of tgrs with this crate can't go to crates.io.

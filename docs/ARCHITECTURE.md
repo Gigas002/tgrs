@@ -17,6 +17,7 @@ onto this repository.
 | `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
 | `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/` (and gpui-component's theme made of them), `icons/`, `atoms/`, `molecules/` from plain values |
 | `tgrs-egui-ui` | Design system (egui) | egui `tokens/` (and egui's style and fonts made of them), `icons/`, `atoms/`, `molecules/` from plain values |
+| `tgrs-rune-ui` | Design system (Rune) | Rune `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
 | `tgrs-ratatui` | Frontend (Ratatui TUI) | Ratatui binary: cli, keymap, TUI theme adapter, `$EDITOR`, app loop, `screens/`, `widgets/` |
 | `tgrs-xilem` | Frontend (Xilem GUI) | Xilem binary: cli, `state/` (the session plus decoded pictures), `bridge/` (backend task), `screens/` (session view models drawn) |
 | `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, `app/` (actions in, effects applied), `screens/` (session view models drawn) |

@@ -11,6 +11,7 @@ members = [
     "crates/tgrs-gpui",
     "crates/tgrs-egui-ui",
     "crates/tgrs-egui",
+    "crates/tgrs-rune-ui",
 ]
 exclude = ["patches"]
 resolver = "3"
@@ -108,6 +109,31 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
 ] }
 unicode-width = "0.2"
 usvg = "0.47"
+rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
+    "a11y-tree",
+    "accessibility",
+    "animated",
+    "cpu-boot",
+    "dbus",
+    "desktop-shell",
+    "gif",
+    "headless",
+    "icons",
+    "jpeg",
+    "json",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "svg",
+    "svg-raster",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "uber-shaders",
+    "virtual-list",
+    "webp",
+    "x11",
+] }
 wl-clipboard-rs = "0.9"
 winit = "0.30"
 xilem = "0.5"
