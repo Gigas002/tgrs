@@ -10,6 +10,7 @@ members = [
     "crates/tgrs-gpui-ui",
     "crates/tgrs-gpui",
     "crates/tgrs-egui-ui",
+    "crates/tgrs-egui",
 ]
 exclude = ["patches"]
 resolver = "3"

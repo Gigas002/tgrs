@@ -119,7 +119,7 @@ frontends, union of capabilities.
 
 ### M8. egui frontend
 
-- [ ] 8.1 `tgrs-egui-ui` (design system) and `tgrs-egui` (frontend, `eframe`) on the
+- [x] 8.1 `tgrs-egui-ui` (design system) and `tgrs-egui` (frontend, `eframe`) on the
       session, with every capability of the other frontends.
 
 ### M9. Rune frontend
@@ -150,3 +150,4 @@ frontends, union of capabilities.
 - 4.5: The TUI runs on the shared session: `Session` holds its panes' and popups' state, one popup component draws every overlay and menu, and seventeen popup screens went (about 3,500 lines). It gained the GUIs' global search, next mention, Saved Messages, inline bots, emoji and GIF tabs, and shared media. Its tests drive the whole app over the demo backend.
 - 6.1: `tgrs_core::i18n` and `t!`: about 600 texts of every crate moved to `assets/locales/en/*.ftl`, with tests that every key exists, is used and gets its arguments. The design systems lost the few texts they had.
 - 7.1: `tgrs-gpui` draws its text boxes, buttons, menus, popover, tabs and scrollbars with `gpui-component`, themed from the tokens (`install_theme`); the 850-line `TextInput` went. The composer grows with its text, menus work with the keyboard, the password is hidden. The keyboard shortcuts and the composer's keys are the session's (`session::shortcuts`), and Xilem has them.
+- 8.1: `tgrs-egui` draws every screen of the session with `tgrs-egui-ui`: styled and selectable message text, menus at the pointer, picker, drawer, topics, shortcuts. `tgrs_app::fonts` also gives font files, and there are two new icons, `eye` and `eye_off`.

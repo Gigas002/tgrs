@@ -1,0 +1,159 @@
+use egui::{Modifiers, PointerButton};
+use tgrs_app::{
+    bridge::{AuthPrompt, BackendCommand, BackendEvent},
+    session::Input,
+};
+
+use super::{test_support::DemoApp, *};
+
+fn sent_texts(app: &mut DemoApp) -> Vec<String> {
+    let texts = app.sent().into_iter().filter_map(|command| match command {
+        BackendCommand::SendMessage { text, .. } => Some(text),
+        _ => None,
+    });
+    texts.collect()
+}
+
+#[test]
+fn a_chat_opens_and_a_message_is_sent() {
+    let mut app = DemoApp::new();
+    app.shows(&["Alice", "Linebender & GPUI", "UI Design Notes"]);
+    app.click("UI Design Notes");
+    app.shows(&[
+        "Night theme palette matches official tdesktop.",
+        "3 members",
+    ]);
+    app.click("Write a message");
+    app.type_text("hello");
+    app.press("Enter");
+    assert_eq!(sent_texts(&mut app), ["hello"]);
+    app.shows(&["hello"]);
+    assert!(app.harness.state().session.composer.text.is_empty());
+}
+
+#[test]
+fn shift_enter_starts_a_line_and_ctrl_b_marks_bold() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.type_text("one");
+    app.press("shift+Enter");
+    app.press("ctrl+B");
+    app.type_text("two");
+    app.press("Enter");
+    assert_eq!(sent_texts(&mut app), ["one\n**two**"]);
+}
+
+#[test]
+fn a_shortcut_doesnt_write_its_letter() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.type_text("draft");
+    app.press("ctrl+F");
+    app.shows(&["Search messages"]);
+    app.type_text("HOLLOW");
+    app.press("Enter");
+    let session = &app.harness.state().session;
+    assert_eq!(session.overlay.input(), Some("HOLLOW"));
+    assert_eq!(session.composer.text, "draft");
+    app.press("Escape");
+    app.hides("Search messages");
+}
+
+#[test]
+fn the_menu_of_a_message_replies_and_a_click_beside_it_closes_it() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.right_click("Notice how short");
+    app.shows(&["Copy text", "Delete for everyone"]);
+    let beside = egui::pos2(500.0, 100.0);
+    app.press_mouse(beside, PointerButton::Primary, Modifiers::NONE);
+    app.hides("Copy text");
+    app.right_click("Notice how short");
+    app.click("Reply");
+    app.hides("Copy text");
+    assert!(app.harness.state().session.composer_vm().banner.is_some());
+}
+
+#[test]
+fn the_keyboard_goes_through_the_menu() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.right_click("Notice how short");
+    // Its first entry has the focus
+    app.press("Enter");
+    app.hides("Copy text");
+    assert!(app.harness.state().session.composer_vm().banner.is_some());
+    // The composer has it again
+    app.type_text("answer");
+    app.press("Enter");
+    assert_eq!(sent_texts(&mut app), ["answer"]);
+}
+
+#[test]
+fn dragging_over_messages_selects_them() {
+    let mut app = DemoApp::in_chat("Alice");
+    let from = app.place("Notice how short");
+    let to = app.place("render cleanly too");
+    let beside = |pos: Pos2| egui::pos2(1080.0, pos.y);
+    app.drag(beside(from), beside(to));
+    app.shows(&["Forward (2)", "Delete (2)"]);
+    app.click("Cancel");
+    app.hides("Forward (2)");
+}
+
+#[test]
+fn dragging_over_text_selects_it() {
+    let mut app = DemoApp::in_chat("Alice");
+    let middle = app.place("Hey! Testing");
+    app.drag(middle, middle + egui::vec2(400.0, 0.0));
+    app.hides("Forward");
+    app.press("ctrl+C");
+    let copied = app.sent().into_iter().find_map(|command| match command {
+        BackendCommand::CopyText(text) => Some(text),
+        _ => None,
+    });
+    let copied = copied.unwrap();
+    assert!(
+        !copied.is_empty() && "Hey! Testing the new GPUI frontend for tgrs?".ends_with(&copied)
+    );
+}
+
+#[test]
+fn an_emoji_from_the_picker_goes_into_the_message() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("emoji");
+    app.click("Emoji");
+    app.click("😂");
+    assert_eq!(app.harness.state().session.composer.text, "😂");
+    app.shows(&["Stickers"]);
+    app.click("emoji");
+    app.hides("Stickers");
+}
+
+#[test]
+fn a_forum_shows_its_topics() {
+    let mut app = DemoApp::in_chat("Linebender & GPUI");
+    app.shows(&["All messages", "GPUI vs Xilem"]);
+    app.click("back");
+    app.hides("GPUI vs Xilem");
+}
+
+#[test]
+fn the_profile_opens_beside_the_chat() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    app.click("info");
+    app.shows(&["Chat Info", "Videos", "Ferris"]);
+    app.click("close");
+    app.hides("Chat Info");
+}
+
+#[test]
+fn a_password_is_hidden_until_asked_for() {
+    let mut app = DemoApp::new();
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Password));
+    app.harness
+        .ctx
+        .memory_mut(|m| m.request_focus(input_id(Input::Auth)));
+    app.type_text("secret");
+    app.hides("secret");
+    app.click("eye");
+    app.shows(&["secret"]);
+}
