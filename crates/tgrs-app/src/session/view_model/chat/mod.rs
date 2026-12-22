@@ -1,0 +1,212 @@
+//! The open chat's frame: the header (or the selection bar), the pinned strip, the corner
+//! buttons, and the timeline rows.
+
+use tgrs_core::model::ChatKind;
+
+use super::message::MessageVm;
+use crate::session::{Overlay, Session, timeline::TimelineRow};
+
+/// Characters of a pinned message shown in the strip.
+const PINNED_SNIPPET: usize = 84;
+
+/// The header above the timeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatHeaderVm {
+    /// The chat.
+    pub chat_id: i64,
+    /// Its name.
+    pub title: String,
+    /// Typing, the topic, online status or the forum label; may be empty.
+    pub subtitle: String,
+    /// The subtitle shows activity or that the person is online (accent colour).
+    pub subtitle_active: bool,
+    /// The chat is a forum (shows the topics button).
+    pub is_forum: bool,
+    /// The forum's topics are shown.
+    pub topics_open: bool,
+    /// The search overlay is open.
+    pub search_open: bool,
+    /// The pinned-messages overlay is open.
+    pub pins_open: bool,
+    /// This chat's profile is open.
+    pub profile_open: bool,
+}
+
+/// The bar replacing the header while messages are selected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionBarVm {
+    /// `Forward (N)`.
+    pub forward: String,
+    /// `Copy (N)`.
+    pub copy: String,
+    /// `Delete (N)`.
+    pub delete: String,
+    /// `Cancel`.
+    pub cancel: &'static str,
+}
+
+/// The pinned-message strip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinnedStripVm {
+    /// `Pinned message` or `Pinned message #N`.
+    pub label: String,
+    /// The message, shortened.
+    pub snippet: String,
+    /// The message a click jumps to.
+    pub message_id: i64,
+}
+
+/// The floating buttons over the timeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CornerVm {
+    /// Unread mentions (the `@` button shows when not 0).
+    pub mentions: i32,
+    /// Unread messages, on the down button when there is nothing to return to.
+    pub unread: i32,
+    /// The down button returns to where a jump started (`↩`) instead of the bottom (`↓`).
+    pub can_return: bool,
+}
+
+/// One row of the timeline as drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowVm {
+    /// A day pill.
+    Day(String),
+    /// The unread divider.
+    Unread(String),
+    /// A message.
+    Message(Box<MessageVm>),
+}
+
+/// The open chat's frame; `None` from [`Session::chat_vm`] when no chat is open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatVm {
+    /// The header.
+    pub header: ChatHeaderVm,
+    /// The selection bar, while messages are selected.
+    pub selection: Option<SelectionBarVm>,
+    /// The pinned strip, when the chat has pinned messages.
+    pub pinned: Option<PinnedStripVm>,
+    /// The floating buttons, when there are rows.
+    pub corner: Option<CornerVm>,
+    /// It is a group: incoming messages show avatars.
+    pub is_group: bool,
+}
+
+/// What the timeline shows with no chat open.
+pub const NO_CHAT: &str = "Select a chat to start messaging";
+
+/// The unread divider's text.
+pub fn unread_label(count: usize) -> String {
+    if count == 1 {
+        "1 unread message".to_owned()
+    } else {
+        format!("{count} unread messages")
+    }
+}
+
+impl Session {
+    /// The open chat's frame, or `None` with no chat open.
+    pub fn chat_vm(&self) -> Option<ChatVm> {
+        let chat_id = self.open_chat_id();
+        if chat_id == 0 {
+            return None;
+        }
+        let store = &self.store;
+        let is_forum = store.open_chat_is_forum();
+        let activity = store.open_chat_activity(self.clock.now_instant());
+        let user_status = store.open_chat_user_status();
+        let subtitle_active = activity.is_some() || user_status == "Online";
+        let subtitle = activity
+            .or_else(|| store.open_topic().map(|t| format!("Topic: {}", t.name)))
+            .or_else(|| (!user_status.is_empty()).then_some(user_status))
+            .or_else(|| {
+                store
+                    .profile(chat_id)
+                    .map(|p| p.status)
+                    .filter(|s| !s.is_empty())
+            })
+            .unwrap_or_else(|| {
+                if is_forum {
+                    "forum".to_owned()
+                } else {
+                    String::new()
+                }
+            });
+        let header = ChatHeaderVm {
+            chat_id,
+            title: store
+                .name_of_open_chat_id()
+                .unwrap_or_else(|| format!("Chat {chat_id}")),
+            subtitle,
+            subtitle_active,
+            is_forum,
+            topics_open: self.sidebar.forum_chat_id == Some(chat_id),
+            search_open: matches!(self.overlay, Overlay::SearchMessages { .. }),
+            pins_open: matches!(self.overlay, Overlay::PinnedMessages { .. }),
+            profile_open: matches!(self.overlay, Overlay::Profile { chat_id: c, .. } if c == chat_id),
+        };
+        let count = self.timeline.selected.len();
+        let selection = (count > 0).then(|| SelectionBarVm {
+            forward: format!("Forward ({count})"),
+            copy: format!("Copy ({count})"),
+            delete: format!("Delete ({count})"),
+            cancel: "Cancel",
+        });
+        let pinned_msgs = store.open_chat_pinned_snapshot();
+        let pinned = (!pinned_msgs.is_empty()).then(|| {
+            let total = pinned_msgs.len();
+            let idx = self.timeline.pinned_index % total;
+            let msg = &pinned_msgs[idx];
+            PinnedStripVm {
+                label: if total == 1 {
+                    "Pinned message".to_owned()
+                } else {
+                    format!("Pinned message #{}", idx + 1)
+                },
+                snippet: msg.pinned_strip_preview(PINNED_SNIPPET),
+                message_id: msg.id(),
+            }
+        });
+        let (unread, mentions) = store.open_chat_unread_counts();
+        let corner = (!self.timeline.rows.is_empty()).then(|| CornerVm {
+            mentions,
+            unread,
+            can_return: !self.timeline.reply_returns.is_empty(),
+        });
+        let is_group = store
+            .chat_state(chat_id)
+            .is_some_and(|cs| cs.kind == ChatKind::Group);
+        Some(ChatVm {
+            header,
+            selection,
+            pinned,
+            corner,
+            is_group,
+        })
+    }
+
+    /// Timeline row `idx` (oldest first) as drawn.
+    pub fn row_vm(&self, idx: usize, is_group: bool) -> Option<RowVm> {
+        Some(match self.timeline.rows.get(idx)? {
+            TimelineRow::DateDivider(day) => RowVm::Day(day.clone()),
+            TimelineRow::UnreadDivider(count) => RowVm::Unread(unread_label(*count)),
+            TimelineRow::Message {
+                msg_index,
+                is_grouped,
+                is_last_in_group,
+            } => {
+                let msg = self.timeline.messages.get(*msg_index)?;
+                RowVm::Message(Box::new(self.message_vm(
+                    msg,
+                    *is_grouped,
+                    *is_last_in_group,
+                    is_group,
+                )))
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

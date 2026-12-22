@@ -1,62 +1,8 @@
-use std::collections::HashMap;
-
 use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind};
 
 use super::*;
-use crate::bridge::AuthPrompt;
-use crate::bridge::demo::{
-    CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST, load_chat_into_store, seed_store,
-};
-
-struct FixedClock(i64);
-
-impl Clock for FixedClock {
-    fn now_unix(&self) -> i64 {
-        self.0
-    }
-}
-
-struct Harness {
-    session: Session,
-    history: HashMap<i64, Vec<MessageEntry>>,
-}
-
-impl Harness {
-    /// A signed-in session over the demo fixture with Alice's chat loaded.
-    fn new() -> Self {
-        let store = Arc::new(Store::default());
-        let history = seed_store(&store);
-        let config = SessionConfig {
-            low_memory: false,
-            media: MediaSettings {
-                auto_download_previews: true,
-                ..MediaSettings::default()
-            },
-        };
-        let mut session = Session::new(store, config, Arc::new(FixedClock(1_797_314_400)));
-        session.update(Action::Backend(GuiEvent::AuthPrompt(AuthPrompt::Ready)));
-        session.update(Action::Backend(GuiEvent::StoreUpdated {
-            sidebar: true,
-            timeline: true,
-        }));
-        Self { session, history }
-    }
-
-    fn act(&mut self, action: Action) -> Effects {
-        self.session.update(action)
-    }
-
-    /// What the demo backend does for `OpenChat`.
-    fn backend_opens(&mut self, chat_id: i64) -> Effects {
-        let store = &self.session.store;
-        store.set_open_chat_id_i64(chat_id);
-        load_chat_into_store(store, chat_id, &self.history);
-        self.act(Action::Backend(GuiEvent::StoreUpdated {
-            sidebar: true,
-            timeline: true,
-        }))
-    }
-}
+use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
+use crate::session::test_support::Harness;
 
 fn chat_ids(s: &Session) -> Vec<i64> {
     s.sidebar.chats.iter().map(|c| c.chat_id).collect()
@@ -384,4 +330,24 @@ fn ready_files_are_recorded() {
         h.session.media.path(9),
         Some(&std::path::PathBuf::from("/f"))
     );
+}
+
+#[test]
+fn the_pinned_strip_cycles_through_pinned_messages() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::CyclePinned);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [GuiCommand::LoadPinnedMessages(CHAT_ALICE)]
+    ));
+    let pinned: Vec<MessageEntry> = [4, 1]
+        .iter()
+        .map(|&id| h.session.timeline.message(id).unwrap().clone())
+        .collect();
+    h.session.store.set_open_chat_pinned(pinned);
+    h.act(Action::CyclePinned);
+    assert_eq!(h.session.timeline.highlighted, Some(4));
+    assert_eq!(h.session.chat_vm().unwrap().pinned.unwrap().message_id, 1);
+    h.act(Action::CyclePinned);
+    assert_eq!(h.session.timeline.highlighted, Some(1));
 }

@@ -1,0 +1,350 @@
+//! One message of the timeline as drawn: the sender, the reply and forward headers, the
+//! media, the formatted text, the link card, reactions and the time line.
+
+use std::{ops::Range, path::PathBuf};
+
+use tgrs_core::model::{
+    MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_short_timestamp,
+    format_size,
+};
+
+use super::{ReadMark, ellipsize, initials};
+use crate::session::Session;
+
+/// Characters of a replied-to message shown in the reply header.
+const REPLY_SNIPPET: usize = 48;
+/// Characters of a link preview's description.
+const LINK_DESCRIPTION: usize = 180;
+/// Characters of a bare link shown under the text.
+const BARE_LINK: usize = 48;
+
+/// A styled stretch of a message's text; `range` is in bytes of [`TextVm::text`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextRun {
+    /// Bytes of the text it covers.
+    pub range: Range<usize>,
+    /// How it looks.
+    pub style: TextStyle,
+}
+
+/// A message's text with its formatting.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextVm {
+    /// The whole text, lines joined with `\n`.
+    pub text: String,
+    /// The styled stretches (plain text has none).
+    pub runs: Vec<TextRun>,
+}
+
+/// The header of a reply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplyVm {
+    /// The replied-to message, when it is a message (a click jumps to it).
+    pub target: Option<i64>,
+    /// Who wrote it (or `Reply`, `Story`).
+    pub sender: String,
+    /// What it says, shortened.
+    pub text: String,
+}
+
+/// The picture or file of a message.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MediaVm {
+    /// What it is.
+    pub kind: MediaKind,
+    /// The downloaded preview (or the animation itself) to draw.
+    pub image: Option<PathBuf>,
+    /// The base64 JPEG minithumbnail to draw while the preview isn't there.
+    pub minithumbnail: Option<String>,
+    /// The box to draw the picture in, in logical pixels.
+    pub size: (f32, f32),
+    /// A sticker: drawn without a bubble.
+    pub is_sticker: bool,
+    /// `Photo · name.jpg (1.2 MB)`, when the media shows as a file row instead of a picture.
+    pub file_label: Option<String>,
+    /// A click opens it with the default application (anything but stickers and GIFs).
+    pub opens_externally: bool,
+}
+
+/// A link preview card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkCardVm {
+    /// The address a click opens.
+    pub url: String,
+    /// The site's name; may be empty.
+    pub site_name: String,
+    /// The page's title; may be empty.
+    pub title: String,
+    /// The description, shortened; may be empty.
+    pub description: String,
+    /// The downloaded thumbnail.
+    pub thumbnail: Option<PathBuf>,
+    /// The thumbnail is large, under the text, rather than a square beside it.
+    pub large: bool,
+}
+
+/// A reaction pill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReactionVm {
+    /// The emoji (sent back to toggle it).
+    pub emoji: String,
+    /// `👍 3`.
+    pub label: String,
+    /// The user chose it.
+    pub chosen: bool,
+}
+
+/// One message as drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MessageVm {
+    /// The message.
+    pub id: i64,
+    /// The user sent it.
+    pub outgoing: bool,
+    /// Who sent it.
+    pub sender: String,
+    /// The sender's initials, for the avatar.
+    pub initials: String,
+    /// Seeds the sender's name and avatar colour.
+    pub sender_seed: i64,
+    /// Show the sender's name (an incoming message starting a group).
+    pub show_sender: bool,
+    /// Show the avatar beside it (incoming, group chat); `false` keeps the space.
+    pub show_avatar: bool,
+    /// Keep the avatar's space (incoming in a group chat).
+    pub avatar_column: bool,
+    /// It continues a group (less space above it).
+    pub grouped: bool,
+    /// It is selected.
+    pub selected: bool,
+    /// It was jumped to.
+    pub highlighted: bool,
+    /// `Forwarded from …`.
+    pub forwarded: Option<String>,
+    /// The reply header.
+    pub reply: Option<ReplyVm>,
+    /// The picture or file.
+    pub media: Option<MediaVm>,
+    /// Draw no bubble: a sticker whose picture is there.
+    pub bare: bool,
+    /// The text, empty for none.
+    pub text: TextVm,
+    /// It has spoilers.
+    pub has_spoiler: bool,
+    /// Its spoilers are shown.
+    pub spoiler_revealed: bool,
+    /// The link preview.
+    pub link_card: Option<LinkCardVm>,
+    /// The first link, shortened, when there is no preview: `(url, label)`.
+    pub bare_link: Option<(String, String)>,
+    /// The reactions.
+    pub reactions: Vec<ReactionVm>,
+    /// `edited 12:30 ✓✓`.
+    pub meta: String,
+    /// Its read state (outgoing only).
+    pub read: ReadMark,
+    /// The quote a double click replies with.
+    pub reply_quote: String,
+}
+
+/// The box a picture of `w`×`h` is drawn in: scaled down to fit, never below 64 px.
+pub fn media_box(w: i32, h: i32, is_sticker: bool) -> (f32, f32) {
+    let (max_w, max_h) = if is_sticker {
+        (180.0_f32, 180.0_f32)
+    } else {
+        (340.0_f32, 280.0_f32)
+    };
+    if w <= 0 || h <= 0 {
+        return if is_sticker {
+            (160.0, 160.0)
+        } else {
+            (260.0, 190.0)
+        };
+    }
+    let (wf, hf) = (w as f32, h as f32);
+    let scale = (max_w / wf).min(max_h / hf).min(1.0);
+    ((wf * scale).max(64.0), (hf * scale).max(64.0))
+}
+
+/// A message's lines joined with `\n`, with the styled stretches; offsets match
+/// [`MessageEntry::message_content_to_string`].
+pub fn text_vm(msg: &MessageEntry) -> TextVm {
+    let mut text = String::new();
+    let mut runs = Vec::new();
+    for (i, line) in msg.content().iter().enumerate() {
+        if i > 0 {
+            text.push('\n');
+        }
+        for span in line {
+            let start = text.len();
+            text.push_str(&span.text);
+            if text.len() > start && span.style != TextStyle::default() {
+                runs.push(TextRun {
+                    range: start..text.len(),
+                    style: span.style,
+                });
+            }
+        }
+    }
+    TextVm { text, runs }
+}
+
+impl Session {
+    /// One message as drawn. `grouped` and `last_in_group` come from its timeline row;
+    /// `is_group` is whether the chat is a group.
+    pub fn message_vm(
+        &self,
+        msg: &MessageEntry,
+        grouped: bool,
+        last_in_group: bool,
+        is_group: bool,
+    ) -> MessageVm {
+        let id = msg.id();
+        let store = &self.store;
+        let sender_ref = msg.sender();
+        let sender_seed = match sender_ref {
+            TdMessageSender::User(id) | TdMessageSender::Chat(id) => id,
+        };
+        let outgoing = matches!(sender_ref, TdMessageSender::User(uid) if uid == store.me());
+        let sender = store
+            .sender_name(sender_ref)
+            .or_else(|| (!outgoing).then(|| store.name_of_open_chat_id()).flatten())
+            .unwrap_or_else(|| if outgoing { "You" } else { "Unknown" }.to_owned());
+        let read = if !outgoing {
+            ReadMark::None
+        } else if store.last_read_outbox_message_id() >= id {
+            ReadMark::Read
+        } else {
+            ReadMark::Sent
+        };
+        let time = format_short_timestamp(msg.timestamp());
+        let meta = if msg.is_edited() {
+            format!("edited {time}{}", read.suffix())
+        } else {
+            format!("{time}{}", read.suffix())
+        };
+        let media = msg.media().map(|m| {
+            let is_sticker = m.kind == MediaKind::Sticker;
+            let is_animation = m.kind == MediaKind::Animation;
+            let image = is_animation
+                .then(|| self.media.path(m.file.id).cloned())
+                .flatten()
+                .or_else(|| {
+                    m.inline_preview()
+                        .and_then(|p| self.media.path(p.id).cloned())
+                });
+            let minithumbnail = m.minithumbnail.clone();
+            let has_visual = image.is_some() || minithumbnail.is_some();
+            let shows_picture =
+                has_visual && (is_sticker || is_animation || m.kind == MediaKind::Photo);
+            MediaVm {
+                kind: m.kind,
+                image,
+                minithumbnail,
+                size: media_box(m.width, m.height, is_sticker),
+                is_sticker,
+                file_label: (!shows_picture).then(|| {
+                    format!(
+                        "{} · {} ({})",
+                        m.kind.label(),
+                        m.suggested_file_name(),
+                        format_size(m.file.size)
+                    )
+                }),
+                opens_externally: !is_sticker && !is_animation,
+            }
+        });
+        let bare = media
+            .as_ref()
+            .is_some_and(|m| m.is_sticker && (m.image.is_some() || m.minithumbnail.is_some()));
+        let reply = msg.reply_to().map(|r| match r {
+            TdMessageReplyTo::Message(rm) => match self.timeline.message(rm.message_id) {
+                Some(target) => ReplyVm {
+                    target: Some(rm.message_id),
+                    sender: store
+                        .sender_name(target.sender())
+                        .unwrap_or_else(|| "Message".to_owned()),
+                    text: target.pinned_strip_preview(REPLY_SNIPPET),
+                },
+                None => ReplyVm {
+                    target: Some(rm.message_id),
+                    sender: "Reply".to_owned(),
+                    text: format!("Message #{}", rm.message_id),
+                },
+            },
+            TdMessageReplyTo::Story(_) => ReplyVm {
+                target: None,
+                sender: "Story".to_owned(),
+                text: "Replied to story".to_owned(),
+            },
+        });
+        let link_card = msg.link_preview().map(|lp| LinkCardVm {
+            url: lp.url.clone(),
+            site_name: lp.site_name.clone(),
+            title: lp.title.clone(),
+            description: ellipsize(&lp.description, LINK_DESCRIPTION),
+            thumbnail: lp
+                .thumbnail
+                .as_ref()
+                .and_then(|t| self.media.path(t.id).cloned()),
+            large: lp.show_large_media,
+        });
+        let bare_link = if link_card.is_none() {
+            msg.links().into_iter().next().map(|url| {
+                let label = if url.chars().count() > BARE_LINK {
+                    format!("{}…", url.chars().take(BARE_LINK).collect::<String>())
+                } else {
+                    url.clone()
+                };
+                (url, label)
+            })
+        } else {
+            None
+        };
+        let has_spoiler = msg.has_spoiler();
+        MessageVm {
+            id,
+            outgoing,
+            initials: initials(&sender),
+            show_sender: !outgoing && !grouped && !bare,
+            show_avatar: !outgoing && is_group && last_in_group,
+            avatar_column: !outgoing && is_group,
+            sender,
+            sender_seed,
+            grouped,
+            selected: self.timeline.selected.contains(&id),
+            highlighted: self.timeline.highlighted == Some(id),
+            forwarded: (!bare)
+                .then(|| msg.forward_origin())
+                .flatten()
+                .map(|o| format!("Forwarded from {}", store.forward_origin_label(o))),
+            reply,
+            media,
+            bare,
+            text: if bare {
+                TextVm::default()
+            } else {
+                text_vm(msg)
+            },
+            has_spoiler,
+            spoiler_revealed: !has_spoiler || self.timeline.revealed_spoilers.contains(&id),
+            link_card,
+            bare_link,
+            reactions: msg
+                .reactions()
+                .iter()
+                .map(|r| ReactionVm {
+                    emoji: r.emoji.clone(),
+                    label: format!("{} {}", r.emoji, r.count),
+                    chosen: r.chosen,
+                })
+                .collect(),
+            meta,
+            read,
+            reply_quote: msg.pinned_strip_preview(64),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -12,7 +12,10 @@ pub mod composer;
 pub mod media;
 pub mod overlay;
 pub mod sidebar;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod timeline;
+pub mod view_model;
 
 use std::{collections::HashSet, sync::Arc};
 
@@ -56,6 +59,8 @@ const REPLY_SNIPPET: usize = 64;
 pub trait Clock: Send + Sync {
     /// Seconds since the Unix epoch.
     fn now_unix(&self) -> i64;
+    /// The monotonic time, for how long ago someone started typing.
+    fn now_instant(&self) -> std::time::Instant;
 }
 
 /// The system clock.
@@ -65,6 +70,10 @@ pub struct SystemClock;
 impl Clock for SystemClock {
     fn now_unix(&self) -> i64 {
         jiff::Timestamp::now().as_second()
+    }
+
+    fn now_instant(&self) -> std::time::Instant {
+        std::time::Instant::now()
     }
 }
 
@@ -1067,11 +1076,9 @@ impl Session {
 
     fn cycle_pinned(&mut self, fx: &mut Effects) {
         let pinned: Vec<i64> = self
-            .timeline
-            .messages
+            .store
+            .open_chat_pinned_snapshot()
             .iter()
-            .rev()
-            .filter(|m| m.is_pinned())
             .map(MessageEntry::id)
             .collect();
         if pinned.is_empty() {
