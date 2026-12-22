@@ -40,7 +40,7 @@ pub enum AuthPrompt {
 }
 
 /// Answer sent back to the TDLib `Authenticator`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum AuthAnswer {
     /// Phone number login.
     Phone(String),
@@ -53,7 +53,7 @@ pub enum AuthAnswer {
 }
 
 /// What a frontend asks of the backend.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum BackendCommand {
     /// Answer an interactive login step.
     Auth(AuthAnswer),
@@ -354,7 +354,7 @@ pub enum Panel {
 }
 
 /// What the backend tells a frontend.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum BackendEvent {
     /// Auth prompt changed.
     AuthPrompt(AuthPrompt),

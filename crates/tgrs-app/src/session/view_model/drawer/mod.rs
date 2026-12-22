@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use tgrs_core::model::{
-    ChatCommand, Exception, MediaKind, MessageEntry, NotificationOption, NotificationTarget,
-    PrivacyRules, PrivacySetting, ProfileField, SharedMediaFilter, TransferPurpose, TransferState,
-    format_short_timestamp, format_size,
+    ChatCommand, ChatFolderFilter, Exception, MediaKind, MessageEntry, NotificationOption,
+    NotificationTarget, PrivacyRules, PrivacySetting, ProfileField, SharedMediaFilter,
+    TransferPurpose, TransferState, format_short_timestamp, format_size,
 };
 
 use super::initials;
@@ -19,6 +19,7 @@ use crate::{
     session::{
         Action, ChatOp, MessageOp, Open, Session,
         overlay::{Lookup, Overlay, ReportStage, Search},
+        sidebar::filter_chats,
     },
 };
 
@@ -562,22 +563,14 @@ impl Session {
                     *send_copy,
                     Action::ToggleForwardCopy,
                 ));
-                let needle = filter.trim().to_lowercase();
+                let chats = filter_chats(self.store.chat_list(), ChatFolderFilter::All, filter);
+                if chats.is_empty() {
+                    d.notice = Some("No matching chats".to_owned());
+                }
                 d.rows.extend(
-                    self.store
-                        .chat_list()
-                        .into_iter()
-                        .filter(|c| {
-                            needle.is_empty() || c.chat_name.to_lowercase().contains(&needle)
-                        })
-                        .take(FORWARD_CHATS)
-                        .map(|c| {
-                            DrawerRow::new(
-                                c.chat_name,
-                                format!("Chat #{}", c.chat_id),
-                                Some(Action::ForwardTo(c.chat_id)),
-                            )
-                        }),
+                    chats.into_iter().take(FORWARD_CHATS).map(|c| {
+                        DrawerRow::new(c.chat_name, "", Some(Action::ForwardTo(c.chat_id)))
+                    }),
                 );
                 d
             }

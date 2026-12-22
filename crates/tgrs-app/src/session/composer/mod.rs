@@ -43,6 +43,33 @@ pub struct PickerState {
     pub active_set: Option<StickerSetEntry>,
 }
 
+impl PickerState {
+    /// The set whose stickers are shown: the picked one, or the first.
+    pub fn shown_set(&self) -> Option<&StickerSetEntry> {
+        let active = self.active_set.as_ref().map(|set| set.id);
+        self.sets
+            .iter()
+            .find(|set| Some(set.id) == active)
+            .or_else(|| self.sets.first())
+    }
+
+    /// Takes the installed sets, keeping the stickers already loaded; not the recent ones,
+    /// which change with each sticker sent.
+    pub fn merge_sets(&mut self, mut sets: Vec<StickerSetEntry>) {
+        for set in &mut sets {
+            let loaded = self
+                .sets
+                .iter()
+                .find(|old| old.id == set.id && old.id != StickerSetEntry::RECENT);
+            if let Some(old) = loaded.filter(|old| old.is_loaded() && !set.is_loaded()) {
+                set.stickers.clone_from(&old.stickers);
+                set.size = old.size;
+            }
+        }
+        self.sets = sets;
+    }
+}
+
 /// The composer's state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ComposerState {
@@ -52,7 +79,7 @@ pub struct ComposerState {
     pub reply_to: Option<(i64, String)>,
     /// The message being edited.
     pub editing: Option<i64>,
-    /// Send without a notification.
+    /// Send the next message without a notification.
     pub silent: bool,
     /// The `@bot query` lookup.
     pub inline_query: Option<InlineQueryState>,

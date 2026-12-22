@@ -598,3 +598,49 @@ fn a_frontend_that_loads_pictures_itself_is_sent_none() {
     }));
     assert!(fx.commands.is_empty());
 }
+
+#[test]
+fn silence_is_for_one_message() {
+    let mut h = Harness::new();
+    h.act(Action::ToggleSilent);
+    for silent_now in [true, false] {
+        h.act(Action::SetComposerText("psst".into()));
+        let fx = h.act(Action::SendComposer);
+        assert!(matches!(
+            fx.commands.as_slice(),
+            [BackendCommand::SendMessage { silent, .. }] if *silent == silent_now
+        ));
+    }
+}
+
+#[test]
+fn sticker_sets_keep_their_stickers_and_the_first_one_shows() {
+    let mut h = Harness::new();
+    let set = |id, stickers| StickerSetEntry {
+        id,
+        title: format!("Set {id}"),
+        size: 1,
+        stickers,
+    };
+    let loaded = |sets| Action::Backend(BackendEvent::StickerSetsLoaded(sets));
+    h.act(Action::TogglePicker);
+    // Nothing picked: the first set is asked for
+    let fx = h.act(loaded(vec![set(7, vec![]), set(8, vec![])]));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadStickerSet(7)]
+    ));
+    let sticker = StickerEntry {
+        emoji: "🐱".into(),
+        ..StickerEntry::default()
+    };
+    h.act(Action::Backend(BackendEvent::StickerSetLoaded(set(
+        7,
+        vec![sticker],
+    ))));
+    // Loaded again: its stickers are still there
+    let fx = h.act(loaded(vec![set(8, vec![]), set(7, vec![])]));
+    assert!(fx.commands.is_empty());
+    let active = h.session.composer.picker.active_set.as_ref().unwrap();
+    assert_eq!((active.id, active.stickers.len()), (7, 1));
+}

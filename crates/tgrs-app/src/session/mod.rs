@@ -238,7 +238,7 @@ pub enum Open {
 }
 
 /// Everything that can happen to a session: what the user did and what the backend said.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     /// The backend reported something.
     Backend(BackendEvent),
@@ -347,7 +347,7 @@ pub enum Action {
     CancelReplyEdit,
     /// Keep the composer's text as the chat's draft (the view left the composer).
     SaveDraft,
-    /// Toggle sending without a notification.
+    /// Send the next message without a notification, or with one again.
     ToggleSilent,
     /// Pick files to send.
     PickFiles,
@@ -549,7 +549,15 @@ impl Session {
                 }
                 self.armed = Some(key);
             }
-            Action::Command(cmd) => fx.send(cmd),
+            Action::Command(cmd) => {
+                // The link was picked
+                if matches!(cmd, BackendCommand::OpenUrl(_))
+                    && matches!(self.overlay, Overlay::LinkPicker { .. })
+                {
+                    self.overlay = Overlay::None;
+                }
+                fx.send(cmd);
+            }
             Action::SetAuthInput(text) => self.auth.input = text,
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
             Action::SubmitAuth => {
@@ -704,8 +712,17 @@ impl Session {
             Action::ClearSelection => self.timeline.selected.clear(),
             Action::CopySelected => self.copy_selected(&mut fx),
             Action::ForwardSelected => {
-                let ids = self.timeline.selected_ids();
+                let selected = self.timeline.selected_messages();
+                let ids: Vec<i64> = selected
+                    .into_iter()
+                    .filter(|m| m.can_be_forwarded())
+                    .map(MessageEntry::id)
+                    .collect();
+                let none = ids.is_empty() && !self.timeline.selected.is_empty();
                 self.timeline.selected.clear();
+                if none {
+                    self.set_status("This chat doesn't allow forwarding its messages", true);
+                }
                 self.open_forward(ids, &mut fx);
             }
             Action::DeleteSelected(revoke) => {
@@ -745,7 +762,8 @@ impl Session {
             Action::DropFiles(paths) => self.ask_send_as(paths, &mut fx),
             Action::TogglePicker => {
                 self.composer.picker.open = !self.composer.picker.open;
-                if self.composer.picker.open && self.composer.picker.sets.is_empty() {
+                // Each time: the recent stickers change with every one sent
+                if self.composer.picker.open {
                     fx.send(BackendCommand::LoadStickerSets);
                 }
             }
@@ -775,7 +793,7 @@ impl Session {
                     fx.send(BackendCommand::SendSticker {
                         sticker,
                         reply_to: self.composer.reply_to.take().map(|(id, _)| id),
-                        silent: self.composer.silent,
+                        silent: std::mem::take(&mut self.composer.silent),
                     });
                 }
             }
@@ -842,7 +860,7 @@ impl Session {
                         send_as,
                         caption,
                         reply_to: self.composer.reply_to.take().map(|(id, _)| id),
-                        silent: self.composer.silent,
+                        silent: std::mem::take(&mut self.composer.silent),
                     });
                 }
             }
@@ -1012,7 +1030,18 @@ impl Session {
                     }
                 }
             }
-            BackendEvent::StickerSetsLoaded(sets) => self.composer.picker.sets = sets,
+            BackendEvent::StickerSetsLoaded(sets) => {
+                self.composer.picker.merge_sets(sets);
+                let picker = &self.composer.picker;
+                match picker.shown_set() {
+                    Some(set) if set.is_loaded() => {
+                        let set = set.clone();
+                        self.activate_sticker_set(set, fx);
+                    }
+                    Some(set) => fx.send(BackendCommand::LoadStickerSet(set.id)),
+                    None => self.composer.picker.active_set = None,
+                }
+            }
             BackendEvent::StickerSetLoaded(set) => {
                 if let Some(cached) = self
                     .composer
@@ -1489,7 +1518,7 @@ impl Session {
                 text,
                 reply_to,
                 edit_id,
-                silent: self.composer.silent && edit_id.is_none(),
+                silent: edit_id.is_none() && std::mem::take(&mut self.composer.silent),
             });
         }
     }
@@ -1523,7 +1552,7 @@ impl Session {
             query_id: response.query_id,
             result_id: result.id.clone(),
             reply_to: self.composer.reply_to.as_ref().map(|(id, _)| *id),
-            silent: self.composer.silent,
+            silent: std::mem::take(&mut self.composer.silent),
         };
         self.composer.inline_query = None;
         self.composer.reply_to = None;
