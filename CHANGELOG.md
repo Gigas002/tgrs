@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - GUIs: "mark as read" and "mark as unread" did each other's job; leaving a group deleted it instead; pausing a download cancelled it; "copy message link" only showed the link; most errors were never shown; new messages in the open chat weren't marked read; a clicked notification didn't open its chat.
 - GUIs: closing the window closes TDLib's database cleanly, and `logout` works on an encrypted database.
 - `tgrs-gpui`: the timeline no longer jumps to its top when something changes while scrolled up, and the start of a chat is no longer loaded over and over.
+- `--demo`: choosing a topic of a forum shows its messages instead of an empty chat.
 - A reply or a silent message being prepared isn't lost when an earlier message is still being sent.
 
 ### Changed
