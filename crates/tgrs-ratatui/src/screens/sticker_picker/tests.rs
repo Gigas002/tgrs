@@ -3,8 +3,7 @@ use crate::{
     app::test_support::DemoApp, ui::component_name::ComponentName,
     ui::tests::create_test_app_context,
 };
-use tgrs_app::bridge::{BackendCommand, BackendEvent};
-use tgrs_core::model::{StickerEntry, StickerSetEntry};
+use tgrs_app::bridge::BackendCommand;
 
 /// The picker over Alice's chat, on its stickers.
 fn opened() -> DemoApp {
@@ -82,7 +81,8 @@ fn arrows_move_through_the_grid() {
 fn sticker_images_are_requested_and_drawn_in_the_picker() {
     use crate::app::action::{PreviewDecodedPayload, PreviewRequest};
     use ratatui::{Terminal, backend::TestBackend, style::Color};
-    use tgrs_core::model::MediaFile;
+    use tgrs_app::bridge::BackendEvent;
+    use tgrs_core::model::{MediaFile, StickerEntry, StickerSetEntry};
 
     let preview = MediaFile {
         id: 55,

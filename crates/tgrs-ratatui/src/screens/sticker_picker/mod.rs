@@ -105,6 +105,7 @@ impl StickerPicker {
         self
     }
 
+    #[cfg(feature = "media-preview")]
     fn send(&self, action: Action) {
         if let Some(tx) = self.action_tx.as_ref() {
             let _ = tx.send(action);
