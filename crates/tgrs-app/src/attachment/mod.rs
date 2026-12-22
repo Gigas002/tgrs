@@ -154,6 +154,13 @@ pub fn clipboard_attachments() -> Result<Vec<PathBuf>, String> {
     fallback_attachments()
 }
 
+/// Whether there is text on the clipboard.
+pub fn clipboard_has_text() -> bool {
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.get_text())
+        .is_ok_and(|text| !text.is_empty())
+}
+
 /// Saves `bytes` of a pasted image as `clipboard-<time>.<ext>` in the
 /// temporary directory.
 fn save_pasted(bytes: &[u8], ext: &str) -> Result<PathBuf, String> {

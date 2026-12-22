@@ -77,6 +77,12 @@ impl Backend {
                 self.copy(text, t!("media-copied-to-clipboard")).await
             }
             BackendCommand::PasteAttachment => self.paste_attachment().await,
+            BackendCommand::PasteIfNoText => {
+                let has_text = tokio::task::spawn_blocking(crate::attachment::clipboard_has_text);
+                if !has_text.await.unwrap_or(false) {
+                    self.paste_attachment().await;
+                }
+            }
             BackendCommand::PickFiles => self.pick_files().await,
             other => unreachable!("{other:?} isn't about files"),
         }

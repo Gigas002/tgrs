@@ -9,10 +9,7 @@ use tgrs_xilem_ui::{
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,
-    molecules::{
-        action_row::action_row,
-        chat_row::{ChatRowProps, chat_row},
-    },
+    molecules::chat_row::{ChatRowProps, chat_row},
     tokens::Theme,
 };
 use xilem::{
@@ -104,7 +101,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
 /// The chat list with its filter box, or the open forum's topics.
 pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
     if let Some(topics) = state.chat_list.as_ref().and_then(|v| v.topics.clone()) {
-        return topics_view(topics, theme).boxed();
+        return topics_view(topics, state.settings.gui.sidebar_width, theme).boxed();
     }
     let sidebar_width = state.settings.gui.sidebar_width;
     let chat_count = state.chat_list.as_ref().map_or(0, |v| v.chats.len());
@@ -160,6 +157,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         .background_color(theme.palette.surface_elevated)
         .corner_radius(Length::px(18.0))
         .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0))),
+        |_: &mut AppState, _| (),
     )
     .flex(1.0),))
     .cross_axis_alignment(CrossAxisAlignment::Center)
@@ -173,9 +171,9 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         .boxed()
 }
 
-fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
+fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let header = flex_row((
-        svg_icon_button(Icon::Close.svg(), false, theme, |s: &mut AppState| {
+        svg_icon_button(Icon::Back.svg(), false, theme, |s: &mut AppState| {
             s.dispatch(Action::CloseForumTopics);
         }),
         flex_col((
@@ -191,38 +189,44 @@ fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use
     .gap(Length::px(8.0))
     .padding(Padding::from_vh(Length::px(10.0), Length::px(10.0)));
 
-    let mut rows: Vec<Box<xilem::AnyWidgetView<AppState>>> = vec![
-        action_row(
-            None,
+    let row = move |id: i64, title: String, snippet: String| ChatRowProps {
+        id,
+        initials: "#".to_owned(),
+        title,
+        snippet,
+        time: String::new(),
+        unread_count: 0,
+        unread_mention_count: 0,
+        read_check: "",
+        is_muted: false,
+        is_pinned: false,
+        is_selected: false,
+        is_online: false,
+        draft_label: None,
+        row_width: width,
+    };
+    let topic = move |props: ChatRowProps, id: Option<i32>| {
+        let show = move |s: &mut AppState| s.dispatch(Action::SelectTopic(id));
+        chat_row(props, theme, show, |_: &mut AppState| {}).boxed()
+    };
+    let all = ChatRowProps {
+        is_selected: vm.all_selected,
+        ..row(
+            0,
             t!("gui-all-messages").to_owned(),
-            Some(t!("gui-all-messages-hint").to_owned()),
-            theme,
-            |s: &mut AppState| s.dispatch(Action::SelectTopic(None)),
+            t!("gui-all-messages-hint").to_owned(),
         )
-        .boxed(),
-    ];
+    };
+    let mut rows: Vec<Box<xilem::AnyWidgetView<AppState>>> = vec![topic(all, None)];
     rows.extend(vm.topics.into_iter().map(|t| {
-        let tid = t.topic_id;
-        let unread = if t.unread > 0 {
-            format!(" · {}", t.unread)
-        } else {
-            String::new()
+        let props = ChatRowProps {
+            time: t.time,
+            unread_count: t.unread,
+            is_muted: t.muted,
+            is_selected: t.selected,
+            ..row(i64::from(t.topic_id), t.name, t.snippet)
         };
-        action_row(
-            Some(
-                if t.selected {
-                    Icon::Marker
-                } else {
-                    Icon::Topics
-                }
-                .svg(),
-            ),
-            format!("{}{unread}", t.name),
-            Some(format!("{} · {}", t.time, t.snippet)),
-            theme,
-            move |s: &mut AppState| s.dispatch(Action::SelectTopic(Some(tid))),
-        )
-        .boxed()
+        topic(props, Some(t.topic_id))
     }));
 
     flex_col((
@@ -231,7 +235,7 @@ fn topics_view(vm: TopicListVm, theme: Theme) -> impl WidgetView<AppState> + use
         portal(
             flex_col(rows)
                 .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                .gap(Length::px(2.0)),
+                .gap(Length::px(0.0)),
         )
         .flex(1.0),
     ))

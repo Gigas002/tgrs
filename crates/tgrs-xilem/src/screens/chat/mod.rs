@@ -468,6 +468,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
                 .background_color(Color::TRANSPARENT)
                 .corner_radius(Length::px(0.0))
                 .padding(Padding::from_vh(Length::px(8.0), Length::px(6.0))),
+                |s: &mut AppState, focused| s.composer_focused = focused,
             )
             .flex(1.0),
             svg_icon_button(

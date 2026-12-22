@@ -4,10 +4,7 @@
 
 use imaging_vello::VelloRenderer;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
-use tgrs_app::session::{
-    Action,
-    shortcuts::{also_for_text, chord, shortcut},
-};
+use tgrs_app::session::shortcuts::{ComposerKey, also_for_text, chord, composer_key, shortcut};
 use tokio::sync::mpsc::UnboundedSender;
 use xilem::{
     AppState, EventLoop, WindowView, Xilem,
@@ -22,12 +19,14 @@ use xilem::{
     },
 };
 
+use crate::state::KeyPress;
+
 /// Runs `app` until its window closes, sending what the shortcuts pressed do to
 /// `shortcuts`.
 pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
     default_properties: DefaultProperties,
-    shortcuts: UnboundedSender<Action>,
+    shortcuts: UnboundedSender<KeyPress>,
 ) -> Result<(), EventLoopError>
 where
     State: AppState + 'static,
@@ -57,7 +56,7 @@ struct Main {
     masonry: MasonryState,
     driver: Box<dyn AppDriver>,
     modifiers: ModifiersState,
-    shortcuts: UnboundedSender<Action>,
+    shortcuts: UnboundedSender<KeyPress>,
 }
 
 impl Main {
@@ -66,13 +65,18 @@ impl Main {
         let Some(chord) = pressed(self.modifiers, &event.logical_key) else {
             return false;
         };
-        let Some(action) = shortcut(&chord) else {
-            return false;
+        let (press, also_for_text) = match (shortcut(&chord), composer_key(&chord)) {
+            (Some(action), _) => (KeyPress::Shortcut(action), also_for_text(&chord)),
+            (None, Some(key)) => (
+                KeyPress::Composer(key),
+                !matches!(key, ComposerKey::Marks(_)),
+            ),
+            (None, None) => return false,
         };
         if event.state == ElementState::Pressed {
-            let _ = self.shortcuts.send(action);
+            let _ = self.shortcuts.send(press);
         }
-        !also_for_text(&chord)
+        !also_for_text
     }
 }
 

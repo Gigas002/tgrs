@@ -145,6 +145,8 @@ pub enum BackendCommand {
     PickFiles,
     /// Paste files/image from clipboard.
     PasteAttachment,
+    /// The same, unless there is text on the clipboard.
+    PasteIfNoText,
     /// Send chosen files as photos or documents, with an optional caption.
     SendFiles {
         /// File paths.

@@ -24,7 +24,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, ChatKind, MediaKind, MessageEntry, ProfileField,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender, one_line,
     parse_username,
 };
 use tgrs_tdlib::{client::SendAs, store::Store};
@@ -362,6 +362,8 @@ pub enum Action {
     PickFiles,
     /// Paste an image or files from the clipboard.
     PasteAttachment,
+    /// The same if there is no text on it, which the text box pastes itself.
+    PasteIfNoText,
     /// Files were dropped on the window: ask how to send them.
     DropFiles(Vec<String>),
     /// Open or close the Emoji / Stickers / GIFs picker.
@@ -775,6 +777,7 @@ impl Session {
             Action::ToggleSilent => self.composer.silent = !self.composer.silent,
             Action::PickFiles => fx.send(BackendCommand::PickFiles),
             Action::PasteAttachment => fx.send(BackendCommand::PasteAttachment),
+            Action::PasteIfNoText => fx.send(BackendCommand::PasteIfNoText),
             Action::DropFiles(paths) => self.ask_send_as(paths, &mut fx),
             Action::TogglePicker => {
                 self.composer.picker.open = !self.composer.picker.open;
@@ -1628,12 +1631,7 @@ impl Session {
                 if trimmed.is_empty() {
                     return self.message_op(MessageOp::Reply, message_id, fx);
                 }
-                let quote = if trimmed.chars().count() > REPLY_SNIPPET {
-                    let cut: String = trimmed.chars().take(REPLY_SNIPPET).collect();
-                    format!("“{cut}…”")
-                } else {
-                    format!("“{trimmed}”")
-                };
+                let quote = format!("“{}”", one_line(trimmed, REPLY_SNIPPET));
                 self.composer.reply_to = Some((message_id, quote));
                 self.composer.editing = None;
                 fx.focus = Some(Input::Composer);

@@ -11,6 +11,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Input, Session, SessionConfig, SystemClock,
+        shortcuts::{ComposerKey, format_all},
         timeline::{TimelineChange, TimelineScroll},
         view_model::chat_list::ChatListVm,
     },
@@ -25,6 +26,15 @@ use xilem::{ImageBrush, WindowId};
 const PREVIEWS: (usize, usize) = (32, 12);
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
+
+/// What a key press found on its way to the text boxes.
+#[derive(Debug)]
+pub enum KeyPress {
+    /// A shortcut.
+    Shortcut(Action),
+    /// A key of the composer, if that has the focus.
+    Composer(ComposerKey),
+}
 
 /// What the app asks of its backend task.
 #[derive(Debug)]
@@ -52,7 +62,7 @@ pub enum XEvent {
         frames: Vec<ImageBrush>,
     },
     /// A keyboard shortcut was pressed.
-    Shortcut(Action),
+    Shortcut(KeyPress),
     /// Time to show an animation's next frame.
     AnimationTick,
 }
@@ -67,7 +77,7 @@ pub struct BackendChannels {
     /// The backend's events.
     pub events: UnboundedReceiver<BackendEvent>,
     /// What the keyboard shortcuts pressed do.
-    pub shortcuts: UnboundedReceiver<Action>,
+    pub shortcuts: UnboundedReceiver<KeyPress>,
 }
 
 /// The app's state.
@@ -92,6 +102,8 @@ pub struct AppState {
     pub anim_tick: usize,
     /// The text box that got the focus last, and how often one was given it.
     focus: (Option<Input>, u64),
+    /// The composer has the focus.
+    pub composer_focused: bool,
     tx: UnboundedSender<Outgoing>,
     previews: HashMap<PathBuf, Vec<ImageBrush>>,
     preview_order: VecDeque<PathBuf>,
@@ -113,7 +125,7 @@ impl AppState {
         store: Arc<Store>,
         commands: UnboundedSender<BackendCommand>,
         events: UnboundedReceiver<BackendEvent>,
-        shortcuts: UnboundedReceiver<Action>,
+        shortcuts: UnboundedReceiver<KeyPress>,
     ) -> Self {
         let theme = crate::theme::theme(&settings.gui);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
@@ -134,6 +146,7 @@ impl AppState {
             timeline_jump_to: None,
             anim_tick: 0,
             focus: (None, 0),
+            composer_focused: false,
             tx,
             previews: HashMap::new(),
             preview_order: VecDeque::new(),
@@ -174,6 +187,20 @@ impl AppState {
         }
     }
 
+    fn composer_key(&mut self, key: ComposerKey) {
+        let text = &self.session.composer.text;
+        match key {
+            ComposerKey::EditLast if text.is_empty() => self.dispatch(Action::EditLastOwn),
+            ComposerKey::EditLast => {}
+            ComposerKey::Paste => self.dispatch(Action::PasteIfNoText),
+            // Masonry doesn't tell what is selected
+            ComposerKey::Marks(marks) => {
+                let text = format_all(text, marks);
+                self.dispatch(Action::SetComposerText(text));
+            }
+        }
+    }
+
     /// The focus request of `input`'s text box, for `focus_on`: 0 when another has it.
     pub fn focus_request(&self, input: Input) -> u64 {
         if self.focus.0 == Some(input) {
@@ -203,7 +230,11 @@ impl AppState {
                 self.preview_order.push_back(path.clone());
                 self.previews.insert(path, frames);
             }
-            XEvent::Shortcut(action) => self.dispatch(action),
+            XEvent::Shortcut(KeyPress::Shortcut(action)) => self.dispatch(action),
+            XEvent::Shortcut(KeyPress::Composer(key)) if self.composer_focused => {
+                self.composer_key(key);
+            }
+            XEvent::Shortcut(KeyPress::Composer(_)) => {}
             XEvent::AnimationTick => {
                 if self.previews.values().any(|f| f.len() > 1) {
                     self.anim_tick = self.anim_tick.wrapping_add(1);

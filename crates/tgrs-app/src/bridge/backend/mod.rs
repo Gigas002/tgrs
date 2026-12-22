@@ -195,7 +195,8 @@ impl Backend {
             | BackendCommand::EnsureAnimationReady { .. }
             | BackendCommand::CopyText(_)
             | BackendCommand::PickFiles
-            | BackendCommand::PasteAttachment => {
+            | BackendCommand::PasteAttachment
+            | BackendCommand::PasteIfNoText => {
                 tokio::spawn(async move { this.run_media(command).await });
             }
 

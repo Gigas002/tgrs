@@ -306,6 +306,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
                 .font(theme.font_family())
                 .placeholder(i.placeholder)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitOverlay)),
+                |_: &mut AppState, _| (),
             ),
             (!i.hint.is_empty()).then(|| muted_label(i.hint.to_owned(), theme)),
         ))

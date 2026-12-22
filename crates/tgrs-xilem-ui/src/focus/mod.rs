@@ -3,12 +3,13 @@
 //! [`focus_on`] wraps a text box and asks for the focus each time its request number
 //! changes. Only a widget handling an event or an action may move the focus in Masonry, so
 //! it asks with an action, which [`focus_scope`], once around the whole window, carries out.
+//! It also tells the app when the text box gets and loses the focus.
 
 use std::marker::PhantomData;
 
 use xilem::{
     Pod, ViewCtx, WidgetView,
-    core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
+    core::{MessageCtx, MessageResult, Mut, View, ViewId, ViewMarker, ViewPathTracker},
     masonry::{
         accesskit::{Node, Role},
         core::{
@@ -27,18 +28,25 @@ use xilem::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FocusRequest(WidgetId);
 
+/// The text box inside got (`true`) or lost the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FocusMoved(bool);
+
 /// Either end: asks for the focus, or moves it.
 pub struct FocusWidget {
     child: WidgetPod<dyn Widget>,
     /// What to focus once it is in the window.
     asks: Option<WidgetId>,
+    /// Tell when the focus comes and goes.
+    tells: bool,
 }
 
 impl FocusWidget {
-    fn new(child: NewWidget<impl Widget + ?Sized>, asks: Option<WidgetId>) -> Self {
+    fn new(child: NewWidget<impl Widget + ?Sized>) -> Self {
         Self {
             child: child.erased().to_pod(),
-            asks,
+            asks: None,
+            tells: false,
         }
     }
 
@@ -64,8 +72,16 @@ impl Widget for FocusWidget {
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
-        if let (Update::WidgetAdded, Some(target)) = (event, self.asks.take()) {
-            ctx.submit_action::<FocusRequest>(FocusRequest(target));
+        match event {
+            Update::WidgetAdded => {
+                if let Some(target) = self.asks.take() {
+                    ctx.submit_action::<FocusRequest>(FocusRequest(target));
+                }
+            }
+            Update::ChildFocusChanged(focused) if self.tells => {
+                ctx.submit_untyped_action(Box::new(FocusMoved(*focused)));
+            }
+            _ => {}
         }
     }
 
@@ -155,7 +171,7 @@ where
 
     fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
         let (child, state) = self.child.build(ctx, app_state);
-        let pod = ctx.create_pod(FocusWidget::new(child.new_widget, None));
+        let pod = ctx.create_pod(FocusWidget::new(child.new_widget));
         (pod, state)
     }
 
@@ -195,25 +211,36 @@ where
     }
 }
 
+/// The text box, in the path of a message to it.
+const CHILD: ViewId = ViewId::new(0);
+
 /// View of [`focus_on`].
 #[must_use = "View values do nothing unless provided to Xilem."]
-pub struct FocusOn<V, State, Action> {
+pub struct FocusOn<V, F, State, Action> {
     request: u64,
     child: V,
+    moved: F,
     phantom: PhantomData<fn() -> (State, Action)>,
 }
 
 /// Gives the text box `child` the focus each time `request` changes to a new number other
-/// than 0, and at once when it is built with one.
-pub fn focus_on<V, State, Action>(request: u64, child: V) -> FocusOn<V, State, Action>
+/// than 0, and at once when it is built with one. Calls `moved` with whether it has the
+/// focus when that changes.
+pub fn focus_on<V, F, State, Action>(
+    request: u64,
+    child: V,
+    moved: F,
+) -> FocusOn<V, F, State, Action>
 where
     V: WidgetView<State, Action, Widget = TextInput>,
+    F: Fn(&mut State, bool) -> Action + Send + Sync + 'static,
     State: 'static,
     Action: 'static,
 {
     FocusOn {
         request,
         child,
+        moved,
         phantom: PhantomData,
     }
 }
@@ -223,11 +250,12 @@ fn text_area(input: &TextInput) -> Option<WidgetId> {
     input.children_ids().first().copied()
 }
 
-impl<V, State: 'static, Action> ViewMarker for FocusOn<V, State, Action> {}
+impl<V, F, State: 'static, Action> ViewMarker for FocusOn<V, F, State, Action> {}
 
-impl<Child, State, Action> View<State, Action, ViewCtx> for FocusOn<Child, State, Action>
+impl<Child, F, State, Action> View<State, Action, ViewCtx> for FocusOn<Child, F, State, Action>
 where
     Child: WidgetView<State, Action, Widget = TextInput>,
+    F: Fn(&mut State, bool) -> Action + Send + Sync + 'static,
     State: 'static,
     Action: 'static,
 {
@@ -235,11 +263,14 @@ where
     type ViewState = Child::ViewState;
 
     fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
-        let (child, state) = self.child.build(ctx, app_state);
+        let (child, state) = ctx.with_id(CHILD, |ctx| self.child.build(ctx, app_state));
         let asks = (self.request != 0)
             .then(|| text_area(&child.new_widget.widget))
             .flatten();
-        let pod = ctx.create_pod(FocusWidget::new(child.new_widget, asks));
+        let mut widget = FocusWidget::new(child.new_widget);
+        widget.asks = asks;
+        widget.tells = true;
+        let pod = ctx.with_action_widget(|ctx| ctx.create_pod(widget));
         (pod, state)
     }
 
@@ -254,13 +285,11 @@ where
         let target = {
             let mut child = FocusWidget::child_mut(&mut element);
             let mut input = child.downcast::<TextInput>();
-            self.child.rebuild(
-                &prev.child,
-                view_state,
-                ctx,
-                input.reborrow_mut(),
-                app_state,
-            );
+            ctx.with_id(CHILD, |ctx| {
+                let input = input.reborrow_mut();
+                self.child
+                    .rebuild(&prev.child, view_state, ctx, input, app_state);
+            });
             text_area(input.widget)
         };
         if let Some(target) = target
@@ -280,7 +309,9 @@ where
         mut element: Mut<'_, Self::Element>,
     ) {
         let mut child = FocusWidget::child_mut(&mut element);
-        self.child.teardown(view_state, ctx, child.downcast());
+        ctx.with_id(CHILD, |ctx| {
+            self.child.teardown(view_state, ctx, child.downcast());
+        });
     }
 
     fn message(
@@ -290,6 +321,13 @@ where
         mut element: Mut<'_, Self::Element>,
         app_state: &mut State,
     ) -> MessageResult<Action> {
+        // The child has a path of its own: its actions aren't this view's
+        if message.take_first().is_none() {
+            return match message.take_message::<FocusMoved>() {
+                Some(moved) => MessageResult::Action((self.moved)(app_state, moved.0)),
+                None => MessageResult::Stale,
+            };
+        }
         let mut child = FocusWidget::child_mut(&mut element);
         self.child
             .message(view_state, message, child.downcast(), app_state)
