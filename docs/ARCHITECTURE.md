@@ -15,7 +15,7 @@ onto this repository.
 | `tgrs-app` | Application & services | Shared icons and design tokens (`assets/`, embedded from the repository's `assets/`), shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | Terminal `tokens/`, `atoms/`, `molecules/` from plain values; image previews and file explorer |
 | `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
-| `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/`, `icons/`, `atoms/` (including `TextInput`), `molecules/` from plain values |
+| `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/` (and gpui-component's theme made of them), `icons/`, `atoms/`, `molecules/` from plain values |
 | `tgrs-ratatui` | Frontend (Ratatui TUI) | Ratatui binary: cli, keymap, TUI theme adapter, `$EDITOR`, app loop, `screens/`, `widgets/` |
 | `tgrs-xilem` | Frontend (Xilem GUI) | Xilem binary: cli, `state/` (the session plus decoded pictures), `bridge/` (backend task), `screens/` (session view models drawn) |
 | `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, `app/` (actions in, effects applied), `screens/` (session view models drawn) |

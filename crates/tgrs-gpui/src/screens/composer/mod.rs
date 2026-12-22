@@ -2,23 +2,33 @@
 //! picker, drawn from the session's
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
-use gpui::{Anchor, Context, Div, ObjectFit, anchored, deferred, div, img, prelude::*, px, svg};
+use gpui::{Anchor, Context, Div, ObjectFit, Window, div, img, prelude::*, px};
+use gpui_component::{
+    input::{MoveUp, Paste},
+    popover::Popover,
+    scroll::ScrollableElement,
+    tab::{Tab, TabBar},
+};
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{
-    Action,
+    Action, Input,
     composer::PickerTab,
     view_model::composer::{InlinePanelVm, PickerVm},
 };
-use tgrs_gpui_ui::tokens::NightPalette;
+use tgrs_gpui_ui::{
+    atoms::{
+        button::{chip, icon_button, main_icon_button},
+        text_box::composer,
+    },
+    tokens::NightPalette,
+};
 
-use crate::app::{TelegramApp, helpers::*};
+use crate::app::TelegramApp;
 
 impl TelegramApp {
-    pub(crate) fn render_composer(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let vm = self.session.composer_vm();
-        self.inputs
-            .composer
-            .update(cx, |i, cx| i.set_placeholder(vm.placeholder, cx));
+        self.set_placeholder(Input::Composer, vm.placeholder, window, cx);
 
         let inline_panel = vm.inline.map(|p| self.render_inline_panel(p, cx));
 
@@ -38,25 +48,33 @@ impl TelegramApp {
                         .text_color(NightPalette::accent_text())
                         .child(b.text),
                 )
-                .child(icon_btn(
-                    "cancel-reply-edit",
-                    Icon::Close,
-                    false,
-                    cx.listener(|this, _, _, cx| this.dispatch(Action::CancelReplyEdit, cx)),
-                ))
+                .child(
+                    icon_button("cancel-reply-edit", Icon::Close.path(), false).on_click(
+                        cx.listener(|this, _, _, cx| this.dispatch(Action::CancelReplyEdit, cx)),
+                    ),
+                )
         });
 
         let picker_open = vm.picker.is_some();
-        let sticker_btn = div()
-            .relative()
-            .child(icon_btn(
-                "btn-stickers",
-                Icon::Emoji,
-                picker_open,
-                cx.listener(|this, _, _, cx| this.dispatch(Action::TogglePicker, cx)),
-            ))
-            .when_some(vm.picker, |anchor_el, p| {
-                anchor_el.child(self.render_picker(p, cx))
+        let app = cx.weak_entity();
+        let picker = Popover::new("picker")
+            .anchor(Anchor::BottomRight)
+            .trigger(icon_button("btn-stickers", Icon::Emoji.path(), picker_open))
+            .open(picker_open)
+            .on_open_change(cx.listener(|this, open: &bool, _, cx| {
+                if this.session.composer.picker.open != *open {
+                    this.dispatch(Action::TogglePicker, cx);
+                }
+            }))
+            .p_0()
+            .content(move |_, _, cx| {
+                app.update(cx, |this, cx| {
+                    let picker = this.session.composer_vm().picker;
+                    picker.map(|p| this.render_picker(p, cx))
+                })
+                .ok()
+                .flatten()
+                .unwrap_or_else(div)
             });
 
         let silent = vm.silent;
@@ -75,52 +93,51 @@ impl TelegramApp {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(icon_btn(
-                        "btn-attach",
-                        Icon::Attach,
-                        false,
-                        cx.listener(|this, _, _, cx| this.dispatch(Action::PickFiles, cx)),
-                    ))
-                    .child(icon_btn(
-                        "btn-paste",
-                        Icon::Paste,
-                        false,
-                        cx.listener(|this, _, _, cx| this.dispatch(Action::PasteAttachment, cx)),
-                    ))
+                    .child(
+                        icon_button("btn-attach", Icon::Attach.path(), false).on_click(
+                            cx.listener(|this, _, _, cx| this.dispatch(Action::PickFiles, cx)),
+                        ),
+                    )
+                    .child(
+                        icon_button("btn-paste", Icon::Paste.path(), false).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.dispatch(Action::PasteAttachment, cx)
+                            }),
+                        ),
+                    )
                     .child(
                         div()
                             .flex_1()
-                            .px(px(8.))
-                            .py(px(6.))
-                            .text_sm()
-                            .child(self.inputs.composer.clone()),
-                    )
-                    .child(sticker_btn)
-                    .child(icon_btn(
-                        "btn-silent",
-                        if silent { Icon::BellOff } else { Icon::Bell },
-                        silent,
-                        cx.listener(|this, _, _, cx| this.dispatch(Action::ToggleSilent, cx)),
-                    ))
-                    .child(
-                        div()
-                            .id("btn-send")
-                            .size(px(34.))
-                            .rounded_full()
-                            .hover(|s| s.bg(NightPalette::surface_elevated()))
-                            .cursor_pointer()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::SendComposer, cx);
+                            .min_w_0()
+                            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                                if this.session.composer.text.is_empty() {
+                                    cx.stop_propagation();
+                                    this.dispatch(Action::EditLastOwn, cx);
+                                }
                             }))
-                            .child(
-                                svg()
-                                    .path(Icon::Send.path())
-                                    .size(px(20.))
-                                    .text_color(NightPalette::accent_text()),
-                            ),
+                            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                                this.dispatch(Action::PasteIfNoText, cx);
+                            }))
+                            .on_action(cx.listener(Self::format_composer))
+                            .child(composer(&self.inputs.composer)),
+                    )
+                    .child(picker)
+                    .child(
+                        icon_button(
+                            "btn-silent",
+                            (if silent { Icon::BellOff } else { Icon::Bell }).path(),
+                            silent,
+                        )
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.dispatch(Action::ToggleSilent, cx)),
+                        ),
+                    )
+                    .child(
+                        main_icon_button("btn-send", Icon::Send.path()).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.dispatch(Action::SendComposer, cx);
+                            },
+                        )),
                     ),
             )
     }
@@ -245,18 +262,19 @@ impl TelegramApp {
                                 )
                             }),
                     )
-                    .child(icon_btn(
-                        "inline-close",
-                        Icon::Close,
-                        false,
-                        cx.listener(|this, _, _, cx| this.dispatch(Action::CloseInlineResults, cx)),
-                    )),
+                    .child(
+                        icon_button("inline-close", Icon::Close.path(), false).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.dispatch(Action::CloseInlineResults, cx)
+                            }),
+                        ),
+                    ),
             )
             .child(
                 div()
                     .id("inline-results-scroll")
                     .max_h(px(if grid { 232. } else { 180. }))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .p(px(6.))
                     .flex()
                     .flex_col()
@@ -281,60 +299,30 @@ impl TelegramApp {
             )
     }
 
-    fn render_picker(&mut self, p: PickerVm, cx: &mut Context<Self>) -> impl IntoElement {
-        let tabs_header = div()
+    fn render_picker(&mut self, p: PickerVm, cx: &mut Context<Self>) -> Div {
+        let selected = p.tabs.iter().position(|t| t.active).unwrap_or_default();
+        let kinds: Vec<PickerTab> = p.tabs.iter().map(|t| t.tab).collect();
+        let tabs = TabBar::new("picker-tabs")
+            .underline()
+            .w_full()
             .px(px(10.))
-            .pt(px(8.))
-            .border_b_1()
-            .border_color(NightPalette::border())
-            .flex()
-            .items_center()
-            .justify_around()
-            .children(p.tabs.into_iter().map(|t| {
-                let tab = t.tab;
-                let fg = if t.active {
-                    NightPalette::accent_text()
-                } else {
-                    NightPalette::text_secondary()
-                };
-                div()
-                    .id(("picker-tab", tab as usize))
-                    .px(px(10.))
-                    .pb(px(6.))
-                    .cursor_pointer()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(4.))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.dispatch(Action::SetPickerTab(tab), cx);
-                    }))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(if t.active {
-                                gpui::FontWeight::SEMIBOLD
-                            } else {
-                                gpui::FontWeight::MEDIUM
-                            })
-                            .text_color(fg)
-                            .child(t.label),
-                    )
-                    .child(div().w(px(48.)).h(px(2.)).rounded(px(1.)).bg(if t.active {
-                        NightPalette::accent_text()
-                    } else {
-                        gpui::rgba(0x00000000)
-                    }))
-            }));
+            .selected_index(selected)
+            .on_click(cx.listener(move |this, at: &usize, _, cx| {
+                if let Some(tab) = kinds.get(*at) {
+                    this.dispatch(Action::SetPickerTab(*tab), cx);
+                }
+            }))
+            .children(p.tabs.into_iter().map(|t| Tab::new().label(t.label)));
 
         let body = match p.tab {
             PickerTab::Emoji => div()
                 .id("emoji-grid")
                 .flex_1()
-                .overflow_y_scroll()
+                .overflow_y_scrollbar()
                 .p(px(10.))
                 .flex()
                 .flex_wrap()
+                .content_start()
                 .gap(px(6.))
                 .children(p.emojis.iter().enumerate().map(|(i, &em)| {
                     div()
@@ -370,20 +358,11 @@ impl TelegramApp {
                             .into_iter()
                             .enumerate()
                             .map(|(i, (topic, label))| {
-                                div()
-                                    .id(("gif-q", i))
-                                    .px(px(10.))
-                                    .py(px(6.))
-                                    .rounded(px(8.))
-                                    .bg(NightPalette::surface_elevated())
-                                    .hover(|s| s.bg(NightPalette::surface_hover()))
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .text_color(NightPalette::text_primary())
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                chip(("gif-q", i), label, false).on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.dispatch(Action::StartGifQuery(topic.to_owned()), cx);
-                                    }))
-                                    .child(label)
+                                    },
+                                ))
                             }),
                     ),
                 )
@@ -405,38 +384,22 @@ impl TelegramApp {
                         .overflow_x_scroll()
                         .children(p.sets.into_iter().map(|s| {
                             let sid = s.id;
-                            div()
-                                .id(("sset", sid as usize))
-                                .px(px(8.))
-                                .py(px(3.))
-                                .rounded(px(6.))
-                                .bg(if s.active {
-                                    NightPalette::surface_elevated()
-                                } else {
-                                    NightPalette::surface()
-                                })
-                                .hover(|st| st.bg(NightPalette::surface_hover()))
-                                .text_xs()
-                                .text_color(if s.active {
-                                    NightPalette::accent_text()
-                                } else {
-                                    NightPalette::text_secondary()
-                                })
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                            chip(("sset", sid as usize), s.title, s.active).on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     this.dispatch(Action::OpenStickerSet(sid), cx);
-                                }))
-                                .child(s.title)
+                                },
+                            ))
                         })),
                 )
                 .child(
                     div()
                         .id("sticker-grid")
                         .flex_1()
-                        .overflow_y_scroll()
+                        .overflow_y_scrollbar()
                         .p(px(8.))
                         .flex()
                         .flex_wrap()
+                        .content_start()
                         .gap(px(6.))
                         .children(p.stickers.into_iter().map(|st| {
                             let has_img = st.image.is_some();
@@ -464,31 +427,12 @@ impl TelegramApp {
                 .into_any_element(),
         };
 
-        deferred(
-            anchored()
-                .anchor(Anchor::BottomRight)
-                .snap_to_window_with_margin(px(8.))
-                .child(
-                    div()
-                        .w(px(336.))
-                        .h(px(360.))
-                        .mb(px(8.))
-                        .rounded(px(12.))
-                        .bg(NightPalette::surface())
-                        .border_1()
-                        .border_color(NightPalette::popover_border())
-                        .shadow_lg()
-                        .flex()
-                        .flex_col()
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                            if this.session.composer.picker.open {
-                                this.dispatch(Action::TogglePicker, cx);
-                            }
-                        }))
-                        .child(tabs_header)
-                        .child(body),
-                ),
-        )
-        .priority(2)
+        div()
+            .w(px(336.))
+            .h(px(360.))
+            .flex()
+            .flex_col()
+            .child(tabs)
+            .child(body)
     }
 }

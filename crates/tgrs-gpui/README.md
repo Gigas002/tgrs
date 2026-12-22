@@ -6,11 +6,11 @@ reads the command line, turns key bindings, clicks and typed text into the sessi
 actions, and draws the session's view models; TDLib calls go through `tgrs-tdlib` only.
 
 May depend on: `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui`; restricted
-libraries: `clap`, `gpui`, `gpui_platform`, `tracing-subscriber`
+libraries: `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber`
 ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |
 | `cli` | The `clap` arguments |
-| `app` | `TelegramApp`: key bindings, dispatching actions, applying effects; keeps only GPUI's own state (focus, text boxes, list scroll, the mouse text selection, the menu's position, decoded images) |
+| `app` | `TelegramApp`: key bindings, dispatching actions, applying effects; keeps only GPUI's own state (focus, text boxes, list scroll, the mouse text selection, the open menu, decoded images) |
 | `screens` | The screens, one module each, each drawing one view model |

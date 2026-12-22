@@ -10,12 +10,16 @@ use std::{process::ExitCode, sync::Arc};
 
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_component::Root;
 use tgrs_app::{
     assets::{Icon, Tokens},
     bridge::{RunningBackend, run_logout, spawn_backend},
     settings::SharedSettings,
 };
-use tgrs_gpui_ui::{atoms::text_input::bind_input_keys, icons::Icons, tokens::NightPalette};
+use tgrs_gpui_ui::{
+    icons::Icons,
+    tokens::{NightPalette, Space, install_theme},
+};
 use tgrs_tdlib::store::Store;
 
 use crate::{
@@ -65,6 +69,7 @@ fn main() -> ExitCode {
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
     let tokens = Tokens::new(&settings.gui);
     NightPalette::install(|name| tokens.color(name));
+    Space::install(|name| tokens.size(name));
     let win_w = settings.gui.window_width as f32;
     let win_h = settings.gui.window_height as f32;
 
@@ -73,7 +78,12 @@ fn main() -> ExitCode {
             source: |path| Icon::at(path).map(Icon::svg),
         })
         .run(move |cx| {
-            bind_input_keys(cx);
+            gpui_component::init(cx);
+            install_theme(
+                settings.gui.font_family.clone(),
+                tokens.size("text.body") * 16.0 / 14.0,
+                cx,
+            );
             bind_app_keys(cx);
 
             let bounds = Bounds::centered(None, size(px(win_w), px(win_h)), cx);
@@ -88,7 +98,9 @@ fn main() -> ExitCode {
                     // What is sized in rems (text) follows the font size
                     window.set_rem_size(px(tokens.size("text.body") / BODY_REMS));
                     let events = events.take().expect("window opened once");
-                    cx.new(|cx| TelegramApp::new(settings, store, commands, events, window, cx))
+                    let app = cx
+                        .new(|cx| TelegramApp::new(settings, store, commands, events, window, cx));
+                    cx.new(|cx| Root::new(app, window, cx))
                 },
             );
             cx.spawn(async move |_| {
@@ -112,6 +124,7 @@ mod tests {
     fn every_token_of_the_design_system_exists() {
         let tokens = Tokens::new(&Default::default());
         NightPalette::install(|name| tokens.color(name));
+        Space::install(|name| tokens.size(name));
         assert_ne!(NightPalette::peer(1), NightPalette::peer(2));
     }
 }

@@ -14,6 +14,12 @@ allow = [
     "Zlib",
     "Unicode-3.0",
 ]
+# As free as public domain; both only for gpui-component
+exceptions = [
+    { allow = ["0BSD"], crate = "enum-iterator" },
+    { allow = ["0BSD"], crate = "enum-iterator-derive" },
+    { allow = ["CC0-1.0"], crate = "notify" },
+]
 confidence-threshold = 0.8
 private = { ignore = true }
 

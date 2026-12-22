@@ -3,8 +3,9 @@
 
 use gpui::{
     Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    div, img, list, prelude::*, px, svg,
+    Window, div, img, list, prelude::*, px,
 };
+use gpui_component::scroll::ScrollableElement;
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Menu, MessageOp, Open,
@@ -18,40 +19,14 @@ use tgrs_core::t;
 use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
+        button::{ButtonKind, icon, icon_button, text_button},
         selectable_text::{SelectableText, StyledRun, word_bounds_at},
+        tag::date_pill,
     },
-    tokens::NightPalette,
+    tokens::{NightPalette, Space},
 };
 
-use crate::{
-    app::{MSG_MAX_WIDTH, TelegramApp, TextSelection, helpers::*},
-    screens::pill,
-};
-
-fn bar_button(id: &'static str, label: String, primary: bool, danger: bool) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .px(px(14.))
-        .py(px(6.))
-        .rounded(px(6.))
-        .when(primary, |d| {
-            d.bg(NightPalette::accent())
-                .hover(|s| s.bg(NightPalette::accent_hover()))
-                .text_color(NightPalette::on_accent())
-        })
-        .when(!primary, |d| {
-            d.bg(NightPalette::surface_elevated())
-                .hover(|s| s.bg(NightPalette::surface_hover()))
-                .text_color(if danger {
-                    NightPalette::danger()
-                } else {
-                    NightPalette::text_primary()
-                })
-        })
-        .text_sm()
-        .cursor_pointer()
-        .child(label)
-}
+use crate::app::{MSG_MAX_WIDTH, TelegramApp, TextSelection};
 
 fn corner_badge(count: i32) -> Div {
     div()
@@ -106,7 +81,7 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
 }
 
 impl TelegramApp {
-    pub(crate) fn render_chat_pane(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_chat_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(vm) = self.session.chat_vm() else {
             return div()
                 .flex_1()
@@ -115,7 +90,7 @@ impl TelegramApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(pill(no_chat()));
+                .child(date_pill(no_chat()));
         };
         let ChatVm {
             header: h,
@@ -141,34 +116,34 @@ impl TelegramApp {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(bar_button("sel-fwd", sel.forward, true, false).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::ForwardSelected, cx)
-                            }),
-                        ))
-                        .child(bar_button("sel-copy", sel.copy, false, false).on_click(
-                            cx.listener(|this, _, _, cx| this.dispatch(Action::CopySelected, cx)),
-                        ))
-                        .child(bar_button("sel-del", sel.delete, false, true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::DeleteSelected(true), cx);
-                            }),
-                        )),
+                        .child(
+                            text_button("sel-fwd", sel.forward, ButtonKind::Primary).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.dispatch(Action::ForwardSelected, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            text_button("sel-copy", sel.copy, ButtonKind::Plain).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.dispatch(Action::CopySelected, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            text_button("sel-del", sel.delete, ButtonKind::Danger).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.dispatch(Action::DeleteSelected(true), cx);
+                                }),
+                            ),
+                        ),
                 )
                 .child(
-                    div()
-                        .id("sel-clear")
-                        .px(px(12.))
-                        .py(px(6.))
-                        .rounded(px(6.))
-                        .hover(|s| s.bg(NightPalette::surface_elevated()))
-                        .text_sm()
-                        .text_color(NightPalette::accent_text())
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
+                    text_button("sel-clear", sel.cancel, ButtonKind::Quiet).on_click(cx.listener(
+                        |this, _, _, cx| {
                             this.dispatch(Action::ClearSelection, cx);
-                        }))
-                        .child(sel.cancel),
+                        },
+                    )),
                 )
         } else {
             div()
@@ -217,45 +192,37 @@ impl TelegramApp {
                         .items_center()
                         .gap(px(2.))
                         .when(h.is_forum, |row| {
-                            row.child(icon_btn(
-                                "btn-topics",
-                                Icon::Topics,
-                                h.topics_open,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.dispatch(Action::ToggleForumTopics(chat_id), cx);
-                                }),
-                            ))
+                            row.child(
+                                icon_button("btn-topics", Icon::Topics.path(), h.topics_open)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.dispatch(Action::ToggleForumTopics(chat_id), cx);
+                                    })),
+                            )
                         })
-                        .child(icon_btn(
-                            "btn-search",
-                            Icon::Search,
-                            h.search_open,
-                            cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::Open(Open::SearchMessages), cx);
-                            }),
-                        ))
-                        .child(icon_btn(
-                            "btn-pins",
-                            Icon::Pin,
-                            h.pins_open,
-                            cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::Open(Open::PinnedMessages), cx);
-                            }),
-                        ))
-                        .child(icon_btn(
-                            "btn-info",
-                            Icon::Info,
-                            h.profile_open,
-                            cx.listener(move |this, _, _, cx| {
-                                this.dispatch(Action::Open(Open::Profile(chat_id)), cx);
-                            }),
-                        ))
-                        .child(icon_btn(
-                            "btn-more",
-                            Icon::More,
-                            false,
-                            cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
-                                this.open_menu(Menu::Chat { chat_id }, ev.position(), cx);
+                        .child(
+                            icon_button("btn-search", Icon::Search.path(), h.search_open).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.dispatch(Action::Open(Open::SearchMessages), cx);
+                                }),
+                            ),
+                        )
+                        .child(
+                            icon_button("btn-pins", Icon::Pin.path(), h.pins_open).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.dispatch(Action::Open(Open::PinnedMessages), cx);
+                                }),
+                            ),
+                        )
+                        .child(
+                            icon_button("btn-info", Icon::Info.path(), h.profile_open).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    this.dispatch(Action::Open(Open::Profile(chat_id)), cx);
+                                }),
+                            ),
+                        )
+                        .child(icon_button("btn-more", Icon::More.path(), false).on_click(
+                            cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
+                                this.open_menu(Menu::Chat { chat_id }, ev.position(), window, cx);
                             }),
                         )),
                 )
@@ -314,14 +281,13 @@ impl TelegramApp {
                                 ),
                         ),
                 )
-                .child(icon_btn(
-                    "btn-pin-strip-all",
-                    Icon::Menu,
-                    false,
-                    cx.listener(|this, _, _, cx| {
-                        this.dispatch(Action::Open(Open::PinnedMessages), cx);
-                    }),
-                ))
+                .child(
+                    icon_button("btn-pin-strip-all", Icon::Menu.path(), false).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.dispatch(Action::Open(Open::PinnedMessages), cx);
+                        }),
+                    ),
+                )
         });
 
         let timeline = list(
@@ -338,7 +304,7 @@ impl TelegramApp {
                         .py(px(8.))
                         .flex()
                         .justify_center()
-                        .child(pill(day))
+                        .child(date_pill(day))
                         .into_any_element(),
                     Some(RowVm::Unread(label)) => div()
                         .w_full()
@@ -364,7 +330,7 @@ impl TelegramApp {
         .flex_1()
         .w_full();
 
-        let composer_area = self.render_composer(cx);
+        let composer_area = self.render_composer(window, cx);
 
         let timeline_wrap = div()
             .relative()
@@ -373,6 +339,7 @@ impl TelegramApp {
             .flex()
             .flex_col()
             .child(timeline)
+            .vertical_scrollbar(&self.timeline_list)
             .when_some(corner, |w, c| {
                 w.when(c.mentions > 0, |w| {
                     w.child(
@@ -395,12 +362,13 @@ impl TelegramApp {
                         .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
                             this.dispatch(Action::ScrollDownOrReturn(ev.modifiers().control), cx);
                         }))
-                        .child(icon_view(
+                        .child(icon(
                             if c.can_return {
                                 Icon::Return
                             } else {
                                 Icon::Down
-                            },
+                            }
+                            .path(),
                             20.,
                             if c.can_return {
                                 NightPalette::accent_text()
@@ -801,12 +769,7 @@ impl TelegramApp {
                             cx,
                         );
                     }))
-                    .child(
-                        svg()
-                            .path(Icon::Link.path())
-                            .size(px(13.))
-                            .text_color(NightPalette::accent_text()),
-                    )
+                    .child(icon(Icon::Link.path(), 13., NightPalette::accent_text()))
                     .child(label),
             );
         }
@@ -867,7 +830,7 @@ impl TelegramApp {
         div()
             .w_full()
             .px(px(16.))
-            .pt(if m.grouped { px(2.) } else { px(7.) })
+            .pt(if m.grouped { px(2.) } else { Space::sm() })
             .pb(px(1.))
             .when(m.selected || m.highlighted, |row| {
                 row.bg(NightPalette::selection_overlay())
@@ -877,13 +840,14 @@ impl TelegramApp {
             .justify_between()
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                     this.open_menu(
                         Menu::Message {
                             chat_id,
                             message_id: mid,
                         },
                         ev.position,
+                        window,
                         cx,
                     );
                 }),

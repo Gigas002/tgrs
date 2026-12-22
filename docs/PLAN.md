@@ -114,7 +114,7 @@ frontends, union of capabilities.
 
 ### M7. `gpui-component`
 
-- [ ] 7.1 `tgrs-gpui-ui` builds on `gpui-component` 1.1 (input, button, list, popover,
+- [x] 7.1 `tgrs-gpui-ui` builds on `gpui-component` 1.1 (input, button, list, popover,
       tabs, scrollbar) themed from the shared tokens; the hand-rolled atoms go.
 
 ### M8. egui frontend
@@ -149,3 +149,4 @@ frontends, union of capabilities.
 - 5.1: `tgrs_app::assets`: `Icon` (SVG and terminal glyph) and `Tokens` (colours, sizes with `gui.font_size` and `gui.compact_mode` applied); the design systems take both as plain values. The TUI got `--demo` (`7d1e876`).
 - 4.5: The TUI runs on the shared session: `Session` holds its panes' and popups' state, one popup component draws every overlay and menu, and seventeen popup screens went (about 3,500 lines). It gained the GUIs' global search, next mention, Saved Messages, inline bots, emoji and GIF tabs, and shared media. Its tests drive the whole app over the demo backend.
 - 6.1: `tgrs_core::i18n` and `t!`: about 600 texts of every crate moved to `assets/locales/en/*.ftl`, with tests that every key exists, is used and gets its arguments. The design systems lost the few texts they had.
+- 7.1: `tgrs-gpui` draws its text boxes, buttons, menus, popover, tabs and scrollbars with `gpui-component`, themed from the tokens (`install_theme`); the 850-line `TextInput` went. The composer grows with its text, menus work with the keyboard, the password is hidden. The keyboard shortcuts and the composer's keys are the session's (`session::shortcuts`), and Xilem has them.

@@ -1,0 +1,79 @@
+//! gpui-component's theme in the colors of [`NightPalette`], so its widgets look like the
+//! rest of the app.
+
+use gpui::{App, Hsla, SharedString, px};
+use gpui_component::{Theme, ThemeMode, scroll::ScrollbarMode};
+
+use super::NightPalette as P;
+
+/// Corners of buttons and menu items.
+const RADIUS: f32 = 8.0;
+/// Corners of menus and popovers.
+const RADIUS_LARGE: f32 = 10.0;
+
+/// Makes gpui-component's widgets use the palette, `font_family` and `font_size`. Has to
+/// run after `gpui_component::init` and [`NightPalette::install`](P::install).
+pub fn install_theme(font_family: impl Into<SharedString>, font_size: f32, cx: &mut App) {
+    Theme::change(ThemeMode::Dark, None, cx);
+    let font_family = font_family.into();
+    Theme::update(cx, |theme| {
+        theme.font_family = font_family;
+        theme.font_size = px(font_size);
+        theme.radius = px(RADIUS);
+        theme.radius_lg = px(RADIUS_LARGE);
+        theme.scrollbar_mode = ScrollbarMode::Scrolling;
+
+        let c = &mut theme.colors;
+        for (color, value) in [
+            (&mut c.background, P::bg()),
+            (&mut c.foreground, P::text_primary()),
+            (&mut c.border, P::popover_border()),
+            (&mut c.input, P::surface_elevated()),
+            (&mut c.ring, P::accent()),
+            (&mut c.caret, P::accent_text()),
+            (&mut c.selection, P::text_selection()),
+            (&mut c.muted, P::surface_elevated()),
+            (&mut c.muted_foreground, P::text_secondary()),
+            (&mut c.accent, P::surface_hover()),
+            (&mut c.accent_foreground, P::text_primary()),
+            (&mut c.popover, P::surface()),
+            (&mut c.popover_foreground, P::text_primary()),
+            (&mut c.primary, P::accent()),
+            (&mut c.primary_hover, P::accent_hover()),
+            (&mut c.primary_active, P::accent()),
+            (&mut c.primary_foreground, P::on_accent()),
+            (&mut c.secondary, P::surface_elevated()),
+            (&mut c.secondary_hover, P::surface_hover()),
+            (&mut c.secondary_active, P::surface_hover()),
+            (&mut c.secondary_foreground, P::text_primary()),
+            (&mut c.button, P::surface_elevated()),
+            (&mut c.button_hover, P::surface_hover()),
+            (&mut c.button_active, P::surface_hover()),
+            (&mut c.button_foreground, P::text_primary()),
+            (&mut c.button_primary, P::accent()),
+            (&mut c.button_primary_hover, P::accent_hover()),
+            (&mut c.button_primary_active, P::accent()),
+            (&mut c.button_primary_foreground, P::on_accent()),
+            (&mut c.danger, P::danger()),
+            (&mut c.link, P::accent_text()),
+            (&mut c.link_hover, P::accent_text()),
+            (&mut c.link_active, P::accent_text()),
+            (&mut c.tab_foreground, P::text_secondary()),
+            (&mut c.tab_active_foreground, P::accent_text()),
+            (&mut c.scrollbar_thumb, P::badge_muted()),
+            (&mut c.scrollbar_thumb_hover, P::text_secondary()),
+        ] {
+            *color = Hsla::from(value);
+        }
+        let clear = theme.transparent;
+        let c = &mut theme.colors;
+        for color in [
+            &mut c.tab,
+            &mut c.tab_active,
+            &mut c.tab_bar,
+            &mut c.scrollbar,
+        ] {
+            *color = clear;
+        }
+    });
+}

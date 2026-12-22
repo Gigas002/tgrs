@@ -41,6 +41,7 @@ futures = { version = "0.3", default-features = false, features = [
 getrandom = "0.4"
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["wayland"] }
+gpui-component = "1.1"
 image = { version = "0.25", default-features = false, features = [
     "gif",
     "jpeg",

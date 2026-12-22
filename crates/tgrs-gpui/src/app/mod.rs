@@ -6,28 +6,27 @@
 
 use tgrs_core::t;
 
-pub mod helpers;
-
 use std::{collections::HashMap, sync::Arc};
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ListAlignment,
-    ListState, Pixels, Point, UniformListScrollHandle, Window, div, prelude::*, px,
+    ListState, Pixels, Point, Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
+};
+use gpui_component::{
+    input::{InputEvent, InputState, TextareaState},
+    menu::PopupMenu,
 };
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Effects, Input, Menu, MessageOp, Session, SessionConfig, SystemClock,
-        shortcuts::shortcuts,
+        shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, format_text, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
         view_model::decode_base64,
     },
     settings::SharedSettings,
 };
-use tgrs_gpui_ui::{
-    atoms::text_input::{InputEvent, TextInput},
-    tokens::NightPalette,
-};
+use tgrs_gpui_ui::{atoms::text_box::composer_state, tokens::NightPalette};
 use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -36,13 +35,37 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 #[action(namespace = tgrs_gpui, no_json)]
 struct RunShortcut(usize);
 
-/// Registers the session's keyboard shortcuts.
+/// Puts what is selected in the composer between these Markdown marks.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = tgrs_gpui, no_json)]
+pub(crate) struct FormatText(&'static str);
+
+/// gpui-component's key context of a text box with the focus.
+const TEXT_BOX: Option<&str> = Some("Input");
+
+/// Registers the session's keyboard shortcuts, after gpui-component's: a text box would
+/// take some of them for itself.
 pub fn bind_app_keys(cx: &mut App) {
     cx.bind_keys(
         shortcuts()
             .into_iter()
             .enumerate()
-            .map(|(at, (chord, _))| KeyBinding::new(chord, RunShortcut(at), None)),
+            .flat_map(|(at, (chord, _))| {
+                let bind = move |context| KeyBinding::new(chord, RunShortcut(at), context);
+                let in_text = (!also_for_text(chord)).then(|| bind(TEXT_BOX));
+                [Some(bind(None)), in_text].into_iter().flatten()
+            }),
+    );
+    // The composer's other keys are the text box's own, and caught on their way to it
+    cx.bind_keys(
+        COMPOSER_KEYS
+            .into_iter()
+            .filter_map(|(chord, key)| match key {
+                ComposerKey::Marks(marks) => {
+                    Some(KeyBinding::new(chord, FormatText(marks), TEXT_BOX))
+                }
+                ComposerKey::EditLast | ComposerKey::Paste => None,
+            }),
     );
 }
 
@@ -55,22 +78,55 @@ const EVENT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// The text boxes, one per session [`Input`].
 pub(crate) struct Inputs {
-    pub(crate) auth: Entity<TextInput>,
-    pub(crate) auth_secondary: Entity<TextInput>,
-    pub(crate) chat_filter: Entity<TextInput>,
-    pub(crate) composer: Entity<TextInput>,
-    pub(crate) overlay: Entity<TextInput>,
+    pub(crate) auth: Entity<InputState>,
+    pub(crate) auth_secondary: Entity<InputState>,
+    pub(crate) chat_filter: Entity<InputState>,
+    pub(crate) composer: Entity<TextareaState>,
+    pub(crate) overlay: Entity<InputState>,
 }
 
 impl Inputs {
-    fn get(&self, input: Input) -> &Entity<TextInput> {
+    fn focus_handle(&self, input: Input, cx: &App) -> FocusHandle {
         match input {
+            Input::Auth => self.auth.focus_handle(cx),
+            Input::AuthSecondary => self.auth_secondary.focus_handle(cx),
+            Input::ChatFilter => self.chat_filter.focus_handle(cx),
+            Input::Composer => self.composer.focus_handle(cx),
+            Input::Overlay => self.overlay.focus_handle(cx),
+        }
+    }
+
+    /// Replaces the text of `input` and puts the cursor after it.
+    fn set_value(&self, input: Input, text: String, window: &mut Window, cx: &mut App) {
+        let state = match input {
             Input::Auth => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
             Input::ChatFilter => &self.chat_filter,
-            Input::Composer => &self.composer,
             Input::Overlay => &self.overlay,
-        }
+            Input::Composer => {
+                return self.composer.update(cx, |state, cx| {
+                    let end = text.len();
+                    state.set_value(text, window, cx);
+                    state.set_selected_range(end..end, cx);
+                });
+            }
+        };
+        state.update(cx, |state, cx| state.set_value(text, window, cx));
+    }
+
+    fn set_placeholder(&self, input: Input, text: String, window: &mut Window, cx: &mut App) {
+        let state = match input {
+            Input::Auth => &self.auth,
+            Input::AuthSecondary => &self.auth_secondary,
+            Input::ChatFilter => &self.chat_filter,
+            Input::Overlay => &self.overlay,
+            Input::Composer => {
+                return self
+                    .composer
+                    .update(cx, |state, cx| state.set_placeholder(text, window, cx));
+            }
+        };
+        state.update(cx, |state, cx| state.set_placeholder(text, window, cx));
     }
 }
 
@@ -110,13 +166,17 @@ pub struct TelegramApp {
     cmd_tx: UnboundedSender<BackendCommand>,
     pub(crate) inputs: Inputs,
     pending_focus: Option<Input>,
+    pending_texts: Vec<(Input, String)>,
+    placeholders: HashMap<Input, String>,
+    auth_secret: bool,
     qr: Option<(String, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
     pub(crate) text_selection: Option<TextSelection>,
     pub(crate) dragging_select: bool,
     pub(crate) drag_anchor: Option<i64>,
-    pub(crate) menu_position: Option<Point<Pixels>>,
+    /// The open menu, where it was opened, and what closes it.
+    pub(crate) menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
     minithumbnails: HashMap<i64, Arc<Image>>,
     window_title: String,
 }
@@ -137,50 +197,55 @@ impl TelegramApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = |cx: &mut Context<Self>| cx.new(|cx| TextInput::new("", cx));
         let inputs = Inputs {
-            auth: input(cx),
-            auth_secondary: input(cx),
-            chat_filter: cx.new(|cx| TextInput::new(t!("gui-search"), cx)),
-            composer: input(cx),
-            overlay: input(cx),
+            auth: cx.new(|cx| InputState::new(window, cx)),
+            auth_secondary: cx.new(|cx| InputState::new(window, cx)),
+            chat_filter: cx.new(|cx| InputState::new(window, cx).placeholder(t!("gui-search"))),
+            composer: cx.new(|cx| composer_state(TextareaState::new(window, cx))),
+            overlay: cx.new(|cx| InputState::new(window, cx)),
         };
-
-        cx.subscribe(&inputs.auth, |this, _, ev: &InputEvent, cx| match ev {
-            InputEvent::Changed(t) => this.dispatch(Action::SetAuthInput(t.clone()), cx),
-            InputEvent::Submitted(_) => this.dispatch(Action::SubmitAuth, cx),
-            _ => {}
-        })
-        .detach();
-        cx.subscribe(
-            &inputs.auth_secondary,
-            |this, _, ev: &InputEvent, cx| match ev {
-                InputEvent::Changed(t) => this.dispatch(Action::SetAuthSecondary(t.clone()), cx),
-                InputEvent::Submitted(_) => this.dispatch(Action::SubmitAuth, cx),
-                _ => {}
-            },
-        )
-        .detach();
-        cx.subscribe(&inputs.chat_filter, |this, _, ev: &InputEvent, cx| {
-            if let InputEvent::Changed(t) = ev {
-                this.dispatch(Action::SetChatFilter(t.clone()), cx);
+        type Typed = fn(String) -> Action;
+        let boxes: [(_, Typed, Option<Action>); 4] = [
+            (&inputs.auth, Action::SetAuthInput, Some(Action::SubmitAuth)),
+            (
+                &inputs.auth_secondary,
+                Action::SetAuthSecondary,
+                Some(Action::SubmitAuth),
+            ),
+            (&inputs.chat_filter, Action::SetChatFilter, None),
+            (
+                &inputs.overlay,
+                Action::SetOverlayInput,
+                Some(Action::SubmitOverlay),
+            ),
+        ];
+        for (state, typed, enter) in boxes {
+            cx.subscribe(state, move |this, state, ev: &InputEvent, cx| match ev {
+                InputEvent::Change => {
+                    let text = state.read(cx).value().to_string();
+                    this.dispatch(typed(text), cx);
+                }
+                InputEvent::PressEnter { .. } => {
+                    if let Some(action) = enter.clone() {
+                        this.dispatch(action, cx);
+                    }
+                }
+                InputEvent::Focus | InputEvent::Blur => {}
+            })
+            .detach();
+        }
+        cx.subscribe(&inputs.composer, |this, state, ev: &InputEvent, cx| {
+            match ev {
+                InputEvent::Change => {
+                    let text = state.read(cx).value().to_string();
+                    this.dispatch(Action::SetComposerText(text), cx);
+                }
+                // Shift+Enter has already put a new line in
+                InputEvent::PressEnter { shift: false, .. } => {
+                    this.dispatch(Action::SendComposer, cx);
+                }
+                InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
             }
-        })
-        .detach();
-        cx.subscribe(&inputs.composer, |this, _, ev: &InputEvent, cx| {
-            let action = match ev {
-                InputEvent::Changed(t) => Action::SetComposerText(t.clone()),
-                InputEvent::Submitted(_) => Action::SendComposer,
-                InputEvent::UpPressed => Action::EditLastOwn,
-                InputEvent::PasteNonText => Action::PasteAttachment,
-            };
-            this.dispatch(action, cx);
-        })
-        .detach();
-        cx.subscribe(&inputs.overlay, |this, _, ev: &InputEvent, cx| match ev {
-            InputEvent::Changed(t) => this.dispatch(Action::SetOverlayInput(t.clone()), cx),
-            InputEvent::Submitted(_) => this.dispatch(Action::SubmitOverlay, cx),
-            _ => {}
         })
         .detach();
 
@@ -222,13 +287,16 @@ impl TelegramApp {
             cmd_tx,
             inputs,
             pending_focus: None,
+            pending_texts: Vec::new(),
+            placeholders: HashMap::new(),
+            auth_secret: false,
             qr: None,
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
             text_selection: None,
             dragging_select: false,
             drag_anchor: None,
-            menu_position: None,
+            menu: None,
             minithumbnails: HashMap::new(),
             window_title: String::new(),
         }
@@ -237,11 +305,11 @@ impl TelegramApp {
     /// Runs `action` through the session and applies what it asks for.
     pub(crate) fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
         let fx = self.session.update(action);
-        self.apply(fx, cx);
+        self.apply(fx);
         cx.notify();
     }
 
-    fn apply(&mut self, fx: Effects, cx: &mut Context<Self>) {
+    fn apply(&mut self, fx: Effects) {
         for cmd in fx.commands {
             let _ = self.cmd_tx.send(cmd);
         }
@@ -266,11 +334,7 @@ impl TelegramApp {
             }
             None => {}
         }
-        for (input, text) in fx.inputs {
-            self.inputs
-                .get(input)
-                .update(cx, |i, cx| i.set_value(text, cx));
-        }
+        self.pending_texts.extend(fx.inputs);
         if let Some(input) = fx.focus {
             self.pending_focus = Some(input);
         }
@@ -279,20 +343,52 @@ impl TelegramApp {
             self.minithumbnails.shrink_to_fit();
         }
         if self.session.menu.is_none() {
-            self.menu_position = None;
+            self.menu = None;
         }
     }
 
-    /// Opens a chat's or a message's menu at the pointer.
-    pub(crate) fn open_menu(
+    /// Says what `input` is for, when that changed.
+    pub(crate) fn set_placeholder(
         &mut self,
-        menu: Menu,
-        position: Point<Pixels>,
+        input: Input,
+        text: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.menu_position = Some(position);
-        self.dispatch(Action::OpenMenu(menu), cx);
-        self.menu_position = Some(position);
+        if self.placeholders.get(&input).is_none_or(|old| old != text) {
+            self.placeholders.insert(input, text.to_owned());
+            self.inputs
+                .set_placeholder(input, text.to_owned(), window, cx);
+        }
+    }
+
+    /// Formats what is selected in the composer.
+    pub(crate) fn format_composer(
+        &mut self,
+        format: &FormatText,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.inputs.composer.update(cx, |state, cx| {
+            let (text, selection) = format_text(&state.value(), state.selected_range(), format.0);
+            state.replace_all(text, window, cx);
+            state.set_selected_range(selection, cx);
+        });
+    }
+
+    /// Hides what is typed on the sign-in screen while it asks for a password.
+    pub(crate) fn set_auth_secret(
+        &mut self,
+        secret: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.auth_secret != secret {
+            self.auth_secret = secret;
+            self.inputs
+                .auth
+                .update(cx, |state, cx| state.set_masked(secret, window, cx));
+        }
     }
 
     /// The mouse selection inside the message whose menu is open.
@@ -364,8 +460,11 @@ impl TelegramApp {
 
 impl Render for TelegramApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        for (input, text) in std::mem::take(&mut self.pending_texts) {
+            self.inputs.set_value(input, text, window, cx);
+        }
         if let Some(input) = self.pending_focus.take() {
-            let handle = self.inputs.get(input).read(cx).focus_handle(cx);
+            let handle = self.inputs.focus_handle(input, cx);
             window.focus(&handle, cx);
         }
         let title = self.session.window_title();
@@ -376,8 +475,8 @@ impl Render for TelegramApp {
 
         let main_body = if self.session.auth.is_ready() {
             let sidebar = self.render_sidebar(cx);
-            let chat = self.render_chat_pane(cx);
-            let drawer = self.render_overlay_drawer(cx);
+            let chat = self.render_chat_pane(window, cx);
+            let drawer = self.render_overlay_drawer(window, cx);
             div()
                 .flex_1()
                 .min_h_0()
@@ -386,7 +485,7 @@ impl Render for TelegramApp {
                 .child(chat)
                 .children(drawer)
         } else {
-            self.render_auth_screen(cx)
+            self.render_auth_screen(window, cx)
         };
         let ctx_menu = self.render_context_menu(cx);
         let font_family = self.settings.gui.font_family.clone();

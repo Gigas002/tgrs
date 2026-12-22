@@ -366,3 +366,25 @@ has neither shortcuts nor a way to move the focus, and its text box writes the l
 `Ctrl+F`. **Alternatives**: a widget around the window that listens for keys (Masonry sends
 them to the focused widget first, and to none without a focus). **Cost**: two more direct
 dependencies to raise together with `xilem`.
+
+## 2026-12-23 gpui-component for the GPUI frontend's widgets
+
+**Decision**: `tgrs-gpui` uses `gpui-component` 1.1 (Apache-2.0, released this week, the
+widget library most GPUI apps use) for text boxes, buttons, the context menu, the picker's
+popover and tabs, and scrollbars. `tgrs-gpui-ui` wraps them and fills in its theme from the
+shared tokens. Without features: no syntax highlighting. `deny.toml` allows the licences of
+three of its dependencies (0BSD, CC0-1.0: no conditions) for those crates only. **Why**: our
+own text box was one line without undo or word movement, and menus had no keyboard. **Kept
+of our own**: what has no counterpart that fits: message text with spoilers and links
+(`SelectableText`), avatars (Telegram's colors and initials; theirs picks both itself),
+counts and the chat rows. **Alternatives**: `gpui-base` alone, its unstyled layer (more code
+here for the same look). **Cost**: about 60 more crates; its version is tied to `gpui`'s
+(`=0.3.0`), so both are raised together.
+
+## 2026-12-23 What Xilem can't do yet
+
+**Decision**: two things differ in `tgrs-xilem` until Masonry allows them. `Ctrl+B` and the
+other formatting keys format the whole message, because Masonry's text box doesn't tell what
+is selected; and the two-step password is shown while it is typed, because it can't hide its
+text. **Alternatives**: a text box of our own on `parley` (a second editor with input
+methods, selection and accessibility to keep up with Masonry's).

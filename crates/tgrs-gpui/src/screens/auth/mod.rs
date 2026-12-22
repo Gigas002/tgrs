@@ -1,29 +1,28 @@
 //! The sign-in screen (phone, QR code, codes, password, registration), drawn from the
 //! session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
-use gpui::{Context, Div, div, img, prelude::*, px};
-use tgrs_app::session::Action;
-use tgrs_gpui_ui::tokens::NightPalette;
+use gpui::{Context, Div, Window, div, img, prelude::*, px};
+use tgrs_app::session::{Action, Input};
+use tgrs_gpui_ui::{
+    atoms::{
+        button::{ButtonKind, text_button},
+        text_box::{sign_in_box, text_box},
+    },
+    tokens::NightPalette,
+};
 
 use crate::app::TelegramApp;
 
-fn field() -> Div {
-    div()
-        .px(px(12.))
-        .py(px(8.))
-        .rounded(px(8.))
-        .bg(NightPalette::surface_elevated())
-}
-
 impl TelegramApp {
-    pub(crate) fn render_auth_screen(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_auth_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let vm = self.session.auth_vm();
-        self.inputs
-            .auth
-            .update(cx, |i, cx| i.set_placeholder(vm.placeholder, cx));
-        self.inputs
-            .auth_secondary
-            .update(cx, |i, cx| i.set_placeholder(vm.secondary_placeholder, cx));
+        self.set_placeholder(Input::Auth, vm.placeholder, window, cx);
+        self.set_placeholder(Input::AuthSecondary, vm.secondary_placeholder, window, cx);
+        self.set_auth_secret(vm.secret, window, cx);
         let qr = vm
             .qr
             .as_ref()
@@ -79,10 +78,10 @@ impl TelegramApp {
                         )
                     })
                     .when(vm.show_input, |this| {
-                        this.child(field().child(self.inputs.auth.clone()))
+                        this.child(sign_in_box(&self.inputs.auth, vm.secret))
                     })
                     .when(vm.show_secondary, |this| {
-                        this.child(field().child(self.inputs.auth_secondary.clone()))
+                        this.child(text_box(&self.inputs.auth_secondary))
                     })
                     .when(vm.show_input, |this| {
                         this.child(
@@ -90,40 +89,18 @@ impl TelegramApp {
                                 .flex()
                                 .gap(px(8.))
                                 .child(
-                                    div()
-                                        .id("auth-continue")
-                                        .px(px(16.))
-                                        .py(px(8.))
-                                        .rounded(px(8.))
-                                        .bg(NightPalette::accent())
-                                        .hover(|s| s.bg(NightPalette::accent_hover()))
-                                        .text_sm()
-                                        .font_weight(gpui::FontWeight::MEDIUM)
-                                        .text_color(NightPalette::on_accent())
-                                        .cursor_pointer()
+                                    text_button("auth-continue", vm.submit, ButtonKind::Primary)
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.dispatch(Action::SubmitAuth, cx);
-                                        }))
-                                        .child(vm.submit),
+                                        })),
                                 )
-                                .when_some(vm.qr_button, |row, label| {
-                                    row.child(
-                                        div()
-                                            .id("auth-qr")
-                                            .px(px(14.))
-                                            .py(px(8.))
-                                            .rounded(px(8.))
-                                            .bg(NightPalette::surface_elevated())
-                                            .hover(|s| s.bg(NightPalette::surface_hover()))
-                                            .text_sm()
-                                            .text_color(NightPalette::accent_text())
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.dispatch(Action::UseQrLogin, cx);
-                                            }))
-                                            .child(label),
+                                .children(vm.qr_button.map(|label| {
+                                    text_button("auth-qr", label, ButtonKind::Plain).on_click(
+                                        cx.listener(|this, _, _, cx| {
+                                            this.dispatch(Action::UseQrLogin, cx);
+                                        }),
                                     )
-                                }),
+                                })),
                         )
                     }),
             )

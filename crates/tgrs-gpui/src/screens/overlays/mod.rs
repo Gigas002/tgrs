@@ -1,15 +1,24 @@
 //! The right-hand drawer: whatever overlay is open, drawn from the session's generic
 //! [`DrawerVm`](tgrs_app::session::view_model::drawer::DrawerVm).
 
-use gpui::{Context, Div, ObjectFit, SharedString, div, img, prelude::*, px};
+use gpui::{Context, Div, ObjectFit, SharedString, Window, div, img, prelude::*, px};
+use gpui_component::{button::Button, scroll::ScrollableElement};
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{
-    Action,
+    Action, Input,
     view_model::drawer::{DrawerRow, DrawerTab, ProfileHeaderVm},
 };
-use tgrs_gpui_ui::{atoms::avatar::avatar_circle, tokens::NightPalette};
+use tgrs_gpui_ui::{
+    atoms::{
+        avatar::avatar_circle,
+        button::{ButtonKind, chip, icon_button, text_button},
+        text_box::text_box,
+    },
+    molecules::row::two_line_row,
+    tokens::{NightPalette, Space},
+};
 
-use crate::app::{TelegramApp, helpers::*};
+use crate::app::TelegramApp;
 
 fn secondary(text: impl Into<SharedString>) -> Div {
     div()
@@ -27,18 +36,18 @@ impl TelegramApp {
             .enumerate()
             .map(|(i, t)| self.chip(("drawer-row-side", idx * 8 + i), t, cx))
             .collect();
-        let main = drawer_row(
+        let main = two_line_row(
             ("drawer-row", idx),
-            row.icon,
+            row.icon.map(Icon::path),
             row.title,
             row.subtitle,
             action.is_some(),
-            cx.listener(move |this, _, _, cx| {
-                if let Some(a) = action.clone() {
-                    this.dispatch(a, cx);
-                }
-            }),
-        );
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if let Some(a) = action.clone() {
+                this.dispatch(a, cx);
+            }
+        }));
         match sides.len() {
             0 => main.into_any_element(),
             1 => div()
@@ -66,29 +75,10 @@ impl TelegramApp {
         }
     }
 
-    fn chip(
-        &self,
-        id: (&'static str, usize),
-        tab: DrawerTab,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    fn chip(&self, id: (&'static str, usize), tab: DrawerTab, cx: &mut Context<Self>) -> Button {
         let action = tab.action;
-        div()
-            .id(id)
-            .px(px(10.))
-            .py(px(4.))
-            .rounded(px(12.))
-            .bg(if tab.active {
-                NightPalette::accent()
-            } else {
-                NightPalette::surface_elevated()
-            })
-            .hover(|s| s.bg(NightPalette::surface_hover()))
-            .cursor_pointer()
-            .text_xs()
-            .text_color(NightPalette::text_primary())
+        chip(id, tab.label, tab.active)
             .on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
-            .child(tab.label)
     }
 
     fn profile_header(&self, p: ProfileHeaderVm, cx: &mut Context<Self>) -> Div {
@@ -139,16 +129,17 @@ impl TelegramApp {
             )
     }
 
-    pub(crate) fn render_overlay_drawer(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(crate) fn render_overlay_drawer(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let d = self.session.drawer_vm()?;
         if let Some(input) = &d.input {
-            let placeholder = input.placeholder;
-            self.inputs
-                .overlay
-                .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
+            self.set_placeholder(Input::Overlay, input.placeholder, window, cx);
         }
 
-        let mut body = div().flex().flex_col().gap(px(6.));
+        let mut body = div().flex().flex_col().gap(Space::xs());
         if let Some(p) = d.profile {
             body = body.child(self.profile_header(p, cx));
         }
@@ -174,15 +165,7 @@ impl TelegramApp {
         }
         if let Some(input) = d.input {
             body = body
-                .child(
-                    div()
-                        .px(px(10.))
-                        .py(px(7.))
-                        .rounded(px(8.))
-                        .bg(NightPalette::surface_elevated())
-                        .text_sm()
-                        .child(self.inputs.overlay.clone()),
-                )
+                .child(text_box(&self.inputs.overlay))
                 .when(!input.hint.is_empty(), |b| b.child(secondary(input.hint)));
         }
         if let Some(notice) = d.notice {
@@ -229,24 +212,14 @@ impl TelegramApp {
         if let Some(footer) = d.footer {
             let action = footer.action;
             body = body.child(
-                div()
-                    .id("drawer-footer")
+                text_button("drawer-footer", footer.title, ButtonKind::Quiet)
                     .mt(px(8.))
-                    .py(px(6.))
-                    .rounded(px(6.))
-                    .bg(NightPalette::surface_elevated())
-                    .hover(|s| s.bg(NightPalette::surface_hover()))
-                    .cursor_pointer()
-                    .flex()
-                    .justify_center()
-                    .text_xs()
-                    .text_color(NightPalette::accent_text())
+                    .w_full()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(a) = action.clone() {
                             this.dispatch(a, cx);
                         }
-                    }))
-                    .child(footer.title),
+                    })),
             );
         }
         if let Some((heading, members)) = d.members {
@@ -350,19 +323,20 @@ impl TelegramApp {
                                 )
                                 .when(!d.subtitle.is_empty(), |c| c.child(secondary(d.subtitle))),
                         )
-                        .child(icon_btn(
-                            "drawer-close",
-                            Icon::Close,
-                            false,
-                            cx.listener(|this, _, _, cx| this.dispatch(Action::CloseOverlay, cx)),
-                        )),
+                        .child(
+                            icon_button("drawer-close", Icon::Close.path(), false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.dispatch(Action::CloseOverlay, cx)
+                                }),
+                            ),
+                        ),
                 )
                 .child(
                     div()
                         .id("drawer-scroll")
                         .flex_1()
-                        .overflow_y_scroll()
-                        .p(px(12.))
+                        .overflow_y_scrollbar()
+                        .p(Space::md())
                         .child(body),
                 ),
         )

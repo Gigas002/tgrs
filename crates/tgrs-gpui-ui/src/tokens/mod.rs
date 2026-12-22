@@ -1,5 +1,9 @@
-//! The design tokens as GPUI has them.
+//! Colors and gaps of the design system, and gpui-component's theme made of them.
 
-pub mod palette;
+mod palette;
+mod space;
+mod theme;
 
 pub use palette::NightPalette;
+pub use space::Space;
+pub use theme::install_theme;
