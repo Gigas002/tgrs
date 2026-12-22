@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- **One shared session for every frontend**: `tgrs_app::session` holds what the GUIs used to keep each on their own (sign-in, chat list and folders, the timeline with jumps, reply-returns and selection, the composer with drafts, `@bot` inline queries and the sticker picker, every overlay and menu, media requests, status) as one state machine driven by actions, plus plain-data view models that already carry every string and flag a screen draws. `tgrs-gpui` now only maps input to actions and draws those view models.
 - Tags no longer publish to crates.io for now: a release is on GitHub only.
 - **RAM optimizations across backend and GUIs**: reduced `tgrs-app` Tokio backend to 1 worker thread, evicted inactive `Store` `*_full_info` entries on chat switch, added bounded preview/minithumbnail/GIF caches with chat-switch eviction and narrower preload windows in `tgrs-gpui` and `tgrs-xilem`, and tightened GIF transcode bounds.
 
