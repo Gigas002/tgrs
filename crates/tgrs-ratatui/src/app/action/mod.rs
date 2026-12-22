@@ -2,10 +2,11 @@ use std::str::FromStr;
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::layout::Rect;
+use tgrs_app::bridge::ReportRequest;
 use tgrs_core::model::{
-    BlockedSender, NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry,
-    StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage,
+    BlockedSender, ChatCommand, NotificationOption, NotificationSettings, NotificationTarget,
+    PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep,
+    SessionEntry, StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage,
     TdMessageSender, TransferPurpose,
 };
 use tgrs_tdlib::client::SendAs;
@@ -89,78 +90,17 @@ impl MessageCommand {
     }
 }
 
-/// Something to do with a chat, from a chat list key or the chat actions menu.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
-pub enum ChatCommand {
-    /// Turn notifications off, or back on.
-    ToggleMute,
-    /// Move the chat to the archive, or back to the main chat list.
-    ToggleArchive,
-    /// Pin the chat at the top of its chat list, or unpin it.
-    TogglePin,
-    /// Mark the chat as read, or as unread.
-    ToggleRead,
-    /// Leave a group or channel, delete any other chat; asks to confirm.
-    Remove,
-    /// Block the person or bot of a private chat, or unblock them.
-    ToggleBlock,
-    /// Report the chat to Telegram's moderators.
-    Report,
-    /// Delete every message for you, keeping the chat; asks to confirm.
-    ClearHistory,
-    /// Delete every message for everyone in the chat; asks to confirm.
-    ClearHistoryForEveryone,
-}
-
-impl ChatCommand {
-    /// Every command, in the order of the chat actions menu.
-    pub const ALL: [Self; 9] = [
-        Self::ToggleMute,
-        Self::ToggleArchive,
-        Self::TogglePin,
-        Self::ToggleRead,
-        Self::ToggleBlock,
-        Self::Report,
-        Self::ClearHistory,
-        Self::ClearHistoryForEveryone,
-        Self::Remove,
-    ];
-
-    /// Whether the command runs only once confirmed: those deleting messages.
-    pub fn needs_confirmation(self) -> bool {
-        matches!(
-            self,
-            Self::Remove | Self::ClearHistory | Self::ClearHistoryForEveryone
-        )
-    }
-}
-
 /// Messages to forward and where to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForwardRequest {
     /// The chat to forward to.
     pub to_chat_id: i64,
-    /// To tell where they went.
-    pub to_chat_name: String,
     /// The chat they're in.
     pub from_chat_id: i64,
     /// The messages.
     pub message_ids: Vec<i64>,
     /// Send copies without the original author.
     pub send_copy: bool,
-}
-
-/// One step of reporting a chat or messages in it, sent to Telegram.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReportRequest {
-    /// The chat reported.
-    pub chat_id: i64,
-    /// The messages reported; empty to report the whole chat.
-    pub message_ids: Vec<i64>,
-    /// The reason picked; empty to start.
-    pub option_id: String,
-    /// A comment, when asked for one.
-    pub text: String,
 }
 
 /// A list to pick one entry from, shown in the picker popup.
@@ -675,9 +615,8 @@ pub enum Action {
     SaveDraft(i64, Option<i32>, String),
     /// Move the selected pinned chat up (true) or down among the pinned chats.
     MovePinnedChat(bool),
-    /// Set the order of the pinned chats of the main chat list, or of the
-    /// archive (true), top first.
-    SetPinnedChats(bool, Vec<i64>),
+    /// Move a pinned chat up (true) or down among the pinned chats of its list.
+    MoveChat(i64, bool),
     /// Run the action highlighted in the message actions menu.
     MessageActionsConfirm,
     /// Highlight the previous action in the message actions menu.

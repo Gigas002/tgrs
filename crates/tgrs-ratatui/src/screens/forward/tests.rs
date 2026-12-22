@@ -76,7 +76,6 @@ fn typing_finds_the_chat_and_enter_forwards_there() {
             Action::HideForward,
             Action::ForwardMessages(ForwardRequest {
                 to_chat_id: 30,
-                to_chat_name: "Ada Lovelace".into(),
                 from_chat_id: 1,
                 message_ids: vec![7, 8],
                 send_copy: false,

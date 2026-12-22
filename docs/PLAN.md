@@ -94,7 +94,7 @@ frontends, union of capabilities.
       inputs, list state, images, context-menu position) and dispatches actions.
 - [x] 4.3 `tgrs-xilem` on the session: its copies of the commands, events and overlays go;
       the adapter keeps only image decoding.
-- [ ] 4.4 `tgrs-ratatui` use cases into `tgrs-app`: keychain and media helpers it copies,
+- [x] 4.4 `tgrs-ratatui` use cases into `tgrs-app`: keychain and media helpers it copies,
       and the requests its action loop makes, go through the shared bridge.
 - [ ] 4.5 `tgrs-ratatui` screens on the session's state and view models where a GUI screen
       shows the same thing.
@@ -144,3 +144,4 @@ frontends, union of capabilities.
 - `efb3fae` & `2516018`: Audited `tdesktop` into `docs/TDESKTOP_UI_SPEC.md` and `design/tokens.json`, created the 6-board Penpot workspace (`tgrs-night` tokens), and recorded the `ashpd`-only media rule (no in-app media viewer).
 - `a50736f`, `422adaa`, `e2701cc`, `3b865bd`: Matched Penpot 68px vertical Folders Rail, 44px Pinned Message Strip, Unread divider, 33px incoming group avatars, corner badges, Members list, tabbed Emoji/Stickers/GIFs popover, `tdesktop` shortcuts in GPUI, Xilem parity, and Ratatui folder tabs (`[` / `]`) + multi-select (`v`).
 - `57fb15f`, `743e4e4`, `f5ac2ff`, `ceb8b9f`: Deep `tdesktop` behavioral parity passes — `ForwardOrigin` headers, `ReplyReturnStack` (`↩` / `Ctrl+Click` `↓`), `MovePinnedChat`, TDLib `parseMarkdown` + GPUI `Ctrl+B/I/Shift+X/M/P` formatting shortcuts, Quote & Reply, smart `Ctrl+V` non-text attachment paste, window drag-and-drop (`ExternalPaths`), `SendAsPrompt` captions, rich formatted entity rendering (`bold`, `italic`, `underline`, `strikethrough`, `code`, `link`, `mention`, click-to-reveal `spoiler`), `Copy code`, cross-chat global message search, and real unread-mention (`@`) jump.
+- 4.4: `tgrs_app::bridge` runs every frontend's requests: `Connection` (sign-in, database key), `Backend` (commands in ordered queues, events back). The TUI's run loop lost its own copies of them (about 1,600 lines with keychain and media helpers); a chat's commands, their labels and why one doesn't apply moved to `tgrs-core`.

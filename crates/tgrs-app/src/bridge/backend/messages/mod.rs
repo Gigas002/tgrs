@@ -2,8 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use tgrs_core::model::{ReportStep, TdMessageReplyToMessage};
-use tgrs_tdlib::client::SendAs;
+use tgrs_core::model::ReportStep;
+use tgrs_tdlib::client::{Destination, SendAs};
 
 use super::Backend;
 use crate::{
@@ -84,11 +84,11 @@ impl Backend {
         let this = self.clone();
         let chat_id = self.store.open_chat_id_i64();
         let topic = self.store.open_send_topic();
-        let reply = |reply_to: Option<i64>| {
-            reply_to.map(|message_id| TdMessageReplyToMessage {
-                chat_id: 0,
-                message_id,
-            })
+        let destination = |reply_to, silent| Destination {
+            chat_id,
+            topic,
+            reply_to,
+            silent,
         };
         match command {
             BackendCommand::SendMessage {
@@ -114,14 +114,9 @@ impl Backend {
                     return;
                 }
                 self.typing.lock().unwrap().reset();
-                let reply_to = reply(reply_to);
+                let to = destination(reply_to, silent);
                 self.send.run(async move {
-                    this.store.set_send_silently(silent);
-                    if let Err(e) = this
-                        .requests
-                        .send_message(text, chat_id, topic, reply_to)
-                        .await
-                    {
+                    if let Err(e) = this.requests.send_message(to, text).await {
                         this.error(format!("Message not sent: {}", e.message));
                     }
                     this.changed(true, true);
@@ -138,17 +133,11 @@ impl Backend {
                     self.status("Open a chat before sending files.");
                     return;
                 }
-                let reply_to = reply(reply_to);
+                let to = destination(reply_to, silent);
                 self.send.run(async move {
                     let many = paths.len() > 1;
                     let paths = this.photos_to_send(paths, send_as).await;
-                    this.store.set_send_silently(silent);
-                    // It sends a single file on its own, not as an album
-                    if let Err(e) = this
-                        .requests
-                        .send_album(paths, caption, chat_id, topic, reply_to, send_as)
-                        .await
-                    {
+                    if let Err(e) = this.requests.send_files(to, paths, caption, send_as).await {
                         let what = if many { "Files" } else { "File" };
                         this.error(format!("{what} not sent: {}", e.message));
                     }
@@ -163,32 +152,29 @@ impl Backend {
                 if chat_id == 0 {
                     return;
                 }
-                let reply_to = reply(reply_to);
+                let to = destination(reply_to, silent);
                 self.send.run(async move {
-                    this.store.set_send_silently(silent);
-                    if let Err(e) = this
-                        .requests
-                        .send_sticker(&sticker, chat_id, topic, reply_to)
-                        .await
-                    {
+                    if let Err(e) = this.requests.send_sticker(to, &sticker).await {
                         this.error(format!("Sticker not sent: {}", e.message));
                     }
                     this.changed(true, true);
                 });
             }
             BackendCommand::SendInlineResult {
-                chat_id,
                 query_id,
                 result_id,
                 reply_to,
                 silent,
+                ..
             } => {
-                let reply_to = reply(reply_to);
+                if chat_id == 0 {
+                    return;
+                }
+                let to = destination(reply_to, silent);
                 self.send.run(async move {
-                    this.store.set_send_silently(silent);
                     if let Err(e) = this
                         .requests
-                        .send_inline_query_result(chat_id, topic, reply_to, query_id, result_id)
+                        .send_inline_query_result(to, query_id, result_id)
                         .await
                     {
                         this.error(format!("Not sent: {}", e.message));

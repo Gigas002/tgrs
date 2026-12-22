@@ -1341,22 +1341,17 @@ impl Requests {
         })
     }
 
-    /// Sends a chosen inline bot result into `chat_id`.
+    /// Sends a chosen inline bot result.
     pub async fn send_inline_query_result(
         &self,
-        chat_id: i64,
-        topic: Option<MessageTopic>,
-        reply_to: Option<TdMessageReplyToMessage>,
+        to: Destination,
         query_id: i64,
         result_id: String,
     ) -> Result<tdlib_rs::types::Message, TdError> {
-        self.store.clear_reply_message();
-        let reply_to =
-            reply_to.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
-        let options = self.send_options();
+        let (reply_to, options) = (to.reply(), to.options());
         match functions::send_inline_query_result_message(
-            chat_id,
-            topic,
+            to.chat_id,
+            to.topic,
             reply_to,
             options,
             query_id,
@@ -1374,33 +1369,37 @@ impl Requests {
         }
     }
 
-    /// Sends a text message, to a forum topic when `topic` is given, and
-    /// clears the pending reply.
+    /// Sends a text message.
     pub async fn send_message(
         &self,
+        to: Destination,
         message: String,
-        chat_id: i64,
-        topic: Option<MessageTopic>,
-        reply_to: Option<TdMessageReplyToMessage>,
     ) -> Result<tdlib_rs::types::Message, TdError> {
-        self.store.clear_reply_message();
-        let reply_to =
-            reply_to.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
         let formatted = self.parse_formatted_text(message).await;
-        let options = self.send_options();
+        self.send_content(to, text_content(formatted), "a message")
+            .await
+    }
+
+    async fn send_content(
+        &self,
+        to: Destination,
+        content: InputMessageContent,
+        what: &str,
+    ) -> Result<tdlib_rs::types::Message, TdError> {
+        let (reply_to, options) = (to.reply(), to.options());
         match functions::send_message(
-            chat_id,
-            topic,
+            to.chat_id,
+            to.topic,
             reply_to,
             options,
-            text_content(formatted),
+            content,
             self.client_id,
         )
         .await
         {
             Ok(enums::Message::Message(message)) => Ok(message),
             Err(e) => {
-                tracing::error!("Failed to send message: {e:?}");
+                tracing::error!("Failed to send {what}: {e:?}");
                 Err(e)
             }
         }
@@ -1430,108 +1429,48 @@ impl Requests {
         Some(self.parse_formatted_text(caption.to_owned()).await)
     }
 
-    /// The options of a message being sent: without sound when asked for
-    /// (once).
-    fn send_options(&self) -> Option<tdlib_rs::types::MessageSendOptions> {
-        self.store
-            .take_send_silently()
-            .then(|| tdlib_rs::types::MessageSendOptions {
-                disable_notification: true,
-                ..Default::default()
-            })
-    }
-
-    /// Sends a local file with `caption` (none if empty): an image as a
-    /// photo with [`SendAs::Photos`], anything else as a document. To a forum
-    /// topic when `topic` is given and as a reply when `reply_to` is; clears
-    /// the pending reply.
-    pub async fn send_file(
-        &self,
-        file_path: String,
-        caption: String,
-        chat_id: i64,
-        topic: Option<MessageTopic>,
-        reply_to: Option<TdMessageReplyToMessage>,
-        send_as: SendAs,
-    ) -> Result<tdlib_rs::types::Message, TdError> {
-        self.store.clear_reply_message();
-        let reply_to =
-            reply_to.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
-        let formatted_caption = self.parse_caption(&caption).await;
-        let content = file_content(file_path, formatted_caption, send_as);
-        let options = self.send_options();
-        match functions::send_message(chat_id, topic, reply_to, options, content, self.client_id)
-            .await
-        {
-            Ok(enums::Message::Message(message)) => Ok(message),
-            Err(e) => {
-                tracing::error!("Failed to send a file: {e:?}");
-                Err(e)
-            }
-        }
-    }
-
-    /// Sends local files as albums of at most [`ALBUM_SIZE`] (see
-    /// [`send_groups`]): the first file has `caption` (none if empty) and the
-    /// first album answers `reply_to`. A last single file goes on its own.
-    /// Clears the pending reply. Every group is tried; the first error is
+    /// Sends local files with `caption` (none if empty), images as photos with
+    /// [`SendAs::Photos`] and anything else as documents: in albums of at most
+    /// [`ALBUM_SIZE`] (see [`send_groups`]), a single file on its own. The first file has
+    /// the caption and the first album the reply. Every group is tried; the first error is
     /// returned.
-    pub async fn send_album(
+    pub async fn send_files(
         &self,
+        mut to: Destination,
         file_paths: Vec<String>,
         caption: String,
-        chat_id: i64,
-        topic: Option<MessageTopic>,
-        reply_to: Option<TdMessageReplyToMessage>,
         send_as: SendAs,
     ) -> Result<(), TdError> {
         let mut caption = Some(caption);
-        let mut reply_to = reply_to;
         let mut first_error = None;
-        // Every album of the files goes without sound, or none
-        let silent = self.store.take_send_silently();
         for group in send_groups(&file_paths, send_as) {
-            let caption = caption.take().unwrap_or_default();
-            let reply = reply_to.take();
-            self.store.set_send_silently(silent);
-            let options = self.send_options();
+            let caption = self
+                .parse_caption(&caption.take().unwrap_or_default())
+                .await;
+            let to = Destination {
+                reply_to: to.reply_to.take(),
+                ..to.clone()
+            };
             let sent = if let [path] = group.as_slice() {
-                self.store.set_send_silently(silent);
-                self.send_file(
-                    path.clone(),
-                    caption,
-                    chat_id,
-                    topic.clone(),
-                    reply,
-                    send_as,
-                )
-                .await
-                .map(|_| ())
+                let content = file_content(path.clone(), caption, send_as);
+                self.send_content(to, content, "a file").await.map(|_| ())
             } else {
-                self.store.clear_reply_message();
-                let reply =
-                    reply.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
-                let parsed_caption = self.parse_caption(&caption).await;
                 let contents = group
                     .iter()
                     .enumerate()
                     .map(|(index, path)| {
                         file_content(
                             path.clone(),
-                            if index == 0 {
-                                parsed_caption.clone()
-                            } else {
-                                None
-                            },
+                            if index == 0 { caption.clone() } else { None },
                             send_as,
                         )
                     })
                     .collect();
                 functions::send_message_album(
-                    chat_id,
-                    topic.clone(),
-                    reply,
-                    options.clone(),
+                    to.chat_id,
+                    to.topic.clone(),
+                    to.reply(),
+                    to.options(),
                     contents,
                     self.client_id,
                 )
@@ -1546,18 +1485,12 @@ impl Requests {
         first_error.map_or(Ok(()), Err)
     }
 
-    /// Sends a sticker, to a forum topic when `topic` is given, and clears
-    /// the pending reply.
+    /// Sends a sticker.
     pub async fn send_sticker(
         &self,
+        to: Destination,
         sticker: &StickerEntry,
-        chat_id: i64,
-        topic: Option<MessageTopic>,
-        reply_to: Option<TdMessageReplyToMessage>,
     ) -> Result<tdlib_rs::types::Message, TdError> {
-        self.store.clear_reply_message();
-        let reply_to =
-            reply_to.map(|r| InputMessageReplyTo::Message(reply_to_message_to_input_td(&r)));
         let content = InputMessageContent::InputMessageSticker(InputMessageSticker {
             sticker: InputSticker {
                 sticker: enums::InputFile::Id(InputFileId {
@@ -1569,16 +1502,7 @@ impl Requests {
             },
             emoji: sticker.emoji.clone(),
         });
-        let options = self.send_options();
-        match functions::send_message(chat_id, topic, reply_to, options, content, self.client_id)
-            .await
-        {
-            Ok(enums::Message::Message(message)) => Ok(message),
-            Err(e) => {
-                tracing::error!("Failed to send sticker: {e:?}");
-                Err(e)
-            }
-        }
+        self.send_content(to, content, "a sticker").await
     }
 
     /// The installed sticker sets, without their stickers, and before them
@@ -1856,6 +1780,37 @@ pub fn album_groups(paths: &[String]) -> Vec<&[String]> {
     let albums = paths.len().div_ceil(ALBUM_SIZE);
     let size = paths.len().div_ceil(albums);
     paths.chunks(size).collect()
+}
+
+/// Where and how a message is sent.
+#[derive(Debug, Clone)]
+pub struct Destination {
+    /// The chat.
+    pub chat_id: i64,
+    /// The topic of a forum.
+    pub topic: Option<MessageTopic>,
+    /// The message of the same chat it answers.
+    pub reply_to: Option<i64>,
+    /// Without sound.
+    pub silent: bool,
+}
+
+impl Destination {
+    fn reply(&self) -> Option<InputMessageReplyTo> {
+        self.reply_to.map(|message_id| {
+            InputMessageReplyTo::Message(reply_to_message_to_input_td(&TdMessageReplyToMessage {
+                chat_id: 0,
+                message_id,
+            }))
+        })
+    }
+
+    fn options(&self) -> Option<tdlib_rs::types::MessageSendOptions> {
+        self.silent.then(|| tdlib_rs::types::MessageSendOptions {
+            disable_notification: true,
+            ..Default::default()
+        })
+    }
 }
 
 /// How files that are images are sent.

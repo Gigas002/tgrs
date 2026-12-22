@@ -140,7 +140,5 @@ fn a_pinned_archived_chat_moves_in_the_archive() {
     window.update(Action::ArchiveListNext);
     assert_eq!(selected_id(&window), Some(20));
     window.update(Action::MovePinnedChat(true));
-    assert!(
-        sent_actions(&window.app_context).contains(&Action::SetPinnedChats(true, vec![20, 10]))
-    );
+    assert!(sent_actions(&window.app_context).contains(&Action::MoveChat(20, true)));
 }

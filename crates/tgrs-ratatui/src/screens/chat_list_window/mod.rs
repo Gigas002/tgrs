@@ -14,7 +14,7 @@
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
-use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
+use crate::screens::chat_actions::chat_command_action;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_name::ComponentName::Prompt;
 use crate::ui::component_traits::{Component, HandleFocus};
@@ -25,7 +25,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 use std::sync::Arc;
-use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry, TdChatList};
+use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry, TdChatList, move_pinned};
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -55,15 +55,7 @@ pub(crate) fn open_chat(app_context: &AppContext, chat: &ChatListEntry) {
         let _ = action_tx.send(Action::ViewAllMessages);
         return;
     }
-    let user = chat.user_id.and_then(|id| store.users().get(&id).cloned());
-    store.set_open_chat_user(user);
-    store.set_open_chat_id_i64(chat.chat_id);
-    store.set_open_chat_is_forum(is_forum);
-    store.set_open_topic_id(None);
-    store.set_open_chat_topics(Vec::new());
-    store.clear_open_chat_messages();
-    store.set_open_chat_pinned(Vec::new());
-    store.set_jump_target_message_id_i64(0);
+    store.open_chat(chat.chat_id);
     if is_forum {
         let _ = action_tx.send(Action::LoadForumTopics);
         let _ = action_tx.send(Action::FocusComponent(next_pane));
@@ -251,14 +243,22 @@ impl ChatListWindow {
             Some(chat) if chat.kind != ChatKind::Archive => chat.chat_id,
             _ => return,
         };
-        let action = move_pinned_action(self.app_context.store(), chat_id, up);
+        let store = self.app_context.store();
+        let order = move_pinned(
+            &store.pinned_chat_ids(store.is_archived(chat_id)),
+            chat_id,
+            up,
+        );
         // A search orders the chats its own way
         let searching = self.sort_string.as_ref().is_some_and(|s| !s.is_empty());
-        if matches!(action, Action::SetPinnedChats(..)) && !searching {
+        if order.is_ok() && !searching {
             let moved = if up { index - 1 } else { index + 1 };
             self.chat_list_state.select(Some(moved));
         }
-        let _ = self.app_context.action_tx().send(action);
+        let _ = self
+            .app_context
+            .action_tx()
+            .send(Action::MoveChat(chat_id, up));
     }
 
     /// Sets the string used to order the entries of the chat list.

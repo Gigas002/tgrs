@@ -17,22 +17,9 @@ use crate::{
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_app::session::INVALID_USERNAME;
 use tgrs_core::model::parse_username;
 use tokio::sync::mpsc::UnboundedSender;
-
-/// Shown when what was typed can't be a username.
-pub const INVALID: &str = "A username has 4-32 letters, digits or _";
-
-/// What to tell when TDLib can't find the chat of `@username`.
-pub fn failure_message(username: &str, error: &str) -> String {
-    if error.contains("NOT_OCCUPIED") || error.contains("not found") {
-        format!("No one is @{username}")
-    } else if error.contains("INVALID") {
-        format!("@{username} isn't a valid username")
-    } else {
-        format!("Can't find @{username}: {error}")
-    }
-}
 
 /// What's under the input.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,7 +82,7 @@ impl FindChat {
                 self.status = Status::Searching;
                 self.send(Action::FindChat(username));
             }
-            None => self.status = Status::Error(INVALID.to_owned()),
+            None => self.status = Status::Error(INVALID_USERNAME.to_owned()),
         }
     }
 }

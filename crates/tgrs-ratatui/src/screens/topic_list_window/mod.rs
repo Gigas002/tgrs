@@ -114,10 +114,7 @@ impl TopicListWindow {
         let store = self.app_context.store();
         let action_tx = self.app_context.action_tx();
         if store.open_topic_id() != Some(topic.topic_id) {
-            store.set_open_topic_id(Some(topic.topic_id));
-            store.clear_open_chat_messages();
-            store.set_open_chat_pinned(Vec::new());
-            store.set_jump_target_message_id_i64(0);
+            store.show_topic(Some(topic.topic_id));
             store.clear_reply_message();
             let _ = action_tx.send(Action::HideChatWindowReply);
             let _ = action_tx.send(Action::GetChatHistory);

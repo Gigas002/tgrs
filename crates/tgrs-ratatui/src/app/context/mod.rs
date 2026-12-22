@@ -27,9 +27,6 @@ macro_rules! theme_style_generate {
     };
 }
 
-/// How often typing is repeated while it goes on; Telegram shows it for 5 seconds.
-pub const TYPING_INTERVAL: std::time::Duration = std::time::Duration::from_secs(4);
-
 /// State shared between the run loop and the UI components.
 #[derive(Debug)]
 pub struct AppContext {
@@ -38,8 +35,6 @@ pub struct AppContext {
     notifications: Notifications,
     media: Media,
     privacy: Privacy,
-    /// The chat, topic and time typing was last sent, to repeat it only every few seconds.
-    last_typing: Mutex<Option<(i64, Option<i32>, std::time::Instant)>>,
     dirs: Dirs,
     theme: Theme,
     /// Actions from components and background tasks to the run loop.
@@ -57,6 +52,8 @@ pub struct AppContext {
     typing: AtomicBool,
     /// Rows the prompt's text takes, wrapped, beyond the first one.
     prompt_extra_rows: AtomicU16,
+    /// This desktop has no file dialog: the built-in file explorer is used.
+    pub(super) file_dialog_missing: AtomicBool,
     /// Where the time comes from.
     clock: Arc<dyn Clock>,
 }
@@ -76,7 +73,6 @@ impl AppContext {
             notifications: settings.notifications.clone(),
             media: settings.media,
             privacy: settings.privacy,
-            last_typing: Mutex::new(None),
             dirs: settings.dirs.clone(),
             theme: settings.theme.clone(),
             action_tx,
@@ -87,6 +83,7 @@ impl AppContext {
             focused_component: AtomicU8::new(0),
             typing: AtomicBool::new(false),
             prompt_extra_rows: AtomicU16::new(0),
+            file_dialog_missing: AtomicBool::new(false),
             clock,
         }
     }
@@ -124,32 +121,6 @@ impl AppContext {
     /// `[privacy]`.
     pub fn privacy(&self) -> Privacy {
         self.privacy
-    }
-
-    /// Whether typing in `chat_id` (and `topic_id`) should be told now:
-    /// once every [`TYPING_INTERVAL`], or right away in another chat.
-    pub fn should_send_typing(
-        &self,
-        chat_id: i64,
-        topic_id: Option<i32>,
-        now: std::time::Instant,
-    ) -> bool {
-        let mut last = self.last_typing.lock().unwrap();
-        let due = match *last {
-            Some((chat, topic, at)) => {
-                chat != chat_id || topic != topic_id || now.duration_since(at) >= TYPING_INTERVAL
-            }
-            None => true,
-        };
-        if due {
-            *last = Some((chat_id, topic_id, now));
-        }
-        due
-    }
-
-    /// Typing is told again after a message is sent.
-    pub fn reset_typing(&self) {
-        *self.last_typing.lock().unwrap() = None;
     }
 
     /// The directories files are kept in.

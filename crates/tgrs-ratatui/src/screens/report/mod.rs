@@ -11,7 +11,7 @@
 //! ```
 
 use crate::{
-    app::action::{Action, ReportRequest},
+    app::action::Action,
     app::context::AppContext,
     ui::component_traits::{Component, HandleFocus},
     ui::text_input::TextInput,
@@ -19,6 +19,7 @@ use crate::{
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
+use tgrs_app::bridge::ReportRequest;
 use tgrs_core::model::{ReportOption, ReportStep};
 use tokio::sync::mpsc::UnboundedSender;
 

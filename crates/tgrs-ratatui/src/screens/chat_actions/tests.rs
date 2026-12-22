@@ -1,3 +1,5 @@
+use tgrs_core::model::ChatKind;
+
 use super::*;
 use crate::{app::action::Modifiers, ui::tests::create_test_app_context};
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -78,9 +80,9 @@ fn labels_follow_the_chat_state() {
         kind: ChatKind::Channel,
         ..group()
     };
-    assert_eq!(command_label(ChatCommand::Remove, &state), "leave channel");
-    assert_eq!(done_label(ChatCommand::Remove, &state), "left");
-    assert_eq!(done_label(ChatCommand::ToggleMute, &state), "muted");
+    assert_eq!(ChatCommand::Remove.label(&state), "leave channel");
+    assert_eq!(ChatCommand::Remove.done_label(&state), "left");
+    assert_eq!(ChatCommand::ToggleMute.done_label(&state), "muted");
 }
 
 #[test]
@@ -211,8 +213,8 @@ fn only_people_can_be_blocked_and_saved_messages_not_reported() {
         is_blocked: true,
         ..group()
     };
-    assert_eq!(done_label(ChatCommand::ToggleBlock, &blocked), "unblocked");
-    assert_eq!(done_label(ChatCommand::ToggleBlock, &group()), "blocked");
+    assert_eq!(ChatCommand::ToggleBlock.done_label(&blocked), "unblocked");
+    assert_eq!(ChatCommand::ToggleBlock.done_label(&group()), "blocked");
 }
 
 #[test]
@@ -300,7 +302,7 @@ fn clearing_history_says_when_it_isnt_allowed() {
         )]
     );
     assert_eq!(
-        done_label(ChatCommand::ClearHistoryForEveryone, &group()),
+        ChatCommand::ClearHistoryForEveryone.done_label(&group()),
         "history cleared for everyone"
     );
 }

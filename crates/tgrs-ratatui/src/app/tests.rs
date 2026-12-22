@@ -81,79 +81,6 @@ fn clear_render_flag_returns_previous_and_clears() {
     assert!(!ctx.needs_render());
 }
 
-#[test]
-fn notifications_map_to_actions() {
-    let ctx = test_app_context();
-    handle_notification(&ctx, Notification::OpenChatMessageAdded(42)).unwrap();
-    handle_notification(&ctx, Notification::OpenChatPinsChanged).unwrap();
-    handle_notification(&ctx, Notification::ChatListChanged).unwrap();
-
-    assert_eq!(ctx.store().jump_target_message_id_i64(), -1);
-    let mut rx = ctx.action_rx();
-    let actions: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
-    assert_eq!(
-        actions,
-        vec![
-            Action::ChatHistoryAppended,
-            Action::ViewAllMessages,
-            Action::LoadPinnedMessages,
-            Action::ChatHistoryAppended,
-        ]
-    );
-}
-
-#[test]
-fn a_new_sign_in_is_told_in_the_status_bar() {
-    let ctx = test_app_context();
-    let alert = tgrs_core::model::SignInAlert {
-        device_model: "Pixel 8".into(),
-        location: "Berlin, Germany".into(),
-    };
-    handle_notification(&ctx, Notification::NewSignIn(alert)).unwrap();
-    let mut rx = ctx.action_rx();
-    assert_eq!(
-        rx.try_recv().ok(),
-        Some(Action::StatusMessage(
-            "New sign-in on Pixel 8 from Berlin, Germany. Not you? Review sessions with space d."
-                .into()
-        ))
-    );
-}
-
-#[test]
-fn forwarding_tells_where_and_how_many() {
-    use crate::app::action::ForwardRequest;
-    use tgrs_tdlib::tdlib_rs::types::Error;
-    let request = |count: usize| ForwardRequest {
-        to_chat_id: 2,
-        to_chat_name: "Ada".into(),
-        from_chat_id: 1,
-        message_ids: (1..=count as i64).collect(),
-        send_copy: false,
-    };
-    assert_eq!(forward_status(&request(1), 1, Ok(0)), "Forwarded to Ada");
-    assert_eq!(
-        forward_status(&request(3), 3, Ok(0)),
-        "Forwarded 3 messages to Ada"
-    );
-    assert_eq!(
-        forward_status(&request(3), 3, Ok(1)),
-        "Forwarded 2 of 3 messages to Ada"
-    );
-    assert_eq!(
-        forward_status(&request(1), 1, Ok(1)),
-        "Can't forward to Ada"
-    );
-    let error = Error {
-        code: 400,
-        message: "CHAT_WRITE_FORBIDDEN".into(),
-    };
-    assert_eq!(
-        forward_status(&request(1), 1, Err(error)),
-        "Can't forward to Ada: CHAT_WRITE_FORBIDDEN"
-    );
-}
-
 mod masked_input {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -235,45 +162,6 @@ mod login {
         assert_eq!(colored.lines().count(), lines.len());
         assert!(colored.lines().all(|line| line.starts_with("\x1b[30;107m")));
     }
-}
-
-#[test]
-fn changed_messages_are_redrawn() {
-    let ctx = test_app_context();
-    ctx.clear_render_flag();
-    handle_notification(&ctx, Notification::OpenChatMessageChanged(1)).unwrap();
-    assert!(ctx.needs_render());
-}
-
-#[test]
-fn the_reaction_picker_lists_our_reactions_first() {
-    use tgrs_core::model::{MessageEntry, Reaction, TdMessageSender};
-    let ctx = test_app_context();
-    let reaction = |emoji: &str, chosen| Reaction {
-        emoji: emoji.into(),
-        count: 1,
-        chosen,
-    };
-    let message = MessageEntry::plain(3, TdMessageSender::User(1), "hi", 0).with_reactions(vec![
-        reaction("🔥", false),
-        reaction("🎉", true),
-        reaction(Reaction::CUSTOM, true),
-    ]);
-    ctx.store().open_chat_messages().insert_messages([message]);
-
-    let picker = reaction_picker(&ctx, 3, vec!["👍".into(), "🎉".into()]);
-    let choice = |emoji: &str, chosen| ReactionChoice {
-        emoji: emoji.into(),
-        chosen,
-    };
-    // Custom emoji can't be sent back by their symbol, so they're left out
-    assert_eq!(
-        picker,
-        Action::ShowPicker(PickerKind::Reactions {
-            message_id: 3,
-            reactions: vec![choice("🎉", true), choice("👍", false)],
-        })
-    );
 }
 
 #[test]
@@ -368,7 +256,9 @@ fn space_opens_the_leader_menu_except_where_text_is_typed() {
 
 #[test]
 fn shifted_symbols_like_bang_match_their_bindings() {
-    use crate::app::action::{ChatCommand, MessageCommand};
+    use tgrs_core::model::ChatCommand;
+
+    use crate::app::action::MessageCommand;
     use crate::app::event::{Event, normalize_key};
     use crate::ui::component_name::ComponentName;
     use crossterm::event::{KeyCode, KeyModifiers};
@@ -416,21 +306,6 @@ fn shift_k_and_shift_up_move_pinned_chats() {
         assert_eq!(bound(list, KeyCode::Char('J'), KeyModifiers::SHIFT), down);
         assert_eq!(bound(list, KeyCode::Down, KeyModifiers::SHIFT), down);
     }
-}
-
-#[test]
-fn typing_is_told_every_few_seconds_per_chat() {
-    let app_context = test_app_context();
-    let now = std::time::Instant::now();
-    assert!(app_context.should_send_typing(1, None, now));
-    assert!(!app_context.should_send_typing(1, None, now + Duration::from_secs(1)));
-    // Another chat or topic right away
-    assert!(app_context.should_send_typing(2, None, now + Duration::from_secs(1)));
-    assert!(app_context.should_send_typing(2, Some(5), now + Duration::from_secs(1)));
-    assert!(app_context.should_send_typing(2, Some(5), now + context::TYPING_INTERVAL * 2));
-    // Sending a message ends it, so the next key tells again
-    app_context.reset_typing();
-    assert!(app_context.should_send_typing(2, Some(5), now + context::TYPING_INTERVAL * 2));
 }
 
 /// Key sequences (`keys = ["w", "w"]`): the run loop reads the rest from its `Events`.

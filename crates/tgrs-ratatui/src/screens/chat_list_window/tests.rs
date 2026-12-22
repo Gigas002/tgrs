@@ -282,7 +282,7 @@ fn the_archive_row_comes_first_and_opens_the_archived_chats() {
 
 #[test]
 fn chat_keys_act_on_the_selected_chat_but_not_the_archive_row() {
-    use crate::app::action::ChatCommand;
+    use tgrs_core::model::ChatCommand;
     let mut window = create_test_chat_list_window();
     setup_chats(&mut window, &["Alice", "Bob"]);
     let mut archive_row = create_mock_chat(0, "Archived chats");
@@ -347,27 +347,16 @@ fn a_pinned_chat_moves_with_the_selection() {
 
     window.chat_list_state.select(Some(1));
     window.update(Action::MovePinnedChat(false));
-    assert_eq!(
-        sent(&window),
-        [Action::SetPinnedChats(false, vec![1, 3, 2])]
-    );
+    assert_eq!(sent(&window), [Action::MoveChat(2, false)]);
     assert_eq!(window.chat_list_state.selected(), Some(2), "follows chat 2");
 
-    window.chat_list_state.select(Some(0));
-    window.update(Action::MovePinnedChat(true));
-    assert!(matches!(sent(&window)[..], [Action::StatusMessage(_)]));
-    assert_eq!(window.chat_list_state.selected(), Some(0));
-
-    // Chat 4 isn't pinned
-    window.chat_list_state.select(Some(3));
-    window.update(Action::MovePinnedChat(true));
-    assert_eq!(
-        sent(&window),
-        [Action::StatusMessage(
-            "Only pinned chats can be moved: pin it first.".into()
-        )]
-    );
-    assert_eq!(window.chat_list_state.selected(), Some(3));
+    // The first one can't go up, and chat 4 isn't pinned: the backend says so
+    for (row, chat_id) in [(0, 1), (3, 4)] {
+        window.chat_list_state.select(Some(row));
+        window.update(Action::MovePinnedChat(true));
+        assert_eq!(sent(&window), [Action::MoveChat(chat_id, true)]);
+        assert_eq!(window.chat_list_state.selected(), Some(row));
+    }
 }
 
 #[test]

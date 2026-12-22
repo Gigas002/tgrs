@@ -2,6 +2,8 @@ use std::io;
 
 use tokio::sync::mpsc::error::SendError;
 
+use tgrs_app::bridge::ConnectError;
+
 use crate::settings::SettingsError;
 
 /// Why the app stopped.
@@ -26,6 +28,10 @@ pub enum AppError {
     /// A key that can't be parsed.
     #[error("invalid key: {0}")]
     InvalidEvent(String),
+
+    /// Telegram can't be used.
+    #[error(transparent)]
+    Connect(#[from] ConnectError),
 
     /// A command failed; the message says why.
     #[error("{0}")]

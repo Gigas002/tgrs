@@ -159,7 +159,6 @@ impl Forward {
         };
         let request = ForwardRequest {
             to_chat_id: chat.chat_id,
-            to_chat_name: chat.chat_name.clone(),
             from_chat_id: self.from_chat_id,
             message_ids: self.message_ids.clone(),
             send_copy: self.send_copy,

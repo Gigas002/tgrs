@@ -10,7 +10,7 @@
 
 use crate::app::action::Action;
 use crate::app::context::AppContext;
-use crate::screens::chat_actions::{chat_command_action, move_pinned_action};
+use crate::screens::chat_actions::chat_command_action;
 use crate::screens::chat_list_window::open_chat;
 use crate::ui::component_name::ComponentName;
 use crate::ui::component_traits::{Component, HandleFocus};
@@ -187,8 +187,10 @@ impl Component for ArchiveListWindow {
             Action::MovePinnedChat(up) => {
                 self.refresh();
                 if let Some(chat_id) = self.selected_chat_id {
-                    let action = move_pinned_action(self.app_context.store(), chat_id, up);
-                    let _ = self.app_context.action_tx().send(action);
+                    let _ = self
+                        .app_context
+                        .action_tx()
+                        .send(Action::MoveChat(chat_id, up));
                 }
             }
             // Shown again: start at the open chat, or the first

@@ -13,7 +13,7 @@
 //! ```
 
 use crate::{
-    app::action::{Action, ChatCommand},
+    app::action::Action,
     app::context::AppContext,
     app::event::Event,
     ui::component_name::ComponentName,
@@ -22,8 +22,7 @@ use crate::{
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
-use tgrs_core::model::{ChatKind, ChatState, PinMoveError, move_pinned};
-use tgrs_tdlib::store::Store;
+use tgrs_core::model::{ChatCommand, ChatState};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// What running `command` on `chat_id` from a key does: commands that need a
@@ -41,69 +40,6 @@ fn run_action(command: ChatCommand, chat_id: i64) -> Action {
     match command {
         ChatCommand::Report => Action::ShowReport(chat_id, Vec::new()),
         _ => Action::RunChatCommand(command, chat_id),
-    }
-}
-
-/// What moving `chat_id` one place up or down among the pinned chats of its
-/// chat list does: sends their new order, or says why it can't move.
-pub fn move_pinned_action(store: &Store, chat_id: i64, up: bool) -> Action {
-    let archived = store.is_archived(chat_id);
-    match move_pinned(&store.pinned_chat_ids(archived), chat_id, up) {
-        Ok(order) => Action::SetPinnedChats(archived, order),
-        Err(PinMoveError::NotPinned) => {
-            Action::StatusMessage("Only pinned chats can be moved: pin it first.".into())
-        }
-        Err(PinMoveError::AtEdge) if up => {
-            Action::StatusMessage("It's already the first pinned chat.".into())
-        }
-        Err(PinMoveError::AtEdge) => {
-            Action::StatusMessage("It's already the last pinned chat.".into())
-        }
-    }
-}
-
-/// What `command` does to a chat in `state`, e.g. `unmute`.
-pub fn command_label(command: ChatCommand, state: &ChatState) -> &'static str {
-    match command {
-        ChatCommand::ToggleMute if state.is_muted => "unmute",
-        ChatCommand::ToggleMute => "mute",
-        ChatCommand::ToggleArchive if state.is_archived => "unarchive",
-        ChatCommand::ToggleArchive => "archive",
-        ChatCommand::TogglePin if state.is_pinned => "unpin chat",
-        ChatCommand::TogglePin => "pin chat",
-        ChatCommand::ToggleRead if state.is_unread => "mark as read",
-        ChatCommand::ToggleRead => "mark as unread",
-        ChatCommand::ToggleBlock if state.is_blocked => "unblock",
-        ChatCommand::ToggleBlock => "block",
-        ChatCommand::Report => "report",
-        ChatCommand::ClearHistory => "clear history",
-        ChatCommand::ClearHistoryForEveryone => "clear history for everyone",
-        ChatCommand::Remove => match state.kind {
-            ChatKind::Channel => "leave channel",
-            ChatKind::Group => "leave group",
-            _ => "delete chat",
-        },
-    }
-}
-
-/// What happened to a chat that was in `state` once `command` ran, e.g. `unmuted`.
-pub fn done_label(command: ChatCommand, state: &ChatState) -> &'static str {
-    match command {
-        ChatCommand::ToggleMute if state.is_muted => "unmuted",
-        ChatCommand::ToggleMute => "muted",
-        ChatCommand::ToggleArchive if state.is_archived => "unarchived",
-        ChatCommand::ToggleArchive => "archived",
-        ChatCommand::TogglePin if state.is_pinned => "unpinned",
-        ChatCommand::TogglePin => "pinned",
-        ChatCommand::ToggleRead if state.is_unread => "marked as read",
-        ChatCommand::ToggleRead => "marked as unread",
-        ChatCommand::ToggleBlock if state.is_blocked => "unblocked",
-        ChatCommand::ToggleBlock => "blocked",
-        ChatCommand::Report => "reported",
-        ChatCommand::ClearHistory => "history cleared",
-        ChatCommand::ClearHistoryForEveryone => "history cleared for everyone",
-        ChatCommand::Remove if state.is_left() => "left",
-        ChatCommand::Remove => "deleted",
     }
 }
 
@@ -160,28 +96,8 @@ impl ChatActions {
             .into_iter()
             .map(|command| MenuItem {
                 command,
-                label: command_label(command, state),
-                disabled: match command {
-                    ChatCommand::ToggleArchive | ChatCommand::Report
-                        if state.kind == ChatKind::Saved =>
-                    {
-                        Some("saved messages")
-                    }
-                    ChatCommand::ToggleBlock if !state.is_blockable() => Some("not a person"),
-                    ChatCommand::ClearHistory if !state.can_clear_history => {
-                        Some("not allowed here")
-                    }
-                    ChatCommand::ClearHistoryForEveryone
-                        if !state.can_clear_history_for_everyone =>
-                    {
-                        Some(if state.can_clear_history {
-                            "only for you here"
-                        } else {
-                            "not allowed here"
-                        })
-                    }
-                    _ => None,
-                },
+                label: command.label(state),
+                disabled: command.unavailable(state),
             })
             .collect()
     }

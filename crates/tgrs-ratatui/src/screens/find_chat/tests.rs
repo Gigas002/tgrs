@@ -98,8 +98,8 @@ fn an_invalid_username_is_not_looked_up() {
     type_text(&mut popup, "a b");
     popup.update(Action::FindChatConfirm);
     assert!(sent(&mut rx).is_empty());
-    assert_eq!(popup.status, Status::Error(INVALID.to_owned()));
-    assert!(screen(&mut popup).contains(INVALID));
+    assert_eq!(popup.status, Status::Error(INVALID_USERNAME.to_owned()));
+    assert!(screen(&mut popup).contains(INVALID_USERNAME));
 
     // Typing again brings the hint back
     popup.update(key(KeyCode::Backspace));
@@ -140,26 +140,6 @@ fn a_long_input_scrolls_to_keep_the_cursor_in_view() {
     type_text(&mut popup, &"x".repeat(80));
     type_text(&mut popup, "END");
     assert!(screen(&mut popup).contains("END"));
-}
-
-#[test]
-fn failures_say_what_went_wrong() {
-    assert_eq!(
-        failure_message("ghost", "USERNAME_NOT_OCCUPIED"),
-        "No one is @ghost"
-    );
-    assert_eq!(
-        failure_message("ghost", "Chat not found"),
-        "No one is @ghost"
-    );
-    assert_eq!(
-        failure_message("ghost", "USERNAME_INVALID"),
-        "@ghost isn't a valid username"
-    );
-    assert_eq!(
-        failure_message("ghost", "Too Many Requests"),
-        "Can't find @ghost: Too Many Requests"
-    );
 }
 
 #[test]

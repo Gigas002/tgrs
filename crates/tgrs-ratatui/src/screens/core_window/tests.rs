@@ -1,9 +1,6 @@
 use super::*;
-use crate::{
-    app::action::{Action, ChatCommand},
-    app::event::Event,
-    ui::tests::create_test_app_context,
-};
+use crate::{app::action::Action, app::event::Event, ui::tests::create_test_app_context};
+use tgrs_core::model::ChatCommand;
 use tgrs_tdlib::client::SendAs;
 
 fn create_test_core_window() -> CoreWindow {
