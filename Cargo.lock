@@ -499,6 +499,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ascii-canvas"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1e3e699d84ab1b0911a1010c5c106aa34ae89aeac103be5ce0c3859db1e891"
+dependencies = [
+ "term",
+]
+
+[[package]]
 name = "ash"
 version = "0.38.0+1.3.281"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -838,6 +847,15 @@ dependencies = [
 
 [[package]]
 name = "bit-set"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08807e080ed7f9d5433fa9b275196cfc35414f66a0c79d864dc51a0d825231a3"
+dependencies = [
+ "bit-vec 0.8.0",
+]
+
+[[package]]
+name = "bit-set"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09ec2f926cc3060f09db9ebc5b52823d85268d24bb917e472c0c4bea35780a7d"
@@ -859,6 +877,12 @@ name = "bit-vec"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "349f9b6a179ed607305526ca489b34ad0a41aed5f7980fa90eb03160b69598fb"
+
+[[package]]
+name = "bit-vec"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e764a1d40d510daf35e07be9eb06e75770908c27d411ee6c92109c9840eaaf7"
 
 [[package]]
 name = "bit-vec"
@@ -1709,6 +1733,7 @@ dependencies = [
  "quote",
  "rustc_version",
  "syn 2.0.119",
+ "unicode-xid",
 ]
 
 [[package]]
@@ -2031,6 +2056,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ena"
+version = "0.14.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "encoding_rs"
 version = "0.8.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2174,7 +2208,7 @@ dependencies = [
  "unicode-general-category",
  "unicode-properties",
  "unicode-segmentation",
- "vello_cpu",
+ "vello_cpu 0.4.0",
 ]
 
 [[package]]
@@ -2233,6 +2267,15 @@ checksum = "fc89bf99e5dc15954a60f707c1e09d7540e5cd9af85fa75caa0b510bc08c5342"
 dependencies = [
  "euclid",
  "svg_fmt",
+]
+
+[[package]]
+name = "etagere"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "482e9b9608874cd691324c61fcc7cc796cf3f7d309b4a6ba4291e240e158fc6f"
+dependencies = [
+ "euclid",
 ]
 
 [[package]]
@@ -2808,7 +2851,24 @@ dependencies = [
  "peniko",
  "skrifa 0.49.0",
  "smallvec",
- "vello_common",
+ "vello_common 0.4.0",
+]
+
+[[package]]
+name = "glifo"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f12d45bbb0eaf85805a439703c636124b4e70d7a5b5ca97affac0171189c603"
+dependencies = [
+ "bytemuck",
+ "foldhash 0.2.0",
+ "hashbrown 0.17.2",
+ "log",
+ "peniko",
+ "png",
+ "skrifa 0.50.0",
+ "smallvec",
+ "vello_common 0.5.0",
 ]
 
 [[package]]
@@ -2947,7 +3007,7 @@ dependencies = [
  "bitflags 2.13.2",
  "derive_more",
  "embed-resource",
- "etagere",
+ "etagere 0.2.15",
  "futures",
  "getrandom 0.3.4",
  "gpui-macros",
@@ -3196,7 +3256,7 @@ dependencies = [
  "core-graphics 0.24.0",
  "core-text",
  "dispatch2",
- "etagere",
+ "etagere 0.2.15",
  "futures",
  "gpui",
  "gpui_util",
@@ -3372,7 +3432,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "45d177a9bb51b2ce8ec40209b89bee463d9571e4cb6844546ee8455512e07447"
 dependencies = [
  "anyhow",
- "etagere",
+ "etagere 0.2.15",
  "find-msvc-tools",
  "gpui",
  "gpui_util",
@@ -3391,7 +3451,7 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "cosmic-text",
- "etagere",
+ "etagere 0.2.15",
  "gpui",
  "gpui_util",
  "itertools 0.14.0",
@@ -3923,21 +3983,23 @@ checksum = "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a"
 
 [[package]]
 name = "imaging"
-version = "0.0.2"
+version = "0.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48136dd6aad825936e2f07789011321ab06848ae1183b9cc072f255f4e61fcf6"
+checksum = "4dd4747826e4bc4d6c74c2a141ed4bbf223189ba10aef325a9e7979f94adf284"
 dependencies = [
  "kurbo",
  "peniko",
+ "skrifa 0.50.0",
 ]
 
 [[package]]
 name = "imaging_vello"
-version = "0.0.3"
+version = "0.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a20b6b86d0be07bd68c737e2f1b808c1e62ac7e94bec530c66ce67f003af7ea"
+checksum = "3eebb265e16fc89a7728ece3569867d491bea60f1c57d0de7c772f5951a34de4"
 dependencies = [
  "imaging",
+ "imaging_vello_cpu",
  "imaging_wgpu",
  "kurbo",
  "peniko",
@@ -3945,10 +4007,41 @@ dependencies = [
 ]
 
 [[package]]
-name = "imaging_wgpu"
-version = "0.0.3"
+name = "imaging_vello_cpu"
+version = "0.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38dfcfc64f1095013aec4e8cb2d21aff63b28a355da32c4d32ce62f1aa502178"
+checksum = "9a64a12ceb5931831d6b4967c4a6533216e6549e42d7d72f0edaaf65073c6e72"
+dependencies = [
+ "glifo 0.6.0",
+ "imaging",
+ "kurbo",
+ "peniko",
+ "vello_common 0.5.0",
+ "vello_cpu 0.5.0",
+]
+
+[[package]]
+name = "imaging_vello_gpu"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5edbe51f5e6c9e7fb5eca0739766564a6cbd18e0ba6c8a89bbfd2032caa83a91"
+dependencies = [
+ "glifo 0.6.0",
+ "imaging",
+ "imaging_vello_cpu",
+ "imaging_wgpu",
+ "kurbo",
+ "peniko",
+ "vello_common 0.5.0",
+ "vello_gpu",
+ "wgpu 30.0.2",
+]
+
+[[package]]
+name = "imaging_wgpu"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f89d26670625493e8c5b64297b536d4f74fc0a290f6520520807eaa30335a88"
 dependencies = [
  "imaging",
  "wgpu 30.0.2",
@@ -4372,6 +4465,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keccak"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
+dependencies = [
+ "cpufeatures 0.2.17",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4456,6 +4558,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf36173d4167ed999940f804952e6b08197cae5ad5d572eb4db150ce8ad5d58f"
 
 [[package]]
+name = "lalrpop"
+version = "0.22.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba4ebbd48ce411c1d10fb35185f5a51a7bfa3d8b24b4e330d30c9e3a34129501"
+dependencies = [
+ "ascii-canvas",
+ "bit-set 0.8.0",
+ "ena",
+ "itertools 0.14.0",
+ "lalrpop-util",
+ "petgraph 0.7.1",
+ "regex",
+ "regex-syntax",
+ "sha3",
+ "string_cache",
+ "term",
+ "unicode-xid",
+ "walkdir",
+]
+
+[[package]]
+name = "lalrpop-util"
+version = "0.22.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5baa5e9ff84f1aefd264e6869907646538a52147a755d494517a8007fb48733"
+dependencies = [
+ "regex-automata",
+ "rustversion",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4466,6 +4599,72 @@ name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
+
+[[package]]
+name = "lexical"
+version = "7.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bc8a009b2ff1f419ccc62706f04fe0ca6e67b37460513964a3dfdb919bb37d6"
+dependencies = [
+ "lexical-core",
+]
+
+[[package]]
+name = "lexical-core"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d8d125a277f807e55a77304455eb7b1cb52f2b18c143b60e766c120bd64a594"
+dependencies = [
+ "lexical-parse-float",
+ "lexical-parse-integer",
+ "lexical-util",
+ "lexical-write-float",
+ "lexical-write-integer",
+]
+
+[[package]]
+name = "lexical-parse-float"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52a9f232fbd6f550bc0137dcb5f99ab674071ac2d690ac69704593cb4abbea56"
+dependencies = [
+ "lexical-parse-integer",
+ "lexical-util",
+]
+
+[[package]]
+name = "lexical-parse-integer"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a7a039f8fb9c19c996cd7b2fcce303c1b2874fe1aca544edc85c4a5f8489b34"
+dependencies = [
+ "lexical-util",
+]
+
+[[package]]
+name = "lexical-util"
+version = "1.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2604dd126bb14f13fb5d1bd6a66155079cb9fa655b37f875b3a742c705dbed17"
+
+[[package]]
+name = "lexical-write-float"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50c438c87c013188d415fbabbb1dceb44249ab81664efbd31b14ae55dabb6361"
+dependencies = [
+ "lexical-util",
+ "lexical-write-integer",
+]
+
+[[package]]
+name = "lexical-write-integer"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "409851a618475d2d5796377cad353802345cba92c867d9fbcde9cf4eac4e14df"
+dependencies = [
+ "lexical-util",
+]
 
 [[package]]
 name = "libc"
@@ -4523,8 +4722,7 @@ dependencies = [
 [[package]]
 name = "linebender_include_doc_path"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cabf46c16c31adf2ee86d611a82ff0215615bc0aeb7af57ff7fb382b41e0e75d"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4588,6 +4786,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "logos"
+version = "0.16.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43aa7fd33c3475f72ae40d32be4e4b317123328ccd0d82bc6e5d201255b43a2b"
+dependencies = [
+ "logos-derive",
+]
+
+[[package]]
+name = "logos-codegen"
+version = "0.16.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b90b35c1a21797fd0906d863686fb868f7320207e4181c0806ed35492a8524a"
+dependencies = [
+ "fnv",
+ "proc-macro2",
+ "quote",
+ "regex-automata",
+ "regex-syntax",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "logos-derive"
+version = "0.16.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b915f4c80ef3d8d1108ceb52f698129f02f7d9c1b30b82b2c57b7aa391b4735"
+dependencies = [
+ "logos-codegen",
 ]
 
 [[package]]
@@ -4733,8 +4963,7 @@ dependencies = [
 [[package]]
 name = "masonry"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14cc924a2d88ffdc5ee1929245af23a9cfe571e7b8562dfca1d2b3729938ef78"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "accesskit 0.25.2",
  "linebender_include_doc_path",
@@ -4748,8 +4977,7 @@ dependencies = [
 [[package]]
 name = "masonry_core"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e4e23f45d9e2a6ea33929fc7f36555d0a696ff53f2109d7d9585505e1ee08c3"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "accesskit 0.25.2",
  "anymap3",
@@ -4778,8 +5006,7 @@ dependencies = [
 [[package]]
 name = "masonry_winit"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "130c43bf80d6f53a0c796c5d28b06a12b437bf297b405ae81d4aea50c5aad07a"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "accesskit_winit",
  "copypasta",
@@ -6154,6 +6381,16 @@ checksum = "9ac6154fd4418b8f0b82532c59c26f303f9ca59a64c883e8ce3971fd82733439"
 dependencies = [
  "psm",
  "stacker",
+]
+
+[[package]]
+name = "petgraph"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3672b37090dbd86368a4145bc067582552b29c27377cad4e0a306c97f9bd7772"
+dependencies = [
+ "fixedbitset 0.5.9",
+ "indexmap 2.15.0",
 ]
 
 [[package]]
@@ -8182,6 +8419,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha3"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
+dependencies = [
+ "digest 0.10.7",
+ "keccak",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8797,6 +9044,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "term"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "termcolor"
 version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9070,7 +9326,7 @@ version = "0.2.1"
 dependencies = [
  "clap",
  "image",
- "imaging_vello",
+ "imaging_vello_gpu",
  "masonry_winit",
  "qrcode",
  "tgrs-app",
@@ -9487,8 +9743,7 @@ dependencies = [
 [[package]]
 name = "tree_arena"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1d37c4087ce68e1451fcc81a3535f537d6436dc91bfc26bf7ef5ea715a42739"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "hashbrown 0.17.2",
 ]
@@ -9501,7 +9756,7 @@ checksum = "b8765b90061cba6c22b5831f675da109ae5561588290f9fa2317adab2714d5a6"
 dependencies = [
  "memchr",
  "nom 8.0.0",
- "petgraph",
+ "petgraph 0.8.3",
 ]
 
 [[package]]
@@ -9698,6 +9953,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
+name = "unicode-xid"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9877,6 +10138,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "vello_common"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "174bb29766b3db7ed643b6355331752d1efc22c196f809120a963dd9d4ec0764"
+dependencies = [
+ "bytemuck",
+ "etagere 0.3.1",
+ "fearless_simd",
+ "fearless_simd_macros",
+ "guillotiere",
+ "log",
+ "peniko",
+ "png",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "vello_cpu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9885,9 +10164,24 @@ dependencies = [
  "bytemuck",
  "fearless_simd",
  "fearless_simd_macros",
- "glifo",
+ "glifo 0.5.0",
  "hashbrown 0.17.2",
- "vello_common",
+ "vello_common 0.4.0",
+]
+
+[[package]]
+name = "vello_cpu"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ae9fbd409e3130cedb84ba0ffbd473e41d2031698520faa053bcafd2bfe4fe5"
+dependencies = [
+ "bytemuck",
+ "fearless_simd",
+ "fearless_simd_macros",
+ "glifo 0.6.0",
+ "hashbrown 0.17.2",
+ "png",
+ "vello_common 0.5.0",
 ]
 
 [[package]]
@@ -9902,6 +10196,35 @@ dependencies = [
  "peniko",
  "skrifa 0.50.0",
  "smallvec",
+]
+
+[[package]]
+name = "vello_gpu"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e374f6044abd027edf2fffbccb74bb7de396ad94d748f0430a8e2b2639b1670"
+dependencies = [
+ "bytemuck",
+ "glifo 0.6.0",
+ "hashbrown 0.17.2",
+ "log",
+ "thiserror 2.0.21",
+ "vello_common 0.5.0",
+ "vello_gpu_shaders",
+ "wgpu 30.0.2",
+]
+
+[[package]]
+name = "vello_gpu_shaders"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "938210dc843868b72aff78ad0c60689dfcecdcba8e931a751aaf070a3ac98a66"
+dependencies = [
+ "naga 30.0.2",
+ "wesl",
+ "wesl-macros",
+ "wgsl-parse",
+ "wgsl-types",
 ]
 
 [[package]]
@@ -10227,6 +10550,35 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "wesl"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc3857a39e7220245e4ec1e2f6230e1b5ccd3542545bc1ee5c13d79597e6d193"
+dependencies = [
+ "annotate-snippets",
+ "derive_more",
+ "half",
+ "itertools 0.14.0",
+ "num-traits",
+ "thiserror 2.0.21",
+ "wesl-macros",
+ "wgsl-parse",
+ "wgsl-types",
+]
+
+[[package]]
+name = "wesl-macros"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8662ee0b2ef199c31f486b869e5272ac364898c09d352483370d37b8c3abf9f9"
+dependencies = [
+ "itertools 0.14.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "wezterm-bidi"
@@ -10687,6 +11039,34 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
+]
+
+[[package]]
+name = "wgsl-parse"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2141e2425fbb5aefd13e875adc7247e5dc889a3bbbe5a016dd1546211405f89f"
+dependencies = [
+ "annotate-snippets",
+ "derive_more",
+ "itertools 0.14.0",
+ "lalrpop",
+ "lalrpop-util",
+ "lexical",
+ "logos",
+ "thiserror 2.0.21",
+ "wgsl-types",
+]
+
+[[package]]
+name = "wgsl-types"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3cf8623d173060d5a9e1465b89954ea42f3ac21af2f533c7975d003f8d82b98"
+dependencies = [
+ "half",
+ "itertools 0.14.0",
+ "num-traits",
 ]
 
 [[package]]
@@ -11400,8 +11780,7 @@ checksum = "083a6e8d274c0502e7dc9b37f9bc26fdaf666efc9002c38815ea50d19a179aac"
 [[package]]
 name = "xilem"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "957307e5ecf1ab4e412c1a697aedc1685dcedb8c84307e4429f728005f269c1c"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "imaging_vello",
  "masonry",
@@ -11416,8 +11795,7 @@ dependencies = [
 [[package]]
 name = "xilem_core"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18e819720aba24d894adf144b0a5e60706c58eb136e9e51a2394a18b01a32ee4"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "anymore",
  "hashbrown 0.17.2",
@@ -11427,8 +11805,7 @@ dependencies = [
 [[package]]
 name = "xilem_masonry"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a0eeb7387e359c830046a3961d31830fd0e9ca8ee990a40dc8c6e40964502c2"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
 dependencies = [
  "masonry",
  "smallvec",

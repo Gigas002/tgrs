@@ -499,3 +499,14 @@ no tray, menus or portals of its own are used. **Why**: code that never runs her
 be compiled, audited and loaded. **Cost**: no screen readers in tgrs-rune, no pasting with the
 middle button in tgrs-egui, no clipboard under GNOME. Xilem still compiles X11 in: Masonry's
 winit asks for it, and only a fork could take it out.
+
+## 2026-12-23 tgrs-xilem draws with `imaging_vello_gpu`, on Xilem's main branch
+
+**Decision** (the user, QA selector: "Pin Xilem's git main"): the GPU renderer of Vello
+(`vello_gpu`: strips worked out on the CPU, drawn with ordinary shaders) instead of classic Vello
+with its compute shaders. `imaging_vello_gpu` 0.0.4 needs an `imaging` that Xilem 0.5 doesn't
+have, so `xilem` and `masonry_winit` come from its repository, pinned to a commit. **Why**: scrolling
+the demo's chat takes the GPU 0.92 ms a frame instead of 1.45, and the CPU 2.00 ms instead of
+2.25, with the same memory (237 MB) and start (medians of 3, Radeon Vega, 1100x850).
+**Alternatives**: waiting for Xilem 0.6; patching 0.5 (a fork to keep). **Cost**: a git
+dependency until 0.6, and Vello's old renderer is still compiled in, for `xilem` itself names it.

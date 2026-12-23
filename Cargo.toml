@@ -131,9 +131,11 @@ winit = { version = "0.30", default-features = false, features = [
     "wayland",
     "wayland-dlopen",
 ] }
-xilem = "0.5"
-masonry_winit = "0.5"
-imaging_vello = "0.0.3"
+# Between releases, for a renderer that `imaging_vello_gpu` 0.0.4 fits: 0.5 is too old.
+# Back to crates.io with 0.6
+xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d" }
+masonry_winit = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
+imaging_vello_gpu = "0.0.4"
 
 # Empty: only for the web, and its exact `unicode-properties` keeps egui out
 # (docs/DECISIONS.md). Remove once GPUI allows newer versions.
@@ -145,9 +147,11 @@ gpui_platform_web = { path = "patches/gpui_platform_web" }
 opt-level = 3
 
 # Keep Xilem/Masonry/Vello/Parley rendering and text shaping snappy in dev builds.
-[profile.dev.package.vello]
+[profile.dev.package.vello_gpu]
 opt-level = 2
-[profile.dev.package.vello_encoding]
+[profile.dev.package.vello_common]
+opt-level = 2
+[profile.dev.package.glifo]
 opt-level = 2
 [profile.dev.package.parley]
 opt-level = 2

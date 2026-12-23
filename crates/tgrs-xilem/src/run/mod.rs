@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use imaging_vello::VelloRenderer;
+use imaging_vello_gpu::VelloGpuRenderer;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use tgrs_app::session::{
     Action,
@@ -45,7 +45,7 @@ where
     let (driver, windows) =
         app.into_driver_and_windows(move |event| proxy.send_event(event).map_err(|e| e.0));
     let mut main = Main {
-        masonry: MasonryState::new::<VelloRenderer>(
+        masonry: MasonryState::new::<VelloGpuRenderer>(
             event_loop.create_proxy(),
             event_loop.owned_display_handle(),
             windows,

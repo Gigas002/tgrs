@@ -97,7 +97,7 @@ flowchart TD
 | `tgrs-egui-ui` |  |  | `egui`, `egui_extras`, `image` |
 | `tgrs-rune-ui` |  |  | `rune` |
 | `tgrs-ratatui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
-| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
+| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
 | `tgrs-gpui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
 | `tgrs-egui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui` | `egui_kittest` | `clap`, `eframe`, `egui`, `winit` |
 | `tgrs-rune` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui` |  | `clap`, `rune` |
@@ -111,7 +111,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rune`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `winit`, `xilem`
+  `clap`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rune`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `winit`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
