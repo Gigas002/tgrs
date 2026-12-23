@@ -12,6 +12,7 @@ use tgrs_core::model::{Media, TransferPurpose, TransferState};
 use super::Backend;
 use crate::{
     bridge::types::{BackendCommand, BackendEvent},
+    clipboard,
     file_chooser::{self, Answer, ChooserError},
     media,
 };
@@ -78,8 +79,8 @@ impl Backend {
             }
             BackendCommand::PasteAttachment => self.paste_attachment().await,
             BackendCommand::PasteIfNoText => {
-                let has_text = tokio::task::spawn_blocking(crate::attachment::clipboard_has_text);
-                if !has_text.await.unwrap_or(false) {
+                let text = tokio::task::spawn_blocking(clipboard::text).await;
+                if text.ok().flatten().is_none() {
                     self.paste_attachment().await;
                 }
             }
@@ -212,13 +213,10 @@ impl Backend {
 
     /// Puts `text` on the clipboard and says `done`.
     pub(super) async fn copy(&self, text: String, done: &str) {
-        let copied = tokio::task::spawn_blocking(move || {
-            arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text))
-        })
-        .await;
+        let copied = tokio::task::spawn_blocking(move || clipboard::set_text(text)).await;
         match copied {
             Ok(Ok(())) => self.status(done),
-            Ok(Err(e)) => self.error(t!("media-cant-copy", error = e.to_string())),
+            Ok(Err(e)) => self.error(t!("media-cant-copy", error = e)),
             Err(e) => self.error(t!("media-cant-copy", error = e.to_string())),
         }
     }

@@ -483,3 +483,17 @@ first and then the whole system (nothing missing, nothing saved). **Cost**: some
 a script that their `sans-serif` lacks has to name a font for it. GPUI's Linux platform always
 lists the system's fonts and takes what the list lacks from them; that can't be turned off
 from outside.
+
+## 2026-12-23 Wayland only
+
+**Decision** (the user's): tgrs is for Linux on Wayland, on modern compositors: Hyprland, niri
+and KWin have to work, sway and COSMIC may lack something, GNOME and X11 aren't supported.
+Without X11 in egui, Rune, GPUI and the terminal client. The clipboard is one module,
+`tgrs_app::clipboard`, on `wl-clipboard-rs` and the data-control protocol, instead of `arboard`,
+which wraps the same crate and brings X11; egui's text boxes use it too, for egui's own
+`clipboard` feature has both. No client draws its own title bar (egui's came with winit's
+defaults). Rune is without `accessibility` (the user's choice), `dbus` and `desktop-shell`:
+no tray, menus or portals of its own are used. **Why**: code that never runs here still has to
+be compiled, audited and loaded. **Cost**: no screen readers in tgrs-rune, no pasting with the
+middle button in tgrs-egui, no clipboard under GNOME. Xilem still compiles X11 in: Masonry's
+winit asks for it, and only a fork could take it out.

@@ -14,12 +14,11 @@ use crate::{
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
 };
-use arboard::Clipboard;
 use crossterm::event::KeyCode;
 use ratatui::{Frame, layout::Rect};
 use std::{io, sync::Arc};
 use tgrs_app::{
-    attachment,
+    attachment, clipboard,
     session::{Action as SessionAction, Input as SessionInput, Open, overlay::Overlay},
 };
 use tokio::sync::mpsc::UnboundedSender;
@@ -341,21 +340,19 @@ impl Input {
     /// Copy the selected text of the `Input` struct.
     /// The selected text is copied to the clipboard.
     fn copy_selected(&self) {
-        if let Ok(mut clipboard) = Clipboard::new() {
-            let mut text = String::new();
-            for (i, line) in self.text.iter().enumerate() {
-                for cell in line {
-                    if cell.selected {
-                        text.push(cell.c);
-                    }
-                }
-                if i < self.text.len() - 1 {
-                    text.push('\n');
+        let mut text = String::new();
+        for (i, line) in self.text.iter().enumerate() {
+            for cell in line {
+                if cell.selected {
+                    text.push(cell.c);
                 }
             }
-            if let Err(e) = clipboard.set_text(text) {
-                tracing::warn!("Clipboard set_text failed (copy prompt): {e}");
+            if i < self.text.len() - 1 {
+                text.push('\n');
             }
+        }
+        if let Err(e) = clipboard::set_text(text) {
+            tracing::warn!("can't copy the prompt: {e}");
         }
     }
     /// Paste text into the `Input` struct.
@@ -647,9 +644,7 @@ impl PromptWindow {
             }
 
             (KeyCode::Char('v'), Modifiers { control: true, .. }) => {
-                if let Ok(mut clipboard) = Clipboard::new()
-                    && let Ok(text) = clipboard.get_text()
-                {
+                if let Some(text) = clipboard::text() {
                     self.input.paste(text);
                 }
             }

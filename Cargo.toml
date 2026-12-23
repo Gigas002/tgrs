@@ -28,9 +28,6 @@ repository = "https://github.com/Gigas002/tgrs"
 version = "0.2.1"
 
 [workspace.dependencies]
-arboard = { version = "3", default-features = false, features = [
-    "wayland-data-control",
-] }
 ashpd = { version = "0.14", default-features = false, features = [
     "async-io",
     "open_uri",
@@ -40,14 +37,12 @@ crossterm = { version = "0.29", features = ["event-stream"] }
 zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-secret-service-keyring-store", branch = "zbus-6", features = [
     "crypto-rust",
 ] }
-# Without `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants
+# Without `clipboard`, which brings X11 in, `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants
 # another async runtime than Xilem's (docs/DECISIONS.md)
 eframe = { version = "0.38", default-features = false, features = [
-    "clipboard",
     "links",
     "wayland",
     "wgpu",
-    "x11",
 ] }
 egui = "0.38"
 egui_extras = { version = "0.38", default-features = false, features = [
@@ -111,33 +106,31 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
 ] }
 unicode-width = "0.2"
 usvg = "0.47"
+# Without what draws nothing here: X11, `accessibility`, `dbus` and `desktop-shell`
 rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
-    "a11y-tree",
-    "accessibility",
     "animated",
     "cpu-boot",
-    "dbus",
-    "desktop-shell",
     "gif",
-    "headless",
     "icons",
     "jpeg",
-    "json",
     "partial-damage",
     "png",
     "retained-paint",
     "svg",
-    "svg-raster",
     "text-edit",
     "text-full",
     "text-selection",
     "uber-shaders",
     "virtual-list",
     "webp",
-    "x11",
 ] }
 wl-clipboard-rs = "0.9"
-winit = "0.30"
+# Without X11, and without its own title bar: Hyprland, niri, KWin and the like draw one
+winit = { version = "0.30", default-features = false, features = [
+    "rwh_06",
+    "wayland",
+    "wayland-dlopen",
+] }
 xilem = "0.5"
 masonry_winit = "0.5"
 imaging_vello = "0.0.3"

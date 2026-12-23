@@ -14,7 +14,7 @@ pub struct Pressed {
     pub actions: Vec<Action>,
     /// What is selected in the composer goes between these Markdown marks.
     pub marks: Option<&'static str>,
-    /// `Ctrl+V`: egui has to ask for the clipboard.
+    /// `Ctrl+V`: egui has to be given what is on the clipboard.
     pub paste: bool,
 }
 

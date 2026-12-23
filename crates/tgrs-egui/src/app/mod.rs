@@ -8,6 +8,7 @@ use std::{collections::HashMap, sync::Arc, sync::mpsc::Receiver};
 use egui::{Context, Frame, Id, Panel, Pos2, Ui, ViewportCommand};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    clipboard,
     session::{
         Action, Effects, Input, Session, SessionConfig, SystemClock,
         shortcuts::format_text,
@@ -159,8 +160,8 @@ impl TelegramApp {
             select(ctx, id, &written, selected);
             self.dispatch(Action::SetComposerText(written), ctx);
         }
-        if paste {
-            ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+        if paste && let Some(text) = clipboard::text() {
+            input.events.push(egui::Event::Paste(text));
         }
     }
 

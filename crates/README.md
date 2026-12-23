@@ -64,7 +64,6 @@ flowchart TD
     tgrs_ratatui --> tgrs_tdlib
     tgrs_ratatui --> tgrs_app
     tgrs_ratatui --> tgrs_ratatui_ui
-    tgrs_xilem --> tgrs_core
     tgrs_xilem --> tgrs_tdlib
     tgrs_xilem --> tgrs_app
     tgrs_xilem --> tgrs_xilem_ui
@@ -98,7 +97,7 @@ flowchart TD
 | `tgrs-egui-ui` |  |  | `egui`, `egui_extras`, `image` |
 | `tgrs-rune-ui` |  |  | `rune` |
 | `tgrs-ratatui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
-| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
+| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
 | `tgrs-gpui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
 | `tgrs-egui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui` | `egui_kittest` | `clap`, `eframe`, `egui`, `winit` |
 | `tgrs-rune` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui` |  | `clap`, `rune` |

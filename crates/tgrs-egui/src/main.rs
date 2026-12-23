@@ -3,6 +3,7 @@
 
 mod app;
 mod cli;
+mod clipboard;
 mod keys;
 mod screens;
 
@@ -116,6 +117,7 @@ fn main() -> ExitCode {
         Box::new(move |cc| {
             install_design(&settings.gui);
             install_theme(&cc.egui_ctx, fonts(&settings.gui));
+            cc.egui_ctx.add_plugin(clipboard::Copying);
             // egui draws only when something happens: the backend's events have to wake it
             let (sender, received) = std::sync::mpsc::channel();
             let ctx = cc.egui_ctx.clone();

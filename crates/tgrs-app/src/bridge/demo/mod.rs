@@ -29,6 +29,7 @@ use tgrs_tdlib::{
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use super::types::{AuthPrompt, BackendCommand, BackendEvent};
+use crate::clipboard;
 
 pub(crate) const ME_ID: i64 = 1;
 pub(crate) const CHAT_ALICE: i64 = 101;
@@ -202,11 +203,7 @@ pub async fn run_demo_backend(
                 });
             }
             BackendCommand::CopyText(text) => {
-                let res = tokio::task::spawn_blocking(move || {
-                    let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
-                    cb.set_text(text).map_err(|e| e.to_string())
-                })
-                .await;
+                let res = tokio::task::spawn_blocking(move || clipboard::set_text(text)).await;
                 let msg = match res {
                     Ok(Ok(())) => "Copied to clipboard".to_owned(),
                     _ => "Copied to clipboard (demo)".to_owned(),

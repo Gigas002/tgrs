@@ -2,6 +2,7 @@
 
 pub mod attachment;
 pub mod bridge;
+pub mod clipboard;
 pub mod config;
 pub mod credentials;
 pub mod file_chooser;

@@ -26,7 +26,8 @@ clap.workspace = true
 eframe.workspace = true
 egui.workspace = true
 tokio.workspace = true
-# For its default features, which eframe turns on only together with its bundled fonts
+tracing.workspace = true
+# For its features, which eframe turns on only together with its bundled fonts
 winit.workspace = true
 
 [dev-dependencies]

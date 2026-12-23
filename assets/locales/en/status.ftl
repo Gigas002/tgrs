@@ -5,8 +5,6 @@
 attachment-empty = No image or file on the clipboard.
 attachment-not-saved = Can't save the image: { $error }
 attachment-not-read = Can't read the clipboard: { $error }
-attachment-malformed = The clipboard image is malformed.
-attachment-needs-feature = Pasting images here needs tgrs built with the media-preview feature.
 
 ## account
 
