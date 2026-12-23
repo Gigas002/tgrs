@@ -2,7 +2,7 @@
 //! notifications, the profile. After a change, what Telegram has is loaded again.
 
 use tgrs_core::model::{format_size, profile_change_failure};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use super::Backend;
 use crate::bridge::types::{BackendCommand, BackendEvent, Panel};

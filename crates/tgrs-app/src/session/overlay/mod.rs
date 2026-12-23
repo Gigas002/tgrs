@@ -6,7 +6,7 @@ use tgrs_core::model::{
     ProfileEdit, ProfileField, ReportOption, ReportStep, SessionEntry, SharedMediaFilter,
     StorageUsage,
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// Where a report stands.
 #[derive(Debug, Clone, PartialEq, Eq)]

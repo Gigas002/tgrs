@@ -2,7 +2,7 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use std::rc::Rc;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use gpui::{
     Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, uniform_list,

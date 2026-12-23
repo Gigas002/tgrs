@@ -7,7 +7,7 @@
 //! widgets (scroll, input boxes, focus), and draws from the session's state. All wording,
 //! what's enabled, what a click does, and which requests go out are decided here, once.
 
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 pub mod auth;
 pub mod composer;

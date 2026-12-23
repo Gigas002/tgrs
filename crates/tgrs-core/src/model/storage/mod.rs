@@ -1,7 +1,7 @@
 //! How much disk space Telegram's files and database take, to free some.
 
 use super::message::format_size;
-use crate::t;
+use tgrs_i18n::t;
 
 /// The files kept for one chat.
 #[derive(Debug, Clone, PartialEq, Eq)]

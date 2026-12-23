@@ -1,6 +1,6 @@
 //! Your own profile as you edit it: name, bio and username.
 
-use crate::t;
+use tgrs_i18n::t;
 
 /// Longest first or last name Telegram takes.
 pub const NAME_MAX_LENGTH: usize = 64;

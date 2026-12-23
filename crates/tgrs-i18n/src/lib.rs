@@ -1,6 +1,6 @@
 //! The texts a user reads, from the Fluent files of `assets/locales`, built in.
 //!
-//! [`t!`](crate::t) gives a message by its key: `t!("cancel")` is a `&'static str`, and
+//! [`t!`] gives a message by its key: `t!("cancel")` is a `&'static str`, and
 //! `t!("chat-unread", count = 3)` fills in arguments and gives a `String`. The tests check
 //! that every key used in the workspace exists with the arguments it is given, and that
 //! every message is used.
@@ -14,12 +14,12 @@ use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentB
 
 /// The files of `assets/locales/en`, by name.
 const ENGLISH: &[(&str, &str)] = &[
-    ("cli", include_str!("../../locales/en/cli.ftl")),
-    ("gui", include_str!("../../locales/en/gui.ftl")),
-    ("model", include_str!("../../locales/en/model.ftl")),
-    ("session", include_str!("../../locales/en/session.ftl")),
-    ("status", include_str!("../../locales/en/status.ftl")),
-    ("tui", include_str!("../../locales/en/tui.ftl")),
+    ("cli", include_str!("../locales/en/cli.ftl")),
+    ("gui", include_str!("../locales/en/gui.ftl")),
+    ("model", include_str!("../locales/en/model.ftl")),
+    ("session", include_str!("../locales/en/session.ftl")),
+    ("status", include_str!("../locales/en/status.ftl")),
+    ("tui", include_str!("../locales/en/tui.ftl")),
 ];
 
 /// The messages, and those without arguments already written out: views ask for them on
@@ -80,13 +80,13 @@ fn keys_of(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The message `key`, which has no arguments; the key itself if there is none.
-/// Use [`t!`](crate::t).
+/// Use [`t!`].
 pub fn text(key: &'static str) -> &'static str {
     TEXTS.plain.get(key).map_or(key, String::as_str)
 }
 
 /// The message `key` with its arguments; the key itself if there is none.
-/// Use [`t!`](crate::t).
+/// Use [`t!`].
 pub fn text_with<const N: usize>(key: &str, args: [(&'static str, FluentValue<'_>); N]) -> String {
     let args = FluentArgs::from_iter(args);
     TEXTS
@@ -94,7 +94,7 @@ pub fn text_with<const N: usize>(key: &str, args: [(&'static str, FluentValue<'_
         .unwrap_or_else(|| key.to_owned())
 }
 
-/// What [`t!`](crate::t) takes as an argument: text, or a whole number, which can choose
+/// What [`t!`] takes as an argument: text, or a whole number, which can choose
 /// a plural form.
 pub trait Arg {
     /// It as Fluent takes it.
@@ -138,16 +138,16 @@ macro_rules! number_args {
 number_args! { i32 i64 u32 u64 usize }
 
 /// A text from `assets/locales`: `t!("cancel")`, or with arguments
-/// `t!("chat-unread", count = 3)`. See [`i18n`](crate::i18n).
+/// `t!("chat-unread", count = 3)`.
 #[macro_export]
 macro_rules! t {
     ($key:literal) => {
-        $crate::i18n::text($key)
+        $crate::text($key)
     };
     ($key:literal, $($name:ident = $value:expr),+ $(,)?) => {
-        $crate::i18n::text_with(
+        $crate::text_with(
             $key,
-            [$((stringify!($name), $crate::i18n::Arg::value(&$value))),+],
+            [$((stringify!($name), $crate::Arg::value(&$value))),+],
         )
     };
 }

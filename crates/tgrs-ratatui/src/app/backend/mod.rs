@@ -2,7 +2,7 @@
 //! session, and what the session's updates ask for goes to the backend and the screen.
 
 use std::sync::{Arc, atomic::Ordering};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},

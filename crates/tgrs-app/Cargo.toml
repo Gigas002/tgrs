@@ -27,6 +27,7 @@ jxl = ["dep:jxl", "dep:image"]
 notifications = ["dep:notify-rust"]
 
 [dependencies]
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
 tgrs-core = { path = "../tgrs-core", version = "0.2" }
 tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
 arboard.workspace = true

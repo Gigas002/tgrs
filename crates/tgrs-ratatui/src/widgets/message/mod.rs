@@ -20,7 +20,7 @@ use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
     TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{

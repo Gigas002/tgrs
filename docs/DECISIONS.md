@@ -335,6 +335,8 @@ in a test (slow, and it needs one).
 
 ## 2026-12-23 Fluent texts in `assets/locales`, read by `tgrs_core::i18n`
 
+**Partly superseded** by "`tgrs-i18n` and `tgrs-assets`" (2026-12-23): the loader is a crate of its own.
+
 **Decision** (the user, QA selector: Fluent, "en only, all frontends"; the place is ours):
 every text a user reads in a UI is a message in `assets/locales/en/*.ftl`, built in, and
 code asks for it with `t!("key", name = value)`. The loader is in `tgrs-core` on
@@ -454,3 +456,12 @@ tdlib-rs, as `tdlib_rs::execute`, next to its other C calls. tgrs calls no C its
 the workspace sets `unsafe_code = "forbid"`, which no module can allow. **Why**: one place holds
 the C API and its safety rules. **Alternatives**: keeping the binding in `tgrs-tdlib` (the entry
 of 2026-12-06). **Cost**: a difference more between the fork and upstream.
+
+## 2026-12-23 `tgrs-i18n` and `tgrs-assets`
+
+**Decision** (the user, QA selector: "Workspace, embedded"): the texts and their loader are a
+crate of their own, `tgrs-i18n`, below `tgrs-core`, because the model's labels need texts.
+Everything stays built into the binaries. **Why**: the domain crate no longer depends on
+Fluent, and each crate that shows a text says so in its manifest. **Alternatives**: files in
+`~/.config/tgrs/` that replace the built-in ones; generic libraries in repositories of their
+own.

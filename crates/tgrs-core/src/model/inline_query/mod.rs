@@ -1,7 +1,7 @@
 //! Inline bot query parsing (`@gif cat`, `@pic sunset`) and result models.
 
 use crate::model::MediaFile;
-use crate::t;
+use tgrs_i18n::t;
 
 /// Category of an inline bot result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -4,7 +4,7 @@
 use super::PromptWindow;
 use ratatui::text::Span;
 use tgrs_app::assets::Icon;
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_ratatui_ui::molecules::popup_list::PopupRow;
 
 /// Longest text message Telegram accepts, in characters.

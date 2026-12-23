@@ -7,7 +7,7 @@ use tdlib_rs::{
 use tgrs_core::model::{
     DeviceKind, SessionEntry, SignInAlert, format_timestamp, session::join_non_empty,
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 fn device_kind(device_type: &SessionDeviceType) -> DeviceKind {
     match device_type {

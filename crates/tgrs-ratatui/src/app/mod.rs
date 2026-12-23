@@ -1,6 +1,6 @@
 //! Application orchestration: runs the chosen command and the TUI event loop.
 
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// What the keys and the client ask the app and the UI to do.
 pub mod action;

@@ -2,7 +2,7 @@
 //! paths, or an image pasted from the clipboard.
 
 use std::path::{Path, PathBuf};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// The files in a paste that is nothing but paths of existing files, as
 /// terminals paste them when files are dropped on the window: separated by
@@ -186,7 +186,7 @@ mod wayland {
 
     use wl_clipboard_rs::paste::{self, ClipboardType, Error, MimeType, Seat};
 
-    use tgrs_core::t;
+    use tgrs_i18n::t;
 
     use super::{ClipboardPick, clipboard_picks, nothing_to_paste, save_pasted, uri_list_files};
 

@@ -3,7 +3,7 @@
 
 use tgrs_app::assets::Icon;
 use tgrs_app::session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm};
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_xilem_ui::atoms::label::label;
 use tgrs_xilem_ui::{
     atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},

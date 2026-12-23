@@ -1,7 +1,7 @@
 //! The chat list: the folder rail, the chat rows and a forum's topics.
 
 use std::path::PathBuf;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_core::model::{
     ChatFolderFilter, ChatListEntry, TdMessageSender, format_short_timestamp, one_line,

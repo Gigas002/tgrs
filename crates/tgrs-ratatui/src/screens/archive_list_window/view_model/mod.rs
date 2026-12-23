@@ -2,7 +2,7 @@
 
 use super::ArchiveListWindow;
 use crate::widgets::list_row::{self, PaneProps};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// What `list` shows.
 pub fn build(list: &ArchiveListWindow) -> PaneProps {

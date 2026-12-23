@@ -1,0 +1,14 @@
+[package]
+name = "tgrs-i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The texts tgrs shows, from Fluent files built in"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+fluent-bundle.workspace = true
+
+[lints]
+workspace = true

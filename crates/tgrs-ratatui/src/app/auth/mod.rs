@@ -1,7 +1,7 @@
 //! Interactive login on the terminal, before the TUI starts.
 
 use std::io::{self, BufRead, IsTerminal, Write};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},

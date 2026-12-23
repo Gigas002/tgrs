@@ -2,7 +2,7 @@
 
 use super::StatusBar;
 use crate::{app::action::Action, settings::is_plain_char, ui::component_name::ComponentName};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// The status bar's line.
 #[derive(Debug, Clone, PartialEq, Eq)]

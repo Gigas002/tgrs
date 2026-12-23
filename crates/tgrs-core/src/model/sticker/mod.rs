@@ -1,5 +1,5 @@
 use super::message::MediaFile;
-use crate::t;
+use tgrs_i18n::t;
 
 /// A sticker that can be sent.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

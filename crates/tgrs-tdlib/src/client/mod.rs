@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tdlib_rs::enums::{
     self, AuthorizationState, BlockList, ChatList, ForumTopics, FoundChatMessages,

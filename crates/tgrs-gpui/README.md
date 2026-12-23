@@ -5,7 +5,7 @@ The GPUI GUI binary: a graphical Telegram client over the shared session of
 reads the command line, turns key bindings, clicks and typed text into the session's
 actions, and draws the session's view models; TDLib calls go through `tgrs-tdlib` only.
 
-May depend on: `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui`; restricted
+May depend on: `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui`; restricted
 libraries: `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber`
 ([crates/README.md](../README.md)).
 

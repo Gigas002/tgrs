@@ -4,7 +4,7 @@
 //! [`Action`] the row carries.
 
 use std::path::{Path, PathBuf};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, Exception, MediaKind, MessageEntry, NotificationOption,

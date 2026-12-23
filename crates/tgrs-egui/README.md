@@ -5,7 +5,7 @@ The egui GUI binary: a graphical Telegram client over the shared session of
 It reads the command line, turns clicks, keys and typed text into the session's actions, and
 draws the session's view models; TDLib calls go through `tgrs-tdlib` only.
 
-May depend on: `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui`; restricted
+May depend on: `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui`; restricted
 libraries: `clap`, `eframe`, `egui`, `winit`, in tests `egui_kittest`
 ([crates/README.md](../README.md)).
 

@@ -9,7 +9,7 @@ use tgrs_core::model::{
     ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
     Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle, format_timestamp,
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use super::td_enums::{reply_to_message_from_td, reply_to_story_from_td};
 

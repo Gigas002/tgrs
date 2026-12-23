@@ -1,6 +1,6 @@
 //! What the title bar says, from the version and who is signed in.
 
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// The title bar's line.
 #[derive(Debug, Clone, PartialEq, Eq)]

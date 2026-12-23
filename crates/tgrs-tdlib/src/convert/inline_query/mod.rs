@@ -2,7 +2,7 @@
 
 use tdlib_rs::enums::InlineQueryResult;
 use tgrs_core::model::{InlineBotResult, InlineResultKind};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use super::message::media_file_from_td;
 

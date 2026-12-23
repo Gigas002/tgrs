@@ -2,7 +2,7 @@
 //! [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
 use tgrs_app::session::{Action, Input};
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         button::chip_button,

@@ -2,7 +2,7 @@
 //! and channels, and a chat's own overrides.
 
 use super::chat::ChatKind;
-use crate::t;
+use tgrs_i18n::t;
 
 /// `mute_for` that TDLib takes as forever (more than a year, in seconds).
 pub const MUTE_FOREVER: i32 = i32::MAX;

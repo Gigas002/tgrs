@@ -17,7 +17,7 @@ use tgrs_app::{
         },
     },
 };
-use tgrs_core::{model::TextStyle, t};
+use tgrs_core::model::TextStyle;
 use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, paint_avatar},
@@ -32,6 +32,7 @@ use tgrs_egui_ui::{
     molecules::bubble::{Bubble, bubble, quote},
     tokens::{NightPalette as P, Size},
 };
+use tgrs_i18n::t;
 
 use crate::app::{TelegramApp, minithumbnail_uri};
 

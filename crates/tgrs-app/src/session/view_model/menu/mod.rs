@@ -1,7 +1,7 @@
 //! The menu opened on a chat or a message: a right-click menu in a GUI, a popup in the TUI.
 
 use tgrs_core::model::{ChatCommand, MessageEntry};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use crate::session::{Action, ChatOp, Menu, MessageOp, Session, text_selection::TextSelection};
 

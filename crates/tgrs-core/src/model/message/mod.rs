@@ -1,5 +1,5 @@
-use crate::t;
 use std::path::Path;
+use tgrs_i18n::t;
 
 use super::td_enums::{TdMessageReplyTo, TdMessageSender};
 use jiff::civil::Date;

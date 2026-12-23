@@ -1,6 +1,6 @@
 //! `tgrs-gpui`: GPUI-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 mod app;
 mod cli;

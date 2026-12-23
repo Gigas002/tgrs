@@ -1,7 +1,7 @@
 //! Acting on chats: muting, archiving, pinning, leaving, finding, profiles.
 
 use std::sync::atomic::Ordering;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_core::model::{ChatCommand, PinMoveError, TdChatList, move_pinned};
 

@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tdlib_rs::{
     enums::{BlockList, ChatList, ChatType, MessageTopic, UserStatus, UserType},

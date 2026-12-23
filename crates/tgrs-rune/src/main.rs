@@ -16,7 +16,7 @@ use tgrs_app::{
     fonts::Fonts,
     settings::{Gui, SharedSettings},
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_rune_ui::{
     icons::install_icons,
     tokens::{NightPalette, Size},

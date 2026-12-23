@@ -1,7 +1,7 @@
 //! The sign-in screen.
 
 use crate::{bridge::AuthPrompt, session::Session};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// The sign-in screen as drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]

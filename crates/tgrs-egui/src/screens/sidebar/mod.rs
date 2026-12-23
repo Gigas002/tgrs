@@ -12,7 +12,6 @@ use tgrs_app::{
         view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
     },
 };
-use tgrs_core::t;
 use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face},
@@ -24,6 +23,7 @@ use tgrs_egui_ui::{
     molecules::row::{ChatRow, chat_row},
     tokens::{NightPalette as P, Size},
 };
+use tgrs_i18n::t;
 
 use crate::app::TelegramApp;
 

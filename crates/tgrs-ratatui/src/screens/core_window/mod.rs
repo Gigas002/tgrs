@@ -42,7 +42,7 @@ use std::{collections::HashMap, io, sync::Arc};
 use tgrs_app::session::{
     Action as SessionAction, ChatOp, Input, Menu, MessageOp, Open, Session, overlay::Overlay,
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::reply_message::ReplyMessage;

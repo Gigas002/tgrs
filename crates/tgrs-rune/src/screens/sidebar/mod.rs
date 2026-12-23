@@ -11,7 +11,7 @@ use tgrs_app::{
         view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
     },
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face},

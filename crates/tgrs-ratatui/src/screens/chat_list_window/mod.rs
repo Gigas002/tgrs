@@ -25,7 +25,7 @@ use ratatui::widgets::ListState;
 use std::sync::Arc;
 use tgrs_app::session::{Action as SessionAction, Input};
 use tgrs_core::model::{ChatFolderFilter, ChatKind, ChatListEntry};
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_ratatui_ui::atoms::pane;
 use tokio::sync::mpsc::UnboundedSender;
 

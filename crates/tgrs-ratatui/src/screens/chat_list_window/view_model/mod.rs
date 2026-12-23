@@ -3,7 +3,7 @@
 
 use super::ChatListWindow;
 use crate::widgets::list_row::{self, PaneProps};
-use tgrs_core::t;
+use tgrs_i18n::t;
 use unicode_width::UnicodeWidthStr;
 
 /// The chat list.

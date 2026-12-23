@@ -1,7 +1,7 @@
 //! Privacy settings: who sees your last seen time, phone number, profile
 //! photo and more, with people and groups as exceptions.
 
-use crate::t;
+use tgrs_i18n::t;
 
 /// A setting the privacy popup changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -1,7 +1,7 @@
 //! What can be done with a chat, how it's worded, and when it's allowed.
 
 use super::chat::{ChatKind, ChatState};
-use crate::t;
+use tgrs_i18n::t;
 
 #[cfg(test)]
 mod tests;

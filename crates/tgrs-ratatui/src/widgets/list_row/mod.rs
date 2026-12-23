@@ -18,7 +18,7 @@ use tgrs_app::assets::Icon;
 use tgrs_core::model::{
     ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_ratatui_ui::atoms::pane;
 use tgrs_tdlib::store::Store;
 use unicode_width::UnicodeWidthStr;

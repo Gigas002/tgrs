@@ -2,7 +2,7 @@
 //! sending: a JPEG XL becomes a JPEG, as Telegram Desktop does.
 
 use std::path::{Path, PathBuf};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_tdlib::client::{self, SendAs};
 

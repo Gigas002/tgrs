@@ -2,7 +2,7 @@
 //! buttons, and the timeline rows.
 
 use tgrs_core::model::ChatKind;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use super::message::MessageVm;
 use crate::session::{Overlay, Session, timeline::TimelineRow};

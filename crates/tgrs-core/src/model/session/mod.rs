@@ -1,6 +1,6 @@
 //! Your active sessions: the devices and apps logged in to your account.
 
-use crate::t;
+use tgrs_i18n::t;
 
 /// A device or app logged in to your account, as the session list shows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -15,11 +15,11 @@ use tgrs_app::{
     fonts::{self, FontFile},
     settings::{Gui, SharedSettings},
 };
-use tgrs_core::t;
 use tgrs_egui_ui::{
     icons::install_icons,
     tokens::{self, NightPalette, Size, install_theme},
 };
+use tgrs_i18n::t;
 use tgrs_tdlib::store::Store;
 
 use crate::{

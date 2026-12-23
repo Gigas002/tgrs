@@ -24,7 +24,7 @@ use tgrs_app::session::{
     timeline::{TimelineRow, TimelineScroll},
 };
 use tgrs_core::model::MessageEntry;
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `ChatWindow` is a struct that represents a window for displaying a chat.

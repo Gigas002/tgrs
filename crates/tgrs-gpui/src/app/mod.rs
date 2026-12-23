@@ -4,7 +4,7 @@
 //! needs stays here: focus, scroll state, the
 //! menu's position and decoded images.
 
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use std::{collections::HashMap, sync::Arc};
 

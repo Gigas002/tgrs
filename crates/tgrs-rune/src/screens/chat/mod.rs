@@ -15,7 +15,8 @@ use tgrs_app::{
         },
     },
 };
-use tgrs_core::{model::TextStyle, t};
+use tgrs_core::model::TextStyle;
+use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},

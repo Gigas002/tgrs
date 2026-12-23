@@ -1,7 +1,7 @@
 //! Loading the open chat: its history, topics and pinned messages, searches and jumps.
 
 use std::sync::atomic::Ordering;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_core::model::GlobalSearchHit;
 

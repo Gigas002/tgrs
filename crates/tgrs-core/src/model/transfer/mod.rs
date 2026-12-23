@@ -1,7 +1,7 @@
 //! Downloads of message media that the user started, to follow and control.
 
 use super::message::{Media, format_size};
-use crate::t;
+use tgrs_i18n::t;
 
 /// What to do with a file once it's downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

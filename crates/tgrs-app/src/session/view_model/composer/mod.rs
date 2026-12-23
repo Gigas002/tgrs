@@ -2,7 +2,7 @@
 //! GIFs picker, and the buttons' states.
 
 use std::path::PathBuf;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_core::model::{InlineResultKind, StickerEntry};
 

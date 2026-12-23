@@ -2,7 +2,7 @@
 
 use crate::settings::Notifications;
 use tgrs_core::model::MessageAlert;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 #[cfg(test)]
 mod tests;

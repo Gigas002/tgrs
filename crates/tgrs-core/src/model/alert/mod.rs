@@ -1,4 +1,4 @@
-use crate::t;
+use tgrs_i18n::t;
 
 /// A new message TDLib wants the user to be notified about.
 ///

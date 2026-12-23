@@ -1,8 +1,8 @@
 //! What others are doing in a chat right now: typing, recording, choosing
 //! a sticker. Telegram repeats an action every few seconds while it lasts.
 
-use crate::t;
 use std::time::{Duration, Instant};
+use tgrs_i18n::t;
 
 use super::td_enums::TdMessageSender;
 

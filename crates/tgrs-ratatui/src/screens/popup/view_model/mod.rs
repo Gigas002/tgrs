@@ -13,7 +13,7 @@ use tgrs_app::{
         },
     },
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use crate::{
     app::{

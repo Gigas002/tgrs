@@ -8995,6 +8995,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tgrs-core",
+ "tgrs-i18n",
  "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
@@ -9010,8 +9011,8 @@ dependencies = [
 name = "tgrs-core"
 version = "0.2.1"
 dependencies = [
- "fluent-bundle",
  "jiff 1.1.1",
+ "tgrs-i18n",
  "tracing",
 ]
 
@@ -9026,6 +9027,7 @@ dependencies = [
  "tgrs-app",
  "tgrs-core",
  "tgrs-egui-ui",
+ "tgrs-i18n",
  "tgrs-tdlib",
  "tokio",
  "winit",
@@ -9051,6 +9053,7 @@ dependencies = [
  "tgrs-app",
  "tgrs-core",
  "tgrs-gpui-ui",
+ "tgrs-i18n",
  "tgrs-tdlib",
  "tokio",
 ]
@@ -9061,6 +9064,13 @@ version = "0.2.1"
 dependencies = [
  "gpui",
  "gpui-component",
+]
+
+[[package]]
+name = "tgrs-i18n"
+version = "0.2.1"
+dependencies = [
+ "fluent-bundle",
 ]
 
 [[package]]
@@ -9080,6 +9090,7 @@ dependencies = [
  "tempfile",
  "tgrs-app",
  "tgrs-core",
+ "tgrs-i18n",
  "tgrs-ratatui-ui",
  "tgrs-tdlib",
  "thiserror 2.0.21",
@@ -9110,6 +9121,7 @@ dependencies = [
  "rune",
  "tgrs-app",
  "tgrs-core",
+ "tgrs-i18n",
  "tgrs-rune-ui",
  "tgrs-tdlib",
  "tokio",
@@ -9131,6 +9143,7 @@ dependencies = [
  "tdlib-rs",
  "tempfile",
  "tgrs-core",
+ "tgrs-i18n",
  "tokio",
  "tracing",
 ]
@@ -9146,6 +9159,7 @@ dependencies = [
  "qrcode",
  "tgrs-app",
  "tgrs-core",
+ "tgrs-i18n",
  "tgrs-tdlib",
  "tgrs-xilem-ui",
  "tokio",

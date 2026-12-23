@@ -1,6 +1,6 @@
 //! What the reply line says, from the text of the message replied to.
 
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// The reply line.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -2,7 +2,7 @@
 //! and the keymap file work.
 
 use std::collections::HashMap;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use super::CommandGuide;
 use crate::{app::event::Event, settings::ActionBinding, ui::component_name::ComponentName};

@@ -12,7 +12,7 @@
 //! ```
 
 use std::{io, sync::Arc};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use crossterm::event::{KeyCode, MouseEvent};
 use ratatui::{Frame, layout::Rect};

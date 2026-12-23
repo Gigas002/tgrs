@@ -58,15 +58,12 @@ fn uses() -> Vec<(String, BTreeSet<String>, PathBuf)> {
     let mut files = Vec::new();
     for entry in fs::read_dir(crates).unwrap() {
         let src = entry.unwrap().path().join("src");
-        if src.is_dir() {
+        if src.is_dir() && !src.starts_with(env!("CARGO_MANIFEST_DIR")) {
             sources(&src, &mut files);
         }
     }
     let mut uses = Vec::new();
     for file in files {
-        if file.ends_with("i18n/mod.rs") || file.ends_with("i18n/tests.rs") {
-            continue;
-        }
         let text = fs::read_to_string(&file).unwrap();
         for (at, _) in text.match_indices("t!(") {
             if text[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {

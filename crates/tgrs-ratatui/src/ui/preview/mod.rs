@@ -2,7 +2,7 @@
 //! drawn with the design system's image atom.
 
 use std::collections::{HashMap, VecDeque};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use ratatui::{
     Frame,

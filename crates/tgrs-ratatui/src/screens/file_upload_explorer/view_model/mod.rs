@@ -1,7 +1,7 @@
 //! What the file explorer shows around the files: the title, what is selected, and the keys.
 
 use super::FileUploadExplorer;
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// The file explorer's frame.
 #[derive(Debug, Clone, PartialEq, Eq)]

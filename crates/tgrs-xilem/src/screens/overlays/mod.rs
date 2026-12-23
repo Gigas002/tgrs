@@ -11,7 +11,7 @@ use tgrs_app::session::{
         menu::MenuVm,
     },
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         avatar::avatar_sized,

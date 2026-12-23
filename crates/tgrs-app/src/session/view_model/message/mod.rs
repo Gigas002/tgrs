@@ -2,7 +2,7 @@
 //! media, the formatted text, the link card, reactions and the time line.
 
 use std::{ops::Range, path::PathBuf};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use tgrs_core::model::{
     MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_short_timestamp,

@@ -16,7 +16,6 @@ use tgrs_app::session::{
     },
 };
 use tgrs_core::model::TextStyle;
-use tgrs_core::t;
 use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
@@ -26,6 +25,7 @@ use tgrs_gpui_ui::{
     },
     tokens::{NightPalette, Space},
 };
+use tgrs_i18n::t;
 
 use crate::app::{MSG_MAX_WIDTH, TelegramApp};
 

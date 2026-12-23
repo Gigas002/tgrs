@@ -1,5 +1,5 @@
 use super::message::{MediaFile, MessageEntry};
-use crate::t;
+use tgrs_i18n::t;
 
 /// What a chat is, for its icon.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

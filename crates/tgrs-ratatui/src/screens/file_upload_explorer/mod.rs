@@ -21,7 +21,7 @@ use crate::{
 use crossterm::event::{KeyCode, MouseEvent};
 use ratatui::{Frame, layout::Rect};
 use tgrs_app::session::Action as SessionAction;
-use tgrs_core::t;
+use tgrs_i18n::t;
 use tgrs_ratatui_ui::molecules::explorer::{Explorer, Key};
 
 use crate::app::action::Modifiers;

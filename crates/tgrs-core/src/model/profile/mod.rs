@@ -1,7 +1,7 @@
 //! What the profile popup shows of a chat: a user's or a group's details.
 
 use super::chat::ChatKind;
-use crate::t;
+use tgrs_i18n::t;
 
 /// Whose full info a profile needs from the backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

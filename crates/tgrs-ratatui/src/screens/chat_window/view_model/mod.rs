@@ -6,7 +6,7 @@ use tgrs_app::{
     assets::Icon,
     session::{Action as SessionAction, Open},
 };
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 use super::ChatWindow;
 use crate::{

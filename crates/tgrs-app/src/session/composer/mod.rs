@@ -2,7 +2,7 @@
 //! `@bot query` inline lookup and the Emoji / Stickers / GIFs picker.
 
 use tgrs_core::model::{InlineQueryResponse, StickerSetEntry, parse_inline_bot_query};
-use tgrs_core::t;
+use tgrs_i18n::t;
 
 /// A running `@bot query` lookup above the composer.
 #[derive(Debug, Clone, PartialEq)]
