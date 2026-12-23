@@ -16,7 +16,7 @@ use tgrs_app::{
     settings::SharedSettings,
 };
 use tgrs_assets::Icon;
-use tgrs_assets::fonts::Fonts;
+use tgrs_assets::fonts::{Fonts, SIGNS};
 use tgrs_gpui_ui::{
     icons::Icons,
     tokens::{NightPalette, Space, install_fallback, install_theme},
@@ -82,6 +82,10 @@ fn main() -> ExitCode {
             gpui_component::init(cx);
             let mut fonts = Fonts::load(&settings.gui.font_family, &settings.gui.fonts_fallback);
             install_fallback(fonts.families().into_iter().skip(1).collect());
+            // GPUI finds the others itself
+            if let Err(e) = cx.text_system().add_fonts(vec![SIGNS.into()]) {
+                eprintln!("tgrs-gpui: warning: can't load the font of signs: {e:?}");
+            }
             install_theme(
                 fonts.text().unwrap_or_default(),
                 fonts.code().unwrap_or_default(),

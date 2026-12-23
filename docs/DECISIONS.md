@@ -477,7 +477,9 @@ and the families of `gui.fonts_fallback`, by default the system's `sans-serif`, 
 and `emoji`; a character none of them has is an empty box. `tgrs_assets::fonts` finds their
 files, and each toolkit is told to look for no others: egui without its `system_fonts`,
 Rune with `set_system_fonts(false)`, Xilem by giving Masonry another `FontContext` once its
-window exists (it has no option for it). **Why**: looking through every font of the system
+window exists (it has no option for it). The signs tgrs writes itself, such as the ticks of a
+read message, are in a font of 700 bytes, `assets/fonts/signs.ttf`, which comes after all
+others: Noto Sans has none. **Why**: looking through every font of the system
 costs time and memory at start, and picked fonts nobody chose. **Alternatives**: the list
 first and then the whole system (nothing missing, nothing saved). **Cost**: someone who reads
 a script that their `sans-serif` lacks has to name a font for it. GPUI's Linux platform always

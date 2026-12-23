@@ -1,13 +1,18 @@
 //! The fonts of the system that the settings name, and no others: a character none of them
 //! has is drawn as an empty box. Names may be generic, as in CSS: `sans-serif`,
-//! `monospace` and `emoji` are what the system has for them.
+//! `monospace` and `emoji` are what the system has for them. The signs tgrs writes itself are
+//! always there: they have a small font of their own, [`SIGNS`].
 
 use std::sync::Arc;
 
 use fontique::{
-    Attributes, Collection, CollectionOptions, FamilyId, FontInfo, FontStyle, FontWeight,
+    Attributes, Blob, Collection, CollectionOptions, FamilyId, FontInfo, FontStyle, FontWeight,
     FontWidth, GenericFamily, SourceCache, SourceId,
 };
+
+/// A font with the signs tgrs writes that common text fonts lack, such as the ticks of a read
+/// message (`assets/fonts/signs.py` draws it).
+pub const SIGNS: &[u8] = include_bytes!("../../assets/fonts/signs.ttf");
 
 /// The weights a frontend draws text in.
 const WEIGHTS: [FontWeight; 4] = [
@@ -47,6 +52,8 @@ pub struct Fonts {
     families: Vec<FamilyId>,
     code: Option<FamilyId>,
     emoji: Option<FamilyId>,
+    /// The family of [`SIGNS`], after all others.
+    signs: Option<FamilyId>,
 }
 
 impl Fonts {
@@ -94,12 +101,14 @@ impl Fonts {
         if let Some(at) = families.iter().skip(1).position(|id| Some(*id) == emoji) {
             families[1..=at + 1].rotate_right(1);
         }
+        let signs = collection.register_fonts(Blob::new(Arc::new(SIGNS)), None);
         Self {
             collection,
             sources: SourceCache::default(),
             families,
             code,
             emoji,
+            signs: signs.first().map(|(id, _)| *id),
         }
     }
 
@@ -122,10 +131,15 @@ impl Fonts {
         self.name(self.emoji)
     }
 
-    /// The families, the first that has a character first: text's, emoji's, the rest.
+    fn all(&self) -> Vec<FamilyId> {
+        self.families.iter().copied().chain(self.signs).collect()
+    }
+
+    /// The families, the first that has a character first: text's, emoji's, the rest, and
+    /// that of tgrs's signs.
     pub fn families(&mut self) -> Vec<String> {
-        let ids = self.families.clone();
-        ids.into_iter()
+        self.all()
+            .into_iter()
             .filter_map(|id| self.name(Some(id)))
             .collect()
     }
@@ -164,7 +178,7 @@ impl Fonts {
     pub fn files(&mut self) -> Vec<FontData> {
         let mut seen: Vec<SourceId> = Vec::new();
         let mut files = Vec::new();
-        for id in self.families.clone() {
+        for id in self.all() {
             for style in [FontStyle::Normal, FontStyle::Italic] {
                 for weight in WEIGHTS {
                     let Some(info) = self.matching(id, style, weight) else {
