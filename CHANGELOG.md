@@ -5,6 +5,60 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- **9-crate layered architecture under `crates/`**: split `libtgrs` into `tgrs-core` (pure domain model, rules, formatters, and open-chat message cache with zero `tdlib-rs` or IO dependencies) and `tgrs-tdlib` (conversion and client/store adapter layer wrapping `tdlib-rs`), and moved crate rules to `crates/README.md`.
+- **`tgrs-app` shared crate**: extracted shared configuration (`config.toml`), settings resolution, XDG paths, logging, keychain credentials, XDG desktop portal integrations (`media` OpenURI, `file_chooser`), desktop notifications, JXL photo conversion, clipboard/attachment helpers, and the shared GUI live/demo session bridge (`tgrs_app::bridge`) so all frontends share one implementation.
+- **`tgrs-xilem` & `tgrs-xilem-ui` (Xilem GUI)**: native graphical Telegram client built on Xilem `0.5` / Masonry `0.5` with atomic per-component design system modules, modular `screens/`, online presence indicators, Shared Media browser, native selectable/copyable message text, multi-select top action bar (`Forward`, `Copy`, `Delete`), searchable ForwardPicker with "hide sender name", clickable reaction pills, clickable reply/search/pinned jump-to-message, 6 folder filter tabs (`All`, `Unread`, `Personal`, `Groups`, `Channels`, `Archive`), and full TUI feature parity.
+- **`tgrs-gpui` & `tgrs-gpui-ui` (GPUI Wayland GUI)**: Wayland-only GPUI `0.3` frontend with its own zero-domain-deps `tgrs-gpui-ui` design system crate (including `SelectableText` atom), modular `app/` and `screens/`, Telegram Desktop Night UX (virtualized chat list with avatars, online dots, and 6 folder filter tabs, forum topics sidebar, bottom-anchored timeline with floating scroll-to-bottom button, mouse-selectable & `Ctrl+C` copyable message text, multi-select copy/forward/delete, searchable ForwardPicker with "hide sender name", clickable reply/search/pinned jump-to-message, double-click quick reply, clickable reaction pills, `Ctrl+F`/`Ctrl+K`/`Esc` shortcuts, cursor-positioned right-click menus, floating stickers popover, `@` inline bots, in-app GIF playback, rich link previews, Chat Info quick actions, Shared Media browser, Edit Profile drawer, Report, and Shortcuts & Guide).
+- **Unified `config.toml` `[tui]` and `[gui]` sections**: `tgrs-ratatui`, `tgrs-xilem`, and `tgrs-gpui` share `~/.config/tgrs/config.toml`. Added `[tui]` for terminal-specific options, `[gui]` for GUI options (`font_family` wired into GPUI & Xilem without bundling fonts, `font_size`, `window_width`, `window_height`, `sidebar_width`, `show_avatars`, `compact_mode`, `inline_media_max_width`), `[app].low_memory` for low-RAM operation, and `[telegram].system_version` + hardware/host-aware default `device_model`.
+- **`tdesktop` UI & behavioral parity across GPUI, Xilem, and Ratatui**: audited official `tdesktop` source into `docs/TDESKTOP_UI_SPEC.md`, `assets/tokens/telegram-night.json` (W3C DTCG format), and a shared 6-board Penpot workspace (`ashpd`-only media open/save, no in-app media viewer). Added the 68px vertical Folders Rail, 44px Pinned Message Strip, Unread Messages divider, 33px incoming group avatars, Members list, `ForwardOrigin` headers, `ReplyReturnStack` (`↩` / `Ctrl+Click` `↓`), `MovePinnedChat`, TDLib `parseMarkdown` + GPUI formatting shortcuts (`Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+X/M/P`), `Quote & Reply`, smart `Ctrl+V` non-text attachment paste, GPUI window drag-and-drop files (`ExternalPaths`), optional media captions in `SendAsPrompt`, rich formatted Telegram entities in `SelectableText` with click-to-reveal spoilers and `Copy code`, tabbed Emoji/Stickers/GIFs popover, `tdesktop` keyboard shortcuts (`Alt+Up/Down`, `Ctrl+PgUp/PgDn`, `Ctrl+Shift+Up/Down`, `Ctrl+0..9`, `Ctrl+R`, `Up` to edit last), cross-chat global message search, real unread-mention (`@`) jump, and Ratatui folder filter tabs (`[` / `]`) + multi-select (`v`).
+
+- `tgrs-egui` & `tgrs-egui-ui`: a graphical client on egui, with everything the other GUIs do.
+- `tgrs-rune` & `tgrs-rune-ui`: a graphical client on [Rune](https://github.com/anomalyco/rune), with everything the other GUIs do.
+- `gui.fonts_fallback`: the fonts for what `gui.font_family` lacks, by default the system's `sans-serif`, `monospace` and `emoji`. Only these are loaded, instead of every font of the system; a character none of them has is an empty box. `tgrs-gpui` tries them first, but still looks through the others.
+- `tgrs-ratatui --demo`: sample chats without Telegram or a network, as the GUIs have.
+- `tgrs-ratatui`: search across every chat (leader `g`), the next unread mention (leader `@`), Saved Messages (leader `0`), inline bots (`@gif cats`), emoji and GIFs in the sticker picker, shared media in profiles, and a caption that can still be edited when sending files.
+- `tgrs-gpui`: widgets of `gpui-component` in the app's colors: a message box that grows and has undo, menus that work with the keyboard, scrollbars, and a password field that hides what is typed. `gui.show_avatars` and `gui.compact_mode` work.
+- `tgrs-xilem`: the keyboard shortcuts `tgrs-gpui` has, including `↑` to edit the last message, `Ctrl+B` and the other formatting keys (for the whole message) and `Ctrl+V` for pictures and files; text boxes that get the focus when they open, `Shift+Enter` for a new line, and topics that look like chats.
+- `tgrs-xilem`: messages with bold, italic, code, links and hidden spoilers, link previews, and the mouse as in `tgrs-gpui`: select part of a text to copy or quote it, right-click for the menu, double-click to reply, `Ctrl`+click or drag to select messages.
+- GUIs: more chats load as the chat list is scrolled; a search says when it is running and when it found nothing.
+
+### Fixed
+
+- `tgrs-gpui`: shortcuts work before anything is clicked, and after a side panel closes.
+- A message or draft of several lines takes one line in chat lists and quotes.
+- `tgrs-gpui`: the picker button closes the picker instead of opening it again.
+- `tgrs-gpui`: bold and italic text, code and spoilers are drawn as such with the default font, and the `↓` button is only there when there is something below.
+- `tgrs-xilem`: all text has the configured font.
+- GUIs: a group's header says `3 members`, not `3`.
+- `tgrs-xilem`: forwarded messages said "Forwarded from" twice.
+- GUIs: "Edit" is offered only for your own messages and a channel's posts; a private chat's info no longer lists "members"; bubbles wrap when the side panel narrows the chat.
+- `tgrs-xilem`: tabs, emojis, stickers and shared pictures wrap in the side panel instead of running out of it.
+- GUIs: "mark as read" and "mark as unread" did each other's job; leaving a group deleted it instead; pausing a download cancelled it; "copy message link" only showed the link; most errors were never shown; new messages in the open chat weren't marked read; a clicked notification didn't open its chat.
+- GUIs: closing the window closes TDLib's database cleanly, and `logout` works on an encrypted database.
+- `tgrs-gpui`: the timeline no longer jumps to its top when something changes while scrolled up, and the start of a chat is no longer loaded over and over.
+- `--demo`: choosing a topic of a forum shows its messages instead of an empty chat.
+- A reply or a silent message being prepared isn't lost when an earlier message is still being sent.
+
+### Changed
+
+- **Wayland only**: Hyprland, niri, KWin and other modern compositors; no X11, and no clipboard under GNOME. Copying and pasting no longer goes through `arboard`, `tgrs-egui` draws no title bar of its own, and `tgrs-rune` comes without support for screen readers. X11 is still compiled into `tgrs-xilem`, for Xilem asks for it.
+- `tgrs-xilem` draws with Vello's GPU renderer (`imaging_vello_gpu`, on Xilem's main branch): a third less work for the GPU while scrolling.
+- `tgrs-i18n` and `tgrs-assets`: the texts, and the icons, colors, sizes and fonts, are crates of their own.
+- **`tgrs-ratatui` runs on the same session as the GUIs** (`tgrs_app::session`): its popups show the same things in the same order. Dropped or pasted files are asked about at once instead of being attached to the prompt; in that popup `alt+p` and `alt+f` replace `p`, `d` and `f`, which are now text of the caption. Actions that don't apply are left out of the menus instead of dimmed.
+- **Texts in Fluent files** (`assets/locales/en/*.ftl`), shared by every frontend and built in; English is the only language so far.
+- **Shared icons and design tokens in `assets/`**: every frontend takes its icons (`assets/icons/*.svg`, with a terminal glyph for each) and the GUIs their colours and sizes (`assets/tokens/telegram-night.json`) from there, built into the binaries. `gui.font_size` now sizes all text of both GUIs.
+- **One shared session for every frontend**: `tgrs_app::session` holds what the GUIs used to keep each on their own (sign-in, chat list and folders, the timeline with jumps, reply-returns and selection, the composer with drafts, `@bot` inline queries and the sticker picker, every overlay and menu, media requests, status) as one state machine driven by actions, plus plain-data view models that already carry every string and flag a screen draws. `tgrs-gpui` and `tgrs-xilem` now only map input to actions and draw those view models. Both gained what only one had: a profile's phone, birthday and ID with its members, your own profile, every notification option per chat and per scope, cancelling a download.
+- **One shared backend for every frontend**: signing in, the encrypted database's key and every request to Telegram run in `tgrs_app::bridge`; the TUI and the GUIs send it the same commands and show the same answers. In the GUIs, reporting now goes through Telegram's own steps, menus offer only what a chat allows, and deleting a chat, clearing a history or the cache and logging out a session ask for a second click. Sessions can be confirmed, finished downloads cleared, and newer messages load after a jump far back.
+- Tags no longer publish to crates.io for now: a release is on GitHub only.
+- **RAM optimizations across backend and GUIs**: reduced `tgrs-app` Tokio backend to 1 worker thread, evicted inactive `Store` `*_full_info` entries on chat switch, added bounded preview/minithumbnail/GIF caches with chat-switch eviction and narrower preload windows in `tgrs-gpui` and `tgrs-xilem`, and tightened GIF transcode bounds.
+
+- **Renamed frontends and design systems by toolkit**: `tgrs` → `tgrs-ratatui`, `tgrs-tui-ui` → `tgrs-ratatui-ui`, `tgrs-gui` → `tgrs-xilem`, `tgrs-gui-ui` → `tgrs-xilem-ui`, alongside `tgrs-gpui` and `tgrs-gpui-ui`; compiled binary names match crate names (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`).
+- **Config migration (`[app]` → `[tui]`)**: `mouse_support`, `paste_support`, `show_status_bar`, `show_title_bar`, and `editor` now live under `[tui]` in `config.toml`, while shared keys (`use_emoji_icons`, `download_dir`, `file_chooser`) stay under `[app]`. Existing configs that still place those keys under `[app]` continue to work as fallbacks (`[tui]` takes precedence when both are set).
+- Switched Secret Service keyring backend to `zbus-secret-service-keyring-store` 2 and migrated file/URL opening and the file chooser to `ashpd` (XDG Desktop Portal), removing `xdg-open` and `dbus` (`libdbus-sys`).
+- Built for TDLib 1.8.72 (`tdlib-rs` updated): the system `tdjson` must be `>= 1.8.72`.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

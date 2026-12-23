@@ -1,0 +1,22 @@
+[package]
+name = "tgrs-tdlib"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TDLib conversion and client adapter layer wrapping tdlib-rs for tgrs"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
+tgrs-core = { path = "../tgrs-core", version = "0.2" }
+serde_json.workspace = true
+tdlib-rs.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,483 @@
+//! Toolkit-agnostic command, event, and authentication types shared between
+//! the Tokio session backend and GUI frontends.
+
+use std::path::PathBuf;
+
+use tgrs_core::model::{
+    BlockedSender, ChatCommand, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry,
+    NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
+    PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter,
+    SignInAlert, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TransferPurpose,
+};
+use tgrs_tdlib::client::SendAs;
+
+/// Interactive login step requested by TDLib.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthPrompt {
+    /// Starting TDLib and checking session state.
+    Connecting,
+    /// Choose phone number or QR code login.
+    Login,
+    /// Waiting for confirmation via QR code link.
+    QrCode {
+        /// `tg://login?token=...` link.
+        link: String,
+        /// Crisp PNG bytes of the QR code.
+        qr_png: Vec<u8>,
+    },
+    /// Verification code sent by Telegram.
+    Code,
+    /// Email address required by Telegram.
+    EmailAddress,
+    /// Email verification code.
+    EmailCode,
+    /// Two-step verification password.
+    Password,
+    /// New account registration (first + last name).
+    Registration,
+    /// Authorized and ready.
+    Ready,
+}
+
+/// Answer sent back to the TDLib `Authenticator`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuthAnswer {
+    /// Phone number login.
+    Phone(String),
+    /// Switch to QR code login.
+    QrCode,
+    /// Plain text answer (code, password, email).
+    Text(String),
+    /// Registration first and last name.
+    Registration(String, String),
+}
+
+/// What a frontend asks of the backend.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackendCommand {
+    /// Answer an interactive login step.
+    Auth(AuthAnswer),
+    /// Open a chat and load its recent history.
+    OpenChat(i64),
+    /// Load more chats of the main list, or of the archive (`true`).
+    LoadMoreChats(bool),
+    /// Load older history for the open chat.
+    LoadMoreHistory,
+    /// Load history newer than what's loaded, after a jump back.
+    LoadNewerHistory,
+    /// Load the history around a message of the open chat, then
+    /// [`BackendEvent::JumpToMessage`].
+    JumpToMessage(i64),
+    /// Mark the open chat's messages read.
+    ViewMessages,
+    /// Tell the open chat we're typing; sent every few seconds at most.
+    Typing,
+    /// Select a forum topic (`None` = all messages).
+    SelectTopic(Option<i32>),
+    /// Send a text message (or edit an existing one).
+    SendMessage {
+        /// Message text.
+        text: String,
+        /// Optional message id to reply to.
+        reply_to: Option<i64>,
+        /// Optional message id to edit.
+        edit_id: Option<i64>,
+        /// Send silently.
+        silent: bool,
+    },
+    /// Delete one or more messages.
+    DeleteMessages {
+        /// Chat id.
+        chat_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
+        /// Delete for everyone when true.
+        revoke: bool,
+    },
+    /// Pin or unpin a message.
+    PinMessage {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Pin when true, unpin when false.
+        pin: bool,
+    },
+    /// Forward one or more messages to another chat.
+    ForwardMessages {
+        /// Source chat id.
+        from_chat_id: i64,
+        /// Destination chat id.
+        to_chat_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
+        /// Send as a copy without the original author header.
+        send_copy: bool,
+    },
+    /// Copy arbitrary text to the system clipboard.
+    CopyText(String),
+    /// Fetch available emoji reactions for a message.
+    LoadReactions {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+    },
+    /// Add or toggle a reaction on a message.
+    SetReaction {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Emoji string.
+        emoji: String,
+        /// Add it, or take it back.
+        add: bool,
+    },
+    /// Copy a Telegram message link to the system clipboard.
+    CopyMessageLink {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+    },
+    /// Open a file picker via XDG Desktop Portal.
+    PickFiles,
+    /// Paste files/image from clipboard.
+    PasteAttachment,
+    /// The same, unless there is text on the clipboard.
+    PasteIfNoText,
+    /// Send chosen files as photos or documents, with an optional caption.
+    SendFiles {
+        /// File paths.
+        paths: Vec<String>,
+        /// Photos vs files.
+        send_as: SendAs,
+        /// Optional caption attached to the first file/album item.
+        caption: String,
+        /// Optional message id to reply to.
+        reply_to: Option<i64>,
+        /// Send silently.
+        silent: bool,
+    },
+    /// Open the media attached to a message via XDG Desktop Portal.
+    OpenMedia(i64),
+    /// Download and open an arbitrary [`Media`] item in the default external viewer.
+    OpenMediaItem(Media),
+    /// Load shared media (photos, videos, files, links, music, voice, GIFs) for a chat.
+    LoadSharedMedia {
+        /// Target chat id.
+        chat_id: i64,
+        /// Media category filter.
+        filter: SharedMediaFilter,
+        /// Pagination cursor (`0` for first page).
+        from_message_id: i64,
+    },
+    /// Save the media attached to a message to the downloads directory.
+    SaveMedia(i64),
+    /// Open an `http(s)://` URL via XDG Desktop Portal.
+    OpenUrl(String),
+    /// Download a preview/sticker file and notify the UI with its local path.
+    EnsureFileDownloaded {
+        /// TDLib file id.
+        file_id: i32,
+        /// Existing local path if already downloaded.
+        path: String,
+    },
+    /// Download a GIF/animation, transcode MP4/WebM to cached animated WebP if needed,
+    /// and notify the UI with the local path.
+    EnsureAnimationReady {
+        /// TDLib file id.
+        file_id: i32,
+        /// Existing local path if already downloaded.
+        path: String,
+    },
+    /// Search messages in the open chat.
+    SearchMessages(String),
+    /// Search messages globally across all chats.
+    SearchGlobalMessages(String),
+    /// Find and jump to the next unread `@mention` or reply in a chat.
+    JumpNextUnreadMention(i64),
+    /// Load the open chat's pinned messages.
+    LoadPinnedMessages,
+    /// Load the open forum's topics.
+    LoadTopics,
+    /// Load installed sticker sets.
+    LoadStickerSets,
+    /// Load one sticker set by id.
+    LoadStickerSet(i64),
+    /// Send a sticker to the open chat.
+    SendSticker {
+        /// Sticker entry.
+        sticker: StickerEntry,
+        /// Optional message id to reply to.
+        reply_to: Option<i64>,
+        /// Send silently.
+        silent: bool,
+    },
+    /// Do something to a chat; what can't be done to it says why.
+    Chat {
+        /// What to do.
+        command: ChatCommand,
+        /// The chat.
+        chat_id: i64,
+    },
+    /// Reorder a pinned chat up or down within its chat list (Main or Archive).
+    MovePinnedChat {
+        /// Pinned chat id.
+        chat_id: i64,
+        /// `true` moves up, `false` moves down.
+        up: bool,
+    },
+    /// One step of reporting a chat or messages; [`BackendEvent::ReportStepped`] answers.
+    Report(ReportRequest),
+    /// Look a chat up by `@username`, then [`BackendEvent::OpenChat`].
+    FindUsername(String),
+    /// Load profile details for a chat.
+    LoadProfile(i64),
+    /// Apply profile edits, in order, up to the first that fails.
+    SaveProfile(Vec<ProfileChange>),
+    /// Load active sessions.
+    LoadSessions,
+    /// Log a session out.
+    TerminateSession {
+        /// The session.
+        id: i64,
+        /// Its name, to tell how it went.
+        name: String,
+    },
+    /// Confirm that a new session is ours.
+    ConfirmSession {
+        /// The session.
+        id: i64,
+        /// Its name, to tell how it went.
+        name: String,
+    },
+    /// Terminate all other sessions.
+    TerminateAllOtherSessions,
+    /// Load storage usage.
+    LoadStorage,
+    /// Clear TDLib cache.
+    ClearCache(Option<i64>),
+    /// Trim TDLib's cache to the limits in `[media]`.
+    TrimCache,
+    /// Pause a download, keeping what was downloaded.
+    PauseTransfer(i32),
+    /// Resume a paused download or start a finished one again, to open or save it.
+    ResumeTransfer(i32, TransferPurpose),
+    /// Stop following finished downloads.
+    ClearFinishedTransfers,
+    /// Cancel a file transfer.
+    CancelTransfer(i32),
+    /// Load blocked senders.
+    LoadBlocked,
+    /// Unblock a sender.
+    UnblockSender(TdMessageSender),
+    /// Load privacy settings.
+    LoadPrivacy,
+    /// Toggle read-date privacy.
+    SetShowReadDate(bool),
+    /// Cycle a privacy setting rule.
+    SetPrivacyRules(PrivacySetting, PrivacyRules),
+    /// Load notification settings.
+    LoadNotificationSettings(Option<i64>),
+    /// Update a notification option.
+    SetNotificationOption {
+        /// Whose option.
+        target: NotificationTarget,
+        /// The option.
+        option: NotificationOption,
+        /// Its value; `None` makes a chat follow its scope.
+        value: Option<bool>,
+        /// The chat whose settings are shown, to load them again.
+        chat_id: Option<i64>,
+    },
+    /// Save draft text for a chat.
+    SaveDraft {
+        /// Chat id.
+        chat_id: i64,
+        /// Forum topic.
+        topic_id: Option<i32>,
+        /// Draft text.
+        text: String,
+    },
+    /// Query an inline bot (`@gif cat`, `@pic sunset`).
+    QueryInlineBot {
+        /// Active chat id.
+        chat_id: i64,
+        /// Bot username without `@`.
+        bot_username: String,
+        /// Query string after `@bot `.
+        query: String,
+        /// Pagination offset.
+        offset: String,
+    },
+    /// Send a chosen inline bot result into the open chat.
+    SendInlineResult {
+        /// Active chat id.
+        chat_id: i64,
+        /// Inline query id.
+        query_id: i64,
+        /// Result id.
+        result_id: String,
+        /// Optional reply-to message id.
+        reply_to: Option<i64>,
+        /// Send silently.
+        silent: bool,
+    },
+}
+
+/// One step of reporting a chat or messages in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportRequest {
+    /// The chat reported.
+    pub chat_id: i64,
+    /// The messages reported; empty to report the whole chat.
+    pub message_ids: Vec<i64>,
+    /// The reason picked; empty to start.
+    pub option_id: String,
+    /// A comment, when asked for one.
+    pub text: String,
+}
+
+/// A panel that shows something Telegram has to be asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// Active sessions.
+    Sessions,
+    /// Storage use.
+    Storage,
+    /// Blocked people.
+    Blocked,
+    /// Privacy settings.
+    Privacy,
+    /// Notification settings.
+    Notifications,
+}
+
+/// What the backend tells a frontend.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackendEvent {
+    /// Auth prompt changed.
+    AuthPrompt(AuthPrompt),
+    /// Auth error message.
+    AuthError(String),
+    /// Shared [`tgrs_tdlib::store::Store`] changed; selectively refresh sidebar and/or timeline.
+    StoreUpdated {
+        /// Sidebar chat list changed.
+        sidebar: bool,
+        /// Open chat timeline changed.
+        timeline: bool,
+    },
+    /// Status banner message (`text`, `is_error`).
+    Status(String, bool),
+    /// Files picked in the file dialog or pasted.
+    FilesPicked(Vec<String>),
+    /// This desktop has no file dialog.
+    NoFileDialog,
+    /// Open this chat: it was found by name, or its notification was clicked.
+    OpenChat(i64),
+    /// The open chat was left or deleted.
+    ChatClosed(i64),
+    /// No chat by that `@username`; why.
+    FindFailed(String),
+    /// Unread messages over all chats.
+    UnreadCount(i32),
+    /// Someone signed in to the account on another device.
+    NewSignIn(SignInAlert),
+    /// Telegram's answer to a report's step.
+    ReportStepped(ReportStep),
+    /// A report's step failed; why.
+    ReportFailed(String),
+    /// A profile was loaded into the store, or why not.
+    ProfileLoaded {
+        /// The chat.
+        chat_id: i64,
+        /// Why it couldn't be loaded.
+        error: Option<String>,
+    },
+    /// Every profile edit was saved.
+    ProfileSaved,
+    /// A profile edit was refused; the ones after it weren't sent.
+    ProfileNotSaved {
+        /// The field to fix.
+        field: ProfileField,
+        /// Why.
+        message: String,
+    },
+    /// What a panel shows couldn't be loaded.
+    PanelFailed(Panel),
+    /// Search results returned.
+    SearchResults(Vec<MessageEntry>),
+    /// Cross-chat global search results returned.
+    GlobalSearchResults(Vec<GlobalSearchHit>),
+    /// Backend asks the UI to jump to and highlight a specific message (e.g. unread mention).
+    JumpToMessage {
+        /// Target chat id.
+        chat_id: i64,
+        /// Target message id.
+        message_id: i64,
+    },
+    /// Pinned messages loaded.
+    PinnedLoaded(Vec<MessageEntry>),
+    /// Available emoji reactions loaded for a message.
+    ReactionsLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Available emoji strings.
+        emojis: Vec<String>,
+    },
+    /// Shared media results loaded for the Chat Info browser.
+    SharedMediaLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Tab filter.
+        filter: SharedMediaFilter,
+        /// Loaded messages.
+        items: Vec<MessageEntry>,
+        /// True if appending a pagination page.
+        append: bool,
+    },
+    /// Sticker sets loaded.
+    StickerSetsLoaded(Vec<StickerSetEntry>),
+    /// Single sticker set loaded.
+    StickerSetLoaded(StickerSetEntry),
+    /// Active sessions loaded.
+    SessionsLoaded(Vec<SessionEntry>),
+    /// Storage usage loaded.
+    StorageLoaded(StorageUsage),
+    /// Blocked senders loaded.
+    BlockedLoaded(Vec<BlockedSender>),
+    /// Privacy settings loaded.
+    PrivacyLoaded(PrivacySettings),
+    /// Notification settings loaded.
+    NotificationSettingsLoaded(NotificationSettings),
+    /// Media/sticker file downloaded locally and ready to render.
+    FileReady {
+        /// TDLib file id.
+        file_id: i32,
+        /// Local filesystem path.
+        path: PathBuf,
+    },
+    /// A file asked for by [`BackendCommand::EnsureFileDownloaded`] or
+    /// [`BackendCommand::EnsureAnimationReady`] can't be had.
+    FileFailed {
+        /// TDLib file id.
+        file_id: i32,
+        /// Why.
+        message: String,
+    },
+    /// Inline bot results loaded.
+    InlineResultsLoaded(InlineQueryResponse),
+    /// Inline bot query failed.
+    InlineQueryFailed {
+        /// Bot username.
+        bot_username: String,
+        /// Query text.
+        query: String,
+        /// Error message.
+        message: String,
+    },
+}

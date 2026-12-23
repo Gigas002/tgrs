@@ -1,0 +1,77 @@
+use super::*;
+use crate::{app::test_support::DemoApp, ui::tests::create_test_app_context};
+use tgrs_core::model::{MessageEntry, TdMessageSender};
+
+fn topic(topic_id: i32, name: &str, order: i64) -> TopicEntry {
+    TopicEntry {
+        chat_id: -100,
+        topic_id,
+        name: name.to_owned(),
+        order,
+        is_general: topic_id == 1,
+        ..TopicEntry::default()
+    }
+}
+
+/// A topic list of an open forum with General (1), Rust (2) and Go (3).
+fn create_test_topic_list() -> TopicListWindow {
+    let app_context = create_test_app_context();
+    let store = app_context.store();
+    store.set_open_chat_id_i64(-100);
+    store.set_open_chat_is_forum(true);
+    store.set_open_chat_topics(vec![
+        topic(1, "General", 30),
+        topic(2, "Rust", 20),
+        topic(3, "Go", 10),
+    ]);
+    TopicListWindow::new(app_context)
+}
+
+fn selected_name(window: &TopicListWindow) -> Option<String> {
+    let index = window.topic_list_state.selected()?;
+    window.visible_topics.get(index).map(|t| t.name.clone())
+}
+
+#[test]
+fn moving_stops_at_the_ends() {
+    let mut window = create_test_topic_list();
+    window.update(Action::TopicListPrevious);
+    assert_eq!(selected_name(&window).as_deref(), Some("General"));
+    window.update(Action::TopicListNext);
+    window.update(Action::TopicListNext);
+    window.update(Action::TopicListNext);
+    assert_eq!(selected_name(&window).as_deref(), Some("Go"));
+}
+
+#[test]
+fn the_selection_follows_its_topic_when_topics_move() {
+    let mut window = create_test_topic_list();
+    window.update(Action::TopicListNext);
+    assert_eq!(selected_name(&window).as_deref(), Some("Rust"));
+    // A new message moves Go to the top
+    let message = MessageEntry::plain(1, TdMessageSender::User(2), "hi", 0);
+    let go = tgrs_tdlib::tdlib_rs::enums::MessageTopic::Forum(
+        tgrs_tdlib::tdlib_rs::types::MessageTopicForum { forum_topic_id: 3 },
+    );
+    window
+        .app_context
+        .store()
+        .add_open_chat_topic_message(Some(&go), &message);
+    window.refresh();
+    assert_eq!(window.topic_list_state.selected(), Some(2));
+    assert_eq!(selected_name(&window).as_deref(), Some("Rust"));
+}
+
+#[test]
+fn opening_a_topic_asks_for_its_messages() {
+    let mut app = DemoApp::in_chat("Linebender");
+    app.press("left");
+    assert_eq!(app.focused(), Some(ComponentName::TopicList));
+    app.press("down enter");
+    let sent = app.sent();
+    assert!(
+        sent.iter()
+            .any(|c| matches!(c, tgrs_app::bridge::BackendCommand::SelectTopic(Some(_)))),
+        "{sent:?}"
+    );
+}

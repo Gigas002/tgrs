@@ -1,0 +1,140 @@
+//! The icons: SVGs, and characters for a terminal.
+
+use std::{collections::HashMap, sync::LazyLock};
+
+/// The icons' characters for a terminal, by name.
+static GLYPHS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../assets/icons/glyphs.json"))
+        .expect("assets/icons/glyphs.json is embedded and tested")
+});
+
+macro_rules! icons {
+    ($($(#[$doc:meta])* $icon:ident = $name:literal,)*) => {
+        /// An icon of `assets/icons`: an SVG drawn in `currentColor`, and a character for
+        /// a terminal.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Icon {
+            $($(#[$doc])* $icon,)*
+        }
+
+        impl Icon {
+            /// Every icon.
+            pub const ALL: &[Self] = &[$(Self::$icon,)*];
+
+            /// Its file name, without `.svg`.
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$icon => $name,)*
+                }
+            }
+
+            /// What an asset loader calls it: `icons/<name>.svg`.
+            pub const fn path(self) -> &'static str {
+                match self {
+                    $(Self::$icon => concat!("icons/", $name, ".svg"),)*
+                }
+            }
+
+            /// The SVG, whose `currentColor` is the color to draw it in.
+            pub const fn svg(self) -> &'static str {
+                match self {
+                    $(Self::$icon => include_str!(
+                        concat!("../../assets/icons/", $name, ".svg")
+                    ),)*
+                }
+            }
+        }
+    };
+}
+
+icons! {
+    /// Attach a file.
+    Attach = "attach",
+    /// Back to the chats.
+    Back = "back",
+    /// Notifications are on.
+    Bell = "bell",
+    /// Muted, or the next message is silent.
+    BellOff = "bell_off",
+    /// Done, or chosen.
+    Check = "check",
+    /// An option that is off.
+    CheckboxOff = "checkbox_off",
+    /// An option that is on.
+    CheckboxOn = "checkbox_on",
+    /// A message that can be selected.
+    Circle = "circle",
+    /// Close or cancel.
+    Close = "close",
+    /// To the latest messages.
+    Down = "down",
+    /// Downloading.
+    Download = "download",
+    /// Edit.
+    Edit = "edit",
+    /// Emoji, stickers and GIFs.
+    Emoji = "emoji",
+    /// Show a password.
+    Eye = "eye",
+    /// Hide a password.
+    EyeOff = "eye_off",
+    /// All chats.
+    FolderAll = "folder_all",
+    /// Archived chats.
+    FolderArchive = "folder_archive",
+    /// Channels.
+    FolderChannels = "folder_channels",
+    /// Groups.
+    FolderGroups = "folder_groups",
+    /// People.
+    FolderPersonal = "folder_personal",
+    /// Chats with unread messages.
+    FolderUnread = "folder_unread",
+    /// Forwarded, or a quoted reply.
+    Forward = "forward",
+    /// The panel about the chat.
+    Info = "info",
+    /// A link.
+    Link = "link",
+    /// Closed: nothing can be written.
+    Lock = "lock",
+    /// The highlighted row.
+    Marker = "marker",
+    /// The main menu.
+    Menu = "menu",
+    /// More actions of a chat.
+    More = "more",
+    /// More actions of a message.
+    MoreHorizontal = "more_horizontal",
+    /// Online.
+    Online = "online",
+    /// Attach what is on the clipboard.
+    Paste = "paste",
+    /// Paused.
+    Pause = "pause",
+    /// Pinned.
+    Pin = "pin",
+    /// Back to where a jump started.
+    Return = "return",
+    /// Search.
+    Search = "search",
+    /// Send.
+    Send = "send",
+    /// Topics of a forum.
+    Topics = "topics",
+}
+
+impl Icon {
+    /// The icon at `path` ([`Self::path`]).
+    pub fn at(path: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|icon| icon.path() == path)
+    }
+
+    /// The character a terminal shows for it.
+    pub fn glyph(self) -> &'static str {
+        GLYPHS.get(self.name()).copied().unwrap_or("?")
+    }
+}
+
+#[cfg(test)]
+mod tests;

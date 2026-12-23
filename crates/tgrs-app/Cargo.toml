@@ -1,0 +1,56 @@
+[package]
+name = "tgrs-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared application and desktop services for tgrs (TUI and GUI)"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
+# Pick files to send in the desktop's file dialog (XDG desktop portal).
+file-chooser = ["ashpd/file_chooser"]
+# Keep the key of the encrypted TDLib database in the system keychain (Secret Service).
+keychain = [
+    "dep:keyring-core",
+    "dep:zbus-secret-service-keyring-store",
+    "dep:getrandom",
+]
+# Image decoding for previews.
+media-preview = ["dep:image"]
+# Send JPEG XL images as photos: converted to JPEG first, as Telegram takes none.
+jxl = ["dep:jxl", "dep:image"]
+# Desktop notifications for new messages.
+notifications = ["dep:notify-rust"]
+
+[dependencies]
+tgrs-assets = { path = "../tgrs-assets", version = "0.2" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
+tgrs-core = { path = "../tgrs-core", version = "0.2" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
+ashpd.workspace = true
+futures.workspace = true
+getrandom = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+jiff.workspace = true
+jxl = { workspace = true, optional = true }
+keyring-core = { workspace = true, optional = true }
+nucleo-matcher.workspace = true
+notify-rust = { workspace = true, optional = true }
+qrcode.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+wl-clipboard-rs.workspace = true
+zbus-secret-service-keyring-store = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

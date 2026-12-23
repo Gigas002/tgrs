@@ -23,7 +23,7 @@ was considered, and why not>. **Cost**: <weight, binary size, lock-in>, if any.
 **Decision** (the user, through the QA selector): tgrs follows the rust template's layers
 (ARCHITECTURE.md §1.1): `libtgrs` holds the domain and the use cases together (one
 frontend shares them, so a separate use-case crate would add nothing yet); the look is the
-design system `tgrs-tui-ui`. The crate rules are [CRATES.md](CRATES.md), checked by the
+design system `tgrs-tui-ui`. The crate rules are [CRATES.md](../crates/README.md), checked by the
 template's `scripts/check_crates.py`; the crates stay at the repository root and keep
 their names. **Why**: the frontends only read input and draw, so behaviour is the same
 everywhere and tested without a UI; the compiler enforces the boundaries.
@@ -63,6 +63,8 @@ pull requests of their own (more pull requests). **Cost**: a major that breaks t
 holds the whole group until it's fixed in that pull request.
 
 ## 2026-12-06 `unsafe` is denied, allowed only at TDLib's synchronous call
+
+Reversed 2026-12-23: see "No `unsafe` at all".
 
 **Decision**: the workspace sets `unsafe_code = "deny"`; `libtgrs::client::execute`, which
 calls TDLib's `td_execute` (C) because tdlib-rs binds only the asynchronous calls, allows it
@@ -127,3 +129,384 @@ value built at start-up, so `build` stays pure. **Alternatives**: a view model p
 screen naming the highlight group of each span, resolved in the view (more types, and
 the same output). **Cost**: these view models depend on the design system's types.
 
+## 2026-12-17 Workspace split, crate renames, and `crates/` layout
+
+**Decision** (the user, through the QA selector; supersedes the 2026-12-05 root-layout
+and single-`libtgrs` decision):
+1. Move all workspace crates under `crates/<name>/` and move `docs/CRATES.md` to
+   `crates/README.md`, matching the `way*` repositories and `rust-template`.
+2. Split `libtgrs` into `tgrs-core` (pure domain model, in-memory store, rules, ports;
+   zero `tdlib-rs` or IO dependencies) and `tgrs-tdlib` (a conversion and client adapter
+   layer wrapping `tdlib-rs`, not a replacement for `tdlib-rs`).
+3. Keep `tgrs-app` as the single shared application layer for all three frontends
+   (config, settings, logger, desktop services, shared session/bridge, and demo mode).
+4. Rename all frontend binaries and design systems by toolkit, with binary names matching
+   crate names: `tgrs-ratatui` + `tgrs-ratatui-ui`, `tgrs-xilem` + `tgrs-xilem-ui`,
+   `tgrs-gpui` + `tgrs-gpui-ui`.
+5. Structure every design system with per-component directory modules (`tokens/<name>/`,
+   `atoms/<name>/`, `molecules/<name>/`, each with `mod.rs` + `tests.rs`) and every
+   frontend with modular `screens/<name>/` and `widgets/<name>/`.
+**Why**: three frontends now share the project, `libtgrs` coupled pure domain types to
+TDLib, `tgrs-gui` and `tgrs-gpui` duplicated bridge/demo logic and accumulated monolithic
+view files, and `tgrs-gpui` lacked a design system crate.
+**Alternatives**: keeping crates at the repo root (clutters root with 9 crates), adding a
+10th `tgrs-gui-app` crate (extra indirection for shared session logic), keeping `tgrs` as
+the Ratatui binary name (crate/binary mismatch).
+**Cost**: one-time breaking rename of crate and binary names and path updates across
+manifests, CI, and docs.
+
+## 2026-12-17 No in-app media viewer across any frontend (XDG Desktop Portal `ashpd` only)
+
+**Decision** (the user): neither `tgrs-gpui`, `tgrs-xilem`, nor `tgrs-ratatui` implements
+an in-app media lightbox, photo viewer, video player, or audio player. Lightweight inline
+thumbnails/previews remain in the chat timeline and Shared Media grid; opening, viewing,
+and saving media strictly delegate to the desktop environment via `ashpd` (XDG Desktop
+Portal `OpenURI` / `FileChooser` / `app.download_dir`).
+**Why**: avoids heavy codec/player/lightbox complexity and RAM bloat while respecting the
+user's preferred Linux media applications and Wayland sandbox portals.
+**Alternatives**: building a custom lightbox/zoom/playback stack inside GPUI and Xilem.
+**Cost**: clicking a photo or video opens the external system viewer rather than an in-app
+overlay.
+
+## 2026-12-21 Quick gate per commit, all gates before a push
+
+**Decision**: every commit passes `scripts/gates.sh quick` (formatting, clippy and tests at
+the default level); the full `scripts/gates.sh` runs once, before a push and before an
+agent reports a job done (AGENTS.md rule 1, ARCHITECTURE.md §11). **Why**: the full run
+builds clippy and the tests three times, too slow for small commits; the quick gate still
+keeps each commit building and passing its tests, so commits can be cherry-picked and
+bisected. **Alternatives**: the full gates on every commit (slow, and it pushes towards
+bigger commits); only `cargo check` and fmt per commit (a commit with a failing test can
+land). **Cost**: a failure at another feature level, in the docs or in `cargo deny` shows
+up at the end of a job instead of at the commit that caused it.
+
+## 2026-12-21 `cargo update` at the start of every job
+
+**Decision**: every job starts with `cargo update`; a changed `Cargo.lock` passes the quick
+gate and is committed on its own, `chore: bump deps`, before any other change (AGENTS.md
+rule 7, WORKFLOW.md phase 0). **Why**: the work is built and tested against current
+dependencies, and the bump can be cherry-picked or reverted apart from the work.
+**Alternatives**: updating once before a push (the work was tested against stale
+dependencies; a break shows up late); folding the lock into the first change (unrelated
+churn in that commit). **Cost**: one more commit in most jobs.
+
+## 2026-12-21 Manual upgrades weighed, never silent
+
+**Decision**: after `cargo update`, agents check what it could not apply (new majors) and
+new APIs of updated crates; each that would improve the project goes to the user in the QA
+selector with its pros, cons and price, and is done only if picked (AGENTS.md rule 7,
+WORKFLOW.md phase 0). **Why**: a major upgrade can remove code or speed things up, but it
+can also break an interface or raise the MSRV; the user decides with the trade-off in
+front of them. **Alternatives**: waiting for dependabot's weekly pull request (no
+assessment of what the upgrade buys); upgrading majors without asking (surprise breakage).
+**Cost**: one more question in jobs where an upgrade is worth it.
+
+## 2026-12-21 Smallest commits, one changelog commit per job
+
+**Decision**: each commit is the smallest change that stands on its own (builds, passes the
+quick gate, carries its tests and the docs it makes true); CHANGELOG lines are written
+together in one `docs: update changelog` commit before a push (AGENTS.md rule 2,
+WORKFLOW.md § Commits). **Why**: small commits can be cherry-picked onto other branches and
+reverted alone; a CHANGELOG line in each commit makes nearly every cherry-pick conflict on
+`CHANGELOG.md`. **Alternatives**: the changelog line in each commit (complete commits, but
+conflicting cherry-picks); tests, code and docs in separate commits (a fix could be picked
+without its regression test, and a test-only commit fails on its own). **Cost**: a
+cherry-picked change needs its changelog line picked or written by hand.
+
+## 2026-12-21 The user picks the branch
+
+**Decision**: agents always ask, in the QA selector, which branch a change goes into (a new
+branch, the current one, or another), even when nothing else is open (AGENTS.md rule 9).
+**Why**: where a change lands (a pull request, a release branch, straight onto the default
+branch) is the user's decision, and a wrong guess means moving commits around.
+**Alternatives**: always a new `feat/`/`fix/` branch (wrong when the user works on one
+branch, or wants the change on an existing one). **Cost**: one question in every job.
+
+## 2026-12-21 Skills in `.agents/skills`, linked for Claude Code
+
+**Decision**: the skills live in `.agents/skills/`, which Codex and Antigravity read; the
+symbolic link `.claude/skills` points there for Claude Code, which reads only
+`.claude/skills/`. **Why**: one copy of each skill for every agent; the vendor-neutral path
+is read by two of the three without help. **Alternatives**: a copy per agent (they drift
+apart); `.claude/skills` as the real directory and `.agents/skills` as the link (the same,
+with the link on the side of the agents that read the shared path). **Cost**: a Windows
+clone without symbolic links enabled (`core.symlinks`) gets a text file instead of the
+link, and Claude Code finds no skills there.
+
+## 2026-12-21 One `AGENTS.md` for every coding agent
+
+**Decision**: `AGENTS.md` holds the instructions for every agent, with a table of what
+each one reads, where its skills are and which tool is its QA selector (Claude Code
+`AskUserQuestion`, Codex `request_user_input`, Antigravity `ask_question`), and how to
+ask without one. `CLAUDE.md` only imports it (`@AGENTS.md`), because Claude Code reads
+`AGENTS.md` itself only when there is no `CLAUDE.md`. **Why**: Codex, Antigravity and most
+other agents read `AGENTS.md`; one file means no two agents follow different rules
+(AGENTS.md rule 12). Procedures stay in `docs/agents/` and the skills, so `AGENTS.md`
+stays short, well under Codex's 32 KiB and Antigravity's 24 KB per-file limits.
+**Alternatives**: a file per agent (`CLAUDE.md`, `GEMINI.md`, ...) with copied rules
+(they drift apart); a symbolic link `CLAUDE.md` → `AGENTS.md` (no place for lines only
+Claude Code needs, and Claude Code's editing tools refuse to write through it).
+
+## 2026-12-21 crates.io publishing off for now
+
+**Decision**: the crates.io job of the deploy workflow is commented out; a tag makes the
+GitHub release only. **Why**: the user stopped crates.io publishing in every project for
+now, until they decide how it goes on. **Alternatives**: keep publishing here.
+
+## 2026-12-22 Requirements name the major only
+
+**Decision** (the user): dependency requirements in the `Cargo.toml` files name the major
+only: `"1.2.3"` and `"1.2"` become `"1"`; before 1.0 the minor (`"0.32"`); `0.0.z`
+requirements and those with an operator (`=`, `~`, ranges) are unchanged. **Why**: the
+user's choice: an update within a major changes only `Cargo.lock`, which keeps the exact
+versions; the manifests change for a new major. **Alternatives**: full `x.y.z`
+requirements (every update edits the manifests). **Cost**: the manifests no longer state
+the lowest version the code works with; a minimal-versions resolution could pick a release
+without an API the code uses.
+
+## 2026-12-22 One shared session state machine for every frontend
+
+**Decision** (the user, QA selector: "shared view-models"): what a frontend shows and
+does lives once, in `tgrs-app::session`: `Session` (sign-in, chat list, timeline,
+composer, overlays, the menu, media, status), an `Action` enum (user input and the
+backend's `BackendEvent`s), and `Session::update(action) -> Effects`. `Effects` carries the
+backend commands to send and what the view must do to its retained widgets: scroll the
+timeline, how its rows changed (GPUI's `ListState`), new text for an input box, focus.
+Text boxes' text lives in the session; a toolkit with retained inputs (GPUI) reports
+changes as actions and applies `Effects::inputs`. Toolkit things stay in the frontends:
+focus handles, scroll handles, decoded images, the cursor position of a menu, mouse text
+selection. The time comes from an injected `Clock`. **Why**: the GPUI and Xilem frontends
+had copies of the same state and logic (sidebar filtering, timeline rows, jumps, the
+selection, inline bots, overlays), and the TUI a third; egui and Rune would add two more.
+One state machine makes every frontend behave the same, and it is tested without a
+toolkit. **Alternatives**: shared helpers only (state still copied per frontend); one
+view model per screen (more types, the same coupling through the store).
+
+## 2026-12-22 One shared backend, driven over channels
+
+**Decision**: `tgrs_app::bridge` owns the connection to Telegram for every frontend.
+`Connection` signs in and holds the database key; `serve` runs the commands it receives
+and sends events back, the same loop for the GUIs, the TUI and (with its own handler) the
+demo. Requests run off the loop in queues (`bridge::backend::Queue`), one after another
+within a queue, so that messages arrive in the order they were sent; a queued job is a
+`futures` `BoxFuture`, which is why `tgrs-app` depends on `futures`. **Why**: the TUI and
+the GUIs had two copies of every request, with different bugs. **Alternatives**: a
+`tokio::spawn` per command (two messages sent quickly could arrive the wrong way round).
+
+## 2026-12-23 Shared assets in `assets/`, embedded by `tgrs-app`
+
+**Partly superseded** by "`tgrs-i18n` and `tgrs-assets`" (2026-12-23): `tgrs-assets` embeds them.
+
+**Decision** (the user, QA selector: "`assets/` embedded"; "shared tokens for GUIs only"):
+icons and design tokens live in `assets/` at the repository root. `tgrs_app::assets` embeds
+them with `include_str!` and gives them out as `Icon` (an enum made from the file names,
+so a missing file doesn't compile) and `Tokens` (W3C design tokens, parsed once, with the
+user's `gui` settings applied). A design system never depends on a workspace crate, so the
+frontends pass it a lookup function or the values. The TUI keeps `theme.toml` for its
+colours and takes a glyph per icon from `icons/glyphs.json`. `crates/tgrs-app/assets` is a
+symbolic link, so that a packaged crate has the files. `serde_json` reads the token file.
+**Why**: each GUI had its own copies of the SVGs and the palette, and they had drifted
+apart. **Alternatives**: files read at run time (the packages would have to install them,
+and a missing one is found only when used); code generated from the tokens by a build
+script (one more build step, for values read a few times at start).
+
+## 2026-12-23 The TUI draws every session popup with one component
+
+**Decision** (supersedes "A list popup's view model is the popup list's props" for these
+popups): `screens/popup` draws whatever overlay or menu the shared session has open, from
+the session's `DrawerVm` and `MenuVm`, as text, a text box, tabs and one list. The
+seventeen popup screens it replaces are gone. The keymap keeps a section per popup with
+its old command names, which are now aliases of one small set of popup commands
+(`popup_next`, `popup_confirm`, `popup_bulk`...), so users' key files still work.
+`nucleo-matcher` moved to `tgrs-app` with the chat search. **Why**: the popups' state and
+rules live in the session (see "One shared session state machine"), and what was left of
+each was the same list. **Alternatives**: a thin screen per popup (seventeen copies of the
+same drawing, focus and mouse code). **Cost**: a popup looks as its shared view model
+says; only a new kind of row can make one look different. The options that don't apply
+are left out, as in the GUIs, no longer shown dimmed.
+
+## 2026-12-23 TUI tests run the app over the demo backend
+
+**Decision**: `app::test_support::DemoApp` runs the run loop's own functions on key and
+mouse events against the offline demo backend, polled by hand, and reads the screen back
+as text. **Why**: with the state in the session, what the TUI adds is the way from a key
+to the session and back to the screen, which a test of one component misses. Nothing
+waits or sleeps, so a run always gives the same result. **Alternatives**: hand-made
+stores and component calls per test (kept where only drawing is tested); a real terminal
+in a test (slow, and it needs one).
+
+## 2026-12-23 Fluent texts in `assets/locales`, read by `tgrs_core::i18n`
+
+**Partly superseded** by "`tgrs-i18n` and `tgrs-assets`" (2026-12-23): the loader is a crate of its own.
+
+**Decision** (the user, QA selector: Fluent, "en only, all frontends"; the place is ours):
+every text a user reads in a UI is a message in `assets/locales/en/*.ftl`, built in, and
+code asks for it with `t!("key", name = value)`. The loader is in `tgrs-core` on
+`fluent-bundle` (last released in May 2025, over a year ago, but Project Fluent's own
+implementation, worked on this autumn, and what every other Fluent crate builds on): the
+model's labels and TDLib's conversions need texts too, and every
+crate that has any depends on `tgrs-core`. The design systems still take plain strings.
+Messages without arguments are written out once and given as `&'static str`, since views
+ask for them on every frame. Tests read the workspace's sources and fail when a key is
+missing or unused, or its arguments differ from the message's. Left in the code: log
+lines, `--help`, the errors of the config files and other start-up failures, search terms
+sent to `@gif`, and the keymap's descriptions, which are the user's own file.
+`crates/tgrs-core/locales` is a symbolic link, so that a packaged crate has the files.
+**Why**: the same text was written in several frontends, in slightly different words, and
+nothing could be translated. **Alternatives**: the loader in `tgrs-app`, as planned first
+(the labels of core and tdlib would have to move there, away from their types);
+`fluent-templates` or `i18n-embed` (macros and file watching for one embedded language);
+keys as generated Rust functions (a build step; the test finds the same mistakes).
+**Cost**: some messages are still put together from two, e.g. "Can't { $label }", which a
+language with cases may need to split.
+
+## 2026-12-23 One table of keyboard shortcuts; Xilem's event loop is ours
+
+**Decision**: the graphical frontends' shortcuts are a list in `session::shortcuts`: a chord
+such as `ctrl-shift-up` and its `Action`. A frontend only writes its toolkit's key press as
+a chord. `tgrs-xilem` runs Masonry's event loop itself (`run/`, on `masonry_winit` and
+`imaging_vello`, the versions Xilem uses) and takes the shortcuts out before Masonry sees
+them. The focus moves with two small widgets of `tgrs-xilem-ui` (`focus/`). **Why**: only
+GPUI had shortcuts, in its own code, and they were dead until something was clicked; Xilem
+has neither shortcuts nor a way to move the focus, and its text box writes the letter of
+`Ctrl+F`. **Alternatives**: a widget around the window that listens for keys (Masonry sends
+them to the focused widget first, and to none without a focus). **Cost**: two more direct
+dependencies to raise together with `xilem`.
+
+## 2026-12-23 gpui-component for the GPUI frontend's widgets
+
+**Decision**: `tgrs-gpui` uses `gpui-component` 1.1 (Apache-2.0, released this week, the
+widget library most GPUI apps use) for text boxes, buttons, the context menu, the picker's
+popover and tabs, and scrollbars. `tgrs-gpui-ui` wraps them and fills in its theme from the
+shared tokens. Without features: no syntax highlighting. `deny.toml` allows the licences of
+three of its dependencies (0BSD, CC0-1.0: no conditions) for those crates only. **Why**: our
+own text box was one line without undo or word movement, and menus had no keyboard. **Kept
+of our own**: what has no counterpart that fits: message text with spoilers and links
+(`SelectableText`), avatars (Telegram's colors and initials; theirs picks both itself),
+counts and the chat rows. **Alternatives**: `gpui-base` alone, its unstyled layer (more code
+here for the same look). **Cost**: about 60 more crates; its version is tied to `gpui`'s
+(`=0.3.0`), so both are raised together.
+
+## 2026-12-23 fontique for the system's fonts
+
+**Decision**: `tgrs_app::fonts` (feature `fonts`, the GUIs only) asks `fontique` 0.12
+(Linebender's, part of Parley, the version Xilem has) which family `sans-serif` or
+`monospace` is on this system, and for egui which file it is in. **Why**: GPUI knows only family names: with the default
+`sans-serif` it took any font, one without bold here; Parley takes all sans-serif fonts at
+once, and with them emoji without color; egui takes files. It loads fontconfig when it
+runs (`fontconfig-dlopen`), because eframe turns that on for its own `fontique`, and the two
+share the binding to fontconfig. **Alternatives**: `fontdb`, also here already,
+takes the first alias in fontconfig's files, installed or not; running `fc-match`.
+
+## 2026-12-23 What Xilem can't do yet
+
+**Decision**: some things differ in `tgrs-xilem` until its toolkit allows them. `Ctrl+B` and the
+other formatting keys format the whole message, because Masonry's text box doesn't tell what
+is selected; and the two-step password is shown while it is typed, because it can't hide its
+text. Menus open in the side panel, not at the pointer, and files can be dropped on the
+window only on X11 (winit). **Alternatives**: a text box of our own on `parley` (a second editor with input
+methods, selection and accessibility to keep up with Masonry's).
+
+## 2026-12-23 egui for a frontend, tested through its accessibility tree
+
+**Decision** (the user asked for the frontend): `tgrs-egui` uses `eframe` 0.38 with its default
+features but two: it draws with `wgpu`, which Xilem already brings, and has Wayland, X11 and a
+clipboard. `default_fonts` is off because tgrs bundles no fonts; only the tests use egui's, to
+look the same everywhere. `accesskit` is off because it can't be built here: egui takes
+`accesskit_unix` on `async-io` and Xilem on `tokio`, Cargo turns both on in one workspace, and
+the crate refuses that. So **screen readers can't read `tgrs-egui`** until one of them lets us
+choose. `winit` is named only to have its own default features. `egui_extras` loads pictures, GIFs and SVGs. The session's shortcuts are
+taken out of the raw input before egui sees it (`keys/`), so egui's own handling of `Ctrl+C`,
+`Ctrl+X` and `Ctrl+V` is off. The timeline is a list of our own (`molecules/list`), because
+egui's `ScrollArea` needs all heights up front and starts at the top. Its tests run the whole
+app over the demo backend, polled by hand, and read the screen back from the tree made for
+screen readers (`egui_kittest`, tests only). Files can be dropped on the window only on X11
+(winit). **Alternatives**: a patched copy of `egui-winit`
+(three thousand lines to keep up to date for one line of its manifest); `eframe` with `glow` (a
+second graphics stack); comparing
+screenshots, which change with every font and driver.
+
+## 2026-12-23 An empty gpui_platform_web
+
+**Decision**: `[patch.crates-io]` replaces GPUI's browser backend with an empty crate
+(`patches/gpui_platform_web`). **Why**: it is never compiled for a desktop, but Cargo still
+resolves it, and it wants exactly `unicode-properties` 0.1.3 while egui 0.38 needs 0.1.5, so
+the two can't be in one workspace. Remove it once GPUI allows newer versions.
+**Alternatives**: egui 0.36, two releases old; a workspace of its own for egui, outside the
+gates and the shared lock file.
+
+## 2026-12-23 Rune for a frontend, from git
+
+**Decision** (the user asked for the frontend): `tgrs-rune` uses
+[anomalyco/rune](https://github.com/anomalyco/rune) from git at a pinned revision. It has no
+releases, and `rune` on crates.io is a scripting language. Its default features are off and the
+ones for a desktop window, text, pictures and screen readers on; fonts are the system's, and only
+the tests build Rune's own in (`embedded-fonts`), to look the same everywhere. Rune calls
+`TelegramApp::poll` before each frame and after each handler, so handlers only dispatch the
+session's actions and `poll` applies their effects (focus, scrolling, the window's title). What
+changes while Rune lays the screen out, such as rows coming into view, is dispatched after the
+frame (`dispatch_later`). The session's shortcuts are taken before Rune's (`keys/`). Its tests
+run the whole app without a window over the demo backend and read the elements back.
+**Alternatives**: a fork or a vendored copy (ours to keep up to date). **Cost**: updating means
+moving the revision by hand and reading what changed, since the API promises nothing yet; a
+version of tgrs with this crate can't go to crates.io.
+
+## 2026-12-23 No `unsafe` at all
+
+**Decision** (the user): TDLib's synchronous call (`td_execute`) is bound in our fork of
+tdlib-rs, as `tdlib_rs::execute`, next to its other C calls. tgrs calls no C itself any more, so
+the workspace sets `unsafe_code = "forbid"`, which no module can allow. **Why**: one place holds
+the C API and its safety rules. **Alternatives**: keeping the binding in `tgrs-tdlib` (the entry
+of 2026-12-06). **Cost**: a difference more between the fork and upstream.
+
+## 2026-12-23 `tgrs-i18n` and `tgrs-assets`
+
+**Decision** (the user, QA selector: "Workspace, embedded"): the texts and their loader are a
+crate of their own, `tgrs-i18n`, below `tgrs-core`, because the model's labels need texts; the
+icons, the design tokens and finding the system's fonts are `tgrs-assets`. Neither depends on
+a workspace crate, so `Tokens` takes the font size and density, not the settings.
+Everything stays built into the binaries. **Why**: the domain crate no longer depends on
+Fluent, nor the application's services on what only the frontends draw with. **Alternatives**: files in
+`~/.config/tgrs/` that replace the built-in ones; generic libraries in repositories of their
+own.
+
+## 2026-12-23 `gui.fonts_fallback`: only the fonts the settings name
+
+**Decision** (the user, QA selector: "Empty box"): the GUIs draw text with `gui.font_family`
+and the families of `gui.fonts_fallback`, by default the system's `sans-serif`, `monospace`
+and `emoji`; a character none of them has is an empty box. `tgrs_assets::fonts` finds their
+files, and each toolkit is told to look for no others: egui without its `system_fonts`,
+Rune with `set_system_fonts(false)`, Xilem by giving Masonry another `FontContext` once its
+window exists (it has no option for it). The signs tgrs writes itself, such as the ticks of a
+read message, are in a font of 700 bytes, `assets/fonts/signs.ttf`, which comes after all
+others: Noto Sans has none. **Why**: looking through every font of the system
+costs time and memory at start, and picked fonts nobody chose. **Alternatives**: the list
+first and then the whole system (nothing missing, nothing saved). **Cost**: someone who reads
+a script that their `sans-serif` lacks has to name a font for it. GPUI's Linux platform always
+lists the system's fonts and takes what the list lacks from them; that can't be turned off
+from outside.
+
+## 2026-12-23 Wayland only
+
+**Decision** (the user's): tgrs is for Linux on Wayland, on modern compositors: Hyprland, niri
+and KWin have to work, sway and COSMIC may lack something, GNOME and X11 aren't supported.
+Without X11 in egui, Rune, GPUI and the terminal client. The clipboard is one module,
+`tgrs_app::clipboard`, on `wl-clipboard-rs` and the data-control protocol, instead of `arboard`,
+which wraps the same crate and brings X11; egui's text boxes use it too, for egui's own
+`clipboard` feature has both. No client draws its own title bar (egui's came with winit's
+defaults). Rune is without `accessibility` (the user's choice), `dbus` and `desktop-shell`:
+no tray, menus or portals of its own are used. **Why**: code that never runs here still has to
+be compiled, audited and loaded. **Cost**: no screen readers in tgrs-rune, no pasting with the
+middle button in tgrs-egui, no clipboard under GNOME. Xilem still compiles X11 in: Masonry's
+winit asks for it, and only a fork could take it out.
+
+## 2026-12-23 tgrs-xilem draws with `imaging_vello_gpu`, on Xilem's main branch
+
+**Decision** (the user, QA selector: "Pin Xilem's git main"): the GPU renderer of Vello
+(`vello_gpu`: strips worked out on the CPU, drawn with ordinary shaders) instead of classic Vello
+with its compute shaders. `imaging_vello_gpu` 0.0.4 needs an `imaging` that Xilem 0.5 doesn't
+have, so `xilem` and `masonry_winit` come from its repository, pinned to a commit. **Why**: scrolling
+the demo's chat takes the GPU 0.92 ms a frame instead of 1.45, and the CPU 2.00 ms instead of
+2.25, with the same memory (237 MB) and start (medians of 3, Radeon Vega, 1100x850).
+**Alternatives**: waiting for Xilem 0.6; patching 0.5 (a fork to keep). **Cost**: a git
+dependency until 0.6, and Vello's old renderer is still compiled in, for `xilem` itself names it.

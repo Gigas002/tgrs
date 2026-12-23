@@ -1,0 +1,140 @@
+# The crates
+
+Every crate of tgrs, what it may depend on and what it owns. **This structure is a
+rule**: a change to it needs a reason, the user's agreement, and lands here first. The
+template's `scripts/check_crates.py` (the `crates` gate) checks every manifest against the
+table and the diagram below. The layers and why they exist are in
+[ARCHITECTURE.md](../docs/ARCHITECTURE.md) §1 and §14; how they map onto this repository,
+its §0.
+
+Each crate sits in `crates/<name>/`.
+
+## The graph
+
+Arrows point from a crate to what it may depend on. Dependencies point down only.
+
+```mermaid
+flowchart TD
+    subgraph l0 [Frontends: binaries]
+        tgrs_ratatui[tgrs-ratatui]
+        tgrs_xilem[tgrs-xilem]
+        tgrs_gpui[tgrs-gpui]
+        tgrs_egui[tgrs-egui]
+        tgrs_rune[tgrs-rune]
+    end
+    subgraph l1 [Design systems: no domain logic]
+        tgrs_ratatui_ui[tgrs-ratatui-ui]
+        tgrs_xilem_ui[tgrs-xilem-ui]
+        tgrs_gpui_ui[tgrs-gpui-ui]
+        tgrs_egui_ui[tgrs-egui-ui]
+        tgrs_rune_ui[tgrs-rune-ui]
+    end
+    subgraph l2 [Shared application and desktop services]
+        tgrs_app[tgrs-app]
+    end
+    subgraph l3 [Backend adapter: TDLib conversion layer]
+        tgrs_tdlib[tgrs-tdlib]
+    end
+    subgraph l4 [Domain: pure types, rules, and message cache]
+        tgrs_core[tgrs-core]
+    end
+    subgraph l5 [Resources: what the binaries have built in]
+        tgrs_assets[tgrs-assets]
+        tgrs_i18n[tgrs-i18n]
+    end
+
+    tgrs_core --> tgrs_i18n
+    tgrs_app --> tgrs_assets
+    tgrs_ratatui --> tgrs_assets
+    tgrs_xilem --> tgrs_assets
+    tgrs_gpui --> tgrs_assets
+    tgrs_egui --> tgrs_assets
+    tgrs_rune --> tgrs_assets
+    tgrs_tdlib --> tgrs_i18n
+    tgrs_app --> tgrs_i18n
+    tgrs_ratatui --> tgrs_i18n
+    tgrs_xilem --> tgrs_i18n
+    tgrs_gpui --> tgrs_i18n
+    tgrs_egui --> tgrs_i18n
+    tgrs_rune --> tgrs_i18n
+    tgrs_tdlib --> tgrs_core
+    tgrs_app --> tgrs_core
+    tgrs_app --> tgrs_tdlib
+    tgrs_ratatui --> tgrs_core
+    tgrs_ratatui --> tgrs_tdlib
+    tgrs_ratatui --> tgrs_app
+    tgrs_ratatui --> tgrs_ratatui_ui
+    tgrs_xilem --> tgrs_tdlib
+    tgrs_xilem --> tgrs_app
+    tgrs_xilem --> tgrs_xilem_ui
+    tgrs_gpui --> tgrs_core
+    tgrs_gpui --> tgrs_tdlib
+    tgrs_gpui --> tgrs_app
+    tgrs_gpui --> tgrs_gpui_ui
+    tgrs_egui --> tgrs_core
+    tgrs_egui --> tgrs_tdlib
+    tgrs_egui --> tgrs_app
+    tgrs_egui --> tgrs_egui_ui
+    tgrs_rune --> tgrs_core
+    tgrs_rune --> tgrs_tdlib
+    tgrs_rune --> tgrs_app
+    tgrs_rune --> tgrs_rune_ui
+```
+
+## The rules
+
+<!-- crates:begin -->
+| Crate | Depends on | Tests also use | Restricted dependencies |
+| ----- | ---------- | -------------- | ----------------------- |
+| `tgrs-assets` |  |  | `serde_json` |
+| `tgrs-i18n` |  |  | `fluent-bundle` |
+| `tgrs-core` | `tgrs-i18n` |  |  |
+| `tgrs-tdlib` | `tgrs-i18n`, `tgrs-core` |  | `serde_json`, `tdlib-rs` |
+| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
+| `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
+| `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
+| `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component` |
+| `tgrs-egui-ui` |  |  | `egui`, `egui_extras`, `image` |
+| `tgrs-rune-ui` |  |  | `rune` |
+| `tgrs-ratatui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
+| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
+| `tgrs-gpui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
+| `tgrs-egui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui` | `egui_kittest` | `clap`, `eframe`, `egui`, `winit` |
+| `tgrs-rune` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui` |  | `clap`, `rune` |
+<!-- crates:end -->
+
+- **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
+  crates and restricted libraries its tests may add (`[dev-dependencies]`: a live test
+  driving a compositor or a bus). Anything else is an error.
+- **Restricted dependencies** are the libraries that decide a terminal, a toolkit, a
+  display protocol, a command line, a file format or a backend. Each may appear only in the
+  crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
+  §10. The restricted libraries:
+  <!-- restricted:begin -->
+  `clap`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rune`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `winit`, `xilem`
+  <!-- restricted:end -->
+- A table lists what is **allowed**, not what is used: an edge can be added here before
+  its first use.
+
+## Who owns what
+
+| Crate | Layer | Owns | Never |
+| ----- | ----- | ---- | ----- |
+| `tgrs-assets` | Resources | The shared icons (`Icon`) and design tokens (`Tokens`), embedded from the repository's [assets/](../assets/), and the system's fonts (`fonts`) | a toolkit's types |
+| `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` and the Fluent files embedded from [assets/locales/](../assets/locales/) | deciding which text to show |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`) | IO, TDLib, rendering, config |
+| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` | replacing `tdlib-rs`, rendering, CLI, config |
+| `tgrs-app` | Application and desktop services | Shared view-models (`session`: screen state, actions, `update`), every request to Telegram and its answer (`bridge`: sign-in, the database's key, the ordered queues, the offline demo), shared config (`config.toml`, `theme.toml`), resolved settings, XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
+| `tgrs-ratatui-ui` | Design system (Ratatui) | The terminal's look: `tokens/`, `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
+| `tgrs-xilem-ui` | Design system (Xilem) | The Xilem GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `atoms/`, `molecules/`, `icons/` (draws the SVGs it is given) on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs-gpui-ui` | Design system (GPUI) | The GPUI GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `icons/` (serves the SVGs it is given), `atoms/`, `molecules/` on GPUI and gpui-component, which gets its theme here, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs-egui-ui` | Design system (egui) | The egui GUI's look: `tokens/` (filled in by the frontend from the shared design tokens, and egui's style and fonts made of them), `icons/` (draws the SVGs it is given), `atoms/`, `molecules/` on egui, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs-rune-ui` | Design system (Rune) | The Rune GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `icons/` (draws the SVGs it is given), `atoms/`, `molecules/` on Rune, from plain values | domain types; it never depends on a workspace crate |
+| `tgrs-ratatui` | Frontend (Ratatui TUI) | The Ratatui TUI binary: cli, keymap, TUI theme adapter, external `$EDITOR`, app loop, screens (state, view model, view) and widgets | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-xilem` | Frontend (Xilem GUI) | The Xilem GUI binary: cli, bridge, screens, widgets | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-gpui` | Frontend (GPUI GUI) | The GPUI binary: cli, key bindings, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-egui` | Frontend (egui GUI) | The egui binary: cli, keys, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
+| `tgrs-rune` | Frontend (Rune GUI) | The Rune binary: cli, keys, screens drawing the shared session | TDLib calls outside `tgrs-tdlib` |
+
+**Headless first**: everything tgrs does runs without a UI, so every frontend and the
+tests share it and behave the same; a frontend only reads input and draws.

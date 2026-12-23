@@ -5,16 +5,20 @@ usability problems and code-quality debt; fix what should be fixed, one commit e
 before/after evidence; and write the report as `docs/AUDIT.md`, from
 [`templates/AUDIT.md`](../templates/AUDIT.md).
 
-An audit changes code only through findings: every commit on the audit branch fixes
-something the report lists.
+An audit changes code only through findings: apart from the dependency bump and the
+changelog commit, every commit on the audit branch fixes something the report lists.
 
 ## 1. Baseline
 
 Before reading or changing anything, record where you start. Every "before" number comes
 from here.
 
+First ask the user, in the QA selector (AGENTS.md rule 9), which branch the audit goes
+into (`chore/audit` recommended); the questions about findings come later (§4).
+
 ```sh
-git switch -c chore/audit
+git switch -c chore/audit                     # or the branch the user picked
+cargo update                                  # lock changed: commit `chore: bump deps`
 base=$(git rev-parse --short HEAD)
 scratch=$(mktemp -d)                          # outside the repository
 git worktree add "$scratch/base" "$base"      # the untouched code, for comparisons
@@ -32,7 +36,7 @@ you generate (in the scratch dir, never real user data), measured on the base bi
 
 ## 2. Read everything
 
-Read [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`docs/CRATES.md`](../CRATES.md)
+Read [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`crates/README.md`](../../crates/README.md)
 first: they define what a violation is. Then read every source file, the docs, the
 examples, the CI workflows and the manifests. For each module, ask the questions below;
 note every suspicion with a file and line. The list comes from defects that real audits of
@@ -48,7 +52,7 @@ projects built from this template found.
   the tokens.
 - Ports: time, input, a terminal or a network used directly where a test needs a fake; a
   mock library instead of hand-written fakes.
-- `scripts/check_crates.py` passing, and `docs/CRATES.md` saying what the code does
+- `scripts/check_crates.py` passing, and `crates/README.md` saying what the code does
   (owners, restricted libraries).
 - Docs that contradict the code or each other (AGENTS.md rule 12).
 
@@ -114,9 +118,9 @@ Most severe first, one commit per finding:
 2. Fix the code.
 3. **Prove the test**: `git stash push -- <the fixed source files>`, run the test and see
    it fail, `git stash pop`, see it pass.
-4. CHANGELOG line under Unreleased (Fixed / Security / Changed); docs that described the
-   old behaviour.
-5. `scripts/gates.sh` and `scripts/stress.sh 20`, then commit: `fix(scope): ...` with
+4. Docs that described the old behaviour. The CHANGELOG line comes later, with the
+   others (§7).
+5. `scripts/gates.sh quick` and `scripts/stress.sh 20`, then commit: `fix(scope): ...` with
    what happened, why, and how it was verified (numbers for performance).
 
 Not everything gets fixed. A finding is **accepted** when fixing it is a product decision
@@ -126,6 +130,9 @@ behaviour they may rely on, or when an architecture finding has more than one re
 fix.
 
 ## 5. Measure after
+
+Run the full `scripts/gates.sh` on the final tree first; fix what it finds as more
+findings.
 
 Run the same scenarios on the final tree against the base binary, with
 `scripts/measure.py`, in one invocation so the runs interleave:
@@ -150,8 +157,10 @@ claims: every commit hash exists, every number came from a run. Commit it:
 
 ## 7. Version and wrap up
 
-1. Bump the version as [`RELEASE.md`](RELEASE.md) describes (minor before 1.0), in its own
+1. The changelog commit (WORKFLOW.md § Commits): a line under Unreleased (Fixed /
+   Security / Changed) for every user-visible fix, `docs: update changelog`.
+2. Bump the version as [`RELEASE.md`](RELEASE.md) describes (minor before 1.0), in its own
    commit: `chore: bump crates to X.Y.Z`. The CHANGELOG keeps `## [Unreleased]`: no date.
-2. `git worktree remove "$scratch/base"`; delete the scratch dir.
-3. Report to the user: the findings by severity, the numbers, what's left for them to
+3. `git worktree remove "$scratch/base"`; delete the scratch dir.
+4. Report to the user: the findings by severity, the numbers, what's left for them to
    decide. Don't push.

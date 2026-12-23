@@ -1,0 +1,239 @@
+//! The whole app over the offline demo backend, for tests: the mouse and the keys go
+//! through Rune, which draws without a window, and what is shown is read back from its
+//! elements. Nothing waits: the backend is polled by hand until it has nothing left to do,
+//! so a test always sees the same thing.
+
+use std::{
+    ffi::OsString,
+    future::Future,
+    path::PathBuf,
+    pin::Pin,
+    sync::Arc,
+    task::{Context, Waker},
+};
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use tgrs_app::{
+    bridge::{BackendCommand, BackendEvent, run_demo_backend},
+    settings::{SharedCliOverrides, SharedSettings},
+};
+use tgrs_tdlib::store::Store;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use super::TelegramApp;
+
+/// Seconds between two frames.
+const FRAME: f64 = 1.0 / 60.0;
+/// Seconds after which nothing moves any more.
+const MOMENT: f64 = 1.0;
+
+/// The window's size.
+const SIZE: Place = (1100.0, 800.0);
+
+/// A place in the window.
+pub(crate) type Place = (f32, f32);
+
+/// The app as it runs, over the demo's chats: Alice, a forum about Rust, a group about design
+/// and an archived channel.
+pub(crate) struct DemoApp {
+    pub(crate) runtime: Runtime<TelegramApp>,
+    asked: UnboundedReceiver<BackendCommand>,
+    to_backend: UnboundedSender<BackendCommand>,
+    answers: UnboundedReceiver<BackendEvent>,
+    to_app: UnboundedSender<BackendEvent>,
+    backend: Pin<Box<dyn Future<Output = ()>>>,
+    sent: Vec<BackendCommand>,
+}
+
+impl DemoApp {
+    /// The app just after it started.
+    pub(crate) fn new() -> Self {
+        let home = |name: &str| (name == "HOME").then(|| OsString::from("/nonexistent"));
+        let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
+        crate::install_design(&settings.gui);
+        let store = Arc::new(Store::default());
+        let (commands, asked) = unbounded_channel();
+        let (to_app, received) = unbounded_channel();
+        let app = TelegramApp::new(settings, Arc::clone(&store), commands, received, None);
+        let (to_backend, commands_rx) = unbounded_channel();
+        let (events, answers) = unbounded_channel();
+        let env = Env::new(true, 1.0);
+        let mut app = Self {
+            runtime: crate::window(app, &[], None).headless_runtime(SIZE, env),
+            asked,
+            to_backend,
+            answers,
+            to_app,
+            backend: Box::pin(run_demo_backend(store, commands_rx, events)),
+            sent: Vec::new(),
+        };
+        app.settle();
+        app.sent.clear();
+        app
+    }
+
+    /// The app with the chat called `title` open.
+    pub(crate) fn in_chat(title: &str) -> Self {
+        let mut app = Self::new();
+        app.click(title);
+        app.sent.clear();
+        app
+    }
+
+    /// Draws until nothing changes any more, with everything asked for done.
+    pub(crate) fn settle(&mut self) {
+        loop {
+            // What a handler asks of the layout is answered a frame later
+            for _ in 0..3 {
+                self.runtime.frame(MOMENT);
+            }
+            while let Ok(command) = self.asked.try_recv() {
+                // The demo would copy it for real
+                if !matches!(command, BackendCommand::CopyText(_)) {
+                    self.to_backend.send(command.clone()).unwrap();
+                }
+                self.sent.push(command);
+            }
+            let waker = &mut Context::from_waker(Waker::noop());
+            assert!(self.backend.as_mut().poll(waker).is_pending());
+            let mut quiet = true;
+            while let Ok(event) = self.answers.try_recv() {
+                self.to_app.send(event).unwrap();
+                quiet = false;
+            }
+            if quiet {
+                return;
+            }
+        }
+    }
+
+    /// The backend says `event`.
+    pub(crate) fn backend_says(&mut self, event: BackendEvent) {
+        self.to_app.send(event).unwrap();
+        self.settle();
+    }
+
+    /// What was asked of the backend since the last time.
+    pub(crate) fn sent(&mut self) -> Vec<BackendCommand> {
+        std::mem::take(&mut self.sent)
+    }
+
+    /// Where the last thing on the screen is that says `text`, alone or in more: a chat's
+    /// row comes before its header.
+    fn find(&self, text: &str) -> Option<[f32; 4]> {
+        let elements = self.runtime.elements().into_iter().rev();
+        let mut said = elements.filter(|element| {
+            let says = |words: &Option<String>| words.as_ref().is_some_and(|w| w.contains(text));
+            let [_, y, _, height] = element.rect;
+            // Rows just out of view are built as well
+            let in_view = !element.exiting && y + height > 0.0 && y < SIZE.1;
+            in_view && (says(&element.text) || says(&element.accessible_name))
+        });
+        said.next().map(|element| element.rect)
+    }
+
+    #[track_caller]
+    pub(crate) fn shows(&self, texts: &[&str]) {
+        for text in texts {
+            assert!(self.find(text).is_some(), "{text:?} isn't shown");
+        }
+    }
+
+    #[track_caller]
+    pub(crate) fn hides(&self, text: &str) {
+        assert!(self.find(text).is_none(), "{text:?} is shown");
+    }
+
+    /// Where `text` is.
+    #[track_caller]
+    pub(crate) fn place(&self, text: &str) -> Place {
+        let found = self.find(text);
+        let [x, y, w, h] = found.unwrap_or_else(|| panic!("{text:?} isn't shown"));
+        (x + w / 2.0, y + h / 2.0)
+    }
+
+    /// Clicks on what says `text`.
+    #[track_caller]
+    pub(crate) fn click(&mut self, text: &str) {
+        self.click_at(self.place(text));
+    }
+
+    /// Clicks there.
+    pub(crate) fn click_at(&mut self, at: Place) {
+        self.drag(at, at);
+    }
+
+    /// Opens the menu of what says `text`.
+    #[track_caller]
+    pub(crate) fn right_click(&mut self, text: &str) {
+        let (x, y) = self.place(text);
+        self.runtime.pointer_move(x, y);
+        self.runtime.secondary_down(x, y);
+        self.runtime.secondary_up(x, y);
+        self.settle();
+    }
+
+    /// Turns the mouse wheel there, up when `by` is above zero.
+    pub(crate) fn wheel(&mut self, at: Place, by: f32) {
+        self.runtime.pointer_move(at.0, at.1);
+        self.runtime.wheel(at.0, at.1, by);
+        self.settle();
+    }
+
+    /// Drags the mouse from one place to another.
+    pub(crate) fn drag(&mut self, from: Place, to: Place) {
+        self.runtime.pointer_move(from.0, from.1);
+        self.runtime.frame(FRAME);
+        self.runtime.pointer_down(from.0, from.1);
+        self.runtime.frame(FRAME);
+        if from != to {
+            self.runtime.pointer_move(to.0, to.1);
+            self.runtime.frame(FRAME);
+        }
+        self.runtime.pointer_up(to.0, to.1);
+        self.settle();
+    }
+
+    /// Presses `keys` one after the other, such as `ctrl+f Escape`.
+    pub(crate) fn press(&mut self, keys: &str) {
+        for chord in keys.split_whitespace() {
+            let (modifiers, name) = chord.rsplit_once('+').unwrap_or(("", chord));
+            let has = |modifier| modifiers.split('+').any(|m| m == modifier);
+            let mods = Mods {
+                shift: has("shift"),
+                cmd: has("ctrl"),
+                alt: has("alt"),
+                ctrl: has("ctrl"),
+                logo: false,
+            };
+            let key = match name {
+                "Enter" => Key::Enter,
+                "Escape" => Key::Escape,
+                "Up" => Key::Up,
+                "Down" => Key::Down,
+                _ if mods.ctrl => Key::Command(name.parse().unwrap()),
+                _ => Key::Text(name.to_owned()),
+            };
+            self.runtime.key(KeyEvent { key, mods });
+            self.settle();
+        }
+    }
+
+    /// Types `text` where the focus is.
+    pub(crate) fn type_text(&mut self, text: &str) {
+        for letter in text.chars() {
+            self.runtime.key(KeyEvent {
+                key: Key::Text(letter.into()),
+                mods: Mods::NONE,
+            });
+        }
+        self.settle();
+    }
+
+    /// Drops files on the middle of the window.
+    pub(crate) fn drop_files(&mut self, files: &[&str]) {
+        let files = files.iter().map(PathBuf::from).collect();
+        self.runtime.drop_files(files, Some((700.0, 400.0)));
+        self.settle();
+    }
+}

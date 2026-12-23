@@ -11,9 +11,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  BINARY_CRATES: '["tgrs"]'
-  # Empty while libtgrs depends on tdlib-rs through git, which crates.io rejects.
-  # In dependency order once publishable: '["libtgrs", "tgrs"]'.
+  BINARY_CRATES: '["tgrs-ratatui", "tgrs-xilem", "tgrs-gpui", "tgrs-egui", "tgrs-rune"]'
+  # Empty while tgrs-tdlib depends on tdlib-rs through git, which crates.io rejects.
+  # In dependency order once publishable: '["tgrs-core", "tgrs-tdlib", "tgrs-app", "tgrs-ratatui-ui", "tgrs-xilem-ui", "tgrs-gpui-ui", "tgrs-egui-ui", "tgrs-rune-ui", "tgrs-ratatui", "tgrs-xilem", "tgrs-gpui", "tgrs-egui", "tgrs-rune"]'.
   PUBLISH_CRATES: '[]'
 
 jobs:
@@ -79,22 +79,24 @@ jobs:
           files: "*.tar.gz"
           generate_release_notes: true
 
-  publish-crates-io:
-    needs: [configure, github-release]
-    strategy:
-      max-parallel: 1
-      matrix:
-        package: ${{ fromJSON(needs.configure.outputs.publish) }}
-
-    name: publish (${{ matrix.package }})
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && needs.configure.outputs.publish != '[]'
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: Publish crate
-        run: cargo publish -p ${{ matrix.package }}
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+  # crates.io publishing is off for now (2026-12-21): a tag makes the GitHub release only.
+  # Uncomment this job to publish again.
+  # publish-crates-io:
+  #   needs: [configure, github-release]
+  #   strategy:
+  #     max-parallel: 1
+  #     matrix:
+  #       package: ${{ fromJSON(needs.configure.outputs.publish) }}
+  #
+  #   name: publish (${{ matrix.package }})
+  #   runs-on: ubuntu-latest
+  #   if: github.event_name == 'push' && needs.configure.outputs.publish != '[]'
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #
+  #     - uses: dtolnay/rust-toolchain@stable
+  #
+  #     - name: Publish crate
+  #       run: cargo publish -p ${{ matrix.package }}
+  #       env:
+  #         CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

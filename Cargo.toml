@@ -1,5 +1,22 @@
 [workspace]
-members = ["libtgrs", "tgrs", "tgrs-tui-ui"]
+members = [
+    "crates/tgrs-assets",
+    "crates/tgrs-i18n",
+    "crates/tgrs-core",
+    "crates/tgrs-tdlib",
+    "crates/tgrs-app",
+    "crates/tgrs-ratatui-ui",
+    "crates/tgrs-ratatui",
+    "crates/tgrs-xilem-ui",
+    "crates/tgrs-xilem",
+    "crates/tgrs-gpui-ui",
+    "crates/tgrs-gpui",
+    "crates/tgrs-egui-ui",
+    "crates/tgrs-egui",
+    "crates/tgrs-rune-ui",
+    "crates/tgrs-rune",
+]
+exclude = ["patches"]
 resolver = "3"
 
 [workspace.package]
@@ -11,30 +28,50 @@ repository = "https://github.com/Gigas002/tgrs"
 version = "0.2.1"
 
 [workspace.dependencies]
-arboard = { version = "3", default-features = false, features = [
-    "wayland-data-control",
-] }
 ashpd = { version = "0.14", default-features = false, features = [
-    "tokio",
+    "async-io",
     "open_uri",
 ] }
 clap = { version = "4", features = ["derive"] }
 crossterm = { version = "0.29", features = ["event-stream"] }
-zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-secret-service-keyring-store", branch = "zbus-6", features = [
+zbus-secret-service-keyring-store = { version = "2", features = [
     "crypto-rust",
 ] }
+# Without `clipboard`, which brings X11 in, `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants
+# another async runtime than Xilem's (docs/DECISIONS.md)
+eframe = { version = "0.38", default-features = false, features = [
+    "links",
+    "wayland",
+    "wgpu",
+] }
+egui = "0.38"
+egui_extras = { version = "0.38", default-features = false, features = [
+    "file",
+    "gif",
+    "image",
+    "svg",
+    "webp",
+] }
+egui_kittest = "0.38"
+fluent-bundle = "0.16"
+# The version Xilem has. All of them have to find fontconfig the same way, and egui looks
+# for it when it runs
+fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
 futures = { version = "0.3", default-features = false, features = [
     "std",
     "async-await",
 ] }
 getrandom = "0.4"
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["wayland"] }
+gpui-component = "1.1"
 image = { version = "0.25", default-features = false, features = [
     "gif",
     "jpeg",
     "png",
     "webp",
 ] }
-jiff = { version = "1.0.1", default-features = false, features = [
+jiff = { version = "1", default-features = false, features = [
     "std",
     "tz-system",
     "tzdb-zoneinfo",
@@ -68,15 +105,74 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
     "std",
 ] }
 unicode-width = "0.2"
-wl-clipboard-rs = "0.9.5"
+usvg = "0.47"
+# Without what draws nothing here: X11, `accessibility`, `dbus` and `desktop-shell`
+rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
+    "animated",
+    "cpu-boot",
+    "gif",
+    "icons",
+    "jpeg",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "svg",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "uber-shaders",
+    "virtual-list",
+    "webp",
+] }
+wl-clipboard-rs = "0.9"
+# Without X11, and without its own title bar: Hyprland, niri, KWin and the like draw one
+winit = { version = "0.30", default-features = false, features = [
+    "rwh_06",
+    "wayland",
+    "wayland-dlopen",
+] }
+# Between releases, for a renderer that `imaging_vello_gpu` 0.0.4 fits: 0.5 is too old.
+# Back to crates.io with 0.6
+xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d" }
+masonry_winit = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
+imaging_vello_gpu = "0.0.4"
+
+# Empty: only for the web, and its exact `unicode-properties` keeps egui out
+# (docs/DECISIONS.md). Remove once GPUI allows newer versions.
+[patch.crates-io]
+gpui_platform_web = { path = "patches/gpui_platform_web" }
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]
 opt-level = 3
+
+# Keep Xilem/Masonry/Vello/Parley rendering and text shaping snappy in dev builds.
+[profile.dev.package.vello_gpu]
+opt-level = 2
+[profile.dev.package.vello_common]
+opt-level = 2
+[profile.dev.package.glifo]
+opt-level = 2
+[profile.dev.package.parley]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 2
+[profile.dev.package.skrifa]
+opt-level = 2
+[profile.dev.package.masonry]
+opt-level = 2
+[profile.dev.package.masonry_core]
+opt-level = 2
+[profile.dev.package.xilem]
+opt-level = 2
+[profile.dev.package.xilem_masonry]
+opt-level = 2
+[profile.dev.package.usvg]
+opt-level = 2
 
 [profile.release]
 strip = true
 
 [workspace.lints.rust]
 missing_docs = "warn"
-unsafe_code = "deny"
+unsafe_code = "forbid"

@@ -1,0 +1,214 @@
+use tgrs_app::{
+    bridge::{AuthPrompt, BackendCommand, BackendEvent},
+    session::Input,
+};
+
+use super::{input_key, test_support::DemoApp};
+
+fn sent_texts(app: &mut DemoApp) -> Vec<String> {
+    let texts = app.sent().into_iter().filter_map(|command| match command {
+        BackendCommand::SendMessage { text, .. } => Some(text),
+        _ => None,
+    });
+    texts.collect()
+}
+
+fn copied(app: &mut DemoApp) -> Option<String> {
+    app.sent().into_iter().find_map(|command| match command {
+        BackendCommand::CopyText(text) => Some(text),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_chat_opens_and_a_message_is_sent() {
+    let mut app = DemoApp::new();
+    app.shows(&["Alice", "Linebender & GPUI", "UI Design Notes"]);
+    app.click("UI Design Notes");
+    app.shows(&[
+        "Night theme palette matches official tdesktop.",
+        "3 members",
+    ]);
+    app.click("Write a message");
+    app.type_text("hello");
+    app.press("Enter");
+    assert_eq!(sent_texts(&mut app), ["hello"]);
+    app.shows(&["hello"]);
+    assert!(app.runtime.state.session.composer.text.is_empty());
+}
+
+#[test]
+fn shift_enter_starts_a_line_and_ctrl_b_marks_bold() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.type_text("one");
+    app.press("shift+Enter ctrl+b");
+    app.type_text("two");
+    app.press("Enter");
+    assert_eq!(sent_texts(&mut app), ["one\n**two**"]);
+}
+
+#[test]
+fn a_shortcut_doesnt_write_its_letter() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.type_text("draft");
+    app.press("ctrl+f");
+    app.shows(&["Search messages"]);
+    app.type_text("HOLLOW");
+    app.press("Enter");
+    let session = &app.runtime.state.session;
+    assert_eq!(session.overlay.input(), Some("HOLLOW"));
+    assert_eq!(session.composer.text, "draft");
+    app.press("Escape");
+    app.hides("Search messages");
+}
+
+#[test]
+fn up_edits_the_last_message_when_nothing_is_written() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.type_text("x");
+    app.press("Up");
+    assert!(app.runtime.state.session.composer_vm().banner.is_none());
+    app.press("Enter Up");
+    assert!(app.runtime.state.session.composer_vm().banner.is_some());
+    assert_eq!(app.runtime.state.session.composer.text, "x");
+}
+
+#[test]
+fn the_menu_of_a_message_replies_and_a_click_beside_it_closes_it() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.right_click("Notice how short");
+    app.shows(&["Copy text", "Delete for everyone"]);
+    app.click_at((500.0, 100.0));
+    app.hides("Copy text");
+    app.right_click("Notice how short");
+    app.click("Reply");
+    app.hides("Copy text");
+    assert!(app.runtime.state.session.composer_vm().banner.is_some());
+}
+
+#[test]
+fn the_keyboard_goes_through_the_menu() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.right_click("Notice how short");
+    app.press("Down Enter");
+    app.hides("Copy text");
+    assert!(app.runtime.state.session.composer_vm().banner.is_some());
+    // The composer has it now
+    app.type_text("answer");
+    app.press("Enter");
+    assert_eq!(sent_texts(&mut app), ["answer"]);
+}
+
+#[test]
+fn dragging_over_messages_selects_them() {
+    let mut app = DemoApp::in_chat("Alice");
+    let from = app.place("Notice how short");
+    let to = app.place("render cleanly too");
+    app.drag((1080.0, from.1), (1080.0, to.1));
+    app.shows(&["Forward (2)", "Delete (2)"]);
+    app.click("Cancel");
+    app.hides("Forward (2)");
+}
+
+#[test]
+fn dragging_over_text_selects_it() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    let (x, y) = app.place("Hey! Testing");
+    app.drag((x, y), (x + 400.0, y));
+    app.hides("Forward");
+    app.press("ctrl+c");
+    let copied = copied(&mut app).unwrap();
+    assert!(
+        !copied.is_empty() && "Hey! Testing the new GPUI frontend for tgrs?".ends_with(&copied)
+    );
+}
+
+#[test]
+fn an_emoji_from_the_picker_goes_into_the_message() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("emoji");
+    app.click("Emoji");
+    app.click("😂");
+    assert_eq!(app.runtime.state.session.composer.text, "😂");
+    app.shows(&["Stickers"]);
+    app.click("emoji");
+    app.hides("Stickers");
+}
+
+#[test]
+fn a_press_beside_the_picker_closes_it() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("emoji");
+    app.shows(&["Stickers"]);
+    app.click("UI Design Notes");
+    app.hides("Stickers");
+    app.shows(&["3 members"]);
+}
+
+#[test]
+fn a_forum_shows_its_topics() {
+    let mut app = DemoApp::in_chat("Linebender & GPUI");
+    app.shows(&["All messages", "GPUI vs Xilem"]);
+    app.click("back");
+    app.hides("GPUI vs Xilem");
+}
+
+#[test]
+fn the_profile_opens_beside_the_chat() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    app.click("info");
+    app.shows(&["Chat Info", "Videos", "Ferris"]);
+    app.click("close");
+    app.hides("Chat Info");
+}
+
+#[test]
+fn the_button_in_the_header_opens_the_chats_menu() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("more");
+    app.shows(&["View profile"]);
+    app.press("Escape");
+    app.hides("View profile");
+}
+
+#[test]
+fn dropped_files_are_asked_about() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.drop_files(&["/tmp/photo.png"]);
+    app.shows(&["photo.png"]);
+}
+
+#[test]
+fn a_password_is_shown_only_when_asked_for() {
+    let mut app = DemoApp::new();
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Password));
+    app.runtime.click(input_key(Input::Auth));
+    app.type_text("secret");
+    assert_eq!(app.runtime.state.session.auth.input, "secret");
+    // Never for screen readers; on the screen as dots until then
+    app.hides("secret");
+    app.hides("eye_off");
+    app.click("eye");
+    app.shows(&["eye_off"]);
+    assert!(app.runtime.state.show_secret);
+}
+
+#[test]
+fn a_long_chat_scrolls_and_the_button_goes_back_down() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.runtime.paste("line\n".repeat(60) + "end");
+    app.press("Enter");
+    app.shows(&["end"]);
+    app.hides("Hey! Testing");
+    app.hides("down");
+    app.wheel((700.0, 400.0), 5000.0);
+    app.shows(&["Hey! Testing", "down"]);
+    app.click("down");
+    app.hides("Hey! Testing");
+    app.hides("down");
+}

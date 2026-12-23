@@ -1,0 +1,272 @@
+# The screens every frontend draws: lists, chats, the composer, panels and menus.
+
+## composer
+
+composer-no-sticker-sets-installed = No sticker sets installed
+composer-loading-sticker-sets = Loading sticker sets…
+composer-this-set-has-no-stickers = This set has no stickers
+composer-loading-stickers = Loading stickers…
+composer-editing-message = Editing message #{ $id }
+composer-replying-to = Replying to #{ $id }: { $quote }
+composer-inline-bot = INLINE BOT
+composer-loading = Loading…
+composer-no-results = No results
+composer-emoji = Emoji
+composer-stickers = Stickers
+composer-gifs = GIFs
+composer-gif-hint = Pick a GIF search or type @gif <query> in the composer:
+composer-write-a-message = Write a message...
+
+## session
+
+notice-username-rules = A username has 4-32 letters, digits or _
+notice-no-forwarding = This chat doesn't allow forwarding its messages
+notice-that-message-is-gone = That message is gone
+notice-no-file-dialog = No file dialog on this desktop: drop files here instead
+notice-sign-in = { $alert }. Not you? Review the active sessions.
+notice-cant-load-your-profile = Can't load your profile
+notice-no-profile = No profile
+notice-profile-saved = Profile saved.
+notice-today = Today
+notice-unknown = Unknown
+notice-copied =
+    { $count ->
+        [one] Copied message
+       *[other] Copied { $count } messages
+    }
+notice-edit-not-own = Only your own messages can be edited
+notice-no-caption = Stickers and round videos have no caption
+notice-no-links = This message has no links
+notice-not-a-reply = This message isn't a reply in this chat
+notice-report-own = You can't report your own message
+
+## overlay
+
+overlay-report-messages-only = This chat can only be reported with its messages: select one in the chat and report it.
+
+## auth
+
+auth-connecting = Connecting to Telegram…
+auth-connecting-hint = Initializing TDLib session
+auth-phone = Sign in to Telegram
+auth-phone-hint = Enter your phone number with country code (e.g. +15551234567), or sign in with a QR code.
+auth-qr = Scan QR Code
+auth-qr-hint = Open Telegram on your phone → Settings → Devices → Link Desktop Device.
+auth-code = Verification Code
+auth-code-hint = Enter the login code sent by Telegram.
+auth-email = Email Address
+auth-email-hint = Telegram requires an email address to continue.
+auth-email-code = Email Code
+auth-email-code-hint = Enter the verification code sent to your email.
+auth-two-step = Two-Step Verification
+auth-two-step-hint = Enter your Telegram cloud password.
+auth-register = Create Account
+auth-register-hint = Enter your first name (and optional last name).
+auth-ready = Ready
+auth-password = Password
+auth-first-name = First name
+auth-placeholder = Type here…
+auth-last-name-optional = Last name (optional)
+auth-continue = Continue
+auth-use-qr = Log in with QR Code
+
+## chat
+
+chat-view-empty = Select a chat to start messaging
+chat-view-unread =
+    { $count ->
+        [one] { $count } unread message
+       *[other] { $count } unread messages
+    }
+chat-view-topic = Topic: { $name }
+chat-view-forum = forum
+chat-view-chat = Chat { $id }
+chat-view-forward = Forward ({ $count })
+chat-view-copy = Copy ({ $count })
+chat-view-delete = Delete ({ $count })
+chat-view-cancel = Cancel
+chat-view-pinned-message = Pinned message
+chat-view-pinned-message-number = Pinned message #{ $number }
+
+## chat-list
+
+chat-list-forum = Forum { $id }
+chat-list-loading-topics = Loading topics…
+chat-list-topics =
+    { $count ->
+        [one] { $count } topic
+       *[other] { $count } topics
+    }
+
+## drawer
+
+shortcut-send = Enter — Send message / Shift+Enter — Newline
+shortcut-bold = Ctrl+B / Ctrl+I — Bold (**text**) / Italic (__text__)
+shortcut-strike = Ctrl+Shift+X / M / P — Strike (~~) / Code (`) / Spoiler (||)
+shortcut-paste = Ctrl+V — Paste text, clipboard image, or copied files
+shortcut-drop = Drag & drop files onto chat — Send media/files with optional caption
+shortcut-edit-last = ↑ (empty composer) — Edit last outgoing message
+shortcut-copy = Ctrl+C — Copy highlighted text or selected messages
+shortcut-find = Ctrl+F — Search messages in current chat
+shortcut-chats = Ctrl+K — Focus sidebar chat search
+shortcut-next-chat = Alt+↑/↓ or Ctrl+PgUp/PgDn — Previous / Next chat
+shortcut-next-folder = Ctrl+Shift+↑/↓ — Previous / Next folder
+shortcut-open-pinned = Ctrl+1..8 — Open pinned chat 1..8 · Ctrl+0 Saved · Ctrl+9 Archive
+shortcut-mark-read = Ctrl+R — Toggle chat read/unread
+shortcut-close = Esc — Close popover, drawer, reply, or selection
+shortcut-select-text = Drag inside bubble — Select text; right-click for Quote & Reply
+shortcut-reply = Double-click message row — Quick reply
+shortcut-jump = Click reply quote — Jump to original; click ↩ (Ctrl+Click ↓ for bottom)
+shortcut-menu = Right-click chat or message — Context menu & reactions
+shortcut-select = Ctrl+Click or drag across rows — Multi-select for copy/forward/delete
+shortcut-inline-bot = @gif / @pic / @vid <query> — Inline bot results
+shortcut-config = Config — ~/.config/tgrs/config.toml (shared by every tgrs frontend)
+drawer-searching = Searching…
+drawer-nothing-found = Nothing found
+drawer-on = On
+drawer-off = Off
+drawer-always = Always { $name }
+drawer-never = Never { $name }
+drawer-no-exception = No exception
+drawer-once-more-to-confirm = Once more to confirm
+drawer-report = Report
+drawer-report-hint = To Telegram's moderators, with the message
+drawer-waiting-for-telegram = Waiting for Telegram…
+drawer-what-is-wrong-optional = What is wrong (optional)
+drawer-what-is-wrong = What is wrong
+drawer-send-the-report = Send the report
+drawer-reactions = Reactions
+drawer-no-reactions-allowed-here = No reactions allowed here
+drawer-open-a-link = Open a link
+drawer-shortcuts-guide = Shortcuts & guide
+drawer-edit-profile = Edit profile
+drawer-saving = Saving…
+drawer-save = Save
+drawer-update-your-telegram-profile = Update your Telegram profile
+drawer-find-username = Find @username
+drawer-press-enter-to-open-the = Press Enter to open the chat
+drawer-search-messages = Search messages
+drawer-search-this-chat = Search this chat
+drawer-press-enter-to-search = Press Enter to search
+drawer-search-all-chats = Search all chats
+drawer-search-every-chat = Search every chat
+drawer-pinned-messages = Pinned messages
+drawer-no-pinned-messages = No pinned messages
+drawer-open-media = Open media
+drawer-topics = Topics
+drawer-all-messages = All messages
+drawer-view-the-entire-forum = View the entire forum
+drawer-forward-to = Forward to…
+drawer-select-a-destination-chat = Select a destination chat
+drawer-search-chats = Search chats
+drawer-hide-sender-name-send-as = Hide sender name (send as copy)
+drawer-forward-without-the-author-header = Forward without the author header
+drawer-no-matching-chats = No matching chats
+drawer-send-media = Send media
+drawer-more-files =
+    { $count ->
+        [one] +{ $count } more file
+       *[other] +{ $count } more files
+    }
+drawer-optional-caption = Optional caption
+drawer-send-as-photo = Send as compressed photo
+drawer-fast-inline-preview = Fast inline preview
+drawer-send-as-file = Send as original file
+drawer-no-compression = No compression
+drawer-active-sessions = Active sessions
+drawer-loading = Loading…
+drawer-terminate-all-other-sessions = Terminate all other sessions
+drawer-log-out-all-other-devices = Log out all other devices
+drawer-current = { $location } · current
+drawer-new-unconfirmed = { $location } · { $last_active } · new, unconfirmed
+drawer-its-me = It's me
+drawer-storage-cache = Storage & cache
+drawer-clear-all-cache = Clear all cache ({ $size })
+drawer-cached-files =
+    { $count ->
+        [one] { $count } cached file
+       *[other] { $count } cached files
+    }
+drawer-files =
+    { $count ->
+        [one] { $size } ({ $count } file)
+       *[other] { $size } ({ $count } files)
+    }
+drawer-downloads = Downloads
+drawer-no-downloads-yet = No downloads yet
+drawer-clear-finished = Clear finished
+drawer-cancel = Cancel
+drawer-blocked-users = Blocked users
+drawer-nobody-is-blocked = Nobody is blocked
+drawer-unblock = Unblock
+drawer-privacy-security = Privacy & security
+drawer-show-read-date = Show read date
+drawer-notifications = Notifications
+drawer-menu = Menu
+drawer-my-profile = My profile
+drawer-how-others-see-you = How others see you
+drawer-change-first-name-last-name = Change first name, last name, bio, or @username
+drawer-saved-messages = Saved Messages
+drawer-your-cloud-notes = Your cloud notes
+drawer-search-messages-across-every-chat = Search messages across every chat
+drawer-open-a-public-chat-or = Open a public chat or user
+drawer-view-and-terminate-devices = View and terminate devices
+drawer-inspect-and-clear-the-tdlib = Inspect and clear the TDLib cache
+drawer-active-and-recent-file-transfers = Active and recent file transfers
+drawer-manage-blocked-senders = Manage blocked senders
+drawer-read-dates-and-privacy-rules = Read dates and privacy rules
+drawer-configure-desktop-alerts = Configure desktop alerts
+drawer-keyboard-and-mouse-reference = Keyboard and mouse reference
+drawer-chat-info = Chat Info
+drawer-chat = Chat #{ $id }
+drawer-open-chat = Open chat
+drawer-unmute = Unmute
+drawer-mute = Mute
+drawer-unpin = Unpin
+drawer-pin = Pin
+drawer-unarchive = Unarchive
+drawer-archive = Archive
+drawer-no-shared-yet = No shared { $tab } yet
+drawer-media = Media
+drawer-load-more = Load more
+drawer-members = MEMBERS · { $count }
+
+## menu
+
+menu-view-profile = View profile
+menu-once-more-to-confirm = Once more to confirm: { $label }
+menu-move-pinned-up = Move pinned up
+menu-move-pinned-down = Move pinned down
+menu-reply = Reply
+menu-quote-reply = Quote & Reply
+menu-copy-selected-text = Copy selected text
+menu-copy-text = Copy text
+menu-copy-code = Copy code
+menu-hide-spoiler = Hide spoiler
+menu-reveal-spoiler = Reveal spoiler
+menu-edit = Edit
+menu-forward = Forward
+menu-go-to-replied-message = Go to replied message
+menu-open-link = Open link
+menu-unpin = Unpin
+menu-pin = Pin
+menu-select = Select
+menu-copy-message-link = Copy message link
+menu-more-reactions = More reactions…
+menu-open-media = Open media
+menu-save-media = Save media
+menu-report = Report
+menu-delete-for-me = Delete for me
+menu-delete-for-everyone = Delete for everyone
+
+## message
+
+bubble-you = You
+bubble-unknown = Unknown
+bubble-edited = edited { $time }{ $suffix }
+bubble-message = Message
+bubble-reply = Reply
+bubble-message-number = Message #{ $id }
+bubble-story = Story
+bubble-replied-to-story = Replied to story
+bubble-forwarded-from = Forwarded from { $name }

@@ -1,0 +1,106 @@
+{
+  "$description": "Telegram Desktop's Night theme, from the official tdesktop (Telegram/Resources/night.tdesktop-theme, dialogs.style, chat.style, info.style, window.style). W3C design tokens: Penpot imports them as they are, and tgrs_app::assets embeds them for every GUI.",
+  "color": {
+    "surface": {
+      "bg": { "$type": "color", "$value": "#0e1621", "$description": "sideBarBg / chat canvas backdrop" },
+      "window": { "$type": "color", "$value": "#17212b", "$description": "windowBg / dialogsBg / topBarBg / historyComposeAreaBg / menuBg" },
+      "hover": { "$type": "color", "$value": "#202b36", "$description": "dialogsBgOver" },
+      "elevated": { "$type": "color", "$value": "#232e3c", "$description": "windowBgOver" },
+      "active": { "$type": "color", "$value": "#2b5278", "$description": "dialogsBgActive" },
+      "toDown": { "$type": "color", "$value": "#1d2b3a", "$description": "historyToDownBg" },
+      "separator": { "$type": "color", "$value": "#232f39", "$description": "menuSeparatorFg" },
+      "elevatedHover": { "$type": "color", "$value": "#2d3b4d", "$description": "hover of what is drawn on surface.elevated" },
+      "activeHover": { "$type": "color", "$value": "#2e5a85", "$description": "hover of the open chat" },
+      "border": { "$type": "color", "$value": "#101921", "$description": "hairline between panes" },
+      "popoverBorder": { "$type": "color", "$value": "#2b3948", "$description": "border of menus and popovers" }
+    },
+    "text": {
+      "primary": { "$type": "color", "$value": "#f5f5f5", "$description": "windowFg / dialogsNameFg" },
+      "secondary": { "$type": "color", "$value": "#7f91a4", "$description": "dialogsTextFg" },
+      "muted": { "$type": "color", "$value": "#708499", "$description": "windowSubTextFg" },
+      "date": { "$type": "color", "$value": "#8696a8", "$description": "dialogsDateFg" },
+      "accent": { "$type": "color", "$value": "#6ab3f3", "$description": "windowActiveTextFg" },
+      "sidebar": { "$type": "color", "$value": "#768c9e", "$description": "sideBarTextFg" },
+      "sidebarActive": { "$type": "color", "$value": "#64b9fa", "$description": "sideBarTextFgActive" },
+      "onAccent": { "$type": "color", "$value": "#ffffff", "$description": "windowFgActive / dialogsUnreadFg" }
+    },
+    "accent": {
+      "primary": { "$type": "color", "$value": "#5288c1", "$description": "windowBgActive / historySendIconFg" },
+      "button": { "$type": "color", "$value": "#2f6ea5", "$description": "activeButtonBg" },
+      "unread": { "$type": "color", "$value": "#4082bc", "$description": "dialogsUnreadBg" },
+      "unreadMuted": { "$type": "color", "$value": "#3e546a", "$description": "dialogsUnreadBgMuted" },
+      "online": { "$type": "color", "$value": "#63b6ff", "$description": "dialogsOnlineBadgeFg" },
+      "draft": { "$type": "color", "$value": "#ff525d", "$description": "dialogsDraftFg" },
+      "danger": { "$type": "color", "$value": "#ec3942", "$description": "attentionButtonFg" },
+      "primaryHover": { "$type": "color", "$value": "#5e94ce", "$description": "hover of accent.primary" },
+      "warning": { "$type": "color", "$value": "#e5b567", "$description": "what needs attention but is not an error" }
+    },
+    "message": {
+      "inBg": { "$type": "color", "$value": "#182533", "$description": "msgInBg" },
+      "outBg": { "$type": "color", "$value": "#2b5278", "$description": "msgOutBg" },
+      "selectedBg": { "$type": "color", "$value": "#2e70a5", "$description": "msgInBgSelected / msgOutBgSelected" },
+      "inDate": { "$type": "color", "$value": "#6d7f8f", "$description": "msgInDateFg" },
+      "outDate": { "$type": "color", "$value": "#7da8d3", "$description": "msgOutDateFg" },
+      "inReplyBar": { "$type": "color", "$value": "#429bdb", "$description": "msgInReplyBarColor" },
+      "outReplyBar": { "$type": "color", "$value": "#65b9f4", "$description": "msgOutReplyBarColor" },
+      "serviceBg": { "$type": "color", "$value": "#213040d5", "$description": "msgServiceBg" },
+      "selectionOverlay": { "$type": "color", "$value": "#5288c138", "$description": "over a selected message row" },
+      "textSelection": { "$type": "color", "$value": "#5288c170", "$description": "selected text" },
+      "replyBg": { "$type": "color", "$value": "#0e162160", "$description": "behind a quote inside a bubble" },
+      "codeBg": { "$type": "color", "$value": "#0e162188", "$description": "behind code inside a bubble" },
+      "spoiler": { "$type": "color", "$value": "#3d4c5c", "$description": "over a hidden spoiler" }
+    },
+    "peer": {
+      "1": { "$type": "color", "$value": "#fb6169", "$description": "historyPeer1NameFg" },
+      "2": { "$type": "color", "$value": "#85de85", "$description": "historyPeer2NameFg" },
+      "3": { "$type": "color", "$value": "#f3bc5c", "$description": "historyPeer3NameFg" },
+      "4": { "$type": "color", "$value": "#65bdf3", "$description": "historyPeer4NameFg" },
+      "5": { "$type": "color", "$value": "#b48bf2", "$description": "historyPeer5NameFg" },
+      "6": { "$type": "color", "$value": "#ff5694", "$description": "historyPeer6NameFg" },
+      "7": { "$type": "color", "$value": "#62d4e3", "$description": "historyPeer7NameFg" },
+      "8": { "$type": "color", "$value": "#faa357", "$description": "historyPeer8NameFg" }
+    }
+  },
+  "dimension": {
+    "layout": {
+      "topBarHeight": { "$type": "dimension", "$value": "54px", "$description": "st::topBarHeight (info.style)" },
+      "dialogsRowHeight": { "$type": "dimension", "$value": "62px", "$description": "st::dialogsRowHeight (dialogs.style)" },
+      "columnMaxLeft": { "$type": "dimension", "$value": "540px", "$description": "st::columnMaximalWidthLeft (window.style)" },
+      "columnMinMain": { "$type": "dimension", "$value": "380px", "$description": "st::columnMinimalWidthMain (window.style)" },
+      "columnMinThird": { "$type": "dimension", "$value": "292px", "$description": "st::columnMinimalWidthThird (window.style)" },
+      "infoMinWidth": { "$type": "dimension", "$value": "324px", "$description": "st::infoMinimalWidth (info.style)" }
+    },
+    "message": {
+      "maxWidth": { "$type": "dimension", "$value": "430px", "$description": "st::msgMaxWidth (chat.style)" },
+      "minWidth": { "$type": "dimension", "$value": "160px", "$description": "st::msgMinWidth (chat.style)" },
+      "avatarSize": { "$type": "dimension", "$value": "33px", "$description": "st::msgPhotoSize (chat.style)" },
+      "paddingX": { "$type": "dimension", "$value": "11px", "$description": "st::msgPadding horizontal (chat.style)" },
+      "paddingY": { "$type": "dimension", "$value": "8px", "$description": "st::msgPadding vertical (chat.style)" },
+      "radiusLarge": { "$type": "dimension", "$value": "16px", "$description": "st::bubbleRadiusLarge (chat.style)" },
+      "radiusSmall": { "$type": "dimension", "$value": "6px", "$description": "grouped / tail corner radius" }
+    },
+    "space": {
+      "xs": { "$type": "dimension", "$value": "4px", "$description": "inside a control" },
+      "sm": { "$type": "dimension", "$value": "8px", "$description": "between related items" },
+      "md": { "$type": "dimension", "$value": "12px", "$description": "padding of a panel" },
+      "lg": { "$type": "dimension", "$value": "16px", "$description": "between sections" }
+    },
+    "spaceCompact": {
+      "xs": { "$type": "dimension", "$value": "2px", "$description": "space.xs with gui.compact_mode" },
+      "sm": { "$type": "dimension", "$value": "4px", "$description": "space.sm with gui.compact_mode" },
+      "md": { "$type": "dimension", "$value": "8px", "$description": "space.md with gui.compact_mode" },
+      "lg": { "$type": "dimension", "$value": "12px", "$description": "space.lg with gui.compact_mode" }
+    },
+    "radius": {
+      "control": { "$type": "dimension", "$value": "8px", "$description": "buttons and inputs" },
+      "pill": { "$type": "dimension", "$value": "18px", "$description": "chips, badges and the search box" }
+    },
+    "text": {
+      "micro": { "$type": "dimension", "$value": "11px", "$description": "times and badges" },
+      "small": { "$type": "dimension", "$value": "12.5px", "$description": "subtitles and snippets" },
+      "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; gui.font_size sets it and scales the others" },
+      "heading": { "$type": "dimension", "$value": "16px", "$description": "titles of panes and panels" },
+      "title": { "$type": "dimension", "$value": "22px", "$description": "the sign-in screen" }
+    }
+  }
+}

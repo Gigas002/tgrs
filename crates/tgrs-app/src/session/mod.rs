@@ -1,0 +1,2137 @@
+//! The shared frontend state machine: what every frontend (Ratatui, Xilem, GPUI, egui,
+//! Rune) shows and does, without a toolkit.
+//!
+//! A frontend owns one [`Session`]. It turns its input (keys, clicks, typed text) and the
+//! backend's [`BackendEvent`]s into [`Action`]s, hands them to [`Session::update`], sends the
+//! returned [`Effects::commands`] to the backend, applies the other [`Effects`] to its
+//! widgets (scroll, input boxes, focus), and draws from the session's state. All wording,
+//! what's enabled, what a click does, and which requests go out are decided here, once.
+
+use tgrs_i18n::t;
+
+pub mod auth;
+pub mod composer;
+pub mod media;
+pub mod overlay;
+pub mod shortcuts;
+pub mod sidebar;
+#[cfg(test)]
+pub(crate) mod test_support;
+pub mod text_selection;
+pub mod timeline;
+pub mod view_model;
+
+use std::{collections::HashSet, sync::Arc};
+
+use tgrs_core::model::{
+    ChatCommand, ChatFolderFilter, ChatKind, MediaKind, MessageEntry, ProfileField,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender, one_line,
+    parse_username,
+};
+use tgrs_tdlib::{client::SendAs, store::Store};
+
+use self::{
+    auth::AuthState,
+    composer::{ComposerState, PickerTab},
+    media::MediaState,
+    overlay::{Lookup, Overlay, ReportStage, Search},
+    sidebar::SidebarState,
+    text_selection::TextSelection,
+    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
+};
+use crate::{
+    bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
+    notifier::window_title,
+    settings::{Media as MediaSettings, SharedSettings},
+};
+
+/// How many chats' avatars are fetched for the top of the list.
+const AVATARS: usize = 32;
+/// How many chats' avatars are fetched in low-memory mode.
+const AVATARS_LOW_MEMORY: usize = 16;
+/// How many of the newest messages get their previews fetched.
+const PREVIEW_WINDOW: usize = 24;
+/// How many in low-memory mode.
+const PREVIEW_WINDOW_LOW_MEMORY: usize = 12;
+/// Animations up to this size are fetched without being asked.
+const ANIMATION_MAX_BYTES: i64 = 4 * 1024 * 1024;
+/// Known media files kept across a chat switch before the rest are forgotten.
+const MAX_FILES: usize = 128;
+/// The same in low-memory mode.
+const MAX_FILES_LOW_MEMORY: usize = 48;
+/// Rows from an end of the loaded messages where more are loaded.
+const LOAD_MORE_ROWS: usize = 6;
+/// Told when what's typed can't be a username.
+pub fn invalid_username() -> &'static str {
+    t!("notice-username-rules")
+}
+/// Characters of a message quoted in the reply bar.
+const REPLY_SNIPPET: usize = 64;
+
+/// The current time, injected so the session runs in tests without a clock.
+pub trait Clock: Send + Sync {
+    /// Seconds since the Unix epoch.
+    fn now_unix(&self) -> i64;
+    /// The monotonic time, for how long ago someone started typing.
+    fn now_instant(&self) -> std::time::Instant;
+}
+
+/// The system clock.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_unix(&self) -> i64 {
+        jiff::Timestamp::now().as_second()
+    }
+
+    fn now_instant(&self) -> std::time::Instant {
+        std::time::Instant::now()
+    }
+}
+
+/// The settings the session reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionConfig {
+    /// `[app] low_memory`: smaller caches and fewer prefetches.
+    pub low_memory: bool,
+    /// `[media]`: which previews load without being asked.
+    pub media: MediaSettings,
+    /// `[notifications] unread_in_title`: the window's title tells unread messages.
+    pub unread_in_title: bool,
+    /// The frontend loads pictures itself: avatars and previews aren't fetched for it.
+    pub no_pictures: bool,
+}
+
+impl From<&SharedSettings> for SessionConfig {
+    fn from(s: &SharedSettings) -> Self {
+        Self {
+            low_memory: s.app.low_memory,
+            media: s.media,
+            unread_in_title: s.notifications.unread_in_title,
+            no_pictures: false,
+        }
+    }
+}
+
+/// A line in the status bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    /// What it says.
+    pub text: String,
+    /// It reports a failure.
+    pub is_error: bool,
+}
+
+/// A text box a frontend draws; the session says when its text changes or it takes focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Input {
+    /// The sign-in form's main field.
+    Auth,
+    /// The sign-in form's second field (last name).
+    AuthSecondary,
+    /// The chat list's search box.
+    ChatFilter,
+    /// The message composer.
+    Composer,
+    /// The open overlay's text box.
+    Overlay,
+}
+
+/// The menu opened on a chat or a message (a right-click menu or an actions popup).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    /// A chat's actions.
+    Chat {
+        /// The chat.
+        chat_id: i64,
+    },
+    /// A message's actions.
+    Message {
+        /// The chat.
+        chat_id: i64,
+        /// The message.
+        message_id: i64,
+    },
+}
+
+/// Something done to a chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatOp {
+    /// Run a command on it.
+    Run(ChatCommand),
+    /// Move a pinned chat up (`true`) or down.
+    MovePin(bool),
+    /// Open its profile.
+    Profile,
+}
+
+/// Something done to a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageOp {
+    /// Reply to it.
+    Reply,
+    /// Reply quoting this part of its text.
+    QuoteReply(String),
+    /// Edit it.
+    Edit,
+    /// Forward it.
+    Forward,
+    /// Pin or unpin it.
+    TogglePin,
+    /// Add it to the selection.
+    Select,
+    /// Copy its text.
+    Copy,
+    /// Copy this part of its text (a mouse selection).
+    CopyText(String),
+    /// Copy its code blocks.
+    CopyCode,
+    /// Copy its link.
+    CopyLink,
+    /// Open its link, or pick one when it has several.
+    OpenLink,
+    /// Jump to the message it replies to.
+    GoToReply,
+    /// Open its media with the default application.
+    OpenMedia,
+    /// Save its media to the download directory.
+    SaveMedia,
+    /// Ask for the reactions the chat allows.
+    LoadReactions,
+    /// Toggle this reaction.
+    React(String),
+    /// Reveal or hide its spoilers.
+    ToggleSpoiler,
+    /// Report it.
+    Report,
+    /// Delete it, for everyone too when `true`.
+    Delete(bool),
+}
+
+/// An overlay to open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Open {
+    /// The main menu (toggles).
+    MainMenu,
+    /// Search the open chat.
+    SearchMessages,
+    /// Search every chat.
+    GlobalSearch,
+    /// The open chat's pinned messages.
+    PinnedMessages,
+    /// The open forum's topics.
+    Topics,
+    /// A chat's profile and shared media.
+    Profile(i64),
+    /// Edit the user's own profile.
+    EditProfile,
+    /// Active sessions.
+    Sessions,
+    /// Storage use.
+    Storage,
+    /// Downloads.
+    Downloads,
+    /// Blocked people.
+    BlockedList,
+    /// Privacy settings.
+    Privacy,
+    /// Notification settings (of a chat, or the defaults).
+    NotificationSettings(Option<i64>),
+    /// Open a chat by `@username`.
+    FindChat,
+    /// Keyboard shortcuts.
+    CommandGuide,
+}
+
+/// Everything that can happen to a session: what the user did and what the backend said.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// The backend reported something.
+    Backend(BackendEvent),
+    /// A backend request that changes nothing in the session (mute, terminate a session,
+    /// open a URL...).
+    Command(BackendCommand),
+
+    /// The sign-in form's main field changed.
+    SetAuthInput(String),
+    /// The sign-in form's second field changed.
+    SetAuthSecondary(String),
+    /// Submit the sign-in form.
+    SubmitAuth,
+    /// Sign in with a QR code instead of a phone number.
+    UseQrLogin,
+
+    /// The chat list's search text changed.
+    SetChatFilter(String),
+    /// Write in the chat list's search box.
+    FocusChatFilter,
+    /// Show a folder tab.
+    SetFolder(ChatFolderFilter),
+    /// Move `n` folder tabs (wrapping).
+    StepFolder(isize),
+    /// Switch between the archive and all chats.
+    ToggleArchiveFolder,
+    /// Open the chat `n` rows away from the open one.
+    StepChat(isize),
+    /// Open a chat.
+    OpenChat(i64),
+    /// Open the `n`th pinned chat of the folder.
+    OpenPinnedSlot(usize),
+    /// Open Saved Messages.
+    OpenSavedMessages,
+    /// Show the forum's topics in the chat list (or the chats again when it already is).
+    ToggleForumTopics(i64),
+    /// Leave the forum's topics for the chat list.
+    CloseForumTopics,
+    /// Show a forum topic (`None`: all of the forum).
+    SelectTopic(Option<i32>),
+    /// Mark the open chat read.
+    MarkOpenChatRead,
+    /// Do something to a chat.
+    Chat(ChatOp, i64),
+
+    /// Open the menu of a chat or a message.
+    OpenMenu(Menu),
+    /// Close the menu.
+    CloseMenu,
+    /// Do something to a message of the open chat.
+    Message(MessageOp, i64),
+
+    /// Do `action` once it's asked a second time in a row: it can't be undone.
+    Confirm {
+        /// Tells it from the others waiting for confirmation.
+        key: String,
+        /// What to do.
+        action: Box<Action>,
+    },
+    /// Forget what waits to be confirmed: another entry is highlighted.
+    Disarm,
+
+    /// Load more chats (the view reached the end of the chat list).
+    LoadMoreChats,
+    /// Load older history (the view reached the top).
+    LoadMoreHistory,
+    /// Load newer history (the view reached the bottom of what's loaded).
+    LoadNewerHistory,
+    /// Jump to a loaded message, remembering `from` to return to.
+    JumpTo {
+        /// The message.
+        message_id: i64,
+        /// Where the jump started, for the return button.
+        from: Option<i64>,
+    },
+    /// Jump to a message of any chat (a global search hit).
+    JumpToChatMessage {
+        /// The chat.
+        chat_id: i64,
+        /// The message.
+        message_id: i64,
+    },
+    /// The corner button: return to where a jump started, or to the newest message
+    /// (always when `true`).
+    ScrollDownOrReturn(bool),
+    /// Jump to the pinned message the strip shows and move the strip to the next one.
+    CyclePinned,
+    /// Jump to the next unread mention.
+    JumpNextMention,
+    /// Select or deselect a message.
+    ToggleSelect(i64),
+    /// The left button went down on a message, beside its text: a double click replies to
+    /// it, and with `toggle` (`Ctrl`) or others selected already it (un)selects it.
+    MessagePress {
+        /// The message.
+        message_id: i64,
+        /// 2 for a double click.
+        clicks: usize,
+        /// `Ctrl` is held.
+        toggle: bool,
+    },
+    /// The pointer came to this message with the button down: selects all from the one
+    /// pressed on to it.
+    MessageDrag(i64),
+    /// The left button went up.
+    MessageRelease,
+    /// Clear the selection.
+    ClearSelection,
+    /// The mouse went down on byte `at` of a message's text, for the `clicks`th time.
+    TextPress {
+        /// The message.
+        message_id: i64,
+        /// The byte of its text under the pointer.
+        at: usize,
+        /// 2 for a double click.
+        clicks: usize,
+    },
+    /// The mouse moved to byte `at` of the text pressed on.
+    TextDrag {
+        /// The byte under the pointer.
+        at: usize,
+    },
+    /// The mouse button went up.
+    TextRelease,
+    /// Copy the selected messages.
+    CopySelected,
+    /// Forward the selected messages.
+    ForwardSelected,
+    /// Delete the selected messages, for everyone too when `true`.
+    DeleteSelected(bool),
+
+    /// The composer's text changed.
+    SetComposerText(String),
+    /// Send what the composer holds.
+    SendComposer,
+    /// Start editing the newest own message (`Up` in an empty composer).
+    EditLastOwn,
+    /// Stop replying or editing.
+    CancelReplyEdit,
+    /// Keep the composer's text as the chat's draft (the view left the composer).
+    SaveDraft,
+    /// Send the next message without a notification, or with one again.
+    ToggleSilent,
+    /// Pick files to send.
+    PickFiles,
+    /// Paste an image or files from the clipboard.
+    PasteAttachment,
+    /// The same if there is no text on it, which the text box pastes itself.
+    PasteIfNoText,
+    /// Files were dropped on the window: ask how to send them.
+    DropFiles(Vec<String>),
+    /// Open or close the Emoji / Stickers / GIFs picker.
+    TogglePicker,
+    /// Show a picker tab.
+    SetPickerTab(PickerTab),
+    /// Show a sticker set's stickers.
+    OpenStickerSet(i64),
+    /// Send a sticker.
+    SendSticker(StickerEntry),
+    /// Insert text at the end of the composer (an emoji).
+    InsertText(String),
+    /// Replace the composer's text with a `@gif` query.
+    StartGifQuery(String),
+    /// Send the `n`th inline-bot result.
+    SendInlineResult(usize),
+    /// Close the inline-bot results.
+    CloseInlineResults,
+
+    /// Open an overlay.
+    Open(Open),
+    /// Close the overlay.
+    CloseOverlay,
+    /// `Esc`: close the innermost open thing.
+    Dismiss,
+    /// The overlay's text box changed.
+    SetOverlayInput(String),
+    /// Submit the overlay's text box.
+    SubmitOverlay,
+    /// Forward as a copy or with the author.
+    ToggleForwardCopy,
+    /// Forward to this chat.
+    ForwardTo(i64),
+    /// Send the files of the send-as prompt as photos (`true`) or as files.
+    SendFilesAs(bool),
+    /// Show a shared-media tab of the profile.
+    SetProfileTab(SharedMediaFilter),
+    /// Load more of the profile's shared media.
+    LoadMoreSharedMedia,
+    /// Edit another field of the own profile.
+    EditProfileField(ProfileField),
+    /// Pick a reason for the open report.
+    PickReportOption(String),
+}
+
+/// What a frontend does after an update besides drawing.
+#[derive(Debug, Default)]
+pub struct Effects {
+    /// Requests for the backend, in order.
+    pub commands: Vec<BackendCommand>,
+    /// Scroll the timeline.
+    pub scroll: Option<TimelineScroll>,
+    /// How the timeline's rows changed.
+    pub timeline: Option<TimelineChange>,
+    /// Text boxes whose text the session changed.
+    pub inputs: Vec<(Input, String)>,
+    /// The text box to focus.
+    pub focus: Option<Input>,
+    /// Media files were forgotten: drop the images decoded from them.
+    pub media_evicted: bool,
+}
+
+impl Effects {
+    fn send(&mut self, cmd: BackendCommand) {
+        self.commands.push(cmd);
+    }
+
+    fn set_input(&mut self, input: Input, text: impl Into<String>) {
+        let text = text.into();
+        self.inputs.retain(|(i, _)| *i != input);
+        self.inputs.push((input, text));
+    }
+}
+
+/// Everything a frontend shows.
+pub struct Session {
+    /// The Telegram data the backend keeps up to date.
+    pub store: Arc<Store>,
+    config: SessionConfig,
+    clock: Arc<dyn Clock>,
+    /// Signing in.
+    pub auth: AuthState,
+    /// The chat list.
+    pub sidebar: SidebarState,
+    /// The open chat's messages.
+    pub timeline: TimelineState,
+    /// The composer.
+    pub composer: ComposerState,
+    /// The overlay shown.
+    pub overlay: Overlay,
+    /// The menu open on a chat or message.
+    pub menu: Option<Menu>,
+    /// Media files on disk.
+    pub media: MediaState,
+    /// The status bar's line.
+    pub status: Option<Status>,
+    /// Unread messages over all chats.
+    pub unread: i32,
+    /// The [`Action::Confirm`] asked once.
+    armed: Option<String>,
+}
+
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("auth", &self.auth)
+            .field("overlay", &self.overlay)
+            .field("menu", &self.menu)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Session {
+    /// A session over `store`, before sign-in.
+    pub fn new(store: Arc<Store>, config: SessionConfig, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            store,
+            config,
+            clock,
+            auth: AuthState::default(),
+            sidebar: SidebarState::default(),
+            timeline: TimelineState::default(),
+            composer: ComposerState::default(),
+            overlay: Overlay::None,
+            menu: None,
+            media: MediaState::default(),
+            status: None,
+            unread: 0,
+            armed: None,
+        }
+    }
+
+    /// What to do with the chat at `index` of the chat list in view, as
+    /// [`Self::row_shown`]: load more chats near the end of the loaded ones.
+    pub fn chat_shown(&self, index: usize) -> Option<Action> {
+        let near_end = index + LOAD_MORE_ROWS >= self.sidebar.chats.len();
+        (near_end && self.sidebar.has_more()).then_some(Action::LoadMoreChats)
+    }
+
+    /// What to do with row `index` in view: load more messages when it's near an end of the
+    /// loaded ones. `None` most of the time, so views can ask while they draw.
+    pub fn row_shown(&self, index: usize) -> Option<Action> {
+        let now = self.clock.now_instant();
+        let more = |edge| self.timeline.more_from(edge, now).is_some();
+        if index <= LOAD_MORE_ROWS && more(Edge::Older) {
+            Some(Action::LoadMoreHistory)
+        } else if index + LOAD_MORE_ROWS >= self.timeline.rows.len() && more(Edge::Newer) {
+            Some(Action::LoadNewerHistory)
+        } else {
+            None
+        }
+    }
+
+    /// The window's title, e.g. `tgrs (3)`.
+    pub fn window_title(&self) -> String {
+        window_title(if self.config.unread_in_title {
+            self.unread
+        } else {
+            0
+        })
+    }
+
+    /// Whether [`Action::Confirm`] with `key` runs the next time it's asked.
+    pub fn is_armed(&self, key: &str) -> bool {
+        self.armed.as_deref() == Some(key)
+    }
+
+    /// The open chat, `0` when none.
+    pub fn open_chat_id(&self) -> i64 {
+        self.store.open_chat_id_i64()
+    }
+
+    /// The settings the session was made with.
+    pub fn config(&self) -> SessionConfig {
+        self.config
+    }
+
+    /// Applies an action.
+    pub fn update(&mut self, action: Action) -> Effects {
+        let mut fx = Effects::default();
+        let armed = match &action {
+            // Something happening in the background isn't a change of mind
+            Action::Backend(_) => self.armed.clone(),
+            _ => self.armed.take(),
+        };
+        match action {
+            Action::Backend(event) => {
+                self.armed = armed;
+                self.on_event(event, &mut fx);
+            }
+            // Taken above
+            Action::Disarm => {}
+            Action::Confirm { key, action } => {
+                if armed.as_ref() == Some(&key) {
+                    return self.update(*action);
+                }
+                self.armed = Some(key);
+            }
+            Action::Command(cmd) => {
+                // The link was picked
+                if matches!(cmd, BackendCommand::OpenUrl(_))
+                    && matches!(self.overlay, Overlay::LinkPicker { .. })
+                {
+                    self.overlay = Overlay::None;
+                }
+                fx.send(cmd);
+            }
+            Action::SetAuthInput(text) => self.auth.input = text,
+            Action::SetAuthSecondary(text) => self.auth.secondary = text,
+            Action::SubmitAuth => {
+                if let Some(answer) = self.auth.answer() {
+                    fx.send(BackendCommand::Auth(answer));
+                }
+            }
+            Action::UseQrLogin => fx.send(BackendCommand::Auth(AuthAnswer::QrCode)),
+            Action::SetChatFilter(text) => {
+                self.sidebar.filter = text;
+                self.refresh_sidebar(&mut fx);
+            }
+            Action::SetFolder(folder) => self.set_folder(folder, &mut fx),
+            Action::StepFolder(delta) => {
+                if self.auth.is_ready() {
+                    let folder = self.sidebar.stepped_folder(delta);
+                    self.set_folder(folder, &mut fx);
+                }
+            }
+            Action::ToggleArchiveFolder => {
+                if self.auth.is_ready() {
+                    let folder = if self.sidebar.folder == ChatFolderFilter::Archived {
+                        ChatFolderFilter::All
+                    } else {
+                        ChatFolderFilter::Archived
+                    };
+                    self.set_folder(folder, &mut fx);
+                }
+            }
+            Action::FocusChatFilter => {
+                if self.auth.is_ready() {
+                    fx.focus = Some(Input::ChatFilter);
+                }
+            }
+            Action::StepChat(delta) => {
+                if self.auth.is_ready()
+                    && let Some(id) = self.sidebar.stepped_chat(self.open_chat_id(), delta)
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::OpenChat(id) => self.open_chat(id, &mut fx),
+            Action::OpenPinnedSlot(slot) => {
+                let archived = self.sidebar.folder == ChatFolderFilter::Archived;
+                if self.auth.is_ready()
+                    && let Some(&id) = self.store.pinned_chat_ids(archived).get(slot)
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::OpenSavedMessages => {
+                let me = self.store.me();
+                let saved = self
+                    .store
+                    .chat_list()
+                    .into_iter()
+                    .find(|c| c.kind == ChatKind::Saved || c.chat_id == me)
+                    .map(|c| c.chat_id);
+                if self.auth.is_ready()
+                    && let Some(id) = saved
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::ToggleForumTopics(chat_id) => {
+                if self.sidebar.forum_chat_id == Some(chat_id) {
+                    self.sidebar.forum_chat_id = None;
+                } else if self.open_chat_id() == chat_id {
+                    self.sidebar.forum_chat_id = Some(chat_id);
+                    fx.send(BackendCommand::LoadTopics);
+                } else {
+                    self.open_chat(chat_id, &mut fx);
+                }
+            }
+            Action::CloseForumTopics => self.sidebar.forum_chat_id = None,
+            Action::SelectTopic(topic) => {
+                self.save_draft(&mut fx);
+                let draft = self.store.draft(self.open_chat_id(), topic);
+                self.composer.reset_for_chat(draft.clone());
+                fx.set_input(Input::Composer, draft);
+                self.timeline.clear_for_chat_switch();
+                fx.timeline = Some(TimelineChange::Reset { len: 0 });
+                if matches!(self.overlay, Overlay::Topics) {
+                    self.overlay = Overlay::None;
+                }
+                fx.send(BackendCommand::SelectTopic(topic));
+            }
+            Action::MarkOpenChatRead => {
+                let id = self.open_chat_id();
+                if self.store.chat_state(id).is_some_and(|c| c.is_unread) {
+                    fx.send(BackendCommand::Chat {
+                        command: ChatCommand::ToggleRead,
+                        chat_id: id,
+                    });
+                }
+            }
+            Action::Chat(op, chat_id) => self.chat_op(op, chat_id, &mut fx),
+            Action::OpenMenu(menu) => self.menu = Some(menu),
+            Action::CloseMenu => self.menu = None,
+            Action::Message(op, message_id) => self.message_op(op, message_id, &mut fx),
+            Action::LoadMoreHistory => {
+                let now = self.clock.now_instant();
+                if self.timeline.ask_more(Edge::Older, now) {
+                    fx.send(BackendCommand::LoadMoreHistory);
+                }
+            }
+            Action::LoadMoreChats => {
+                if self.sidebar.ask_more() {
+                    let archived = self.sidebar.folder == ChatFolderFilter::Archived;
+                    fx.send(BackendCommand::LoadMoreChats(archived));
+                }
+            }
+            Action::LoadNewerHistory => {
+                let now = self.clock.now_instant();
+                if self.timeline.ask_more(Edge::Newer, now) {
+                    fx.send(BackendCommand::LoadNewerHistory);
+                }
+            }
+            Action::JumpTo { message_id, from } => {
+                if let Some(origin) = from {
+                    self.timeline.reply_returns.push(origin);
+                }
+                self.jump(message_id, &mut fx);
+            }
+            Action::JumpToChatMessage {
+                chat_id,
+                message_id,
+            } => self.jump_to_chat_message(chat_id, message_id, &mut fx),
+            Action::ScrollDownOrReturn(force_bottom) => {
+                if !force_bottom && let Some(id) = self.timeline.reply_returns.pop() {
+                    self.jump(id, &mut fx);
+                } else {
+                    self.timeline.reply_returns.clear();
+                    self.timeline.highlighted = None;
+                    if self.timeline.misses_newer() {
+                        // The newest messages aren't loaded: start over from them
+                        self.timeline.clear_for_chat_switch();
+                        fx.timeline = Some(TimelineChange::Reset { len: 0 });
+                        fx.send(match self.store.open_topic_id() {
+                            Some(topic) => BackendCommand::SelectTopic(Some(topic)),
+                            None => BackendCommand::OpenChat(self.open_chat_id()),
+                        });
+                    } else {
+                        fx.scroll = Some(TimelineScroll::Bottom);
+                    }
+                }
+            }
+            Action::CyclePinned => self.cycle_pinned(&mut fx),
+            Action::JumpNextMention => {
+                let id = self.open_chat_id();
+                if id != 0 {
+                    fx.send(BackendCommand::JumpNextUnreadMention(id));
+                }
+            }
+            Action::ToggleSelect(id) => self.timeline.toggle_selected(id),
+            Action::MessagePress {
+                message_id,
+                clicks,
+                toggle,
+            } => {
+                self.menu = None;
+                self.timeline.text_selection = None;
+                let selecting = toggle || !self.timeline.selected.is_empty();
+                if clicks == 2 && !selecting {
+                    self.message_op(MessageOp::Reply, message_id, &mut fx);
+                    return fx;
+                }
+                if selecting {
+                    self.timeline.toggle_selected(message_id);
+                }
+                self.timeline.pressed = Some(message_id);
+            }
+            Action::MessageDrag(id) => {
+                if let Some(from) = self.timeline.pressed.filter(|&from| from != id) {
+                    self.timeline.select_range(from, id);
+                }
+            }
+            Action::MessageRelease => self.timeline.pressed = None,
+            Action::ClearSelection => self.timeline.selected.clear(),
+            Action::TextPress {
+                message_id,
+                at,
+                clicks,
+            } => {
+                self.menu = None;
+                self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
+                    let text = m.message_content_to_string();
+                    TextSelection::press(message_id, text, at, clicks)
+                });
+            }
+            Action::TextDrag { at } => {
+                if let Some(selection) = &mut self.timeline.text_selection {
+                    selection.drag(at);
+                }
+            }
+            Action::TextRelease => self.release_text(),
+            Action::CopySelected => self.copy_selected(&mut fx),
+            Action::ForwardSelected => {
+                let selected = self.timeline.selected_messages();
+                let ids: Vec<i64> = selected
+                    .into_iter()
+                    .filter(|m| m.can_be_forwarded())
+                    .map(MessageEntry::id)
+                    .collect();
+                let none = ids.is_empty() && !self.timeline.selected.is_empty();
+                self.timeline.selected.clear();
+                if none {
+                    self.set_status(t!("notice-no-forwarding"), true);
+                }
+                self.open_forward(ids, &mut fx);
+            }
+            Action::DeleteSelected(revoke) => {
+                let chat_id = self.open_chat_id();
+                let message_ids = self.timeline.selected_ids();
+                self.timeline.selected.clear();
+                if chat_id != 0 && !message_ids.is_empty() {
+                    fx.send(BackendCommand::DeleteMessages {
+                        chat_id,
+                        message_ids,
+                        revoke,
+                    });
+                }
+            }
+            Action::SetComposerText(text) => self.set_composer_text(text, &mut fx),
+            Action::SendComposer => self.send_composer(&mut fx),
+            Action::EditLastOwn => {
+                let me = self.store.me();
+                if let Some(msg) = self.timeline.last_own_text_message(me) {
+                    let (id, text) = (msg.id(), msg.message_content_to_string());
+                    self.start_edit(id, text, &mut fx);
+                }
+            }
+            Action::CancelReplyEdit => {
+                if self.composer.editing.take().is_some() {
+                    // What was being written before the edit comes back
+                    let draft = self.composer.saved_draft.clone();
+                    self.composer.text.clone_from(&draft);
+                    fx.set_input(Input::Composer, draft);
+                }
+                self.composer.reply_to = None;
+            }
+            Action::SaveDraft => self.save_draft(&mut fx),
+            Action::ToggleSilent => self.composer.silent = !self.composer.silent,
+            Action::PickFiles => fx.send(BackendCommand::PickFiles),
+            Action::PasteAttachment => fx.send(BackendCommand::PasteAttachment),
+            Action::PasteIfNoText => fx.send(BackendCommand::PasteIfNoText),
+            Action::DropFiles(paths) => self.ask_send_as(paths, &mut fx),
+            Action::TogglePicker => {
+                self.composer.picker.open = !self.composer.picker.open;
+                // Each time: the recent stickers change with every one sent
+                if self.composer.picker.open {
+                    fx.send(BackendCommand::LoadStickerSets);
+                }
+            }
+            Action::SetPickerTab(tab) => {
+                self.composer.picker.tab = tab;
+                if tab == PickerTab::Stickers && self.composer.picker.sets.is_empty() {
+                    fx.send(BackendCommand::LoadStickerSets);
+                }
+            }
+            Action::OpenStickerSet(set_id) => {
+                let cached = self
+                    .composer
+                    .picker
+                    .sets
+                    .iter()
+                    .find(|s| s.id == set_id && !s.stickers.is_empty())
+                    .cloned();
+                match cached {
+                    Some(set) => self.activate_sticker_set(set, &mut fx),
+                    None => {
+                        // Shown at once, its stickers once they come
+                        let sets = &self.composer.picker.sets;
+                        self.composer.picker.active_set =
+                            sets.iter().find(|s| s.id == set_id).cloned();
+                        fx.send(BackendCommand::LoadStickerSet(set_id));
+                    }
+                }
+            }
+            Action::SendSticker(sticker) => {
+                let chat_id = self.open_chat_id();
+                self.composer.picker.open = false;
+                if chat_id != 0 {
+                    fx.send(BackendCommand::SendSticker {
+                        sticker,
+                        reply_to: self.composer.reply_to.take().map(|(id, _)| id),
+                        silent: std::mem::take(&mut self.composer.silent),
+                    });
+                }
+            }
+            Action::InsertText(text) => {
+                let mut value = self.composer.text.clone();
+                value.push_str(&text);
+                self.set_composer_text(value.clone(), &mut fx);
+                fx.set_input(Input::Composer, value);
+                fx.focus = Some(Input::Composer);
+            }
+            Action::StartGifQuery(query) => {
+                let value = format!("@gif {query}");
+                self.composer.picker.open = false;
+                self.set_composer_text(value.clone(), &mut fx);
+                fx.set_input(Input::Composer, value);
+                fx.focus = Some(Input::Composer);
+            }
+            Action::SendInlineResult(idx) => self.send_inline_result(idx, &mut fx),
+            Action::CloseInlineResults => self.composer.inline_query = None,
+            Action::Open(open) => self.open(open, &mut fx),
+            Action::CloseOverlay => self.overlay = Overlay::None,
+            Action::Dismiss => self.dismiss(&mut fx),
+            Action::SetOverlayInput(text) => {
+                self.overlay.set_input(text);
+            }
+            Action::SubmitOverlay => self.submit_overlay(&mut fx),
+            Action::ToggleForwardCopy => {
+                if let Overlay::ForwardPicker { send_copy, .. } = &mut self.overlay {
+                    *send_copy = !*send_copy;
+                }
+            }
+            Action::ForwardTo(to_chat_id) => {
+                if let Overlay::ForwardPicker {
+                    from_chat_id,
+                    message_ids,
+                    send_copy,
+                    ..
+                } = std::mem::take(&mut self.overlay)
+                {
+                    fx.send(BackendCommand::ForwardMessages {
+                        to_chat_id,
+                        from_chat_id,
+                        message_ids,
+                        send_copy,
+                    });
+                }
+            }
+            Action::SendFilesAs(as_photo) => {
+                if let Overlay::SendAsPrompt { paths, caption } = std::mem::take(&mut self.overlay)
+                    && self.open_chat_id() != 0
+                {
+                    let send_as = if as_photo {
+                        SendAs::Photos
+                    } else {
+                        SendAs::Files
+                    };
+                    if self.composer.editing.is_none() {
+                        self.composer.text.clear();
+                        self.composer.saved_draft.clear();
+                        fx.set_input(Input::Composer, "");
+                    }
+                    fx.send(BackendCommand::SendFiles {
+                        paths,
+                        send_as,
+                        caption,
+                        reply_to: self.composer.reply_to.take().map(|(id, _)| id),
+                        silent: std::mem::take(&mut self.composer.silent),
+                    });
+                }
+            }
+            Action::SetProfileTab(filter) => {
+                if let Overlay::Profile {
+                    chat_id,
+                    tab,
+                    items,
+                    loading,
+                } = &mut self.overlay
+                    && *tab != filter
+                {
+                    *tab = filter;
+                    items.clear();
+                    *loading = true;
+                    fx.send(BackendCommand::LoadSharedMedia {
+                        chat_id: *chat_id,
+                        filter,
+                        from_message_id: 0,
+                    });
+                }
+            }
+            Action::LoadMoreSharedMedia => {
+                if let Overlay::Profile {
+                    chat_id,
+                    tab,
+                    items,
+                    loading,
+                } = &mut self.overlay
+                    && !*loading
+                    && let Some(last) = items.last()
+                {
+                    *loading = true;
+                    fx.send(BackendCommand::LoadSharedMedia {
+                        chat_id: *chat_id,
+                        filter: *tab,
+                        from_message_id: last.id(),
+                    });
+                }
+            }
+            Action::EditProfileField(next) => {
+                if let Overlay::EditProfile { draft, field, .. } = &mut self.overlay {
+                    *field = next;
+                    fx.set_input(Input::Overlay, draft.get(next));
+                    fx.focus = Some(Input::Overlay);
+                }
+            }
+            Action::PickReportOption(id) => self.send_report(id, String::new(), &mut fx),
+        }
+        fx
+    }
+
+    fn on_event(&mut self, event: BackendEvent, fx: &mut Effects) {
+        match event {
+            BackendEvent::AuthPrompt(prompt) => {
+                self.auth.set_prompt(prompt);
+                fx.set_input(Input::Auth, "");
+                fx.set_input(Input::AuthSecondary, "");
+                fx.focus = Some(Input::Auth);
+            }
+            BackendEvent::AuthError(message) => self.auth.error = Some(message),
+            BackendEvent::StoreUpdated { sidebar, timeline } => {
+                if sidebar {
+                    self.refresh_sidebar(fx);
+                    self.refresh_draft(fx);
+                }
+                if let Overlay::EditProfile {
+                    original, draft, ..
+                } = &mut self.overlay
+                    && let Some(profile) = self.store.my_profile_edit()
+                    && profile != *original
+                {
+                    // The bio comes later than the rest: what was typed meanwhile stays
+                    for field in ProfileField::ALL {
+                        if draft.get(field) == original.get(field) {
+                            draft.set(field, profile.get(field).to_owned());
+                        }
+                    }
+                    *original = profile;
+                    fx.set_input(Input::Overlay, self.overlay.input().unwrap_or_default());
+                }
+                if timeline {
+                    self.refresh_timeline(fx);
+                    if let Some((chat_id, message_id)) = self.timeline.pending_jump
+                        && chat_id == self.open_chat_id()
+                        && !self.store.is_history_loading()
+                    {
+                        self.timeline.pending_jump = None;
+                        self.jump(message_id, fx);
+                    }
+                }
+            }
+            BackendEvent::Status(text, is_error) => self.set_status(text, is_error),
+            BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
+            BackendEvent::SearchResults(found) => {
+                if let Overlay::SearchMessages { results, .. } = &mut self.overlay {
+                    *results = Search::Found(found);
+                }
+            }
+            BackendEvent::GlobalSearchResults(found) => {
+                if let Overlay::GlobalSearch { results, .. } = &mut self.overlay {
+                    *results = Search::Found(found);
+                }
+            }
+            BackendEvent::JumpToMessage {
+                chat_id,
+                message_id,
+            } if chat_id == self.open_chat_id() => {
+                // It answers a jump: the messages around it are loaded
+                self.refresh_timeline(fx);
+                self.timeline.pending_jump = None;
+                match self.timeline.jump_to(message_id) {
+                    Some(scroll) => fx.scroll = Some(scroll),
+                    None => self.set_status(t!("notice-that-message-is-gone"), false),
+                }
+            }
+            BackendEvent::JumpToMessage {
+                chat_id,
+                message_id,
+            } => self.jump_to_chat_message(chat_id, message_id, fx),
+            BackendEvent::PinnedLoaded(messages) => {
+                if let Overlay::PinnedMessages { messages: shown } = &mut self.overlay {
+                    *shown = messages;
+                }
+            }
+            BackendEvent::ReactionsLoaded {
+                chat_id,
+                message_id,
+                emojis: allowed,
+            } => {
+                // Ours first: picking one again takes it back
+                let mut emojis = self.own_reactions(message_id);
+                for emoji in allowed {
+                    if !emojis.contains(&emoji) {
+                        emojis.push(emoji);
+                    }
+                }
+                self.overlay = Overlay::ReactionPicker {
+                    chat_id,
+                    message_id,
+                    emojis,
+                };
+            }
+            BackendEvent::SharedMediaLoaded {
+                chat_id,
+                filter,
+                items: loaded,
+                append,
+            } => {
+                if let Overlay::Profile {
+                    chat_id: open,
+                    tab,
+                    items,
+                    loading,
+                } = &mut self.overlay
+                    && *open == chat_id
+                    && *tab == filter
+                {
+                    *loading = false;
+                    if append {
+                        items.extend(loaded);
+                    } else {
+                        *items = loaded;
+                    }
+                    let wanted: Vec<_> = items
+                        .iter()
+                        .filter_map(|m| m.media().and_then(|md| md.inline_preview()))
+                        .map(|f| (f.id, f.local_path.clone()))
+                        .collect();
+                    for (file_id, path) in wanted {
+                        self.want_file(file_id, path, fx);
+                    }
+                }
+            }
+            BackendEvent::StickerSetsLoaded(sets) => {
+                self.composer.picker.merge_sets(sets);
+                let picker = &self.composer.picker;
+                match picker.shown_set() {
+                    Some(set) if set.is_loaded() => {
+                        let set = set.clone();
+                        self.activate_sticker_set(set, fx);
+                    }
+                    Some(set) => fx.send(BackendCommand::LoadStickerSet(set.id)),
+                    None => self.composer.picker.active_set = None,
+                }
+            }
+            BackendEvent::StickerSetLoaded(set) => {
+                if let Some(cached) = self
+                    .composer
+                    .picker
+                    .sets
+                    .iter_mut()
+                    .find(|s| s.id == set.id)
+                {
+                    *cached = set.clone();
+                }
+                // Another set may be shown by now
+                if self
+                    .composer
+                    .picker
+                    .shown_set()
+                    .is_none_or(|shown| shown.id == set.id)
+                {
+                    self.activate_sticker_set(set, fx);
+                }
+            }
+            // An answer that comes after its panel was closed doesn't open it again
+            BackendEvent::SessionsLoaded(loaded) => {
+                if let Overlay::Sessions { sessions } = &mut self.overlay {
+                    *sessions = Some(loaded);
+                }
+            }
+            BackendEvent::StorageLoaded(loaded) => {
+                if let Overlay::Storage { usage } = &mut self.overlay {
+                    *usage = Some(loaded);
+                }
+            }
+            BackendEvent::BlockedLoaded(loaded) => {
+                if let Overlay::BlockedList { blocked } = &mut self.overlay {
+                    *blocked = Some(loaded);
+                }
+            }
+            BackendEvent::PrivacyLoaded(loaded) => {
+                if let Overlay::PrivacySettings { settings } = &mut self.overlay {
+                    *settings = Some(loaded);
+                }
+            }
+            BackendEvent::NotificationSettingsLoaded(loaded) => {
+                if let Overlay::NotificationSettings { settings } = &mut self.overlay {
+                    *settings = Some(loaded);
+                }
+            }
+            BackendEvent::PanelFailed(panel) => {
+                // Nothing to show, and the status says why
+                let waiting = match (panel, &self.overlay) {
+                    (Panel::Sessions, Overlay::Sessions { sessions }) => sessions.is_none(),
+                    (Panel::Storage, Overlay::Storage { usage }) => usage.is_none(),
+                    (Panel::Blocked, Overlay::BlockedList { blocked }) => blocked.is_none(),
+                    (Panel::Privacy, Overlay::PrivacySettings { settings }) => settings.is_none(),
+                    (Panel::Notifications, Overlay::NotificationSettings { settings }) => {
+                        settings.is_none()
+                    }
+                    _ => false,
+                };
+                if waiting {
+                    self.overlay = Overlay::None;
+                }
+            }
+            BackendEvent::NoFileDialog => {
+                self.set_status(t!("notice-no-file-dialog"), true);
+            }
+            BackendEvent::OpenChat(chat_id) => {
+                if matches!(self.overlay, Overlay::FindChat { .. }) {
+                    self.overlay = Overlay::None;
+                }
+                self.open_chat(chat_id, fx);
+            }
+            BackendEvent::ChatClosed(_) => {
+                self.composer.reset_for_chat(String::new());
+                fx.set_input(Input::Composer, "");
+                self.timeline.clear_for_chat_switch();
+                self.sidebar.forum_chat_id = None;
+                fx.timeline = Some(TimelineChange::Reset { len: 0 });
+            }
+            BackendEvent::FindFailed(message) => {
+                if let Overlay::FindChat { lookup, .. } = &mut self.overlay {
+                    *lookup = Lookup::Failed(message);
+                } else {
+                    self.set_status(message, true);
+                }
+            }
+            BackendEvent::UnreadCount(unread) => self.unread = unread,
+            BackendEvent::NewSignIn(alert) => {
+                let text = t!("notice-sign-in", alert = alert.text());
+                self.set_status(text, true);
+            }
+            BackendEvent::ReportStepped(step) => {
+                if let Overlay::Report { stage, comment, .. } = &mut self.overlay {
+                    match ReportStage::after(step) {
+                        Some(next) => {
+                            if matches!(next, ReportStage::Write { .. }) {
+                                comment.clear();
+                                fx.set_input(Input::Overlay, "");
+                                fx.focus = Some(Input::Overlay);
+                            }
+                            *stage = next;
+                        }
+                        None => self.overlay = Overlay::None,
+                    }
+                }
+            }
+            BackendEvent::ReportFailed(message) => {
+                if let Overlay::Report { stage, .. } = &mut self.overlay {
+                    *stage = ReportStage::Failed(message);
+                }
+            }
+            BackendEvent::ProfileLoaded { chat_id, error } => {
+                if let Some(e) = error {
+                    let what = if chat_id == self.store.me() {
+                        t!("notice-cant-load-your-profile")
+                    } else {
+                        t!("notice-no-profile")
+                    };
+                    self.set_status(format!("{what}: {e}"), true);
+                }
+            }
+            BackendEvent::ProfileSaved => {
+                if matches!(self.overlay, Overlay::EditProfile { .. }) {
+                    self.overlay = Overlay::None;
+                }
+                self.set_status(t!("notice-profile-saved"), false);
+            }
+            BackendEvent::ProfileNotSaved {
+                field: bad,
+                message,
+            } => {
+                if let Overlay::EditProfile {
+                    draft,
+                    field,
+                    saving,
+                    ..
+                } = &mut self.overlay
+                {
+                    *saving = false;
+                    *field = bad;
+                    fx.set_input(Input::Overlay, draft.get(bad));
+                    fx.focus = Some(Input::Overlay);
+                }
+                self.set_status(message, true);
+            }
+            BackendEvent::FileReady { file_id, path } => self.media.ready(file_id, path),
+            // Its preview stays as it is
+            BackendEvent::FileFailed { file_id, message } => {
+                tracing::debug!(file_id, "no preview: {message}");
+            }
+            BackendEvent::InlineResultsLoaded(response) => self.composer.inline_loaded(response),
+            BackendEvent::InlineQueryFailed {
+                bot_username,
+                query,
+                message,
+            } => self.composer.inline_failed(&bot_username, &query, message),
+        }
+    }
+
+    fn set_status(&mut self, text: impl Into<String>, is_error: bool) {
+        self.status = Some(Status {
+            text: text.into(),
+            is_error,
+        });
+    }
+
+    fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {
+        self.sidebar.folder = folder;
+        self.refresh_sidebar(fx);
+    }
+
+    /// Re-reads the chat list from the store and fetches the top chats' avatars.
+    fn refresh_sidebar(&mut self, fx: &mut Effects) {
+        let all = if self.sidebar.folder == ChatFolderFilter::Archived {
+            self.store.archived_chat_list()
+        } else {
+            self.store.chat_list()
+        };
+        self.sidebar.refresh(all);
+        let limit = if self.config.low_memory {
+            AVATARS_LOW_MEMORY
+        } else {
+            AVATARS
+        };
+        let wanted: Vec<_> = self
+            .sidebar
+            .chats
+            .iter()
+            .take(limit)
+            .filter_map(|c| c.photo.as_ref())
+            .map(|p| (p.id, p.local_path.clone()))
+            .collect();
+        for (file_id, path) in wanted {
+            self.want_file(file_id, path, fx);
+        }
+    }
+
+    /// Re-reads the open chat's messages and fetches the newest ones' previews.
+    fn refresh_timeline(&mut self, fx: &mut Effects) {
+        let layout = RowLayout {
+            today: day_label(self.clock.now_unix() as i32),
+            me: self.store.me(),
+            last_read_inbox: self.store.open_chat_last_read_inbox(),
+            today_text: t!("notice-today").to_owned(),
+        };
+        let messages = self.store.ordered_messages_snapshot();
+        let (change, scroll) = self.timeline.refresh(messages, &layout);
+        fx.timeline = Some(change);
+        if scroll.is_some() {
+            fx.scroll = scroll;
+        }
+        self.request_previews(fx);
+    }
+
+    fn request_previews(&mut self, fx: &mut Effects) {
+        if self.config.no_pictures || !self.config.media.auto_download_previews {
+            return;
+        }
+        let window = if self.config.low_memory {
+            PREVIEW_WINDOW_LOW_MEMORY
+        } else {
+            PREVIEW_WINDOW
+        };
+        let start = self.timeline.messages.len().saturating_sub(window);
+        let mut files = Vec::new();
+        let mut animations = Vec::new();
+        for msg in &self.timeline.messages[start..] {
+            let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
+            let preview = msg.media().and_then(|m| m.inline_preview());
+            for file in thumb.into_iter().chain(preview) {
+                if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
+                    files.push((file.id, file.local_path.clone()));
+                }
+            }
+            if let Some(media) = msg.media()
+                && !self.config.low_memory
+                && media.kind == MediaKind::Animation
+                && (media.file.downloaded_path().is_some()
+                    || media.file.size <= ANIMATION_MAX_BYTES)
+            {
+                animations.push((media.file.id, media.file.local_path.clone()));
+            }
+        }
+        for (file_id, path) in files {
+            self.want_file(file_id, path, fx);
+        }
+        for (file_id, path) in animations {
+            if self.media.request(file_id) {
+                fx.send(BackendCommand::EnsureAnimationReady { file_id, path });
+            }
+        }
+    }
+
+    fn want_file(&mut self, file_id: i32, path: String, fx: &mut Effects) {
+        if !self.config.no_pictures && self.media.request(file_id) {
+            fx.send(BackendCommand::EnsureFileDownloaded { file_id, path });
+        }
+    }
+
+    fn activate_sticker_set(&mut self, set: StickerSetEntry, fx: &mut Effects) {
+        let wanted: Vec<_> = set
+            .stickers
+            .iter()
+            .filter_map(|s| s.preview.as_ref().or(s.preview_fallback.as_ref()))
+            .map(|p| (p.id, p.local_path.clone()))
+            .collect();
+        for (file_id, path) in wanted {
+            self.want_file(file_id, path, fx);
+        }
+        self.composer.picker.active_set = Some(set);
+    }
+
+    /// Keeps what's in the composer as the open chat's (or topic's) draft.
+    fn save_draft(&mut self, fx: &mut Effects) {
+        let chat_id = self.open_chat_id();
+        let topic_id = self.store.open_topic_id();
+        // An edited message's text isn't a draft
+        if chat_id != 0
+            && self.composer.editing.is_none()
+            && self.composer.text != self.store.draft(chat_id, topic_id)
+        {
+            self.composer.saved_draft.clone_from(&self.composer.text);
+            fx.send(BackendCommand::SaveDraft {
+                chat_id,
+                topic_id,
+                text: self.composer.text.clone(),
+            });
+        }
+    }
+
+    /// Shows a draft changed on another device, unless the text was edited here.
+    fn refresh_draft(&mut self, fx: &mut Effects) {
+        let composer = &self.composer;
+        if composer.editing.is_some() || composer.text != composer.saved_draft {
+            return;
+        }
+        let draft = self
+            .store
+            .draft(self.open_chat_id(), self.store.open_topic_id());
+        if draft != composer.saved_draft {
+            self.composer.saved_draft.clone_from(&draft);
+            self.composer.text.clone_from(&draft);
+            fx.set_input(Input::Composer, draft);
+        }
+    }
+
+    fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
+        if chat_id != 0 && chat_id == self.open_chat_id() && !self.timeline.messages.is_empty() {
+            // Already open: kept as it is
+            self.menu = None;
+            fx.focus = Some(Input::Composer);
+            fx.send(BackendCommand::ViewMessages);
+            return;
+        }
+        self.save_draft(fx);
+        let draft = self.store.draft(chat_id, None);
+        self.composer.reset_for_chat(draft.clone());
+        fx.set_input(Input::Composer, draft);
+        self.timeline.clear_for_chat_switch();
+        self.menu = None;
+        self.sidebar.forum_chat_id = self.store.is_forum(chat_id).then_some(chat_id);
+        let max = if self.config.low_memory {
+            MAX_FILES_LOW_MEMORY
+        } else {
+            MAX_FILES
+        };
+        let avatars: HashSet<i32> = self
+            .sidebar
+            .chats
+            .iter()
+            .filter_map(|c| c.photo.as_ref().map(|p| p.id))
+            .collect();
+        fx.media_evicted = self.media.evict(max, &avatars);
+        fx.timeline = Some(TimelineChange::Reset { len: 0 });
+        fx.send(BackendCommand::OpenChat(chat_id));
+    }
+
+    fn jump(&mut self, message_id: i64, fx: &mut Effects) {
+        match self.timeline.jump_to(message_id) {
+            Some(scroll) => fx.scroll = Some(scroll),
+            None => fx.send(BackendCommand::JumpToMessage(message_id)),
+        }
+    }
+
+    fn jump_to_chat_message(&mut self, chat_id: i64, message_id: i64, fx: &mut Effects) {
+        if chat_id == self.open_chat_id() {
+            self.jump(message_id, fx);
+        } else {
+            self.open_chat(chat_id, fx);
+            self.timeline.pending_jump = Some((chat_id, message_id));
+        }
+    }
+
+    fn cycle_pinned(&mut self, fx: &mut Effects) {
+        let pinned: Vec<i64> = self
+            .store
+            .open_chat_pinned_snapshot()
+            .iter()
+            .map(MessageEntry::id)
+            .collect();
+        if pinned.is_empty() {
+            let chat_id = self.open_chat_id();
+            if chat_id != 0 {
+                fx.send(BackendCommand::LoadPinnedMessages);
+            }
+            return;
+        }
+        let idx = self.timeline.pinned_index % pinned.len();
+        self.jump(pinned[idx], fx);
+        self.timeline.pinned_index = (idx + 1) % pinned.len();
+    }
+
+    /// The selected messages as text: one message's text, or `Author: text` lines.
+    pub fn selected_text(&self) -> Option<(String, usize)> {
+        let selected = self.timeline.selected_messages();
+        match selected.as_slice() {
+            [] => None,
+            [one] => Some((one.message_content_to_string(), 1)),
+            many => {
+                let lines: Vec<String> = many
+                    .iter()
+                    .map(|m| {
+                        let author = self
+                            .store
+                            .sender_name(m.sender())
+                            .unwrap_or_else(|| t!("notice-unknown").to_owned());
+                        format!("{author}: {}", m.message_content_to_string())
+                    })
+                    .collect();
+                Some((lines.join("\n"), many.len()))
+            }
+        }
+    }
+
+    /// The mouse button went up: a click without a drag reveals spoilers instead.
+    fn release_text(&mut self) {
+        let Some(selection) = &mut self.timeline.text_selection else {
+            return;
+        };
+        let clicked = std::mem::take(&mut selection.dragging) && selection.selected().is_none();
+        if !clicked {
+            return;
+        }
+        let id = selection.message_id;
+        self.timeline.text_selection = None;
+        if self
+            .timeline
+            .message(id)
+            .is_some_and(MessageEntry::has_spoiler)
+        {
+            self.timeline.revealed_spoilers.insert(id);
+        }
+    }
+
+    fn copy_selected(&mut self, fx: &mut Effects) {
+        let selection = self.timeline.text_selection.as_ref();
+        if let Some(text) = selection.and_then(TextSelection::selected) {
+            fx.send(BackendCommand::CopyText(text.to_owned()));
+            return;
+        }
+        let Some((text, count)) = self.selected_text() else {
+            return;
+        };
+        fx.send(BackendCommand::CopyText(text));
+        self.timeline.selected.clear();
+        self.set_status(t!("notice-copied", count = count), false);
+    }
+
+    fn open_forward(&mut self, message_ids: Vec<i64>, fx: &mut Effects) {
+        let from_chat_id = self.open_chat_id();
+        if from_chat_id == 0 || message_ids.is_empty() {
+            return;
+        }
+        self.overlay = Overlay::ForwardPicker {
+            from_chat_id,
+            message_ids,
+            filter: String::new(),
+            send_copy: false,
+        };
+        fx.set_input(Input::Overlay, "");
+        fx.focus = Some(Input::Overlay);
+    }
+
+    fn ask_send_as(&mut self, paths: Vec<String>, fx: &mut Effects) {
+        if paths.is_empty() {
+            return;
+        }
+        // More files for the same message
+        if let Overlay::SendAsPrompt { paths: picked, .. } = &mut self.overlay {
+            picked.extend(paths);
+            return;
+        }
+        // What was written goes with the files
+        let caption = if self.composer.editing.is_none() {
+            self.composer.text.trim().to_owned()
+        } else {
+            String::new()
+        };
+        fx.set_input(Input::Overlay, caption.clone());
+        fx.focus = Some(Input::Overlay);
+        self.overlay = Overlay::SendAsPrompt { paths, caption };
+    }
+
+    fn set_composer_text(&mut self, text: String, fx: &mut Effects) {
+        let chat_id = self.open_chat_id();
+        let typing = !text.is_empty() && text != self.composer.text;
+        if typing && chat_id != 0 && self.composer.editing.is_none() {
+            fx.send(BackendCommand::Typing);
+        }
+        if let Some(req) = self.composer.set_text(text, chat_id != 0) {
+            fx.send(BackendCommand::QueryInlineBot {
+                chat_id,
+                bot_username: req.bot_username,
+                query: req.query,
+                offset: String::new(),
+            });
+        }
+    }
+
+    fn send_composer(&mut self, fx: &mut Effects) {
+        if self.open_chat_id() == 0 {
+            return;
+        }
+        let editing = self.composer.editing;
+        let has_caption = editing
+            .and_then(|id| self.timeline.message(id))
+            .is_some_and(|m| m.media().is_some());
+        let draft = self.composer.saved_draft.clone();
+        if let Some((text, reply_to, edit_id)) = self.composer.take_message(has_caption) {
+            // What was being written before the edit comes back
+            let rest = if edit_id.is_some() {
+                draft
+            } else {
+                String::new()
+            };
+            self.composer.text.clone_from(&rest);
+            self.composer.saved_draft.clone_from(&rest);
+            fx.set_input(Input::Composer, rest);
+            fx.send(BackendCommand::SendMessage {
+                text,
+                reply_to,
+                edit_id,
+                silent: edit_id.is_none() && std::mem::take(&mut self.composer.silent),
+            });
+        }
+    }
+
+    fn start_edit(&mut self, message_id: i64, text: String, fx: &mut Effects) {
+        if self.composer.editing.is_none() {
+            self.save_draft(fx);
+            self.composer.saved_draft.clone_from(&self.composer.text);
+        }
+        self.composer.editing = Some(message_id);
+        self.composer.reply_to = None;
+        self.composer.inline_query = None;
+        self.composer.text = text.clone();
+        fx.set_input(Input::Composer, text);
+        fx.focus = Some(Input::Composer);
+    }
+
+    fn send_inline_result(&mut self, idx: usize, fx: &mut Effects) {
+        let chat_id = self.open_chat_id();
+        let Some(iq) = self.composer.inline_query.as_ref() else {
+            return;
+        };
+        let Some(response) = iq.response.as_ref() else {
+            return;
+        };
+        let Some(result) = response.results.get(idx) else {
+            return;
+        };
+        let cmd = BackendCommand::SendInlineResult {
+            chat_id,
+            query_id: response.query_id,
+            result_id: result.id.clone(),
+            reply_to: self.composer.reply_to.as_ref().map(|(id, _)| *id),
+            silent: std::mem::take(&mut self.composer.silent),
+        };
+        self.composer.inline_query = None;
+        self.composer.reply_to = None;
+        self.composer.text.clear();
+        fx.set_input(Input::Composer, "");
+        if chat_id != 0 {
+            fx.send(cmd);
+        }
+    }
+
+    /// The emoji reactions we gave a message.
+    pub fn own_reactions(&self, message_id: i64) -> Vec<String> {
+        let message = self.timeline.message(message_id);
+        message
+            .into_iter()
+            .flat_map(MessageEntry::reactions)
+            .filter(|r| r.chosen && r.is_emoji())
+            .map(|r| r.emoji.clone())
+            .collect()
+    }
+
+    fn chat_op(&mut self, op: ChatOp, chat_id: i64, fx: &mut Effects) {
+        self.menu = None;
+        match op {
+            ChatOp::Run(ChatCommand::Report) => self.open_report(chat_id, Vec::new(), fx),
+            ChatOp::Run(command) => fx.send(BackendCommand::Chat { command, chat_id }),
+            ChatOp::MovePin(up) => fx.send(BackendCommand::MovePinnedChat { chat_id, up }),
+            ChatOp::Profile => self.open(Open::Profile(chat_id), fx),
+        }
+    }
+
+    fn message_op(&mut self, op: MessageOp, message_id: i64, fx: &mut Effects) {
+        self.menu = None;
+        self.timeline.text_selection = None;
+        let chat_id = self.open_chat_id();
+        let msg = self.timeline.message(message_id).cloned();
+        match op {
+            MessageOp::Reply => {
+                let quote = msg
+                    .map(|m| m.pinned_strip_preview(REPLY_SNIPPET))
+                    .unwrap_or_default();
+                self.composer.reply_to = Some((message_id, quote));
+                self.composer.editing = None;
+                fx.focus = Some(Input::Composer);
+            }
+            MessageOp::QuoteReply(text) => {
+                let trimmed = text.trim();
+                if trimmed.is_empty() {
+                    return self.message_op(MessageOp::Reply, message_id, fx);
+                }
+                let quote = format!("“{}”", one_line(trimmed, REPLY_SNIPPET));
+                self.composer.reply_to = Some((message_id, quote));
+                self.composer.editing = None;
+                fx.focus = Some(Input::Composer);
+            }
+            MessageOp::Edit => {
+                let Some(m) = msg else { return };
+                if !self.can_edit(&m) {
+                    return self.set_status(t!("notice-edit-not-own"), true);
+                }
+                // A media message's text is its caption
+                let text = match m.media() {
+                    Some(media) if !media.kind.has_caption() => {
+                        return self.set_status(t!("notice-no-caption"), true);
+                    }
+                    Some(_) => m.caption().unwrap_or_default(),
+                    None => m.message_content_to_string(),
+                };
+                self.start_edit(message_id, text, fx);
+            }
+            MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
+                self.set_status(t!("notice-no-forwarding"), true);
+            }
+            MessageOp::Forward => self.open_forward(vec![message_id], fx),
+            MessageOp::OpenLink => match msg.map(|m| m.links()).unwrap_or_default().as_slice() {
+                [] => self.set_status(t!("notice-no-links"), true),
+                [link] => fx.send(BackendCommand::OpenUrl(link.clone())),
+                links => {
+                    self.overlay = Overlay::LinkPicker {
+                        links: links.to_vec(),
+                    };
+                }
+            },
+            MessageOp::GoToReply => match msg.as_ref().and_then(|m| self.replied_here(m)) {
+                Some(reply) => {
+                    self.timeline.reply_returns.push(message_id);
+                    self.jump(reply, fx);
+                }
+                None => self.set_status(t!("notice-not-a-reply"), true),
+            },
+            MessageOp::TogglePin => {
+                if chat_id != 0 {
+                    let pinned = msg.is_some_and(|m| m.is_pinned());
+                    fx.send(BackendCommand::PinMessage {
+                        chat_id,
+                        message_id,
+                        pin: !pinned,
+                    });
+                }
+            }
+            MessageOp::Select => {
+                self.timeline.selected.insert(message_id);
+            }
+            MessageOp::Copy => {
+                if let Some(m) = msg {
+                    fx.send(BackendCommand::CopyText(m.message_content_to_string()));
+                }
+            }
+            MessageOp::CopyText(text) => {
+                if !text.is_empty() {
+                    fx.send(BackendCommand::CopyText(text));
+                }
+            }
+            MessageOp::CopyCode => {
+                if let Some(code) = msg.and_then(|m| m.code_blocks_text()) {
+                    fx.send(BackendCommand::CopyText(code));
+                }
+            }
+            MessageOp::CopyLink => {
+                if chat_id != 0 {
+                    fx.send(BackendCommand::CopyMessageLink {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
+            MessageOp::OpenMedia => fx.send(BackendCommand::OpenMedia(message_id)),
+            MessageOp::SaveMedia => fx.send(BackendCommand::SaveMedia(message_id)),
+            MessageOp::LoadReactions => {
+                if chat_id != 0 {
+                    fx.send(BackendCommand::LoadReactions {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
+            MessageOp::React(emoji) => {
+                if matches!(self.overlay, Overlay::ReactionPicker { .. }) {
+                    self.overlay = Overlay::None;
+                }
+                if chat_id != 0 {
+                    let ours = msg.is_some_and(|m| {
+                        m.reactions().iter().any(|r| r.emoji == emoji && r.chosen)
+                    });
+                    fx.send(BackendCommand::SetReaction {
+                        chat_id,
+                        message_id,
+                        emoji,
+                        add: !ours,
+                    });
+                }
+            }
+            MessageOp::ToggleSpoiler => {
+                if !self.timeline.revealed_spoilers.remove(&message_id) {
+                    self.timeline.revealed_spoilers.insert(message_id);
+                }
+            }
+            MessageOp::Report if msg.as_ref().is_some_and(|m| self.is_own(m)) => {
+                self.set_status(t!("notice-report-own"), true);
+            }
+            MessageOp::Report => {
+                if chat_id != 0 {
+                    self.open_report(chat_id, vec![message_id], fx);
+                }
+            }
+            MessageOp::Delete(revoke) => {
+                if chat_id != 0 {
+                    fx.send(BackendCommand::DeleteMessages {
+                        chat_id,
+                        message_ids: vec![message_id],
+                        revoke,
+                    });
+                }
+            }
+        }
+    }
+
+    /// We sent it.
+    pub fn is_own(&self, message: &MessageEntry) -> bool {
+        message.sender() == TdMessageSender::User(self.store.me())
+    }
+
+    /// It's ours, or a post of the open channel: those are nobody's own.
+    pub fn can_edit(&self, message: &MessageEntry) -> bool {
+        self.is_own(message) || self.store.open_chat_kind() == Some(ChatKind::Channel)
+    }
+
+    /// The message of the open chat that `message` replies to.
+    pub fn replied_here(&self, message: &MessageEntry) -> Option<i64> {
+        match message.reply_to() {
+            Some(TdMessageReplyTo::Message(reply)) if reply.chat_id == self.open_chat_id() => {
+                Some(reply.message_id)
+            }
+            _ => None,
+        }
+    }
+
+    /// Runs `command` on a chat, asked twice when it can't be undone.
+    pub fn chat_command(chat_id: i64, command: ChatCommand) -> Action {
+        let action = Action::Chat(ChatOp::Run(command), chat_id);
+        if command.needs_confirmation() {
+            Action::Confirm {
+                key: format!("chat-{chat_id}-{command:?}"),
+                action: Box::new(action),
+            }
+        } else {
+            action
+        }
+    }
+
+    fn open_report(&mut self, chat_id: i64, message_ids: Vec<i64>, fx: &mut Effects) {
+        self.overlay = Overlay::Report {
+            chat_id,
+            message_ids,
+            stage: ReportStage::Sending,
+            comment: String::new(),
+        };
+        self.send_report(String::new(), String::new(), fx);
+    }
+
+    /// Sends the next step of the open report and waits for Telegram's answer.
+    fn send_report(&mut self, option_id: String, text: String, fx: &mut Effects) {
+        if let Overlay::Report {
+            chat_id,
+            message_ids,
+            stage,
+            ..
+        } = &mut self.overlay
+        {
+            *stage = ReportStage::Sending;
+            fx.send(BackendCommand::Report(ReportRequest {
+                chat_id: *chat_id,
+                message_ids: message_ids.clone(),
+                option_id,
+                text,
+            }));
+        }
+    }
+
+    fn open(&mut self, open: Open, fx: &mut Effects) {
+        let chat_id = self.open_chat_id();
+        self.menu = None;
+        match open {
+            Open::MainMenu => {
+                self.overlay = if matches!(self.overlay, Overlay::MainMenu) {
+                    Overlay::None
+                } else {
+                    Overlay::MainMenu
+                };
+            }
+            Open::SearchMessages => {
+                if !self.auth.is_ready() || chat_id == 0 {
+                    return;
+                }
+                self.overlay = Overlay::SearchMessages {
+                    query: String::new(),
+                    results: Search::Typing,
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
+            Open::GlobalSearch => {
+                self.overlay = Overlay::GlobalSearch {
+                    query: String::new(),
+                    results: Search::Typing,
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
+            Open::PinnedMessages => {
+                if chat_id != 0 {
+                    self.overlay = Overlay::PinnedMessages {
+                        messages: self.store.open_chat_pinned_snapshot(),
+                    };
+                    fx.send(BackendCommand::LoadPinnedMessages);
+                }
+            }
+            Open::Topics => {
+                if chat_id != 0 {
+                    self.overlay = Overlay::Topics;
+                    fx.send(BackendCommand::LoadTopics);
+                }
+            }
+            Open::Profile(id) if matches!(self.overlay, Overlay::Profile { chat_id, .. } if chat_id == id) =>
+            {
+                self.overlay = Overlay::None;
+            }
+            Open::Profile(id) => {
+                self.overlay = Overlay::Profile {
+                    chat_id: id,
+                    tab: SharedMediaFilter::Photos,
+                    items: Vec::new(),
+                    loading: true,
+                };
+                fx.send(BackendCommand::LoadProfile(id));
+                fx.send(BackendCommand::LoadSharedMedia {
+                    chat_id: id,
+                    filter: SharedMediaFilter::Photos,
+                    from_message_id: 0,
+                });
+            }
+            Open::EditProfile => {
+                let me = self.store.me();
+                let profile = self.store.my_profile_edit().unwrap_or_default();
+                fx.set_input(Input::Overlay, profile.first_name.clone());
+                fx.focus = Some(Input::Overlay);
+                self.overlay = Overlay::EditProfile {
+                    original: profile.clone(),
+                    draft: profile,
+                    field: ProfileField::FirstName,
+                    saving: false,
+                };
+                fx.send(BackendCommand::LoadProfile(me));
+            }
+            Open::Sessions => {
+                self.overlay = Overlay::Sessions { sessions: None };
+                fx.send(BackendCommand::LoadSessions);
+            }
+            Open::Storage => {
+                self.overlay = Overlay::Storage { usage: None };
+                fx.send(BackendCommand::LoadStorage);
+            }
+            Open::Downloads => self.overlay = Overlay::Downloads,
+            Open::BlockedList => {
+                self.overlay = Overlay::BlockedList { blocked: None };
+                fx.send(BackendCommand::LoadBlocked);
+            }
+            Open::Privacy => {
+                self.overlay = Overlay::PrivacySettings { settings: None };
+                fx.send(BackendCommand::LoadPrivacy);
+            }
+            Open::NotificationSettings(chat) => {
+                self.overlay = Overlay::NotificationSettings { settings: None };
+                fx.send(BackendCommand::LoadNotificationSettings(chat));
+            }
+            Open::FindChat => {
+                self.overlay = Overlay::FindChat {
+                    query: String::new(),
+                    lookup: Lookup::Typing,
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
+            Open::CommandGuide => self.overlay = Overlay::CommandGuide,
+        }
+    }
+
+    fn dismiss(&mut self, fx: &mut Effects) {
+        if self.menu.take().is_some() {
+        } else if self.composer.picker.open {
+            self.composer.picker.open = false;
+        } else if self.composer.inline_query.take().is_some()
+            || self.timeline.text_selection.take().is_some()
+        {
+        } else if !self.timeline.selected.is_empty() {
+            self.timeline.selected.clear();
+        } else if self.composer.reply_to.is_some() || self.composer.editing.is_some() {
+            self.update_into(Action::CancelReplyEdit, fx);
+        } else if !self.overlay.is_none() {
+            self.overlay = Overlay::None;
+        } else if self.sidebar.forum_chat_id.take().is_some() {
+        }
+    }
+
+    fn update_into(&mut self, action: Action, fx: &mut Effects) {
+        let more = self.update(action);
+        fx.commands.extend(more.commands);
+        fx.inputs.extend(more.inputs);
+        fx.scroll = more.scroll.or(fx.scroll);
+        fx.timeline = more.timeline.or(fx.timeline);
+        fx.focus = more.focus.or(fx.focus);
+        fx.media_evicted |= more.media_evicted;
+    }
+
+    fn submit_overlay(&mut self, fx: &mut Effects) {
+        match &mut self.overlay {
+            Overlay::SearchMessages { query, results } => {
+                let q = query.trim().to_owned();
+                if !q.is_empty() {
+                    *results = Search::Searching;
+                    fx.send(BackendCommand::SearchMessages(q));
+                }
+            }
+            Overlay::GlobalSearch { query, results } => {
+                let q = query.trim().to_owned();
+                if !q.is_empty() {
+                    *results = Search::Searching;
+                    fx.send(BackendCommand::SearchGlobalMessages(q));
+                }
+            }
+            Overlay::FindChat { lookup, .. } if *lookup == Lookup::Searching => {}
+            Overlay::FindChat { query, .. } => {
+                let lookup = match parse_username(query) {
+                    Some(name) => {
+                        fx.send(BackendCommand::FindUsername(name));
+                        Lookup::Searching
+                    }
+                    None => Lookup::Failed(invalid_username().to_owned()),
+                };
+                if let Overlay::FindChat { lookup: shown, .. } = &mut self.overlay {
+                    *shown = lookup;
+                }
+            }
+            Overlay::EditProfile { .. } => self.save_profile(fx),
+            Overlay::Report {
+                stage:
+                    ReportStage::Write {
+                        option_id,
+                        optional,
+                    },
+                comment,
+                ..
+            } => {
+                let text = comment.trim().to_owned();
+                if *optional || !text.is_empty() {
+                    let option_id = option_id.clone();
+                    self.send_report(option_id, text, fx);
+                }
+            }
+            Overlay::SendAsPrompt { .. } => self.update_into(Action::SendFilesAs(true), fx),
+            _ => {}
+        }
+    }
+
+    /// Saves every field that changed, unless something can't be saved.
+    fn save_profile(&mut self, fx: &mut Effects) {
+        let Overlay::EditProfile {
+            original,
+            draft,
+            field,
+            saving,
+        } = &mut self.overlay
+        else {
+            return;
+        };
+        if *saving {
+            return;
+        }
+        if let Some((bad, problem)) = draft.problem() {
+            *field = bad;
+            fx.set_input(Input::Overlay, draft.get(bad));
+            fx.focus = Some(Input::Overlay);
+            self.set_status(problem, true);
+            return;
+        }
+        let changes = draft.changes(original);
+        if changes.is_empty() {
+            self.overlay = Overlay::None;
+            return;
+        }
+        *saving = true;
+        fx.send(BackendCommand::SaveProfile(changes));
+    }
+}
+
+#[cfg(test)]
+mod tests;

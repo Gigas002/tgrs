@@ -1,0 +1,554 @@
+//! The open chat: header or selection bar, pinned strip, the timeline and its messages,
+//! drawn from the session's [`ChatVm`] and [`RowVm`]s.
+
+use std::borrow::Cow;
+
+use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
+use tgrs_app::{
+    bridge::BackendCommand,
+    session::{
+        Action, Menu, MessageOp, Open,
+        view_model::{
+            chat::{ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, no_chat},
+            message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
+        },
+    },
+};
+use tgrs_assets::Icon;
+use tgrs_core::model::TextStyle;
+use tgrs_i18n::t;
+use tgrs_rune_ui::{
+    atoms::{
+        avatar::{Avatar, Face, avatar},
+        button::{ButtonKind, chip, icon_button, pressable, text_button},
+        label::{line, paragraph, strong, strong_line, strong_paragraph, text},
+        message_text::{MessageText, StyledRun, message_text},
+        picture::{contain, cover},
+        tag::{badge, date_pill},
+    },
+    icons::icon,
+    molecules::bubble::{Bubble, bubble, quote},
+    tokens::{NightPalette as P, Size},
+};
+
+use crate::app::{TIMELINE, TelegramApp, message_key, run};
+
+/// Telegram Desktop's `st::msgMaxWidth`.
+const MESSAGE_WIDTH: f32 = 430.0;
+/// Width of the avatar beside a message.
+const AVATAR: f32 = 33.0;
+/// Width of a corner button.
+const CORNER: f32 = 38.0;
+/// Highest thumbnail of a link preview.
+const LARGE_THUMBNAIL: f32 = 190.0;
+/// Width of the square one.
+const SMALL_THUMBNAIL: f32 = 54.0;
+/// Space beside what is in a bubble, together.
+const BUBBLE_PADDING: f32 = 24.0;
+/// How far from its end the timeline still counts as being there.
+const NEAR_BOTTOM: f32 = 24.0;
+
+/// The message a row of the timeline shows, to be found where the pointer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MessageId(i64);
+
+/// A [`TextStyle`] as the message text's run.
+fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
+    StyledRun {
+        range,
+        bold: s.bold,
+        italic: s.italic,
+        underline: s.underline,
+        strikethrough: s.strikethrough,
+        dim: s.dim,
+        code: s.code,
+        link: s.link,
+        mention: s.mention,
+        spoiler: s.spoiler,
+    }
+}
+
+/// A bar over the timeline in the header's colors.
+fn bar(height: f32) -> El {
+    row()
+        .w_full()
+        .h(height)
+        .px(14.0)
+        .items_center()
+        .fill(P::surface())
+        .border_sides([0.0, 0.0, 1.0, 0.0], P::border())
+}
+
+impl TelegramApp {
+    /// The chat in `width` of space.
+    pub(crate) fn chat(&self, width: f32) -> El {
+        let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
+        let Some(vm) = self.session.chat_vm(self.at_bottom) else {
+            return pane.center().child(date_pill(no_chat()));
+        };
+        self.open_chat(pane, vm, width)
+    }
+
+    fn open_chat(&self, pane: El, vm: ChatVm, width: f32) -> El {
+        let chat_id = vm.header.chat_id;
+        let mut pane = pane.child(match vm.selection {
+            Some(selection) => selection_bar(selection),
+            None => chat_header(vm.header),
+        });
+        if let Some(pinned) = vm.pinned {
+            pane = pane.child(pinned_strip(pinned));
+        }
+
+        let is_group = vm.is_group;
+        let rows = col()
+            .growth(GrowthSpec::default())
+            .virtual_rows(
+                self.session.timeline.rows.len(),
+                60.0,
+                |app: &Self, i| Cow::Owned(app.row_key(i)),
+                move |app: &Self, i| app.timeline_row(chat_id, i, is_group, width),
+            )
+            .on_visible_rows(|app: &mut Self, rows| {
+                app.see_rows(rows);
+                false
+            });
+        let list = col()
+            .key(TIMELINE)
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::stick_bottom())
+            .on_scroll_tail_gap(NEAR_BOTTOM, |app: &mut Self, away| app.at_bottom = !away)
+            // Few messages are at the bottom
+            .child(el().grow(1.0))
+            .child(rows.pb(6.0));
+        // Another chat's list isn't this one scrolled
+        let space = col().key(chat_id.to_string()).w_full().grow(1.0).min_h(0.0);
+        let space = space.child(list).children(corner(&vm.corner));
+        pane.child(space).child(self.composer().key("composer"))
+    }
+
+    fn timeline_row(&self, chat_id: i64, row: usize, is_group: bool, width: f32) -> El {
+        match self.session.row_vm(row, is_group) {
+            None => el(),
+            Some(RowVm::Day(day)) => col().w_full().py(8.0).items_center().child(date_pill(day)),
+            Some(RowVm::Unread(label)) => {
+                let label = strong(label, Size::small(), P::accent_text());
+                let band = col().w_full().py(5.0).items_center().fill(P::surface());
+                el().w_full().py(6.0).child(band.child(label))
+            }
+            Some(RowVm::Message(m)) => self.message_row(chat_id, &m, width),
+        }
+    }
+
+    fn message_row(&self, chat_id: i64, m: &MessageVm, width: f32) -> El {
+        let above = if m.grouped { 2.0 } else { Size::sm() };
+        let column = if m.avatar_column { AVATAR + 8.0 } else { 0.0 };
+        let max_width = (width - 32.0 - column).clamp(80.0, MESSAGE_WIDTH);
+        let look = Bubble {
+            outgoing: m.outgoing,
+            bare: m.bare,
+            max_width,
+        };
+        let message_id = m.id;
+        let mut line = row()
+            .w_full()
+            .px(16.0)
+            .pt(above)
+            .pb(1.0)
+            .items_end()
+            .data(MessageId(message_id))
+            .on_drag(move |app: &mut Self, drag, tx| app.drag_message(message_id, drag, tx))
+            .on_secondary_press(move |app: &mut Self, at: PointerPress, _: &mut Tx| {
+                let menu = Menu::Message {
+                    chat_id,
+                    message_id,
+                };
+                app.open_menu(menu, at.x, at.y);
+            });
+        if m.selected || m.highlighted {
+            line = line.fill(P::selection_overlay());
+        }
+        if m.outgoing {
+            line = line.justify_end();
+        }
+        if m.avatar_column {
+            let face = Avatar {
+                face: Face::Text(&m.initials),
+                color: P::peer(m.sender_seed),
+                online: false,
+            };
+            let shown = m.show_avatar.then(|| avatar(face, AVATAR));
+            line = line.child(el().w(column).children(shown));
+        }
+        line.child(bubble(look, self.message(m, max_width - BUBBLE_PADDING)))
+    }
+
+    /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
+    /// their texts and buttons.
+    fn drag_message(&mut self, message_id: i64, drag: &Drag, tx: &mut Tx) {
+        match drag.phase {
+            Phase::Down => self.dispatch(Action::MessagePress {
+                message_id,
+                clicks: drag.clicks as usize,
+                toggle: drag.press_mods.ctrl,
+            }),
+            Phase::Move => {
+                // Rows are as wide as the timeline: only the height matters
+                let inside = drag.window[0] - drag.x + 1.0;
+                tx.elements_at(inside, drag.window[1], |app: &mut Self, under, _| {
+                    let over = under.iter().find_map(|row| row.data::<MessageId>());
+                    let pressed = app.session.timeline.pressed;
+                    if let Some(&MessageId(over)) = over
+                        && pressed.is_some_and(|id| id != over)
+                    {
+                        app.dispatch(Action::MessageDrag(over));
+                    }
+                });
+            }
+            Phase::Up => self.dispatch(Action::MessageRelease),
+        }
+    }
+
+    /// Selects in the text of a message, and opens its links.
+    fn drag_text(&mut self, message_id: i64, drag: &Drag, tx: &mut Tx) {
+        if drag.press_mods.ctrl {
+            self.drag_message(message_id, drag, tx);
+            return;
+        }
+        let (phase, clicks) = (drag.phase, drag.clicks as usize);
+        let moved = drag.dx != 0.0 || drag.dy != 0.0;
+        if phase == Phase::Down {
+            // Copying is for the message now, not for a text box
+            tx.blur();
+        }
+        let [x, y] = drag.window;
+        let text = format!("{}/text", message_key(message_id));
+        tx.text_offset_at(text, x, y, move |app: &mut Self, at, _| {
+            if let Some(at) = at {
+                match phase {
+                    Phase::Down => app.dispatch(Action::TextPress {
+                        message_id,
+                        at,
+                        clicks,
+                    }),
+                    Phase::Move | Phase::Up if moved => app.dispatch(Action::TextDrag { at }),
+                    Phase::Move | Phase::Up => {}
+                }
+            }
+            if phase == Phase::Up {
+                app.dispatch(Action::TextRelease);
+            }
+        });
+    }
+
+    /// What is in the bubble, `width` wide at most.
+    fn message(&self, m: &MessageVm, width: f32) -> Vec<El> {
+        let mut parts = Vec::new();
+        if m.show_sender {
+            let color = P::peer(m.sender_seed);
+            parts.push(strong_line(&*m.sender, Size::small(), color).key("sender"));
+        }
+        if let Some(from) = &m.forwarded {
+            let from = strong_line(&**from, Size::small(), P::accent_text());
+            parts.push(from.key("forwarded"));
+        }
+        if let Some(reply) = &m.reply {
+            parts.push(reply_quote(m.id, reply));
+        }
+        if let Some(media) = &m.media {
+            self.media(m.id, media, width, &mut parts);
+        }
+        if !m.text.text.is_empty() && !m.bare {
+            parts.push(self.message_text(m));
+        }
+        if let Some(card) = &m.link_card {
+            parts.push(self.link_card(card, width));
+        }
+        if let Some((url, shown)) = &m.bare_link {
+            let link = row()
+                .items_center()
+                .gap(4.0)
+                .child(icon(Icon::Link.path(), 13.0, P::accent_text()))
+                .child(line(&**shown, Size::small(), P::accent_text()));
+            parts.push(pressable(link).key("link").on_press(run(open_url(url))));
+        }
+        if !m.reactions.is_empty() {
+            let reactions = m.reactions.iter().map(|reaction| {
+                let react = MessageOp::React(reaction.emoji.clone());
+                chip(&*reaction.label, reaction.chosen)
+                    .key(reaction.emoji.to_string())
+                    .on_press(run(Action::Message(react, m.id)))
+            });
+            let reactions = row().flex_wrap().gap(4.0).children(reactions);
+            parts.push(reactions.key("reactions"));
+        }
+        parts.push(meta(m).key("meta"));
+        parts
+    }
+
+    fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {
+        let open = Action::Message(MessageOp::OpenMedia, message_id);
+        let image = match (&media.image, &media.minithumbnail) {
+            (Some(path), _) => self.picture(path, media.size.0.max(media.size.1)),
+            (None, Some(base64)) => self.minithumbnail(message_id, base64),
+            (None, None) => None,
+        };
+        if let Some(image) = image {
+            let scale = (width / media.size.0).min(1.0);
+            let radius = if media.is_sticker { 0.0 } else { 8.0 };
+            let (width, height) = (media.size.0 * scale, media.size.1 * scale);
+            let shown = contain(image.pixels(), width, height, radius);
+            parts.push(if media.opens_externally {
+                pressable(shown)
+                    .key("media")
+                    .label(t!("gui-open"))
+                    .on_press(run(open.clone()))
+            } else {
+                shown.key("media")
+            });
+        }
+        if let Some(label) = &media.file_label {
+            let file = row()
+                .items_center()
+                .gap(Size::sm())
+                .px(8.0)
+                .py(5.0)
+                .radius(8.0)
+                .child(line(&**label, Size::small(), P::text_primary()).grow(1.0))
+                .child(strong(t!("gui-open"), Size::small(), P::accent_text()));
+            parts.push(
+                pressable(file)
+                    .key("file")
+                    .fill(P::surface_elevated())
+                    .hover_fill(P::surface_hover())
+                    .on_press(run(open)),
+            );
+        }
+    }
+
+    fn message_text(&self, m: &MessageVm) -> El {
+        let runs: Vec<StyledRun> = m
+            .text
+            .runs
+            .iter()
+            .map(|run| styled_run(run.range.clone(), run.style))
+            .collect();
+        let message_id = m.id;
+        message_text(&MessageText {
+            text: &m.text.text,
+            runs: &runs,
+            spoilers: !m.has_spoiler || m.spoiler_revealed,
+            selection: m.text_selection.clone(),
+        })
+        .key("text")
+        .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
+    }
+
+    fn link_card(&self, card: &LinkCardVm, width: f32) -> El {
+        let words = [
+            (&card.site_name, P::accent_text(), true),
+            (&card.title, P::text_primary(), true),
+            (&card.description, P::text_secondary(), false),
+        ];
+        let words = words.into_iter().filter(|(words, ..)| !words.is_empty());
+        let words = words.map(|(words, color, bold)| {
+            if bold {
+                strong_paragraph(&**words, Size::small(), color)
+            } else {
+                paragraph(&**words, Size::small(), color)
+            }
+        });
+        let words = col().shrink().gap(1.0).children(words);
+        let width = width - 17.0;
+        let picture = card.thumbnail.as_deref();
+        let content = match picture.and_then(|path| self.picture(path, width)) {
+            None => words,
+            Some(picture) if card.large => {
+                let height = (width * 0.55).min(LARGE_THUMBNAIL);
+                words.child(cover(picture.pixels(), width, height, 6.0).mt(4.0))
+            }
+            Some(picture) => {
+                let side = SMALL_THUMBNAIL;
+                let picture = cover(picture.pixels(), side, side, 6.0);
+                row().gap(8.0).child(words.grow(1.0)).child(picture)
+            }
+        };
+        quote(true, content)
+            .key("card")
+            .on_press(run(open_url(&card.url)))
+    }
+}
+
+fn open_url(url: &str) -> Action {
+    Action::Command(BackendCommand::OpenUrl(url.to_owned()))
+}
+
+fn selection_bar(vm: SelectionBarVm) -> El {
+    let buttons = [
+        (
+            "forward",
+            vm.forward,
+            ButtonKind::Primary,
+            Action::ForwardSelected,
+        ),
+        ("copy", vm.copy, ButtonKind::Plain, Action::CopySelected),
+        (
+            "delete",
+            vm.delete,
+            ButtonKind::Danger,
+            Action::DeleteSelected(true),
+        ),
+    ];
+    let buttons = buttons
+        .into_iter()
+        .map(|(key, label, kind, action)| text_button(label, kind).key(key).on_press(run(action)));
+    let cancel = text_button(vm.cancel, ButtonKind::Quiet).key("cancel");
+    bar(56.0)
+        .key("selection")
+        .gap(10.0)
+        .children(buttons)
+        .child(el().grow(1.0))
+        .child(cancel.on_press(run(Action::ClearSelection)))
+}
+
+fn chat_header(h: ChatHeaderVm) -> El {
+    let chat_id = h.chat_id;
+    let mut title = col().grow(1.0).shrink().gap(1.0).child(strong_line(
+        h.title,
+        Size::body(),
+        P::text_primary(),
+    ));
+    if !h.subtitle.is_empty() {
+        let color = if h.subtitle_active {
+            P::accent_text()
+        } else {
+            P::text_secondary()
+        };
+        title = title.child(line(h.subtitle, Size::small(), color));
+    }
+    let topics = h.is_forum.then(|| {
+        let toggle = Action::ToggleForumTopics(chat_id);
+        (Icon::Topics, h.topics_open, toggle)
+    });
+    let search = Action::Open(Open::SearchMessages);
+    let pins = Action::Open(Open::PinnedMessages);
+    let info = Action::Open(Open::Profile(chat_id));
+    let buttons = topics.into_iter().chain([
+        (Icon::Search, h.search_open, search),
+        (Icon::Pin, h.pins_open, pins),
+        (Icon::Info, h.profile_open, info),
+    ]);
+    let buttons = buttons
+        .map(|(icon, active, action)| icon_button(icon.path(), active).on_press(run(action)));
+    let more = icon_button(Icon::More.path(), false).on_press(
+        move |app: &mut TelegramApp, tx: &mut Tx| {
+            tx.read_layout("chat-more", move |app: &mut TelegramApp, rect, _| {
+                let [x, y, _, height] = rect.unwrap_or_default();
+                app.open_menu(Menu::Chat { chat_id }, x, y + height);
+            });
+            let _ = app;
+        },
+    );
+    bar(56.0)
+        .key("header")
+        .gap(2.0)
+        .child(title)
+        .children(buttons)
+        .child(more.key("chat-more"))
+}
+
+fn pinned_strip(vm: PinnedStripVm) -> El {
+    let mark = el().w(3.0).h(28.0).radius(2.0).fill(P::accent_text());
+    let words = col()
+        .grow(1.0)
+        .shrink()
+        .child(strong_line(&*vm.label, Size::small(), P::accent_text()))
+        .child(line(vm.snippet, Size::small(), P::text_secondary()));
+    let all = icon_button(Icon::Menu.path(), false).key("all-pinned");
+    pressable(bar(44.0))
+        .key("pinned")
+        .label(vm.label)
+        .hover_fill(P::surface_hover())
+        .gap(10.0)
+        .child(mark)
+        .child(words)
+        .child(all.on_press(run(Action::Open(Open::PinnedMessages))))
+        .on_press(run(Action::CyclePinned))
+}
+
+/// The buttons over the timeline's corner: to the next mention, and to the bottom or back to
+/// where a jump started.
+fn corner(vm: &CornerVm) -> Vec<El> {
+    let at = |button: El, up: f32| button.pin(None, None, Some(16.0), Some(up));
+    let mut buttons = Vec::new();
+    if vm.mentions > 0 {
+        let sign = strong("@", Size::body(), P::text_primary());
+        let button = corner_button("next-mention", sign, vm.mentions);
+        let button = button.on_press(run(Action::JumpNextMention));
+        buttons.push(at(button, if vm.down { 60.0 } else { 12.0 }));
+    }
+    if vm.down {
+        let unread = if vm.can_return { 0 } else { vm.unread };
+        let (glyph, color) = if vm.can_return {
+            (Icon::Return, P::accent_text())
+        } else {
+            (Icon::Down, P::text_primary())
+        };
+        let button = corner_button("down", icon(glyph.path(), 20.0, color), unread);
+        let button = button.on_press(|app: &mut TelegramApp, tx: &mut Tx| {
+            app.dispatch(Action::ScrollDownOrReturn(tx.mods().ctrl));
+        });
+        buttons.push(at(button, 12.0));
+    }
+    buttons
+}
+
+/// A round button over the timeline, with how many are `unread` in its corner.
+fn corner_button(name: &'static str, face: El, unread: i32) -> El {
+    let button = pressable(el().size(CORNER, CORNER).center())
+        .key(name)
+        .label(name)
+        .radius(CORNER / 2.0)
+        .fill(P::surface_elevated())
+        .hover_fill(P::surface_hover())
+        .border(1.0, P::border())
+        .child(face);
+    if unread == 0 {
+        return button;
+    }
+    let count = badge(unread.to_string(), P::badge_unread(), P::on_accent());
+    button.child(count.pin(None, Some(-5.0), Some(-3.0), None))
+}
+
+fn reply_quote(message_id: i64, reply: &ReplyVm) -> El {
+    let words = col()
+        .gap(1.0)
+        .child(strong_line(&*reply.sender, Size::small(), P::accent_text()))
+        .child(line(&*reply.text, Size::small(), P::text_secondary()));
+    let quoted = quote(reply.target.is_some(), words).key("reply");
+    match reply.target {
+        Some(target) => quoted.on_press(run(Action::JumpTo {
+            message_id: target,
+            from: Some(message_id),
+        })),
+        None => quoted,
+    }
+}
+
+/// The time and what happened to the message, at the bubble's right.
+fn meta(m: &MessageVm) -> El {
+    let color = if m.bare {
+        P::text_primary()
+    } else if m.outgoing {
+        P::meta_out()
+    } else {
+        P::meta_in()
+    };
+    let words = text(&*m.meta, Size::micro(), color);
+    if m.bare {
+        let pill = el().px(7.0).py(1.0).radius(10.0).fill(P::date_pill());
+        pill.child(words).self_end()
+    } else {
+        words.self_end()
+    }
+}

@@ -6,6 +6,22 @@
 # Paths may start with `~`; relative paths are rejected.
 
 [app]
+# Use emoji for message status (edited, reply, sent, seen) instead of
+# ASCII indicators ([edited], <-- reply, [✓] sent, [o o] seen).
+# use_emoji_icons = false
+# Directory where downloaded media and files are saved
+# (default $XDG_DOWNLOAD_DIR, else ~/Downloads).
+# download_dir = "~/Downloads"
+# How files to send are picked:
+#   system  - the desktop's file dialog (XDG desktop portal), several files at
+#             once; the built-in explorer when there's no portal (TUI);
+#   builtin - the file explorer inside tgrs (TUI).
+# file_chooser = "system"
+# Lower RAM usage across all frontends: disables TDLib's message database and
+# automatic preview downloads unless explicitly enabled, and shrinks media caches.
+# low_memory = false
+
+[tui]
 # Mouse support in the terminal.
 # mouse_support = true
 # Bracketed paste support in the terminal.
@@ -14,21 +30,32 @@
 # show_status_bar = true
 # Show the title bar at the top of the terminal.
 # show_title_bar = true
-# Use emoji for message status (edited, reply, sent, seen) instead of
-# ASCII indicators ([edited], <-- reply, [✓] sent, [o o] seen).
-# use_emoji_icons = false
-# Directory where downloaded media and files are saved
-# (default $XDG_DOWNLOAD_DIR, else ~/Downloads).
-# download_dir = "~/Downloads"
-# How files to send are picked (alt+u):
-#   system  - the desktop's file dialog (XDG desktop portal), several files at
-#             once; the built-in explorer when there's no portal;
-#   builtin - the file explorer inside tgrs.
-# file_chooser = "system"
 # The editor messages are written in (alt+e in the prompt, E on a message),
 # with its arguments; it must wait until you close the file, e.g.
 # "code --wait". Default: $EDITOR, else $VISUAL, else vi.
 # editor = "nvim"
+
+[gui]
+# Font family name (fontconfig / CSS family list).
+# font_family = "sans-serif"
+# The fonts for what font_family has no character for, in this order. No other font of the
+# system is looked at: a character none of these has is an empty box. "monospace" is what
+# code is written in, without it code looks like the rest of the text. Add a family for each
+# script you read, e.g. "Noto Sans CJK JP".
+# fonts_fallback = ["sans-serif", "monospace", "emoji"]
+# Base font size in logical pixels.
+# font_size = 14.0
+# Initial window dimensions in logical pixels.
+# window_width = 1120
+# window_height = 760
+# Chat list sidebar width in logical pixels.
+# sidebar_width = 300
+# Show circular avatars next to chats and messages.
+# show_avatars = true
+# Denser spacing for chat list and messages.
+# compact_mode = false
+# Maximum width (logical pixels) for inline photo/sticker previews.
+# inline_media_max_width = 420
 
 [logger]
 # off, error, warn, info, debug or trace. Overridden by `--log-level`, `-v`, `-q`.
@@ -42,6 +69,10 @@
 
 [telegram]
 # Telegram API credentials from https://my.telegram.org.
+# Note: Telegram derives the session "application name" from `api_id` on the
+# server side. The built-in default (94575) is TDLib's public example ID and
+# shows up as "tdlibexample" in Active Sessions; register your own app at
+# https://my.telegram.org and set api_id + api_hash here to show "tgrs".
 # api_id = 94575
 # api_hash = "a3406de8d171bb422bb6ddf3bbd800e2"
 # TDLib database directory (default $XDG_DATA_HOME/tgrs/tdlib).
@@ -57,8 +88,10 @@
 # use_test_dc = false
 # IETF language tag of the system language.
 # system_language_code = "en"
-# Device model reported to Telegram.
-# device_model = "Desktop"
+# Device model reported to Telegram (defaults to e.g. "tgrs-gpui (ThinkPad X1)").
+# device_model = "tgrs-gpui"
+# Operating system version reported to Telegram (defaults to /etc/os-release PRETTY_NAME).
+# system_version = "Arch Linux"
 # TDLib log verbosity: 0 fatal, 1 errors, 2 warnings, 3 info, 4 debug, 5 verbose.
 # log_verbosity = 2
 # TDLib log file (default $XDG_STATE_HOME/tgrs/tdlib.log).

@@ -10,21 +10,33 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
-| `libtgrs` | Domain and use cases | The Telegram client on TDLib (`client/`), the store shared with the UI, the UI-agnostic model |
-| `tgrs-tui-ui` | Design system | The terminal's look: `tokens/` (the theme), `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget |
-| `tgrs` | Frontend | The binary: cli, config, settings, logger, app, desktop integrations (attachment, credentials, editor, file chooser, media, notifier, photo), screens (state, view model, view) and widgets |
+| `tgrs-assets` | Resources | The shared icons and design tokens, embedded from the repository's `assets/`, and the system's fonts |
+| `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` from the Fluent files of `assets/locales/` |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`); no IO, no TDLib |
+| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` |
+| `tgrs-app` | Application & services | Shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
+| `tgrs-ratatui-ui` | Design system (Ratatui) | Terminal `tokens/`, `atoms/`, `molecules/` from plain values; image previews and file explorer |
+| `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
+| `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/` (and gpui-component's theme made of them), `icons/`, `atoms/`, `molecules/` from plain values |
+| `tgrs-egui-ui` | Design system (egui) | egui `tokens/` (and egui's style and fonts made of them), `icons/`, `atoms/`, `molecules/` from plain values |
+| `tgrs-rune-ui` | Design system (Rune) | Rune `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
+| `tgrs-ratatui` | Frontend (Ratatui TUI) | Ratatui binary: cli, keymap, TUI theme adapter, `$EDITOR`, app loop, `screens/`, `widgets/` |
+| `tgrs-xilem` | Frontend (Xilem GUI) | Xilem binary: cli, `state/` (the session plus decoded pictures), `bridge/` (backend task), `screens/` (session view models drawn) |
+| `tgrs-gpui` | Frontend (GPUI GUI) | GPUI binary: cli, `app/` (actions in, effects applied), `screens/` (session view models drawn) |
+| `tgrs-egui` | Frontend (egui GUI) | egui binary: cli, `keys/`, `app/` (actions in, effects applied), `screens/` (session view models drawn every frame) |
+| `tgrs-rune` | Frontend (Rune GUI) | Rune binary: cli, `keys/`, `app/` (actions in, effects applied), `screens/` (session view models drawn) |
 
-What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
-repository root, not in `crates/` (§2).
+What each may depend on, and who owns what: [crates/README.md](../crates/README.md). Each
+crate sits in `crates/<name>/` (§2).
 
 Data flow at runtime:
 
 ```text
-TDLib ──updates──▶ libtgrs::client ──writes──▶ libtgrs::store ◀──reads── tgrs::screens
-                        │                                                  │
-                        └──Notification──▶ tgrs::app run loop ◀──Action─────┘
-                                               │
-                                               └──requests──▶ libtgrs::client
+TDLib ──updates──▶ tgrs-tdlib::client ──writes──▶ tgrs-tdlib::store ◀──reads── frontends
+                          │                                                       │
+                          └──Notification──▶ tgrs-app::bridge / run loop ◀──Cmd───┘
+                                                  │
+                                                  └──requests──▶ tgrs-tdlib::client
 ```
 
 Settings precedence is `CLI > config.toml > defaults`; no environment variables besides `HOME`, the XDG ones and `EDITOR`/`VISUAL` (the default for `app.editor`) are read.
@@ -70,7 +82,7 @@ project is built in layers, each a crate (or several), and dependencies point do
 
 Which crate may depend on which, and which may use the libraries that decide a terminal, a
 toolkit, a command line or a file format, is a rule table in
-[`docs/CRATES.md`](CRATES.md), checked by a gate (§11, §14). Don't reach across
+[`crates/README.md`](../crates/README.md), checked by a gate (§11, §14). Don't reach across
 layers: a UI module doesn't read environment variables, a library doesn't parse flags.
 
 ### 1.2 Slim `main`
@@ -136,7 +148,7 @@ docs/
   agents/               # optional: how coding agents work here
   templates/            # PLAN.md and AUDIT.md skeletons
 AGENTS.md, CLAUDE.md,   # optional: entry points for coding agents; the project doesn't
-  .claude/              #   depend on them, delete them if unused
+  .agents/, .claude/    #   depend on them, delete them if unused
 crates/
   README.md             # the crate rules: graph, table, owners (§14); checked by a gate
   <name>-core/          # domain library (§1.1), each crate with its own README.md
@@ -491,9 +503,16 @@ Recurring defects found by audits of projects built this way. Check new code aga
 ### 10.1 Latest versions
 
 Use the latest stable release of every dependency; versions live in
-`[workspace.dependencies]`. Dependabot proposes all updates in one weekly pull request
+`[workspace.dependencies]`. Every job starts with `cargo update`, committed on its own as
+`chore: bump deps` when `Cargo.lock` changes. Updates it can't apply (a new major) and
+new APIs of updated crates are weighed for pros, cons and price, and done only if the user
+picks them (AGENTS.md rule 7). Dependabot proposes all updates in one weekly pull request
 (one for Cargo, one for GitHub Actions); apply it once CI passes, fixing what a major
 breaks in the same pull request.
+
+A requirement names the major only: `"1"`, not `"1.2.3"` or `"1.2"`; before 1.0 it names
+the minor (`"0.32"`), and a `0.0.z` requirement stays as it is. `Cargo.lock` holds the
+exact versions.
 
 ### 10.2 Active crates only
 
@@ -516,23 +535,27 @@ features you use (`default-features = false` where the defaults are heavy).
 
 ---
 
-## 11. Quality gates: required before every commit
+## 11. Quality gates: quick before every commit, all before a push
 
 `scripts/gates.sh` runs them all locally; the lint, typos, deny, test and doc workflows
-run the same commands in CI.
+run the same commands in CI. They are heavy (clippy and tests three times), so they run
+once, before a push and before a job is reported done. Every commit passes
+`scripts/gates.sh quick` (formatting, clippy and tests at the default level), so each
+commit builds and passes its tests on its own.
 
 | Gate | Command |
 | ---- | ------- |
 | Formatting | `cargo fmt --all -- --check` |
 | Spelling | `typos` |
-| Crate rules ([docs/CRATES.md](CRATES.md)) | `python3 scripts/check_crates.py` |
+| Crate rules ([crates/README.md](../crates/README.md)) | `python3 scripts/check_crates.py` |
 | Licenses, advisories, sources | `cargo deny check` |
 | Clippy ×3 levels | `cargo clippy --workspace --all-targets <level> -- -D warnings` |
 | Tests ×3 levels | `cargo test --workspace <level>` |
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features` |
 
 Levels: `--no-default-features`, none, `--all-features`. One step at one level:
-`scripts/gates.sh clippy full`.
+`scripts/gates.sh clippy full`; formatting, clippy and tests at the default level only:
+`scripts/gates.sh quick`.
 
 Also, outside the gates:
 
@@ -550,7 +573,8 @@ Docs are part of the change that makes them true:
 
 - **README.md**: what the program does, install, usage, configuration, exit codes. Each
   crate's own README says what it is for, what it may depend on, and how to use it.
-- **CHANGELOG.md**: every user-visible change gets a line under `## [Unreleased]`, in
+- **CHANGELOG.md**: every user-visible change gets a line under `## [Unreleased]`, written
+  with the job's other lines in one commit before a push (WORKFLOW.md § Commits), in
   Added / Changed / Deprecated / Removed / Fixed / Security. Write for users: what changed
   for them, not which function. No release date until the release is tagged.
 - **docs/**: anything a user or contributor needs beyond the README; this file when a rule
@@ -581,7 +605,7 @@ Docs are part of the change that makes them true:
 | **Platform** (GUI) | A display protocol: connection, surfaces, buffers, input as events | the protocol's crates (`wayland-client`, `smithay-client-toolkit`) only |
 | **Frontend** | CLI, config, settings, logging, wiring; for a UI the loop, screens, widgets | the use cases, its design system, `clap`, `toml`, `dirs`, `tracing-subscriber` |
 
-[`docs/CRATES.md`](CRATES.md) is the rule: the
+[`crates/README.md`](../crates/README.md) is the rule: the
 graph, a table of what each crate may depend on (workspace crates, those its tests add, and the **restricted
 libraries**: those that decide a terminal, a toolkit, a command line or a file format), and
 who owns what. `scripts/check_crates.py` fails the gates on any manifest that breaks it, or
@@ -603,7 +627,7 @@ Forbidden crossings:
 ## 15. Checklist for every change
 
 - [ ] Modules are folders with `mod.rs` + `tests.rs`; `main.rs` stays slim.
-- [ ] Code sits in its layer (§1.1); `docs/CRATES.md` allows every dependency.
+- [ ] Code sits in its layer (§1.1); `crates/README.md` allows every dependency.
 - [ ] UI: screens are state + view model + view, widgets are props + render, built from
       the design system; no IO or clock in them (§4.1).
 - [ ] Only `Settings` passes below the resolver; config structs deny unknown fields.
@@ -613,5 +637,6 @@ Forbidden crossings:
       bug fixes have a regression test that fails without the fix.
 - [ ] Performance-relevant changes have before/after numbers (§9).
 - [ ] New dependencies are current, maintained, justified in `DECISIONS.md`.
-- [ ] README, docs, examples and CHANGELOG match the change.
-- [ ] `scripts/gates.sh` passes.
+- [ ] README, docs and examples match the change; its CHANGELOG line is in the job's
+      changelog commit.
+- [ ] `scripts/gates.sh quick` passes; the full `scripts/gates.sh` before a push.

@@ -10,8 +10,19 @@ allow = [
     "MPL-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "ISC",
     "Zlib",
     "Unicode-3.0",
+]
+# As free as public domain; both only for gpui-component
+exceptions = [
+    { allow = ["0BSD"], crate = "enum-iterator" },
+    { allow = ["0BSD"], crate = "enum-iterator-derive" },
+    { allow = ["CC0-1.0"], crate = "notify" },
+    # egui's own fonts, only in its tests
+    { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+    # The fonts in it (Inter, IBM Plex Mono) are built in only for tests
+    { allow = ["OFL-1.1"], crate = "rune-text-fonts" },
 ]
 confidence-threshold = 0.8
 private = { ignore = true }
@@ -25,4 +36,10 @@ multiple-versions = "warn"
 [sources]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # tdlib-rs fork pinned to the TDLib version tgrs is built against.
-allow-git = ["https://github.com/Gigas002/tdlib-rs"]
+# Xilem's main branch, for its GPU renderer (docs/DECISIONS.md), until 0.6.
+# Rune isn't on crates.io (the `rune` there is a scripting language).
+allow-git = [
+    "https://github.com/Gigas002/tdlib-rs",
+    "https://github.com/anomalyco/rune",
+    "https://github.com/linebender/xilem",
+]

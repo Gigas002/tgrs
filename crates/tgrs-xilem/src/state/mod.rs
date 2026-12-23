@@ -1,0 +1,282 @@
+//! The Xilem app's state: one shared [`Session`] plus what only Xilem needs (the theme,
+//! decoded pictures, the animation frame, where the timeline should jump, the QR tree).
+
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use tgrs_app::{
+    bridge::{BackendCommand, BackendEvent},
+    session::{
+        Action, Input, Session, SessionConfig, SystemClock,
+        shortcuts::{ComposerKey, format_all},
+        timeline::{TimelineChange, TimelineScroll},
+        view_model::chat_list::ChatListVm,
+    },
+    settings::SharedSettings,
+};
+use tgrs_tdlib::store::Store;
+use tgrs_xilem_ui::{icons::QrTree, tokens::Theme};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use xilem::{ImageBrush, WindowId};
+
+/// Decoded pictures kept (normal, low memory).
+const PREVIEWS: (usize, usize) = (32, 12);
+/// Decoded minithumbnails kept before the cache starts over.
+const MINITHUMBNAILS: usize = 48;
+
+/// What a key press found on its way to the text boxes.
+#[derive(Debug)]
+pub enum KeyPress {
+    /// A shortcut.
+    Shortcut(Action),
+    /// A key of the composer, if that has the focus.
+    Composer(ComposerKey),
+}
+
+/// What the app asks of its backend task.
+#[derive(Debug)]
+pub enum Outgoing {
+    /// A command for the shared backend.
+    Command(BackendCommand),
+    /// Decode this picture into frames.
+    Decode(PathBuf),
+}
+
+/// What the backend task tells the app.
+#[derive(Debug)]
+pub enum XEvent {
+    /// An event of the shared backend.
+    Backend(BackendEvent),
+    /// A picture decoded: one frame, or several for an animation.
+    #[cfg_attr(
+        not(feature = "media-preview"),
+        expect(dead_code, reason = "only media-preview decodes pictures")
+    )]
+    Decoded {
+        /// The file.
+        path: PathBuf,
+        /// Its frames.
+        frames: Vec<ImageBrush>,
+    },
+    /// A keyboard shortcut was pressed.
+    Shortcut(KeyPress),
+    /// Time to show an animation's next frame.
+    AnimationTick,
+}
+
+/// What the backend task passes on: the app's requests, and the backend's channels.
+#[derive(Debug)]
+pub struct BackendChannels {
+    /// What the app asks for.
+    pub requests: UnboundedReceiver<Outgoing>,
+    /// The backend's commands.
+    pub commands: UnboundedSender<BackendCommand>,
+    /// The backend's events.
+    pub events: UnboundedReceiver<BackendEvent>,
+    /// What the keyboard shortcuts pressed do.
+    pub shortcuts: UnboundedReceiver<KeyPress>,
+}
+
+/// The app's state.
+pub struct AppState {
+    /// The resolved settings.
+    pub settings: SharedSettings,
+    /// The design tokens.
+    pub theme: Theme,
+    /// The shared session.
+    pub session: Session,
+    /// The window.
+    pub window: WindowId,
+    /// The window is open.
+    pub running: bool,
+    /// The channels of the backend task, taken when it starts.
+    pub backend: Option<BackendChannels>,
+    /// The chat list as drawn, refreshed once per rebuild for the virtual list.
+    pub chat_list: Option<ChatListVm>,
+    /// The timeline row (counted from the bottom) to scroll to.
+    pub timeline_jump_to: Option<usize>,
+    /// Which animation frame shows.
+    pub anim_tick: usize,
+    /// The text box that got the focus last, and how often one was given it.
+    focus: (Option<Input>, u64),
+    /// The newest row is in view.
+    pub at_bottom: bool,
+    /// The composer has the focus.
+    pub composer_focused: bool,
+    tx: UnboundedSender<Outgoing>,
+    previews: HashMap<PathBuf, Vec<ImageBrush>>,
+    preview_order: VecDeque<PathBuf>,
+    preview_requested: HashSet<PathBuf>,
+    minithumbnails: HashMap<i64, ImageBrush>,
+    qr: Option<(String, Arc<QrTree>)>,
+}
+
+impl xilem::AppState for AppState {
+    fn keep_running(&self) -> bool {
+        self.running
+    }
+}
+
+impl AppState {
+    /// The state before the event loop starts.
+    pub fn new(
+        settings: SharedSettings,
+        store: Arc<Store>,
+        commands: UnboundedSender<BackendCommand>,
+        events: UnboundedReceiver<BackendEvent>,
+        shortcuts: UnboundedReceiver<KeyPress>,
+    ) -> Self {
+        let theme = crate::theme::theme(&settings.gui);
+        let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
+        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
+        Self {
+            settings,
+            theme,
+            session,
+            window: WindowId::next(),
+            running: true,
+            backend: Some(BackendChannels {
+                requests,
+                commands,
+                events,
+                shortcuts,
+            }),
+            chat_list: None,
+            timeline_jump_to: None,
+            anim_tick: 0,
+            focus: (None, 0),
+            at_bottom: true,
+            composer_focused: false,
+            tx,
+            previews: HashMap::new(),
+            preview_order: VecDeque::new(),
+            preview_requested: HashSet::new(),
+            minithumbnails: HashMap::new(),
+            qr: None,
+        }
+    }
+
+    /// Runs `action` through the session and applies what it asks for. Text boxes read
+    /// the session's text, so the new texts in the effects need nothing here.
+    pub fn dispatch(&mut self, action: Action) {
+        let fx = self.session.update(action);
+        for cmd in fx.commands {
+            let _ = self.tx.send(Outgoing::Command(cmd));
+        }
+        if let Some(TimelineChange::Reset { .. }) = fx.timeline {
+            self.timeline_jump_to = Some(0);
+            self.minithumbnails.clear();
+        }
+        let rows = self.session.timeline.rows.len();
+        match fx.scroll {
+            Some(TimelineScroll::Row(row)) if row < rows => {
+                self.timeline_jump_to = Some(rows - 1 - row);
+            }
+            Some(TimelineScroll::Bottom) => self.timeline_jump_to = Some(0),
+            _ => {}
+        }
+        if let Some(input) = fx.focus {
+            self.focus = (Some(input), self.focus.1 + 1);
+        }
+        if fx.media_evicted {
+            let kept: HashSet<&PathBuf> = self.session.media.files.values().collect();
+            self.previews.retain(|p, _| kept.contains(p));
+            self.preview_order.retain(|p| kept.contains(p));
+            self.preview_requested.retain(|p| kept.contains(p));
+            self.minithumbnails.clear();
+        }
+    }
+
+    fn composer_key(&mut self, key: ComposerKey) {
+        let text = &self.session.composer.text;
+        match key {
+            ComposerKey::EditLast if text.is_empty() => self.dispatch(Action::EditLastOwn),
+            ComposerKey::EditLast => {}
+            ComposerKey::Paste => self.dispatch(Action::PasteIfNoText),
+            // Masonry doesn't tell what is selected
+            ComposerKey::Marks(marks) => {
+                let text = format_all(text, marks);
+                self.dispatch(Action::SetComposerText(text));
+            }
+        }
+    }
+
+    /// The focus request of `input`'s text box, for `focus_on`: 0 when another has it.
+    pub fn focus_request(&self, input: Input) -> u64 {
+        if self.focus.0 == Some(input) {
+            self.focus.1
+        } else {
+            0
+        }
+    }
+
+    /// Applies what the backend task said.
+    pub fn handle(&mut self, event: XEvent) {
+        match event {
+            XEvent::Backend(ev) => self.dispatch(Action::Backend(ev)),
+            XEvent::Decoded { path, frames } => {
+                let max = if self.settings.app.low_memory {
+                    PREVIEWS.1
+                } else {
+                    PREVIEWS.0
+                };
+                while self.previews.len() >= max {
+                    let Some(oldest) = self.preview_order.pop_front() else {
+                        break;
+                    };
+                    self.previews.remove(&oldest);
+                    self.preview_requested.remove(&oldest);
+                }
+                self.preview_order.push_back(path.clone());
+                self.previews.insert(path, frames);
+            }
+            XEvent::Shortcut(KeyPress::Shortcut(action)) => self.dispatch(action),
+            XEvent::Shortcut(KeyPress::Composer(key)) if self.composer_focused => {
+                self.composer_key(key);
+            }
+            XEvent::Shortcut(KeyPress::Composer(_)) => {}
+            XEvent::AnimationTick => {
+                if self.previews.values().any(|f| f.len() > 1) {
+                    self.anim_tick = self.anim_tick.wrapping_add(1);
+                }
+            }
+        }
+    }
+
+    /// The decoded picture at `path` (its current frame), asking for it once when it isn't
+    /// decoded yet.
+    pub fn image(&mut self, path: &Path) -> Option<ImageBrush> {
+        if let Some(frames) = self.previews.get(path) {
+            return frames.get(self.anim_tick % frames.len().max(1)).cloned();
+        }
+        if self.preview_requested.insert(path.to_path_buf()) {
+            let _ = self.tx.send(Outgoing::Decode(path.to_path_buf()));
+        }
+        None
+    }
+
+    /// Message `message_id`'s minithumbnail, decoded once.
+    pub fn minithumbnail(&mut self, message_id: i64, base64: &str) -> Option<ImageBrush> {
+        if let Some(b) = self.minithumbnails.get(&message_id) {
+            return Some(b.clone());
+        }
+        let brush = crate::bridge::decode_minithumbnail(base64)?;
+        if self.minithumbnails.len() >= MINITHUMBNAILS {
+            self.minithumbnails.clear();
+        }
+        self.minithumbnails.insert(message_id, brush.clone());
+        Some(brush)
+    }
+
+    /// The sign-in QR code for `link`, drawn once per link.
+    pub fn qr_tree(&mut self, link: &str) -> Option<Arc<QrTree>> {
+        if self.qr.as_ref().is_none_or(|(l, _)| l != link) {
+            let tree = tgrs_xilem_ui::icons::parse_svg_tree(&crate::bridge::qr_svg(link))?;
+            self.qr = Some((link.to_owned(), tree));
+        }
+        self.qr.as_ref().map(|(_, t)| Arc::clone(t))
+    }
+}

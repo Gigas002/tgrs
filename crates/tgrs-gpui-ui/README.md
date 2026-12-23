@@ -1,0 +1,13 @@
+# tgrs-gpui-ui
+
+GPUI design system for `tgrs-gpui`: tokens, SVG icon asset source, atoms, and molecules, on
+[gpui-component](https://github.com/longbridge/gpui-component)'s buttons, text boxes, menus,
+popovers, tabs and scrollbars.
+
+- **Layer**: Design system (`crates/README.md`).
+- **Depends on**: `gpui` and `gpui-component` only — never any workspace crate or domain type.
+- **Structure**:
+  - `tokens/`: `palette/`, `space/`, and `theme/`, gpui-component's theme made of them
+  - `icons/`: SVG icon `AssetSource`
+  - `atoms/`: `avatar/`, `button/`, `selectable_text/`, `tag/`, `text_box/`
+  - `molecules/`: `row/`

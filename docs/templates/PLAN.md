@@ -44,7 +44,7 @@ each, so the user can overrule them>.
 | <name> | `app/` | <...> |
 | <name>-tui | `screens/<screen>/` | <...> |
 
-**Crate rules**: <changes to docs/CRATES.md, if any: new crates, edges, restricted
+**Crate rules**: <changes to crates/README.md, if any: new crates, edges, restricted
 libraries>.
 
 **Screens** (UI only; ARCHITECTURE.md §4.1): one entry each.
@@ -73,7 +73,8 @@ view model: <fields>; widgets: <...>; design system: <atoms/molecules needed>
 
 ## Milestones and steps
 
-Each step is one commit that leaves `scripts/gates.sh` green.
+Each step is one commit that passes `scripts/gates.sh quick`; the full `scripts/gates.sh`
+runs before a push.
 
 ### 1. Walking skeleton: <the thinnest end-to-end path>
 

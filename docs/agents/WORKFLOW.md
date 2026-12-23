@@ -16,9 +16,9 @@ in what order to work.
 | "Continue" / a new session in the middle of work | 0, then the next unchecked step of `docs/PLAN.md` |
 
 Work autonomously through the phases: don't stop for approval between steps. Ask before
-the job starts, in the QA selector (AGENTS.md rule 9): the decisions of phases 1 and 2,
-all at once. Stop and ask again only when something blocks the plan, or before anything
-outward-facing (§ Hard limits).
+the job starts, in the QA selector (AGENTS.md rule 9): the branch the work goes into, the
+upgrades of phase 0 and the decisions of phases 1 and 2, all at once. Stop and ask again
+only when something blocks the plan, or before anything outward-facing (§ Hard limits).
 
 ---
 
@@ -32,9 +32,22 @@ Before changing anything:
 3. If `docs/PLAN.md` exists, read it: its Progress section says what's done and what's
    next. It's the memory that survives between sessions.
 4. If `scripts/init.sh` exists, this is still the raw template: phase 1 comes first.
-5. Run `scripts/gates.sh` once: know whether the tree is green before you start. A failure
-   that predates you gets fixed in its own commit first (or reported, if it isn't yours to
-   fix).
+5. Run `cargo update`. If `Cargo.lock` changed, it becomes the first commit on the job's
+   branch, once the user has picked the branch: `scripts/gates.sh quick`, then the lock on
+   its own (`chore: bump deps`) before anything else; a dependency that breaks the build
+   is fixed in that same commit.
+6. Check what `cargo update` could not apply: `cargo update --verbose` lists the
+   dependencies held back by a version requirement (a new major, usually). For each, and
+   for new APIs in the crates just updated, decide whether doing it by hand would improve
+   the project: less code (a crate feature replacing code of ours), better performance, a
+   feature users get. Each one that would becomes a question in the batch of phase 2 (or
+   of the job's first questions), with its **pros** (what it buys), **cons** (breaking
+   changes, a higher MSRV, new transitive dependencies) and **price** (files and roughly
+   how many lines change, the risk). Upgrades the user picks are done as steps of their
+   own, one commit each. If nothing would improve, say so in the report; don't ask.
+7. Run `scripts/gates.sh quick` once: know whether the tree is green before you start. A
+   failure that predates you gets fixed in its own commit first (or reported, if it isn't
+   yours to fix).
 
 ## 1. Bootstrap (raw template only)
 
@@ -52,13 +65,13 @@ Before changing anything:
    `<name>` (the command line) and, with a UI, `<name>-tui-ui` and `<name>-tui`.
 3. `scripts/init.sh <name> --ui <tui|none> --description "<one line>" --license "<SPDX>"`.
    For a library only, use `--ui none`, then delete `crates/<name>/` and its entries in
-   `docs/CRATES.md`, `deploy.yml` and `test.yml`. Check the output for warnings, and
+   `crates/README.md`, `deploy.yml` and `test.yml`. Check the output for warnings, and
    `git status`.
 4. For any license but MIT, `init.sh` leaves `LICENSE` as a TODO: put the license's
    official, unmodified text there (the SPDX license list links it), never a version
    written from memory. For a choice like `MIT OR Apache-2.0`, use one file per license
    (`LICENSE-MIT`, `LICENSE-APACHE`) instead of `LICENSE`.
-5. `scripts/gates.sh`, then commit: `chore: initialise <name> from the template`.
+5. `scripts/gates.sh quick`, then commit: `chore: initialise <name> from the template`.
 
 The counter and greeting code in the template's crates is a placeholder; so is the TUI's
 `home` screen and `counter_panel` widget, kept as the pattern to copy. Replace them as the
@@ -78,11 +91,14 @@ build on a guess. Typical ones:
 - Scope of the first version: what's in, what's explicitly out.
 - Platforms (Linux only? Windows?), and whether it's published to crates.io.
 - Anything with outside effects: which external services, accounts or files it touches.
+- Always: the branch the work goes into (a new `feat/<topic>`, `fix/<topic>` or
+  `chore/<topic>` branch, the current branch, or another). Switch to it before the first
+  commit.
 
 Everything else with one sensible answer (crate choices, module layout, file formats,
 defaults) is yours to decide: choose it, and record it in
-[`DECISIONS.md`](../DECISIONS.md). If nothing is open, skip the questions and say which
-defaults you chose.
+[`DECISIONS.md`](../DECISIONS.md). If nothing else is open, ask only the branch and say
+which defaults you chose.
 
 ## 3. Plan
 
@@ -91,7 +107,7 @@ Write `docs/PLAN.md` from [`templates/PLAN.md`](../templates/PLAN.md), following
 
 - The goal and the user-visible interface (commands, flags, config keys, output, exit codes).
 - How it maps onto the architecture: modules per crate and layer
-  ([`docs/CRATES.md`](../CRATES.md)), Cargo features, dependencies; for a UI,
+  ([`crates/README.md`](../../crates/README.md)), Cargo features, dependencies; for a UI,
   each screen with its sketch, view model and widgets.
 - Risks and unknowns, each with a spike step early in the plan.
 - Milestones, each a working program, split into steps of one commit each.
@@ -108,9 +124,10 @@ For each step of the plan:
    core, use cases in the app crate, look in the design system, screens as state + view
    model + view), module folders with `tests.rs`, errors that name their input, nothing
    that panics on input, `Settings` only below the resolver.
-3. **Docs in the same change**: README, `examples/` (and their tests), `CHANGELOG.md`
-   under Unreleased, `DECISIONS.md` for any new dependency or design choice.
-4. **Gates**: `scripts/gates.sh`. Fix everything it reports; never skip a gate.
+3. **Docs in the same change**: README, `examples/` (and their tests), `DECISIONS.md` for
+   any new dependency or design choice. Not `CHANGELOG.md`: its lines come in one commit
+   at the end (§ Commits).
+4. **Quick gate**: `scripts/gates.sh quick`. Fix everything it reports; never skip a gate.
 5. **Stress** new or changed tests: `scripts/stress.sh 20`.
 6. **Measure** if the step touches a hot path: `scripts/measure.py`, before and after,
    numbers in the commit message.
@@ -119,7 +136,7 @@ For each step of the plan:
    step itself, or as `docs: update plan progress`.
 
 If a step turns out wrong or too big, change the plan first (and say why in its log),
-then continue. Keep the tree green between steps: every commit passes the gates.
+then continue. Keep the tree green between steps: every commit passes the quick gate.
 
 ## 5. Verify
 
@@ -141,16 +158,20 @@ When the plan is done, audit the whole project: [`AUDIT.md`](AUDIT.md). It ends 
 
 ## 7. Release prep
 
-Follow [`RELEASE.md`](RELEASE.md) up to, not including, the tag: version bump, changelog,
-release build checked. Tag and push only when the user asks.
+Write the changelog commit first (§ Commits). Then follow [`RELEASE.md`](RELEASE.md) up
+to, not including, the tag: version bump, changelog review, release build checked. Tag and
+push only when the user asks.
 
 ## 8. Report
 
-End with a short report to the user:
+First write the changelog commit (§ Commits) if the job's commits have no lines yet. Then
+run the full `scripts/gates.sh` (every gate at every feature level): the branch must be
+ready to push. Fix what it finds in new commits, each passing the quick gate. Then end
+with a short report to the user:
 
 - What was built (or fixed), and how to try it: the one or two commands that show it.
-- What was verified and how: gates, stress runs, the scenarios run by hand, measurements
-  with numbers.
+- What was verified and how: the full gates, stress runs, the scenarios run by hand,
+  measurements with numbers.
 - Decisions you made that they may want to revisit, and what's left open.
 - The branch and commits; say plainly that nothing was pushed.
 
@@ -158,15 +179,23 @@ End with a short report to the user:
 
 ## Commits
 
-- **One logical change per commit**, leaving the gates green. A fix, its test, its
-  changelog line and its docs travel together.
+- **The smallest possible commits**, each passing `scripts/gates.sh quick`: the smallest
+  change that stands on its own, with its own tests and the docs it makes true. A fix and
+  its regression test travel together; an unrelated cleanup, a rename or a dependency bump
+  found on the way is a commit of its own. Any commit must cherry-pick cleanly onto
+  another branch.
+- **CHANGELOG lines come last, in one commit.** Before a push (and before release prep or
+  the report, whichever comes first), add the lines for every user-visible commit of the
+  job under `## [Unreleased]` in one commit, `docs: update changelog`. Spread over every
+  commit, they would make each cherry-pick conflict on `CHANGELOG.md`.
 - Messages follow Conventional Commits: `feat(scope): ...`, `fix`, `perf`, `refactor`,
   `test`, `docs`, `ci`, `chore`; `!` for breaking (`refactor!: ...`). The body says why,
   what changed, and how it was verified (and the numbers, for performance).
 - Stage files by name (`git add path ...`), never `git add -A` or `git add .`. Check
   `git status` for strays first: `*.profraw`, `lcov.info`, probe files, editor files.
 - Never commit secrets or files from outside the project.
-- Work on a branch (`feat/<topic>`, `fix/<topic>`, `chore/audit`), not the default branch.
+- Commit only to the branch the user picked in the QA selector (phase 2); never choose it
+  yourself.
 
 ## Hard limits
 

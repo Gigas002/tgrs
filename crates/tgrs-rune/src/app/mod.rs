@@ -1,0 +1,403 @@
+//! `TelegramApp`: the Rune view over one shared [`Session`]. The screens draw the session's
+//! view models; what is pressed and typed in them goes through [`TelegramApp::dispatch`].
+//! Rune then calls [`poll`], which does what the session asked of the window. What only Rune
+//! needs stays here: the text boxes' editors, where the menu is, and the pictures.
+
+use std::{collections::HashMap, ops::Range, path::Path, sync::Arc};
+
+use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, el, row};
+use tgrs_app::{
+    bridge::{BackendCommand, BackendEvent},
+    session::{
+        Action, Effects, Input, Menu, Session, SessionConfig, SystemClock,
+        timeline::{TimelineRow, TimelineScroll},
+        view_model::decode_base64,
+    },
+    settings::SharedSettings,
+};
+use tgrs_rune_ui::{
+    atoms::{
+        label::line,
+        text_box::{Look, composer, text_box},
+    },
+    tokens::{NightPalette, Size},
+};
+use tgrs_tdlib::store::Store;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use crate::screens::DRAWER;
+
+/// The key of the timeline's list.
+pub(crate) const TIMELINE: &str = "timeline";
+/// Every text box, in the order of [`Input`].
+const INPUTS: [Input; 5] = [
+    Input::Auth,
+    Input::AuthSecondary,
+    Input::ChatFilter,
+    Input::Composer,
+    Input::Overlay,
+];
+
+/// The font families that are used, of the fonts Rune is given.
+#[derive(Debug, Clone, Default)]
+pub struct Families {
+    /// For text, and for what the first lacks.
+    pub text: Vec<String>,
+    /// For code.
+    pub code: String,
+    /// For emoji.
+    pub emoji: Option<String>,
+}
+
+/// What the session asked of the window, until the next [`poll`].
+#[derive(Debug, Default)]
+struct Asked {
+    scroll: Option<TimelineScroll>,
+    focus: Option<Input>,
+}
+
+/// The app in its window.
+pub struct TelegramApp {
+    pub(crate) settings: SharedSettings,
+    pub(crate) session: Session,
+    commands: UnboundedSender<BackendCommand>,
+    events: UnboundedReceiver<BackendEvent>,
+    families: Option<Families>,
+    asked: Asked,
+    /// Actions of what can't run them, such as rows coming into view.
+    later: Vec<Action>,
+    edits: [TextEdit; INPUTS.len()],
+    waker: Option<Waker>,
+    images: Option<ImageCache>,
+    /// The tiny pictures that came with the messages of the open chat, decoded once.
+    minithumbnails: HashMap<i64, Arc<[u8]>>,
+    /// The timeline shows its last message.
+    pub(crate) at_bottom: bool,
+    /// The rows of the timeline in view.
+    pub(crate) rows: Range<usize>,
+    /// Where the open menu is.
+    pub(crate) menu_at: [f32; 2],
+    /// The password is shown.
+    pub(crate) show_secret: bool,
+    window_title: String,
+}
+
+/// What Rune calls the text box of `input`.
+pub(crate) const fn input_key(input: Input) -> &'static str {
+    match input {
+        Input::Auth => "input-auth",
+        Input::AuthSecondary => "input-auth-secondary",
+        Input::ChatFilter => "input-chat-filter",
+        Input::Composer => "input-composer",
+        Input::Overlay => "input-overlay",
+    }
+}
+
+/// What Rune calls the row of a message.
+pub(crate) fn message_key(message_id: i64) -> String {
+    format!("message{message_id}")
+}
+
+/// A press handler that runs `action`.
+pub(crate) fn run(action: Action) -> impl Fn(&mut TelegramApp) + 'static {
+    move |app| app.dispatch(action.clone())
+}
+
+impl TelegramApp {
+    /// The app over the backend that takes `commands` and reports `events`; without
+    /// `families`, Rune picks the fonts.
+    pub fn new(
+        settings: SharedSettings,
+        store: Arc<Store>,
+        commands: UnboundedSender<BackendCommand>,
+        events: UnboundedReceiver<BackendEvent>,
+        families: Option<Families>,
+    ) -> Self {
+        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
+        Self {
+            settings,
+            session,
+            commands,
+            events,
+            families,
+            asked: Asked::default(),
+            later: Vec::new(),
+            edits: INPUTS.map(|_| TextEdit::new("")),
+            waker: None,
+            images: None,
+            minithumbnails: HashMap::new(),
+            at_bottom: true,
+            rows: 0..0,
+            menu_at: [0.0; 2],
+            show_secret: false,
+            window_title: String::new(),
+        }
+    }
+
+    /// Runs `action` through the session and applies what it asks for.
+    pub(crate) fn dispatch(&mut self, action: Action) {
+        let Effects {
+            commands,
+            scroll,
+            focus,
+            media_evicted,
+            ..
+        } = self.session.update(action);
+        for command in commands {
+            let _ = self.commands.send(command);
+        }
+        self.asked.scroll = scroll.or(self.asked.scroll.take());
+        self.asked.focus = focus.or(self.asked.focus);
+        if media_evicted {
+            self.minithumbnails.clear();
+            self.images = self.waker.clone().map(ImageCache::new);
+        }
+        for input in INPUTS {
+            let text = self.text(input);
+            if self.edits[input as usize].text != text {
+                let text = text.to_owned();
+                let end = text.len();
+                let edit = self.edit(input);
+                edit.replace_text(text);
+                (edit.anchor, edit.focus) = (end, end);
+            }
+        }
+    }
+
+    /// Runs `actions` in the next [`poll`].
+    pub(crate) fn dispatch_later(&mut self, actions: impl IntoIterator<Item = Action>) {
+        let before = self.later.len();
+        self.later.extend(actions);
+        if self.later.len() > before
+            && let Some(wake) = &self.waker
+        {
+            wake();
+        }
+    }
+
+    /// What the session holds for the text box of `input`.
+    fn text(&self, input: Input) -> &str {
+        let session = &self.session;
+        match input {
+            Input::Auth => &session.auth.input,
+            Input::AuthSecondary => &session.auth.secondary,
+            Input::ChatFilter => &session.sidebar.filter,
+            Input::Composer => &session.composer.text,
+            Input::Overlay => session.overlay.input().unwrap_or_default(),
+        }
+    }
+
+    /// The editor of the text box of `input`.
+    pub(crate) fn edit(&mut self, input: Input) -> &mut TextEdit {
+        &mut self.edits[input as usize]
+    }
+
+    /// The text box of `input` in one line. Typing in it and `Enter` are the session's to
+    /// handle.
+    pub(crate) fn text_box(&self, input: Input, placeholder: &str, look: Look) -> El {
+        self.bind(
+            input,
+            text_box(&self.edits[input as usize], placeholder, look),
+        )
+    }
+
+    /// The box a message is written in.
+    pub(crate) fn message_box(&self, placeholder: &str) -> El {
+        let edit = &self.edits[Input::Composer as usize];
+        self.bind(Input::Composer, composer(edit, placeholder))
+    }
+
+    fn bind(&self, input: Input, field: El) -> El {
+        type Typed = fn(String) -> Action;
+        let (typed, enter): (Typed, Option<Action>) = match input {
+            Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
+            Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
+            Input::ChatFilter => (Action::SetChatFilter, None),
+            Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),
+            Input::Composer => (Action::SetComposerText, Some(Action::SendComposer)),
+        };
+        field
+            .key(input_key(input))
+            .on_edit(move |app: &mut Self| app.edit(input))
+            .on_input_change(move |app: &mut Self, _: &mut Tx| {
+                let text = app.edit(input).text.clone();
+                app.dispatch(typed(text));
+            })
+            .on_submit(move |app: &mut Self, _: &mut Tx| {
+                if let Some(action) = enter.clone() {
+                    app.dispatch(action);
+                }
+            })
+    }
+
+    /// The picture in the file at `path`, to be shown `size` wide.
+    pub(crate) fn picture(&self, path: &Path, size: f32) -> Option<Image> {
+        // Twice the pixels, for windows on displays that are scaled
+        Some(self.images.as_ref()?.file(path, size, 2.0))
+    }
+
+    /// The picture in these bytes.
+    pub(crate) fn image(&self, bytes: impl Into<Arc<[u8]>>) -> Option<Image> {
+        Some(self.images.as_ref()?.load(bytes))
+    }
+
+    /// The tiny picture that came with the message.
+    pub(crate) fn minithumbnail(&self, message_id: i64, base64: &str) -> Option<Image> {
+        match self.minithumbnails.get(&message_id) {
+            Some(bytes) => self.image(Arc::clone(bytes)),
+            None => self.image(decode_base64(base64)?),
+        }
+    }
+
+    /// Opens the menu of a chat or a message at a point of the window.
+    pub(crate) fn open_menu(&mut self, menu: Menu, x: f32, y: f32) {
+        self.menu_at = [x, y];
+        self.dispatch(Action::OpenMenu(menu));
+    }
+
+    /// Loads more when what is in view is near an end of the loaded messages.
+    fn rows_shown(&mut self) {
+        let rows = self.rows.clone();
+        let more: Vec<Action> = rows.filter_map(|row| self.session.row_shown(row)).collect();
+        self.dispatch_later(more);
+    }
+
+    /// The rows of the timeline in view are now `rows`.
+    pub(crate) fn see_rows(&mut self, rows: Range<usize>) {
+        self.rows = rows;
+        self.rows_shown();
+    }
+
+    /// The key of row `row` of the timeline, which stays with what it shows.
+    pub(crate) fn row_key(&self, row: usize) -> String {
+        let timeline = &self.session.timeline;
+        match timeline.rows.get(row) {
+            Some(TimelineRow::Message { msg_index, .. }) => {
+                message_key(timeline.messages[*msg_index].id())
+            }
+            Some(TimelineRow::DateDivider(day)) => format!("day {day}"),
+            Some(TimelineRow::UnreadDivider(_)) | None => "unread".to_owned(),
+        }
+    }
+}
+
+/// Lets the backend's events wake the window.
+pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
+    app.images = Some(ImageCache::new(Arc::clone(&waker)));
+    app.waker = Some(Arc::clone(&waker));
+    let (sender, received) = unbounded_channel();
+    let mut events = std::mem::replace(&mut app.events, received);
+    let forward = move || {
+        while let Some(event) = events.blocking_recv() {
+            if sender.send(event).is_err() {
+                break;
+            }
+            waker();
+        }
+    };
+    let thread = std::thread::Builder::new().name("tgrs-events".into());
+    if let Err(e) = thread.spawn(forward) {
+        eprintln!("tgrs-rune: {e}");
+    }
+}
+
+/// Lets what the backend reported happen, and does what the session asked of the window:
+/// Rune calls it at the start of a frame and after every handler.
+pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    if let Some(families) = app.families.take() {
+        let text = families.text.join(", ");
+        tx.set_font_families(&text, format!("{}, {text}", families.code));
+        tx.set_emoji_family(families.emoji.as_deref());
+        changed = true;
+    }
+    while let Ok(event) = app.events.try_recv() {
+        app.dispatch(Action::Backend(event));
+        changed = true;
+    }
+    if changed {
+        app.rows_shown();
+    }
+    for action in std::mem::take(&mut app.later) {
+        app.dispatch(action);
+        changed = true;
+    }
+
+    let asked = std::mem::take(&mut app.asked);
+    match asked.scroll {
+        Some(TimelineScroll::Row(row)) => {
+            tx.scroll_center_in_instant(TIMELINE, app.row_key(row));
+            changed = true;
+        }
+        Some(TimelineScroll::Bottom) => {
+            tx.scroll_to_bottom_instant(TIMELINE);
+            changed = true;
+        }
+        None => {}
+    }
+    if let Some(input) = asked.focus {
+        tx.focus_when_shown(input_key(input), false);
+        changed = true;
+    }
+    let title = app.session.window_title();
+    if app.window_title != title {
+        tx.set_title(title.clone());
+        app.window_title = title;
+    }
+    if changed {
+        tx.instant();
+    }
+    changed
+}
+
+/// The whole app.
+pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
+    // As everywhere else on Linux, and not only Space
+    cx.press_on_return();
+    let main = if app.session.auth.is_ready() {
+        let drawer = app.drawer();
+        let taken = if drawer.is_some() { DRAWER } else { 0.0 };
+        let (width, _) = cx.window_size();
+        let main = row()
+            .child(app.sidebar())
+            .child(app.chat(width - app.sidebar_width() - taken));
+        match drawer {
+            Some(drawer) => main.child(drawer),
+            None => main,
+        }
+    } else {
+        app.sign_in()
+    };
+    let mut root = col()
+        .w_full()
+        .h_full()
+        .fill(NightPalette::bg())
+        .on_drop_files(|app: &mut TelegramApp, files, _| {
+            let files = files.iter().map(|file| file.display().to_string());
+            app.dispatch(Action::DropFiles(files.collect()));
+        })
+        .child(main.key("main").w_full().grow(1.0).min_h(0.0));
+    if let Some(status) = &app.session.status {
+        let color = if status.is_error {
+            NightPalette::danger()
+        } else {
+            NightPalette::text_secondary()
+        };
+        let bar = el()
+            .key("status")
+            .w_full()
+            .px(12.0)
+            .py(4.0)
+            .fill(NightPalette::surface());
+        root = root.child(bar.child(line(&status.text, Size::small(), color)));
+    }
+    match app.context_menu() {
+        Some(menu) => root.child(menu),
+        None => root,
+    }
+}
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+mod tests;

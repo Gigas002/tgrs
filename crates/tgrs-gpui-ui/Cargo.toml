@@ -1,0 +1,15 @@
+[package]
+name = "tgrs-gpui-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "GPUI design system for tgrs-gpui: tokens, icons, atoms, and molecules; no domain logic"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui-component.workspace = true
+
+[lints]
+workspace = true

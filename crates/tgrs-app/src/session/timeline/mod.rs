@@ -1,0 +1,356 @@
+//! The open chat's timeline: the messages from the store laid out as rows (day pills,
+//! the unread divider, sender groups), the multi-selection, the highlighted message,
+//! jumps and the reply-return stack.
+
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
+
+use tgrs_core::model::{MessageEntry, ReplyReturnStack, TdMessageSender, local_time};
+
+use super::text_selection::TextSelection;
+
+/// Messages of one sender closer together than this (seconds) are drawn as one group.
+pub const GROUP_GAP_SECS: i32 = 600;
+
+/// One row of the timeline, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TimelineRow {
+    /// A day pill: `Today` or a date such as `Dec 15`.
+    DateDivider(String),
+    /// The `N unread messages` bar before the first unread incoming message.
+    UnreadDivider(usize),
+    /// A message: `msg_index` is its place in [`TimelineState::messages`].
+    Message {
+        /// Index into [`TimelineState::messages`].
+        msg_index: usize,
+        /// Continues a group of the same sender (no avatar or name above it).
+        is_grouped: bool,
+        /// Ends a group of the same sender (anchors an incoming avatar).
+        is_last_in_group: bool,
+    },
+}
+
+/// Where the view should scroll the timeline to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimelineScroll {
+    /// Reveal the row at this index of [`TimelineState::rows`].
+    Row(usize),
+    /// The newest message.
+    Bottom,
+}
+
+/// How the rows changed in the last refresh, for views that keep per-row state
+/// (GPUI's `ListState`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimelineChange {
+    /// A different chat, or the first load: start over with `len` rows.
+    Reset {
+        /// The new row count.
+        len: usize,
+    },
+    /// `old` rows from `start` on are now `new` rows; the rows around them stay, though
+    /// what they show may have changed.
+    Spliced {
+        /// The first row replaced.
+        start: usize,
+        /// How many rows were there.
+        old: usize,
+        /// How many are there now.
+        new: usize,
+    },
+}
+
+/// What makes a row the same row after a change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RowKey {
+    Day(String),
+    Unread,
+    Message(i64),
+}
+
+/// How long until the same page of history may be asked for again: it came back empty.
+const RETRY_AFTER: Duration = Duration::from_secs(5);
+
+/// Which end of the loaded messages to load more at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    /// Above the oldest.
+    Older,
+    /// Below the newest.
+    Newer,
+}
+
+/// The timeline of the open chat.
+#[derive(Debug, Clone, Default)]
+pub struct TimelineState {
+    /// Messages of the open chat, oldest first.
+    pub messages: Vec<MessageEntry>,
+    /// Message id to its index in `messages`.
+    pub index: HashMap<i64, usize>,
+    /// Rows to draw, oldest first.
+    pub rows: Vec<TimelineRow>,
+    /// Multi-selected message ids.
+    pub selected: HashSet<i64>,
+    /// The text selected with the mouse.
+    pub text_selection: Option<TextSelection>,
+    /// The message the mouse went down on, where a drag over others starts.
+    pub pressed: Option<i64>,
+    /// The message highlighted after a jump.
+    pub highlighted: Option<i64>,
+    /// Which pinned message the pinned strip shows.
+    pub pinned_index: usize,
+    /// Where to return to after jumping to a replied-to message.
+    pub reply_returns: ReplyReturnStack,
+    /// Messages whose spoilers were revealed.
+    pub revealed_spoilers: HashSet<i64>,
+    /// A jump `(chat_id, message_id)` waiting for that chat's history to load.
+    pub pending_jump: Option<(i64, i64)>,
+    /// The newest message seen since the chat was opened: after a jump far back, newer
+    /// ones than those loaded exist.
+    newest_seen: i64,
+    /// The last page asked for: at which end, from which message, and when.
+    asked: Option<(Edge, i64, Instant)>,
+    /// Bumped on every refresh, for views that memoize on it.
+    pub revision: u64,
+}
+
+impl TimelineState {
+    /// Takes a new snapshot of the open chat's messages and lays out the rows.
+    pub fn refresh(
+        &mut self,
+        messages: Vec<MessageEntry>,
+        layout: &RowLayout,
+    ) -> (TimelineChange, Option<TimelineScroll>) {
+        let old = self.row_keys();
+        self.index.clear();
+        self.index.reserve(messages.len());
+        for (idx, m) in messages.iter().enumerate() {
+            self.index.insert(m.id(), idx);
+        }
+        self.rows = build_rows(&messages, layout);
+        self.messages = messages;
+        // Gone or edited: its offsets are of another text
+        self.text_selection = self.text_selection.take().filter(|selection| {
+            let message = self.index.get(&selection.message_id);
+            message
+                .and_then(|&i| self.messages.get(i))
+                .is_some_and(|m| selection.is_of(&m.message_content_to_string()))
+        });
+        self.newest_seen = self.newest_seen.max(self.newest());
+        self.revision = self.revision.wrapping_add(1);
+        let new = self.row_keys();
+        if old.is_empty() {
+            let scroll = (!new.is_empty()).then_some(TimelineScroll::Bottom);
+            return (TimelineChange::Reset { len: new.len() }, scroll);
+        }
+        let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let end = old[start..]
+            .iter()
+            .rev()
+            .zip(new[start..].iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let change = TimelineChange::Spliced {
+            start,
+            old: old.len() - start - end,
+            new: new.len() - start - end,
+        };
+        (change, None)
+    }
+
+    fn row_keys(&self) -> Vec<RowKey> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                TimelineRow::DateDivider(day) => RowKey::Day(day.clone()),
+                TimelineRow::UnreadDivider(_) => RowKey::Unread,
+                TimelineRow::Message { msg_index, .. } => {
+                    RowKey::Message(self.messages.get(*msg_index).map_or(0, MessageEntry::id))
+                }
+            })
+            .collect()
+    }
+
+    fn newest(&self) -> i64 {
+        self.messages.last().map_or(0, MessageEntry::id)
+    }
+
+    /// Whether newer messages than the loaded ones exist, as after a jump far back.
+    pub fn misses_newer(&self) -> bool {
+        !self.messages.is_empty() && self.newest() < self.newest_seen
+    }
+
+    /// The message to load more from at `edge`; `None` when there is nothing more, or this
+    /// page was asked for just before.
+    pub fn more_from(&self, edge: Edge, now: Instant) -> Option<i64> {
+        let from = match edge {
+            Edge::Older => self.messages.first().map(MessageEntry::id),
+            Edge::Newer => self.misses_newer().then(|| self.newest()),
+        }?;
+        let asked = self.asked.is_some_and(|(e, id, at)| {
+            e == edge && id == from && now.saturating_duration_since(at) < RETRY_AFTER
+        });
+        (!asked).then_some(from)
+    }
+
+    /// Remembers that more was asked for; whether it's worth asking, as [`Self::more_from`].
+    pub fn ask_more(&mut self, edge: Edge, now: Instant) -> bool {
+        let from = self.more_from(edge, now);
+        if let Some(from) = from {
+            self.asked = Some((edge, from, now));
+        }
+        from.is_some()
+    }
+
+    /// Forgets everything about the previous chat.
+    pub fn clear_for_chat_switch(&mut self) {
+        self.messages.clear();
+        self.index.clear();
+        self.rows.clear();
+        self.selected.clear();
+        self.text_selection = None;
+        self.pressed = None;
+        self.highlighted = None;
+        self.pinned_index = 0;
+        self.reply_returns.clear();
+        self.revealed_spoilers.clear();
+        self.newest_seen = 0;
+        self.asked = None;
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// The loaded message with this id.
+    pub fn message(&self, id: i64) -> Option<&MessageEntry> {
+        self.index.get(&id).and_then(|&i| self.messages.get(i))
+    }
+
+    /// The row showing message `id`, if it is loaded.
+    pub fn row_of(&self, id: i64) -> Option<usize> {
+        let msg_idx = *self.index.get(&id)?;
+        self.rows.iter().position(
+            |r| matches!(r, TimelineRow::Message { msg_index, .. } if *msg_index == msg_idx),
+        )
+    }
+
+    /// Highlights message `id` and says where to scroll; `None` when it isn't loaded.
+    pub fn jump_to(&mut self, id: i64) -> Option<TimelineScroll> {
+        let row = self.row_of(id)?;
+        self.highlighted = Some(id);
+        Some(TimelineScroll::Row(row))
+    }
+
+    /// The selected messages, oldest first.
+    pub fn selected_messages(&self) -> Vec<&MessageEntry> {
+        let mut out: Vec<&MessageEntry> = self
+            .messages
+            .iter()
+            .filter(|m| self.selected.contains(&m.id()))
+            .collect();
+        out.sort_by_key(|m| m.id());
+        out
+    }
+
+    /// The selected message ids, oldest first.
+    pub fn selected_ids(&self) -> Vec<i64> {
+        let mut ids: Vec<i64> = self.selected.iter().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// Selects or deselects one message.
+    pub fn toggle_selected(&mut self, id: i64) {
+        if !self.selected.remove(&id) {
+            self.selected.insert(id);
+        }
+    }
+
+    /// Selects every loaded message between `a` and `b` (inclusive, by position).
+    pub fn select_range(&mut self, a: i64, b: i64) {
+        let (Some(&ia), Some(&ib)) = (self.index.get(&a), self.index.get(&b)) else {
+            return;
+        };
+        let (lo, hi) = (ia.min(ib), ia.max(ib));
+        self.selected
+            .extend(self.messages[lo..=hi].iter().map(MessageEntry::id));
+    }
+
+    /// The newest message `me` sent with text, for `Up` in an empty composer.
+    pub fn last_own_text_message(&self, me: i64) -> Option<&MessageEntry> {
+        self.messages.iter().rev().find(|m| {
+            matches!(m.sender(), TdMessageSender::User(uid) if uid == me)
+                && !m.message_content_to_string().trim().is_empty()
+        })
+    }
+}
+
+/// What the row layout needs besides the messages.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RowLayout {
+    /// The day label of today (as [`day_label`] gives it), shown as `Today`.
+    pub today: String,
+    /// The user's own id: their messages never count as unread.
+    pub me: i64,
+    /// The last read incoming message; `0` when unknown (no unread divider).
+    pub last_read_inbox: i64,
+    /// The word for today's pill.
+    pub today_text: String,
+}
+
+/// The day label of a Unix time in local time (`Dec 15`).
+pub fn day_label(unix_secs: i32) -> String {
+    local_time(unix_secs).strftime("%b %d").to_string()
+}
+
+/// Lays out messages (oldest first) as rows: a pill when the day changes, the unread
+/// divider before the first unread incoming message, and sender groups.
+pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<TimelineRow> {
+    let me = layout.me;
+    let last_read = layout.last_read_inbox;
+    let is_own = |s: TdMessageSender| matches!(s, TdMessageSender::User(uid) if uid == me);
+    let unread_total = if last_read > 0 {
+        messages
+            .iter()
+            .filter(|m| m.id() > last_read && !is_own(m.sender()))
+            .count()
+    } else {
+        0
+    };
+    let days: Vec<String> = messages.iter().map(|m| day_label(m.timestamp())).collect();
+    let mut rows = Vec::with_capacity(messages.len() + 8);
+    let mut divider_done = false;
+    for (idx, m) in messages.iter().enumerate() {
+        let day = &days[idx];
+        let new_day = idx == 0 || days[idx - 1] != *day;
+        if new_day {
+            let label = if *day == layout.today {
+                layout.today_text.clone()
+            } else {
+                day.clone()
+            };
+            rows.push(TimelineRow::DateDivider(label));
+        }
+        let sender = m.sender();
+        if !divider_done && unread_total > 0 && !is_own(sender) && m.id() > last_read {
+            rows.push(TimelineRow::UnreadDivider(unread_total));
+            divider_done = true;
+        }
+        let close_to = |other: &MessageEntry| {
+            other.sender() == sender && (m.timestamp() - other.timestamp()).abs() <= GROUP_GAP_SECS
+        };
+        let is_grouped = !new_day && idx > 0 && close_to(&messages[idx - 1]);
+        let is_last_in_group = messages
+            .get(idx + 1)
+            .is_none_or(|next| !close_to(next) || days[idx + 1] != *day);
+        rows.push(TimelineRow::Message {
+            msg_index: idx,
+            is_grouped,
+            is_last_in_group,
+        });
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests;

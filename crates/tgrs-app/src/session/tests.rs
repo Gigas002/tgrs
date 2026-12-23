@@ -1,0 +1,723 @@
+use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind, ReportStep};
+use tgrs_tdlib::convert::text_draft;
+
+use super::*;
+use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
+use crate::session::test_support::Harness;
+
+fn chat_ids(s: &Session) -> Vec<i64> {
+    s.sidebar.chats.iter().map(|c| c.chat_id).collect()
+}
+
+#[test]
+fn store_updates_fill_the_sidebar_and_timeline() {
+    let h = Harness::new();
+    assert_eq!(chat_ids(&h.session), [CHAT_ALICE, CHAT_RUST, CHAT_DESIGN]);
+    assert_eq!(h.session.timeline.messages.len(), 5);
+    assert!(h.session.auth.is_ready());
+}
+
+#[test]
+fn folders_and_filter_narrow_the_chat_list() {
+    let mut h = Harness::new();
+    h.act(Action::ToggleArchiveFolder);
+    assert_eq!(chat_ids(&h.session), [CHAT_ARCHIVE]);
+    h.act(Action::SetFolder(ChatFolderFilter::All));
+    h.act(Action::SetChatFilter("gpui".into()));
+    assert_eq!(chat_ids(&h.session), [CHAT_RUST]);
+}
+
+#[test]
+fn opening_a_chat_saves_the_draft_and_resets_per_chat_state() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("unsent".into()));
+    h.act(Action::ToggleSelect(1));
+    let fx = h.act(Action::OpenChat(CHAT_DESIGN));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [
+            BackendCommand::SaveDraft { chat_id: CHAT_ALICE, topic_id: None, text },
+            BackendCommand::OpenChat(CHAT_DESIGN),
+        ] if text == "unsent"
+    ));
+    assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
+    assert_eq!(fx.timeline, Some(TimelineChange::Reset { len: 0 }));
+    assert!(h.session.timeline.selected.is_empty());
+    let fx = h.backend_opens(CHAT_DESIGN);
+    assert_eq!(fx.scroll, Some(TimelineScroll::Bottom));
+    assert_eq!(h.session.timeline.messages.len(), 2);
+}
+
+#[test]
+fn stepping_chats_opens_the_next_one() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::StepChat(1));
+    assert!(
+        fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::OpenChat(CHAT_RUST)))
+    );
+}
+
+#[test]
+fn sending_takes_reply_and_clears_the_composer() {
+    let mut h = Harness::new();
+    h.act(Action::Message(MessageOp::Reply, 4));
+    assert_eq!(h.session.composer.reply_to.as_ref().map(|r| r.0), Some(4));
+    h.act(Action::SetComposerText("  hello ".into()));
+    let fx = h.act(Action::SendComposer);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { text, reply_to: Some(4), edit_id: None, silent: false }]
+            if text == "hello"
+    ));
+    assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
+    assert!(h.session.composer.reply_to.is_none());
+}
+
+#[test]
+fn up_edits_the_last_own_message() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::EditLastOwn);
+    assert_eq!(h.session.composer.editing, Some(3));
+    assert_eq!(fx.inputs, vec![(Input::Composer, "ok".to_owned())]);
+    let fx = h.act(Action::CancelReplyEdit);
+    assert_eq!(h.session.composer.editing, None);
+    assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
+}
+
+#[test]
+fn copying_a_selection_formats_authors() {
+    let mut h = Harness::new();
+    h.act(Action::ToggleSelect(3));
+    h.act(Action::ToggleSelect(4));
+    let fx = h.act(Action::CopySelected);
+    let [BackendCommand::CopyText(text)] = fx.commands.as_slice() else {
+        panic!("{:?}", fx.commands);
+    };
+    assert_eq!(text.lines().count(), 2);
+    assert!(text.lines().all(|l| l.contains(": ")));
+    assert!(h.session.timeline.selected.is_empty());
+    assert_eq!(h.session.status.as_ref().unwrap().text, "Copied 2 messages");
+}
+
+#[test]
+fn forwarding_the_selection_opens_the_picker_then_sends() {
+    let mut h = Harness::new();
+    h.act(Action::ToggleSelect(5));
+    h.act(Action::ToggleSelect(1));
+    let fx = h.act(Action::ForwardSelected);
+    assert_eq!(fx.focus, Some(Input::Overlay));
+    h.act(Action::ToggleForwardCopy);
+    let fx = h.act(Action::ForwardTo(CHAT_RUST));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ForwardMessages {
+            from_chat_id: CHAT_ALICE,
+            to_chat_id: CHAT_RUST,
+            message_ids,
+            send_copy: true,
+        }] if *message_ids == [1, 5]
+    ));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn jumps_highlight_and_return() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::JumpTo {
+        message_id: 1,
+        from: Some(5),
+    });
+    let row_of_1 = h.session.timeline.row_of(1).unwrap();
+    assert_eq!(fx.scroll, Some(TimelineScroll::Row(row_of_1)));
+    assert_eq!(h.session.timeline.highlighted, Some(1));
+    let fx = h.act(Action::ScrollDownOrReturn(false));
+    let row_of_5 = h.session.timeline.row_of(5).unwrap();
+    assert_eq!(fx.scroll, Some(TimelineScroll::Row(row_of_5)));
+    let fx = h.act(Action::ScrollDownOrReturn(false));
+    assert_eq!(fx.scroll, Some(TimelineScroll::Bottom));
+    assert_eq!(h.session.timeline.highlighted, None);
+}
+
+#[test]
+fn a_jump_into_another_chat_waits_for_its_history() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::JumpToChatMessage {
+        chat_id: CHAT_RUST,
+        message_id: 10,
+    });
+    assert!(
+        fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::OpenChat(CHAT_RUST)))
+    );
+    let fx = h.backend_opens(CHAT_RUST);
+    assert_eq!(h.session.timeline.highlighted, Some(10));
+    assert!(matches!(fx.scroll, Some(TimelineScroll::Row(_))));
+    assert_eq!(h.session.timeline.pending_jump, None);
+}
+
+#[test]
+fn inline_bot_queries_go_out_and_results_send() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::SetComposerText("@gif cat".into()));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::Typing, BackendCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
+            if bot_username == "gif" && query == "cat"
+    ));
+    h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
+        InlineQueryResponse {
+            query_id: 7,
+            bot_username: "gif".into(),
+            query: "cat".into(),
+            results: vec![InlineBotResult {
+                id: "r1".into(),
+                kind: InlineResultKind::Gif,
+                title: String::new(),
+                description: String::new(),
+                preview: None,
+                animation: None,
+            }],
+            next_offset: String::new(),
+        },
+    )));
+    let fx = h.act(Action::SendInlineResult(0));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendInlineResult { query_id: 7, result_id, .. }] if result_id == "r1"
+    ));
+    assert!(h.session.composer.inline_query.is_none());
+}
+
+#[test]
+fn opening_overlays_loads_their_data() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::Open(Open::Sessions));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadSessions]
+    ));
+    h.act(Action::Backend(BackendEvent::SessionsLoaded(Vec::new())));
+    assert!(matches!(h.session.overlay, Overlay::Sessions { .. }));
+    let fx = h.act(Action::Open(Open::Profile(CHAT_ALICE)));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [
+            BackendCommand::LoadProfile(CHAT_ALICE),
+            BackendCommand::LoadSharedMedia { .. }
+        ]
+    ));
+    let fx = h.act(Action::SetProfileTab(SharedMediaFilter::Links));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadSharedMedia {
+            filter: SharedMediaFilter::Links,
+            from_message_id: 0,
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn stale_shared_media_is_dropped() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Profile(CHAT_ALICE)));
+    h.act(Action::SetProfileTab(SharedMediaFilter::Links));
+    h.act(Action::Backend(BackendEvent::SharedMediaLoaded {
+        chat_id: CHAT_ALICE,
+        filter: SharedMediaFilter::Photos,
+        items: vec![h.session.timeline.messages[0].clone()],
+        append: false,
+    }));
+    let Overlay::Profile { items, loading, .. } = &h.session.overlay else {
+        panic!()
+    };
+    assert!(items.is_empty() && *loading);
+}
+
+#[test]
+fn overlay_input_submits_searches() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::SearchMessages));
+    h.act(Action::SetOverlayInput(" gpui ".into()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SearchMessages(q)] if q == "gpui"
+    ));
+}
+
+#[test]
+fn dismiss_closes_the_innermost_thing_first() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::CommandGuide));
+    h.act(Action::Message(MessageOp::Reply, 4));
+    h.act(Action::ToggleSelect(1));
+    h.act(Action::OpenMenu(Menu::Chat {
+        chat_id: CHAT_ALICE,
+    }));
+    h.act(Action::Dismiss);
+    assert!(h.session.menu.is_none() && !h.session.timeline.selected.is_empty());
+    h.act(Action::Dismiss);
+    assert!(h.session.timeline.selected.is_empty() && h.session.composer.reply_to.is_some());
+    h.act(Action::Dismiss);
+    assert!(h.session.composer.reply_to.is_none());
+    assert!(matches!(h.session.overlay, Overlay::CommandGuide));
+    h.act(Action::Dismiss);
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn chat_ops_close_the_menu_and_send() {
+    let mut h = Harness::new();
+    h.act(Action::OpenMenu(Menu::Chat { chat_id: CHAT_RUST }));
+    let mute = ChatOp::Run(ChatCommand::ToggleMute);
+    let fx = h.act(Action::Chat(mute, CHAT_RUST));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::Chat {
+            command: ChatCommand::ToggleMute,
+            chat_id: CHAT_RUST,
+        }]
+    ));
+    assert!(h.session.menu.is_none());
+}
+
+#[test]
+fn what_cant_be_undone_runs_the_second_time_in_a_row() {
+    let mut h = Harness::new();
+    let leave = || Action::Confirm {
+        key: "leave".into(),
+        action: Box::new(Action::Chat(ChatOp::Run(ChatCommand::Remove), CHAT_RUST)),
+    };
+    assert!(h.act(leave()).commands.is_empty());
+    assert!(h.session.is_armed("leave"));
+    // Something else in between starts over; what the backend says doesn't
+    h.act(Action::CloseMenu);
+    assert!(h.act(leave()).commands.is_empty());
+    h.act(Action::Backend(BackendEvent::Status("hi".into(), false)));
+    assert_eq!(h.act(leave()).commands.len(), 1);
+    assert!(!h.session.is_armed("leave"));
+}
+
+#[test]
+fn a_report_goes_step_by_step() {
+    let mut h = Harness::new();
+    let sent = |fx: Effects| match fx.commands.as_slice() {
+        [BackendCommand::Report(request)] => request.clone(),
+        other => panic!("{other:?}"),
+    };
+    let step = |step| Action::Backend(BackendEvent::ReportStepped(step));
+    let report = ChatOp::Run(ChatCommand::Report);
+    let first = sent(h.act(Action::Chat(report, CHAT_RUST)));
+    assert_eq!((first.chat_id, first.option_id.as_str()), (CHAT_RUST, ""));
+
+    h.act(step(ReportStep::ChooseOption {
+        title: "Why?".into(),
+        options: Vec::new(),
+    }));
+    let picked = sent(h.act(Action::PickReportOption("spam".into())));
+    assert_eq!(picked.option_id, "spam");
+
+    h.act(step(ReportStep::WriteText {
+        option_id: "spam".into(),
+        optional: false,
+    }));
+    assert!(h.act(Action::SubmitOverlay).commands.is_empty());
+    h.act(Action::SetOverlayInput(" ads ".into()));
+    let written = sent(h.act(Action::SubmitOverlay));
+    assert_eq!(
+        (written.option_id.as_str(), written.text.as_str()),
+        ("spam", "ads")
+    );
+    h.act(step(ReportStep::Done));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn an_answer_for_a_closed_panel_doesnt_open_it() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Sessions));
+    h.act(Action::CloseOverlay);
+    h.act(Action::Backend(BackendEvent::SessionsLoaded(Vec::new())));
+    assert!(h.session.overlay.is_none());
+    h.act(Action::Open(Open::Privacy));
+    h.act(Action::Backend(BackendEvent::PanelFailed(Panel::Storage)));
+    assert!(!h.session.overlay.is_none());
+    h.act(Action::Backend(BackendEvent::PanelFailed(Panel::Privacy)));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn a_jump_the_backend_answered_doesnt_ask_again() {
+    let mut h = Harness::new();
+    h.backend_opens(CHAT_ALICE);
+    let jump = Action::JumpTo {
+        message_id: 987_654,
+        from: None,
+    };
+    assert!(matches!(
+        h.act(jump).commands.as_slice(),
+        [BackendCommand::JumpToMessage(987_654)]
+    ));
+    let fx = h.act(Action::Backend(BackendEvent::JumpToMessage {
+        chat_id: CHAT_ALICE,
+        message_id: 987_654,
+    }));
+    assert!(
+        !fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::JumpToMessage(_)))
+    );
+    assert_eq!(fx.scroll, None);
+    assert_eq!(
+        h.session.status.as_ref().unwrap().text,
+        "That message is gone"
+    );
+}
+
+#[test]
+fn finding_a_chat_stays_open_until_its_found() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::FindChat));
+    h.act(Action::SetOverlayInput("no".into()));
+    assert!(h.act(Action::SubmitOverlay).commands.is_empty());
+    h.act(Action::SetOverlayInput("@ferris".into()));
+    assert!(matches!(
+        h.act(Action::SubmitOverlay).commands.as_slice(),
+        [BackendCommand::FindUsername(name)] if name == "ferris"
+    ));
+    h.act(Action::Backend(BackendEvent::FindFailed("nope".into())));
+    assert!(matches!(
+        &h.session.overlay,
+        Overlay::FindChat { lookup: Lookup::Failed(why), .. } if why == "nope"
+    ));
+    h.act(Action::Backend(BackendEvent::OpenChat(CHAT_RUST)));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn reopening_the_open_chat_keeps_it() {
+    let mut h = Harness::new();
+    h.backend_opens(CHAT_ALICE);
+    let fx = h.act(Action::OpenChat(CHAT_ALICE));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ViewMessages]
+    ));
+    assert!(!h.session.timeline.messages.is_empty());
+}
+
+#[test]
+fn dropped_files_ask_how_to_send() {
+    let mut h = Harness::new();
+    h.act(Action::DropFiles(vec!["/a.png".into()]));
+    h.act(Action::SetOverlayInput("caption".into()));
+    let fx = h.act(Action::SendFilesAs(false));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendFiles { paths, send_as: SendAs::Files, caption, .. }]
+            if *paths == ["/a.png"] && caption == "caption"
+    ));
+}
+
+#[test]
+fn ready_files_are_recorded() {
+    let mut h = Harness::new();
+    h.act(Action::Backend(BackendEvent::FileReady {
+        file_id: 9,
+        path: "/f".into(),
+    }));
+    assert_eq!(
+        h.session.media.path(9),
+        Some(&std::path::PathBuf::from("/f"))
+    );
+}
+
+#[test]
+fn the_pinned_strip_cycles_through_pinned_messages() {
+    let mut h = Harness::new();
+    let fx = h.act(Action::CyclePinned);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadPinnedMessages]
+    ));
+    let pinned: Vec<MessageEntry> = [4, 1]
+        .iter()
+        .map(|&id| h.session.timeline.message(id).unwrap().clone())
+        .collect();
+    h.session.store.set_open_chat_pinned(pinned);
+    h.act(Action::CyclePinned);
+    assert_eq!(h.session.timeline.highlighted, Some(4));
+    assert_eq!(
+        h.session.chat_vm(true).unwrap().pinned.unwrap().message_id,
+        1
+    );
+    h.act(Action::CyclePinned);
+    assert_eq!(h.session.timeline.highlighted, Some(1));
+}
+
+#[test]
+fn unread_messages_are_told_in_the_title() {
+    let mut h = Harness::new();
+    h.act(Action::Backend(BackendEvent::UnreadCount(3)));
+    assert_eq!(h.session.window_title(), "tgrs (3)");
+}
+
+#[test]
+fn more_chats_are_asked_for_once_per_page() {
+    let mut h = Harness::new();
+    let action = h.session.chat_shown(0).expect("the list is short");
+    let fx = h.act(action);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadMoreChats(false)]
+    ));
+    assert!(h.session.chat_shown(0).is_none());
+}
+
+/// The status bar reports a failure.
+fn failed(h: &Harness) -> bool {
+    h.session.status.as_ref().is_some_and(|s| s.is_error)
+}
+
+fn in_rust_chat() -> Harness {
+    let mut h = Harness::new();
+    h.act(Action::OpenChat(CHAT_RUST));
+    h.backend_opens(CHAT_RUST);
+    h
+}
+
+#[test]
+fn several_links_are_picked_from() {
+    let mut h = in_rust_chat();
+    h.act(Action::Message(MessageOp::OpenLink, 12));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows[1].title, "https://docs.rs");
+    let fx = h.act(d.rows[1].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::OpenUrl(url)] if url == "https://docs.rs"
+    ));
+    h.act(Action::CloseOverlay);
+    h.act(Action::Message(MessageOp::OpenLink, 11));
+    assert!(h.session.overlay.is_none());
+    assert!(failed(&h));
+}
+
+#[test]
+fn a_reply_leads_to_its_message_and_back() {
+    let mut h = in_rust_chat();
+    h.act(Action::Message(MessageOp::GoToReply, 12));
+    assert_eq!(h.session.timeline.highlighted, Some(10));
+    h.act(Action::ScrollDownOrReturn(false));
+    assert_eq!(h.session.timeline.highlighted, Some(12));
+    h.act(Action::Message(MessageOp::GoToReply, 11));
+    assert!(failed(&h));
+}
+
+#[test]
+fn only_your_own_messages_are_edited() {
+    let mut h = Harness::new();
+    h.act(Action::Message(MessageOp::Edit, 1));
+    assert!(h.session.composer.editing.is_none() && failed(&h));
+    h.act(Action::Message(MessageOp::Edit, 2));
+    assert_eq!(h.session.composer.editing, Some(2));
+}
+
+#[test]
+fn an_edit_gives_back_what_was_being_written() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("half a tho".into()));
+    h.act(Action::Message(MessageOp::Edit, 2));
+    assert!(h.session.composer.text.starts_with("Yes!"));
+    let fx = h.act(Action::CancelReplyEdit);
+    assert_eq!(fx.inputs, [(Input::Composer, "half a tho".to_owned())]);
+    h.act(Action::Message(MessageOp::Edit, 2));
+    h.act(Action::SetComposerText("Yes.".into()));
+    let fx = h.act(Action::SendComposer);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { edit_id: Some(2), text, .. }] if text == "Yes."
+    ));
+    assert_eq!(h.session.composer.text, "half a tho");
+}
+
+#[test]
+fn what_cant_be_forwarded_isnt() {
+    let mut h = Harness::new();
+    h.session.timeline.messages[0].set_can_be_forwarded(false);
+    h.act(Action::Message(MessageOp::Forward, 1));
+    assert!(h.session.overlay.is_none() && failed(&h));
+}
+
+#[test]
+fn files_take_the_written_text_as_their_caption() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("look".into()));
+    h.act(Action::DropFiles(vec!["/a.png".into()]));
+    // Another one joins them
+    let fx = h.act(Action::DropFiles(vec!["/b.png".into()]));
+    assert!(fx.inputs.is_empty());
+    let fx = h.act(Action::SendFilesAs(true));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendFiles { paths, caption, .. }] if paths.len() == 2 && caption == "look"
+    ));
+    assert_eq!(fx.inputs, [(Input::Composer, String::new())]);
+}
+
+#[test]
+fn a_draft_from_elsewhere_shows_unless_you_were_writing() {
+    let mut h = Harness::new();
+    let changed = || {
+        Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: true,
+            timeline: false,
+        })
+    };
+    let set = |h: &Harness, text: &str| {
+        let mut chats = h.session.store.chats();
+        chats.get_mut(&CHAT_ALICE).unwrap().draft_message = text_draft(text, 1);
+    };
+    set(&h, "from the phone");
+    let fx = h.act(changed());
+    assert_eq!(fx.inputs, [(Input::Composer, "from the phone".to_owned())]);
+    h.act(Action::SetComposerText("from here".into()));
+    set(&h, "again");
+    assert!(h.act(changed()).inputs.is_empty());
+    assert_eq!(h.session.composer.text, "from here");
+}
+
+#[test]
+fn a_frontend_that_loads_pictures_itself_is_sent_none() {
+    let mut h = Harness::new();
+    h.session.config.no_pictures = true;
+    let fx = h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: true,
+        timeline: true,
+    }));
+    assert!(fx.commands.is_empty());
+}
+
+#[test]
+fn silence_is_for_one_message() {
+    let mut h = Harness::new();
+    h.act(Action::ToggleSilent);
+    for silent_now in [true, false] {
+        h.act(Action::SetComposerText("psst".into()));
+        let fx = h.act(Action::SendComposer);
+        assert!(matches!(
+            fx.commands.as_slice(),
+            [BackendCommand::SendMessage { silent, .. }] if *silent == silent_now
+        ));
+    }
+}
+
+#[test]
+fn sticker_sets_keep_their_stickers_and_the_first_one_shows() {
+    let mut h = Harness::new();
+    let set = |id, stickers| StickerSetEntry {
+        id,
+        title: format!("Set {id}"),
+        size: 1,
+        stickers,
+    };
+    let loaded = |sets| Action::Backend(BackendEvent::StickerSetsLoaded(sets));
+    h.act(Action::TogglePicker);
+    // Nothing picked: the first set is asked for
+    let fx = h.act(loaded(vec![set(7, vec![]), set(8, vec![])]));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadStickerSet(7)]
+    ));
+    let sticker = StickerEntry {
+        emoji: "🐱".into(),
+        ..StickerEntry::default()
+    };
+    h.act(Action::Backend(BackendEvent::StickerSetLoaded(set(
+        7,
+        vec![sticker],
+    ))));
+    // Loaded again: its stickers are still there
+    let fx = h.act(loaded(vec![set(8, vec![]), set(7, vec![])]));
+    assert!(fx.commands.is_empty());
+    let active = h.session.composer.picker.active_set.as_ref().unwrap();
+    assert_eq!((active.id, active.stickers.len()), (7, 1));
+}
+
+#[test]
+fn a_profile_loaded_late_keeps_what_was_typed() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::EditProfile));
+    h.act(Action::SetOverlayInput("Rusty".into()));
+    let me = h.session.store.me();
+    let mut user = h.session.store.users().get(&me).cloned().unwrap();
+    user.last_name = "Crab".into();
+    h.session.store.users().insert(me, user);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: true,
+        timeline: false,
+    }));
+    let Overlay::EditProfile {
+        original, draft, ..
+    } = &h.session.overlay
+    else {
+        panic!("closed");
+    };
+    assert_eq!(draft.first_name, "Rusty");
+    assert_eq!(draft.last_name, "Crab", "not touched, so it is what came");
+    assert_eq!(original.last_name, "Crab");
+}
+
+#[test]
+fn moving_on_forgets_the_confirmation() {
+    let mut h = Harness::new();
+    let leave = || Session::chat_command(CHAT_DESIGN, ChatCommand::Remove);
+    h.act(leave());
+    h.act(Action::Disarm);
+    assert!(h.act(leave()).commands.is_empty());
+    assert_eq!(h.act(leave()).commands.len(), 1);
+}
+
+fn press(message_id: i64, clicks: usize, toggle: bool) -> Action {
+    Action::MessagePress {
+        message_id,
+        clicks,
+        toggle,
+    }
+}
+
+#[test]
+fn a_double_click_on_a_message_replies() {
+    let mut h = Harness::new();
+    h.act(press(4, 1, false));
+    h.act(Action::MessageRelease);
+    let fx = h.act(press(4, 2, false));
+    assert_eq!(fx.focus, Some(Input::Composer));
+    let reply = h.session.composer.reply_to.as_ref();
+    assert_eq!(reply.map(|(id, _)| *id), Some(4));
+    assert!(h.session.timeline.selected.is_empty());
+}
+
+#[test]
+fn ctrl_clicks_and_drags_select_messages() {
+    let mut h = Harness::new();
+    h.act(press(1, 1, true));
+    h.act(Action::MessageRelease);
+    // More are picked without Ctrl
+    h.act(press(3, 1, false));
+    h.act(Action::MessageRelease);
+    assert_eq!(h.session.timeline.selected_ids(), [1, 3]);
+    h.act(press(3, 1, false));
+    h.act(Action::MessageRelease);
+    // Not dragging: nothing is pressed
+    h.act(Action::MessageDrag(5));
+    assert_eq!(h.session.timeline.selected_ids(), [1]);
+    h.act(Action::ClearSelection);
+    h.act(press(2, 1, false));
+    h.act(Action::MessageDrag(4));
+    assert_eq!(h.session.timeline.selected_ids(), [2, 3, 4]);
+}

@@ -1,0 +1,111 @@
+//! The colors, from the shared design tokens.
+
+use std::sync::OnceLock;
+
+use gpui::{Rgba, rgba};
+
+static PALETTE: OnceLock<Palette> = OnceLock::new();
+
+/// Tokens of the colors of people, by their ID.
+const PEERS: [&str; 8] = [
+    "peer.1", "peer.2", "peer.3", "peer.4", "peer.5", "peer.6", "peer.7", "peer.8",
+];
+
+macro_rules! palette {
+    ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        struct Palette {
+            $($role: Rgba,)*
+            peers: [Rgba; PEERS.len()],
+        }
+
+        /// The colors by what they are for.
+        pub struct NightPalette;
+
+        impl NightPalette {
+            /// Takes every color from `color`, which knows them by token name as
+            /// `0xRRGGBBAA`. Has to run before anything is drawn; only the first call counts.
+            pub fn install(color: impl Fn(&str) -> u32) {
+                PALETTE.get_or_init(|| Palette {
+                    $($role: rgba(color($token)),)*
+                    peers: PEERS.map(|token| rgba(color(token))),
+                });
+            }
+
+            $($(#[$doc])* pub fn $role() -> Rgba {
+                palette().$role
+            })*
+        }
+    };
+}
+
+palette! {
+    /// Chat canvas.
+    bg = "surface.bg",
+    /// Sidebar, header and composer.
+    surface = "surface.window",
+    /// A hovered row or menu item.
+    surface_hover = "surface.hover",
+    /// Inputs, panels and hovered icon buttons.
+    surface_elevated = "surface.elevated",
+    /// The open chat.
+    surface_selected = "surface.active",
+    /// The open chat, hovered.
+    surface_selected_hover = "surface.activeHover",
+    /// Hairline between panes.
+    border = "surface.border",
+    /// Border of menus and popovers.
+    popover_border = "surface.popoverBorder",
+    /// Text.
+    text_primary = "text.primary",
+    /// Less important text, and icons.
+    text_secondary = "text.secondary",
+    /// Text on an accent or a picture.
+    on_accent = "text.onAccent",
+    /// Time in an incoming bubble.
+    meta_in = "message.inDate",
+    /// Time and checks in an outgoing bubble.
+    meta_out = "message.outDate",
+    /// Telegram's blue.
+    accent = "accent.primary",
+    /// The blue, hovered.
+    accent_hover = "accent.primaryHover",
+    /// Links, active tabs and the send icon.
+    accent_text = "text.accent",
+    /// Incoming bubble.
+    bubble_in = "message.inBg",
+    /// Outgoing bubble.
+    bubble_out = "message.outBg",
+    /// Over a selected message row.
+    selection_overlay = "message.selectionOverlay",
+    /// Unread count.
+    badge_unread = "accent.unread",
+    /// Unread count of a muted chat.
+    badge_muted = "accent.unreadMuted",
+    /// Behind dates between messages.
+    date_pill = "message.serviceBg",
+    /// Behind a quote in a bubble.
+    reply_bg = "message.replyBg",
+    /// Behind code in a bubble.
+    code_bg = "message.codeBg",
+    /// Over a hidden spoiler.
+    spoiler = "message.spoiler",
+    /// What destroys something, and errors.
+    danger = "accent.danger",
+    /// Someone online.
+    online = "accent.online",
+    /// Selected text.
+    text_selection = "message.textSelection",
+}
+
+impl NightPalette {
+    /// The color of the name and the picture of the person or chat `id`.
+    pub fn peer(id: i64) -> Rgba {
+        palette().peers[(id.unsigned_abs() % 8) as usize]
+    }
+}
+
+fn palette() -> &'static Palette {
+    PALETTE
+        .get()
+        .expect("NightPalette::install runs before anything is drawn")
+}

@@ -11,7 +11,7 @@ Start from [`templates/PLAN.md`](../templates/PLAN.md).
    keys with defaults, output formats, exit codes, files it reads and writes. It becomes the
    README.
 3. **Architecture mapping**: which modules go in which crate and layer (domain, use
-   cases, design system, frontends; [`docs/CRATES.md`](../CRATES.md)), which
+   cases, design system, frontends; [`crates/README.md`](../../crates/README.md)), which
    Cargo features exist (one per optional capability), and the dependencies, each with a
    reason and checked against ARCHITECTURE.md §10. For a UI: every screen with an ASCII
    sketch, its view model's fields, the widgets it uses and the design-system atoms they
@@ -31,8 +31,9 @@ Start from [`templates/PLAN.md`](../templates/PLAN.md).
 
 A good step:
 
-- Is one commit that leaves the gates green, small enough to review in one sitting
-  (as a rule of thumb, under ~400 changed lines).
+- Is one commit that passes `scripts/gates.sh quick`: the smallest change that stands on
+  its own and can be cherry-picked alone (WORKFLOW.md § Commits). A step that needs
+  several such changes is split into several steps.
 - Says what changes for the user or the code, which files or modules, and which tests
   prove it ("`config/`: `--output` flag; test: flag overrides file").
 - Has a "done when" that can be checked: a test passes, a command prints X.

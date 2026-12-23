@@ -1,0 +1,869 @@
+use std::path::Path;
+use tgrs_i18n::t;
+
+use super::td_enums::{TdMessageReplyTo, TdMessageSender};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
+
+/// A unix timestamp in the system's time zone.
+pub fn local_time(timestamp: i32) -> ZonedDateTime {
+    Timestamp::from_second(i64::from(timestamp))
+        .unwrap_or(Timestamp::UNIX_EPOCH)
+        .to_zoned_datetime(TimeZone::system())
+}
+
+/// Today's date in the system's time zone.
+fn today() -> Date {
+    ZonedDateTime::now().date()
+}
+
+/// Formats a unix timestamp for display: `HH:MM` today, `Yesterday HH:MM`, otherwise the date.
+pub fn format_timestamp(timestamp: i32) -> String {
+    format_timestamp_on(&local_time(timestamp), today())
+}
+
+/// [`format_timestamp`] as seen on `today`.
+pub fn format_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
+    let format = if time.date() == today {
+        "%H:%M"
+    } else if today
+        .yesterday()
+        .is_ok_and(|yesterday| time.date() == yesterday)
+    {
+        t!("message-yesterday-format")
+    } else {
+        "%Y-%m-%d %H:%M"
+    };
+    time.strftime(format).to_string()
+}
+
+/// Formats a unix timestamp for a list row, where columns are scarce:
+/// `HH:MM` today, the weekday within the last week, otherwise the date.
+pub fn format_short_timestamp(timestamp: i32) -> String {
+    format_short_timestamp_on(&local_time(timestamp), today())
+}
+
+/// [`format_short_timestamp`] as seen on `today`.
+pub fn format_short_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
+    let format = match time.date().duration_until(today).as_hours() / 24 {
+        0 => "%H:%M",
+        1..=6 => "%a",
+        _ => "%Y-%m-%d",
+    };
+    time.strftime(format).to_string()
+}
+
+fn path_file_basename(path: &str) -> Option<String> {
+    if path.is_empty() {
+        return None;
+    }
+    Path::new(path).file_name()?.to_str().map(String::from)
+}
+
+/// Presentation-independent text attributes derived from TDLib text entities.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct TextStyle {
+    /// Bold.
+    pub bold: bool,
+    /// Italic.
+    pub italic: bool,
+    /// Underlined.
+    pub underline: bool,
+    /// Struck through.
+    pub strikethrough: bool,
+    /// Quotes.
+    pub dim: bool,
+    /// Inline code and pre-formatted blocks.
+    pub code: bool,
+    /// URLs, text links, e-mail addresses and phone numbers.
+    pub link: bool,
+    /// `@username` and mentions of users without one.
+    pub mention: bool,
+    /// Spoiler text hidden until clicked/revealed.
+    pub spoiler: bool,
+}
+
+impl TextStyle {
+    /// Bold text.
+    pub const BOLD: Self = Self {
+        bold: true,
+        ..Self::PLAIN
+    };
+    /// Italic text.
+    pub const ITALIC: Self = Self {
+        italic: true,
+        ..Self::PLAIN
+    };
+    /// Underlined text.
+    pub const UNDERLINE: Self = Self {
+        underline: true,
+        ..Self::PLAIN
+    };
+    /// Strikethrough text.
+    pub const STRIKETHROUGH: Self = Self {
+        strikethrough: true,
+        ..Self::PLAIN
+    };
+    /// Dimmed text (e.g. spoilers).
+    pub const DIM: Self = Self {
+        dim: true,
+        ..Self::PLAIN
+    };
+    /// Monospace / code text.
+    pub const CODE: Self = Self {
+        code: true,
+        ..Self::PLAIN
+    };
+    /// Hyperlink text.
+    pub const LINK: Self = Self {
+        link: true,
+        ..Self::PLAIN
+    };
+    /// Mention or hashtag text.
+    pub const MENTION: Self = Self {
+        mention: true,
+        ..Self::PLAIN
+    };
+    /// Hidden spoiler text.
+    pub const SPOILER: Self = Self {
+        spoiler: true,
+        ..Self::PLAIN
+    };
+    /// Plain, unstyled text.
+    pub const PLAIN: Self = Self {
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        dim: false,
+        code: false,
+        link: false,
+        mention: false,
+        spoiler: false,
+    };
+}
+
+/// A run of text with one style. Content may contain newlines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextSpan {
+    /// The text.
+    pub text: String,
+    /// Its style.
+    pub style: TextStyle,
+    /// Where a link points, when it isn't the text itself (text links).
+    pub url: Option<String>,
+}
+
+impl TextSpan {
+    /// Unstyled `text`.
+    pub fn plain(text: impl Into<String>) -> Self {
+        Self::styled(text, TextStyle::default())
+    }
+
+    /// `text` with `style`.
+    pub fn styled(text: impl Into<String>, style: TextStyle) -> Self {
+        Self {
+            text: text.into(),
+            style,
+            url: None,
+        }
+    }
+
+    /// The address this span links to, if it's a link.
+    pub fn link_target(&self) -> Option<&str> {
+        if !self.style.link {
+            return None;
+        }
+        Some(self.url.as_deref().unwrap_or(&self.text))
+    }
+}
+
+/// One logical line of message content.
+pub type TextLine = Vec<TextSpan>;
+
+/// What kind of file a [`Media`] attachment is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MediaKind {
+    /// A photo.
+    Photo,
+    /// A video.
+    Video,
+    /// GIF-like animation (TDLib usually stores these as MP4).
+    Animation,
+    /// A music file.
+    Audio,
+    /// A voice message.
+    Voice,
+    /// Round video message.
+    VideoNote,
+    /// A sticker.
+    Sticker,
+    /// Any other file.
+    Document,
+}
+
+impl MediaKind {
+    /// Whether messages of this kind have a caption: every kind but
+    /// stickers and round video messages.
+    pub fn has_caption(self) -> bool {
+        !matches!(self, Self::Sticker | Self::VideoNote)
+    }
+
+    /// Human-readable name, e.g. for popup titles.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Photo => t!("message-photo"),
+            Self::Video => t!("message-video"),
+            Self::Animation => t!("message-gif"),
+            Self::Audio => t!("message-audio"),
+            Self::Voice => t!("message-voice-message"),
+            Self::VideoNote => t!("message-video-message"),
+            Self::Sticker => t!("message-sticker"),
+            Self::Document => t!("message-file"),
+        }
+    }
+}
+
+/// A TDLib file: its id and, once downloaded, where it lives on disk.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MediaFile {
+    /// TDLib's file id.
+    pub id: i32,
+    /// Local path; empty or partial until TDLib finished downloading.
+    pub local_path: String,
+    /// Whether the download finished.
+    pub is_downloaded: bool,
+    /// Size in bytes, 0 when unknown.
+    pub size: i64,
+}
+
+impl MediaFile {
+    /// The local path when the file is completely on disk.
+    pub fn downloaded_path(&self) -> Option<&str> {
+        (self.is_downloaded && !self.local_path.is_empty() && Path::new(&self.local_path).is_file())
+            .then_some(self.local_path.as_str())
+    }
+}
+
+/// The file attached to a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Media {
+    /// What kind of file it is.
+    pub kind: MediaKind,
+    /// The file.
+    pub file: MediaFile,
+    /// Original file name; may be empty (photos, voice messages, ...).
+    pub file_name: String,
+    /// The file's MIME type; may be empty.
+    pub mime_type: String,
+    /// Playback length in seconds; 0 for still media.
+    pub duration_secs: i32,
+    /// Intrinsic media width in pixels (0 when unknown).
+    pub width: i32,
+    /// Intrinsic media height in pixels (0 when unknown).
+    pub height: i32,
+    /// Inline base64-encoded JPEG minithumbnail from TDLib, if present.
+    pub minithumbnail: Option<String>,
+    /// A still image (JPEG, PNG, WebP or GIF) that represents the media, if any.
+    /// For photos and static stickers this is the file itself.
+    pub preview: Option<MediaFile>,
+    /// A smaller version of [`Self::preview`] for showing in the chat, when
+    /// Telegram has one (photos come in several sizes).
+    pub thumbnail: Option<MediaFile>,
+}
+
+impl Media {
+    /// The image to show in the chat: the thumbnail, else the preview.
+    pub fn inline_preview(&self) -> Option<&MediaFile> {
+        self.thumbnail.as_ref().or(self.preview.as_ref())
+    }
+
+    /// A file name to save the media under: the original name, else one
+    /// derived from the kind, file id and MIME type.
+    pub fn suggested_file_name(&self) -> String {
+        if !self.file_name.is_empty() {
+            return self.file_name.clone();
+        }
+        if let Some(name) = path_file_basename(&self.file.local_path) {
+            return name;
+        }
+        let stem = match self.kind {
+            MediaKind::Photo => "photo",
+            MediaKind::Video => "video",
+            MediaKind::Animation => "animation",
+            MediaKind::Audio => "audio",
+            MediaKind::Voice => "voice",
+            MediaKind::VideoNote => "video_note",
+            MediaKind::Sticker => "sticker",
+            MediaKind::Document => "file",
+        };
+        let extension = match self.kind {
+            MediaKind::Photo => Some("jpg"),
+            MediaKind::Voice => Some("ogg"),
+            MediaKind::VideoNote => Some("mp4"),
+            _ => extension_for_mime(&self.mime_type),
+        };
+        match extension {
+            Some(extension) => format!("{stem}_{}.{extension}", self.file.id),
+            None => format!("{stem}_{}", self.file.id),
+        }
+    }
+
+    /// One-line description for the chat, e.g. `🎥 Video (0:12)`.
+    pub fn summary(&self) -> String {
+        let icon = match self.kind {
+            MediaKind::Photo => "📷",
+            MediaKind::Video => "🎥",
+            MediaKind::Animation => "🎞️",
+            MediaKind::Audio => "🎵",
+            MediaKind::Voice => "🎤",
+            MediaKind::VideoNote => "⏺️",
+            MediaKind::Sticker => "🎨",
+            MediaKind::Document => "📄",
+        };
+        let name = match self.kind {
+            MediaKind::Audio | MediaKind::Document if !self.file_name.is_empty() => {
+                self.file_name.as_str()
+            }
+            kind => kind.label(),
+        };
+        let mut summary = format!("{icon} {name}");
+        if self.duration_secs > 0 {
+            summary.push_str(&format!(" ({})", format_duration(self.duration_secs)));
+        } else if self.kind == MediaKind::Document && self.file.size > 0 {
+            summary.push_str(&format!(" ({})", format_size(self.file.size)));
+        }
+        summary
+    }
+}
+
+/// `m:ss`, or `h:mm:ss` from one hour.
+pub fn format_duration(secs: i32) -> String {
+    let secs = secs.max(0);
+    let (h, m, s) = (secs / 3600, secs % 3600 / 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// Byte count with a binary unit, e.g. `1.5 MiB`.
+pub fn format_size(bytes: i64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut value = bytes.max(0) as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+fn extension_for_mime(mime_type: &str) -> Option<&'static str> {
+    Some(match mime_type {
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        "video/mp4" => "mp4",
+        "video/webm" => "webm",
+        "video/quicktime" => "mov",
+        "audio/mpeg" => "mp3",
+        "audio/ogg" => "ogg",
+        "audio/mp4" | "audio/x-m4a" => "m4a",
+        "audio/flac" | "audio/x-flac" => "flac",
+        "application/pdf" => "pdf",
+        "application/zip" => "zip",
+        _ => return None,
+    })
+}
+
+/// One reaction under a message, with how many added it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reaction {
+    /// The emoji, or [`Reaction::CUSTOM`] / [`Reaction::PAID`] for reactions
+    /// that aren't plain emoji.
+    pub emoji: String,
+    /// How many people reacted with it.
+    pub count: i32,
+    /// Whether the current user added it.
+    pub chosen: bool,
+}
+
+impl Reaction {
+    /// Shown for custom emoji reactions, which only Telegram can draw.
+    pub const CUSTOM: &'static str = "✦";
+    /// Shown for paid (star) reactions.
+    pub const PAID: &'static str = "⭐";
+
+    /// Whether the user can add or remove this reaction by its emoji.
+    pub fn is_emoji(&self) -> bool {
+        self.emoji != Self::CUSTOM && self.emoji != Self::PAID
+    }
+}
+
+#[allow(clippy::large_enum_variant)]
+/// What kind of content a message holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageContentType {
+    /// Text only.
+    Text,
+    /// A file.
+    Media(Media),
+    /// Something tgrs doesn't show (a poll, a location, ...).
+    Other,
+}
+
+/// Category filter for the in-chat Shared Media browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SharedMediaFilter {
+    /// Photos (`SearchMessagesFilter::Photo`).
+    Photos,
+    /// Videos (`SearchMessagesFilter::Video`).
+    Videos,
+    /// Documents / files (`SearchMessagesFilter::Document`).
+    Files,
+    /// Shared URLs / links (`SearchMessagesFilter::Url`).
+    Links,
+    /// Audio / music (`SearchMessagesFilter::Audio`).
+    Music,
+    /// Voice notes (`SearchMessagesFilter::VoiceNote`).
+    Voice,
+    /// GIFs / animations (`SearchMessagesFilter::Animation`).
+    Gifs,
+}
+
+impl SharedMediaFilter {
+    /// All shared media tabs in Telegram Desktop order.
+    pub const ALL: [Self; 7] = [
+        Self::Photos,
+        Self::Videos,
+        Self::Files,
+        Self::Links,
+        Self::Music,
+        Self::Voice,
+        Self::Gifs,
+    ];
+
+    /// Short tab label for the UI.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Photos => t!("message-photos"),
+            Self::Videos => t!("message-videos"),
+            Self::Files => t!("message-files"),
+            Self::Links => t!("message-links"),
+            Self::Music => t!("message-music"),
+            Self::Voice => t!("message-voice"),
+            Self::Gifs => t!("message-gifs"),
+        }
+    }
+}
+
+/// `text` without line breaks and other runs of spaces, cut to `max_chars`.
+pub fn one_line(text: &str, max_chars: usize) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let line = words.join(" ");
+    if line.chars().count() <= max_chars {
+        return line;
+    }
+    let cut: String = line.chars().take(max_chars.saturating_sub(1)).collect();
+    format!("{cut}…")
+}
+
+/// Rich link preview card attached to a text message (from TDLib `linkPreview`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPreview {
+    /// Target URL to open on click.
+    pub url: String,
+    /// Site name (e.g. `"GitHub"`, `"YouTube"`).
+    pub site_name: String,
+    /// Page / article title.
+    pub title: String,
+    /// Short plain-text description snippet.
+    pub description: String,
+    /// Optional preview thumbnail / photo file.
+    pub thumbnail: Option<MediaFile>,
+    /// Whether Telegram recommends showing a large full-width preview image.
+    pub show_large_media: bool,
+}
+
+/// Who originally authored a forwarded message (from TDLib `MessageForwardInfo::origin`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForwardOrigin {
+    /// Forwarded from a known Telegram user.
+    User(i64),
+    /// Forwarded from a user whose profile is hidden by privacy settings.
+    HiddenUser(String),
+    /// Forwarded on behalf of a group/chat.
+    Chat {
+        /// Originating chat ID.
+        chat_id: i64,
+        /// Optional author signature.
+        signature: String,
+    },
+    /// Forwarded from a channel post.
+    Channel {
+        /// Originating channel chat ID.
+        chat_id: i64,
+        /// Optional author signature.
+        signature: String,
+    },
+}
+
+/// Bounded navigation stack remembering where the user jumped from when clicking
+/// a reply quote, pinned strip, or search hit (`tdesktop` `CornerButtons::pushReplyReturn`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReplyReturnStack {
+    entries: Vec<i64>,
+}
+
+impl ReplyReturnStack {
+    const MAX_DEPTH: usize = 32;
+
+    /// Records a message ID to return to when clicking the `↓` corner button.
+    pub fn push(&mut self, message_id: i64) {
+        if message_id == 0 || self.entries.last().copied() == Some(message_id) {
+            return;
+        }
+        if self.entries.len() >= Self::MAX_DEPTH {
+            self.entries.remove(0);
+        }
+        self.entries.push(message_id);
+    }
+
+    /// Pops the most recent return target, if any.
+    pub fn pop(&mut self) -> Option<i64> {
+        self.entries.pop()
+    }
+
+    /// Clears all pending return targets (e.g. on chat switch or Ctrl+Click `↓`).
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Whether there are no saved return positions.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// One message hit returned by a cross-chat global message search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalSearchHit {
+    /// Chat containing the matched message.
+    pub chat_id: i64,
+    /// Human-readable chat title at the time of search.
+    pub chat_title: String,
+    /// Matched message entry.
+    pub message: MessageEntry,
+}
+
+/// A message as tgrs keeps it: TDLib data reduced to what the client shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageEntry {
+    id: i64,
+    sender_id: TdMessageSender,
+    content: Vec<TextLine>,
+    content_type: MessageContentType,
+    link_preview: Option<Box<LinkPreview>>,
+    forward_origin: Option<ForwardOrigin>,
+    reply_to: Option<TdMessageReplyTo>,
+    timestamp: i32,
+    is_edited: bool,
+    is_pinned: bool,
+    reactions: Vec<Reaction>,
+    /// False for protected content, which can't be forwarded or saved.
+    can_be_forwarded: bool,
+}
+
+impl MessageEntry {
+    /// A plain text message, e.g. for previews and tests.
+    pub fn plain(id: i64, sender_id: TdMessageSender, text: &str, timestamp: i32) -> Self {
+        Self {
+            id,
+            sender_id,
+            content: vec![vec![TextSpan::plain(text)]],
+            content_type: MessageContentType::Text,
+            link_preview: None,
+            forward_origin: None,
+            reply_to: None,
+            timestamp,
+            is_edited: false,
+            is_pinned: false,
+            reactions: Vec::new(),
+            can_be_forwarded: true,
+        }
+    }
+
+    /// A message with formatted text, e.g. for tests.
+    pub fn formatted(
+        id: i64,
+        sender_id: TdMessageSender,
+        content: Vec<TextLine>,
+        timestamp: i32,
+    ) -> Self {
+        Self {
+            content,
+            ..Self::plain(id, sender_id, "", timestamp)
+        }
+    }
+
+    /// A media message without caption, e.g. for tests.
+    pub fn with_media(id: i64, sender_id: TdMessageSender, media: Media, timestamp: i32) -> Self {
+        Self {
+            id,
+            sender_id,
+            content: single_line(media.summary()),
+            content_type: MessageContentType::Media(media),
+            link_preview: None,
+            forward_origin: None,
+            reply_to: None,
+            timestamp,
+            is_edited: false,
+            is_pinned: false,
+            reactions: Vec::new(),
+            can_be_forwarded: true,
+        }
+    }
+
+    /// Attaches a forward origin header to this message entry.
+    pub fn with_forward_origin(mut self, origin: Option<ForwardOrigin>) -> Self {
+        self.forward_origin = origin;
+        self
+    }
+
+    /// Forward origin if this message was forwarded.
+    pub fn forward_origin(&self) -> Option<&ForwardOrigin> {
+        self.forward_origin.as_ref()
+    }
+
+    /// The message's id.
+    pub fn id(&self) -> i64 {
+        self.id
+    }
+
+    /// Who sent it.
+    pub fn sender(&self) -> TdMessageSender {
+        self.sender_id
+    }
+
+    /// The id of the user or chat that sent it.
+    pub fn sender_id(&self) -> i64 {
+        match self.sender_id {
+            TdMessageSender::User(user_id) => user_id,
+            TdMessageSender::Chat(chat_id) => chat_id,
+        }
+    }
+
+    /// The text, line by line.
+    pub fn content(&self) -> &[TextLine] {
+        &self.content
+    }
+
+    /// What it holds besides text.
+    pub fn content_type(&self) -> &MessageContentType {
+        &self.content_type
+    }
+
+    /// Rich link preview card attached to this message, if any.
+    pub fn link_preview(&self) -> Option<&LinkPreview> {
+        self.link_preview.as_deref()
+    }
+
+    /// What it replies to.
+    pub fn reply_to(&self) -> Option<&TdMessageReplyTo> {
+        self.reply_to.as_ref()
+    }
+
+    /// Unix timestamp of the message.
+    pub fn timestamp(&self) -> i32 {
+        self.timestamp
+    }
+
+    /// Whether it was edited.
+    pub fn is_edited(&self) -> bool {
+        self.is_edited
+    }
+
+    /// The text, without styles.
+    pub fn message_content_to_string(&self) -> String {
+        self.content
+            .iter()
+            .map(|line| line.iter().map(|s| s.text.as_str()).collect::<String>())
+            .collect::<Vec<String>>()
+            .join("\n")
+    }
+
+    /// The caption of a media message, without the media's summary line;
+    /// None for other messages.
+    pub fn caption(&self) -> Option<String> {
+        self.media()?;
+        Some(
+            self.content
+                .iter()
+                .skip(1)
+                .map(|line| line.iter().map(|s| s.text.as_str()).collect::<String>())
+                .collect::<Vec<String>>()
+                .join("\n"),
+        )
+    }
+
+    /// Whether the message can be forwarded; protected content can't.
+    pub fn can_be_forwarded(&self) -> bool {
+        self.can_be_forwarded
+    }
+
+    /// Marks the message as protected content or not, e.g. for tests.
+    pub fn set_can_be_forwarded(&mut self, can_be_forwarded: bool) {
+        self.can_be_forwarded = can_be_forwarded;
+    }
+
+    /// Whether it is pinned.
+    pub fn is_pinned(&self) -> bool {
+        self.is_pinned
+    }
+
+    /// Its reactions.
+    pub fn reactions(&self) -> &[Reaction] {
+        &self.reactions
+    }
+
+    /// Addresses the message links to, in order and without repeats.
+    pub fn links(&self) -> Vec<String> {
+        let mut links: Vec<String> = Vec::new();
+        for target in self
+            .content
+            .iter()
+            .flatten()
+            .filter_map(TextSpan::link_target)
+        {
+            if !links.iter().any(|link| link == target) {
+                links.push(target.to_owned());
+            }
+        }
+        links
+    }
+
+    /// True if any text span in the message carries a Telegram spoiler entity.
+    pub fn has_spoiler(&self) -> bool {
+        self.content.iter().flatten().any(|span| span.style.spoiler)
+    }
+
+    /// Returns the combined text of all inline code / pre-formatted code spans
+    /// in this message, or `None` if there are no code spans.
+    pub fn code_blocks_text(&self) -> Option<String> {
+        let parts: Vec<&str> = self
+            .content
+            .iter()
+            .flatten()
+            .filter(|span| span.style.code)
+            .map(|span| span.text.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        (!parts.is_empty()).then(|| parts.join("\n"))
+    }
+
+    /// The attached file, if the message has one.
+    pub fn media(&self) -> Option<&Media> {
+        match &self.content_type {
+            MessageContentType::Media(media) => Some(media),
+            _ => None,
+        }
+    }
+
+    /// One-line preview for the pinned strip (handles media where `message_content_to_string` is empty).
+    pub fn pinned_strip_preview(&self, max_chars: usize) -> String {
+        let text = one_line(&self.message_content_to_string(), max_chars);
+        if !text.is_empty() {
+            return text;
+        }
+        match self.content_type() {
+            MessageContentType::Media(media) => media.summary(),
+            MessageContentType::Text => t!("message-empty").to_string(),
+            MessageContentType::Other => t!("message-attachment").to_string(),
+        }
+    }
+
+    /// Replaces the content, after an edit.
+    /// Replaces the message's content lines, content type, and link preview.
+    pub fn set_parsed_content(
+        &mut self,
+        content: Vec<TextLine>,
+        content_type: MessageContentType,
+        link_preview: Option<Box<LinkPreview>>,
+    ) {
+        self.content = content;
+        self.content_type = content_type;
+        self.link_preview = link_preview;
+    }
+
+    /// Constructs a [`MessageEntry`] from its already-parsed domain parts.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_parts(
+        id: i64,
+        sender_id: TdMessageSender,
+        content: Vec<TextLine>,
+        content_type: MessageContentType,
+        link_preview: Option<Box<LinkPreview>>,
+        reply_to: Option<TdMessageReplyTo>,
+        timestamp: i32,
+        is_edited: bool,
+        is_pinned: bool,
+        reactions: Vec<Reaction>,
+        can_be_forwarded: bool,
+    ) -> Self {
+        Self {
+            id,
+            sender_id,
+            content,
+            content_type,
+            link_preview,
+            forward_origin: None,
+            reply_to,
+            timestamp,
+            is_edited,
+            is_pinned,
+            reactions,
+            can_be_forwarded,
+        }
+    }
+
+    /// Marks it edited or not.
+    pub fn set_is_edited(&mut self, is_edited: bool) {
+        self.is_edited = is_edited;
+    }
+
+    /// Makes it a reply, or not.
+    pub fn set_reply_to(&mut self, reply_to: Option<TdMessageReplyTo>) {
+        self.reply_to = reply_to;
+    }
+
+    /// Marks it pinned or not.
+    pub fn set_is_pinned(&mut self, is_pinned: bool) {
+        self.is_pinned = is_pinned;
+    }
+
+    /// Replaces the message's reactions.
+    pub fn set_reactions(&mut self, reactions: Vec<Reaction>) {
+        self.reactions = reactions;
+    }
+
+    /// Sets the reactions directly, e.g. for tests.
+    pub fn with_reactions(mut self, reactions: Vec<Reaction>) -> Self {
+        self.reactions = reactions;
+        self
+    }
+}
+
+fn single_line(text: impl Into<String>) -> Vec<TextLine> {
+    vec![vec![TextSpan::plain(text)]]
+}
+
+#[cfg(test)]
+mod tests;
