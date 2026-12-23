@@ -54,7 +54,7 @@ impl Connection {
         params.database_encryption_key =
             database::load_key(&mut keychain, credentials, &database_dir)?;
         if let Err(e) = tgrs_tdlib::client::configure_logging(tdlib_log) {
-            tracing::error!("failed to set up the TDLib log: {e}");
+            tracing::error!("failed to set up the TDLib log: {}", e.message);
         }
         let mut client = Client::new(store, params);
         let (notify, notifications) = tokio::sync::mpsc::unbounded_channel();

@@ -41,14 +41,14 @@ use tgrs_core::model::{
 const STORAGE_CHAT_LIMIT: i32 = 10;
 
 mod auth;
-mod execute;
+mod logging;
 mod updates;
 
 #[cfg(test)]
 mod tests;
 
 pub use auth::{Authenticator, Login, Proxy, ProxyKind, TdLogging, TdParams, Unattended};
-pub use execute::configure_logging;
+pub use logging::configure_logging;
 pub use updates::Notification;
 
 /// Errors returned by TDLib requests.

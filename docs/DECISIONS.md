@@ -64,6 +64,8 @@ holds the whole group until it's fixed in that pull request.
 
 ## 2026-12-06 `unsafe` is denied, allowed only at TDLib's synchronous call
 
+Reversed 2026-12-23: see "No `unsafe` at all".
+
 **Decision**: the workspace sets `unsafe_code = "deny"`; `libtgrs::client::execute`, which
 calls TDLib's `td_execute` (C) because tdlib-rs binds only the asynchronous calls, allows it
 for that module. **Why**: that call has no safe binding, and `forbid` can't be allowed
@@ -444,3 +446,11 @@ run the whole app without a window over the demo backend and read the elements b
 **Alternatives**: a fork or a vendored copy (ours to keep up to date). **Cost**: updating means
 moving the revision by hand and reading what changed, since the API promises nothing yet; a
 version of tgrs with this crate can't go to crates.io.
+
+## 2026-12-23 No `unsafe` at all
+
+**Decision** (the user): TDLib's synchronous call (`td_execute`) is bound in our fork of
+tdlib-rs, as `tdlib_rs::execute`, next to its other C calls. tgrs calls no C itself any more, so
+the workspace sets `unsafe_code = "forbid"`, which no module can allow. **Why**: one place holds
+the C API and its safety rules. **Alternatives**: keeping the binding in `tgrs-tdlib` (the entry
+of 2026-12-06). **Cost**: a difference more between the fork and upstream.

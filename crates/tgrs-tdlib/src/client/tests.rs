@@ -42,23 +42,17 @@ fn logging_is_configured_without_a_client() {
     };
     configure_logging(&logging).unwrap();
 
-    let level = execute::execute(&serde_json::json!({"@type": "getLogVerbosityLevel"})).unwrap();
+    let level = tdlib_rs::execute(serde_json::json!({"@type": "getLogVerbosityLevel"})).unwrap();
     assert_eq!(level["verbosity_level"], 1);
-    let stream = execute::execute(&serde_json::json!({"@type": "getLogStream"})).unwrap();
+    let stream = tdlib_rs::execute(serde_json::json!({"@type": "getLogStream"})).unwrap();
     assert_eq!(stream["path"], path.to_string_lossy().as_ref());
 
     // Back to TDLib's defaults for other tests
-    execute::execute(&serde_json::json!({
+    tdlib_rs::execute(serde_json::json!({
         "@type": "setLogStream",
         "log_stream": {"@type": "logStreamDefault"},
     }))
     .unwrap();
-}
-
-#[test]
-fn execute_reports_errors() {
-    let err = execute::execute(&serde_json::json!({"@type": "noSuchRequest"})).unwrap_err();
-    assert!(!err.is_empty());
 }
 
 #[test]

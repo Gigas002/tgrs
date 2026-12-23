@@ -224,11 +224,6 @@ transfer-done = { $size } · done
 transfer-cancelled = cancelled
 transfer-failed = failed: { $reason }
 
-## execute
-
-execute-no-response = TDLib returned no response
-execute-unknown-error = unknown error
-
 ## client
 
 client-not-a-bot = @{ $name } is not a bot

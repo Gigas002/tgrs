@@ -8840,7 +8840,7 @@ dependencies = [
 [[package]]
 name = "tdlib-rs"
 version = "1.4.0"
-source = "git+https://github.com/Gigas002/tdlib-rs#1cecec685024662c234c87a3a438f9a92542c011"
+source = "git+https://github.com/Gigas002/tdlib-rs#efc38435cd4e9618befaf9027b799595cf504334"
 dependencies = [
  "futures-channel",
  "log",
@@ -8856,7 +8856,7 @@ dependencies = [
 [[package]]
 name = "tdlib-rs-gen"
 version = "1.4.0"
-source = "git+https://github.com/Gigas002/tdlib-rs#1cecec685024662c234c87a3a438f9a92542c011"
+source = "git+https://github.com/Gigas002/tdlib-rs#efc38435cd4e9618befaf9027b799595cf504334"
 dependencies = [
  "tdlib-rs-parser",
 ]
@@ -8864,7 +8864,7 @@ dependencies = [
 [[package]]
 name = "tdlib-rs-parser"
 version = "1.4.0"
-source = "git+https://github.com/Gigas002/tdlib-rs#1cecec685024662c234c87a3a438f9a92542c011"
+source = "git+https://github.com/Gigas002/tdlib-rs#efc38435cd4e9618befaf9027b799595cf504334"
 
 [[package]]
 name = "tempfile"
