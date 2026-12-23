@@ -29,6 +29,7 @@ jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
 
 [dependencies]
+tgrs-assets = { path = "../tgrs-assets", version = "0.2" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
 tgrs-core = { path = "../tgrs-core", version = "0.2" }
 tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }

@@ -15,7 +15,8 @@
 use jiff::civil::Date;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span, Text};
-use tgrs_app::{assets::Icon, session::view_model::ReadMark};
+use tgrs_app::session::view_model::ReadMark;
+use tgrs_assets::Icon;
 use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
     TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,

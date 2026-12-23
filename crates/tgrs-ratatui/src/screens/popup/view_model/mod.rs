@@ -2,17 +2,15 @@
 //! of entries, each with the keys that run it.
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action as SessionAction, Menu, MessageOp, Open, Session,
-        overlay::Overlay,
-        view_model::{
-            drawer::{DrawerInput, DrawerRow, DrawerTab, DrawerVm},
-            menu::MenuVm,
-        },
+use tgrs_app::session::{
+    Action as SessionAction, Menu, MessageOp, Open, Session,
+    overlay::Overlay,
+    view_model::{
+        drawer::{DrawerInput, DrawerRow, DrawerTab, DrawerVm},
+        menu::MenuVm,
     },
 };
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 
 use crate::{

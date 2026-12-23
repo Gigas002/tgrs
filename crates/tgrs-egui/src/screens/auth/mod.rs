@@ -4,10 +4,8 @@
 use egui::{
     Align, CentralPanel, Color32, Frame, ImageSource, Layout, Margin, Sense, Stroke, Ui, Vec2,
 };
-use tgrs_app::{
-    assets::Icon,
-    session::{Action, Input, view_model::auth::AuthVm},
-};
+use tgrs_app::session::{Action, Input, view_model::auth::AuthVm};
+use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
         button::{ButtonKind, icon_button, text_button},

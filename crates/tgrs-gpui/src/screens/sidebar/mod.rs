@@ -8,13 +8,11 @@ use gpui::{
     Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, uniform_list,
 };
 use gpui_component::scroll::ScrollableElement;
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action, Menu, Open,
-        view_model::chat_list::{ChatRowVm, TopicListVm},
-    },
+use tgrs_app::session::{
+    Action, Menu, Open,
+    view_model::chat_list::{ChatRowVm, TopicListVm},
 };
+use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,

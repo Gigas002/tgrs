@@ -6,7 +6,6 @@ use egui::{
     Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use tgrs_app::{
-    assets::Icon,
     bridge::BackendCommand,
     session::{
         Action, Menu, MessageOp, Open,
@@ -17,6 +16,7 @@ use tgrs_app::{
         },
     },
 };
+use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
 use tgrs_egui_ui::{
     atoms::{

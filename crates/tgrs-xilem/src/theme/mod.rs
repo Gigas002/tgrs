@@ -1,9 +1,7 @@
 //! The design system's theme, from the shared tokens and the `[gui]` settings.
 
-use tgrs_app::{
-    assets::{Icon, Tokens},
-    settings::Gui,
-};
+use tgrs_app::settings::Gui;
+use tgrs_assets::Icon;
 use tgrs_xilem_ui::{
     icons::Icons,
     tokens::{Palette, Spacing, Theme, Typography},
@@ -11,7 +9,7 @@ use tgrs_xilem_ui::{
 
 /// The theme `gui` asks for.
 pub fn theme(gui: &Gui) -> Theme {
-    let tokens = Tokens::new(gui);
+    let tokens = gui.tokens();
     Theme {
         palette: Palette::new(|name| tokens.color(name)),
         spacing: Spacing::new(|name| tokens.size(name)),

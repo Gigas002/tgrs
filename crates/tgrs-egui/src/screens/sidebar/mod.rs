@@ -5,13 +5,11 @@ use egui::{
     Align, Align2, CentralPanel, CornerRadius, Frame, Layout, Margin, Panel, Rect, Role,
     ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action, Input, Menu, Open,
-        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
-    },
+use tgrs_app::session::{
+    Action, Input, Menu, Open,
+    view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
 };
+use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face},

@@ -8,10 +8,9 @@ use tgrs_core::model::{
 };
 
 use super::{ReadMark, initials};
-use crate::{
-    assets::Icon,
-    session::{Overlay, Session},
-};
+use tgrs_assets::Icon;
+
+use crate::session::{Overlay, Session};
 
 /// Characters of the last message shown in a row.
 const SNIPPET: usize = 32;

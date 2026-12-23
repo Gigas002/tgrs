@@ -4,13 +4,11 @@
 use std::{borrow::Cow, rc::Rc};
 
 use rune::{El, GrowthSpec, PointerPress, ScrollSpec, Tx, col, el, row};
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action, Input, Menu, Open,
-        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
-    },
+use tgrs_app::session::{
+    Action, Input, Menu, Open,
+    view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
 };
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{

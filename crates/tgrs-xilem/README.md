@@ -5,7 +5,7 @@ The Xilem GUI binary: a graphical Telegram client over the shared session of
 It reads the command line, turns clicks and typed text into the session's actions, and
 draws the session's view models; TDLib calls go through `tgrs-tdlib` only.
 
-May depend on: `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui`; restricted
+May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui`; restricted
 libraries: `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem`
 ([crates/README.md](../README.md)).
 

@@ -3,11 +3,11 @@
 
 use gpui::{Context, Div, ObjectFit, SharedString, Window, div, img, prelude::*, px};
 use gpui_component::{button::Button, scroll::ScrollableElement};
-use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Input,
     view_model::drawer::{DrawerRow, DrawerTab, ProfileHeaderVm},
 };
+use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,

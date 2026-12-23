@@ -11,12 +11,12 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_component::Root;
-use tgrs_app::fonts::Fonts;
 use tgrs_app::{
-    assets::{Icon, Tokens},
     bridge::{RunningBackend, run_logout, spawn_backend},
     settings::SharedSettings,
 };
+use tgrs_assets::Icon;
+use tgrs_assets::fonts::Fonts;
 use tgrs_gpui_ui::{
     icons::Icons,
     tokens::{NightPalette, Space, install_theme},
@@ -68,7 +68,7 @@ fn main() -> ExitCode {
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
-    let tokens = Tokens::new(&settings.gui);
+    let tokens = settings.gui.tokens();
     NightPalette::install(|name| tokens.color(name));
     Space::install(|name| tokens.size(name));
     let win_w = settings.gui.window_width as f32;
@@ -121,11 +121,13 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use tgrs_app::settings::Gui;
+
     use super::*;
 
     #[test]
     fn every_token_of_the_design_system_exists() {
-        let tokens = Tokens::new(&Default::default());
+        let tokens = Gui::default().tokens();
         NightPalette::install(|name| tokens.color(name));
         Space::install(|name| tokens.size(name));
         assert_ne!(NightPalette::peer(1), NightPalette::peer(2));

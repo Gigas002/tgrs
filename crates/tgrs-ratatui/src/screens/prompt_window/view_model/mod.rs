@@ -3,7 +3,7 @@
 
 use super::PromptWindow;
 use ratatui::text::Span;
-use tgrs_app::assets::Icon;
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_ratatui_ui::molecules::popup_list::PopupRow;
 

@@ -11,8 +11,6 @@ repository.workspace = true
 default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
 # Pick files to send in the desktop's file dialog (XDG desktop portal).
 file-chooser = ["ashpd/file_chooser"]
-# Find the system's fonts, for toolkits that can't.
-fonts = ["dep:fontique"]
 # Keep the key of the encrypted TDLib database in the system keychain (Secret Service).
 keychain = [
     "dep:keyring-core",
@@ -27,12 +25,12 @@ jxl = ["dep:jxl", "dep:image"]
 notifications = ["dep:notify-rust"]
 
 [dependencies]
+tgrs-assets = { path = "../tgrs-assets", version = "0.2" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
 tgrs-core = { path = "../tgrs-core", version = "0.2" }
 tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
 arboard.workspace = true
 ashpd.workspace = true
-fontique = { workspace = true, optional = true }
 futures.workspace = true
 getrandom = { workspace = true, optional = true }
 image = { workspace = true, optional = true }

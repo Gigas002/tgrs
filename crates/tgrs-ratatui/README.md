@@ -5,7 +5,7 @@ The `tgrs-ratatui` binary: a terminal UI for Telegram over the shared services o
 Its library target holds the modules, so the integration tests reach them; `main.rs` only
 parses the command line, resolves the settings and runs the app.
 
-May depend on: `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui`; restricted
+May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui`; restricted
 libraries: `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber`
 ([crates/README.md](../README.md)).
 

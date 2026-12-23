@@ -295,6 +295,8 @@ the GUIs had two copies of every request, with different bugs. **Alternatives**:
 
 ## 2026-12-23 Shared assets in `assets/`, embedded by `tgrs-app`
 
+**Partly superseded** by "`tgrs-i18n` and `tgrs-assets`" (2026-12-23): `tgrs-assets` embeds them.
+
 **Decision** (the user, QA selector: "`assets/` embedded"; "shared tokens for GUIs only"):
 icons and design tokens live in `assets/` at the repository root. `tgrs_app::assets` embeds
 them with `include_str!` and gives them out as `Icon` (an enum made from the file names,
@@ -460,8 +462,10 @@ of 2026-12-06). **Cost**: a difference more between the fork and upstream.
 ## 2026-12-23 `tgrs-i18n` and `tgrs-assets`
 
 **Decision** (the user, QA selector: "Workspace, embedded"): the texts and their loader are a
-crate of their own, `tgrs-i18n`, below `tgrs-core`, because the model's labels need texts.
+crate of their own, `tgrs-i18n`, below `tgrs-core`, because the model's labels need texts; the
+icons, the design tokens and finding the system's fonts are `tgrs-assets`. Neither depends on
+a workspace crate, so `Tokens` takes the font size and density, not the settings.
 Everything stays built into the binaries. **Why**: the domain crate no longer depends on
-Fluent, and each crate that shows a text says so in its manifest. **Alternatives**: files in
+Fluent, nor the application's services on what only the frontends draw with. **Alternatives**: files in
 `~/.config/tgrs/` that replace the built-in ones; generic libraries in repositories of their
 own.

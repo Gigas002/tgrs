@@ -6,14 +6,12 @@ use egui::{
     Align, Frame, Key, Layout, Margin, Panel, Popup, PopupCloseBehavior, Rect, RectAlign, Role,
     ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action, Input,
-        composer::PickerTab,
-        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
-    },
+use tgrs_app::session::{
+    Action, Input,
+    composer::PickerTab,
+    view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
 };
+use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
         button::{ICON_BUTTON, chip, emoji_button, icon_button, main_icon_button, pointing, tab},

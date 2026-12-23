@@ -5,14 +5,12 @@
 use std::path::Path;
 
 use rune::{Align, El, PointerButton, PointerEvent, ScrollSpec, Side, Tx, col, el, row};
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action,
-        composer::PickerTab,
-        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
-    },
+use tgrs_app::session::{
+    Action,
+    composer::PickerTab,
+    view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
 };
+use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
         button::{chip, emoji_button, icon_button, main_icon_button, pressable, tab},

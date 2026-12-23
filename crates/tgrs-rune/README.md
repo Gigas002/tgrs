@@ -6,7 +6,7 @@ The Rune GUI binary: a graphical Telegram client over the shared session of
 typed text into the session's actions, and draws the session's view models; TDLib calls go
 through `tgrs-tdlib` only.
 
-May depend on: `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui`; restricted
+May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui`; restricted
 libraries: `clap`, `rune` ([crates/README.md](../README.md)).
 
 | Module | What |

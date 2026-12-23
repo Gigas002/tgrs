@@ -2,10 +2,8 @@
 //! the pinned strip, and the messages the list can reach, laid out for its width.
 
 use ratatui::layout::Rect;
-use tgrs_app::{
-    assets::Icon,
-    session::{Action as SessionAction, Open},
-};
+use tgrs_app::session::{Action as SessionAction, Open};
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 
 use super::ChatWindow;

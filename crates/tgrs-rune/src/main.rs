@@ -11,11 +11,10 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use rune::{App, AppSpec, Waker};
 use tgrs_app::{
-    assets::{Icon, Tokens},
     bridge::{RunningBackend, run_logout, spawn_backend},
-    fonts::Fonts,
     settings::{Gui, SharedSettings},
 };
+use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     icons::install_icons,
@@ -30,7 +29,7 @@ use crate::{
 
 /// Fills the design system in with the shared tokens and icons.
 fn install_design(gui: &Gui) {
-    let tokens = Tokens::new(gui);
+    let tokens = gui.tokens();
     NightPalette::install(|name| tokens.color(name));
     Size::install(|name| tokens.size(name));
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));

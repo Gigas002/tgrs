@@ -7,7 +7,6 @@ use gpui::{
 };
 use gpui_component::ActiveTheme;
 use gpui_component::scroll::ScrollableElement;
-use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Menu, MessageOp, Open,
     view_model::{
@@ -15,6 +14,7 @@ use tgrs_app::session::{
         message::MessageVm,
     },
 };
+use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
 use tgrs_gpui_ui::{
     atoms::{

@@ -1,11 +1,6 @@
-//! What every frontend draws with, embedded from `assets/`: the icons and the design
-//! tokens. A design system maps them to its toolkit; nothing here knows one.
-
-mod tokens;
+//! The icons: SVGs, and characters for a terminal.
 
 use std::{collections::HashMap, sync::LazyLock};
-
-pub use tokens::Tokens;
 
 /// The icons' characters for a terminal, by name.
 static GLYPHS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {

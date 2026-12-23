@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_token_is_called_by_its_path() {
-    let tokens = Tokens::new(&Gui::default());
+    let tokens = Tokens::new(14.0, false);
     assert_eq!(tokens.color("surface.window"), 0x17212bff);
     assert_eq!(tokens.color("message.selectionOverlay"), 0x5288c138);
     assert_eq!(tokens.size("space.md"), 12.0);
@@ -10,11 +10,7 @@ fn a_token_is_called_by_its_path() {
 
 #[test]
 fn text_and_space_follow_the_settings() {
-    let tokens = Tokens::new(&Gui {
-        font_size: 28.0,
-        compact_mode: true,
-        ..Gui::default()
-    });
+    let tokens = Tokens::new(28.0, true);
     assert_eq!(tokens.size("text.body"), 28.0);
     assert_eq!(tokens.size("text.micro"), 22.0);
     assert_eq!(tokens.size("space.md"), 8.0);
@@ -23,7 +19,7 @@ fn text_and_space_follow_the_settings() {
 
 #[test]
 fn a_person_keeps_their_color() {
-    let tokens = Tokens::new(&Gui::default());
+    let tokens = Tokens::new(14.0, false);
     assert_eq!(tokens.peer(8), tokens.color("peer.1"));
     assert_eq!(tokens.peer(-3), tokens.color("peer.4"));
     tokens.peer(i64::MIN);

@@ -8981,7 +8981,6 @@ version = "0.2.1"
 dependencies = [
  "arboard",
  "ashpd 0.14.3",
- "fontique 0.12.0",
  "futures",
  "getrandom 0.4.4",
  "image",
@@ -8994,6 +8993,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tgrs-assets",
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-tdlib",
@@ -9005,6 +9005,14 @@ dependencies = [
  "tracing-subscriber",
  "wl-clipboard-rs",
  "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "tgrs-assets"
+version = "0.2.1"
+dependencies = [
+ "fontique 0.12.0",
+ "serde_json",
 ]
 
 [[package]]
@@ -9025,6 +9033,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "tgrs-app",
+ "tgrs-assets",
  "tgrs-core",
  "tgrs-egui-ui",
  "tgrs-i18n",
@@ -9051,6 +9060,7 @@ dependencies = [
  "gpui-component",
  "gpui_platform",
  "tgrs-app",
+ "tgrs-assets",
  "tgrs-core",
  "tgrs-gpui-ui",
  "tgrs-i18n",
@@ -9089,6 +9099,7 @@ dependencies = [
  "signal-hook 0.4.6",
  "tempfile",
  "tgrs-app",
+ "tgrs-assets",
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-ratatui-ui",
@@ -9120,6 +9131,7 @@ dependencies = [
  "clap",
  "rune",
  "tgrs-app",
+ "tgrs-assets",
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-rune-ui",
@@ -9158,6 +9170,7 @@ dependencies = [
  "masonry_winit",
  "qrcode",
  "tgrs-app",
+ "tgrs-assets",
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-tdlib",

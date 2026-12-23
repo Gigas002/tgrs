@@ -1,0 +1,19 @@
+[package]
+name = "tgrs-assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The icons, design tokens and fonts tgrs draws with"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+# Find the system's fonts, for toolkits that can't.
+fonts = ["dep:fontique"]
+
+[dependencies]
+fontique = { workspace = true, optional = true }
+serde_json.workspace = true
+
+[lints]
+workspace = true

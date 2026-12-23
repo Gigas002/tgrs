@@ -4,14 +4,12 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use serde_json::Value;
 
-use crate::settings::Gui;
-
 /// The font size the `text` tokens are written for.
 const BODY_SIZE: f32 = 14.0;
 
 /// Telegram Desktop's Night theme.
 static NIGHT: LazyLock<Values> = LazyLock::new(|| {
-    Values::parse(include_str!("../../../assets/tokens/telegram-night.json"))
+    Values::parse(include_str!("../../assets/tokens/telegram-night.json"))
         .expect("assets/tokens/telegram-night.json is embedded and tested")
 });
 
@@ -68,7 +66,7 @@ impl Values {
     }
 }
 
-/// The tokens as the `[gui]` settings have them.
+/// The tokens in the user's font size and density.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tokens {
     text_scale: f32,
@@ -76,11 +74,12 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    /// The Night theme in the font size and density of `gui`.
-    pub fn new(gui: &Gui) -> Self {
+    /// The Night theme with text of `font_size` logical pixels, and less space around things
+    /// if `compact`.
+    pub fn new(font_size: f32, compact: bool) -> Self {
         Self {
-            text_scale: gui.font_size.clamp(10.0, 28.0) / BODY_SIZE,
-            compact: gui.compact_mode,
+            text_scale: font_size.clamp(10.0, 28.0) / BODY_SIZE,
+            compact,
         }
     }
 

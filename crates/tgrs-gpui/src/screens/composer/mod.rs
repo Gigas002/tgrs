@@ -9,12 +9,12 @@ use gpui_component::{
     scroll::ScrollableElement,
     tab::{Tab, TabBar},
 };
-use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Input,
     composer::PickerTab,
     view_model::composer::{InlinePanelVm, PickerVm},
 };
+use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
         button::{chip, icon_button, main_icon_button},

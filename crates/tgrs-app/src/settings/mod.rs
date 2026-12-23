@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use tgrs_assets::Tokens;
 use tgrs_tdlib::client::{Proxy, ProxyKind, TdLogging, TdParams};
 
 use crate::{
@@ -141,6 +142,11 @@ impl Default for Gui {
 }
 
 impl Gui {
+    /// The design tokens in this font size and density.
+    pub fn tokens(&self) -> Tokens {
+        Tokens::new(self.font_size, self.compact_mode)
+    }
+
     fn resolve(file: &GuiFile) -> Self {
         let d = Self::default();
         Self {

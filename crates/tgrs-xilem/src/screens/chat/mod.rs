@@ -2,7 +2,6 @@
 //! quick bar, the inline bot panel and the composer, drawn from the session's
 //! [`ChatVm`], [`RowVm`]s and [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
-use tgrs_app::assets::Icon;
 use tgrs_app::{
     bridge::BackendCommand,
     session::{
@@ -13,6 +12,7 @@ use tgrs_app::{
         },
     },
 };
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{

@@ -1,8 +1,8 @@
 //! The folders rail, the chat list and a forum's topics, drawn from the session's
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
-use tgrs_app::assets::Icon;
 use tgrs_app::session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm};
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::atoms::label::label;
 use tgrs_xilem_ui::{

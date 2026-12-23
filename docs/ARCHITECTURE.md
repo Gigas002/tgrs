@@ -10,10 +10,11 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
+| `tgrs-assets` | Resources | The shared icons and design tokens, embedded from the repository's `assets/`, and the system's fonts |
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` from the Fluent files of `assets/locales/` |
 | `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`); no IO, no TDLib |
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` |
-| `tgrs-app` | Application & services | Shared icons and design tokens (`assets/`, embedded from the repository's `assets/`), shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
+| `tgrs-app` | Application & services | Shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | Terminal `tokens/`, `atoms/`, `molecules/` from plain values; image previews and file explorer |
 | `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
 | `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/` (and gpui-component's theme made of them), `icons/`, `atoms/`, `molecules/` from plain values |

@@ -14,7 +14,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{List, ListDirection, ListState, Paragraph},
 };
-use tgrs_app::assets::Icon;
+use tgrs_assets::Icon;
 use tgrs_core::model::{
     ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
 };

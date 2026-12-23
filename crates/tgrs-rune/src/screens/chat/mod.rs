@@ -5,7 +5,6 @@ use std::borrow::Cow;
 
 use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
-    assets::Icon,
     bridge::BackendCommand,
     session::{
         Action, Menu, MessageOp, Open,
@@ -15,6 +14,7 @@ use tgrs_app::{
         },
     },
 };
+use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{

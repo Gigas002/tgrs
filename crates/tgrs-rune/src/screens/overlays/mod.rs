@@ -2,13 +2,11 @@
 //! [`DrawerVm`].
 
 use rune::{El, ScrollSpec, col, el, row};
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action, Input,
-        view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
-    },
+use tgrs_app::session::{
+    Action, Input,
+    view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
 };
+use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},

@@ -2,13 +2,11 @@
 //! [`DrawerVm`].
 
 use egui::{Align, CentralPanel, Frame, Layout, Margin, Panel, ScrollArea, Ui, Vec2};
-use tgrs_app::{
-    assets::Icon,
-    session::{
-        Action, Input,
-        view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
-    },
+use tgrs_app::session::{
+    Action, Input,
+    view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
 };
+use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},

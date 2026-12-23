@@ -6,7 +6,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Paragraph, Wrap},
 };
-use tgrs_app::assets::Icon;
+use tgrs_assets::Icon;
 use tgrs_ratatui_ui::atoms::pane;
 
 use super::view_model::ReplyMessageVm;

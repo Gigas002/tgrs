@@ -2,7 +2,6 @@
 //! picker show here too; otherwise the open overlay's
 //! [`DrawerVm`].
 
-use tgrs_app::assets::Icon;
 use tgrs_app::session::{
     Action, Input,
     view_model::{
@@ -11,6 +10,7 @@ use tgrs_app::session::{
         menu::MenuVm,
     },
 };
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{

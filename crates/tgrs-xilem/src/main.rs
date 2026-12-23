@@ -1,6 +1,6 @@
 //! `tgrs-xilem`: Xilem-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
-use tgrs_app::fonts::Fonts;
+use tgrs_assets::fonts::Fonts;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::tokens::font::install_font;
 

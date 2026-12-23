@@ -13,8 +13,9 @@ use tgrs_core::model::{
 };
 
 use super::initials;
+use tgrs_assets::Icon;
+
 use crate::{
-    assets::Icon,
     bridge::BackendCommand,
     photo::can_send_as_photo,
     session::{

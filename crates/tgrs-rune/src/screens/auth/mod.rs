@@ -2,10 +2,8 @@
 //! session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
 use rune::{Color, El, col, el, row};
-use tgrs_app::{
-    assets::Icon,
-    session::{Action, Input},
-};
+use tgrs_app::session::{Action, Input};
+use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
         button::{ButtonKind, icon_button, text_button},
