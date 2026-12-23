@@ -35,10 +35,9 @@ multiple-versions = "warn"
 
 [sources]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# tdlib-rs fork pinned to the TDLib version tgrs is built against, plus zbus-6 keyring store fork.
+# tdlib-rs fork pinned to the TDLib version tgrs is built against.
 # Rune isn't on crates.io (the `rune` there is a scripting language).
 allow-git = [
     "https://github.com/Gigas002/tdlib-rs",
-    "https://github.com/7schmiede/zbus-secret-service-keyring-store",
     "https://github.com/anomalyco/rune",
 ]

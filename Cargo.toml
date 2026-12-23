@@ -34,7 +34,7 @@ ashpd = { version = "0.14", default-features = false, features = [
 ] }
 clap = { version = "4", features = ["derive"] }
 crossterm = { version = "0.29", features = ["event-stream"] }
-zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-secret-service-keyring-store", branch = "zbus-6", features = [
+zbus-secret-service-keyring-store = { version = "2", features = [
     "crypto-rust",
 ] }
 # Without `clipboard`, which brings X11 in, `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants

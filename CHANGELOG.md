@@ -52,7 +52,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 - **Renamed frontends and design systems by toolkit**: `tgrs` → `tgrs-ratatui`, `tgrs-tui-ui` → `tgrs-ratatui-ui`, `tgrs-gui` → `tgrs-xilem`, `tgrs-gui-ui` → `tgrs-xilem-ui`, alongside `tgrs-gpui` and `tgrs-gpui-ui`; compiled binary names match crate names (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`).
 - **Config migration (`[app]` → `[tui]`)**: `mouse_support`, `paste_support`, `show_status_bar`, `show_title_bar`, and `editor` now live under `[tui]` in `config.toml`, while shared keys (`use_emoji_icons`, `download_dir`, `file_chooser`) stay under `[app]`. Existing configs that still place those keys under `[app]` continue to work as fallbacks (`[tui]` takes precedence when both are set).
-- Switched Secret Service keyring backend to `zbus-secret-service-keyring-store` (`zbus-6` fork) and migrated file/URL opening and the file chooser to `ashpd` (XDG Desktop Portal), removing `xdg-open` and `dbus` (`libdbus-sys`).
+- Switched Secret Service keyring backend to `zbus-secret-service-keyring-store` 2 and migrated file/URL opening and the file chooser to `ashpd` (XDG Desktop Portal), removing `xdg-open` and `dbus` (`libdbus-sys`).
 - Built for TDLib 1.8.72 (`tdlib-rs` updated): the system `tdjson` must be `>= 1.8.72`.
 
 ## [0.2.0] - 2026-12-08
