@@ -469,3 +469,17 @@ Everything stays built into the binaries. **Why**: the domain crate no longer de
 Fluent, nor the application's services on what only the frontends draw with. **Alternatives**: files in
 `~/.config/tgrs/` that replace the built-in ones; generic libraries in repositories of their
 own.
+
+## 2026-12-23 `gui.fonts_fallback`: only the fonts the settings name
+
+**Decision** (the user, QA selector: "Empty box"): the GUIs draw text with `gui.font_family`
+and the families of `gui.fonts_fallback`, by default the system's `sans-serif`, `monospace`
+and `emoji`; a character none of them has is an empty box. `tgrs_assets::fonts` finds their
+files, and each toolkit is told to look for no others: egui without its `system_fonts`,
+Rune with `set_system_fonts(false)`, Xilem by giving Masonry another `FontContext` once its
+window exists (it has no option for it). **Why**: looking through every font of the system
+costs time and memory at start, and picked fonts nobody chose. **Alternatives**: the list
+first and then the whole system (nothing missing, nothing saved). **Cost**: someone who reads
+a script that their `sans-serif` lacks has to name a font for it. GPUI's Linux platform always
+lists the system's fonts and takes what the list lacks from them; that can't be turned off
+from outside.

@@ -1,11 +1,21 @@
-//! The system's fonts, for toolkits that don't know what `sans-serif` is here.
+//! The fonts of the system that the settings name, and no others: a character none of them
+//! has is drawn as an empty box. Names may be generic, as in CSS: `sans-serif`,
+//! `monospace` and `emoji` are what the system has for them.
 
 use std::sync::Arc;
 
 use fontique::{
-    Attributes, Collection, CollectionOptions, FontStyle, FontWeight, FontWidth, GenericFamily,
-    QueryFamily, SourceCache,
+    Attributes, Collection, CollectionOptions, FamilyId, FontInfo, FontStyle, FontWeight,
+    FontWidth, GenericFamily, SourceCache, SourceId,
 };
+
+/// The weights a frontend draws text in.
+const WEIGHTS: [FontWeight; 4] = [
+    FontWeight::NORMAL,
+    FontWeight::MEDIUM,
+    FontWeight::SEMI_BOLD,
+    FontWeight::BOLD,
+];
 
 /// The generic family called `name`, as in CSS; nothing is `sans-serif`.
 fn generic(name: &str) -> Option<GenericFamily> {
@@ -15,68 +25,163 @@ fn generic(name: &str) -> Option<GenericFamily> {
     }
 }
 
-/// The system's fonts.
-pub struct Fonts {
-    collection: Collection,
-    sources: SourceCache,
-}
+/// The contents of a font file, mapped into memory.
+pub type FontData = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
-/// A font of the system, for toolkits that need the file.
+/// One font, for toolkits that need to know which of a file's fonts it is.
 pub struct FontFile {
-    /// The file, mapped into memory.
-    pub data: Arc<dyn AsRef<[u8]> + Send + Sync>,
+    /// The file.
+    pub data: FontData,
     /// Which font of the file it is.
     pub index: u32,
     /// Where on a variable font's axes it is, such as `(wght, 700)`.
     pub axes: Vec<([u8; 4], f32)>,
 }
 
+/// The font families text is drawn with, the first that has a character first.
+pub struct Fonts {
+    collection: Collection,
+    sources: SourceCache,
+    /// The families: of text, of emoji if there is one, and the rest in the order they were
+    /// asked for.
+    families: Vec<FamilyId>,
+    code: Option<FamilyId>,
+    emoji: Option<FamilyId>,
+}
+
 impl Fonts {
-    /// Looks up what fonts there are.
-    pub fn system() -> Self {
+    /// The fonts called `text` and, for what that lacks, `fallback`. Names the system has
+    /// no font for are left out, with a warning in the log; with none left, text gets the
+    /// system's `sans-serif`.
+    pub fn load(text: &str, fallback: &[String]) -> Self {
+        let collection = Collection::new(CollectionOptions {
+            shared: false,
+            system_fonts: true,
+        });
+        Self::from_collection(collection, text, fallback)
+    }
+
+    fn from_collection(mut collection: Collection, text: &str, fallback: &[String]) -> Self {
+        let mut families = Vec::new();
+        let (mut code, mut emoji) = (None, None);
+        for name in std::iter::once(text).chain(fallback.iter().map(String::as_str)) {
+            let family = generic(name);
+            let id = match family {
+                Some(family) => collection.generic_families(family).next(),
+                None => collection.family_id(name.trim()),
+            };
+            let Some(id) = id else {
+                tracing::warn!("no font is called {name:?}");
+                continue;
+            };
+            if family == Some(GenericFamily::Monospace) {
+                code = code.or(Some(id));
+            }
+            if collection
+                .generic_families(GenericFamily::Emoji)
+                .any(|emoji| emoji == id)
+            {
+                emoji = emoji.or(Some(id));
+            }
+            if !families.contains(&id) {
+                families.push(id);
+            }
+        }
+        if families.is_empty() {
+            families.extend(collection.generic_families(GenericFamily::SansSerif).next());
+        }
+        // Other fonts have some emoji too, without color
+        if let Some(at) = families.iter().skip(1).position(|id| Some(*id) == emoji) {
+            families[1..=at + 1].rotate_right(1);
+        }
         Self {
-            collection: Collection::new(CollectionOptions {
-                shared: false,
-                system_fonts: true,
-            }),
+            collection,
             sources: SourceCache::default(),
+            families,
+            code,
+            emoji,
         }
     }
 
-    /// The font family that `name`, a family or a generic one, is on this system.
-    pub fn family(&mut self, name: &str) -> String {
-        let id = generic(name).and_then(|family| self.collection.generic_families(family).next());
-        id.and_then(|id| self.collection.family_name(id))
-            .unwrap_or(name)
-            .to_owned()
+    fn name(&mut self, id: Option<FamilyId>) -> Option<String> {
+        self.collection.family_name(id?).map(str::to_owned)
     }
 
-    /// The font of the family `name`, or of the one it is on this system; the system's
-    /// `sans-serif` where there is no such family.
-    pub fn file(&mut self, name: &str, bold: bool) -> Option<FontFile> {
-        let family = match generic(name) {
-            Some(family) => QueryFamily::Generic(family),
-            None => QueryFamily::Named(name),
-        };
+    /// The family of text; none on a system without fonts.
+    pub fn text(&mut self) -> Option<String> {
+        self.name(self.families.first().copied())
+    }
+
+    /// The family of code: the one asked for as `monospace`, else that of text.
+    pub fn code(&mut self) -> Option<String> {
+        self.name(self.code.or(self.families.first().copied()))
+    }
+
+    /// The family of emoji, if one was asked for.
+    pub fn emoji(&mut self) -> Option<String> {
+        self.name(self.emoji)
+    }
+
+    /// The families, the first that has a character first: text's, emoji's, the rest.
+    pub fn families(&mut self) -> Vec<String> {
+        let ids = self.families.clone();
+        ids.into_iter()
+            .filter_map(|id| self.name(Some(id)))
+            .collect()
+    }
+
+    fn matching(&mut self, id: FamilyId, style: FontStyle, weight: FontWeight) -> Option<FontInfo> {
+        let family = self.collection.family(id)?;
+        family
+            .match_font(FontWidth::NORMAL, style, weight, false)
+            .cloned()
+    }
+
+    /// The upright font of the family `name`, bold or not.
+    pub fn font(&mut self, name: &str, bold: bool) -> Option<FontFile> {
+        let id = self.collection.family_id(name)?;
         let weight = if bold {
             FontWeight::BOLD
         } else {
             FontWeight::NORMAL
         };
-        let mut query = self.collection.query(&mut self.sources);
-        query.set_families([family, QueryFamily::Generic(GenericFamily::SansSerif)]);
-        query.set_attributes(Attributes::new(
-            FontWidth::NORMAL,
-            FontStyle::Normal,
-            weight,
-        ));
-        let font = query.first_available_font()?;
-        let axes = font.synthesis.variation_settings().iter();
+        let info = self.matching(id, FontStyle::Normal, weight)?;
+        let Attributes { width, style, .. } = Attributes::default();
+        let axes = info.synthesis(width, style, weight);
         Some(FontFile {
-            axes: axes.map(|(tag, at)| (tag.to_be_bytes(), *at)).collect(),
-            index: font.index,
-            data: font.blob.into_raw_parts().0,
+            axes: axes
+                .variation_settings()
+                .iter()
+                .map(|(tag, at)| (tag.to_be_bytes(), *at))
+                .collect(),
+            index: info.index(),
+            data: info.load(Some(&mut self.sources))?.into_raw_parts().0,
         })
+    }
+
+    /// The files of every family, in each weight and slant text is drawn in, for toolkits
+    /// that sort them out themselves.
+    pub fn files(&mut self) -> Vec<FontData> {
+        let mut seen: Vec<SourceId> = Vec::new();
+        let mut files = Vec::new();
+        for id in self.families.clone() {
+            for style in [FontStyle::Normal, FontStyle::Italic] {
+                for weight in WEIGHTS {
+                    let Some(info) = self.matching(id, style, weight) else {
+                        continue;
+                    };
+                    // A file can have every weight, or several families
+                    if seen.contains(&info.source().id()) {
+                        continue;
+                    }
+                    seen.push(info.source().id());
+                    if let Some(file) = info.load(Some(&mut self.sources)) {
+                        files.push(file.into_raw_parts().0);
+                    }
+                }
+            }
+        }
+        files
     }
 }
 

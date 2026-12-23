@@ -35,13 +35,36 @@ fn install_design(gui: &Gui) {
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
 }
 
-/// The window over `app`, which `setup` makes ready.
-fn window(app: TelegramApp, setup: Option<fn(&mut TelegramApp, Waker)>) -> App<TelegramApp> {
+/// The fonts the settings ask for, and their families; Rune looks for no others. They are
+/// used until the program ends, and stay mapped into memory as long.
+fn fonts(gui: &Gui) -> (&'static [&'static [u8]], Families) {
+    rune::text::set_system_fonts(false);
+    let mut fonts = Fonts::load(&gui.font_family, &gui.fonts_fallback);
+    let files: Vec<&[u8]> = fonts
+        .files()
+        .into_iter()
+        .map(|file| (**Box::leak(Box::new(file))).as_ref())
+        .collect();
+    let families = Families {
+        text: fonts.families(),
+        code: fonts.code().unwrap_or_default(),
+        emoji: fonts.emoji(),
+    };
+    (files.leak(), families)
+}
+
+/// The window over `app`, with text in `fonts`, which `setup` makes ready.
+fn window(
+    app: TelegramApp,
+    fonts: &'static [&'static [u8]],
+    setup: Option<fn(&mut TelegramApp, Waker)>,
+) -> App<TelegramApp> {
     let gui = &app.settings.gui;
     let size = (gui.window_width as f32, gui.window_height as f32);
     AppSpec {
         setup,
         poll: Some(poll),
+        fonts,
         ..AppSpec::without_init("tgrs", size, view)
     }
     .with_state(app)
@@ -87,15 +110,10 @@ fn main() -> ExitCode {
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
-    let mut system = Fonts::system();
-    let families = Families {
-        text: system.family(&settings.gui.font_family),
-        code: system.family("monospace"),
-        emoji: system.family("emoji"),
-    };
+    let (files, families) = fonts(&settings.gui);
     let app = TelegramApp::new(settings, store, commands, events, Some(families));
     // The arguments are this program's, not Rune's
-    let run = window(app, Some(setup))
+    let run = window(app, files, Some(setup))
         .args(Vec::<String>::new())
         .try_run();
     thread.stop();

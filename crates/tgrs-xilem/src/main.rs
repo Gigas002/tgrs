@@ -2,7 +2,7 @@
 
 use tgrs_assets::fonts::Fonts;
 use tgrs_i18n::t;
-use tgrs_xilem_ui::tokens::font::install_font;
+use tgrs_xilem_ui::tokens::font::{font_context, install_fonts};
 
 mod bridge;
 mod cli;
@@ -66,7 +66,8 @@ fn main() -> ExitCode {
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
 
-    install_font(Fonts::system().family(&settings.gui.font_family));
+    let mut fonts = Fonts::load(&settings.gui.font_family, &settings.gui.fonts_fallback);
+    install_fonts(fonts.families(), fonts.code().unwrap_or_default());
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
     let state = AppState::new(settings, store, commands, events, pressed);
     let theme = state.theme;
@@ -85,6 +86,7 @@ fn main() -> ExitCode {
     let ran = run::run(
         app,
         tgrs_xilem_ui::tokens::default_properties(theme),
+        font_context(fonts.files()),
         shortcuts,
     );
     thread.stop();

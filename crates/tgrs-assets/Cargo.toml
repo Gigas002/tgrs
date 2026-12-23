@@ -8,12 +8,13 @@ keywords.workspace = true
 repository.workspace = true
 
 [features]
-# Find the system's fonts, for toolkits that can't.
-fonts = ["dep:fontique"]
+# Load the fonts of the system that the settings name.
+fonts = ["dep:fontique", "dep:tracing"]
 
 [dependencies]
 fontique = { workspace = true, optional = true }
 serde_json.workspace = true
+tracing = { workspace = true, optional = true }
 
 [lints]
 workspace = true

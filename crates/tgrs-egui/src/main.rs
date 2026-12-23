@@ -15,7 +15,7 @@ use tgrs_app::{
 };
 use tgrs_assets::{
     Icon,
-    fonts::{self, FontFile},
+    fonts::{FontFile, Fonts},
 };
 use tgrs_egui_ui::{
     icons::install_icons,
@@ -37,15 +37,20 @@ fn install_design(gui: &Gui) {
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
 }
 
-/// The fonts of the system that the settings ask for.
-fn system_fonts(gui: &Gui) -> tokens::Fonts {
-    let mut system = fonts::Fonts::system();
-    let mut font = |family, bold| system.file(family, bold).map(font_file);
+/// The fonts the settings ask for.
+fn fonts(gui: &Gui) -> tokens::Fonts {
+    let mut fonts = Fonts::load(&gui.font_family, &gui.fonts_fallback);
+    let (text, code) = (fonts.text(), fonts.code());
+    let rest: Vec<_> = fonts.families().into_iter().skip(1).collect();
+    let mut font = |family: &str, bold| fonts.font(family, bold).map(font_file);
     tokens::Fonts {
-        text: font(&gui.font_family, false),
-        bold: font(&gui.font_family, true),
-        code: font("monospace", false),
-        emoji: font("emoji", false),
+        text: text.as_deref().and_then(|family| font(family, false)),
+        bold: text.as_deref().and_then(|family| font(family, true)),
+        code: code.as_deref().and_then(|family| font(family, false)),
+        fallback: rest
+            .iter()
+            .filter_map(|family| font(family, false))
+            .collect(),
     }
 }
 
@@ -101,6 +106,8 @@ fn main() -> ExitCode {
             .with_inner_size(size),
         // `keys` does what they are for
         clipboard_shortcuts: false,
+        // The settings name the fonts
+        system_font_fallback: false,
         ..Default::default()
     };
     let run = eframe::run_native(
@@ -108,7 +115,7 @@ fn main() -> ExitCode {
         options,
         Box::new(move |cc| {
             install_design(&settings.gui);
-            install_theme(&cc.egui_ctx, system_fonts(&settings.gui));
+            install_theme(&cc.egui_ctx, fonts(&settings.gui));
             // egui draws only when something happens: the backend's events have to wake it
             let (sender, received) = std::sync::mpsc::channel();
             let ctx = cc.egui_ctx.clone();

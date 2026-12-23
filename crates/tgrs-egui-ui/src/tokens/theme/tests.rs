@@ -13,15 +13,15 @@ fn a_bold_font_comes_before_the_regular_one() {
         text: file(),
         bold: file(),
         code: None,
-        emoji: file(),
+        fallback: file().into_iter().chain(file()).collect(),
     });
     let bold = &all.families[&FontFamily::Name(BOLD.into())];
     assert_eq!(&bold[..2], ["bold", "text"]);
     assert_eq!(all.families[&FontFamily::Proportional][0], "text");
     assert_ne!(all.families[&FontFamily::Monospace][0], "code");
-    // After the others, which have better digits
+    // Every text can take what it lacks from them, in their order
     for family in all.families.values() {
-        assert_eq!(family.last().unwrap(), "emoji");
+        assert!(family.ends_with(&["fallback 0".into(), "fallback 1".into()]));
     }
 }
 

@@ -38,6 +38,11 @@
 [gui]
 # Font family name (fontconfig / CSS family list).
 # font_family = "sans-serif"
+# The fonts for what font_family has no character for, in this order. No other font of the
+# system is looked at: a character none of these has is an empty box. "monospace" is what
+# code is written in, without it code looks like the rest of the text. Add a family for each
+# script you read, e.g. "Noto Sans CJK JP".
+# fonts_fallback = ["sans-serif", "monospace", "emoji"]
 # Base font size in logical pixels.
 # font_size = 14.0
 # Initial window dimensions in logical pixels.

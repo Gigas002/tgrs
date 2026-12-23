@@ -110,6 +110,8 @@ pub struct App {
 pub struct Gui {
     /// Font family name.
     pub font_family: String,
+    /// The fonts for what `font_family` has no character for; no others are used.
+    pub fonts_fallback: Vec<String>,
     /// Base font size in logical pixels.
     pub font_size: f32,
     /// Initial window width in logical pixels.
@@ -130,6 +132,9 @@ impl Default for Gui {
     fn default() -> Self {
         Self {
             font_family: "sans-serif".to_owned(),
+            fonts_fallback: ["sans-serif", "monospace", "emoji"]
+                .map(str::to_owned)
+                .to_vec(),
             font_size: 14.0,
             window_width: 1120.0,
             window_height: 760.0,
@@ -156,6 +161,7 @@ impl Gui {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map_or(d.font_family, str::to_owned),
+            fonts_fallback: file.fonts_fallback.clone().unwrap_or(d.fonts_fallback),
             font_size: file
                 .font_size
                 .filter(|v| v.is_finite() && *v >= 6.0)

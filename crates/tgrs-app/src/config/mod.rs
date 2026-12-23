@@ -89,6 +89,8 @@ pub struct TuiFile {
 pub struct GuiFile {
     /// Font family name (fontconfig / CSS family list).
     pub font_family: Option<String>,
+    /// The fonts for what `font_family` has no character for.
+    pub fonts_fallback: Option<Vec<String>>,
     /// Base font size in logical pixels.
     pub font_size: Option<f32>,
     /// Initial window width in logical pixels.

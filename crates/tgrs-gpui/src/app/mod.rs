@@ -27,7 +27,10 @@ use tgrs_app::{
     },
     settings::SharedSettings,
 };
-use tgrs_gpui_ui::{atoms::text_box::composer_state, tokens::NightPalette};
+use tgrs_gpui_ui::{
+    atoms::text_box::composer_state,
+    tokens::{NightPalette, text_font},
+};
 use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -427,7 +430,7 @@ impl Render for TelegramApp {
             .size_full()
             .flex()
             .flex_col()
-            .font_family(font_family)
+            .font(text_font(font_family))
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
             .child(main_body)

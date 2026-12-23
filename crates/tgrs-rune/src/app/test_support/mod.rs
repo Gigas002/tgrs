@@ -59,7 +59,7 @@ impl DemoApp {
         let (events, answers) = unbounded_channel();
         let env = Env::new(true, 1.0);
         let mut app = Self {
-            runtime: crate::window(app, None).headless_runtime(SIZE, env),
+            runtime: crate::window(app, &[], None).headless_runtime(SIZE, env),
             asked,
             to_backend,
             answers,

@@ -3,6 +3,8 @@
 //! letter of `Ctrl+F`. Files dropped on the window are taken here too (winit tells of them
 //! on X11 only).
 
+use std::sync::Arc;
+
 use imaging_vello::VelloRenderer;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use tgrs_app::session::{
@@ -11,8 +13,8 @@ use tgrs_app::session::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 use xilem::{
-    AppState, EventLoop, WindowView, Xilem,
-    masonry::core::DefaultProperties,
+    AppState, Blob, EventLoop, WindowView, Xilem,
+    masonry::{core::DefaultProperties, parley::FontContext},
     winit::{
         application::ApplicationHandler,
         error::EventLoopError,
@@ -25,11 +27,12 @@ use xilem::{
 
 use crate::state::KeyPress;
 
-/// Runs `app` until its window closes, sending what the shortcuts pressed do to
-/// `shortcuts`.
+/// Runs `app` until its window closes, with text in `fonts`, sending what the shortcuts
+/// pressed do to `shortcuts`.
 pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
     default_properties: DefaultProperties,
+    fonts: FontContext,
     shortcuts: UnboundedSender<KeyPress>,
 ) -> Result<(), EventLoopError>
 where
@@ -49,6 +52,7 @@ where
             default_properties,
         ),
         driver: Box::new(driver),
+        fonts: Some(fonts),
         modifiers: ModifiersState::empty(),
         shortcuts,
         dropped: Vec::new(),
@@ -60,6 +64,8 @@ where
 struct Main {
     masonry: MasonryState,
     driver: Box<dyn AppDriver>,
+    /// The fonts, until there is a window to give them to.
+    fonts: Option<FontContext>,
     modifiers: ModifiersState,
     shortcuts: UnboundedSender<KeyPress>,
     /// Files dropped, which come one by one.
@@ -109,6 +115,14 @@ fn pressed(modifiers: ModifiersState, key: &Key) -> Option<String> {
 impl ApplicationHandler<MasonryUserEvent> for Main {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         self.masonry.handle_resumed(event_loop, &mut *self.driver);
+        // Masonry starts with every font of the system, and has no option for others
+        if let Some(root) = self.masonry.roots().next()
+            && let Some(fonts) = self.fonts.take()
+        {
+            root.edit_main_subwindow(|mut widget| *widget.ctx.text_contexts().0 = fonts);
+            // It adds nothing, but lays all text out again
+            root.register_fonts(Blob::new(Arc::new([])));
+        }
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {

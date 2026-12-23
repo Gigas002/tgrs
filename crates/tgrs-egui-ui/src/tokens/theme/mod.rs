@@ -31,7 +31,7 @@ pub struct FontFile {
     pub axes: Vec<([u8; 4], f32)>,
 }
 
-/// The fonts of the app; egui's own replace what is missing.
+/// The fonts of the app; egui looks for no others.
 #[derive(Default)]
 pub struct Fonts {
     /// Of text.
@@ -40,8 +40,8 @@ pub struct Fonts {
     pub bold: Option<FontFile>,
     /// Of code.
     pub code: Option<FontFile>,
-    /// Of emoji, or some would come from a font that has them without color.
-    pub emoji: Option<FontFile>,
+    /// For what the font of a text lacks, the first that has it first.
+    pub fallback: Vec<FontFile>,
 }
 
 fn add(fonts: &mut FontDefinitions, name: &str, file: FontFile) {
@@ -71,10 +71,11 @@ fn definitions(fonts: Fonts) -> FontDefinitions {
     let regular = all.families[&FontFamily::Proportional].clone();
     all.families.insert(bold.clone(), regular);
     prefer(&mut all, bold, BOLD, fonts.bold);
-    if let Some(file) = fonts.emoji {
-        add(&mut all, "emoji", file);
+    for (at, file) in fonts.fallback.into_iter().enumerate() {
+        let name = format!("fallback {at}");
+        add(&mut all, &name, file);
         for family in all.families.values_mut() {
-            family.push("emoji".to_owned());
+            family.push(name.clone());
         }
     }
     all

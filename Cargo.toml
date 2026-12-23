@@ -45,7 +45,6 @@ zbus-secret-service-keyring-store = { git = "https://github.com/7schmiede/zbus-s
 eframe = { version = "0.38", default-features = false, features = [
     "clipboard",
     "links",
-    "system_fonts",
     "wayland",
     "wgpu",
     "x11",

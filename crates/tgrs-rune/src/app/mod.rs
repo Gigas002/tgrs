@@ -38,15 +38,15 @@ const INPUTS: [Input; 5] = [
     Input::Overlay,
 ];
 
-/// The fonts of the system that are used.
+/// The font families that are used, of the fonts Rune is given.
 #[derive(Debug, Clone, Default)]
 pub struct Families {
-    /// For text.
-    pub text: String,
+    /// For text, and for what the first lacks.
+    pub text: Vec<String>,
     /// For code.
     pub code: String,
     /// For emoji.
-    pub emoji: String,
+    pub emoji: Option<String>,
 }
 
 /// What the session asked of the window, until the next [`poll`].
@@ -306,8 +306,9 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
 pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     if let Some(families) = app.families.take() {
-        tx.set_font_families(&families.text, &families.code);
-        tx.set_emoji_family(Some(&families.emoji));
+        let text = families.text.join(", ");
+        tx.set_font_families(&text, format!("{}, {text}", families.code));
+        tx.set_emoji_family(families.emoji.as_deref());
         changed = true;
     }
     while let Ok(event) = app.events.try_recv() {

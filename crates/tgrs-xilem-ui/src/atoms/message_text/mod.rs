@@ -1,6 +1,6 @@
 //! A message's text: styled stretches, hidden spoilers, and a selection that the app keeps.
 
-use crate::tokens::font::font_family;
+use crate::tokens::font::{code_family, font_family};
 use std::{any::TypeId, marker::PhantomData, ops::Range};
 
 use xilem::{
@@ -17,10 +17,7 @@ use xilem::{
         imaging::Painter,
         kurbo::{Affine, Axis, Point, Rect, Size},
         layout::{LenReq, Length},
-        parley::{
-            Affinity, Cursor, FontFamily, FontFamilyName, GenericFamily, Layout, Selection,
-            style::FontStyle,
-        },
+        parley::{Affinity, Cursor, Layout, Selection, style::FontStyle},
     },
 };
 
@@ -177,14 +174,13 @@ fn styles(run: &StyledRun) -> Vec<StyleProperty> {
     } else {
         TEXT
     };
-    let monospace = FontFamily::Single(FontFamilyName::Generic(GenericFamily::Monospace));
     [
         Some(StyleProperty::Brush(brush)),
         run.bold
             .then_some(StyleProperty::FontWeight(FontWeight::BOLD)),
         run.italic
             .then_some(StyleProperty::FontStyle(FontStyle::Italic)),
-        run.code.then_some(StyleProperty::FontFamily(monospace)),
+        run.code.then_some(StyleProperty::FontFamily(code_family())),
         (!run.hidden && (run.underline || run.link)).then_some(StyleProperty::Underline(true)),
         (!run.hidden && run.strikethrough).then_some(StyleProperty::Strikethrough(true)),
     ]

@@ -19,7 +19,7 @@ use tgrs_assets::Icon;
 use tgrs_assets::fonts::Fonts;
 use tgrs_gpui_ui::{
     icons::Icons,
-    tokens::{NightPalette, Space, install_theme},
+    tokens::{NightPalette, Space, install_fallback, install_theme},
 };
 use tgrs_tdlib::store::Store;
 
@@ -80,10 +80,11 @@ fn main() -> ExitCode {
         })
         .run(move |cx| {
             gpui_component::init(cx);
-            let mut fonts = Fonts::system();
+            let mut fonts = Fonts::load(&settings.gui.font_family, &settings.gui.fonts_fallback);
+            install_fallback(fonts.families().into_iter().skip(1).collect());
             install_theme(
-                fonts.family(&settings.gui.font_family),
-                fonts.family("monospace"),
+                fonts.text().unwrap_or_default(),
+                fonts.code().unwrap_or_default(),
                 tokens.size("text.body") * 16.0 / 14.0,
                 cx,
             );

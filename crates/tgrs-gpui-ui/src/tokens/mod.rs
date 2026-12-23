@@ -6,4 +6,4 @@ mod theme;
 
 pub use palette::NightPalette;
 pub use space::Space;
-pub use theme::install_theme;
+pub use theme::{install_fallback, install_theme, text_font};
