@@ -8,8 +8,8 @@ keywords.workspace = true
 repository.workspace = true
 
 [dependencies]
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
-tgrs-core = { path = "../tgrs-core", version = "0.2" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
+tgrs-core = { path = "../tgrs-core", version = "0.3" }
 serde_json.workspace = true
 tdlib-rs.workspace = true
 tokio.workspace = true

@@ -25,10 +25,10 @@ jxl = ["dep:jxl", "dep:image"]
 notifications = ["dep:notify-rust"]
 
 [dependencies]
-tgrs-assets = { path = "../tgrs-assets", version = "0.2" }
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
-tgrs-core = { path = "../tgrs-core", version = "0.2" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
+tgrs-assets = { path = "../tgrs-assets", version = "0.3" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
+tgrs-core = { path = "../tgrs-core", version = "0.3" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3" }
 ashpd.workspace = true
 futures.workspace = true
 getrandom = { workspace = true, optional = true }

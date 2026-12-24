@@ -16,12 +16,12 @@ jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
 
 [dependencies]
-tgrs-assets = { path = "../tgrs-assets", version = "0.2", features = ["fonts"] }
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.2" }
-tgrs-core = { path = "../tgrs-core", version = "0.2" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.2" }
-tgrs-app = { path = "../tgrs-app", version = "0.2", default-features = false }
-tgrs-rune-ui = { path = "../tgrs-rune-ui", version = "0.2" }
+tgrs-assets = { path = "../tgrs-assets", version = "0.3", features = ["fonts"] }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
+tgrs-core = { path = "../tgrs-core", version = "0.3" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3" }
+tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
+tgrs-rune-ui = { path = "../tgrs-rune-ui", version = "0.3" }
 clap.workspace = true
 rune.workspace = true
 tokio.workspace = true
