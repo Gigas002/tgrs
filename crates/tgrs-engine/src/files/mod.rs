@@ -21,6 +21,9 @@ mod tests;
 
 /// Default download chunk size (64 KiB, aligned with Telegram's 4 KiB/64 KiB rules).
 pub const DEFAULT_CHUNK_SIZE: usize = 64 * 1024;
+/// Upper bound on a single downloaded file (4 GiB Telegram Premium limit) to
+/// guard against malformed transports that never signal EOF.
+pub const MAX_DOWNLOAD_BYTES: i64 = 4 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DownloadControl {
@@ -35,6 +38,7 @@ pub struct FileManager {
     database_dir: PathBuf,
     files_dir: PathBuf,
     chunk_size: usize,
+    max_file_bytes: i64,
     store: Arc<Store>,
     db: EngineDb,
     transport: Arc<dyn MtprotoTransport>,
@@ -57,6 +61,7 @@ impl FileManager {
             database_dir,
             files_dir,
             chunk_size: DEFAULT_CHUNK_SIZE,
+            max_file_bytes: MAX_DOWNLOAD_BYTES,
             store,
             db,
             transport,
@@ -69,6 +74,12 @@ impl FileManager {
     /// Overrides the chunk size (useful in tests to verify multi-chunk resume/pause).
     pub fn with_chunk_size(mut self, chunk_size: usize) -> Self {
         self.chunk_size = chunk_size.max(1);
+        self
+    }
+
+    /// Overrides the maximum permitted download size (useful in tests).
+    pub fn with_max_file_bytes(mut self, max_bytes: i64) -> Self {
+        self.max_file_bytes = max_bytes.max(1);
         self
     }
 
@@ -146,6 +157,11 @@ impl FileManager {
 
         fs::create_dir_all(&self.files_dir)
             .map_err(|e| ClientError::new(0, format!("creating files dir: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&self.files_dir, fs::Permissions::from_mode(0o700));
+        }
 
         self.controls
             .lock()
@@ -212,14 +228,37 @@ impl FileManager {
                 total_size = chunk.total_size;
             }
             if !chunk.bytes.is_empty() {
+                let next_offset = offset.saturating_add(chunk.bytes.len() as i64);
+                if next_offset > self.max_file_bytes {
+                    let _ = fs::remove_file(&part_path);
+                    self.db.delete_file(file_id).await?;
+                    let err = ClientError::new(
+                        0,
+                        format!(
+                            "file {file_id} exceeded maximum allowed size ({} bytes)",
+                            self.max_file_bytes
+                        ),
+                    );
+                    self.store
+                        .set_transfer_state(file_id, TransferState::Failed(err.message.clone()));
+                    if let Some(tx) = self.notify.lock().unwrap().as_ref() {
+                        let _ = tx.send(Notification::TransferChanged(file_id));
+                    }
+                    return Err(err);
+                }
                 let mut file = OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(&part_path)
                     .map_err(|e| ClientError::new(0, format!("opening partial file: {e}")))?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&part_path, fs::Permissions::from_mode(0o600));
+                }
                 file.write_all(&chunk.bytes)
                     .map_err(|e| ClientError::new(0, format!("writing partial file: {e}")))?;
-                offset += chunk.bytes.len() as i64;
+                offset = next_offset;
             }
 
             let now = unix_now();

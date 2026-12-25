@@ -111,3 +111,46 @@ async fn resumes_from_partial_file_and_cancel_deletes_partial_data() {
     manager.cancel(12).await.unwrap();
     assert!(!dir.path().join("files/file_12.part").exists());
 }
+
+#[tokio::test]
+async fn rejects_download_exceeding_max_file_bytes_and_restricts_unix_permissions() {
+    // Regression: unbounded downloads previously kept appending without a size limit,
+    // and engine files inherited default umask instead of owner-only 0600/0700.
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+    transport.state().files.insert(50, vec![0xAA; 1024]);
+    transport.state().files.insert(51, vec![0xBB; 32]);
+
+    let manager = FileManager::new(
+        dir.path().to_path_buf(),
+        store,
+        db,
+        transport,
+        RequestScheduler::new(),
+    )
+    .with_chunk_size(128)
+    .with_max_file_bytes(256);
+
+    let err = manager.download(50).await.unwrap_err();
+    assert!(
+        err.message.contains("exceeded maximum allowed size"),
+        "{err}"
+    );
+    assert!(!dir.path().join("files/file_50.part").exists());
+
+    let ok_path = manager.download(51).await.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file_mode = std::fs::metadata(&ok_path).unwrap().permissions().mode() & 0o777;
+        let dir_mode = std::fs::metadata(dir.path().join("files"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(file_mode, 0o600);
+        assert_eq!(dir_mode, 0o700);
+    }
+}

@@ -208,6 +208,12 @@ async fn shared_storage_suite_sqlite_file_persists_across_reopen() {
 
     let db = EngineDb::open_sqlite(&path).unwrap();
     assert_eq!(db.kind(), StorageBackendKind::Sqlite);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
     run_shared_storage_suite(db.clone()).await;
 
     // Verify persistence across cold reopen.

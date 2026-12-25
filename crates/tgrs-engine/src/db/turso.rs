@@ -24,13 +24,18 @@ impl std::fmt::Debug for TursoStorage {
 }
 
 impl TursoStorage {
-    /// Opens or creates a local Turso database at `path`.
+    /// Opens or creates a local Turso database at `path` with restricted Unix permissions.
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, DbError> {
         let path = path.as_ref();
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
             std::fs::create_dir_all(parent).map_err(|e| DbError::Io(e.to_string()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
         }
         let path_str = path
             .to_str()
@@ -39,7 +44,13 @@ impl TursoStorage {
             .build()
             .await
             .map_err(|e| DbError::Backend(e.to_string()))?;
-        Self::init(db).await
+        let storage = Self::init(db).await?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        }
+        Ok(storage)
     }
 
     /// Opens an in-memory Turso database (useful for tests and benchmarks).
