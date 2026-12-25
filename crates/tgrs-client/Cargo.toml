@@ -8,12 +8,14 @@ keywords.workspace = true
 repository.workspace = true
 
 [features]
-default = ["tdlib", "sponsored-messages"]
+default = ["tdlib", "sqlite", "sponsored-messages"]
 # Compile the TDLib backend adapter (`tgrs-tdlib`).
 tdlib = ["dep:tgrs-tdlib"]
 # Compile the native Rust backend engine (`tgrs-engine`).
-grammers = ["dep:tgrs-engine", "tgrs-engine/sqlite"]
-# Enable experimental Turso storage inside `tgrs-engine`.
+grammers = ["dep:tgrs-engine"]
+# Enable default SQLite storage (`rusqlite`) inside `tgrs-engine` when `grammers` is enabled.
+sqlite = ["tgrs-engine?/sqlite"]
+# Enable experimental Turso storage inside `tgrs-engine` when `grammers` is enabled.
 turso = ["tgrs-engine?/turso"]
 # Show official Telegram sponsored messages in public channels (required by Telegram API terms §3.3).
 sponsored-messages = [

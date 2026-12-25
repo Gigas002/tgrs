@@ -15,6 +15,7 @@ default = [
     "media-preview",
     "notifications",
     "sponsored-messages",
+    "sqlite",
     "tdlib",
 ]
 file-chooser = ["tgrs-app/file-chooser"]
@@ -25,6 +26,7 @@ notifications = ["tgrs-app/notifications"]
 sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-messages"]
 tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
 grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
+sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
 
 [dependencies]

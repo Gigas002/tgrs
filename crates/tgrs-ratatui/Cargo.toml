@@ -23,6 +23,7 @@ default = [
     "media-preview",
     "notifications",
     "sponsored-messages",
+    "sqlite",
     "tdlib",
 ]
 # Pick files to send in the desktop's file dialog (XDG desktop portal).
@@ -41,6 +42,8 @@ sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-mess
 tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
 # Compile the native Rust backend engine (`tgrs-engine`).
 grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
+# Enable default SQLite storage (`rusqlite`) inside `tgrs-engine` when `grammers` is enabled.
+sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 # Enable experimental Turso storage inside `tgrs-engine`.
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
 

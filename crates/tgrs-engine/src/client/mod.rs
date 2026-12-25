@@ -100,7 +100,30 @@ impl Client {
             {
                 EngineDb::open_sqlite(params.database_dir.join(crate::db::ENGINE_DB_FILENAME))?
             }
-            #[cfg(not(feature = "sqlite"))]
+            #[cfg(all(not(feature = "sqlite"), feature = "turso"))]
+            {
+                let path = params.database_dir.join(crate::db::ENGINE_DB_FILENAME);
+                match tokio::runtime::Handle::try_current() {
+                    Ok(handle)
+                        if handle.runtime_flavor()
+                            == tokio::runtime::RuntimeFlavor::MultiThread =>
+                    {
+                        tokio::task::block_in_place(|| {
+                            handle.block_on(EngineDb::open_turso(&path))
+                        })?
+                    }
+                    _ => {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                            .map_err(|e| {
+                                ClientError::new(500, format!("failed to build tokio runtime: {e}"))
+                            })?;
+                        rt.block_on(EngineDb::open_turso(&path))?
+                    }
+                }
+            }
+            #[cfg(all(not(feature = "sqlite"), not(feature = "turso")))]
             {
                 EngineDb::memory()
             }
