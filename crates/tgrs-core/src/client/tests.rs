@@ -33,3 +33,42 @@ fn client_params_debug_hides_secrets() {
     assert!(!rendered.contains("secret-proxy-password"), "{rendered}");
     assert!(rendered.contains("<redacted>"), "{rendered}");
 }
+
+#[test]
+fn proxy_debug_redacts_passwords_and_mtproto_secret() {
+    // Regression: ProxyKind previously derived Debug and exposed credentials if formatted directly.
+    let socks = Proxy {
+        server: "127.0.0.1".into(),
+        port: 1080,
+        kind: ProxyKind::Socks5 {
+            username: "alice".into(),
+            password: "socks-secret-password".into(),
+        },
+    };
+    let http = Proxy {
+        server: "127.0.0.1".into(),
+        port: 8080,
+        kind: ProxyKind::Http {
+            username: "bob".into(),
+            password: "http-secret-password".into(),
+            http_only: false,
+        },
+    };
+    let mtp = Proxy {
+        server: "proxy.example".into(),
+        port: 443,
+        kind: ProxyKind::Mtproto {
+            secret: "deadbeefcafebabe0123456789abcdef".into(),
+        },
+    };
+
+    let s_dbg = format!("{socks:?}");
+    let h_dbg = format!("{http:?}");
+    let m_dbg = format!("{mtp:?}");
+    assert!(!s_dbg.contains("socks-secret-password"), "{s_dbg}");
+    assert!(!h_dbg.contains("http-secret-password"), "{h_dbg}");
+    assert!(!m_dbg.contains("deadbeefcafebabe"), "{m_dbg}");
+    assert!(s_dbg.contains("<redacted>"), "{s_dbg}");
+    assert!(h_dbg.contains("<redacted>"), "{h_dbg}");
+    assert!(m_dbg.contains("<redacted>"), "{m_dbg}");
+}

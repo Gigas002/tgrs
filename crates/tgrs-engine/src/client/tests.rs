@@ -92,6 +92,29 @@ impl Authenticator for ScriptedAuth {
 }
 
 #[test]
+fn auth_challenge_debug_redacts_auth_key_and_qr_link() {
+    // Regression: AuthChallenge previously derived Debug and could print raw MTProto auth_key bytes.
+    let challenge = AuthChallenge::Authorized {
+        user: tgrs_core::model::UserRecord {
+            id: 7,
+            ..Default::default()
+        },
+        dc_id: 2,
+        auth_key: zeroize::Zeroizing::new(vec![0xAB; 256]),
+    };
+    let rendered = format!("{challenge:?}");
+    assert!(!rendered.contains("171"), "{rendered}");
+    assert!(rendered.contains("<redacted: 256 bytes>"), "{rendered}");
+
+    let qr = AuthChallenge::WaitQrConfirmation {
+        link: "tg://login?token=super-secret-qr-token".into(),
+    };
+    let qr_dbg = format!("{qr:?}");
+    assert!(!qr_dbg.contains("super-secret-qr-token"), "{qr_dbg}");
+    assert!(qr_dbg.contains("<redacted>"), "{qr_dbg}");
+}
+
+#[test]
 fn capabilities_omit_secret_chats_and_match_sponsored_feature() {
     let caps = engine_capabilities();
     assert_eq!(caps.backend, BackendKind::Grammers);

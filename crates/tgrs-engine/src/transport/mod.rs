@@ -5,8 +5,11 @@
 //! deterministic offline testing via [`fake::FakeTransport`] and clean wiring
 //! once the independent `grammers` fork is attached.
 
+use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
+
+use zeroize::Zeroizing;
 
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
@@ -30,7 +33,9 @@ pub type DialogsBatch = (Vec<ChatRecord>, Vec<UserRecord>);
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Next step required during interactive Telegram authentication.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Redacts raw MTProto `auth_key` material in [`fmt::Debug`].
+#[derive(Clone, PartialEq, Eq)]
 pub enum AuthChallenge {
     /// Login completed and an auth key for `dc_id` is ready to persist.
     Authorized {
@@ -38,8 +43,8 @@ pub enum AuthChallenge {
         user: UserRecord,
         /// Primary datacenter id.
         dc_id: i32,
-        /// Raw MTProto auth key bytes to encrypt with the keychain key.
-        auth_key: Vec<u8>,
+        /// Raw MTProto auth key bytes to encrypt with the keychain key (zeroized on drop).
+        auth_key: Zeroizing<Vec<u8>>,
     },
     /// Waiting for login method choice (phone number or QR code).
     NeedLogin,
@@ -58,6 +63,32 @@ pub enum AuthChallenge {
         /// `tg://login?token=...` URL.
         link: String,
     },
+}
+
+impl fmt::Debug for AuthChallenge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Authorized {
+                user,
+                dc_id,
+                auth_key,
+            } => f
+                .debug_struct("Authorized")
+                .field("user_id", &user.id)
+                .field("dc_id", dc_id)
+                .field("auth_key", &format!("<redacted: {} bytes>", auth_key.len()))
+                .finish(),
+            Self::NeedLogin => f.write_str("NeedLogin"),
+            Self::NeedCode => f.write_str("NeedCode"),
+            Self::NeedEmailAddress => f.write_str("NeedEmailAddress"),
+            Self::NeedEmailCode => f.write_str("NeedEmailCode"),
+            Self::NeedPassword => f.write_str("NeedPassword"),
+            Self::NeedRegistration => f.write_str("NeedRegistration"),
+            Self::WaitQrConfirmation { .. } => {
+                f.write_str("WaitQrConfirmation { link: <redacted> }")
+            }
+        }
+    }
 }
 
 /// One downloaded chunk of a Telegram file.

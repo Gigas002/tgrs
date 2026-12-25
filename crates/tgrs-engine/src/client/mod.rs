@@ -17,6 +17,7 @@ use tgrs_core::model::{
 };
 use tgrs_core::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
+use zeroize::Zeroizing;
 
 use crate::db::{EngineDb, QueuedSend, SendQueueState, UpdateState};
 use crate::files::FileManager;
@@ -46,9 +47,8 @@ pub fn engine_capabilities() -> BackendCapabilities {
     }
 }
 
-#[derive(Debug)]
 struct EngineShared {
-    params: Mutex<ClientParams>,
+    encryption_key: Mutex<Zeroizing<String>>,
     store: Arc<Store>,
     db: EngineDb,
     transport: Arc<dyn MtprotoTransport>,
@@ -61,6 +61,15 @@ struct EngineShared {
     next_local_id: AtomicI64,
 }
 
+impl std::fmt::Debug for EngineShared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EngineShared")
+            .field("encrypted", &self.encrypted.load(Ordering::Relaxed))
+            .field("authorized", &self.authorized.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
+    }
+}
+
 impl EngineShared {
     fn emit(&self, notifications: Vec<Notification>) {
         if let Some(tx) = self.notify.lock().unwrap().as_ref() {
@@ -70,8 +79,8 @@ impl EngineShared {
         }
     }
 
-    fn encryption_key(&self) -> String {
-        self.params.lock().unwrap().database_encryption_key.clone()
+    fn encryption_key(&self) -> Zeroizing<String> {
+        self.encryption_key.lock().unwrap().clone()
     }
 }
 
@@ -124,8 +133,9 @@ impl Client {
             scheduler.clone(),
         );
         let applier = UpdateApplier::new(store.clone(), db.clone(), UpdateState::default());
+        let encryption_key = Zeroizing::new(params.database_encryption_key);
         let shared = Arc::new(EngineShared {
-            params: Mutex::new(params),
+            encryption_key: Mutex::new(encryption_key),
             store,
             db,
             transport,
@@ -362,15 +372,15 @@ impl Client {
 
     /// Re-encrypts all persisted MTProto auth keys under `key`.
     pub async fn set_database_encryption_key(&mut self, key: String) -> Result<(), ClientError> {
+        let new_key = Zeroizing::new(key);
         let old_key = self.shared.encryption_key();
         self.shared
             .db
-            .rotate_auth_keys(&old_key, &key, unix_now())
+            .rotate_auth_keys(&old_key, &new_key, unix_now())
             .await?;
-        self.shared.params.lock().unwrap().database_encryption_key = key.clone();
-        self.shared
-            .encrypted
-            .store(!key.is_empty(), Ordering::Release);
+        let is_encrypted = !new_key.is_empty();
+        *self.shared.encryption_key.lock().unwrap() = new_key;
+        self.shared.encrypted.store(is_encrypted, Ordering::Release);
         Ok(())
     }
 

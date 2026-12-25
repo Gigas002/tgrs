@@ -218,7 +218,7 @@ impl FakeTransport {
         AuthChallenge::Authorized {
             user: state.me.clone(),
             dc_id: 2,
-            auth_key: state.valid_auth_key.clone(),
+            auth_key: zeroize::Zeroizing::new(state.valid_auth_key.clone()),
         }
     }
 }

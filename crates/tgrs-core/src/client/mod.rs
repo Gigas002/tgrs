@@ -144,7 +144,9 @@ pub struct Proxy {
 }
 
 /// A proxy's protocol and credentials.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Redacts passwords and MTProto secrets in [`fmt::Debug`].
+#[derive(Clone, PartialEq, Eq)]
 pub enum ProxyKind {
     /// SOCKS5.
     Socks5 {
@@ -167,6 +169,46 @@ pub enum ProxyKind {
         /// Hex-encoded secret.
         secret: String,
     },
+}
+
+impl fmt::Debug for ProxyKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Socks5 { username, password } => f
+                .debug_struct("Socks5")
+                .field("username", username)
+                .field(
+                    "password",
+                    &if password.is_empty() {
+                        ""
+                    } else {
+                        "<redacted>"
+                    },
+                )
+                .finish(),
+            Self::Http {
+                username,
+                password,
+                http_only,
+            } => f
+                .debug_struct("Http")
+                .field("username", username)
+                .field(
+                    "password",
+                    &if password.is_empty() {
+                        ""
+                    } else {
+                        "<redacted>"
+                    },
+                )
+                .field("http_only", http_only)
+                .finish(),
+            Self::Mtproto { secret } => f
+                .debug_struct("Mtproto")
+                .field("secret", &if secret.is_empty() { "" } else { "<redacted>" })
+                .finish(),
+        }
+    }
 }
 
 /// How to log in.
