@@ -612,7 +612,22 @@ impl MtprotoTransport for GrammersTransport {
 
             match sent {
                 tl::enums::auth::SentCode::Code(code) => {
-                    tracing::info!("auth.sendCode succeeded; awaiting verification code");
+                    let home_dc = self.session.home_dc_id().unwrap_or(0);
+                    let dc_ipv4 = self
+                        .session
+                        .dc_option(home_dc)
+                        .ok()
+                        .flatten()
+                        .map(|o| o.ipv4);
+                    tracing::info!(
+                        use_test_dc = self.params.use_test_dc,
+                        home_dc,
+                        ?dc_ipv4,
+                        sent_type = ?code.r#type,
+                        next_type = ?code.next_type,
+                        timeout = ?code.timeout,
+                        "auth.sendCode succeeded; awaiting verification code"
+                    );
                     *self.pending_login.lock().unwrap() = Some(PendingLogin {
                         phone,
                         phone_code_hash: code.phone_code_hash,
@@ -650,6 +665,14 @@ impl MtprotoTransport for GrammersTransport {
                 .clone()
                 .ok_or_else(|| ClientError::new(400, "LOGIN_TOKEN_MISSING"))?;
             let trimmed = code.trim().to_owned();
+            let home_dc = self.session.home_dc_id().unwrap_or(0);
+            tracing::info!(
+                use_test_dc = self.params.use_test_dc,
+                home_dc,
+                code_len = trimmed.len(),
+                all_digits = trimmed.bytes().all(|b| b.is_ascii_digit()),
+                "invoking auth.signIn"
+            );
             let req = tl::functions::auth::SignIn {
                 phone_number: pending.phone.clone(),
                 phone_code_hash: pending.phone_code_hash.clone(),
