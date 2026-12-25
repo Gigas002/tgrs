@@ -6,9 +6,9 @@
 use std::{ffi::OsString, path::PathBuf};
 
 use tgrs_app::settings::{SharedCliOverrides, SharedSettings, SharedSettingsError, load_file};
+use tgrs_client::{ClientParams as TdParams, TdLogging};
 #[cfg(test)]
-use tgrs_tdlib::client::{Proxy, ProxyKind};
-use tgrs_tdlib::client::{TdLogging, TdParams};
+use tgrs_client::{Proxy, ProxyKind};
 
 #[cfg(test)]
 use crate::config::{FileChooser, Rotation};

@@ -72,6 +72,7 @@ fn invalid_config_is_reported() {
     assert!(stderr.starts_with("tgrs: "), "{stderr}");
 }
 
+#[cfg(feature = "tdlib")]
 #[test]
 fn login_stops_when_input_ends() {
     // TDLib's start-up isn't logged to the terminal, and closed input quits
@@ -98,4 +99,25 @@ fn login_stops_when_input_ends() {
     );
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(!stderr.contains("Client.cpp"), "{stderr}");
+}
+
+#[cfg(not(feature = "tdlib"))]
+#[test]
+fn live_launch_without_backend_reports_clear_error() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join(".config/tgrs");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("config.toml"),
+        "[credentials]\nstore = \"plain\"\n",
+    )
+    .unwrap();
+
+    let output = tgrs(home.path())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("no Telegram backend"), "{stderr}");
 }

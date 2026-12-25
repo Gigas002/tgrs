@@ -32,10 +32,13 @@ flowchart TD
     subgraph l2 [Shared application and desktop services]
         tgrs_app[tgrs-app]
     end
-    subgraph l3 [Backend adapter: TDLib conversion layer]
+    subgraph l25 [Backend facade: feature- and config-selected Telegram client]
+        tgrs_client[tgrs-client]
+    end
+    subgraph l3 [Backend adapters: protocol implementations]
         tgrs_tdlib[tgrs-tdlib]
     end
-    subgraph l4 [Domain: pure types, rules, and message cache]
+    subgraph l4 [Domain: pure types, rules, neutral store, and message cache]
         tgrs_core[tgrs-core]
     end
     subgraph l5 [Resources: what the binaries have built in]
@@ -51,6 +54,7 @@ flowchart TD
     tgrs_egui --> tgrs_assets
     tgrs_rune --> tgrs_assets
     tgrs_tdlib --> tgrs_i18n
+    tgrs_client --> tgrs_i18n
     tgrs_app --> tgrs_i18n
     tgrs_ratatui --> tgrs_i18n
     tgrs_xilem --> tgrs_i18n
@@ -58,25 +62,27 @@ flowchart TD
     tgrs_egui --> tgrs_i18n
     tgrs_rune --> tgrs_i18n
     tgrs_tdlib --> tgrs_core
+    tgrs_client --> tgrs_core
+    tgrs_client --> tgrs_tdlib
     tgrs_app --> tgrs_core
-    tgrs_app --> tgrs_tdlib
+    tgrs_app --> tgrs_client
     tgrs_ratatui --> tgrs_core
-    tgrs_ratatui --> tgrs_tdlib
+    tgrs_ratatui --> tgrs_client
     tgrs_ratatui --> tgrs_app
     tgrs_ratatui --> tgrs_ratatui_ui
-    tgrs_xilem --> tgrs_tdlib
+    tgrs_xilem --> tgrs_client
     tgrs_xilem --> tgrs_app
     tgrs_xilem --> tgrs_xilem_ui
     tgrs_gpui --> tgrs_core
-    tgrs_gpui --> tgrs_tdlib
+    tgrs_gpui --> tgrs_client
     tgrs_gpui --> tgrs_app
     tgrs_gpui --> tgrs_gpui_ui
     tgrs_egui --> tgrs_core
-    tgrs_egui --> tgrs_tdlib
+    tgrs_egui --> tgrs_client
     tgrs_egui --> tgrs_app
     tgrs_egui --> tgrs_egui_ui
     tgrs_rune --> tgrs_core
-    tgrs_rune --> tgrs_tdlib
+    tgrs_rune --> tgrs_client
     tgrs_rune --> tgrs_app
     tgrs_rune --> tgrs_rune_ui
 ```
@@ -90,17 +96,18 @@ flowchart TD
 | `tgrs-i18n` |  |  | `fluent-bundle` |
 | `tgrs-core` | `tgrs-i18n` |  |  |
 | `tgrs-tdlib` | `tgrs-i18n`, `tgrs-core` |  | `serde_json`, `tdlib-rs` |
-| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
+| `tgrs-client` | `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib` |  |  |
+| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component` |
 | `tgrs-egui-ui` |  |  | `egui`, `egui_extras`, `image` |
 | `tgrs-rune-ui` |  |  | `rune` |
-| `tgrs-ratatui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
-| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-tdlib`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
-| `tgrs-gpui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
-| `tgrs-egui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-egui-ui` | `egui_kittest` | `clap`, `eframe`, `egui`, `winit` |
-| `tgrs-rune` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-app`, `tgrs-rune-ui` |  | `clap`, `rune` |
+| `tgrs-ratatui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
+| `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-client`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |
+| `tgrs-gpui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-app`, `tgrs-gpui-ui` |  | `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscriber` |
+| `tgrs-egui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-app`, `tgrs-egui-ui` | `egui_kittest` | `clap`, `eframe`, `egui`, `winit` |
+| `tgrs-rune` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-app`, `tgrs-rune-ui` |  | `clap`, `rune` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -122,8 +129,9 @@ flowchart TD
 | ----- | ----- | ---- | ----- |
 | `tgrs-assets` | Resources | The shared icons (`Icon`) and design tokens (`Tokens`), embedded from the repository's [assets/](../assets/), and the system's fonts (`fonts`) | a toolkit's types |
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` and the Fluent files embedded from [assets/locales/](../assets/locales/) | deciding which text to show |
-| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`) | IO, TDLib, rendering, config |
-| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` | replacing `tdlib-rs`, rendering, CLI, config |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, client contracts (`client/`), backend-neutral in-memory `store/`, and open-chat message cache (`open_chat/`) | IO, TDLib, rendering, config |
+| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs` and TDLib async `client/` populating `tgrs_core::store::Store` | leaking `tdlib-rs` types outside the crate, rendering, CLI, config |
+| `tgrs-client` | Backend facade | Unified `Client`, `Requests`, `Files`, `Store`, and `capabilities()`, selecting compiled Telegram backends by Cargo feature (`tdlib`, future `grammers`) and config | leaking backend-specific types, rendering, CLI, config |
 | `tgrs-app` | Application and desktop services | Shared view-models (`session`: screen state, actions, `update`), every request to Telegram and its answer (`bridge`: sign-in, the database's key, the ordered queues, the offline demo), shared config (`config.toml`, `theme.toml`), resolved settings, XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | The terminal's look: `tokens/`, `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |
 | `tgrs-xilem-ui` | Design system (Xilem) | The Xilem GUI's look: `tokens/` (filled in by the frontend from the shared design tokens), `atoms/`, `molecules/`, `icons/` (draws the SVGs it is given) on Xilem/Masonry, from plain values | domain types; it never depends on a workspace crate |

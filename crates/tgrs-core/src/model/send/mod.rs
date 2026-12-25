@@ -8,12 +8,13 @@ use super::topic::MessageTopicRef;
 pub const ALBUM_SIZE: usize = 10;
 
 /// How attached files are sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SendAs {
+    /// Every file as a document, without compression.
+    #[default]
+    Files,
     /// Images as Telegram photos (compressed, previewed); other files as documents.
     Photos,
-    /// Every file as a document, without compression.
-    Files,
 }
 
 /// Where and how a message is sent.
@@ -31,8 +32,8 @@ pub struct Destination {
 
 /// Whether `path` is a photo Telegram accepts as one: JPEG, PNG or WebP.
 /// Animated formats (GIF) and other files are sent as documents instead.
-pub fn is_photo(path: &str) -> bool {
-    let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
+pub fn is_photo(path: impl AsRef<Path>) -> bool {
+    let Some(ext) = path.as_ref().extension().and_then(|e| e.to_str()) else {
         return false;
     };
     matches!(

@@ -3,28 +3,14 @@
 
 use std::{collections::HashMap, sync::Arc};
 
+use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
-    BlockedSender, ChatStorage, DeviceKind, InlineBotResult, InlineQueryResponse, InlineResultKind,
-    LinkPreview, MessageEntry, NotificationScope, NotificationSettings, PrivacySettings,
-    ReportOption, ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry,
-    StorageUsage, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextSpan, TextStyle,
-    TopicEntry,
-};
-use tgrs_tdlib::{
-    convert::OrderedChat,
-    store::Store,
-    tdlib_rs::{
-        enums::{
-            ChatAvailableReactions, ChatList, ChatMemberStatus, ChatType, MessageContent,
-            MessageSender, UserStatus, UserType,
-        },
-        types::{
-            AcceptedGiftTypes, Chat, ChatAvailableReactionsAll, ChatMemberStatusMember,
-            ChatNotificationSettings, ChatPosition, ChatTypePrivate, ChatTypeSupergroup,
-            FormattedText, GiftSettings, Message, MessageSenderUser, MessageText, Supergroup, User,
-            UserFullInfo,
-        },
-    },
+    BlockedSender, ChatPeerKind, ChatPosition, ChatRecord, ChatStorage, DeviceKind,
+    InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, MessageEntry,
+    NotificationScope, NotificationSettings, OrderedChat, PrivacySettings, ReportOption,
+    ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
+    SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender,
+    TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -578,7 +564,7 @@ pub async fn run_demo_backend(
                 ..
             } => {
                 let cid = store.open_chat_id_i64();
-                let mode = if send_as == tgrs_tdlib::client::SendAs::Photos {
+                let mode = if send_as == SendAs::Photos {
                     "Photo"
                 } else {
                     "File"
@@ -762,178 +748,49 @@ fn demo_topics() -> Vec<TopicEntry> {
     ]
 }
 
-fn demo_supergroup(id: i64) -> Supergroup {
-    Supergroup {
+fn demo_supergroup(id: i64) -> SupergroupRecord {
+    SupergroupRecord {
         id,
-        usernames: None,
-        date: 0,
-        status: ChatMemberStatus::Member(ChatMemberStatusMember::default()),
+        active_usernames: Vec::new(),
         member_count: 3,
-        boost_level: 0,
-        has_automatic_translation: false,
-        has_linked_chat: false,
-        has_location: false,
-        sign_messages: false,
-        show_message_sender: false,
-        is_hidden_from_chat_lists: false,
-        join_to_send_messages: false,
-        join_by_request: false,
-        is_slow_mode_enabled: false,
-        is_channel: id == CHAT_ARCHIVE,
-        is_broadcast_group: false,
         is_forum: id == CHAT_RUST,
-        is_direct_messages_group: false,
-        is_administered_direct_messages_group: false,
-        verification_status: None,
-        has_direct_messages_group: false,
-        has_forum_tabs: false,
-        has_forum_sidebar: false,
-        restriction_info: None,
-        paid_message_star_count: 0,
-        active_story_state: None,
+        is_channel: id == CHAT_ARCHIVE,
     }
 }
 
-fn demo_chat(id: i64, title: &str, unread_count: i32, muted: bool) -> Chat {
-    Chat {
+fn demo_chat(id: i64, title: &str, unread_count: i32, muted: bool) -> ChatRecord {
+    let peer = match id {
+        CHAT_RUST | CHAT_DESIGN | CHAT_ARCHIVE => ChatPeerKind::Supergroup {
+            group_id: id,
+            is_channel: id == CHAT_ARCHIVE,
+        },
+        user_id => ChatPeerKind::Private { user_id },
+    };
+    ChatRecord {
         id,
-        r#type: match id {
-            CHAT_RUST | CHAT_DESIGN | CHAT_ARCHIVE => ChatType::Supergroup(ChatTypeSupergroup {
-                supergroup_id: id,
-                is_channel: id == CHAT_ARCHIVE,
-            }),
-            user_id => ChatType::Private(ChatTypePrivate { user_id }),
-        },
         title: title.to_owned(),
-        photo: None,
-        accent_color_id: 0,
-        background_custom_emoji_id: 0,
-        upgraded_gift_colors: None,
-        profile_accent_color_id: 0,
-        profile_background_custom_emoji_id: 0,
-        permissions: Default::default(),
-        last_message: None,
-        positions: Vec::new(),
-        chat_lists: Vec::new(),
-        message_sender_id: None,
-        block_list: None,
-        has_protected_content: false,
-        is_translatable: false,
-        is_marked_as_unread: false,
-        is_marked_as_spam: false,
-        view_as_topics: id == CHAT_RUST,
-        has_scheduled_messages: false,
-        has_welcome_messages: false,
-        can_be_deleted_only_for_self: false,
-        can_be_deleted_for_all_users: false,
-        can_be_reported: true,
-        default_disable_notification: false,
+        peer,
         unread_count,
-        last_read_inbox_message_id: 0,
-        last_read_outbox_message_id: 0,
-        unread_mention_count: 0,
-        unread_reaction_count: 0,
-        unread_poll_vote_count: 0,
-        notification_settings: ChatNotificationSettings {
-            use_default_mute_for: !muted,
-            mute_for: if muted { i32::MAX } else { 0 },
-            ..Default::default()
-        },
-        available_reactions: ChatAvailableReactions::All(ChatAvailableReactionsAll::default()),
-        message_auto_delete_time: 0,
-        emoji_status: None,
-        background: None,
-        theme: None,
-        action_bar: None,
-        business_bot_manage_bar: None,
-        video_chat: Default::default(),
-        pending_join_requests: None,
-        reply_markup_message_id: 0,
-        draft_message: None,
-        text_composition_parameters: None,
-        client_data: String::new(),
+        is_muted: muted,
+        ..ChatRecord::default()
     }
 }
 
-fn demo_user(id: i64, first_name: &str) -> User {
-    User {
+fn demo_user(id: i64, first_name: &str) -> UserRecord {
+    UserRecord {
         id,
         first_name: first_name.to_owned(),
-        last_name: String::new(),
-        usernames: None,
-        phone_number: String::new(),
-        status: UserStatus::Empty,
-        profile_photo: None,
-        accent_color_id: 0,
-        background_custom_emoji_id: 0,
-        upgraded_gift_colors: None,
-        profile_accent_color_id: 0,
-        profile_background_custom_emoji_id: 0,
-        emoji_status: None,
-        is_contact: false,
-        is_mutual_contact: false,
-        is_close_friend: false,
-        verification_status: None,
-        is_premium: false,
-        is_support: false,
-        restriction_info: None,
-        active_story_state: None,
-        restricts_new_chats: false,
-        paid_message_star_count: 0,
-        have_access: true,
-        r#type: UserType::Regular,
-        language_code: String::new(),
-        added_to_attachment_menu: false,
+        status: UserStatusKind::Empty,
+        kind: UserKind::Regular,
+        ..UserRecord::default()
     }
 }
 
-fn demo_full_info(bio: &str) -> UserFullInfo {
-    UserFullInfo {
-        personal_photo: None,
-        photo: None,
-        public_photo: None,
-        block_list: None,
-        can_be_called: false,
-        supports_video_calls: false,
-        has_private_calls: false,
-        has_private_forwards: false,
-        has_restricted_voice_and_video_note_messages: false,
-        has_posted_to_profile_stories: false,
-        has_sponsored_messages_enabled: false,
-        need_phone_number_privacy_exception: false,
-        set_chat_background: false,
-        uses_unofficial_app: false,
-        bio: Some(FormattedText {
-            text: bio.to_owned(),
-            entities: Vec::new(),
-        }),
+fn demo_full_info(bio: &str) -> UserFullRecord {
+    UserFullRecord {
+        bio: bio.to_owned(),
+        bot_description: String::new(),
         birthdate: None,
-        personal_chat_id: 0,
-        gift_count: 0,
-        group_in_common_count: 0,
-        incoming_paid_message_star_count: 0,
-        outgoing_paid_message_star_count: 0,
-        gift_settings: GiftSettings {
-            show_gift_button: false,
-            accepted_gift_types: AcceptedGiftTypes {
-                unlimited_gifts: false,
-                limited_gifts: false,
-                upgraded_gifts: false,
-                gifts_from_channels: false,
-                premium_subscription: false,
-            },
-        },
-        bot_verification: None,
-        main_profile_tab: None,
-        first_profile_audio: None,
-        rating: None,
-        pending_rating: None,
-        pending_rating_date: 0,
-        note: None,
-        ton_wallet_card: None,
-        share_theme: None,
-        business_info: None,
-        bot_info: None,
     }
 }
 
@@ -949,14 +806,13 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
                     unread: i32,
                     muted: bool,
                     pinned: bool,
-                    list: ChatList,
+                    list: TdChatList,
                     order: i64| {
         let mut c = demo_chat(id, title, unread, muted);
         let pos = ChatPosition {
-            list: list.clone(),
+            list,
             order,
             is_pinned: pinned,
-            source: None,
         };
         c.positions.push(pos.clone());
         store.chats().insert(id, c);
@@ -965,7 +821,7 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
             position: pos,
         };
         match list {
-            ChatList::Archive => {
+            TdChatList::Archive => {
                 store.archive_index().insert(ordered);
             }
             _ => {
@@ -977,14 +833,14 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
     for id in [CHAT_RUST, CHAT_DESIGN, CHAT_ARCHIVE] {
         store.supergroups().insert(id, demo_supergroup(id));
     }
-    add_chat(CHAT_ALICE, "Alice", 2, false, true, ChatList::Main, 400);
+    add_chat(CHAT_ALICE, "Alice", 2, false, true, TdChatList::Main, 400);
     add_chat(
         CHAT_RUST,
         "Linebender & GPUI",
         5,
         false,
         false,
-        ChatList::Main,
+        TdChatList::Main,
         300,
     );
     add_chat(
@@ -993,7 +849,7 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
         0,
         true,
         false,
-        ChatList::Main,
+        TdChatList::Main,
         200,
     );
     add_chat(
@@ -1002,7 +858,7 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
         1,
         true,
         false,
-        ChatList::Archive,
+        TdChatList::Archive,
         100,
     );
 
@@ -1092,71 +948,9 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
 }
 
 fn sync_last_message(store: &Store, chat_id: i64, history: &HashMap<i64, Vec<MessageEntry>>) {
-    let last = history
-        .get(&chat_id)
-        .and_then(|v| v.last())
-        .map(|m| demo_td_message(chat_id, m));
+    let last = history.get(&chat_id).and_then(|v| v.last()).cloned();
     if let Some(chat) = store.chats().get_mut(&chat_id) {
         chat.last_message = last;
-    }
-}
-
-fn demo_td_message(chat_id: i64, entry: &MessageEntry) -> Message {
-    let user_id = match entry.sender() {
-        TdMessageSender::User(uid) => uid,
-        TdMessageSender::Chat(cid) => cid,
-    };
-    Message {
-        id: entry.id(),
-        sender_id: MessageSender::User(MessageSenderUser { user_id }),
-        receiver_id: None,
-        chat_id,
-        sending_state: None,
-        scheduling_state: None,
-        is_outgoing: user_id == ME_ID,
-        is_pinned: entry.is_pinned(),
-        is_from_offline: false,
-        can_be_saved: true,
-        has_timestamped_media: false,
-        is_channel_post: false,
-        is_paid_star_suggested_post: false,
-        is_paid_gram_suggested_post: false,
-        contains_unread_mention: false,
-        contains_unread_poll_votes: false,
-        date: entry.timestamp(),
-        edit_date: 0,
-        forward_info: None,
-        import_info: None,
-        interaction_info: None,
-        unread_reactions: Vec::new(),
-        fact_check: None,
-        suggested_post_info: None,
-        reply_to: None,
-        topic_id: None,
-        self_destruct_type: None,
-        self_destruct_in: 0.0,
-        auto_delete_in: 0.0,
-        via_bot_user_id: 0,
-        guest_bot_caller_id: None,
-        sender_business_bot_user_id: 0,
-        sender_boost_count: 0,
-        sender_tag: String::new(),
-        paid_message_star_count: 0,
-        author_signature: String::new(),
-        media_album_id: 0,
-        effect_id: 0,
-        restriction_info: None,
-        summary_language_code: String::new(),
-        content: MessageContent::MessageText(MessageText {
-            text: FormattedText {
-                text: entry.message_content_to_string(),
-                entities: Vec::new(),
-            },
-            link_preview: None,
-            link_preview_options: None,
-        }),
-        ephemeral_content: None,
-        reply_markup: None,
     }
 }
 

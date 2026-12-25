@@ -3,13 +3,13 @@
 
 use std::path::PathBuf;
 
+use tgrs_client::SendAs;
 use tgrs_core::model::{
     BlockedSender, ChatCommand, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry,
     NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
     PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter,
     SignInAlert, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TransferPurpose,
 };
-use tgrs_tdlib::client::SendAs;
 
 /// Interactive login step requested by TDLib.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -380,7 +380,7 @@ pub enum BackendEvent {
     AuthPrompt(AuthPrompt),
     /// Auth error message.
     AuthError(String),
-    /// Shared [`tgrs_tdlib::store::Store`] changed; selectively refresh sidebar and/or timeline.
+    /// Shared [`tgrs_client::store::Store`] changed; selectively refresh sidebar and/or timeline.
     StoreUpdated {
         /// Sidebar chat list changed.
         sidebar: bool,

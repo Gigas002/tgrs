@@ -1,0 +1,24 @@
+[package]
+name = "tgrs-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Backend-agnostic Telegram client facade for tgrs (feature- and config-selected)"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+default = ["tdlib", "sponsored-messages"]
+# Compile the TDLib backend adapter (`tgrs-tdlib`).
+tdlib = ["dep:tgrs-tdlib"]
+# Show official Telegram sponsored messages in public channels (required by Telegram API terms §3.3).
+sponsored-messages = ["tgrs-tdlib?/sponsored-messages"]
+
+[dependencies]
+tgrs-core = { path = "../tgrs-core", version = "0.3" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3", default-features = false, optional = true }
+tokio.workspace = true
+
+[lints]
+workspace = true

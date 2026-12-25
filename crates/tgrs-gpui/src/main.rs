@@ -17,11 +17,11 @@ use tgrs_app::{
 };
 use tgrs_assets::Icon;
 use tgrs_assets::fonts::{Fonts, SIGNS};
+use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
     icons::Icons,
     tokens::{NightPalette, Space, install_fallback, install_theme},
 };
-use tgrs_tdlib::store::Store;
 
 use crate::{
     app::{TelegramApp, bind_app_keys},

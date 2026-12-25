@@ -15,6 +15,7 @@ use tgrs_app::{
     },
     settings::SharedSettings,
 };
+use tgrs_client::store::Store;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
@@ -22,7 +23,6 @@ use tgrs_rune_ui::{
     },
     tokens::{NightPalette, Size},
 };
-use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::screens::DRAWER;

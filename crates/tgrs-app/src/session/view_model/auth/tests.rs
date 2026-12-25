@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 
 use crate::{
     bridge::{AuthPrompt, BackendEvent},

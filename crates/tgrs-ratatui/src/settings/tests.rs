@@ -633,6 +633,22 @@ fn removed_privacy_keys_in_config_are_ignored() {
 }
 
 #[test]
+fn telegram_backend_defaults_to_tdlib_and_accepts_grammers() {
+    let defaults = Env::new().resolve(CliOverrides::default()).unwrap();
+    assert_eq!(defaults.telegram.backend, tgrs_client::BackendKind::Tdlib);
+    assert!(defaults.telegram.database_dir.ends_with("tdlib"));
+
+    let env = Env::new();
+    env.write_config("config.toml", "[telegram]\nbackend = \"grammers\"\n");
+    let resolved = env.resolve(CliOverrides::default()).unwrap();
+    assert_eq!(
+        resolved.telegram.backend,
+        tgrs_client::BackendKind::Grammers
+    );
+    assert!(resolved.telegram.database_dir.ends_with("grammers"));
+}
+
+#[test]
 fn the_editor_is_configured_or_taken_from_the_environment() {
     let env = |vars: &'static [(&'static str, &'static str)]| {
         move |key: &str| {

@@ -119,10 +119,23 @@ pub struct LoggerFile {
     pub keep: Option<usize>,
 }
 
-/// `[telegram]`: TDLib parameters.
+/// Which Telegram backend engine to use (`[telegram] backend`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TelegramBackend {
+    /// TDLib (`tgrs-tdlib`, the default).
+    #[default]
+    Tdlib,
+    /// Native Rust MTProto engine (`tgrs-engine` on our `grammers`).
+    Grammers,
+}
+
+/// `[telegram]`: backend connection parameters.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct TelegramFile {
+    /// Which Telegram backend to run (`tdlib` or `grammers`).
+    pub backend: Option<TelegramBackend>,
     /// The Telegram API id, from my.telegram.org.
     pub api_id: Option<i32>,
     /// The Telegram API hash, from my.telegram.org.

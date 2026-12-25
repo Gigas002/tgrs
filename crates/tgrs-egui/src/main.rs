@@ -18,12 +18,12 @@ use tgrs_assets::{
     Icon,
     fonts::{FontFile, Fonts},
 };
+use tgrs_client::store::Store;
 use tgrs_egui_ui::{
     icons::install_icons,
     tokens::{self, NightPalette, Size, install_theme},
 };
 use tgrs_i18n::t;
-use tgrs_tdlib::store::Store;
 
 use crate::{
     app::TelegramApp,

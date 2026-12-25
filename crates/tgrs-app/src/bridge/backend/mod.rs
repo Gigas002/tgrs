@@ -18,10 +18,7 @@ use std::{
     time::Instant,
 };
 
-use tgrs_tdlib::{
-    client::{Notification, Requests},
-    store::Store,
-};
+use tgrs_client::{Notification, Requests, store::Store};
 use tokio::sync::mpsc::UnboundedSender;
 
 use self::{messages::TypingNotice, queue::Queue};

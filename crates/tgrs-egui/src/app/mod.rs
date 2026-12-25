@@ -16,6 +16,7 @@ use tgrs_app::{
     },
     settings::SharedSettings,
 };
+use tgrs_client::store::Store;
 use tgrs_egui_ui::{
     atoms::{
         label::{line, text},
@@ -24,7 +25,6 @@ use tgrs_egui_ui::{
     molecules::list::ListState,
     tokens::{NightPalette, Size},
 };
-use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::keys::{self, Pressed};

@@ -8,7 +8,7 @@ use tgrs_app::{
     bridge::{AuthPrompt, BackendEvent},
     session::{self, Action as SessionAction, Effects, Session, SessionConfig},
 };
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{

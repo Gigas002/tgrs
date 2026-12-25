@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn td_params_debug_hides_secrets() {
     let params = TdParams {
+        backend: tgrs_core::client::BackendKind::Tdlib,
         api_id: 42,
         api_hash: "api-hash-secret".into(),
         database_dir: "/data/tg".into(),

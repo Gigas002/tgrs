@@ -15,12 +15,12 @@ use tgrs_app::{
     settings::{Gui, SharedSettings},
 };
 use tgrs_assets::{Icon, fonts::Fonts};
+use tgrs_client::store::Store;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     icons::install_icons,
     tokens::{NightPalette, Size},
 };
-use tgrs_tdlib::store::Store;
 
 use crate::{
     app::{Families, TelegramApp, poll, setup, view},

@@ -9154,9 +9154,9 @@ dependencies = [
  "serde",
  "tempfile",
  "tgrs-assets",
+ "tgrs-client",
  "tgrs-core",
  "tgrs-i18n",
- "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -9174,6 +9174,16 @@ dependencies = [
  "fontique",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "tgrs-client"
+version = "0.3.0"
+dependencies = [
+ "tgrs-core",
+ "tgrs-i18n",
+ "tgrs-tdlib",
+ "tokio",
 ]
 
 [[package]]
@@ -9195,10 +9205,10 @@ dependencies = [
  "egui_kittest",
  "tgrs-app",
  "tgrs-assets",
+ "tgrs-client",
  "tgrs-core",
  "tgrs-egui-ui",
  "tgrs-i18n",
- "tgrs-tdlib",
  "tokio",
  "tracing",
  "winit",
@@ -9223,10 +9233,10 @@ dependencies = [
  "gpui_platform",
  "tgrs-app",
  "tgrs-assets",
+ "tgrs-client",
  "tgrs-core",
  "tgrs-gpui-ui",
  "tgrs-i18n",
- "tgrs-tdlib",
  "tokio",
 ]
 
@@ -9261,10 +9271,10 @@ dependencies = [
  "tempfile",
  "tgrs-app",
  "tgrs-assets",
+ "tgrs-client",
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-ratatui-ui",
- "tgrs-tdlib",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -9293,10 +9303,10 @@ dependencies = [
  "rune",
  "tgrs-app",
  "tgrs-assets",
+ "tgrs-client",
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-rune-ui",
- "tgrs-tdlib",
  "tokio",
 ]
 
@@ -9331,8 +9341,8 @@ dependencies = [
  "qrcode",
  "tgrs-app",
  "tgrs-assets",
+ "tgrs-client",
  "tgrs-i18n",
- "tgrs-tdlib",
  "tgrs-xilem-ui",
  "tokio",
  "xilem",

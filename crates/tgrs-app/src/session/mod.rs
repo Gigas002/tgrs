@@ -23,12 +23,12 @@ pub mod view_model;
 
 use std::{collections::HashSet, sync::Arc};
 
+use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, ChatKind, MediaKind, MessageEntry, ProfileField,
     SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender, one_line,
     parse_username,
 };
-use tgrs_tdlib::{client::SendAs, store::Store};
 
 use self::{
     auth::AuthState,

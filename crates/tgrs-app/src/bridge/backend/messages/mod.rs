@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 use tgrs_i18n::t;
 
+use tgrs_client::{Destination, SendAs};
 use tgrs_core::model::ReportStep;
-use tgrs_tdlib::client::{Destination, SendAs};
 
 use super::Backend;
 use crate::{

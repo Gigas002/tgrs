@@ -1,43 +1,22 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use tdlib_rs::enums::{AuthorizationState, ChatList, NotificationType, Update};
-use tdlib_rs::types::{Chat, ChatPosition};
+use tdlib_rs::enums::{AuthorizationState, BlockList, ChatList, NotificationType, Update};
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::convert::{
-    OrderedChat, activity_kind_from_td, apply_message_content, message_entry_from_td,
-    message_sender_from_td, reactions_from_td, sign_in_alert_from_td,
-};
-use crate::store::Store;
-use tgrs_core::model::{MessageAlert, SignInAlert};
+pub use tgrs_core::client::Notification;
+use tgrs_core::model::{ChatPosition, ChatRecord};
+use tgrs_core::store::Store;
 
-/// What changed in the [`Store`], for the UI to react to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Notification {
-    /// Chats were added, reordered or changed (rate limited).
-    ChatListChanged,
-    /// A new message arrived in the open chat (sent or received).
-    OpenChatMessageAdded(i64),
-    /// A message in the open chat changed in place, e.g. its reactions.
-    OpenChatMessageChanged(i64),
-    /// A message in the open chat was pinned or unpinned.
-    OpenChatPinsChanged,
-    /// A topic of the open forum chat changed, or a message arrived in one.
-    OpenChatTopicsChanged,
-    /// A message to notify the user about (see [`super::Requests::enable_notifications`]).
-    NewMessage(MessageAlert),
-    /// Someone logged in to your account and the session isn't confirmed yet.
-    NewSignIn(SignInAlert),
-    /// A followed download progressed or finished.
-    TransferChanged(i32),
-    /// Someone in the open chat started or stopped typing, recording, ...
-    OpenChatActivityChanged,
-    /// The number of unread messages in unmuted chats of the main chat list.
-    UnreadCountChanged(i32),
-}
+use crate::convert::{
+    activity_kind_from_td, apply_message_content, basic_group_full_record_from_td,
+    basic_group_record_from_td, chat_position_from_td, chat_record_from_td, draft_text,
+    file_progress_from_td, is_chat_muted, media_file_from_td, message_entry_from_td,
+    message_sender_from_td, message_topic_from_td, reactions_from_td, sign_in_alert_from_td,
+    supergroup_full_record_from_td, supergroup_record_from_td, topic_info_from_td,
+    topic_state_from_td, user_full_record_from_td, user_record_from_td, user_status_from_td,
+};
 
 /// Minimum gap between two [`Notification::ChatListChanged`] (~1 frame at 60fps).
 const CHAT_LIST_INTERVAL: Duration = Duration::from_millis(16);
@@ -111,7 +90,7 @@ fn replace_sent_message(
 }
 
 /// Updates a chat known to the store; updates for unknown chats are dropped.
-fn with_chat(store: &Store, chat_id: i64, f: impl FnOnce(&mut Chat)) -> bool {
+fn with_chat(store: &Store, chat_id: i64, f: impl FnOnce(&mut ChatRecord)) -> bool {
     match store.chats().get_mut(&chat_id) {
         Some(chat) => {
             f(chat);
@@ -130,8 +109,6 @@ async fn apply(
 ) {
     let open_chat_id = store.open_chat_id().as_i64();
     match update {
-        // The message shown while sending gets its final id: replace it, or
-        // loading the history later shows the message twice
         Update::MessageSendSucceeded(update) => {
             tracing::info!("Message sent: {:?}", update.message.id);
             if update.message.chat_id == open_chat_id {
@@ -151,10 +128,12 @@ async fn apply(
             let _ = auth_tx.send(update.authorization_state);
         }
         Update::User(update) => {
-            store.users().insert(update.user.id, update.user);
+            let user = user_record_from_td(&update.user);
+            store.users().insert(user.id, user);
         }
         Update::File(update) => {
-            if store.apply_file_update(&update.file) {
+            let progress = file_progress_from_td(&update.file);
+            if store.apply_file_progress(&progress) {
                 let _ = notify.send(Notification::TransferChanged(update.file.id));
             }
         }
@@ -165,29 +144,19 @@ async fn apply(
         }
         Update::UserStatus(update) => {
             if let Some(user) = store.users().get_mut(&update.user_id) {
-                user.status = update.status;
+                user.status = user_status_from_td(&update.status);
             }
         }
         Update::BasicGroup(update) => {
-            store
-                .basic_groups()
-                .insert(update.basic_group.id, update.basic_group);
+            let group = basic_group_record_from_td(&update.basic_group);
+            store.basic_groups().insert(group.id, group);
         }
         Update::Supergroup(update) => {
-            store
-                .supergroups()
-                .insert(update.supergroup.id, update.supergroup);
-        }
-        Update::SecretChat(update) => {
-            store
-                .secret_chats()
-                .insert(update.secret_chat.id, update.secret_chat);
+            let group = supergroup_record_from_td(&update.supergroup);
+            store.supergroups().insert(group.id, group);
         }
         Update::NewChat(update) => {
-            let mut chat = update.chat;
-            store.chats().insert(chat.id, chat.clone());
-            let positions = std::mem::take(&mut chat.positions);
-            set_chat_positions(store, &mut chat, positions);
+            store.upsert_chat(chat_record_from_td(&update.chat));
             throttle.request(notify);
         }
         Update::ChatTitle(update) => {
@@ -196,36 +165,36 @@ async fn apply(
             }
         }
         Update::ChatPhoto(update) => {
-            with_chat(store, update.chat_id, |chat| chat.photo = update.photo);
-        }
-        Update::ChatPermissions(update) => {
             with_chat(store, update.chat_id, |chat| {
-                chat.permissions = update.permissions
+                chat.photo = update.photo.as_ref().map(|p| media_file_from_td(&p.small));
             });
         }
         Update::ChatLastMessage(update) => {
-            // Also received when a message is edited
+            let last_message = update.last_message.as_ref().map(message_entry_from_td);
+            let positions: Vec<ChatPosition> =
+                update.positions.iter().map(chat_position_from_td).collect();
             let changed = with_chat(store, update.chat_id, |chat| {
-                chat.last_message = update.last_message;
-                set_chat_positions(store, chat, update.positions);
+                chat.last_message = last_message;
+                store.set_chat_positions(chat, positions);
             });
             if changed {
                 throttle.request(notify);
             }
         }
         Update::ChatPosition(update) if is_indexed(&update.position.list) => {
+            let next = chat_position_from_td(&update.position);
             let changed = with_chat(store, update.chat_id, |chat| {
                 let mut positions: Vec<ChatPosition> = Vec::new();
-                if update.position.order != 0 {
-                    positions.push(update.position.clone());
+                if next.order != 0 {
+                    positions.push(next.clone());
                 }
                 positions.extend(
                     chat.positions
                         .iter()
-                        .filter(|p| p.list != update.position.list)
+                        .filter(|p| p.list != next.list)
                         .cloned(),
                 );
-                set_chat_positions(store, chat, positions);
+                store.set_chat_positions(chat, positions);
             });
             if changed {
                 throttle.request(notify);
@@ -248,79 +217,33 @@ async fn apply(
                 throttle.request(notify);
             }
         }
-        Update::ChatActionBar(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.action_bar = update.action_bar
-            });
-        }
-        Update::ChatAvailableReactions(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.available_reactions = update.available_reactions
-            });
-        }
         Update::ChatUnreadMentionCount(update) => {
             with_chat(store, update.chat_id, |chat| {
-                chat.unread_mention_count = update.unread_mention_count
+                chat.unread_mention_count = update.unread_mention_count;
             });
         }
         Update::MessageMentionRead(update) => {
             with_chat(store, update.chat_id, |chat| {
-                chat.unread_mention_count = update.unread_mention_count
-            });
-        }
-        Update::ChatReplyMarkup(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.reply_markup_message_id =
-                    update.reply_markup_message.as_ref().map_or(0, |m| m.id);
+                chat.unread_mention_count = update.unread_mention_count;
             });
         }
         Update::ChatDraftMessage(update) => {
+            let draft = draft_text(update.draft_message.as_ref());
+            let positions: Vec<ChatPosition> =
+                update.positions.iter().map(chat_position_from_td).collect();
             with_chat(store, update.chat_id, |chat| {
-                chat.draft_message = update.draft_message;
-                set_chat_positions(store, chat, update.positions);
-            });
-        }
-        Update::ChatMessageSender(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.message_sender_id = update.message_sender_id
-            });
-        }
-        Update::ChatMessageAutoDeleteTime(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.message_auto_delete_time = update.message_auto_delete_time
+                chat.draft = draft;
+                store.set_chat_positions(chat, positions);
             });
         }
         Update::ChatNotificationSettings(update) => {
-            // Muted chats are dimmed in the chat list
+            let muted = is_chat_muted(&update.notification_settings);
             let changed = with_chat(store, update.chat_id, |chat| {
-                chat.notification_settings = update.notification_settings
+                chat.is_muted = muted;
             });
             if changed {
                 throttle.request(notify);
             }
-        }
-        Update::ChatPendingJoinRequests(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.pending_join_requests = update.pending_join_requests
-            });
-        }
-        Update::ChatBackground(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.background = update.background
-            });
-        }
-        Update::ChatTheme(update) => {
-            with_chat(store, update.chat_id, |chat| chat.theme = update.theme);
-        }
-        Update::ChatUnreadReactionCount(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.unread_reaction_count = update.unread_reaction_count
-            });
-        }
-        Update::ChatDefaultDisableNotification(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.default_disable_notification = update.default_disable_notification
-            });
         }
         Update::ChatIsMarkedAsUnread(update) => {
             let changed = with_chat(store, update.chat_id, |chat| {
@@ -331,44 +254,36 @@ async fn apply(
             }
         }
         Update::ChatBlockList(update) => {
+            let blocked = update.block_list == Some(BlockList::Main);
             with_chat(store, update.chat_id, |chat| {
-                chat.block_list = update.block_list
-            });
-        }
-        Update::ChatHasScheduledMessages(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.has_scheduled_messages = update.has_scheduled_messages
-            });
-        }
-        Update::MessageUnreadReactions(update) => {
-            with_chat(store, update.chat_id, |chat| {
-                chat.unread_reaction_count = update.unread_reaction_count
+                chat.is_blocked = blocked;
             });
         }
         Update::UserFullInfo(update) => {
-            store
-                .users_full_info()
-                .insert(update.user_id, update.user_full_info);
+            store.users_full_info().insert(
+                update.user_id,
+                user_full_record_from_td(&update.user_full_info),
+            );
         }
         Update::BasicGroupFullInfo(update) => {
-            store
-                .basic_groups_full_info()
-                .insert(update.basic_group_id, update.basic_group_full_info);
+            store.basic_groups_full_info().insert(
+                update.basic_group_id,
+                basic_group_full_record_from_td(&update.basic_group_full_info),
+            );
         }
         Update::SupergroupFullInfo(update) => {
-            store
-                .supergroups_full_info()
-                .insert(update.supergroup_id, update.supergroup_full_info);
+            store.supergroups_full_info().insert(
+                update.supergroup_id,
+                supergroup_full_record_from_td(&update.supergroup_full_info),
+            );
         }
-        // Only the open chat's messages are cached; updates for other chats are ignored.
         Update::NewMessage(update) if update.message.chat_id == open_chat_id => {
             let message = update.message;
             let entry = message_entry_from_td(&message);
-            let topic = message.topic_id.as_ref();
+            let topic = message.topic_id.as_ref().and_then(message_topic_from_td);
             if store.add_open_chat_topic_message(topic, &entry) {
                 let _ = notify.send(Notification::OpenChatTopicsChanged);
             }
-            // A forum shows only the open topic's messages
             if !store.shows_message_topic(topic) {
                 return;
             }
@@ -376,7 +291,6 @@ async fn apply(
                 .open_chat_messages()
                 .insert_messages(std::iter::once(entry));
             let _ = notify.send(Notification::OpenChatMessageAdded(message.id));
-            // Let the main loop process the message before blocking in receive() again.
             tokio::task::yield_now().await;
         }
         Update::MessageContent(update) if update.chat_id == open_chat_id => {
@@ -408,11 +322,6 @@ async fn apply(
             }
         }
         Update::DeleteMessages(update) if update.chat_id == open_chat_id => {
-            // from_cache: TDLib evicted messages from its local cache (it does so
-            // after a while idle); they still exist on the server. Our own copies stay,
-            // and nothing needs reloading: loading older history here grew the cache
-            // past its limit on every eviction, until the newest messages (and the
-            // reader's position) were dropped.
             if update.from_cache {
                 tracing::debug!(
                     chat_id = update.chat_id,
@@ -431,25 +340,28 @@ async fn apply(
                 messages.remove_message(*id);
             }
             drop(messages);
-            // The chat's last message may have changed
             throttle.request(notify);
         }
-        // Notifications shown before a restart (updateActiveNotifications) are
-        // not repeated; edits of shown ones (updateNotification) are ignored.
         Update::NotificationGroup(update) => {
             for notification in update.added_notifications {
                 if let NotificationType::NewMessage(new) = notification.r#type {
-                    let alert =
-                        store.message_alert(&new.message, new.show_preview, notification.is_silent);
+                    let entry = message_entry_from_td(&new.message);
+                    let alert = store.message_alert(
+                        new.message.chat_id,
+                        &entry,
+                        new.show_preview,
+                        notification.is_silent,
+                    );
                     let _ = notify.send(Notification::NewMessage(alert));
                 }
             }
         }
         Update::ChatAction(update) => {
+            let topic = update.topic_id.as_ref().and_then(message_topic_from_td);
             let open = store.set_chat_activity(
                 update.chat_id,
                 message_sender_from_td(&update.sender_id),
-                update.topic_id,
+                topic,
                 activity_kind_from_td(&update.action),
                 std::time::Instant::now(),
             );
@@ -463,13 +375,13 @@ async fn apply(
             ));
         }
         Update::ForumTopicInfo(update) => {
-            let changed = store.set_open_chat_topic_info(&update.info);
+            let changed = store.set_open_chat_topic_info(&topic_info_from_td(&update.info));
             if changed {
                 let _ = notify.send(Notification::OpenChatTopicsChanged);
             }
         }
         Update::ForumTopic(update) => {
-            let changed = store.update_open_chat_topic(&update);
+            let changed = store.update_open_chat_topic(&topic_state_from_td(&update));
             if changed {
                 let _ = notify.send(Notification::OpenChatTopicsChanged);
             }
@@ -481,42 +393,4 @@ async fn apply(
 /// Whether a chat list is kept ordered in the store: the main one and the archive.
 fn is_indexed(list: &ChatList) -> bool {
     matches!(list, ChatList::Main | ChatList::Archive)
-}
-
-/// Lock `chats` before calling (see [`Store::chat_list`]).
-fn set_chat_positions(store: &Store, chat: &mut Chat, positions: Vec<ChatPosition>) {
-    let mut chats_index = store.chats_index();
-    let mut archive_index = store.archive_index();
-    for position in &chat.positions {
-        if let Some(index) = index_of(&position.list, &mut chats_index, &mut archive_index) {
-            index.remove(&OrderedChat {
-                position: position.clone(),
-                chat_id: chat.id,
-            });
-        }
-    }
-
-    chat.positions = positions;
-
-    for position in &chat.positions {
-        if let Some(index) = index_of(&position.list, &mut chats_index, &mut archive_index) {
-            index.insert(OrderedChat {
-                position: position.clone(),
-                chat_id: chat.id,
-            });
-        }
-    }
-}
-
-/// The index of `list` among the store's, see [`is_indexed`].
-fn index_of<'a>(
-    list: &ChatList,
-    chats_index: &'a mut BTreeSet<OrderedChat>,
-    archive_index: &'a mut BTreeSet<OrderedChat>,
-) -> Option<&'a mut BTreeSet<OrderedChat>> {
-    match list {
-        ChatList::Main => Some(chats_index),
-        ChatList::Archive => Some(archive_index),
-        ChatList::Folder(_) => None,
-    }
 }

@@ -27,11 +27,11 @@ use tgrs_app::{
     },
     settings::SharedSettings,
 };
+use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
     atoms::text_box::composer_state,
     tokens::{NightPalette, text_font},
 };
-use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 /// The shortcut at this place in the session's list was pressed.

@@ -6,12 +6,12 @@ use std::{
 };
 
 use tgrs_assets::Tokens;
-use tgrs_tdlib::client::{Proxy, ProxyKind, TdLogging, TdParams};
+use tgrs_client::{BackendKind, ClientParams as TdParams, Proxy, ProxyKind, TdLogging};
 
 use crate::{
     config::{
         self, ConfigError, CredentialStore, FileChooser, FileConfig, GuiFile, LogLevel, ProxyFile,
-        ProxyType, Rotation,
+        ProxyType, Rotation, TelegramBackend,
     },
     utils::{self, AppDirs, PathsError, XdgDirs},
 };
@@ -481,14 +481,23 @@ where
     P: Fn(&'static str, Option<PathBuf>) -> Result<Option<PathBuf>, SharedSettingsError>,
 {
     let tg = &file.telegram;
+    let backend = match tg.backend.unwrap_or_default() {
+        TelegramBackend::Tdlib => BackendKind::Tdlib,
+        TelegramBackend::Grammers => BackendKind::Grammers,
+    };
+    let default_dir_name = match backend {
+        BackendKind::Tdlib => "tdlib",
+        BackendKind::Grammers => "grammers",
+    };
     Ok(TdParams {
+        backend,
         api_id: tg.api_id.unwrap_or(DEFAULT_API_ID),
         api_hash: tg
             .api_hash
             .clone()
             .unwrap_or_else(|| DEFAULT_API_HASH.to_owned()),
         database_dir: from_config("telegram.database_dir", tg.database_dir.clone())?
-            .unwrap_or_else(|| dirs.data.join("tdlib")),
+            .unwrap_or_else(|| dirs.data.join(default_dir_name)),
         database_encryption_key: String::new(),
         use_file_database: tg.use_file_database.unwrap_or(true),
         use_chat_info_database: tg.use_chat_info_database.unwrap_or(true),

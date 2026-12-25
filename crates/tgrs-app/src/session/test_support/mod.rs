@@ -2,8 +2,8 @@
 
 use std::{collections::HashMap, sync::Arc};
 
+use tgrs_client::store::Store;
 use tgrs_core::model::MessageEntry;
-use tgrs_tdlib::store::Store;
 
 use super::{Action, Clock, Effects, Session, SessionConfig};
 use crate::{

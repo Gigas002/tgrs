@@ -2,11 +2,11 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use tgrs_core::model::TdChatList;
-use tgrs_tdlib::{
-    client::{Authenticator, Client, Notification, TdLogging, TdParams},
+use tgrs_client::{
+    Authenticator, Client, ClientError, ClientParams as TdParams, Notification, TdLogging,
     store::Store,
 };
+use tgrs_core::model::TdChatList;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::{
@@ -24,6 +24,10 @@ pub enum ConnectError {
     /// The database's key can't be used.
     #[error(transparent)]
     DatabaseKey(#[from] DatabaseKeyError),
+
+    /// The configured Telegram backend could not be opened.
+    #[error(transparent)]
+    Backend(#[from] ClientError),
 
     /// Signing in didn't finish.
     #[error("not authorized")]
@@ -48,15 +52,15 @@ impl Connection {
         tdlib_log: &TdLogging,
         credentials: CredentialStore,
         store: Arc<Store>,
-    ) -> Result<Self, DatabaseKeyError> {
+    ) -> Result<Self, ConnectError> {
         let database_dir = params.database_dir.clone();
         let mut keychain = database::open(credentials)?;
         params.database_encryption_key =
             database::load_key(&mut keychain, credentials, &database_dir)?;
-        if let Err(e) = tgrs_tdlib::client::configure_logging(tdlib_log) {
-            tracing::error!("failed to set up the TDLib log: {}", e.message);
+        if let Err(e) = tgrs_client::configure_logging(params.backend, tdlib_log) {
+            tracing::error!("failed to set up the backend log: {}", e.message);
         }
-        let mut client = Client::new(store, params);
+        let mut client = Client::open(store, params)?;
         let (notify, notifications) = tokio::sync::mpsc::unbounded_channel();
         client.start(notify);
         client.set_logging(tdlib_log).await;

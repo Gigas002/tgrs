@@ -8,7 +8,7 @@ use crossterm::{
     terminal,
 };
 use qrcode::{QrCode, render::unicode::Dense1x2};
-use tgrs_tdlib::client::{Authenticator, Login};
+use tgrs_client::{Authenticator, Login};
 
 /// Prompts on stdout and reads answers from stdin.
 #[derive(Default)]
