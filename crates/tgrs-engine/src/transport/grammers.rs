@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use grammers_client::client::PasswordToken;
@@ -137,6 +137,14 @@ impl EngineSessionAdapter {
         self.memory.set_dc_option(&opt).await?;
         self.memory.set_home_dc_id(dc_id).await?;
         Ok(())
+    }
+
+    /// Clears any cached auth key for `dc_id` (used when Telegram rejects a stale key with `-404`).
+    pub async fn clear_auth_key(&self, dc_id: i32) {
+        if let Ok(Some(mut opt)) = self.memory.dc_option(dc_id) {
+            opt.auth_key = None;
+            let _ = self.memory.set_dc_option(&opt).await;
+        }
     }
 
     /// Returns the currently cached 256-byte auth key for `dc_id`, if present.
@@ -519,6 +527,78 @@ impl GrammersTransport {
         Ok(self.build_authorized_challenge(record))
     }
 
+    async fn export_login_token(&self) -> Result<AuthChallenge, ClientError> {
+        let client = self.ensure_client().await?;
+        let req = tl::functions::auth::ExportLoginToken {
+            api_id: self.params.api_id,
+            api_hash: self.params.api_hash.clone(),
+            except_ids: Vec::new(),
+        };
+        let res = client.invoke(&req).await;
+        match res {
+            Ok(tl::enums::auth::LoginToken::Token(tok)) => {
+                let encoded = URL_SAFE_NO_PAD.encode(&tok.token);
+                Ok(AuthChallenge::WaitQrConfirmation {
+                    link: format!("tg://login?token={encoded}"),
+                })
+            }
+            Ok(tl::enums::auth::LoginToken::MigrateTo(mig)) => {
+                tracing::info!(dc_id = mig.dc_id, "QR login migrating to DC");
+                let _ = self.session.set_home_dc_id(mig.dc_id).await;
+                let import = tl::functions::auth::ImportLoginToken { token: mig.token };
+                match client.invoke_in_dc(mig.dc_id, &import).await {
+                    Ok(tl::enums::auth::LoginToken::Success(s)) => match s.authorization {
+                        tl::enums::auth::Authorization::Authorization(auth) => {
+                            tracing::info!("QR login succeeded after DC migration");
+                            self.finish_authorization(&client, auth).await
+                        }
+                        tl::enums::auth::Authorization::SignUpRequired(_) => {
+                            Ok(AuthChallenge::NeedRegistration)
+                        }
+                    },
+                    Ok(tl::enums::auth::LoginToken::Token(tok)) => {
+                        let encoded = URL_SAFE_NO_PAD.encode(&tok.token);
+                        Ok(AuthChallenge::WaitQrConfirmation {
+                            link: format!("tg://login?token={encoded}"),
+                        })
+                    }
+                    Ok(tl::enums::auth::LoginToken::MigrateTo(_)) => {
+                        Err(ClientError::new(500, "UNEXPECTED_NESTED_QR_MIGRATION"))
+                    }
+                    Err(InvocationError::Rpc(ref rpc)) if rpc.name == "SESSION_PASSWORD_NEEDED" => {
+                        tracing::info!("QR login requires 2FA password after DC migration");
+                        let tl::enums::account::Password::Password(pw) = client
+                            .invoke(&tl::functions::account::GetPassword {})
+                            .await
+                            .map_err(map_invocation_error)?;
+                        *self.password_token.lock().unwrap() = Some(PasswordToken::new(pw));
+                        Ok(AuthChallenge::NeedPassword)
+                    }
+                    Err(e) => Err(map_invocation_error(e)),
+                }
+            }
+            Ok(tl::enums::auth::LoginToken::Success(s)) => match s.authorization {
+                tl::enums::auth::Authorization::Authorization(auth) => {
+                    tracing::info!("QR login succeeded");
+                    self.finish_authorization(&client, auth).await
+                }
+                tl::enums::auth::Authorization::SignUpRequired(_) => {
+                    Ok(AuthChallenge::NeedRegistration)
+                }
+            },
+            Err(InvocationError::Rpc(ref rpc)) if rpc.name == "SESSION_PASSWORD_NEEDED" => {
+                tracing::info!("QR login requires 2FA password");
+                let tl::enums::account::Password::Password(pw) = client
+                    .invoke(&tl::functions::account::GetPassword {})
+                    .await
+                    .map_err(map_invocation_error)?;
+                *self.password_token.lock().unwrap() = Some(PasswordToken::new(pw));
+                Ok(AuthChallenge::NeedPassword)
+            }
+            Err(e) => Err(map_invocation_error(e)),
+        }
+    }
+
     fn build_authorized_challenge(&self, user: UserRecord) -> AuthChallenge {
         let dc_id = self.session.home_dc_id().unwrap_or(2);
         let auth_key = self
@@ -540,10 +620,12 @@ impl MtprotoTransport for GrammersTransport {
         existing_key: Option<&'a [u8]>,
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
         Box::pin(async move {
+            let mut seeded = false;
             if let Some(key) = existing_key
                 && key.len() == 256
             {
                 let _ = self.session.seed_auth_key(dc_id, key).await;
+                seeded = true;
             }
             let client = self.ensure_client().await?;
             match client.is_authorized().await {
@@ -552,6 +634,23 @@ impl MtprotoTransport for GrammersTransport {
                     Ok(self.build_authorized_challenge(me))
                 }
                 Ok(false) => Ok(AuthChallenge::NeedLogin),
+                Err(e) if seeded && e.to_string().contains("-404") => {
+                    tracing::warn!(
+                        dc_id,
+                        "persisted auth key rejected with -404; negotiating fresh key"
+                    );
+                    *self.pool.lock().await = None;
+                    self.session.clear_auth_key(dc_id).await;
+                    let fresh_client = self.ensure_client().await?;
+                    match fresh_client.is_authorized().await {
+                        Ok(true) => {
+                            let me = self.get_me().await?;
+                            Ok(self.build_authorized_challenge(me))
+                        }
+                        Ok(false) => Ok(AuthChallenge::NeedLogin),
+                        Err(err) => Err(map_invocation_error(err)),
+                    }
+                }
                 Err(e) => Err(map_invocation_error(e)),
             }
         })
@@ -802,69 +901,13 @@ impl MtprotoTransport for GrammersTransport {
     }
 
     fn request_qr_login(&self) -> BoxFuture<'_, Result<AuthChallenge, ClientError>> {
-        self.poll_qr_login()
+        Box::pin(async move { self.export_login_token().await })
     }
 
     fn poll_qr_login(&self) -> BoxFuture<'_, Result<AuthChallenge, ClientError>> {
         Box::pin(async move {
-            let client = self.ensure_client().await?;
-            let req = tl::functions::auth::ExportLoginToken {
-                api_id: self.params.api_id,
-                api_hash: self.params.api_hash.clone(),
-                except_ids: Vec::new(),
-            };
-            let res = client.invoke(&req).await;
-            match res {
-                Ok(tl::enums::auth::LoginToken::Token(tok)) => {
-                    let encoded = URL_SAFE_NO_PAD.encode(&tok.token);
-                    Ok(AuthChallenge::WaitQrConfirmation {
-                        link: format!("tg://login?token={encoded}"),
-                    })
-                }
-                Ok(tl::enums::auth::LoginToken::MigrateTo(mig)) => {
-                    let _ = self.session.set_home_dc_id(mig.dc_id).await;
-                    let import = tl::functions::auth::ImportLoginToken { token: mig.token };
-                    match client.invoke_in_dc(mig.dc_id, &import).await {
-                        Ok(tl::enums::auth::LoginToken::Success(s)) => {
-                            let user = authorization_user(s.authorization)?;
-                            Ok(self.build_authorized_challenge(user))
-                        }
-                        Ok(tl::enums::auth::LoginToken::Token(tok)) => {
-                            let encoded = URL_SAFE_NO_PAD.encode(&tok.token);
-                            Ok(AuthChallenge::WaitQrConfirmation {
-                                link: format!("tg://login?token={encoded}"),
-                            })
-                        }
-                        Ok(tl::enums::auth::LoginToken::MigrateTo(_)) => {
-                            Err(ClientError::new(500, "UNEXPECTED_NESTED_QR_MIGRATION"))
-                        }
-                        Err(InvocationError::Rpc(ref rpc))
-                            if rpc.name == "SESSION_PASSWORD_NEEDED" =>
-                        {
-                            let tl::enums::account::Password::Password(pw) = client
-                                .invoke(&tl::functions::account::GetPassword {})
-                                .await
-                                .map_err(map_invocation_error)?;
-                            *self.password_token.lock().unwrap() = Some(PasswordToken::new(pw));
-                            Ok(AuthChallenge::NeedPassword)
-                        }
-                        Err(e) => Err(map_invocation_error(e)),
-                    }
-                }
-                Ok(tl::enums::auth::LoginToken::Success(s)) => {
-                    let user = authorization_user(s.authorization)?;
-                    Ok(self.build_authorized_challenge(user))
-                }
-                Err(InvocationError::Rpc(ref rpc)) if rpc.name == "SESSION_PASSWORD_NEEDED" => {
-                    let tl::enums::account::Password::Password(pw) = client
-                        .invoke(&tl::functions::account::GetPassword {})
-                        .await
-                        .map_err(map_invocation_error)?;
-                    *self.password_token.lock().unwrap() = Some(PasswordToken::new(pw));
-                    Ok(AuthChallenge::NeedPassword)
-                }
-                Err(e) => Err(map_invocation_error(e)),
-            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            self.export_login_token().await
         })
     }
 
@@ -2817,21 +2860,6 @@ fn user_enum_from_tl(user: &tl::enums::User) -> UserRecord {
             id: e.id,
             ..UserRecord::default()
         },
-    }
-}
-
-fn authorization_user(auth: tl::enums::auth::Authorization) -> Result<UserRecord, ClientError> {
-    match auth {
-        tl::enums::auth::Authorization::Authorization(a) => match a.user {
-            tl::enums::User::User(u) => Ok(user_from_tl(&u)),
-            tl::enums::User::Empty(e) => Ok(UserRecord {
-                id: e.id,
-                ..UserRecord::default()
-            }),
-        },
-        tl::enums::auth::Authorization::SignUpRequired(_) => {
-            Err(ClientError::new(400, "SIGN_UP_REQUIRED"))
-        }
     }
 }
 

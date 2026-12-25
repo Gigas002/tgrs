@@ -261,8 +261,25 @@ impl Client {
             }
         };
 
-        const MAX_AUTH_STEPS: usize = 32;
-        for _ in 0..MAX_AUTH_STEPS {
+        const MAX_INTERACTIVE_STEPS: usize = 32;
+        const MAX_QR_POLLS: usize = 150;
+        let mut interactive_steps = 0usize;
+        let mut qr_polls = 0usize;
+        let mut last_qr_link: Option<String> = None;
+        loop {
+            let is_qr_poll = matches!(challenge, AuthChallenge::WaitQrConfirmation { .. });
+            if is_qr_poll {
+                qr_polls += 1;
+                if qr_polls > MAX_QR_POLLS {
+                    auth.report_error("QR login timed out; please try again");
+                    return;
+                }
+            } else {
+                interactive_steps += 1;
+                if interactive_steps > MAX_INTERACTIVE_STEPS {
+                    break;
+                }
+            }
             match challenge {
                 AuthChallenge::Authorized {
                     user,
@@ -388,7 +405,10 @@ impl Client {
                     if !auth.can_answer() {
                         return;
                     }
-                    auth.confirm_link(&link);
+                    if last_qr_link.as_deref() != Some(link.as_str()) {
+                        auth.confirm_link(&link);
+                        last_qr_link = Some(link);
+                    }
                     match self.shared.transport.poll_qr_login().await {
                         Ok(next) => challenge = next,
                         Err(err) => {
