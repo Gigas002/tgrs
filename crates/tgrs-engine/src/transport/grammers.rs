@@ -185,11 +185,18 @@ impl Session for EngineSessionAdapter {
         Box::pin(async move {
             self.memory.set_dc_option(&dc_option).await?;
             if let Some(auth_key) = dc_option.auth_key {
-                let now = unix_now();
-                self.db
-                    .save_auth_key(dc_option.id, &self.encryption_key, &auth_key, now)
-                    .await
-                    .map_err(|e| EngineSessionError(e.to_string()))?;
+                // Only write if the DB does not already hold an encrypted key while our copy is
+                // still empty (which happens after `Client::set_database_encryption_key` rotates
+                // keys into the system keychain).
+                let should_write = !self.encryption_key.is_empty()
+                    || !self.db.has_encrypted_auth_keys().await.unwrap_or(false);
+                if should_write {
+                    let now = unix_now();
+                    self.db
+                        .save_auth_key(dc_option.id, &self.encryption_key, &auth_key, now)
+                        .await
+                        .map_err(|e| EngineSessionError(e.to_string()))?;
+                }
             }
             Ok(())
         })
@@ -682,6 +689,22 @@ impl MtprotoTransport for GrammersTransport {
         existing_key: Option<&'a [u8]>,
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
         Box::pin(async move {
+            // Seed any other persisted DC keys (e.g. for multi-DC media/avatar downloads)
+            // before setting the account's home DC key.
+            if let Ok(dcs) = self.session.db.list_auth_key_dcs().await {
+                for other_dc in dcs {
+                    if other_dc != dc_id
+                        && let Ok(Some(key)) = self
+                            .session
+                            .db
+                            .load_auth_key(other_dc, &self.session.encryption_key)
+                            .await
+                        && key.len() == 256
+                    {
+                        let _ = self.session.seed_auth_key(other_dc, &key).await;
+                    }
+                }
+            }
             let mut seeded = false;
             if let Some(key) = existing_key
                 && key.len() == 256

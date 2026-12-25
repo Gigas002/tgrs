@@ -240,7 +240,25 @@ impl Client {
     pub async fn authorize(&mut self, auth: &mut impl Authenticator) {
         let _ = self.hydrate_from_db().await;
         let enc_key = self.shared.encryption_key();
-        let existing_key = match self.shared.db.load_auth_key(2, &enc_key).await {
+        let home_dc = match self.shared.db.load_home_dc_id().await {
+            Ok(Some(dc)) => dc,
+            Ok(None) => {
+                // Backward compatibility for sessions created before `home_dc_id` was persisted:
+                // prefer any stored non-default DC (e.g. DC 1/3/4/5 after migration), else DC 2.
+                let stored = self.shared.db.list_auth_key_dcs().await.unwrap_or_default();
+                stored
+                    .iter()
+                    .copied()
+                    .find(|&dc| dc != 2)
+                    .or_else(|| stored.first().copied())
+                    .unwrap_or(2)
+            }
+            Err(err) => {
+                auth.report_error(&err.to_string());
+                return;
+            }
+        };
+        let existing_key = match self.shared.db.load_auth_key(home_dc, &enc_key).await {
             Ok(key) => key,
             Err(err) => {
                 auth.report_error(&err.to_string());
@@ -251,7 +269,7 @@ impl Client {
         let mut challenge = match self
             .shared
             .transport
-            .auth_state(2, existing_key.as_deref().map(Vec::as_slice))
+            .auth_state(home_dc, existing_key.as_deref().map(Vec::as_slice))
             .await
         {
             Ok(c) => c,
@@ -296,6 +314,7 @@ impl Client {
                         auth.report_error(&err.to_string());
                         return;
                     }
+                    let _ = self.shared.db.save_home_dc_id(dc_id).await;
                     let _ = self.shared.db.save_me_id(user.id).await;
                     let _ = self.shared.db.upsert_user(&user, now).await;
                     self.shared.store.set_me(user.id);

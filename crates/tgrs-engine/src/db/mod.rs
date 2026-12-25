@@ -284,6 +284,22 @@ impl EngineDb {
         self.set_meta("me_id", &me_id.to_string()).await
     }
 
+    /// Loads the persisted home datacenter id (`None` if unset).
+    pub async fn load_home_dc_id(&self) -> Result<Option<i32>, DbError> {
+        match self.get_meta("home_dc_id").await? {
+            Some(s) => s
+                .parse::<i32>()
+                .map(Some)
+                .map_err(|e| DbError::Codec(e.to_string())),
+            None => Ok(None),
+        }
+    }
+
+    /// Persists the authorized account's home datacenter id.
+    pub async fn save_home_dc_id(&self, dc_id: i32) -> Result<(), DbError> {
+        self.set_meta("home_dc_id", &dc_id.to_string()).await
+    }
+
     /// Encrypts `auth_key` under `encryption_key` (bound to `dc_id`) and saves it.
     pub async fn save_auth_key(
         &self,
