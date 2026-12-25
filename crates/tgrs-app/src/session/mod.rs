@@ -644,6 +644,7 @@ impl Session {
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
             Action::SubmitAuth => {
                 if let Some(answer) = self.auth.answer() {
+                    self.auth.error = None;
                     fx.send(BackendCommand::Auth(answer));
                 }
             }

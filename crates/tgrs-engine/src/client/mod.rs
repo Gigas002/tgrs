@@ -294,7 +294,14 @@ impl Client {
                     }
                     match self.shared.transport.submit_login_code(&code).await {
                         Ok(next) => challenge = next,
-                        Err(err) => auth.report_error(&err.message),
+                        Err(err) => {
+                            tracing::warn!(
+                                code = err.code,
+                                message = %err.message,
+                                "verification code rejected"
+                            );
+                            auth.report_error(&err.message);
+                        }
                     }
                 }
                 AuthChallenge::NeedEmailAddress => {

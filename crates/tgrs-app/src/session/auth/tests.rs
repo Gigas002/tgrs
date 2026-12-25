@@ -40,3 +40,12 @@ fn a_new_step_clears_fields_and_error() {
     assert_eq!(s, state(AuthPrompt::Code, "", ""));
     assert!(!s.is_ready());
 }
+
+#[test]
+fn reprompting_the_same_step_keeps_the_error_visible() {
+    let mut s = state(AuthPrompt::Code, "22222", "");
+    s.error = Some("PHONE_CODE_INVALID".into());
+    s.set_prompt(AuthPrompt::Code);
+    assert_eq!(s.input, "");
+    assert_eq!(s.error.as_deref(), Some("PHONE_CODE_INVALID"));
+}

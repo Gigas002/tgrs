@@ -11,12 +11,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use grammers_client::client::{LoginToken, PasswordToken};
+use grammers_client::client::PasswordToken;
 use grammers_client::{Client as GrammersClient, SignInError};
 use grammers_mtsender::{ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle};
 use grammers_session::storages::{MemorySession, MemorySessionError};
 use grammers_session::types::{
-    DcOption, PeerId, PeerInfo, UpdateState as SessionUpdateState, UpdatesState,
+    DcOption, PeerAuth, PeerId, PeerInfo, UpdateState as SessionUpdateState, UpdatesState,
 };
 use grammers_session::{BoxFuture as SessionBoxFuture, Session};
 use grammers_tl_types as tl;
@@ -91,6 +91,7 @@ impl EngineSessionAdapter {
                 (3, [149, 154, 175, 117]),
             ];
             let mut data = grammers_session::SessionData::default();
+            data.dc_options.clear();
             for (id, octets) in test_dcs {
                 let v4 = Ipv4Addr::from(octets);
                 let v6 = v4.to_ipv6_mapped();
@@ -312,12 +313,18 @@ impl Drop for ActivePool {
     }
 }
 
+#[derive(Clone)]
+struct PendingLogin {
+    phone: String,
+    phone_code_hash: String,
+}
+
 /// Live MTProto transport implementing [`MtprotoTransport`] via our `grammers` fork.
 pub struct GrammersTransport {
     params: ClientParams,
     session: Arc<EngineSessionAdapter>,
     pool: AsyncMutex<Option<ActivePool>>,
-    login_token: Mutex<Option<LoginToken>>,
+    pending_login: Mutex<Option<PendingLogin>>,
     password_token: Mutex<Option<PasswordToken>>,
     peers: Mutex<PeerCache>,
 }
@@ -343,7 +350,7 @@ impl GrammersTransport {
             params,
             session,
             pool: AsyncMutex::new(None),
-            login_token: Mutex::new(None),
+            pending_login: Mutex::new(None),
             password_token: Mutex::new(None),
             peers: Mutex::new(PeerCache::default()),
         }
@@ -476,6 +483,42 @@ impl GrammersTransport {
         }
     }
 
+    async fn finish_authorization(
+        &self,
+        client: &GrammersClient,
+        auth: tl::types::auth::Authorization,
+    ) -> Result<AuthChallenge, ClientError> {
+        let user_enum = auth.user;
+        self.remember_users(std::slice::from_ref(&user_enum));
+        if let tl::enums::User::User(ref u) = user_enum {
+            let _ = self
+                .session
+                .cache_peer(PeerInfo::User {
+                    id: u.id,
+                    auth: u.access_hash.map(PeerAuth::from_hash),
+                    bot: Some(u.bot),
+                    is_self: Some(true),
+                })
+                .await;
+        }
+        if let Ok(tl::enums::updates::State::State(state)) =
+            client.invoke(&tl::functions::updates::GetState {}).await
+        {
+            let _ = self
+                .session
+                .set_update_state(SessionUpdateState::All(UpdatesState {
+                    pts: state.pts,
+                    qts: state.qts,
+                    date: state.date,
+                    seq: state.seq,
+                    channels: Vec::new(),
+                }))
+                .await;
+        }
+        let record = user_enum_from_tl(&user_enum);
+        Ok(self.build_authorized_challenge(record))
+    }
+
     fn build_authorized_challenge(&self, user: UserRecord) -> AuthChallenge {
         let dc_id = self.session.home_dc_id().unwrap_or(2);
         let auth_key = self
@@ -520,12 +563,77 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let token = client
-                .request_login_code(phone_number, &self.params.api_hash)
-                .await
-                .map_err(map_invocation_error)?;
-            *self.login_token.lock().unwrap() = Some(token);
-            Ok(AuthChallenge::NeedCode)
+            let phone = phone_number.trim().to_owned();
+            let request = tl::functions::auth::SendCode {
+                phone_number: phone.clone(),
+                api_id: self.params.api_id,
+                api_hash: self.params.api_hash.clone(),
+                settings: tl::types::CodeSettings {
+                    allow_flashcall: false,
+                    current_number: false,
+                    allow_app_hash: false,
+                    allow_missed_call: false,
+                    allow_firebase: false,
+                    logout_tokens: None,
+                    token: None,
+                    app_sandbox: None,
+                    unknown_number: false,
+                }
+                .into(),
+            };
+
+            let sent = match client.invoke(&request).await {
+                Ok(x) => x,
+                Err(InvocationError::Rpc(err)) if err.code == 303 => {
+                    let new_dc_id = err
+                        .value
+                        .map(|v| v as i32)
+                        .ok_or_else(|| ClientError::new(303, "PHONE_MIGRATE_MISSING_DC"))?;
+                    tracing::info!(new_dc_id, "auth.sendCode migrating to DC");
+                    self.session
+                        .set_home_dc_id(new_dc_id)
+                        .await
+                        .map_err(|e| ClientError::new(500, e.to_string()))?;
+                    client
+                        .invoke(&request)
+                        .await
+                        .map_err(map_invocation_error)?
+                }
+                Err(err) => {
+                    let mapped = map_invocation_error(err);
+                    tracing::warn!(
+                        code = mapped.code,
+                        message = %mapped.message,
+                        "auth.sendCode failed"
+                    );
+                    return Err(mapped);
+                }
+            };
+
+            match sent {
+                tl::enums::auth::SentCode::Code(code) => {
+                    tracing::info!("auth.sendCode succeeded; awaiting verification code");
+                    *self.pending_login.lock().unwrap() = Some(PendingLogin {
+                        phone,
+                        phone_code_hash: code.phone_code_hash,
+                    });
+                    Ok(AuthChallenge::NeedCode)
+                }
+                tl::enums::auth::SentCode::Success(success) => {
+                    tracing::info!("auth.sendCode returned immediate authorization");
+                    match success.authorization {
+                        tl::enums::auth::Authorization::Authorization(auth) => {
+                            self.finish_authorization(&client, auth).await
+                        }
+                        tl::enums::auth::Authorization::SignUpRequired(_) => {
+                            Ok(AuthChallenge::NeedRegistration)
+                        }
+                    }
+                }
+                tl::enums::auth::SentCode::PaymentRequired(_) => {
+                    Err(ClientError::new(402, "AUTH_PAYMENT_REQUIRED"))
+                }
+            }
         })
     }
 
@@ -535,33 +643,46 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let token = self
-                .login_token
+            let pending = self
+                .pending_login
                 .lock()
                 .unwrap()
-                .take()
+                .clone()
                 .ok_or_else(|| ClientError::new(400, "LOGIN_TOKEN_MISSING"))?;
-            match client.sign_in(&token, code).await {
-                Ok(user) => {
-                    let record = user_enum_from_tl(&user.raw);
-                    Ok(self.build_authorized_challenge(record))
+            let trimmed = code.trim().to_owned();
+            let req = tl::functions::auth::SignIn {
+                phone_number: pending.phone.clone(),
+                phone_code_hash: pending.phone_code_hash.clone(),
+                phone_code: Some(trimmed),
+                email_verification: None,
+            };
+            match client.invoke(&req).await {
+                Ok(tl::enums::auth::Authorization::Authorization(auth)) => {
+                    *self.pending_login.lock().unwrap() = None;
+                    tracing::info!("auth.signIn succeeded");
+                    self.finish_authorization(&client, auth).await
                 }
-                Err(SignInError::PasswordRequired(pw)) => {
-                    *self.password_token.lock().unwrap() = Some(pw);
+                Ok(tl::enums::auth::Authorization::SignUpRequired(_)) => {
+                    tracing::info!("auth.signIn requires registration (auth.signUp)");
+                    Ok(AuthChallenge::NeedRegistration)
+                }
+                Err(InvocationError::Rpc(ref rpc)) if rpc.name == "SESSION_PASSWORD_NEEDED" => {
+                    tracing::info!("auth.signIn requires 2FA password");
+                    let tl::enums::account::Password::Password(pw) = client
+                        .invoke(&tl::functions::account::GetPassword {})
+                        .await
+                        .map_err(map_invocation_error)?;
+                    *self.password_token.lock().unwrap() = Some(PasswordToken::new(pw));
                     Ok(AuthChallenge::NeedPassword)
                 }
-                Err(SignInError::SignUpRequired) => Ok(AuthChallenge::NeedRegistration),
-                Err(SignInError::InvalidCode) => {
-                    *self.login_token.lock().unwrap() = Some(token);
-                    Err(ClientError::new(400, "PHONE_CODE_INVALID"))
-                }
-                Err(SignInError::InvalidPassword(pw)) => {
-                    *self.password_token.lock().unwrap() = Some(pw);
-                    Err(ClientError::new(400, "PASSWORD_HASH_INVALID"))
-                }
-                Err(SignInError::Other(e)) => {
-                    *self.login_token.lock().unwrap() = Some(token);
-                    Err(map_invocation_error(e))
+                Err(err) => {
+                    let mapped = map_invocation_error(err);
+                    tracing::warn!(
+                        code = mapped.code,
+                        message = %mapped.message,
+                        "auth.signIn failed"
+                    );
+                    Err(mapped)
                 }
             }
         })
@@ -617,14 +738,43 @@ impl MtprotoTransport for GrammersTransport {
 
     fn submit_registration<'a>(
         &'a self,
-        _first_name: &'a str,
-        _last_name: &'a str,
+        first_name: &'a str,
+        last_name: &'a str,
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
-        Box::pin(async {
-            Err(ClientError::new(
-                400,
-                "SIGN_UP_REQUIRES_OFFICIAL_MOBILE_CLIENT",
-            ))
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let pending = self
+                .pending_login
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or_else(|| ClientError::new(400, "LOGIN_TOKEN_MISSING"))?;
+            let req = tl::functions::auth::SignUp {
+                no_joined_notifications: false,
+                phone_number: pending.phone,
+                phone_code_hash: pending.phone_code_hash,
+                first_name: first_name.trim().to_owned(),
+                last_name: last_name.trim().to_owned(),
+            };
+            match client.invoke(&req).await {
+                Ok(tl::enums::auth::Authorization::Authorization(auth)) => {
+                    *self.pending_login.lock().unwrap() = None;
+                    tracing::info!("auth.signUp succeeded");
+                    self.finish_authorization(&client, auth).await
+                }
+                Ok(tl::enums::auth::Authorization::SignUpRequired(_)) => {
+                    Err(ClientError::new(400, "SIGN_UP_STILL_REQUIRED"))
+                }
+                Err(err) => {
+                    let mapped = map_invocation_error(err);
+                    tracing::warn!(
+                        code = mapped.code,
+                        message = %mapped.message,
+                        "auth.signUp failed"
+                    );
+                    Err(mapped)
+                }
+            }
         })
     }
 
