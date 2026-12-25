@@ -1,11 +1,11 @@
 //! Single flood-wait-respecting request scheduler and Telegram RPC error classifier.
 //!
-//! All outbound MTProto requests pass through [`RequestScheduler`] so that:
+//! All outbound MTProto requests pass through [`crate::scheduler::RequestScheduler`] so that:
 //! - Telegram `FLOOD_WAIT_X` / `FLOOD_PREMIUM_WAIT_X` backoffs are enforced once
 //!   across the whole client rather than retrying aggressively and getting banned.
 //! - Interactive user requests (sending messages, opening chats) can be tagged
 //!   separately from background prefetch / media transfers.
-//! - All timing goes through [`SchedulerClock`] so unit tests run deterministically
+//! - All timing goes through [`crate::scheduler::SchedulerClock`] so unit tests run deterministically
 //!   in microseconds without sleeping.
 
 use std::collections::HashMap;

@@ -1,5 +1,5 @@
 //! Sanitized update replay verification harness comparing `tgrs-engine` against
-//! TDLib [`Store`] semantics (chat order, pins, archive, unread counts, and
+//! TDLib [`tgrs_core::store::Store`] semantics (chat order, pins, archive, unread counts, and
 //! cold-restart DB reload, including multi-hour offline gap recovery).
 
 use std::collections::BTreeMap;

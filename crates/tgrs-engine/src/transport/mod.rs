@@ -2,7 +2,7 @@
 //!
 //! Decouples `tgrs-engine`'s storage, scheduler, file cache, update applier,
 //! and client logic from the wire MTProto driver (`grammers`), enabling full
-//! deterministic offline testing via [`fake::FakeTransport`] and clean wiring
+//! deterministic offline testing via [`crate::transport::fake::FakeTransport`] and clean wiring
 //! once the independent `grammers` fork is attached.
 
 use std::fmt;
