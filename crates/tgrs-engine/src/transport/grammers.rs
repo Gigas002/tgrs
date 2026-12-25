@@ -7,10 +7,14 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{
+    Engine as _,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
 use grammers_client::client::PasswordToken;
 use grammers_client::{Client as GrammersClient, SignInError};
 use grammers_mtsender::{ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle};
@@ -29,11 +33,12 @@ use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition, ChatRecord,
     ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
-    InlineResultKind, MessageEntry, MessageTopicRef, NotificationOption, NotificationScope,
-    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, Reaction, ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter,
-    StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList,
-    TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TopicEntry, UserFullRecord,
+    InlineResultKind, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
+    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
+    NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
+    ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
+    StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo,
+    TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TopicEntry, UserFullRecord,
     UserKind, UserRecord, UserStatusKind,
 };
 
@@ -308,6 +313,35 @@ struct PeerCache {
     sponsored_random_ids: HashMap<(i64, i64), Vec<u8>>,
     /// `file_id -> RegisteredFile` for chunked downloads.
     files: HashMap<i32, RegisteredFile>,
+    /// Stable string key -> assigned positive `file_id`.
+    file_ids: HashMap<String, i32>,
+}
+
+impl PeerCache {
+    fn register_file(&mut self, key: &str, reg: RegisteredFile) -> i32 {
+        let id = if let Some(&existing) = self.file_ids.get(key) {
+            existing
+        } else {
+            // Deterministic positive i32 via FNV-1a 64-bit hash so cached files survive restarts.
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for b in key.as_bytes() {
+                h ^= u64::from(*b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            let mut candidate = ((h as i32) & 0x7fff_ffff).max(1);
+            while self.files.contains_key(&candidate) {
+                candidate = if candidate == i32::MAX {
+                    1
+                } else {
+                    candidate + 1
+                };
+            }
+            self.file_ids.insert(key.to_owned(), candidate);
+            candidate
+        };
+        self.files.insert(id, reg);
+        id
+    }
 }
 
 struct ActivePool {
@@ -335,6 +369,7 @@ pub struct GrammersTransport {
     pending_login: Mutex<Option<PendingLogin>>,
     password_token: Mutex<Option<PasswordToken>>,
     peers: Mutex<PeerCache>,
+    my_user_id: AtomicI64,
 }
 
 impl fmt::Debug for GrammersTransport {
@@ -361,6 +396,17 @@ impl GrammersTransport {
             pending_login: Mutex::new(None),
             password_token: Mutex::new(None),
             peers: Mutex::new(PeerCache::default()),
+            my_user_id: AtomicI64::new(0),
+        }
+    }
+
+    fn my_user_id(&self) -> i64 {
+        self.my_user_id.load(Ordering::Acquire)
+    }
+
+    fn set_my_user_id(&self, id: i64) {
+        if id != 0 {
+            self.my_user_id.store(id, Ordering::Release);
         }
     }
 
@@ -396,6 +442,17 @@ impl GrammersTransport {
             handle,
         });
         Ok(client)
+    }
+
+    fn register_file(&self, key: &str, reg: RegisteredFile) -> MediaFile {
+        let size = reg.total_size;
+        let id = self.peers.lock().unwrap().register_file(key, reg);
+        MediaFile {
+            id,
+            local_path: String::new(),
+            is_downloaded: false,
+            size,
+        }
     }
 
     fn resolve_input_peer(&self, chat_id: i64) -> tl::enums::InputPeer {
@@ -442,6 +499,9 @@ impl GrammersTransport {
         let mut records = Vec::with_capacity(users.len());
         for user in users {
             if let tl::enums::User::User(u) = user {
+                if u.is_self {
+                    self.set_my_user_id(u.id);
+                }
                 let hash = u.access_hash.unwrap_or(0);
                 cache.user_hashes.insert(u.id, hash);
                 cache.input_peers.insert(
@@ -524,6 +584,7 @@ impl GrammersTransport {
                 .await;
         }
         let record = user_enum_from_tl(&user_enum);
+        self.set_my_user_id(record.id);
         Ok(self.build_authorized_challenge(record))
     }
 
@@ -600,6 +661,7 @@ impl GrammersTransport {
     }
 
     fn build_authorized_challenge(&self, user: UserRecord) -> AuthChallenge {
+        self.set_my_user_id(user.id);
         let dc_id = self.session.home_dc_id().unwrap_or(2);
         let auth_key = self
             .session
@@ -899,7 +961,9 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let me = client.get_me().await.map_err(map_invocation_error)?;
-            Ok(user_enum_from_tl(&me.raw))
+            let record = user_enum_from_tl(&me.raw);
+            self.set_my_user_id(record.id);
+            Ok(record)
         })
     }
 
@@ -940,18 +1004,73 @@ impl MtprotoTransport for GrammersTransport {
 
             let user_by_id: HashMap<i64, &UserRecord> =
                 user_records.iter().map(|u| (u.id, u)).collect();
+            let mut chat_photos: HashMap<i64, MediaFile> = HashMap::new();
+            for u in &users {
+                if let tl::enums::User::User(user) = u
+                    && let Some(tl::enums::UserProfilePhoto::Photo(p)) = &user.photo
+                {
+                    let peer = tl::enums::InputPeer::User(tl::types::InputPeerUser {
+                        user_id: user.id,
+                        access_hash: user.access_hash.unwrap_or(0),
+                    });
+                    let key = format!("avatar:u:{}:{}", user.id, p.photo_id);
+                    let file = self.register_file(
+                        &key,
+                        RegisteredFile {
+                            dc_id: p.dc_id,
+                            location: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+                                tl::types::InputPeerPhotoFileLocation {
+                                    big: false,
+                                    peer,
+                                    photo_id: p.photo_id,
+                                },
+                            ),
+                            total_size: 0,
+                            chat_id: user.id,
+                            message_id: 0,
+                        },
+                    );
+                    chat_photos.insert(user.id, file);
+                }
+            }
             let mut chat_meta: HashMap<i64, (String, ChatPeerKind)> = HashMap::new();
             for c in &chats {
                 match c {
                     tl::enums::Chat::Chat(g) => {
+                        let cid = -g.id;
                         chat_meta.insert(
-                            -g.id,
+                            cid,
                             (g.title.clone(), ChatPeerKind::BasicGroup { group_id: g.id }),
                         );
+                        if let tl::enums::ChatPhoto::Photo(p) = &g.photo {
+                            let peer = tl::enums::InputPeer::Chat(tl::types::InputPeerChat {
+                                chat_id: g.id,
+                            });
+                            let key = format!("avatar:g:{}:{}", g.id, p.photo_id);
+                            let file = self.register_file(
+                                &key,
+                                RegisteredFile {
+                                    dc_id: p.dc_id,
+                                    location:
+                                        tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+                                            tl::types::InputPeerPhotoFileLocation {
+                                                big: false,
+                                                peer,
+                                                photo_id: p.photo_id,
+                                            },
+                                        ),
+                                    total_size: 0,
+                                    chat_id: cid,
+                                    message_id: 0,
+                                },
+                            );
+                            chat_photos.insert(cid, file);
+                        }
                     }
                     tl::enums::Chat::Channel(ch) => {
+                        let cid = channel_to_bot_api_id(ch.id);
                         chat_meta.insert(
-                            channel_to_bot_api_id(ch.id),
+                            cid,
                             (
                                 ch.title.clone(),
                                 ChatPeerKind::Supergroup {
@@ -960,6 +1079,31 @@ impl MtprotoTransport for GrammersTransport {
                                 },
                             ),
                         );
+                        if let tl::enums::ChatPhoto::Photo(p) = &ch.photo {
+                            let peer = tl::enums::InputPeer::Channel(tl::types::InputPeerChannel {
+                                channel_id: ch.id,
+                                access_hash: ch.access_hash.unwrap_or(0),
+                            });
+                            let key = format!("avatar:c:{}:{}", ch.id, p.photo_id);
+                            let file = self.register_file(
+                                &key,
+                                RegisteredFile {
+                                    dc_id: p.dc_id,
+                                    location:
+                                        tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+                                            tl::types::InputPeerPhotoFileLocation {
+                                                big: false,
+                                                peer,
+                                                photo_id: p.photo_id,
+                                            },
+                                        ),
+                                    total_size: 0,
+                                    chat_id: cid,
+                                    message_id: 0,
+                                },
+                            );
+                            chat_photos.insert(cid, file);
+                        }
                     }
                     _ => {}
                 }
@@ -967,7 +1111,7 @@ impl MtprotoTransport for GrammersTransport {
 
             let mut msg_by_key: HashMap<(i64, i32), MessageEntry> = HashMap::new();
             for m in &messages {
-                if let Some((cid, entry)) = message_from_tl(m, None) {
+                if let Some((cid, entry)) = message_from_tl(m, None, Some(self)) {
                     msg_by_key.insert((cid, entry.id() as i32), entry);
                 }
             }
@@ -1001,16 +1145,22 @@ impl MtprotoTransport for GrammersTransport {
                         Some(tl::enums::DraftMessage::Message(dm)) => dm.message,
                         _ => String::new(),
                     };
+                    let actual_list = match d.folder_id {
+                        Some(1) => TdChatList::Archive,
+                        Some(0) => TdChatList::Main,
+                        Some(id) => TdChatList::Folder(id),
+                        None => chat_list,
+                    };
                     out_chats.push(ChatRecord {
                         id: chat_id,
                         title,
                         peer,
-                        photo: None,
+                        photo: chat_photos.get(&chat_id).cloned(),
                         last_message,
                         positions: vec![ChatPosition {
-                            list: chat_list,
+                            list: actual_list,
                             order: if d.pinned {
-                                order + (1i64 << 40)
+                                (1i64 << 40) + (1_000_000 - idx as i64).max(1)
                             } else {
                                 order
                             },
@@ -1110,7 +1260,7 @@ impl MtprotoTransport for GrammersTransport {
                     next.date = s.date;
                     next.seq = s.seq;
                     for m in &d.new_messages {
-                        if let Some((chat_id, message)) = message_from_tl(m, None) {
+                        if let Some((chat_id, message)) = message_from_tl(m, None, Some(self)) {
                             events.push(EngineUpdate::NewMessage {
                                 chat_id,
                                 topic: None,
@@ -1132,7 +1282,7 @@ impl MtprotoTransport for GrammersTransport {
                     next.date = s.date;
                     next.seq = s.seq;
                     for m in &d.new_messages {
-                        if let Some((chat_id, message)) = message_from_tl(m, None) {
+                        if let Some((chat_id, message)) = message_from_tl(m, None, Some(self)) {
                             events.push(EngineUpdate::NewMessage {
                                 chat_id,
                                 topic: None,
@@ -1247,7 +1397,7 @@ impl MtprotoTransport for GrammersTransport {
             let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
             Ok(MessageEntry::plain(
                 id,
-                TdMessageSender::User(0),
+                TdMessageSender::User(self.my_user_id()),
                 &text,
                 unix_now() as i32,
             ))
@@ -1331,7 +1481,7 @@ impl MtprotoTransport for GrammersTransport {
                 let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
                 sent.push(MessageEntry::plain(
                     id,
-                    TdMessageSender::User(0),
+                    TdMessageSender::User(self.my_user_id()),
                     &msg_caption,
                     unix_now() as i32,
                 ));
@@ -2076,7 +2226,7 @@ impl MtprotoTransport for GrammersTransport {
             let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
             Ok(MessageEntry::plain(
                 id,
-                TdMessageSender::User(0),
+                TdMessageSender::User(self.my_user_id()),
                 "",
                 unix_now() as i32,
             ))
@@ -2717,10 +2867,20 @@ impl MtprotoTransport for GrammersTransport {
                 offset,
                 limit: chunk_limit,
             };
-            let resp = client
-                .invoke_in_dc(reg.dc_id, &req)
-                .await
-                .map_err(map_invocation_error)?;
+            let resp = match client.invoke_in_dc(reg.dc_id, &req).await {
+                Ok(r) => r,
+                Err(InvocationError::Rpc(ref rpc)) if rpc.code == 303 && rpc.value.is_some() => {
+                    let new_dc = rpc.value.unwrap() as i32;
+                    if let Some(entry) = self.peers.lock().unwrap().files.get_mut(&file_id) {
+                        entry.dc_id = new_dc;
+                    }
+                    client
+                        .invoke_in_dc(new_dc, &req)
+                        .await
+                        .map_err(map_invocation_error)?
+                }
+                Err(err) => return Err(map_invocation_error(err)),
+            };
             match resp {
                 tl::enums::upload::File::File(f) => {
                     let eof = f.bytes.len() < chunk_limit as usize
@@ -2882,28 +3042,446 @@ fn user_from_tl(u: &tl::types::User) -> UserRecord {
     }
 }
 
+fn expand_stripped_thumb(bytes: &[u8]) -> Option<String> {
+    if bytes.len() < 3 || bytes[0] != 0x01 {
+        return None;
+    }
+    const HEADER: [u8; 623] = [
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00,
+        0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x28, 0x1c, 0x1e, 0x23, 0x1e,
+        0x19, 0x28, 0x23, 0x21, 0x23, 0x2d, 0x2b, 0x28, 0x30, 0x3c, 0x64, 0x41, 0x3c, 0x37, 0x37,
+        0x3c, 0x7b, 0x58, 0x5d, 0x49, 0x64, 0x91, 0x80, 0x99, 0x96, 0x8f, 0x80, 0x8c, 0x8a, 0xa0,
+        0xb4, 0xe6, 0xc3, 0xa0, 0xaa, 0xda, 0xad, 0x8a, 0x8c, 0xc8, 0xff, 0xcb, 0xda, 0xee, 0xf5,
+        0xff, 0xff, 0xff, 0x9b, 0xc1, 0xff, 0xff, 0xff, 0xfa, 0xff, 0xe6, 0xfd, 0xff, 0xf8, 0xff,
+        0xdb, 0x00, 0x43, 0x01, 0x2b, 0x2d, 0x2d, 0x3c, 0x35, 0x3c, 0x76, 0x41, 0x41, 0x76, 0xf8,
+        0xa5, 0x8c, 0xa5, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
+        0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
+        0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
+        0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x00,
+        0x00, 0x00, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xc4, 0x00,
+        0x1f, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+        0xff, 0xc4, 0x00, 0xb5, 0x10, 0x00, 0x02, 0x01, 0x03, 0x03, 0x02, 0x04, 0x03, 0x05, 0x05,
+        0x04, 0x04, 0x00, 0x00, 0x01, 0x7d, 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21,
+        0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08,
+        0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a,
+        0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x34, 0x35, 0x36, 0x37,
+        0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56,
+        0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75,
+        0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93,
+        0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9,
+        0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6,
+        0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+        0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7,
+        0xf8, 0xf9, 0xfa, 0xff, 0xc4, 0x00, 0x1f, 0x01, 0x00, 0x03, 0x01, 0x01, 0x01, 0x01, 0x01,
+        0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
+        0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0xff, 0xc4, 0x00, 0xb5, 0x11, 0x00, 0x02, 0x01, 0x02,
+        0x04, 0x04, 0x03, 0x04, 0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02, 0x77, 0x00, 0x01, 0x02,
+        0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22,
+        0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0, 0x15,
+        0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
+        0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47,
+        0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66,
+        0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84,
+        0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a,
+        0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7,
+        0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4,
+        0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea,
+        0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa, 0xff, 0xda, 0x00, 0x0c, 0x03, 0x01,
+        0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00,
+    ];
+    let mut jpeg = Vec::with_capacity(HEADER.len() + bytes.len() - 3 + 2);
+    jpeg.extend_from_slice(&HEADER);
+    jpeg[164] = bytes[1];
+    jpeg[166] = bytes[2];
+    jpeg.extend_from_slice(&bytes[3..]);
+    jpeg.extend_from_slice(&[0xff, 0xd9]);
+    Some(STANDARD.encode(&jpeg))
+}
+
+struct PhotoSizeChoice<'a> {
+    thumb_type: &'a str,
+    width: i32,
+    height: i32,
+    size: i64,
+}
+
+fn inspect_photo_sizes(
+    sizes: &[tl::enums::PhotoSize],
+) -> (
+    Option<PhotoSizeChoice<'_>>,
+    Option<PhotoSizeChoice<'_>>,
+    Option<String>,
+) {
+    let mut largest: Option<PhotoSizeChoice<'_>> = None;
+    let mut medium: Option<PhotoSizeChoice<'_>> = None;
+    let mut mini: Option<String> = None;
+
+    for s in sizes {
+        match s {
+            tl::enums::PhotoSize::Size(ps) => {
+                let choice = PhotoSizeChoice {
+                    thumb_type: ps.r#type.as_str(),
+                    width: ps.w,
+                    height: ps.h,
+                    size: i64::from(ps.size),
+                };
+                if largest
+                    .as_ref()
+                    .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                {
+                    largest = Some(PhotoSizeChoice { ..choice });
+                }
+                if choice.width <= 800
+                    && medium
+                        .as_ref()
+                        .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                {
+                    medium = Some(choice);
+                }
+            }
+            tl::enums::PhotoSize::Progressive(ps) => {
+                let bytes = ps.sizes.last().copied().unwrap_or(0);
+                let choice = PhotoSizeChoice {
+                    thumb_type: ps.r#type.as_str(),
+                    width: ps.w,
+                    height: ps.h,
+                    size: i64::from(bytes),
+                };
+                if largest
+                    .as_ref()
+                    .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                {
+                    largest = Some(PhotoSizeChoice { ..choice });
+                }
+                if choice.width <= 800
+                    && medium
+                        .as_ref()
+                        .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                {
+                    medium = Some(choice);
+                }
+            }
+            tl::enums::PhotoSize::PhotoStrippedSize(ps) if mini.is_none() => {
+                mini = expand_stripped_thumb(&ps.bytes);
+            }
+            _ => {}
+        }
+    }
+    (largest, medium, mini)
+}
+
+fn register_photo_file(
+    transport: Option<&GrammersTransport>,
+    photo: &tl::types::Photo,
+    choice: &PhotoSizeChoice<'_>,
+    chat_id: i64,
+    message_id: i32,
+) -> MediaFile {
+    let key = format!("photo:{}:{}", photo.id, choice.thumb_type);
+    let reg = RegisteredFile {
+        dc_id: photo.dc_id,
+        location: tl::enums::InputFileLocation::InputPhotoFileLocation(
+            tl::types::InputPhotoFileLocation {
+                id: photo.id,
+                access_hash: photo.access_hash,
+                file_reference: photo.file_reference.clone(),
+                thumb_size: choice.thumb_type.to_owned(),
+            },
+        ),
+        total_size: choice.size,
+        chat_id,
+        message_id,
+    };
+    if let Some(t) = transport {
+        t.register_file(&key, reg)
+    } else {
+        MediaFile {
+            id: (photo.id as i32).abs().max(1),
+            local_path: String::new(),
+            is_downloaded: false,
+            size: choice.size,
+        }
+    }
+}
+
+fn media_from_photo(
+    photo: &tl::types::Photo,
+    chat_id: i64,
+    message_id: i32,
+    transport: Option<&GrammersTransport>,
+) -> Option<Media> {
+    let (largest, medium, minithumbnail) = inspect_photo_sizes(&photo.sizes);
+    let full_choice = largest?;
+    let full_file = register_photo_file(transport, photo, &full_choice, chat_id, message_id);
+    let thumb_file = medium
+        .as_ref()
+        .filter(|m| m.thumb_type != full_choice.thumb_type)
+        .map(|m| register_photo_file(transport, photo, m, chat_id, message_id));
+    Some(Media {
+        kind: MediaKind::Photo,
+        file: full_file.clone(),
+        file_name: String::new(),
+        mime_type: "image/jpeg".to_owned(),
+        duration_secs: 0,
+        width: full_choice.width,
+        height: full_choice.height,
+        minithumbnail,
+        preview: Some(full_file),
+        thumbnail: thumb_file,
+    })
+}
+
+fn media_from_document(
+    doc: &tl::types::Document,
+    chat_id: i64,
+    message_id: i32,
+    transport: Option<&GrammersTransport>,
+) -> Media {
+    let mut kind = MediaKind::Document;
+    let mut file_name = String::new();
+    let mut duration_secs = 0i32;
+    let mut width = 0i32;
+    let mut height = 0i32;
+    let mut is_animated = false;
+    let mut is_sticker = false;
+    let mut is_video = false;
+    let mut is_round = false;
+    let mut is_voice = false;
+    let mut is_audio = false;
+
+    for attr in &doc.attributes {
+        match attr {
+            tl::enums::DocumentAttribute::Filename(f) => file_name = f.file_name.clone(),
+            tl::enums::DocumentAttribute::ImageSize(s) => {
+                width = s.w;
+                height = s.h;
+            }
+            tl::enums::DocumentAttribute::Animated => is_animated = true,
+            tl::enums::DocumentAttribute::Sticker(_) => is_sticker = true,
+            tl::enums::DocumentAttribute::Video(v) => {
+                is_video = true;
+                is_round = v.round_message;
+                duration_secs = v.duration.round() as i32;
+                width = v.w;
+                height = v.h;
+            }
+            tl::enums::DocumentAttribute::Audio(a) => {
+                if a.voice {
+                    is_voice = true;
+                } else {
+                    is_audio = true;
+                }
+                duration_secs = a.duration;
+            }
+            _ => {}
+        }
+    }
+
+    if is_sticker {
+        kind = MediaKind::Sticker;
+    } else if is_animated {
+        kind = MediaKind::Animation;
+    } else if is_round {
+        kind = MediaKind::VideoNote;
+    } else if is_video {
+        kind = MediaKind::Video;
+    } else if is_voice {
+        kind = MediaKind::Voice;
+    } else if is_audio {
+        kind = MediaKind::Audio;
+    }
+
+    let doc_key = format!("doc:{}:", doc.id);
+    let doc_reg = RegisteredFile {
+        dc_id: doc.dc_id,
+        location: tl::enums::InputFileLocation::InputDocumentFileLocation(
+            tl::types::InputDocumentFileLocation {
+                id: doc.id,
+                access_hash: doc.access_hash,
+                file_reference: doc.file_reference.clone(),
+                thumb_size: String::new(),
+            },
+        ),
+        total_size: doc.size,
+        chat_id,
+        message_id,
+    };
+    let file = if let Some(t) = transport {
+        t.register_file(&doc_key, doc_reg)
+    } else {
+        MediaFile {
+            id: (doc.id as i32).abs().max(1),
+            local_path: String::new(),
+            is_downloaded: false,
+            size: doc.size,
+        }
+    };
+
+    let (thumb_choice, _, minithumbnail) = doc
+        .thumbs
+        .as_deref()
+        .map(inspect_photo_sizes)
+        .unwrap_or((None, None, None));
+
+    let thumbnail = thumb_choice.map(|choice| {
+        let key = format!("doc:{}:{}", doc.id, choice.thumb_type);
+        let reg = RegisteredFile {
+            dc_id: doc.dc_id,
+            location: tl::enums::InputFileLocation::InputDocumentFileLocation(
+                tl::types::InputDocumentFileLocation {
+                    id: doc.id,
+                    access_hash: doc.access_hash,
+                    file_reference: doc.file_reference.clone(),
+                    thumb_size: choice.thumb_type.to_owned(),
+                },
+            ),
+            total_size: choice.size,
+            chat_id,
+            message_id,
+        };
+        if let Some(t) = transport {
+            t.register_file(&key, reg)
+        } else {
+            MediaFile {
+                id: ((doc.id ^ 0x5a5a) as i32).abs().max(1),
+                local_path: String::new(),
+                is_downloaded: false,
+                size: choice.size,
+            }
+        }
+    });
+
+    let is_renderable_image = matches!(
+        doc.mime_type.as_str(),
+        "image/jpeg" | "image/png" | "image/webp" | "image/gif"
+    );
+    let preview = if is_renderable_image {
+        Some(file.clone())
+    } else {
+        thumbnail.clone()
+    };
+
+    Media {
+        kind,
+        file,
+        file_name,
+        mime_type: doc.mime_type.clone(),
+        duration_secs,
+        width,
+        height,
+        minithumbnail,
+        preview,
+        thumbnail,
+    }
+}
+
+fn text_lines(text: &str) -> Vec<TextLine> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    text.split('\n')
+        .map(|line| vec![TextSpan::plain(line)])
+        .collect()
+}
+
 fn message_from_tl(
     msg: &tl::enums::Message,
     fallback_chat_id: Option<i64>,
+    transport: Option<&GrammersTransport>,
 ) -> Option<(i64, MessageEntry)> {
     match msg {
         tl::enums::Message::Message(m) => {
             let chat_id = fallback_chat_id.unwrap_or_else(|| peer_to_chat_id(&m.peer_id));
+            let my_id = transport.map_or(0, GrammersTransport::my_user_id);
             let sender = match &m.from_id {
                 Some(tl::enums::Peer::User(u)) => TdMessageSender::User(u.user_id),
                 Some(peer) => TdMessageSender::Chat(peer_to_chat_id(peer)),
                 None => {
-                    if chat_id > 0 {
+                    if m.out && my_id != 0 {
+                        TdMessageSender::User(my_id)
+                    } else if chat_id > 0 {
                         TdMessageSender::User(chat_id)
                     } else {
                         TdMessageSender::Chat(chat_id)
                     }
                 }
             };
-            let mut entry = MessageEntry::plain(i64::from(m.id), sender, &m.message, m.date);
-            entry.set_is_edited(m.edit_date.is_some());
-            entry.set_is_pinned(m.pinned);
-            entry.set_can_be_forwarded(!m.noforwards);
+
+            let mut link_preview: Option<Box<LinkPreview>> = None;
+            let parsed_media: Option<Media> = match &m.media {
+                Some(tl::enums::MessageMedia::Photo(mp)) => match &mp.photo {
+                    Some(tl::enums::Photo::Photo(p)) => {
+                        media_from_photo(p, chat_id, m.id, transport)
+                    }
+                    _ => None,
+                },
+                Some(tl::enums::MessageMedia::Document(md)) => match &md.document {
+                    Some(tl::enums::Document::Document(doc)) => {
+                        Some(media_from_document(doc, chat_id, m.id, transport))
+                    }
+                    _ => None,
+                },
+                Some(tl::enums::MessageMedia::WebPage(mw)) => {
+                    if let tl::enums::WebPage::Page(wp) = &mw.webpage {
+                        let thumb = match &wp.photo {
+                            Some(tl::enums::Photo::Photo(p)) => {
+                                media_from_photo(p, chat_id, m.id, transport)
+                                    .and_then(|pm| pm.thumbnail.or(pm.preview))
+                            }
+                            _ => None,
+                        };
+                        link_preview = Some(Box::new(LinkPreview {
+                            url: wp.url.clone(),
+                            site_name: wp.site_name.clone().unwrap_or_default(),
+                            title: wp.title.clone().unwrap_or_default(),
+                            description: wp.description.clone().unwrap_or_default(),
+                            thumbnail: thumb,
+                            show_large_media: wp.has_large_media || mw.force_large_media,
+                        }));
+                    }
+                    None
+                }
+                _ => None,
+            };
+
+            let mut entry = if let Some(media) = parsed_media {
+                let mut lines = vec![vec![TextSpan::plain(media.summary())]];
+                lines.extend(text_lines(&m.message));
+                MessageEntry::from_parts(
+                    i64::from(m.id),
+                    sender,
+                    lines,
+                    MessageContentType::Media(media),
+                    link_preview,
+                    None,
+                    m.date,
+                    m.edit_date.is_some(),
+                    m.pinned,
+                    Vec::new(),
+                    !m.noforwards,
+                )
+            } else {
+                let mut e = MessageEntry::from_parts(
+                    i64::from(m.id),
+                    sender,
+                    if m.message.is_empty() {
+                        vec![vec![TextSpan::plain("")]]
+                    } else {
+                        text_lines(&m.message)
+                    },
+                    MessageContentType::Text,
+                    link_preview,
+                    None,
+                    m.date,
+                    m.edit_date.is_some(),
+                    m.pinned,
+                    Vec::new(),
+                    !m.noforwards,
+                );
+                e.set_is_edited(m.edit_date.is_some());
+                e
+            };
             if let Some(tl::enums::MessageReplyHeader::Header(rh)) = &m.reply_to
                 && let Some(reply_id) = rh.reply_to_msg_id
             {
@@ -2949,10 +3527,17 @@ fn message_from_tl(
         }
         tl::enums::Message::Service(s) => {
             let chat_id = fallback_chat_id.unwrap_or_else(|| peer_to_chat_id(&s.peer_id));
+            let my_id = transport.map_or(0, GrammersTransport::my_user_id);
             let sender = match &s.from_id {
                 Some(tl::enums::Peer::User(u)) => TdMessageSender::User(u.user_id),
                 Some(peer) => TdMessageSender::Chat(peer_to_chat_id(peer)),
-                None => TdMessageSender::Chat(chat_id),
+                None => {
+                    if s.out && my_id != 0 {
+                        TdMessageSender::User(my_id)
+                    } else {
+                        TdMessageSender::Chat(chat_id)
+                    }
+                }
             };
             Some((
                 chat_id,
@@ -2978,7 +3563,7 @@ fn extract_messages(
     transport.remember_chats(&chats);
     messages
         .iter()
-        .filter_map(|m| message_from_tl(m, Some(chat_id)).map(|(_, e)| e))
+        .filter_map(|m| message_from_tl(m, Some(chat_id), Some(transport)).map(|(_, e)| e))
         .collect()
 }
 
@@ -2996,7 +3581,7 @@ fn extract_global_messages(
     transport.remember_chats(&chats);
     messages
         .iter()
-        .filter_map(|m| message_from_tl(m, None))
+        .filter_map(|m| message_from_tl(m, None, Some(transport)))
         .collect()
 }
 
@@ -3177,6 +3762,162 @@ mod tests {
     }
 
     #[test]
+    fn outgoing_dm_and_photo_media_register_files_and_sender() {
+        let params = ClientParams {
+            backend: tgrs_core::client::BackendKind::Grammers,
+            api_id: 1,
+            api_hash: "test-hash".into(),
+            database_dir: std::path::PathBuf::from("/tmp/tgrs-test-unused"),
+            database_encryption_key: String::new(),
+            use_file_database: true,
+            use_chat_info_database: true,
+            use_message_database: true,
+            use_test_dc: true,
+            system_language_code: "en".into(),
+            device_model: "Linux".into(),
+            system_version: "Linux".into(),
+            application_version: "0.3.0".into(),
+            proxy: None,
+        };
+        let transport = GrammersTransport::new(params, EngineDb::memory());
+        transport.set_my_user_id(777);
+
+        let base_msg = |id: i32, out: bool, media: Option<tl::enums::MessageMedia>| {
+            tl::enums::Message::Message(tl::types::Message {
+                out,
+                mentioned: false,
+                media_unread: false,
+                silent: false,
+                post: false,
+                from_scheduled: false,
+                legacy: false,
+                edit_hide: false,
+                pinned: false,
+                noforwards: false,
+                invert_media: false,
+                offline: false,
+                video_processing_pending: false,
+                paid_suggested_post_stars: false,
+                paid_suggested_post_ton: false,
+                id,
+                from_id: None,
+                from_boosts_applied: None,
+                from_rank: None,
+                peer_id: tl::enums::Peer::User(tl::types::PeerUser { user_id: 999 }),
+                saved_peer_id: None,
+                fwd_from: None,
+                via_bot_id: None,
+                via_business_bot_id: None,
+                guestchat_via_from: None,
+                reply_to: None,
+                date: 1_700_000_000,
+                message: "hello photo".into(),
+                media,
+                reply_markup: None,
+                entities: None,
+                views: None,
+                forwards: None,
+                replies: None,
+                edit_date: None,
+                post_author: None,
+                grouped_id: None,
+                reactions: None,
+                restriction_reason: None,
+                ttl_period: None,
+                quick_reply_shortcut_id: None,
+                effect: None,
+                factcheck: None,
+                report_delivery_until_date: None,
+                paid_message_stars: None,
+                suggested_post: None,
+                schedule_repeat_period: None,
+                summary_from_language: None,
+                rich_message: None,
+            })
+        };
+
+        // Outgoing DM without from_id must belong to my_user_id (777), not friend (999).
+        let (cid, outgoing) = message_from_tl(&base_msg(1, true, None), None, Some(&transport))
+            .expect("parsed outgoing");
+        assert_eq!(cid, 999);
+        assert_eq!(outgoing.sender(), TdMessageSender::User(777));
+
+        // Incoming DM without from_id belongs to friend (999).
+        let (_, incoming) = message_from_tl(&base_msg(2, false, None), None, Some(&transport))
+            .expect("parsed incoming");
+        assert_eq!(incoming.sender(), TdMessageSender::User(999));
+
+        // Photo media with stripped thumb registers full + thumb file_ids and decodes valid JPEG.
+        let photo_media = tl::enums::MessageMedia::Photo(tl::types::MessageMediaPhoto {
+            spoiler: false,
+            live_photo: false,
+            photo: Some(tl::enums::Photo::Photo(tl::types::Photo {
+                has_stickers: false,
+                id: 5555,
+                access_hash: 1234,
+                file_reference: vec![1, 2, 3],
+                date: 1_700_000_000,
+                sizes: vec![
+                    tl::enums::PhotoSize::PhotoStrippedSize(tl::types::PhotoStrippedSize {
+                        r#type: "i".into(),
+                        bytes: vec![0x01, 20, 30, 0xaa, 0xbb],
+                    }),
+                    tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                        r#type: "m".into(),
+                        w: 320,
+                        h: 240,
+                        size: 12_000,
+                    }),
+                    tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                        r#type: "y".into(),
+                        w: 1280,
+                        h: 960,
+                        size: 95_000,
+                    }),
+                ],
+                video_sizes: None,
+                dc_id: 2,
+            })),
+            ttl_seconds: None,
+            video: None,
+        });
+
+        let (_, with_photo) = message_from_tl(
+            &base_msg(3, true, Some(photo_media)),
+            None,
+            Some(&transport),
+        )
+        .expect("parsed photo");
+        assert_eq!(with_photo.sender(), TdMessageSender::User(777));
+        assert_eq!(with_photo.caption().as_deref(), Some("hello photo"));
+        let media = with_photo.media().expect("has media");
+        assert_eq!(media.kind, MediaKind::Photo);
+        assert_eq!(media.width, 1280);
+        assert_eq!(media.height, 960);
+        let mini_b64 = media.minithumbnail.as_deref().expect("has minithumbnail");
+        let mini_jpeg = STANDARD.decode(mini_b64).expect("valid base64");
+        assert_eq!(&mini_jpeg[..3], &[0xff, 0xd8, 0xff]);
+        assert_eq!(&mini_jpeg[mini_jpeg.len() - 2..], &[0xff, 0xd9]);
+        let thumb = media.thumbnail.as_ref().expect("has thumbnail");
+        assert!(
+            transport
+                .peers
+                .lock()
+                .unwrap()
+                .files
+                .contains_key(&media.file.id)
+        );
+        assert!(
+            transport
+                .peers
+                .lock()
+                .unwrap()
+                .files
+                .contains_key(&thumb.id)
+        );
+    }
+
+    #[test]
     #[ignore = "performance benchmark; run with cargo test -p tgrs-engine --release --all-features -- bench_grammers_pipeline --ignored --nocapture"]
     fn bench_grammers_pipeline() {
         use grammers_tl_types::{Deserializable, Serializable};
@@ -3260,7 +4001,7 @@ mod tests {
         let t2 = Instant::now();
         let entries: Vec<MessageEntry> = decoded
             .iter()
-            .filter_map(|m| message_from_tl(m, Some(100)).map(|(_, e)| e))
+            .filter_map(|m| message_from_tl(m, Some(100), None).map(|(_, e)| e))
             .collect();
         let convert_ms = t2.elapsed().as_secs_f64() * 1000.0;
 

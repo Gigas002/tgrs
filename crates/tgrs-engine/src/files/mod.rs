@@ -92,8 +92,8 @@ impl FileManager {
         self.files_dir.join(format!("file_{file_id}.part"))
     }
 
-    fn final_path(&self, file_id: i32) -> PathBuf {
-        self.files_dir.join(format!("file_{file_id}.bin"))
+    fn final_path_with_ext(&self, file_id: i32, ext: &str) -> PathBuf {
+        self.files_dir.join(format!("file_{file_id}.{ext}"))
     }
 
     fn emit_progress(&self, progress: &FileProgress) {
@@ -125,7 +125,12 @@ impl FileManager {
             .unwrap()
             .insert(file_id, DownloadControl::Cancelled);
         let _ = fs::remove_file(self.part_path(file_id));
-        let _ = fs::remove_file(self.final_path(file_id));
+        if let Ok(Some(record)) = self.db.load_file(file_id).await
+            && !record.local_path.is_empty()
+        {
+            let _ = fs::remove_file(&record.local_path);
+        }
+        let _ = fs::remove_file(self.final_path_with_ext(file_id, "bin"));
         self.db.delete_file(file_id).await?;
         self.store
             .set_transfer_state(file_id, TransferState::Cancelled);
@@ -139,7 +144,6 @@ impl FileManager {
     /// refreshing an expired `file_reference` once if Telegram returns
     /// `FILE_REFERENCE_EXPIRED`.
     pub async fn download(&self, file_id: i32) -> Result<String, ClientError> {
-        let final_path = self.final_path(file_id);
         if let Some(record) = self.db.load_file(file_id).await?
             && record.completed
             && Path::new(&record.local_path).is_file()
@@ -267,6 +271,8 @@ impl FileManager {
                     fs::write(&part_path, b"")
                         .map_err(|e| ClientError::new(0, format!("creating empty file: {e}")))?;
                 }
+                let ext = sniff_file_extension(&part_path);
+                let final_path = self.final_path_with_ext(file_id, ext);
                 fs::rename(&part_path, &final_path)
                     .map_err(|e| ClientError::new(0, format!("finalizing file: {e}")))?;
                 let local_path = final_path.to_string_lossy().into_owned();
@@ -406,6 +412,31 @@ fn remove_file_and_size(path: &str, fallback_bytes: i64) -> i64 {
         .unwrap_or(fallback_bytes);
     let _ = fs::remove_file(path);
     bytes
+}
+
+fn sniff_file_extension(path: &Path) -> &'static str {
+    use std::io::Read;
+    let Ok(mut f) = fs::File::open(path) else {
+        return "bin";
+    };
+    let mut header = [0u8; 16];
+    let n = f.read(&mut header).unwrap_or(0);
+    let h = &header[..n];
+    if h.len() >= 3 && h[..3] == [0xFF, 0xD8, 0xFF] {
+        "jpg"
+    } else if h.len() >= 8 && h[..8] == [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A] {
+        "png"
+    } else if h.len() >= 12 && &h[..4] == b"RIFF" && &h[8..12] == b"WEBP" {
+        "webp"
+    } else if h.len() >= 6 && (&h[..6] == b"GIF87a" || &h[..6] == b"GIF89a") {
+        "gif"
+    } else if h.len() >= 8 && &h[4..8] == b"ftyp" {
+        "mp4"
+    } else if h.len() >= 4 && &h[..4] == b"OggS" {
+        "ogg"
+    } else {
+        "bin"
+    }
 }
 
 fn unix_now() -> i64 {
