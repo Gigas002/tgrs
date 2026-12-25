@@ -11,11 +11,19 @@ repository.workspace = true
 default = ["tdlib", "sponsored-messages"]
 # Compile the TDLib backend adapter (`tgrs-tdlib`).
 tdlib = ["dep:tgrs-tdlib"]
+# Compile the native Rust backend engine (`tgrs-engine`).
+grammers = ["dep:tgrs-engine", "tgrs-engine/sqlite"]
+# Enable experimental Turso storage inside `tgrs-engine`.
+turso = ["tgrs-engine?/turso"]
 # Show official Telegram sponsored messages in public channels (required by Telegram API terms §3.3).
-sponsored-messages = ["tgrs-tdlib?/sponsored-messages"]
+sponsored-messages = [
+    "tgrs-tdlib?/sponsored-messages",
+    "tgrs-engine?/sponsored-messages",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.3" }
+tgrs-engine = { path = "../tgrs-engine", version = "0.3", default-features = false, optional = true }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
 tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3", default-features = false, optional = true }
 tokio.workspace = true

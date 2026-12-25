@@ -39,6 +39,10 @@ notifications = ["tgrs-app/notifications"]
 sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-messages"]
 # Compile the TDLib backend.
 tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
+# Compile the native Rust backend engine (`tgrs-engine`).
+grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
+# Enable experimental Turso storage inside `tgrs-engine`.
+turso = ["tgrs-app/turso", "tgrs-client/turso"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.3" }

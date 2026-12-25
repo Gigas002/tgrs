@@ -101,7 +101,7 @@ fn login_stops_when_input_ends() {
     assert!(!stderr.contains("Client.cpp"), "{stderr}");
 }
 
-#[cfg(not(feature = "tdlib"))]
+#[cfg(not(any(feature = "tdlib", feature = "grammers")))]
 #[test]
 fn live_launch_without_backend_reports_clear_error() {
     let home = tempfile::tempdir().unwrap();

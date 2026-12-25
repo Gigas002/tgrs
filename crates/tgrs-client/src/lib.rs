@@ -2,8 +2,8 @@
 //!
 //! Exposes a single [`Client`], [`Requests`], [`Files`], [`store::Store`], and
 //! [`BackendCapabilities`] surface across compiled Telegram backends (`tdlib` by
-//! default; `grammers` once `tgrs-engine` lands). No backend-specific types escape
-//! this crate.
+//! default; `grammers` via `tgrs-engine`). No backend-specific types escape this
+//! crate.
 
 use std::sync::Arc;
 
@@ -32,10 +32,12 @@ pub fn compiled_backends() -> Vec<BackendKind> {
     vec![
         #[cfg(feature = "tdlib")]
         BackendKind::Tdlib,
+        #[cfg(feature = "grammers")]
+        BackendKind::Grammers,
     ]
 }
 
-/// Returns the default compiled backend, if any.
+/// Returns the default compiled backend, if any (`tdlib` takes priority when both are built).
 pub fn default_backend() -> Option<BackendKind> {
     compiled_backends().into_iter().next()
 }
@@ -45,7 +47,7 @@ fn unavailable_error(backend: BackendKind) -> ClientError {
     let compiled = compiled_backends();
     if compiled.is_empty() {
         ClientError::unavailable(format!(
-            "no Telegram backend is compiled into this build (requested `{backend}`; rebuild with `--features tdlib`)"
+            "no Telegram backend is compiled into this build (requested `{backend}`; rebuild with `--features tdlib` or `--features grammers`)"
         ))
     } else {
         let names: Vec<&str> = compiled.iter().map(|b| b.as_str()).collect();
@@ -58,7 +60,7 @@ fn unavailable_error(backend: BackendKind) -> ClientError {
 
 /// Configures backend-specific logging before creating a client.
 ///
-/// Only TDLib has a separate C log stream; for other backends or builds without
+/// Only TDLib has a separate C log stream; for `grammers` or builds without
 /// `tdlib`, this is a no-op.
 pub fn configure_logging(backend: BackendKind, logging: &TdLogging) -> Result<(), ClientError> {
     match backend {
@@ -83,14 +85,19 @@ pub fn capabilities_for(backend: BackendKind) -> Option<BackendCapabilities> {
         BackendKind::Tdlib => Some(tgrs_tdlib::client::tdlib_capabilities()),
         #[cfg(not(feature = "tdlib"))]
         BackendKind::Tdlib => None,
+        #[cfg(feature = "grammers")]
+        BackendKind::Grammers => Some(tgrs_engine::client::engine_capabilities()),
+        #[cfg(not(feature = "grammers"))]
         BackendKind::Grammers => None,
     }
 }
 
 enum ClientInner {
     #[cfg(feature = "tdlib")]
-    Tdlib(tgrs_tdlib::client::Client),
-    #[cfg(not(feature = "tdlib"))]
+    Tdlib(Box<tgrs_tdlib::client::Client>),
+    #[cfg(feature = "grammers")]
+    Grammers(tgrs_engine::client::Client),
+    #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
     #[allow(dead_code)]
     Unavailable(BackendKind),
 }
@@ -112,12 +119,21 @@ impl Client {
         match params.backend {
             #[cfg(feature = "tdlib")]
             BackendKind::Tdlib => {
-                let inner = tgrs_tdlib::client::Client::new(Arc::clone(&store), params);
+                let inner = Box::new(tgrs_tdlib::client::Client::new(Arc::clone(&store), params));
                 Ok(Self {
                     inner: ClientInner::Tdlib(inner),
                     store,
                 })
             }
+            #[cfg(feature = "grammers")]
+            BackendKind::Grammers => {
+                let inner = tgrs_engine::client::Client::open(Arc::clone(&store), params)?;
+                Ok(Self {
+                    inner: ClientInner::Grammers(inner),
+                    store,
+                })
+            }
+            #[allow(unreachable_patterns)]
             other => Err(unavailable_error(other)),
         }
     }
@@ -127,7 +143,9 @@ impl Client {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.capabilities(),
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.capabilities(),
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(backend) => BackendCapabilities {
                 backend: *backend,
                 ..BackendCapabilities::default()
@@ -147,7 +165,11 @@ impl Client {
             ClientInner::Tdlib(c) => Requests {
                 inner: RequestsInner::Tdlib(c.requests()),
             },
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => Requests {
+                inner: RequestsInner::Grammers(c.requests()),
+            },
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(backend) => Requests {
                 inner: RequestsInner::Unavailable(*backend),
             },
@@ -159,7 +181,9 @@ impl Client {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.is_authorized(),
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.is_authorized(),
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => false,
         }
     }
@@ -169,7 +193,9 @@ impl Client {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.is_database_encrypted(),
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.is_database_encrypted(),
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => false,
         }
     }
@@ -179,7 +205,9 @@ impl Client {
         match &mut self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.start(notify),
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.start(notify),
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => {
                 let _ = notify;
             }
@@ -191,17 +219,23 @@ impl Client {
         match &mut self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.join().await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.join().await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => {}
         }
     }
 
-    /// Configures per-client backend logging (TDLib log stream).
+    /// Configures per-client backend logging (TDLib log stream; no-op for `grammers`).
     pub async fn set_logging(&self, logging: &TdLogging) {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.set_logging(logging).await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(_) => {
+                let _ = logging;
+            }
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => {
                 let _ = logging;
             }
@@ -213,7 +247,9 @@ impl Client {
         match &mut self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.authorize(auth).await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.authorize(auth).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(b) => {
                 auth.report_error(&unavailable_error(*b).message);
             }
@@ -225,7 +261,9 @@ impl Client {
         match &mut self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.set_database_encryption_key(key).await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.set_database_encryption_key(key).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(b) => {
                 let _ = key;
                 Err(unavailable_error(*b))
@@ -238,7 +276,9 @@ impl Client {
         match &mut self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.close().await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.close().await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => {}
         }
     }
@@ -248,7 +288,9 @@ impl Client {
         match &mut self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.log_out().await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.log_out().await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => {}
         }
     }
@@ -258,7 +300,9 @@ impl Client {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             ClientInner::Tdlib(c) => c.get_me().await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            ClientInner::Grammers(c) => c.get_me().await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             ClientInner::Unavailable(_) => {}
         }
     }
@@ -298,8 +342,42 @@ impl Client {
 enum RequestsInner {
     #[cfg(feature = "tdlib")]
     Tdlib(tgrs_tdlib::client::Requests),
-    #[cfg(not(feature = "tdlib"))]
+    #[cfg(feature = "grammers")]
+    Grammers(tgrs_engine::client::Requests),
+    #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
     Unavailable(BackendKind),
+}
+
+macro_rules! delegate_req_result {
+    ($self:expr, $method:ident ( $($arg:expr),* $(,)? )) => {
+        match &$self.inner {
+            #[cfg(feature = "tdlib")]
+            RequestsInner::Tdlib(r) => r.$method($($arg),*).await,
+            #[cfg(feature = "grammers")]
+            RequestsInner::Grammers(r) => r.$method($($arg),*).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
+            RequestsInner::Unavailable(b) => {
+                let _ = ($($arg,)*);
+                Err(unavailable_error(*b))
+            }
+        }
+    };
+}
+
+macro_rules! delegate_req_val {
+    ($self:expr, $fallback:expr, $method:ident ( $($arg:expr),* $(,)? )) => {
+        match &$self.inner {
+            #[cfg(feature = "tdlib")]
+            RequestsInner::Tdlib(r) => r.$method($($arg),*).await,
+            #[cfg(feature = "grammers")]
+            RequestsInner::Grammers(r) => r.$method($($arg),*).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
+            RequestsInner::Unavailable(_) => {
+                let _ = ($($arg,)*);
+                $fallback
+            }
+        }
+    };
 }
 
 /// Cheaply cloneable request handle for background tasks.
@@ -314,7 +392,9 @@ impl Requests {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             RequestsInner::Tdlib(r) => r.capabilities(),
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            RequestsInner::Grammers(r) => r.capabilities(),
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             RequestsInner::Unavailable(backend) => BackendCapabilities {
                 backend: *backend,
                 ..BackendCapabilities::default()
@@ -329,7 +409,11 @@ impl Requests {
             RequestsInner::Tdlib(r) => Files {
                 inner: FilesInner::Tdlib(r.files()),
             },
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            RequestsInner::Grammers(r) => Files {
+                inner: FilesInner::Grammers(Box::new(r.files())),
+            },
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             RequestsInner::Unavailable(backend) => Files {
                 inner: FilesInner::Unavailable(*backend),
             },
@@ -338,38 +422,17 @@ impl Requests {
 
     /// Loads up to `limit` more chats of `chat_list`.
     pub async fn load_chats(&self, chat_list: TdChatList, limit: i32) -> bool {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.load_chats(chat_list, limit).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = (chat_list, limit);
-                false
-            }
-        }
+        delegate_req_val!(self, false, load_chats(chat_list, limit))
     }
 
     /// Marks the open chat's unread messages as read.
     pub async fn view_all_messages(&self) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.view_all_messages().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {}
-        }
+        delegate_req_val!(self, (), view_all_messages())
     }
 
     /// Mutes or unmutes a chat.
     pub async fn set_chat_muted(&self, chat_id: i64, muted: bool) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_chat_muted(chat_id, muted).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, muted);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_chat_muted(chat_id, muted))
     }
 
     /// Fetches notification settings for all scopes and optionally `chat_id`.
@@ -377,15 +440,7 @@ impl Requests {
         &self,
         chat_id: Option<i64>,
     ) -> Result<NotificationSettings, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.notification_settings(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, notification_settings(chat_id))
     }
 
     /// Updates a scope or chat notification option.
@@ -395,25 +450,12 @@ impl Requests {
         option: NotificationOption,
         value: Option<bool>,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_notification_option(target, option, value).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (target, option, value);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_notification_option(target, option, value))
     }
 
     /// Fetches Telegram's server-side privacy settings.
     pub async fn privacy_settings(&self) -> Result<PrivacySettings, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.privacy_settings().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => Err(unavailable_error(*b)),
-        }
+        delegate_req_result!(self, privacy_settings())
     }
 
     /// Updates a server-side privacy setting.
@@ -422,66 +464,27 @@ impl Requests {
         setting: PrivacySetting,
         rules: &PrivacyRules,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_privacy_rules(setting, rules).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (setting, rules);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_privacy_rules(setting, rules))
     }
 
     /// Updates read-date privacy visibility.
     pub async fn set_show_read_date(&self, show: bool) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_show_read_date(show).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = show;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_show_read_date(show))
     }
 
     /// Sends a typing indicator to `chat_id` (and optional forum topic).
     pub async fn send_typing(&self, chat_id: i64, topic: Option<MessageTopicRef>) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.send_typing(chat_id, topic).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = (chat_id, topic);
-            }
-        }
+        delegate_req_val!(self, (), send_typing(chat_id, topic))
     }
 
     /// Moves a chat to or from the Archive list.
     pub async fn set_chat_archived(&self, chat_id: i64, archived: bool) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_chat_archived(chat_id, archived).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, archived);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_chat_archived(chat_id, archived))
     }
 
     /// Pins or unpins a chat in its list.
     pub async fn set_chat_pinned(&self, chat_id: i64, pinned: bool) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_chat_pinned(chat_id, pinned).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, pinned);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_chat_pinned(chat_id, pinned))
     }
 
     /// Saves or clears a chat or topic draft.
@@ -491,15 +494,7 @@ impl Requests {
         topic_id: Option<i32>,
         text: &str,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_draft(chat_id, topic_id, text).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, topic_id, text);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_draft(chat_id, topic_id, text))
     }
 
     /// Reorders pinned chats in the Main or Archive list.
@@ -508,15 +503,7 @@ impl Requests {
         archived: bool,
         chat_ids: Vec<i64>,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_pinned_chats(archived, chat_ids).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (archived, chat_ids);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_pinned_chats(archived, chat_ids))
     }
 
     /// Marks a chat read or unread.
@@ -526,41 +513,17 @@ impl Requests {
         read: bool,
         last_message_id: i64,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_chat_read(chat_id, read, last_message_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, read, last_message_id);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_chat_read(chat_id, read, last_message_id))
     }
 
     /// Leaves a group or channel.
     pub async fn leave_chat(&self, chat_id: i64) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.leave_chat(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, leave_chat(chat_id))
     }
 
     /// Deletes a chat.
     pub async fn delete_chat(&self, chat_id: i64) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.delete_chat(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, delete_chat(chat_id))
     }
 
     /// Clears a chat's message history.
@@ -569,28 +532,12 @@ impl Requests {
         chat_id: i64,
         for_everyone: bool,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.clear_chat_history(chat_id, for_everyone).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, for_everyone);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, clear_chat_history(chat_id, for_everyone))
     }
 
     /// Looks up a public chat by `@username`.
     pub async fn search_public_chat(&self, username: &str) -> Result<i64, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.search_public_chat(username).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = username;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, search_public_chat(username))
     }
 
     /// Blocks or unblocks a sender.
@@ -599,38 +546,17 @@ impl Requests {
         sender: TdMessageSender,
         blocked: bool,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_sender_blocked(sender, blocked).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (sender, blocked);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_sender_blocked(sender, blocked))
     }
 
     /// Blocks or unblocks a private chat peer.
     pub async fn set_chat_blocked(&self, chat_id: i64, blocked: bool) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_chat_blocked(chat_id, blocked).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, blocked);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_chat_blocked(chat_id, blocked))
     }
 
     /// Lists blocked senders.
     pub async fn blocked_senders(&self) -> Result<Vec<BlockedSender>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.blocked_senders().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => Err(unavailable_error(*b)),
-        }
+        delegate_req_result!(self, blocked_senders())
     }
 
     /// Advances a report flow on a chat or messages.
@@ -641,15 +567,7 @@ impl Requests {
         message_ids: Vec<i64>,
         text: &str,
     ) -> Result<ReportStep, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.report_chat(chat_id, option_id, message_ids, text).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, option_id, message_ids, text);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, report_chat(chat_id, option_id, message_ids, text))
     }
 
     /// Forwards messages to another chat.
@@ -660,139 +578,60 @@ impl Requests {
         message_ids: Vec<i64>,
         send_copy: bool,
     ) -> Result<usize, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => {
-                r.forward_messages(chat_id, from_chat_id, message_ids, send_copy)
-                    .await
-            }
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, from_chat_id, message_ids, send_copy);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(
+            self,
+            forward_messages(chat_id, from_chat_id, message_ids, send_copy)
+        )
     }
 
     /// Lists active sessions.
     pub async fn active_sessions(&self) -> Result<Vec<SessionEntry>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.active_sessions().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => Err(unavailable_error(*b)),
-        }
+        delegate_req_result!(self, active_sessions())
     }
 
     /// Terminates one active session.
     pub async fn terminate_session(&self, session_id: i64) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.terminate_session(session_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = session_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, terminate_session(session_id))
     }
 
     /// Terminates all other active sessions.
     pub async fn terminate_other_sessions(&self) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.terminate_other_sessions().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => Err(unavailable_error(*b)),
-        }
+        delegate_req_result!(self, terminate_other_sessions())
     }
 
     /// Fetches local cache / storage usage statistics.
     pub async fn storage_usage(&self) -> Result<StorageUsage, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.storage_usage().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => Err(unavailable_error(*b)),
-        }
+        delegate_req_result!(self, storage_usage())
     }
 
     /// Clears cached files for `chat_id` or globally.
     pub async fn clear_cache(&self, chat_id: Option<i64>) -> Result<i64, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.clear_cache(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, clear_cache(chat_id))
     }
 
     /// Trims cached files by maximum size and age.
     pub async fn trim_cache(&self, max_size: i64, max_age: i32) -> Result<i64, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.trim_cache(max_size, max_age).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (max_size, max_age);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, trim_cache(max_size, max_age))
     }
 
     /// Confirms an unconfirmed login session.
     pub async fn confirm_session(&self, session_id: i64) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.confirm_session(session_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = session_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, confirm_session(session_id))
     }
 
     /// Applies one edit to the logged-in user's profile.
     pub async fn change_profile(&self, change: &ProfileChange) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.change_profile(change).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = change;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, change_profile(change))
     }
 
     /// Loads full profile info for `chat_id` into [`Store`].
     pub async fn load_profile(&self, chat_id: i64) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.load_profile(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, load_profile(chat_id))
     }
 
     /// Fetches topics of a forum chat.
     pub async fn get_forum_topics(&self, chat_id: i64) -> Result<Vec<TopicEntry>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.get_forum_topics(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, get_forum_topics(chat_id))
     }
 
     /// Fetches a batch of chat or forum-topic history.
@@ -804,18 +643,11 @@ impl Requests {
         offset: i32,
         limit: i32,
     ) -> (Vec<MessageEntry>, bool) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => {
-                r.get_chat_history_batch(chat_id, topic_id, from_message_id, offset, limit)
-                    .await
-            }
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = (chat_id, topic_id, from_message_id, offset, limit);
-                (Vec::new(), false)
-            }
-        }
+        delegate_req_val!(
+            self,
+            (Vec::new(), false),
+            get_chat_history_batch(chat_id, topic_id, from_message_id, offset, limit)
+        )
     }
 
     /// Searches messages inside `chat_id` (or one of its topics).
@@ -826,15 +658,7 @@ impl Requests {
         query: String,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.search_chat_messages(chat_id, topic, query, limit).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, topic, query, limit);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, search_chat_messages(chat_id, topic, query, limit))
     }
 
     /// Searches messages globally across all chats.
@@ -843,15 +667,7 @@ impl Requests {
         query: String,
         limit: i32,
     ) -> Result<Vec<(i64, MessageEntry)>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.search_global_messages(query, limit).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (query, limit);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, search_global_messages(query, limit))
     }
 
     /// Finds the next unread mention or reply in `chat_id`.
@@ -860,15 +676,7 @@ impl Requests {
         chat_id: i64,
         topic: Option<MessageTopicRef>,
     ) -> Result<Option<MessageEntry>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.next_unread_mention(chat_id, topic).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, topic);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, next_unread_mention(chat_id, topic))
     }
 
     /// Searches shared media in a chat or topic.
@@ -880,18 +688,10 @@ impl Requests {
         from_message_id: i64,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => {
-                r.search_shared_media(chat_id, topic, filter, from_message_id, limit)
-                    .await
-            }
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, topic, filter, from_message_id, limit);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(
+            self,
+            search_shared_media(chat_id, topic, filter, from_message_id, limit)
+        )
     }
 
     /// Fetches all pinned messages in a chat or topic.
@@ -900,15 +700,7 @@ impl Requests {
         chat_id: i64,
         topic: Option<MessageTopicRef>,
     ) -> Vec<MessageEntry> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.fetch_all_pinned_messages(chat_id, topic).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = (chat_id, topic);
-                Vec::new()
-            }
-        }
+        delegate_req_val!(self, Vec::new(), fetch_all_pinned_messages(chat_id, topic))
     }
 
     /// Queries an inline bot by username.
@@ -919,18 +711,7 @@ impl Requests {
         query: &str,
         offset: &str,
     ) -> Result<InlineQueryResponse, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => {
-                r.query_inline_bot(chat_id, bot_username, query, offset)
-                    .await
-            }
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, bot_username, query, offset);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, query_inline_bot(chat_id, bot_username, query, offset))
     }
 
     /// Sends a chosen inline query result.
@@ -940,15 +721,7 @@ impl Requests {
         query_id: i64,
         result_id: String,
     ) -> Result<MessageEntry, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.send_inline_query_result(to, query_id, result_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (to, query_id, result_id);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, send_inline_query_result(to, query_id, result_id))
     }
 
     /// Sends a text message.
@@ -957,15 +730,7 @@ impl Requests {
         to: Destination,
         message: String,
     ) -> Result<MessageEntry, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.send_message(to, message).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (to, message);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, send_message(to, message))
     }
 
     /// Sends local files with an optional caption.
@@ -976,15 +741,7 @@ impl Requests {
         caption: String,
         send_as: SendAs,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.send_files(to, file_paths, caption, send_as).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (to, file_paths, caption, send_as);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, send_files(to, file_paths, caption, send_as))
     }
 
     /// Sends a sticker.
@@ -993,63 +750,27 @@ impl Requests {
         to: Destination,
         sticker: &StickerEntry,
     ) -> Result<MessageEntry, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.send_sticker(to, sticker).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (to, sticker);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, send_sticker(to, sticker))
     }
 
     /// Lists installed sticker sets (and recent stickers).
     pub async fn get_sticker_sets(&self) -> Result<Vec<StickerSetEntry>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.get_sticker_sets().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => Err(unavailable_error(*b)),
-        }
+        delegate_req_result!(self, get_sticker_sets())
     }
 
     /// Loads one sticker set with its stickers.
     pub async fn get_sticker_set(&self, set_id: i64) -> Result<StickerSetEntry, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.get_sticker_set(set_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = set_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, get_sticker_set(set_id))
     }
 
     /// Edits a message's text or caption.
     pub async fn edit_message(&self, message_id: i64, message: String) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.edit_message(message_id, message).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (message_id, message);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, edit_message(message_id, message))
     }
 
     /// Deletes messages in `chat_id`.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: Vec<i64>, revoke: bool) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.delete_messages(chat_id, message_ids, revoke).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = (chat_id, message_ids, revoke);
-            }
-        }
+        delegate_req_val!(self, (), delete_messages(chat_id, message_ids, revoke))
     }
 
     /// Lists available emoji reactions for a message.
@@ -1058,15 +779,7 @@ impl Requests {
         chat_id: i64,
         message_id: i64,
     ) -> Result<Vec<String>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.available_reactions(chat_id, message_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, message_id);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, available_reactions(chat_id, message_id))
     }
 
     /// Adds or removes a reaction on a message.
@@ -1077,15 +790,7 @@ impl Requests {
         emoji: String,
         add: bool,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_reaction(chat_id, message_id, emoji, add).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, message_id, emoji, add);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_reaction(chat_id, message_id, emoji, add))
     }
 
     /// Pins or unpins a message.
@@ -1095,80 +800,37 @@ impl Requests {
         message_id: i64,
         pinned: bool,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.set_pinned(chat_id, message_id, pinned).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, message_id, pinned);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, set_pinned(chat_id, message_id, pinned))
     }
 
     /// Fetches a message's public HTTPS link.
     pub async fn message_link(&self, chat_id: i64, message_id: i64) -> Result<String, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.message_link(chat_id, message_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, message_id);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, message_link(chat_id, message_id))
     }
 
     /// Enables quick acks where supported.
     pub async fn use_quick_ack(&self) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.use_quick_ack().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {}
-        }
+        delegate_req_val!(self, (), use_quick_ack())
     }
 
     /// Reports the user online.
     pub async fn online(&self) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.online().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {}
-        }
+        delegate_req_val!(self, (), online())
     }
 
     /// Reports the user offline.
     pub async fn offline(&self) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.offline().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {}
-        }
+        delegate_req_val!(self, (), offline())
     }
 
     /// Disables animated emoji substitution where supported.
     pub async fn disable_animated_emoji(&self, disable: bool) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.disable_animated_emoji(disable).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = disable;
-            }
-        }
+        delegate_req_val!(self, (), disable_animated_emoji(disable))
     }
 
     /// Enables notification updates.
     pub async fn enable_notifications(&self) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.enable_notifications().await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {}
-        }
+        delegate_req_val!(self, (), enable_notifications())
     }
 
     /// Fetches official Telegram sponsored messages for a public channel.
@@ -1177,28 +839,13 @@ impl Requests {
         &self,
         chat_id: i64,
     ) -> Result<Vec<SponsoredMessage>, ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.get_chat_sponsored_messages(chat_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = chat_id;
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(self, get_chat_sponsored_messages(chat_id))
     }
 
     /// Reports that a sponsored message was viewed.
     #[cfg(feature = "sponsored-messages")]
     pub async fn view_sponsored_message(&self, chat_id: i64, message_id: i64) {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => r.view_sponsored_message(chat_id, message_id).await,
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(_) => {
-                let _ = (chat_id, message_id);
-            }
-        }
+        delegate_req_val!(self, (), view_sponsored_message(chat_id, message_id))
     }
 
     /// Reports that a sponsored message was clicked.
@@ -1209,31 +856,25 @@ impl Requests {
         message_id: i64,
         is_media_click: bool,
     ) -> Result<(), ClientError> {
-        match &self.inner {
-            #[cfg(feature = "tdlib")]
-            RequestsInner::Tdlib(r) => {
-                r.click_sponsored_message(chat_id, message_id, is_media_click)
-                    .await
-            }
-            #[cfg(not(feature = "tdlib"))]
-            RequestsInner::Unavailable(b) => {
-                let _ = (chat_id, message_id, is_media_click);
-                Err(unavailable_error(*b))
-            }
-        }
+        delegate_req_result!(
+            self,
+            click_sponsored_message(chat_id, message_id, is_media_click)
+        )
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum FilesInner {
     #[cfg(feature = "tdlib")]
     Tdlib(tgrs_tdlib::client::Files),
-    #[cfg(not(feature = "tdlib"))]
+    #[cfg(feature = "grammers")]
+    Grammers(Box<tgrs_engine::client::Files>),
+    #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
     Unavailable(BackendKind),
 }
 
 /// File transfer handle usable from background tasks.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Files {
     inner: FilesInner,
 }
@@ -1244,7 +885,9 @@ impl Files {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             FilesInner::Tdlib(f) => f.pause(file_id).await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            FilesInner::Grammers(f) => f.pause(file_id).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             FilesInner::Unavailable(b) => {
                 let _ = file_id;
                 Err(unavailable_error(*b))
@@ -1257,7 +900,9 @@ impl Files {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             FilesInner::Tdlib(f) => f.cancel(file_id).await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            FilesInner::Grammers(f) => f.cancel(file_id).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             FilesInner::Unavailable(b) => {
                 let _ = file_id;
                 Err(unavailable_error(*b))
@@ -1270,7 +915,9 @@ impl Files {
         match &self.inner {
             #[cfg(feature = "tdlib")]
             FilesInner::Tdlib(f) => f.download(file_id).await,
-            #[cfg(not(feature = "tdlib"))]
+            #[cfg(feature = "grammers")]
+            FilesInner::Grammers(f) => f.download(file_id).await,
+            #[cfg(not(any(feature = "tdlib", feature = "grammers")))]
             FilesInner::Unavailable(b) => {
                 let _ = file_id;
                 Err(unavailable_error(*b))
