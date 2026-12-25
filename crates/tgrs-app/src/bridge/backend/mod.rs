@@ -28,7 +28,7 @@ use self::{messages::TypingNotice, queue::Queue};
 use super::types::{BackendCommand, BackendEvent};
 use crate::{
     notifier,
-    settings::{Media, Notifications, Privacy, SharedSettings},
+    settings::{Media, Notifications, SharedSettings},
 };
 
 /// The settings the backend reads.
@@ -38,8 +38,6 @@ pub struct BackendConfig {
     pub notifications: Notifications,
     /// `[media]`.
     pub media: Media,
-    /// `[privacy]`.
-    pub privacy: Privacy,
     /// Where media is saved.
     pub download_dir: PathBuf,
 }
@@ -49,7 +47,6 @@ impl From<&SharedSettings> for BackendConfig {
         Self {
             notifications: s.notifications.clone(),
             media: s.media,
-            privacy: s.privacy,
             download_dir: s.app.download_dir.clone(),
         }
     }

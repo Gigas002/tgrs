@@ -102,11 +102,8 @@ impl Connection {
         if config.notifications.enabled {
             client.enable_notifications().await;
         }
-        if config.privacy.appear_online {
-            client.online().await;
-        } else {
-            client.offline().await;
-        }
+        // Telegram API terms §1.4 forbid hiding online status in the client.
+        client.online().await;
         Ok(())
     }
 

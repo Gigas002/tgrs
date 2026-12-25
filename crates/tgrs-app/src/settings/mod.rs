@@ -66,8 +66,6 @@ pub struct SharedSettings {
     pub notifications: Notifications,
     /// `[media]`.
     pub media: Media,
-    /// `[privacy]`.
-    pub privacy: Privacy,
 }
 
 /// The platform's directories, from the environment.
@@ -242,15 +240,6 @@ impl QuietHours {
     }
 }
 
-/// `[privacy]`, resolved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Privacy {
-    /// Show you online while tgrs runs; else others see your last seen time.
-    pub appear_online: bool,
-    /// Tell chats when you're typing a message.
-    pub send_typing: bool,
-}
-
 /// `[media]`, resolved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Media {
@@ -420,10 +409,6 @@ impl SharedSettings {
             credentials: file.credentials.store.unwrap_or_default(),
             notifications: resolve_notifications(&file.notifications)?,
             media,
-            privacy: Privacy {
-                appear_online: file.privacy.appear_online.unwrap_or(true),
-                send_typing: file.privacy.send_typing.unwrap_or(true),
-            },
         })
     }
 }

@@ -33,8 +33,6 @@ pub struct FileConfig {
     pub notifications: NotificationsFile,
     /// `[media]`.
     pub media: MediaFile,
-    /// `[privacy]`.
-    pub privacy: PrivacyFile,
 }
 
 /// `[app]`: shared application behavior.
@@ -199,16 +197,6 @@ pub struct NotificationsFile {
     pub open_on_click: Option<bool>,
     /// The number of unread messages in the window/terminal title.
     pub unread_in_title: Option<bool>,
-}
-
-/// `[privacy]`: what others see of you while tgrs runs.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub struct PrivacyFile {
-    /// Show you online while tgrs runs.
-    pub appear_online: Option<bool>,
-    /// Tell chats when you're typing.
-    pub send_typing: Option<bool>,
 }
 
 /// `[media]`: automatic downloads and the local file cache.

@@ -73,12 +73,11 @@ pub(super) fn forward_status(
 }
 
 impl Backend {
-    /// Tells the open chat we're typing, if the settings let us and it's time to.
+    /// Tells the open chat we're typing when it's time to.
     pub(super) fn typing(&self, now: Instant) {
         let store = &self.store;
         let chat_id = store.open_chat_id_i64();
-        if !self.config.privacy.send_typing
-            || chat_id == 0
+        if chat_id == 0
             || !self
                 .typing
                 .lock()

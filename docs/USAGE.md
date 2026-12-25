@@ -222,13 +222,7 @@ The last row is **Show read date**: whether people see when you read their messa
 
 The open chat's title shows what others are doing in it instead of their status: `typing…`, `Ferris is typing…`, `Ada is sending a file…`. In a forum, only the open topic's are shown.
 
-`[privacy]` in `config.toml` sets what tgrs tells others:
-
-```toml
-[privacy]
-appear_online = true   # false: you stay offline, and others see your last seen time
-send_typing = true     # tell chats when you type a message (not when editing)
-```
+Online and typing status follow Telegram's API terms (section 1.4) and cannot be hidden locally; use Telegram's own privacy settings above (leader `P`) to control who can see your last seen and online status.
 
 ### Storage and cache
 

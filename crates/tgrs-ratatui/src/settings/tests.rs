@@ -623,18 +623,13 @@ fn quiet_hours_within_a_day() {
 }
 
 #[test]
-fn privacy_defaults_and_values() {
-    let defaults = Env::new().resolve(CliOverrides::default()).unwrap().privacy;
-    assert!(defaults.appear_online);
-    assert!(defaults.send_typing);
+fn removed_privacy_keys_in_config_are_ignored() {
     let env = Env::new();
     env.write_config(
         "config.toml",
         "[privacy]\nappear_online = false\nsend_typing = false\n",
     );
-    let privacy = env.resolve(CliOverrides::default()).unwrap().privacy;
-    assert!(!privacy.appear_online);
-    assert!(!privacy.send_typing);
+    assert!(env.resolve(CliOverrides::default()).is_ok());
 }
 
 #[test]
