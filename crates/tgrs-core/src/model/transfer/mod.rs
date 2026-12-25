@@ -3,6 +3,23 @@
 use super::message::{Media, format_size};
 use tgrs_i18n::t;
 
+/// Backend-neutral file download progress update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileProgress {
+    /// Backend file identifier.
+    pub file_id: i32,
+    /// Bytes downloaded so far.
+    pub downloaded_size: i64,
+    /// Exact file size, or `0` if unknown.
+    pub size: i64,
+    /// Estimated file size, or `0` if unknown.
+    pub expected_size: i64,
+    /// Local filesystem path once available.
+    pub local_path: String,
+    /// Whether the download has finished.
+    pub is_downloading_completed: bool,
+}
+
 /// What to do with a file once it's downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransferPurpose {

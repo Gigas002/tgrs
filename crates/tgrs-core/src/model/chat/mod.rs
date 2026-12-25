@@ -204,3 +204,162 @@ pub fn move_pinned(pinned: &[i64], chat_id: i64, up: bool) -> Result<Vec<i64>, P
     moved.swap(index, other);
     Ok(moved)
 }
+
+/// What underlying peer a chat represents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChatPeerKind {
+    /// Private chat with `user_id`.
+    Private {
+        /// The user id.
+        user_id: i64,
+    },
+    /// End-to-end encrypted secret chat with `user_id`.
+    Secret {
+        /// Secret chat id.
+        secret_chat_id: i32,
+        /// The user id.
+        user_id: i64,
+    },
+    /// Legacy basic group.
+    BasicGroup {
+        /// Basic group id.
+        group_id: i64,
+    },
+    /// Supergroup or broadcast channel.
+    Supergroup {
+        /// Supergroup id.
+        group_id: i64,
+        /// True for broadcast channels.
+        is_channel: bool,
+    },
+}
+
+impl Default for ChatPeerKind {
+    fn default() -> Self {
+        Self::Private { user_id: 0 }
+    }
+}
+
+/// A chat's position inside a chat list (Main, Archive, or Folder).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ChatPosition {
+    /// Which chat list this position belongs to.
+    pub list: super::td_enums::TdChatList,
+    /// Sort order (higher appears first; `0` means absent from the list).
+    pub order: i64,
+    /// Whether the chat is pinned in this list.
+    pub is_pinned: bool,
+}
+
+/// A chat at its place in a chat list; sorts highest `order` first, then highest `chat_id`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OrderedChat {
+    /// The chat id.
+    pub chat_id: i64,
+    /// Its position in the list.
+    pub position: ChatPosition,
+}
+
+impl PartialOrd for OrderedChat {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for OrderedChat {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .position
+            .order
+            .cmp(&self.position.order)
+            .then_with(|| other.chat_id.cmp(&self.chat_id))
+    }
+}
+
+/// Backend-neutral cached chat record stored in [`crate::store::Store`].
+#[derive(Debug, Clone, Default)]
+pub struct ChatRecord {
+    /// Chat identifier.
+    pub id: i64,
+    /// Chat title.
+    pub title: String,
+    /// Underlying peer kind and id.
+    pub peer: ChatPeerKind,
+    /// Small chat photo, if set.
+    pub photo: Option<MediaFile>,
+    /// Most recent message in the chat, if known.
+    pub last_message: Option<MessageEntry>,
+    /// Chat list positions (Main, Archive, folders).
+    pub positions: Vec<ChatPosition>,
+    /// Last read incoming message id.
+    pub last_read_inbox_message_id: i64,
+    /// Last read outgoing message id.
+    pub last_read_outbox_message_id: i64,
+    /// Number of unread messages.
+    pub unread_count: i32,
+    /// Number of unread mentions/replies.
+    pub unread_mention_count: i32,
+    /// Explicitly marked unread by the user.
+    pub is_marked_as_unread: bool,
+    /// Notifications muted.
+    pub is_muted: bool,
+    /// Blocked on the user's main block list.
+    pub is_blocked: bool,
+    /// History can be deleted for self.
+    pub can_be_deleted_only_for_self: bool,
+    /// History can be deleted for everyone.
+    pub can_be_deleted_for_all_users: bool,
+    /// Unsent draft text, if any.
+    pub draft: String,
+}
+
+/// Cached basic group summary.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BasicGroupRecord {
+    /// Basic group id.
+    pub id: i64,
+    /// Number of members.
+    pub member_count: i32,
+}
+
+/// One member in a basic group's full info.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BasicGroupMemberRecord {
+    /// Member user id.
+    pub user_id: i64,
+    /// Role badge (e.g. "Owner", "Admin"), if any.
+    pub role: Option<String>,
+}
+
+/// Cached basic group full info.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BasicGroupFullRecord {
+    /// Group description.
+    pub description: String,
+    /// Known members.
+    pub members: Vec<BasicGroupMemberRecord>,
+}
+
+/// Cached supergroup or channel summary.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SupergroupRecord {
+    /// Supergroup id.
+    pub id: i64,
+    /// Active public usernames.
+    pub active_usernames: Vec<String>,
+    /// Member/subscriber count.
+    pub member_count: i32,
+    /// True if this supergroup is a forum with topics.
+    pub is_forum: bool,
+    /// True if this is a broadcast channel.
+    pub is_channel: bool,
+}
+
+/// Cached supergroup or channel full info.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SupergroupFullRecord {
+    /// Channel/supergroup description.
+    pub description: String,
+    /// Member/subscriber count.
+    pub member_count: i32,
+}
