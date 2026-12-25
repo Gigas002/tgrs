@@ -68,15 +68,15 @@ futures = { version = "0.3", default-features = false, features = [
     "async-await",
 ] }
 getrandom = "0.4"
-grammers-client = { git = "https://github.com/Gigas002/grammers", rev = "109087a6c68f8ec1eb01c27ff2f962d1c338ffb6", default-features = false, features = [
+grammers-client = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", default-features = false, features = [
     "fs",
     "proxy",
 ] }
-grammers-mtsender = { git = "https://github.com/Gigas002/grammers", rev = "109087a6c68f8ec1eb01c27ff2f962d1c338ffb6", default-features = false, features = [
+grammers-mtsender = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", default-features = false, features = [
     "proxy",
 ] }
-grammers-session = { git = "https://github.com/Gigas002/grammers", rev = "109087a6c68f8ec1eb01c27ff2f962d1c338ffb6", default-features = false }
-grammers-tl-types = { git = "https://github.com/Gigas002/grammers", rev = "109087a6c68f8ec1eb01c27ff2f962d1c338ffb6", features = [
+grammers-session = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", default-features = false }
+grammers-tl-types = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", features = [
     "tl-mtproto",
 ] }
 gpui = "0.3"
