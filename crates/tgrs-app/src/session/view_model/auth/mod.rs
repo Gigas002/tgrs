@@ -30,6 +30,8 @@ pub struct AuthVm {
     pub qr: Option<(String, Vec<u8>)>,
     /// Still connecting: show a spinner, no form.
     pub connecting: bool,
+    /// Unofficial client notice and account recovery address shown on the login screen.
+    pub notice: &'static str,
 }
 
 impl Session {
@@ -75,6 +77,7 @@ impl Session {
                 _ => None,
             },
             connecting: *prompt == AuthPrompt::Connecting,
+            notice: t!("auth-unofficial-notice"),
         }
     }
 }

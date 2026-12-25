@@ -102,7 +102,13 @@ impl TelegramApp {
                                     )
                                 })),
                         )
-                    }),
+                    })
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(NightPalette::text_secondary())
+                            .child(vm.notice),
+                    ),
             )
     }
 }

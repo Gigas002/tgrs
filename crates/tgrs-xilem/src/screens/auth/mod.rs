@@ -88,6 +88,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
             ))
             .gap(Length::px(theme.spacing.sm))
         }),
+        muted_label(vm.notice.to_owned(), theme),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Start)
     .gap(Length::px(theme.spacing.md))

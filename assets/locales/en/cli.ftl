@@ -2,6 +2,7 @@
 
 ## auth
 
+cli-sign-in-notice = tgrs is an unofficial client using the Telegram API. Account recovery: recover@telegram.org
 cli-sign-in-phone = Enter your phone number (include the country calling code), or `qr` to log in with a QR code:
 cli-sign-in-code = Enter the verification code:
 cli-sign-in-email = Enter your email address:

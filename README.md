@@ -1,8 +1,10 @@
 # tgrs
 
-A simple TUI for Telegram
+An unofficial Telegram client for Linux (TUI and GUI frontends) that uses the Telegram API.
 
 Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico Bruzzone.
+
+> **Disclaimer**: `tgrs` is an unofficial client and is not affiliated with or endorsed by Telegram. It uses the official Telegram API without reproducing Telegram's logo or branding. For account recovery or login issues, contact Telegram directly at `recover@telegram.org`.
 
 ## Installation
 

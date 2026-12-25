@@ -69,6 +69,7 @@ auth-placeholder = Type here…
 auth-last-name-optional = Last name (optional)
 auth-continue = Continue
 auth-use-qr = Log in with QR Code
+auth-unofficial-notice = Unofficial client using the Telegram API. Account recovery: recover@telegram.org
 
 ## chat
 

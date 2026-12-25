@@ -15,9 +15,17 @@ use tgrs_tdlib::client::{Authenticator, Login};
 pub struct StdinAuthenticator {
     /// A QR code was shown already, so the next one replaces an expired one.
     qr_code_shown: bool,
+    /// The unofficial client notice was printed already.
+    notice_shown: bool,
 }
 
 impl StdinAuthenticator {
+    fn show_notice(&mut self) {
+        if !std::mem::replace(&mut self.notice_shown, true) {
+            println!("{}", t!("cli-sign-in-notice"));
+        }
+    }
+
     fn ask(prompt: &str) -> String {
         print!("{prompt} ");
         let _ = io::stdout().flush();
@@ -161,6 +169,7 @@ pub(crate) fn read_masked(
 
 impl Authenticator for StdinAuthenticator {
     fn login(&mut self) -> Login {
+        self.show_notice();
         parse_login(&Self::ask(t!("cli-sign-in-phone")))
     }
 
