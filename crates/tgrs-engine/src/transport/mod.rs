@@ -25,6 +25,7 @@ use crate::db::UpdateState;
 use crate::updates::EngineUpdate;
 
 pub mod fake;
+pub mod grammers;
 
 /// Dialogs batch returned by [`MtprotoTransport::get_dialogs`].
 pub type DialogsBatch = (Vec<ChatRecord>, Vec<UserRecord>);

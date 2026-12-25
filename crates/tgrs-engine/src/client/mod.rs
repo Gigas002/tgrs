@@ -22,7 +22,8 @@ use zeroize::Zeroizing;
 use crate::db::{EngineDb, QueuedSend, SendQueueState, UpdateState};
 use crate::files::FileManager;
 use crate::scheduler::{RequestLane, RequestScheduler};
-use crate::transport::{AuthChallenge, MtprotoTransport, UnwiredTransport};
+use crate::transport::grammers::GrammersTransport;
+use crate::transport::{AuthChallenge, MtprotoTransport};
 use crate::updates::{EngineUpdate, UpdateApplier};
 
 #[cfg(test)]
@@ -106,11 +107,12 @@ impl Client {
         } else {
             EngineDb::memory()
         };
+        let transport = Arc::new(GrammersTransport::new(params.clone(), db.clone()));
         Ok(Self::with_components(
             store,
             params,
             db,
-            Arc::new(UnwiredTransport),
+            transport,
             RequestScheduler::new(),
         ))
     }
