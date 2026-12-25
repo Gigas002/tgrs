@@ -2998,4 +2998,106 @@ mod tests {
         assert!(u.status.is_online());
         assert_eq!(u.active_usernames, vec!["alice"]);
     }
+
+    #[test]
+    #[ignore = "performance benchmark; run with cargo test -p tgrs-engine --release --all-features -- bench_grammers_pipeline --ignored --nocapture"]
+    fn bench_grammers_pipeline() {
+        use grammers_tl_types::{Deserializable, Serializable};
+        use std::time::Instant;
+        use tgrs_core::open_chat::OpenChatMessageStore;
+
+        const N: usize = 1_000;
+        let msgs: Vec<tl::enums::Message> = (1..=N as i32)
+            .map(|i| {
+                tl::enums::Message::Message(tl::types::Message {
+                    out: false,
+                    mentioned: false,
+                    media_unread: false,
+                    silent: false,
+                    post: false,
+                    from_scheduled: false,
+                    legacy: false,
+                    edit_hide: false,
+                    pinned: false,
+                    noforwards: false,
+                    invert_media: false,
+                    offline: false,
+                    video_processing_pending: false,
+                    paid_suggested_post_stars: false,
+                    paid_suggested_post_ton: false,
+                    id: i,
+                    from_id: Some(tl::enums::Peer::User(tl::types::PeerUser { user_id: 42 })),
+                    from_boosts_applied: None,
+                    from_rank: None,
+                    peer_id: tl::enums::Peer::User(tl::types::PeerUser { user_id: 100 }),
+                    saved_peer_id: None,
+                    fwd_from: None,
+                    via_bot_id: None,
+                    via_business_bot_id: None,
+                    guestchat_via_from: None,
+                    reply_to: None,
+                    date: 1_700_000_000 + i,
+                    message: format!(
+                        "Hello from Telegram benchmark message #{i} - checking wire serialization, model conversion, and store ingestion"
+                    ),
+                    media: None,
+                    reply_markup: None,
+                    entities: None,
+                    views: None,
+                    forwards: None,
+                    replies: None,
+                    edit_date: None,
+                    post_author: None,
+                    grouped_id: None,
+                    reactions: None,
+                    restriction_reason: None,
+                    ttl_period: None,
+                    quick_reply_shortcut_id: None,
+                    effect: None,
+                    factcheck: None,
+                    report_delivery_until_date: None,
+                    paid_message_stars: None,
+                    suggested_post: None,
+                    schedule_repeat_period: None,
+                    summary_from_language: None,
+                    rich_message: None,
+                })
+            })
+            .collect();
+
+        // 1. Binary TL encode
+        let t0 = Instant::now();
+        let encoded: Vec<Vec<u8>> = msgs.iter().map(Serializable::to_bytes).collect();
+        let encode_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let total_bytes: usize = encoded.iter().map(Vec::len).sum();
+
+        // 2. Binary TL decode
+        let t1 = Instant::now();
+        let decoded: Vec<tl::enums::Message> = encoded
+            .iter()
+            .map(|b| tl::enums::Message::from_bytes(b).unwrap())
+            .collect();
+        let decode_ms = t1.elapsed().as_secs_f64() * 1000.0;
+
+        // 3. Model conversion (TL Message -> MessageEntry)
+        let t2 = Instant::now();
+        let entries: Vec<MessageEntry> = decoded
+            .iter()
+            .filter_map(|m| message_from_tl(m, Some(100)).map(|(_, e)| e))
+            .collect();
+        let convert_ms = t2.elapsed().as_secs_f64() * 1000.0;
+
+        // 4. OpenChat insertion
+        let t3 = Instant::now();
+        let mut open = OpenChatMessageStore::new();
+        open.insert_messages(entries);
+        let store_ms = t3.elapsed().as_secs_f64() * 1000.0;
+        assert!(!open.is_empty());
+
+        println!(
+            "BENCH grammers ({N} msgs): avg_wire_bytes={} encode={encode_ms:.3}ms decode={decode_ms:.3}ms convert={convert_ms:.3}ms store={store_ms:.3}ms total={:.3}ms",
+            total_bytes / N,
+            encode_ms + decode_ms + convert_ms + store_ms
+        );
+    }
 }
