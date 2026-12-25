@@ -16,7 +16,14 @@ name = "tgrs-ratatui"
 path = "src/main.rs"
 
 [features]
-default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
+default = [
+    "file-chooser",
+    "jxl",
+    "keychain",
+    "media-preview",
+    "notifications",
+    "sponsored-messages",
+]
 # Pick files to send in the desktop's file dialog (XDG desktop portal).
 file-chooser = ["tgrs-app/file-chooser"]
 # Keep the key of the encrypted TDLib database in the system keychain (Secret Service).
@@ -27,12 +34,14 @@ media-preview = ["dep:image", "tgrs-ratatui-ui/image", "tgrs-app/media-preview"]
 jxl = ["tgrs-app/jxl"]
 # Desktop notifications for new messages.
 notifications = ["tgrs-app/notifications"]
+# Show official Telegram sponsored messages in channels (disabling does not meet terms §3.3).
+sponsored-messages = ["tgrs-app/sponsored-messages"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.3" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
 tgrs-core = { path = "../tgrs-core", version = "0.3" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3", default-features = false }
 tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
 tgrs-ratatui-ui = { path = "../tgrs-ratatui-ui", version = "0.3" }
 jiff.workspace = true

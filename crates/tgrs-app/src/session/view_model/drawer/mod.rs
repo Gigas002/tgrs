@@ -834,6 +834,30 @@ impl Session {
                 }
                 d
             }
+            Overlay::SponsoredInfo { chat_id, message } => {
+                let mut d = DrawerVm::titled(t!("drawer-sponsored-title"));
+                d.subtitle = message.title.clone();
+                d.lines.push(t!("drawer-sponsored-explain").to_owned());
+                for line in message.disclosure_lines() {
+                    d.lines.push(line.to_owned());
+                }
+                if message.has_url() || !message.button_text.trim().is_empty() {
+                    let label = if message.button_text.trim().is_empty() {
+                        t!("chat-view-sponsored-open").to_owned()
+                    } else {
+                        message.button_text.clone()
+                    };
+                    d.rows.push(DrawerRow::new(
+                        label,
+                        message.sponsor_url.clone(),
+                        Some(Action::ClickSponsoredMessage {
+                            chat_id: *chat_id,
+                            message_id: message.message_id,
+                        }),
+                    ));
+                }
+                d
+            }
         })
     }
 

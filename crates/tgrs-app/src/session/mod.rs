@@ -314,6 +314,27 @@ pub enum Action {
     LoadMoreHistory,
     /// Load newer history (the view reached the bottom of what's loaded).
     LoadNewerHistory,
+    /// Record that a sponsored message in the open channel became visible.
+    ViewSponsoredMessage {
+        /// Channel chat id.
+        chat_id: i64,
+        /// Sponsored message id.
+        message_id: i64,
+    },
+    /// Open a sponsored message's action destination and report the click.
+    ClickSponsoredMessage {
+        /// Channel chat id.
+        chat_id: i64,
+        /// Sponsored message id.
+        message_id: i64,
+    },
+    /// Show disclosure information about a sponsored message.
+    OpenSponsoredInfo {
+        /// Channel chat id.
+        chat_id: i64,
+        /// Sponsored message id.
+        message_id: i64,
+    },
     /// Jump to a loaded message, remembering `from` to return to.
     JumpTo {
         /// The message.
@@ -535,8 +556,25 @@ impl Session {
     }
 
     /// What to do with row `index` in view: load more messages when it's near an end of the
-    /// loaded ones. `None` most of the time, so views can ask while they draw.
+    /// loaded ones, or report a newly visible sponsored message. `None` most of the time, so
+    /// views can ask while they draw.
     pub fn row_shown(&self, index: usize) -> Option<Action> {
+        if let Some(timeline::TimelineRow::Sponsored(slot)) = self.timeline.rows.get(index)
+            && let Some(msg) = self.timeline.sponsored.get(*slot)
+        {
+            let chat_id = self.open_chat_id();
+            if chat_id != 0
+                && !self
+                    .timeline
+                    .viewed_sponsored
+                    .contains(&(chat_id, msg.message_id))
+            {
+                return Some(Action::ViewSponsoredMessage {
+                    chat_id,
+                    message_id: msg.message_id,
+                });
+            }
+        }
         let now = self.clock.now_instant();
         let more = |edge| self.timeline.more_from(edge, now).is_some();
         if index <= LOAD_MORE_ROWS && more(Edge::Older) {
@@ -718,6 +756,51 @@ impl Session {
                 let now = self.clock.now_instant();
                 if self.timeline.ask_more(Edge::Newer, now) {
                     fx.send(BackendCommand::LoadNewerHistory);
+                }
+            }
+            Action::ViewSponsoredMessage {
+                chat_id,
+                message_id,
+            } => {
+                if self.timeline.viewed_sponsored.insert((chat_id, message_id)) {
+                    fx.send(BackendCommand::ViewSponsoredMessage {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
+            Action::ClickSponsoredMessage {
+                chat_id,
+                message_id,
+            } => {
+                if let Some(msg) = self
+                    .timeline
+                    .sponsored
+                    .iter()
+                    .find(|m| m.message_id == message_id)
+                {
+                    fx.send(BackendCommand::ClickSponsoredMessage {
+                        chat_id,
+                        message_id,
+                        url: msg.sponsor_url.clone(),
+                    });
+                }
+            }
+            Action::OpenSponsoredInfo {
+                chat_id,
+                message_id,
+            } => {
+                if let Some(msg) = self
+                    .timeline
+                    .sponsored
+                    .iter()
+                    .find(|m| m.message_id == message_id)
+                    .cloned()
+                {
+                    self.overlay = Overlay::SponsoredInfo {
+                        chat_id,
+                        message: msg,
+                    };
                 }
             }
             Action::JumpTo { message_id, from } => {
@@ -1347,6 +1430,14 @@ impl Session {
             today_text: t!("notice-today").to_owned(),
         };
         let messages = self.store.ordered_messages_snapshot();
+        #[cfg(feature = "sponsored-messages")]
+        {
+            self.timeline.sponsored = self.store.open_chat_sponsored_snapshot();
+        }
+        #[cfg(not(feature = "sponsored-messages"))]
+        {
+            self.timeline.sponsored.clear();
+        }
         let (change, scroll) = self.timeline.refresh(messages, &layout);
         fx.timeline = Some(change);
         if scroll.is_some() {

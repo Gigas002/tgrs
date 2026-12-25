@@ -53,3 +53,106 @@ fn unread_label_pluralizes() {
     assert_eq!(unread_label(1), "1 unread message");
     assert_eq!(unread_label(3), "3 unread messages");
 }
+
+#[cfg(feature = "sponsored-messages")]
+#[test]
+fn sponsored_messages_render_report_view_once_and_open_info() {
+    use crate::bridge::{BackendCommand, BackendEvent};
+    use tgrs_core::model::SponsoredMessage;
+
+    let mut h = Harness::new();
+    h.session
+        .store
+        .set_open_chat_sponsored(vec![SponsoredMessage {
+            message_id: 777,
+            is_recommended: false,
+            can_be_reported: true,
+            title: "Sponsor".to_owned(),
+            body: "Body".to_owned(),
+            button_text: "Visit".to_owned(),
+            sponsor_url: "https://t.me/sponsor".to_owned(),
+            sponsor_info: "Official ad".to_owned(),
+            additional_info: String::new(),
+        }]);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+
+    let last = h.session.timeline.rows.len() - 1;
+    let Some(RowVm::Sponsored(vm)) = h.session.row_vm(last, false) else {
+        panic!("expected sponsored row at bottom of timeline");
+    };
+    assert_eq!(vm.badge, "Sponsored");
+    assert_eq!(vm.title, "Sponsor");
+    assert_eq!(vm.button_text, "Visit");
+
+    // Viewing the row triggers ViewSponsoredMessage exactly once
+    let view = h.session.row_shown(last);
+    assert_eq!(
+        view,
+        Some(Action::ViewSponsoredMessage {
+            chat_id: CHAT_ALICE,
+            message_id: 777,
+        })
+    );
+    let fx = h.act(view.unwrap());
+    assert!(fx.commands.contains(&BackendCommand::ViewSponsoredMessage {
+        chat_id: CHAT_ALICE,
+        message_id: 777,
+    }));
+    assert!(h.session.row_shown(last).is_none());
+
+    // Clicking sends ClickSponsoredMessage with sponsor URL
+    let fx = h.act(Action::ClickSponsoredMessage {
+        chat_id: CHAT_ALICE,
+        message_id: 777,
+    });
+    assert!(
+        fx.commands
+            .contains(&BackendCommand::ClickSponsoredMessage {
+                chat_id: CHAT_ALICE,
+                message_id: 777,
+                url: "https://t.me/sponsor".to_owned(),
+            })
+    );
+
+    // Opening info shows the SponsoredInfo drawer
+    h.act(Action::OpenSponsoredInfo {
+        chat_id: CHAT_ALICE,
+        message_id: 777,
+    });
+    let drawer = h.session.drawer_vm().expect("sponsored drawer");
+    assert_eq!(drawer.title, "About Sponsored Messages");
+    assert!(drawer.lines.iter().any(|l| l == "Official ad"));
+}
+
+#[cfg(not(feature = "sponsored-messages"))]
+#[test]
+fn sponsored_messages_omitted_without_feature() {
+    use crate::bridge::BackendEvent;
+    use tgrs_core::model::SponsoredMessage;
+
+    let mut h = Harness::new();
+    h.session
+        .store
+        .set_open_chat_sponsored(vec![SponsoredMessage {
+            message_id: 777,
+            is_recommended: false,
+            can_be_reported: true,
+            title: "Sponsor".to_owned(),
+            body: "Body".to_owned(),
+            button_text: "Visit".to_owned(),
+            sponsor_url: "https://t.me/sponsor".to_owned(),
+            sponsor_info: String::new(),
+            additional_info: String::new(),
+        }]);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+    let has_sponsored = (0..h.session.timeline.rows.len())
+        .filter_map(|i| h.session.row_vm(i, false))
+        .any(|r| matches!(r, RowVm::Sponsored(_)));
+    assert!(!has_sponsored);
+}

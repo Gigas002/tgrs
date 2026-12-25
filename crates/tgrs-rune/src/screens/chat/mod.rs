@@ -9,7 +9,10 @@ use tgrs_app::{
     session::{
         Action, Menu, MessageOp, Open,
         view_model::{
-            chat::{ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, no_chat},
+            chat::{
+                ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
+                no_chat,
+            },
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
@@ -137,7 +140,55 @@ impl TelegramApp {
                 el().w_full().py(6.0).child(band.child(label))
             }
             Some(RowVm::Message(m)) => self.message_row(chat_id, &m, width),
+            Some(RowVm::Sponsored(s)) => self.sponsored_row(&s, width),
         }
+    }
+
+    fn sponsored_row(&self, s: &SponsoredVm, width: f32) -> El {
+        let chat_id = s.chat_id;
+        let message_id = s.message_id;
+        let max_w = (width - 32.0).clamp(80.0, MESSAGE_WIDTH);
+        let header = row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(strong(s.badge, Size::small(), P::accent_text()))
+            .child(text_button(s.about_label, ButtonKind::Plain).on_press(run(
+                Action::OpenSponsoredInfo {
+                    chat_id,
+                    message_id,
+                },
+            )));
+        let mut card = col()
+            .key(format!("sponsored-{message_id}"))
+            .max_w(max_w)
+            .padding(12.0)
+            .gap(6.0)
+            .radius(10.0)
+            .fill(P::surface())
+            .border(1.0, P::accent())
+            .child(header);
+        if !s.title.is_empty() {
+            card = card.child(strong_paragraph(
+                s.title.clone(),
+                Size::body(),
+                P::text_primary(),
+            ));
+        }
+        if !s.body.is_empty() {
+            card = card.child(paragraph(s.body.clone(), Size::body(), P::text_secondary()));
+        }
+        if s.has_action {
+            card = card.child(
+                text_button(s.button_text.clone(), ButtonKind::Primary).on_press(run(
+                    Action::ClickSponsoredMessage {
+                        chat_id,
+                        message_id,
+                    },
+                )),
+            );
+        }
+        row().w_full().px(16.0).py(Size::sm()).child(card)
     }
 
     fn message_row(&self, chat_id: i64, m: &MessageVm, width: f32) -> El {

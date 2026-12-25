@@ -1707,6 +1707,60 @@ impl Requests {
             Err(e) => tracing::error!("Failed to set option {name}: {e:?}"),
         }
     }
+
+    /// Fetches official Telegram sponsored messages for a channel chat.
+    #[cfg(feature = "sponsored-messages")]
+    pub async fn get_chat_sponsored_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::SponsoredMessage>, TdError> {
+        let enums::SponsoredMessages::SponsoredMessages(res) =
+            functions::get_chat_sponsored_messages(chat_id, self.client_id).await?;
+        Ok(res
+            .messages
+            .iter()
+            .map(crate::convert::sponsored_message_from_td)
+            .collect())
+    }
+
+    /// Reports to Telegram that a sponsored message in `chat_id` was viewed.
+    #[cfg(feature = "sponsored-messages")]
+    pub async fn view_sponsored_message(&self, chat_id: i64, message_id: i64) {
+        if let Err(e) = functions::view_messages(
+            chat_id,
+            vec![message_id],
+            Some(MessageSource::ChatHistory),
+            true,
+            self.client_id,
+        )
+        .await
+        {
+            tracing::debug!(
+                chat_id,
+                message_id,
+                error = %e.message,
+                "failed to mark sponsored message viewed"
+            );
+        }
+    }
+
+    /// Reports to Telegram that the user clicked a sponsored message in `chat_id`.
+    #[cfg(feature = "sponsored-messages")]
+    pub async fn click_sponsored_message(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        is_media_click: bool,
+    ) -> Result<(), TdError> {
+        functions::click_chat_sponsored_message(
+            chat_id,
+            message_id,
+            is_media_click,
+            false,
+            self.client_id,
+        )
+        .await
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

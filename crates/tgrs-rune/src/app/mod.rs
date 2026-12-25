@@ -276,6 +276,10 @@ impl TelegramApp {
                 message_key(timeline.messages[*msg_index].id())
             }
             Some(TimelineRow::DateDivider(day)) => format!("day {day}"),
+            Some(TimelineRow::Sponsored(idx)) => format!(
+                "sponsored {}",
+                timeline.sponsored.get(*idx).map_or(0, |m| m.message_id)
+            ),
             Some(TimelineRow::UnreadDivider(_)) | None => "unread".to_owned(),
         }
     }

@@ -10,6 +10,8 @@ pub mod ordered_chat;
 pub mod privacy;
 pub mod profile;
 pub mod session;
+#[cfg(feature = "sponsored-messages")]
+pub mod sponsored;
 pub mod sticker;
 pub mod storage;
 pub mod td_enums;
@@ -31,6 +33,8 @@ pub use ordered_chat::OrderedChat;
 pub use privacy::{privacy_rules_from_td, privacy_rules_to_td, privacy_setting_to_td};
 pub use profile::{birthdate_text, user_status_text};
 pub use session::{session_entries_from_td, session_entry_from_td, sign_in_alert_from_td};
+#[cfg(feature = "sponsored-messages")]
+pub use sponsored::sponsored_message_from_td;
 pub use sticker::{sticker_entry_from_td, sticker_set_from_td, sticker_set_info_from_td};
 pub use storage::storage_usage_from_td;
 pub use td_enums::{

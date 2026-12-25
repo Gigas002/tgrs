@@ -70,6 +70,27 @@ pub struct CornerVm {
     pub can_return: bool,
 }
 
+/// An official Telegram sponsored message rendered at the bottom of a channel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SponsoredVm {
+    /// Channel chat id.
+    pub chat_id: i64,
+    /// Sponsored message id.
+    pub message_id: i64,
+    /// "Sponsored" or "Recommended".
+    pub badge: &'static str,
+    /// Title of the sponsored message.
+    pub title: String,
+    /// Body text of the sponsored message.
+    pub body: String,
+    /// Action button label (falls back to "Open" when empty).
+    pub button_text: String,
+    /// Whether the sponsored message has a clickable destination URL.
+    pub has_action: bool,
+    /// Label for the disclosure / info button.
+    pub about_label: &'static str,
+}
+
 /// One row of the timeline as drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RowVm {
@@ -79,6 +100,8 @@ pub enum RowVm {
     Unread(String),
     /// A message.
     Message(Box<MessageVm>),
+    /// An official sponsored message in a channel.
+    Sponsored(Box<SponsoredVm>),
 }
 
 /// The open chat's frame; `None` from [`Session::chat_vm`] when no chat is open.
@@ -211,6 +234,27 @@ impl Session {
                     *is_last_in_group,
                     is_group,
                 )))
+            }
+            TimelineRow::Sponsored(slot) => {
+                let msg = self.timeline.sponsored.get(*slot)?;
+                RowVm::Sponsored(Box::new(SponsoredVm {
+                    chat_id: self.open_chat_id(),
+                    message_id: msg.message_id,
+                    badge: if msg.is_recommended {
+                        t!("chat-view-recommended-badge")
+                    } else {
+                        t!("chat-view-sponsored-badge")
+                    },
+                    title: msg.title.clone(),
+                    body: msg.body.clone(),
+                    button_text: if msg.button_text.trim().is_empty() {
+                        t!("chat-view-sponsored-open").to_owned()
+                    } else {
+                        msg.button_text.clone()
+                    },
+                    has_action: msg.has_url() || !msg.button_text.trim().is_empty(),
+                    about_label: t!("chat-view-sponsored-about"),
+                }))
             }
         })
     }

@@ -8,18 +8,26 @@ keywords.workspace = true
 repository.workspace = true
 
 [features]
-default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
+default = [
+    "file-chooser",
+    "jxl",
+    "keychain",
+    "media-preview",
+    "notifications",
+    "sponsored-messages",
+]
 file-chooser = ["tgrs-app/file-chooser"]
 keychain = ["tgrs-app/keychain"]
 media-preview = ["tgrs-app/media-preview"]
 jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
+sponsored-messages = ["tgrs-app/sponsored-messages"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.3", features = ["fonts"] }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
 tgrs-core = { path = "../tgrs-core", version = "0.3" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3", default-features = false }
 tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
 tgrs-gpui-ui = { path = "../tgrs-gpui-ui", version = "0.3" }
 clap.workspace = true

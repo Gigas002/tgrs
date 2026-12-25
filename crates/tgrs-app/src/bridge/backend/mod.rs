@@ -150,6 +150,26 @@ impl Backend {
             BackendCommand::LoadPinnedMessages => {
                 self.load.run(async move { this.load_pins().await });
             }
+            BackendCommand::LoadSponsoredMessages(chat_id) => {
+                self.load
+                    .run(async move { this.load_sponsored(chat_id).await });
+            }
+            BackendCommand::ViewSponsoredMessage {
+                chat_id,
+                message_id,
+            } => {
+                self.send
+                    .run(async move { this.view_sponsored(chat_id, message_id).await });
+            }
+            BackendCommand::ClickSponsoredMessage {
+                chat_id,
+                message_id,
+                url,
+            } => {
+                tokio::spawn(async move {
+                    this.click_sponsored(chat_id, message_id, url).await;
+                });
+            }
             BackendCommand::LoadTopics => {
                 self.load.run(async move { this.load_topics().await });
             }

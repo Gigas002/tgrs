@@ -114,12 +114,41 @@ pub fn draw(
         );
         return None;
     }
-    let mut drawn = Vec::with_capacity(vm.messages.len() + 1);
-    let mut items: Vec<ListItem<'_>> = Vec::with_capacity(vm.messages.len() + 1);
+    let mut drawn = Vec::with_capacity(vm.messages.len() + 2);
+    let mut items: Vec<ListItem<'_>> = Vec::with_capacity(vm.messages.len() + 2);
     for props in &vm.messages {
         let laid_out = message::render(props, theme, areas.list.width);
         let item = ListItem::new(laid_out.lines);
         drawn.push((item.height() as u16, laid_out.preview_row));
+        items.push(item);
+    }
+    if let Some(sponsored) = &vm.sponsored {
+        let mut lines = Vec::new();
+        let mut header = vec![Span::styled(
+            format!("  [{}] ", sponsored.badge),
+            theme.style(HighlightGroup::PinnedBadge),
+        )];
+        if !sponsored.title.is_empty() {
+            header.push(Span::styled(
+                sponsored.title.clone(),
+                theme.style(HighlightGroup::Shortcut),
+            ));
+        }
+        lines.push(Line::from(header));
+        if !sponsored.body.is_empty() {
+            lines.push(Line::from(Span::styled(
+                format!("  {}", sponsored.body),
+                theme.style(HighlightGroup::ChatPreview),
+            )));
+        }
+        if !sponsored.action.is_empty() {
+            lines.push(Line::from(Span::styled(
+                format!("  {}", sponsored.action),
+                theme.style(HighlightGroup::Hint),
+            )));
+        }
+        let item = ListItem::new(lines);
+        drawn.push((item.height() as u16, None));
         items.push(item);
     }
     if let Some(loading) = &vm.loading {

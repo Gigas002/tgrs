@@ -67,6 +67,12 @@ pub async fn run_demo_backend(
                 } else {
                     store.set_open_chat_topics(Vec::new());
                 }
+                #[cfg(feature = "sponsored-messages")]
+                if cid == CHAT_ARCHIVE {
+                    store.set_open_chat_sponsored(demo_sponsored());
+                } else {
+                    store.set_open_chat_sponsored(Vec::new());
+                }
                 load_chat_into_store(&store, cid, &history);
                 if let Some(chat) = store.chats().get_mut(&cid) {
                     chat.unread_count = 0;
@@ -502,6 +508,29 @@ pub async fn run_demo_backend(
                     sidebar: true,
                     timeline: true,
                 });
+            }
+            BackendCommand::LoadSponsoredMessages(cid) => {
+                #[cfg(feature = "sponsored-messages")]
+                if cid == CHAT_ARCHIVE {
+                    store.set_open_chat_sponsored(demo_sponsored());
+                    let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                        sidebar: false,
+                        timeline: true,
+                    });
+                }
+                #[cfg(not(feature = "sponsored-messages"))]
+                let _ = cid;
+            }
+            BackendCommand::ViewSponsoredMessage { .. } => {}
+            BackendCommand::ClickSponsoredMessage { url, .. } => {
+                let _ = ev_tx.send(BackendEvent::Status(
+                    if url.is_empty() {
+                        "Opened sponsored message (demo)".into()
+                    } else {
+                        format!("Opened {url} (demo)")
+                    },
+                    false,
+                ));
             }
             BackendCommand::LoadSharedMedia {
                 chat_id,
@@ -1142,6 +1171,21 @@ pub(crate) fn load_chat_into_store(
             .open_chat_messages()
             .insert_messages(msgs.iter().cloned());
     }
+}
+
+#[cfg(feature = "sponsored-messages")]
+fn demo_sponsored() -> Vec<tgrs_core::model::SponsoredMessage> {
+    vec![tgrs_core::model::SponsoredMessage {
+        message_id: 999_001,
+        is_recommended: false,
+        can_be_reported: true,
+        title: "Telegram Tips".to_owned(),
+        body: "Sample official sponsored message displayed in public channels.".to_owned(),
+        button_text: "View Channel".to_owned(),
+        sponsor_url: "https://t.me/TelegramTips".to_owned(),
+        sponsor_info: "Official Telegram Ads (demo fixture)".to_owned(),
+        additional_info: String::new(),
+    }]
 }
 
 #[cfg(test)]

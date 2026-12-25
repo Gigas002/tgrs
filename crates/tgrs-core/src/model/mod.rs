@@ -17,6 +17,8 @@ pub mod privacy;
 pub mod profile;
 pub mod profile_edit;
 pub mod session;
+/// Official Telegram sponsored messages in channels.
+pub mod sponsored;
 /// Stickers and sticker sets.
 pub mod sticker;
 pub mod storage;
@@ -55,6 +57,7 @@ pub use privacy::{
 pub use profile::{MemberPreview, Profile, ProfileSource};
 pub use profile_edit::{ProfileChange, ProfileEdit, ProfileField, profile_change_failure};
 pub use session::{DeviceKind, SessionEntry, SignInAlert};
+pub use sponsored::SponsoredMessage;
 pub use sticker::{StickerEntry, StickerSetEntry};
 pub use storage::{ChatStorage, StorageUsage};
 pub use td_enums::{

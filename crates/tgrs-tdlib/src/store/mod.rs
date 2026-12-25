@@ -22,7 +22,7 @@ use crate::convert::{
 use tgrs_core::model::{
     ActivityKind, ChatActivity, ChatKind, ChatListEntry, ChatState, ForwardOrigin, Media,
     MemberPreview, MessageAlert, MessageEntry, Profile, ProfileEdit, ProfileSource,
-    TdMessageSender, TopicEntry, Transfer, TransferPurpose, TransferState,
+    SponsoredMessage, TdMessageSender, TopicEntry, Transfer, TransferPurpose, TransferState,
     ids::{AtomicChatId, ChatId},
     profile::member_count_text,
 };
@@ -71,6 +71,8 @@ pub struct Store {
     /// (see chat list) or replaced by [`Self::set_open_chat_pinned`]. Not cleared when only the
     /// message cache is cleared (e.g. jump-to-message reload).
     open_chat_pinned: Mutex<Vec<MessageEntry>>,
+    /// Sponsored messages for the open channel (cleared on chat switch).
+    open_chat_sponsored: Mutex<Vec<SponsoredMessage>>,
     open_chat_user: Mutex<Option<User>>,
     /// Whether the open chat is a forum, whose messages are in topics.
     open_chat_is_forum: AtomicBool,
@@ -221,6 +223,7 @@ impl Store {
         self.set_open_chat_id_i64(chat_id);
         self.set_open_chat_is_forum(self.is_forum(chat_id));
         self.set_open_chat_topics(Vec::new());
+        self.set_open_chat_sponsored(Vec::new());
         self.show_topic(None);
     }
 
@@ -270,6 +273,16 @@ impl Store {
     /// Replace pinned messages for the open chat (backend / load task).
     pub fn set_open_chat_pinned(&self, messages: Vec<MessageEntry>) {
         *self.open_chat_pinned.lock().unwrap() = messages;
+    }
+
+    /// Snapshot of sponsored messages for the open channel.
+    pub fn open_chat_sponsored_snapshot(&self) -> Vec<SponsoredMessage> {
+        self.open_chat_sponsored.lock().unwrap().clone()
+    }
+
+    /// Replace sponsored messages for the open channel.
+    pub fn set_open_chat_sponsored(&self, messages: Vec<SponsoredMessage>) {
+        *self.open_chat_sponsored.lock().unwrap() = messages;
     }
 
     /// Get a message by ID (clone). UI read-only.
@@ -1237,6 +1250,7 @@ impl Default for Store {
             open_chat_id: AtomicChatId::new(ChatId::NONE),
             open_chat_messages: Mutex::default(),
             open_chat_pinned: Mutex::default(),
+            open_chat_sponsored: Mutex::default(),
             open_chat_user: Mutex::default(),
             open_chat_is_forum: AtomicBool::new(false),
             open_chat_topics: Mutex::default(),

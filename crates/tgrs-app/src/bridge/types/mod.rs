@@ -200,6 +200,24 @@ pub enum BackendCommand {
     JumpNextUnreadMention(i64),
     /// Load the open chat's pinned messages.
     LoadPinnedMessages,
+    /// Load official sponsored messages for a channel chat.
+    LoadSponsoredMessages(i64),
+    /// Tell Telegram that a sponsored message in a channel was viewed.
+    ViewSponsoredMessage {
+        /// Channel chat id.
+        chat_id: i64,
+        /// Sponsored message id.
+        message_id: i64,
+    },
+    /// Tell Telegram that a sponsored message was clicked and open its destination.
+    ClickSponsoredMessage {
+        /// Channel chat id.
+        chat_id: i64,
+        /// Sponsored message id.
+        message_id: i64,
+        /// Sponsor destination URL to open, if non-empty.
+        url: String,
+    },
     /// Load the open forum's topics.
     LoadTopics,
     /// Load installed sticker sets.
