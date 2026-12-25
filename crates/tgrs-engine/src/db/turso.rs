@@ -214,25 +214,45 @@ impl TursoStorage {
 
     pub(crate) async fn delete_chat(&self, chat_id: i64) -> Result<(), DbError> {
         self.conn
-            .execute("DELETE FROM chats WHERE chat_id = ?1", params![chat_id])
+            .execute("BEGIN", ())
             .await
             .map_err(|e| DbError::Backend(e.to_string()))?;
-        self.conn
-            .execute("DELETE FROM topics WHERE chat_id = ?1", params![chat_id])
-            .await
-            .map_err(|e| DbError::Backend(e.to_string()))?;
-        self.conn
-            .execute("DELETE FROM messages WHERE chat_id = ?1", params![chat_id])
-            .await
-            .map_err(|e| DbError::Backend(e.to_string()))?;
-        self.conn
-            .execute(
-                "DELETE FROM history_gaps WHERE chat_id = ?1",
-                params![chat_id],
-            )
-            .await
-            .map_err(|e| DbError::Backend(e.to_string()))?;
-        Ok(())
+        let res: Result<(), DbError> = async {
+            self.conn
+                .execute("DELETE FROM chats WHERE chat_id = ?1", params![chat_id])
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            self.conn
+                .execute("DELETE FROM topics WHERE chat_id = ?1", params![chat_id])
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            self.conn
+                .execute("DELETE FROM messages WHERE chat_id = ?1", params![chat_id])
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            self.conn
+                .execute(
+                    "DELETE FROM history_gaps WHERE chat_id = ?1",
+                    params![chat_id],
+                )
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            Ok(())
+        }
+        .await;
+        match res {
+            Ok(()) => {
+                self.conn
+                    .execute("COMMIT", ())
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                Ok(())
+            }
+            Err(err) => {
+                let _ = self.conn.execute("ROLLBACK", ()).await;
+                Err(err)
+            }
+        }
     }
 
     pub(crate) async fn upsert_user(
@@ -314,20 +334,46 @@ impl TursoStorage {
         topic_id: Option<i32>,
         messages: &[MessageEntry],
     ) -> Result<(), DbError> {
+        if messages.is_empty() {
+            return Ok(());
+        }
         let tid = i64::from(topic_id.unwrap_or(0));
-        for msg in messages {
-            let json = serde_json::to_string(&StoredMessage::from(msg))
-                .map_err(|e| DbError::Codec(e.to_string()))?;
-            self.conn
-                .execute(
+        self.conn
+            .execute("BEGIN", ())
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let res: Result<(), DbError> = async {
+            let mut stmt = self
+                .conn
+                .prepare_cached(
                     "INSERT OR REPLACE INTO messages (chat_id, topic_id, message_id, timestamp, record_json)
                      VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![chat_id, tid, msg.id(), i64::from(msg.timestamp()), json],
                 )
                 .await
                 .map_err(|e| DbError::Backend(e.to_string()))?;
+            for msg in messages {
+                let json = serde_json::to_string(&StoredMessage::from(msg))
+                    .map_err(|e| DbError::Codec(e.to_string()))?;
+                stmt.execute(params![chat_id, tid, msg.id(), i64::from(msg.timestamp()), json])
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+            }
+            Ok(())
         }
-        Ok(())
+        .await;
+        match res {
+            Ok(()) => {
+                self.conn
+                    .execute("COMMIT", ())
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                Ok(())
+            }
+            Err(err) => {
+                let _ = self.conn.execute("ROLLBACK", ()).await;
+                Err(err)
+            }
+        }
     }
 
     pub(crate) async fn load_messages(

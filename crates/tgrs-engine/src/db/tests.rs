@@ -264,3 +264,75 @@ async fn shared_storage_suite_turso_file_persists_across_reopen() {
         b"secret-turso-key"
     );
 }
+
+#[cfg(all(feature = "sqlite", feature = "turso"))]
+#[tokio::test]
+#[ignore = "performance benchmark; run with cargo test -p tgrs-engine --release --all-features -- --ignored --nocapture"]
+async fn bench_sqlite_vs_turso_storage() {
+    use std::time::Instant;
+
+    async fn bench_one(label: &str, db: EngineDb) {
+        let msgs: Vec<MessageEntry> = (1..=1000i64)
+            .map(|id| {
+                MessageEntry::plain(
+                    id,
+                    TdMessageSender::User(101),
+                    &format!(
+                        "message payload number {id} with realistic length for storage benchmark"
+                    ),
+                    1_700_000_000 + id as i32,
+                )
+            })
+            .collect();
+
+        let t0 = Instant::now();
+        db.upsert_messages(101, None, &msgs).await.unwrap();
+        let insert_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+        let t1 = Instant::now();
+        let mut before = 0i64;
+        let mut total_read = 0usize;
+        for _ in 0..20 {
+            let page = db.load_messages(101, None, before, 50).await.unwrap();
+            total_read += page.len();
+            if let Some(first) = page.first() {
+                before = first.id();
+            }
+        }
+        assert_eq!(total_read, 1000);
+        let read_ms = t1.elapsed().as_secs_f64() * 1000.0;
+
+        let t2 = Instant::now();
+        for cid in 1..=200i64 {
+            let chat = ChatRecord {
+                id: cid,
+                title: format!("Chat {cid}"),
+                peer: ChatPeerKind::Private { user_id: cid },
+                positions: vec![ChatPosition {
+                    list: TdChatList::Main,
+                    order: cid * 100,
+                    is_pinned: cid <= 5,
+                }],
+                unread_count: (cid % 7) as i32,
+                ..ChatRecord::default()
+            };
+            db.upsert_chat(&chat, 1_700_000_000).await.unwrap();
+        }
+        let loaded = db.load_chats().await.unwrap();
+        assert_eq!(loaded.len(), 200);
+        let chats_ms = t2.elapsed().as_secs_f64() * 1000.0;
+
+        println!(
+            "BENCH {label}: insert_1000_msgs={insert_ms:.2}ms  read_20x50_pages={read_ms:.2}ms  upsert_load_200_chats={chats_ms:.2}ms"
+        );
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let sqlite = EngineDb::open_sqlite(dir.path().join("bench_sqlite.db")).unwrap();
+    bench_one("sqlite(rusqlite)", sqlite).await;
+
+    let turso = EngineDb::open_turso(dir.path().join("bench_turso.db"))
+        .await
+        .unwrap();
+    bench_one("turso(0.8.4)", turso).await;
+}
