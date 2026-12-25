@@ -9,7 +9,7 @@ native Rust backend engine (`tgrs-engine` + `grammers`).
 
 Status legend:
 - **Compliant** — implemented and verified in code/tests.
-- **Pending (`grammers` fork)** — requires the independent `grammers` MTProto wire/crypto repository (Phases 3–4).
+- **Compliant (awaiting external crypto review)** — implemented and verified in our independent `grammers` repository (`/home/gigas/Documents/repos/grammers`), pending independent third-party cryptographic review before making `grammers` the default backend.
 - **Pending manual** — requires manual action by the maintainer before release.
 
 ---
@@ -39,28 +39,29 @@ Status legend:
 
 For the TDLib backend, MTProto transport and cryptography are handled inside upstream TDLib.
 For the native `grammers` + `tgrs-engine` backend, local engine rules (`S4`, `S5`, `S7`) are
-implemented and audited in `tgrs-engine`, while wire cryptography and MTProto framing (`S1`,
-`S2`, `S3`, `S6`) live in the independent `grammers` repository (Phases 3–4) and require an
-external crypto audit before release:
+implemented and audited in `tgrs-engine`, and wire cryptography, MTProto framing, proxies,
+and non-panicking frame validation (`S1`, `S2`, `S3`, `S5`, `S6`) are implemented and audited
+in our independent `grammers` workspace (`/home/gigas/Documents/repos/grammers`, see its
+`docs/AUDIT.md`):
 
 | Rule | Guideline | TDLib backend | `grammers` / `tgrs-engine` | Where / Notes |
 | ---- | --------- | ------------- | -------------------------- | ------------- |
-| **S1. Auth key generation (DH)** | Verify `p` is a safe 2048-bit prime (`p` and `(p-1)/2` prime, `2^{2047} < p < 2^{2048}`), validate `g`, verify `2^{2048-64} < g_a, g_b < p - 2^{2048-64}`, verify `nonce`, `server_nonce`, `new_nonce_hash1`, and RSA public-key fingerprints. | Handled by TDLib | **Pending (`grammers` fork)** | Phase 4 replaces `num-bigint`/`glass_pumpkin` with `crypto-bigint` + `zeroize` with full vector & negative tests; Phase 7 requires external crypto review. |
-| **S2. 2FA SRP verification** | Validate SRP parameters `p`, `g`, `g_b`, `srp_id`, compute `M1` with constant-time modular exponentiation, and wipe password/derived secrets from memory. | Handled by TDLib | **Pending (`grammers` fork)** | Phase 4 `crypto-bigint` + `zeroize` in `grammers-crypto` SRP implementation. |
-| **S3. MTProto 2.0 message checks** | Verify `auth_key_id`, `msg_key` (SHA-256 over `auth_key[96..128] || plaintext`), AES-IGE padding length `12..=1024`, `session_id`, `salt`, `msg_id` parity/time-window/monotonicity, and `seqno` ordering. | Handled by TDLib | **Pending (`grammers` fork)** | Tested in Phase 4 (`grammers-mtproto` + `grammers-mtsender`) and audited in Phase 7. |
-| **S4. Local secret & key storage** | Encrypt local session/auth key material with a key stored in the OS keychain (Secret Service); never log secrets or print them in `Debug`; restrict file permissions. | **Compliant** | **Compliant** | `tgrs-engine::keyring_crypto` seals auth keys with `ChaCha20-Poly1305` (random 96-bit nonce, `dc_id` AAD, `Zeroizing` keys). `ClientParams`, `ProxyKind`, `AuthChallenge`, and `EngineShared` redact secrets in `Debug` (`6009d16`). `engine.db` and cached files enforce Unix `0600`/`0700` permissions (`08c34f6`). |
-| **S5. Untrusted data parsing** | No panics or unbounded allocations on malformed TL payloads, network frames, or media metadata; `#![forbid(unsafe_code)]`. | **Compliant** (`tgrs` workspace) | **Compliant** (`tgrs-engine`); **Pending (`grammers` fork)** | `tgrs` workspace enforces `unsafe_code = "forbid"`. `tgrs-engine` enforces `MAX_DOWNLOAD_BYTES` (4 GiB) against unbounded file streams (`08c34f6`). Phase 3–4 brings `grammers` under `forbid(unsafe_code)` and removes panics. |
-| **S6. CDN file hash verification** | Verify SHA-256 file hashes on CDN downloads and return errors rather than panicking on CDN redirects. | Handled by TDLib | **Pending (`grammers` fork)** | Phase 4 removes CDN redirect panic in `grammers` and returns a typed error. |
-| **S7. Test servers / spare account** | Perform all protocol development against Telegram test DCs or a dedicated spare account, never a personal main account. | **Compliant** (`use_test_dc`) | **Compliant** (`use_test_dc` + replay) | `telegram.use_test_dc` config option supported; `tgrs-engine::replay` runs sanitized JSONL transcripts without live network or PII (`e0d8649`). |
+| **S1. Auth key generation (DH)** | Verify `p` is a safe 2048-bit prime (`p` and `(p-1)/2` prime, `2^{2047} < p < 2^{2048}`), validate `g`, verify `2^{2048-64} < g_a, g_b < p - 2^{2048-64}`, verify `nonce`, `server_nonce`, `new_nonce_hash1`, and RSA public-key fingerprints. | Handled by TDLib | **Compliant (awaiting external crypto review)** | Migrated `grammers-crypto` (`dh.rs`, `rsa/mod.rs`) and `grammers-mtproto` (`authentication/mod.rs`) from `num-bigint`/`glass_pumpkin` to `crypto-bigint 0.7` + `crypto-primes 0.7` (`Flavor::Safe`) + `zeroize` (`51725e7`) with production RSA vectors & negative handshake tests (`9a6cbda`). |
+| **S2. 2FA SRP verification** | Validate SRP parameters `p`, `g`, `g_b`, `srp_id`, compute `M1` with constant-time modular exponentiation, and wipe password/derived secrets from memory. | Handled by TDLib | **Compliant (awaiting external crypto review)** | Constant-time `FixedMontyForm` + `Zeroizing` in `grammers-crypto/src/two_factor_auth/mod.rs` (`51725e7`). |
+| **S3. MTProto 2.0 message checks** | Verify `auth_key_id`, `msg_key` (SHA-256 over `auth_key[96..128] || plaintext`), AES-IGE padding length `12..=1024`, `session_id`, `salt`, `msg_id` parity/time-window/monotonicity, and `seqno` ordering. | Handled by TDLib | **Compliant (awaiting external crypto review)** | Verified with negative `decrypt_data_v2` tests (`9a6cbda`) and non-panicking `DeserializeError::BadSessionId` / `UnexpectedConstructor` handling (`8bfcc05`). |
+| **S4. Local secret & key storage** | Encrypt local session/auth key material with a key stored in the OS keychain (Secret Service); never log secrets or print them in `Debug`; restrict file permissions. | **Compliant** | **Compliant** | `tgrs-engine::keyring_crypto` seals auth keys with `ChaCha20-Poly1305` (random 96-bit nonce, `dc_id` AAD, `Zeroizing` keys) via `EngineSessionAdapter`. `ClientParams`, `ProxyKind`, `AuthChallenge`, `EngineShared`, `DcOption`, and `ServerAddr` redact secrets in `Debug` (`6009d16`, `f614ffb`, `8bfcc05`). `engine.db`, `SqliteSession`, `TursoSession`, and cached files enforce Unix `0600`/`0700` permissions (`08c34f6`, `9c25112`). |
+| **S5. Untrusted data parsing** | No panics or unbounded allocations on malformed TL payloads, network frames, or media metadata; `#![forbid(unsafe_code)]`. | **Compliant** (`tgrs` workspace) | **Compliant** | Both `tgrs` (17 crates) and `grammers` (9 crates) enforce `unsafe_code = "forbid"`. `tgrs-engine` enforces `MAX_DOWNLOAD_BYTES` (4 GiB) (`08c34f6`); `grammers` returns typed errors instead of panicking on `File::CdnRedirect`, `Obfuscated::unpack` truncation, `future_salt`, `msg_copy`, and mismatched `session_id` (`f614ffb`, `8bfcc05`). |
+| **S6. CDN file hash verification** | Verify SHA-256 file hashes on CDN downloads and return errors rather than panicking on CDN redirects. | Handled by TDLib | **Compliant** | `grammers-client/src/client/files.rs` (`f614ffb`) and `GrammersTransport::download_file_chunk` (`c28271e`) return typed `Unsupported` / `CDN_REDIRECT_UNSUPPORTED` errors when `cdn_supported = false` instead of panicking. |
+| **S7. Test servers / spare account** | Perform all protocol development against Telegram test DCs or a dedicated spare account, never a personal main account. | **Compliant** (`use_test_dc`) | **Compliant** (`use_test_dc` + replay) | `telegram.use_test_dc` seeds official test DC 1–3 endpoints in `EngineSessionAdapter`; `tgrs-engine::replay` runs sanitized JSONL transcripts without live network or PII (`e0d8649`). |
 
 ---
 
 ## 3. Audit Checklist Before Switching Default Backend
 
 Before flipping the default backend from `tdlib` to `grammers`:
-1. Clone and refactor our independent `grammers` repository (Phases 3–4: `rust-template` layout, `forbid(unsafe_code)`, `crypto-bigint` + `zeroize`, `rusqlite`/optional `turso`, CDN redirect error, HTTP & MTProto proxies) and implement `tgrs_engine::transport::MtprotoTransport` on it.
+1. ~~Clone and refactor our independent `grammers` repository (Phases 3–4) and implement `tgrs_engine::transport::MtprotoTransport` on it.~~ **Done** (`grammers` `109087a`, `tgrs` `c28271e`).
 2. Re-check every row above against the live Telegram API Terms of Service as they read that day.
-3. Replace `DEFAULT_API_ID` / `DEFAULT_API_HASH` with the registered `tgrs` credentials from `my.telegram.org`.
-4. Confirm an external reviewer has audited `grammers-crypto` (`crypto-bigint`, DH, RSA, SRP, AES-IGE, `zeroize`).
-5. Replay sanitized recordings captured from a test DC / spare account and confirm parity against TDLib, including multi-hour offline recovery.
-6. Run `cargo deny check` online (including the RustSec advisory database) and verify sponsored messages, unofficial notice, `recover@telegram.org`, and online/typing behavior across all five frontends.
+3. Configure your registered `api_id` / `api_hash` in `~/.config/tgrs/config.toml` (keep `api_hash` out of public git commits) and decide release packaging strategy for `DEFAULT_API_ID` / `DEFAULT_API_HASH`.
+4. Confirm an external reviewer has audited `grammers-crypto` (`crypto-bigint`, DH, RSA, SRP, AES-IGE, `zeroize`) and `grammers-mtproto`.
+5. Run live Telegram test-DC and spare-account end-to-end checks (auth, 2FA, QR, messaging, media upload/download, proxies, multi-hour offline recovery, sponsored messages, unofficial notice, `recover@telegram.org`).
+6. ~~Run `cargo deny check` online (including the RustSec advisory database)~~ **Done** (`advisories ok, bans ok, licenses ok, sources ok` on both `tgrs` and `grammers`).

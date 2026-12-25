@@ -43,7 +43,7 @@ Audited branch `feat/grammers-migration` (`b5e8672`..`a409b50`) covering:
 | Unbounded file download | `FileManager::download` kept appending chunks until `eof = true` without a size ceiling, allowing a buggy/malicious transport to exhaust disk space. Added `MAX_DOWNLOAD_BYTES` (4 GiB Telegram upper bound) with partial-file cleanup and regression test. | Fixed, medium (`08c34f6`) |
 | Auth-key AEAD | `keyring_crypto` uses `ChaCha20-Poly1305` with domain-separated SHA-256 key derivation, fresh 96-bit `getrandom` nonces, `dc_id` AAD, `Zeroizing` key buffers, and explicit `TGRSKEY1` / `TGRSRAW1` format tags; rejects wrong key, wrong AAD, truncation, and tampering. | OK |
 | `unsafe` code | Workspace-wide `unsafe_code = "forbid"`; grep across `tgrs-core`, `tgrs-client`, `tgrs-engine`, and `tgrs-tdlib` confirmed zero `unsafe` blocks. | OK |
-| Dependencies (`cargo deny`) | `cargo deny check licenses bans sources` passes (`bans ok, licenses ok, sources ok`) across all 17 crates including `rusqlite` and `turso`. Online RustSec advisory DB fetch could not run in the offline environment. | Accepted (offline); re-run `cargo deny check advisories` online before release |
+| Dependencies (`cargo deny`) | `cargo deny check advisories licenses bans sources` passes (`advisories ok, bans ok, licenses ok, sources ok`) across all 17 crates including `grammers-*`, `rusqlite`, and `turso`. | OK |
 
 ### 3. Performance
 
@@ -55,10 +55,23 @@ reload (`upsert_chat` + `load_chats`):
 | ------- | --------- | ------ | ----------------- | ----- |
 | `sqlite` (`rusqlite` 0.44 / system `libsqlite3` 3.55.0) | Insert 1,000 messages | 2.10 ms | 2.16 ms | Already uses single transaction + `prepare_cached` + WAL |
 | `sqlite` (`rusqlite` 0.44) | 20 × 50 paginated reads | 1.27 ms | 1.34 ms | Indexed by `(chat_id, topic_id, message_id DESC)` |
-| `sqlite` (`rusqlite` 0.44) | Upsert + load 200 chats | 2.75 ms | 2.76 ms | |
-| `turso` (`0.8.4`, `default-features = false`) | Insert 1,000 messages | **33.79 ms** | **8.21 ms** | **4.1× faster** after batching in `BEGIN`/`COMMIT` + `prepare_cached` |
-| `turso` (`0.8.4`) | 20 × 50 paginated reads | 2.23 ms | 1.98 ms | |
-| `turso` (`0.8.4`) | Upsert + load 200 chats | 4.38 ms | 4.65 ms | |
+| `sqlite` (`rusqlite` 0.44) | Upsert + load 200 chats | 2.75 ms | 2.72 ms | |
+| `turso` (`0.8.4`, `default-features = false`) | Insert 1,000 messages | **33.79 ms** | **8.21–8.63 ms** | **~4.0× faster** after batching in `BEGIN`/`COMMIT` + `prepare_cached` |
+| `turso` (`0.8.4`) | 20 × 50 paginated reads | 2.23 ms | 1.98–2.22 ms | |
+| `turso` (`0.8.4`) | Upsert + load 200 chats | 4.38 ms | 4.65–4.67 ms | |
+
+Measured side-by-side in release mode (`--release`) for 1,000 identical messages through
+`tgrs-tdlib` (`tdlib-rs` JSON FFI + `message_entry_from_td` + `OpenChatMessageStore`) vs
+`tgrs-engine` (`grammers-tl-types` binary TL + `message_from_tl` + `OpenChatMessageStore`):
+
+| Metric (1,000 identical messages) | `tdlib-rs` (`tgrs-tdlib`) | `grammers` (`tgrs-engine`) | Ratio |
+| --------------------------------- | ------------------------- | -------------------------- | ----- |
+| Avg wire/FFI payload size | 1,208 B (JSON FFI) | 156 B (binary TL) | **7.7× smaller** |
+| Encode 1,000 messages | 3.175 ms | 0.256 ms | **12.4× faster** |
+| Decode 1,000 messages | 7.947 ms | 1.576 ms | **5.0× faster** |
+| Convert to `MessageEntry` | 0.514 ms | 0.345 ms | **1.5× faster** |
+| Insert into `OpenChatMessageStore` | 0.827 ms | 0.633 ms | **1.3× faster** |
+| **Total pipeline (in-memory)** | **12.464 ms** | **2.811 ms** | **4.4× faster** |
 
 | Area | Finding | Status |
 | ---- | ------- | ------ |
@@ -85,12 +98,11 @@ reload (`upsert_chat` + `load_chats`):
 | Stress test | 20× runs of `tgrs-engine --all-features` (including Memory, SQLite, and Turso replay & storage suites): 0 failures. | OK |
 | Formatting & spelling | `scripts/gates.sh fmt` and `scripts/gates.sh typos` pass. | OK |
 
-### 6. Left Open (Requires Network or Maintainer Action)
+### 6. Left Open (Requires Maintainer / External Action)
 
-1. **Phases 3–4 (`grammers` fork)**: Network access is required to clone Lonami's `grammers` (`https://codeberg.org/Lonami/grammers`) and review `https://github.com/xD-Mohamed/grammers` into `/home/gigas/Documents/repos/grammers`, refactor to `rust-template` layout (`forbid(unsafe_code)`), migrate crypto to `crypto-bigint` + `zeroize`, add HTTP/MTProto proxies & CDN error handling, and implement `tgrs_engine::transport::MtprotoTransport` on it.
-2. **Manual `api_id` / `api_hash`**: Register `tgrs` at `https://my.telegram.org` and replace the example credentials in `crates/tgrs-app/src/settings/mod.rs`.
-3. **Online `cargo deny check advisories`**: Re-run with network access to refresh the RustSec advisory DB.
-4. **Live test-DC / spare-account verification & external crypto review**: Required before switching the default backend from `tdlib` to `grammers`.
+1. **Live `grammers` integration & audit**: Completed in `/home/gigas/Documents/repos/grammers` (`109087a`, see its `docs/AUDIT.md`) and wired into `tgrs-engine` via `GrammersTransport` (`c28271e`). All 5 frontends compile TDLib-free under `--no-default-features --features grammers` with real `grammers` linked.
+2. **App credentials**: Keep registered `api_id` / `api_hash` in `~/.config/tgrs/config.toml` (`0600`) rather than committing `api_hash` to a public repo; decide release credential injection before shipping binaries.
+3. **Live test-DC / spare-account verification & external crypto review**: Required before switching the default backend from `tdlib` to `grammers`.
 
 ---
 
