@@ -1,0 +1,370 @@
+use std::sync::Arc;
+
+use tgrs_core::client::{Authenticator, BackendKind, ClientParams, Login, Unattended};
+use tgrs_core::model::{
+    Audience, ChatPeerKind, ChatPosition, ChatRecord, Destination, MessageEntry,
+    NotificationOption, NotificationScope, NotificationTarget, PrivacyRules, PrivacySetting,
+    ProfileChange, StickerEntry, StickerSetEntry, TdChatList, TdMessageSender, TopicEntry,
+};
+use tgrs_core::store::Store;
+
+use crate::db::{EngineDb, SendQueueState};
+use crate::scheduler::RequestScheduler;
+use crate::transport::fake::FakeTransport;
+
+use super::*;
+
+fn test_params(dir: &std::path::Path, key: &str) -> ClientParams {
+    ClientParams {
+        backend: BackendKind::Grammers,
+        api_id: 1,
+        api_hash: "test-hash".into(),
+        database_dir: dir.to_path_buf(),
+        database_encryption_key: key.into(),
+        use_file_database: true,
+        use_chat_info_database: true,
+        use_message_database: true,
+        use_test_dc: true,
+        system_language_code: "en".into(),
+        device_model: "Linux".into(),
+        system_version: "Linux".into(),
+        application_version: "0.3.0".into(),
+        proxy: None,
+    }
+}
+
+struct ScriptedAuth {
+    login: Login,
+    code: String,
+    email: String,
+    email_code: String,
+    password: String,
+    qr_links: Vec<String>,
+    errors: Vec<String>,
+}
+
+impl ScriptedAuth {
+    fn phone(number: &str, code: &str) -> Self {
+        Self {
+            login: Login::PhoneNumber(number.into()),
+            code: code.into(),
+            email: "user@example.org".into(),
+            email_code: "654321".into(),
+            password: "2fa-password".into(),
+            qr_links: Vec::new(),
+            errors: Vec::new(),
+        }
+    }
+
+    fn qr() -> Self {
+        Self {
+            login: Login::QrCode,
+            ..Self::phone("", "")
+        }
+    }
+}
+
+impl Authenticator for ScriptedAuth {
+    fn login(&mut self) -> Login {
+        self.login.clone()
+    }
+    fn code(&mut self) -> String {
+        self.code.clone()
+    }
+    fn email_address(&mut self) -> String {
+        self.email.clone()
+    }
+    fn email_code(&mut self) -> String {
+        self.email_code.clone()
+    }
+    fn password(&mut self) -> String {
+        self.password.clone()
+    }
+    fn registration(&mut self) -> (String, String) {
+        ("New".into(), "User".into())
+    }
+    fn confirm_link(&mut self, link: &str) {
+        self.qr_links.push(link.to_owned());
+    }
+    fn report_error(&mut self, message: &str) {
+        self.errors.push(message.to_owned());
+    }
+}
+
+#[test]
+fn capabilities_omit_secret_chats_and_match_sponsored_feature() {
+    let caps = engine_capabilities();
+    assert_eq!(caps.backend, BackendKind::Grammers);
+    assert!(!caps.secret_chats);
+    assert!(!caps.tdlib_logging);
+    assert_eq!(
+        caps.sponsored_messages,
+        cfg!(feature = "sponsored-messages")
+    );
+    assert!(caps.qr_login && caps.email_login && caps.two_factor);
+    assert!(caps.proxy_socks5 && caps.proxy_http && caps.proxy_mtproto);
+}
+
+#[tokio::test]
+async fn login_code_email_2fa_qr_and_encrypted_session_resume() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. Phone + Email + 2FA login stores encrypted auth key and resumes unattended.
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+    {
+        let mut s = transport.state();
+        s.auth_policy.require_email = true;
+        s.auth_policy.expected_password = Some("2fa-password".into());
+    }
+    let store = Arc::new(Store::default());
+    let mut client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), "keychain-secret-1"),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::new(),
+    );
+
+    let mut auth = ScriptedAuth::phone("+15551234567", "12345");
+    client.authorize(&mut auth).await;
+    assert!(
+        auth.errors.is_empty(),
+        "unexpected errors: {:?}",
+        auth.errors
+    );
+    assert!(client.is_authorized());
+    assert!(client.is_database_encrypted());
+    assert_eq!(store.me(), 1);
+    assert!(db.has_encrypted_auth_keys().await.unwrap());
+
+    // Key rotation re-encrypts auth key and allows unattended resume under the new key.
+    client
+        .set_database_encryption_key("keychain-secret-2".into())
+        .await
+        .unwrap();
+
+    let store2 = Arc::new(Store::default());
+    let mut resumed = Client::with_components(
+        store2.clone(),
+        test_params(dir.path(), "keychain-secret-2"),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::new(),
+    );
+    let mut unattended = Unattended;
+    resumed.authorize(&mut unattended).await;
+    assert!(resumed.is_authorized());
+    assert_eq!(store2.me(), 1);
+
+    // 2. QR login flow with link refresh + 2FA.
+    let qr_db = EngineDb::memory();
+    let qr_transport = Arc::new(FakeTransport::new());
+    {
+        let mut s = qr_transport.state();
+        s.auth_policy.qr_polls_before_confirm = 1;
+        s.auth_policy.expected_password = Some("2fa-password".into());
+    }
+    let mut qr_client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), "qr-key"),
+        qr_db,
+        qr_transport,
+        RequestScheduler::new(),
+    );
+    let mut qr_auth = ScriptedAuth::qr();
+    qr_client.authorize(&mut qr_auth).await;
+    assert!(qr_client.is_authorized());
+    assert_eq!(qr_auth.qr_links.len(), 2);
+}
+
+#[tokio::test]
+async fn offline_history_send_queue_recovery_and_full_feature_surface() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+
+    {
+        let mut s = transport.state();
+        s.chats.insert(
+            10,
+            ChatRecord {
+                id: 10,
+                title: "Rustaceans".into(),
+                peer: ChatPeerKind::Supergroup {
+                    group_id: 10,
+                    is_channel: false,
+                },
+                positions: vec![ChatPosition {
+                    list: TdChatList::Main,
+                    order: 500,
+                    is_pinned: false,
+                }],
+                ..ChatRecord::default()
+            },
+        );
+        s.messages.insert(
+            10,
+            vec![
+                MessageEntry::plain(1, TdMessageSender::User(2), "welcome to rust", 100),
+                MessageEntry::plain(2, TdMessageSender::User(2), "offline readable", 101),
+            ],
+        );
+        s.topics.insert(
+            10,
+            vec![TopicEntry {
+                chat_id: 10,
+                topic_id: 1,
+                name: "General".into(),
+                is_general: true,
+                ..TopicEntry::default()
+            }],
+        );
+        s.sticker_sets.push(StickerSetEntry {
+            id: 42,
+            title: "Ferris".into(),
+            size: 1,
+            stickers: vec![StickerEntry {
+                id: 7,
+                file_id: 70,
+                emoji: "🦀".into(),
+                ..StickerEntry::default()
+            }],
+        });
+        #[cfg(feature = "sponsored-messages")]
+        s.sponsored.insert(
+            10,
+            vec![SponsoredMessage {
+                message_id: 9001,
+                is_recommended: false,
+                can_be_reported: true,
+                title: "Official Sponsor".into(),
+                body: "Check out this channel".into(),
+                button_text: "Open".into(),
+                sponsor_url: "https://t.me/sponsor".into(),
+                sponsor_info: "Verified".into(),
+                additional_info: String::new(),
+            }],
+        );
+    }
+
+    let fast_policy = crate::scheduler::RetryPolicy {
+        transient_base_delay: std::time::Duration::ZERO,
+        max_retries: 1,
+        ..crate::scheduler::RetryPolicy::default()
+    };
+    let client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), "k"),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::with_clock(Arc::new(crate::scheduler::SystemClock), fast_policy),
+    );
+    let req = client.requests();
+
+    // Load chats & history online (persists to DB).
+    assert!(req.load_chats(TdChatList::Main, 20).await);
+    let (batch, _) = req.get_chat_history_batch(10, None, 0, 0, 20).await;
+    assert_eq!(batch.len(), 2);
+
+    // Drafts, topics, stickers, privacy, sessions, profiles, notifications, sponsored.
+    req.set_draft(10, None, "work in progress").await.unwrap();
+    assert_eq!(store.draft(10, None), "work in progress");
+    assert_eq!(req.get_forum_topics(10).await.unwrap().len(), 1);
+    assert_eq!(req.get_sticker_sets().await.unwrap().len(), 1);
+    assert_eq!(req.get_sticker_set(42).await.unwrap().title, "Ferris");
+
+    req.set_privacy_rules(
+        PrivacySetting::PhoneNumber,
+        &PrivacyRules {
+            audience: Audience::Nobody,
+            ..PrivacyRules::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        req.privacy_settings()
+            .await
+            .unwrap()
+            .rules(PrivacySetting::PhoneNumber)
+            .unwrap()
+            .audience,
+        Audience::Nobody
+    );
+
+    req.set_notification_option(
+        NotificationTarget::Scope(NotificationScope::Groups),
+        NotificationOption::Preview,
+        Some(false),
+    )
+    .await
+    .unwrap();
+    assert!(
+        !req.notification_settings(None)
+            .await
+            .unwrap()
+            .scope(NotificationScope::Groups)
+            .unwrap()
+            .preview
+    );
+
+    assert_eq!(req.active_sessions().await.unwrap().len(), 1);
+    req.change_profile(&ProfileChange::Bio("Rust developer".into()))
+        .await
+        .unwrap();
+    req.load_profile(1).await.unwrap();
+    assert_eq!(
+        store.users_full_info().get(&1).unwrap().bio,
+        "Rust developer"
+    );
+
+    #[cfg(feature = "sponsored-messages")]
+    {
+        let sponsored = req.get_chat_sponsored_messages(10).await.unwrap();
+        assert_eq!(sponsored.len(), 1);
+        req.view_sponsored_message(10, 9001).await;
+        req.click_sponsored_message(10, 9001, false).await.unwrap();
+        assert_eq!(transport.state().sponsored_views, vec![(10, 9001)]);
+        assert_eq!(transport.state().sponsored_clicks, vec![(10, 9001, false)]);
+    }
+
+    // Go offline: history & search still work from engine.db, and sends queue as Failed.
+    transport.state().offline = true;
+    let (offline_batch, _) = req.get_chat_history_batch(10, None, 0, 0, 20).await;
+    assert_eq!(offline_batch.len(), 2);
+    let offline_hits = req
+        .search_chat_messages(10, None, "offline".into(), 10)
+        .await
+        .unwrap();
+    assert_eq!(offline_hits.len(), 1);
+
+    let dest = Destination {
+        chat_id: 10,
+        topic: None,
+        reply_to: None,
+        silent: false,
+    };
+    assert!(
+        req.send_message(dest, "sent while offline".into())
+            .await
+            .is_err()
+    );
+    let pending = req.pending_sends().await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].state, SendQueueState::Failed);
+
+    // Reconnect and flush send queue -> delivered & cleared from queue.
+    transport.state().offline = false;
+    let flushed = req.flush_send_queue().await.unwrap();
+    assert_eq!(flushed.len(), 1);
+    assert_eq!(flushed[0].message_content_to_string(), "sent while offline");
+    assert!(req.pending_sends().await.unwrap().is_empty());
+
+    // Online/typing always sent per API terms §1.4.
+    req.online().await;
+    req.send_typing(10, None).await;
+    assert_eq!(transport.state().online_history, vec![true]);
+    assert_eq!(transport.state().typing_calls, vec![(10, None)]);
+}
