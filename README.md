@@ -41,3 +41,4 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 - [Usage](docs/USAGE.md): navigation, chats, messages, media, configuration, keybindings and themes.
 - [Architecture](docs/ARCHITECTURE.md): how the code is organized.
 - [Feature matrix](docs/TELEGRAM_FEATURE_MATRIX.md): what Telegram features `tgrs` supports.
+- [Compliance](docs/COMPLIANCE.md): Telegram API Terms of Service and MTProto security checklist.

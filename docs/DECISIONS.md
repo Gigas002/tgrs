@@ -510,3 +510,28 @@ the demo's chat takes the GPU 0.92 ms a frame instead of 1.45, and the CPU 2.00 
 2.25, with the same memory (237 MB) and start (medians of 3, Radeon Vega, 1100x850).
 **Alternatives**: waiting for Xilem 0.6; patching 0.5 (a fork to keep). **Cost**: a git
 dependency until 0.6, and Vello's old renderer is still compiled in, for `xilem` itself names it.
+
+## 2026-12-25 Telegram API compliance, `tgrs-client` facade, and own `grammers` fork
+
+**Decision** (the user, `GRAMMERS_PLAN.md` + QA selector):
+- Remove `[privacy] appear_online` and `send_typing` to comply with Telegram API terms §1.4
+  (server-side Telegram privacy settings stay; legacy config keys are ignored).
+- Show official Telegram sponsored messages in public channels as a distinct card at the bottom
+  of the channel timeline across all five frontends, gated behind a default-on Cargo feature
+  `sponsored-messages` (disabling it does not comply with terms §3.3).
+- Keep `tgrs-tdlib` and the future `tgrs-engine` both as optional Cargo features (`tdlib` on by
+  default; `--no-default-features` compiles demo/tests only, returning a clear error if launched
+  live without a backend) behind a new backend-agnostic `tgrs-client` facade crate, selectable
+  at runtime via `[telegram] backend`.
+- Maintain an independent `grammers` repository at `../grammers` (wired via local `path`
+  dependencies until pushed to `https://github.com/Gigas002/grammers`), linking system
+  `libsqlite3` (no `rusqlite` `bundled` feature) to match `tgrs`'s system-libraries policy, with
+  `turso` as an optional alternative storage feature.
+
+**Why**: complies with Telegram's API terms for both backends, removes `tdlib-rs` leakage
+outside `tgrs-tdlib`, allows building TDLib-free binaries immediately once `tgrs-engine` lands,
+and avoids bundling native C libraries.
+**Alternatives**: keeping `tdlib` non-optional until the final switch; bundling SQLite in
+`rusqlite`; pinning sponsored messages as a sticky bar above the composer.
+**Cost**: extra feature-gate matrix coverage (`minimal` has no live backend) and requiring
+system `libsqlite3` when building `grammers` / `tgrs-engine`.
