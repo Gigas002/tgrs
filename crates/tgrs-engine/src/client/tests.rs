@@ -391,3 +391,35 @@ async fn offline_history_send_queue_recovery_and_full_feature_surface() {
     assert_eq!(transport.state().online_history, vec![true]);
     assert_eq!(transport.state().typing_calls, vec![(10, None)]);
 }
+
+#[tokio::test]
+async fn refuses_forwarding_protected_messages() {
+    // Regression (Telegram API terms §3.1): forward_messages previously did not reject
+    // messages marked can_be_forwarded == false locally before calling transport.
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+
+    let mut protected = MessageEntry::plain(77, TdMessageSender::User(2), "protected post", 200);
+    protected.set_can_be_forwarded(false);
+    db.upsert_messages(10, None, &[protected.clone()])
+        .await
+        .unwrap();
+    transport.state().messages.insert(10, vec![protected]);
+
+    let client = Client::with_components(
+        store,
+        test_params(dir.path(), ""),
+        db,
+        transport,
+        RequestScheduler::new(),
+    );
+    let err = client
+        .requests()
+        .forward_messages(20, 10, vec![77], false)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, 400);
+    assert_eq!(err.message, "CHAT_FORWARDS_RESTRICTED");
+}

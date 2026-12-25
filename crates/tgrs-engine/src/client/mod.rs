@@ -997,7 +997,8 @@ impl Requests {
             .await
     }
 
-    /// Forwards messages to another chat.
+    /// Forwards messages to another chat, enforcing Telegram's `can_be_forwarded`
+    /// content protection flag (Telegram API terms §3.1).
     pub async fn forward_messages(
         &self,
         chat_id: i64,
@@ -1005,6 +1006,28 @@ impl Requests {
         message_ids: Vec<i64>,
         send_copy: bool,
     ) -> Result<usize, ClientError> {
+        let open_is_source = self.shared.store.open_chat_id_i64() == from_chat_id;
+        for &mid in &message_ids {
+            if open_is_source
+                && self
+                    .shared
+                    .store
+                    .get_message(mid)
+                    .is_some_and(|m| !m.can_be_forwarded())
+            {
+                return Err(ClientError::new(400, "CHAT_FORWARDS_RESTRICTED"));
+            }
+        }
+        let persisted = self
+            .shared
+            .db
+            .load_messages(from_chat_id, None, 0, usize::MAX)
+            .await?;
+        for msg in persisted {
+            if message_ids.contains(&msg.id()) && !msg.can_be_forwarded() {
+                return Err(ClientError::new(400, "CHAT_FORWARDS_RESTRICTED"));
+            }
+        }
         let transport = self.shared.transport.clone();
         self.shared
             .scheduler
