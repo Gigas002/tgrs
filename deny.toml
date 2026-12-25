@@ -39,6 +39,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # Xilem's main branch, for its GPU renderer (docs/DECISIONS.md), until 0.6.
 # Rune isn't on crates.io (the `rune` there is a scripting language).
 allow-git = [
+    "https://github.com/Gigas002/grammers",
     "https://github.com/Gigas002/tdlib-rs",
     "https://github.com/anomalyco/rune",
     "https://github.com/linebender/xilem",

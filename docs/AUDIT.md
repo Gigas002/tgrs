@@ -98,11 +98,11 @@ Measured side-by-side in release mode (`--release`) for 1,000 identical messages
 | Stress test | 20× runs of `tgrs-engine --all-features` (including Memory, SQLite, and Turso replay & storage suites): 0 failures. | OK |
 | Formatting & spelling | `scripts/gates.sh fmt` and `scripts/gates.sh typos` pass. | OK |
 
-### 6. Left Open (Requires Maintainer / External Action)
+### 6. Left Open (Requires Maintainer Action)
 
-1. **Live `grammers` integration & audit**: Completed in `/home/gigas/Documents/repos/grammers` (`109087a`, see its `docs/AUDIT.md`) and wired into `tgrs-engine` via `GrammersTransport` (`c28271e`). All 5 frontends compile TDLib-free under `--no-default-features --features grammers` with real `grammers` linked.
+1. **Live `grammers` integration & audit**: Completed in `https://github.com/Gigas002/grammers` (`109087a`, see its `docs/AUDIT.md`) and wired into `tgrs-engine` via `GrammersTransport` (`c28271e`). All 5 frontends compile TDLib-free under `--no-default-features --features grammers` with real `grammers` linked.
 2. **App credentials**: Keep registered `api_id` / `api_hash` in `~/.config/tgrs/config.toml` (`0600`) rather than committing `api_hash` to a public repo; decide release credential injection before shipping binaries.
-3. **Live test-DC / spare-account verification & external crypto review**: Required before switching the default backend from `tdlib` to `grammers`.
+3. **Live Telegram test-DC smoke check**: Run with `use_test_dc = true` and synthetic test-DC phone `+999662XXXX` (code `22222`, no spare SIM needed) before switching the default backend from `tdlib` to `grammers`.
 
 ---
 

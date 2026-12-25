@@ -3866,6 +3866,7 @@ dependencies = [
 [[package]]
 name = "grammers-client"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "futures-util",
  "grammers-crypto",
@@ -3882,6 +3883,7 @@ dependencies = [
 [[package]]
 name = "grammers-crypto"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "aes 0.9.4",
  "crypto-bigint",
@@ -3898,6 +3900,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtproto"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -3912,6 +3915,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtsender"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -3929,6 +3933,7 @@ dependencies = [
 [[package]]
 name = "grammers-session"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "grammers-tl-types",
  "tracing",
@@ -3937,6 +3942,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-gen"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "grammers-tl-parser",
 ]
@@ -3944,6 +3950,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-parser"
 version = "2.0.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "crc32fast",
 ]
@@ -3951,6 +3958,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-types"
 version = "0.12.0"
+source = "git+https://github.com/Gigas002/grammers?rev=109087a6c68f8ec1eb01c27ff2f962d1c338ffb6#109087a6c68f8ec1eb01c27ff2f962d1c338ffb6"
 dependencies = [
  "grammers-tl-gen",
  "grammers-tl-parser",
