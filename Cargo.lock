@@ -9875,6 +9875,7 @@ name = "tgrs-client"
 version = "0.3.0"
 dependencies = [
  "tgrs-core",
+ "tgrs-engine",
  "tgrs-i18n",
  "tgrs-tdlib",
  "tokio",
