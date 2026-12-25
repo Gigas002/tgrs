@@ -67,15 +67,15 @@ pub fn seal(key_secret: &str, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, C
     }
 
     let key_bytes = derive_key(key_secret, aad);
-    let cipher = ChaCha20Poly1305::new(Key::from_slice(key_bytes.as_ref()));
+    let cipher = ChaCha20Poly1305::new(&Key::from(*key_bytes));
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     getrandom::fill(&mut nonce_bytes).map_err(|e| CryptoError::Rng(e.to_string()))?;
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
 
     let ciphertext = cipher
         .encrypt(
-            nonce,
+            &nonce,
             Payload {
                 msg: plaintext,
                 aad,
@@ -110,11 +110,15 @@ pub fn open(key_secret: &str, aad: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u
         return Err(CryptoError::InvalidFormat);
     }
     let (nonce_bytes, ciphertext) = rest.split_at(NONCE_LEN);
+    let nonce_arr: [u8; NONCE_LEN] = nonce_bytes
+        .try_into()
+        .map_err(|_| CryptoError::InvalidFormat)?;
     let key_bytes = derive_key(key_secret, aad);
-    let cipher = ChaCha20Poly1305::new(Key::from_slice(key_bytes.as_ref()));
+    let cipher = ChaCha20Poly1305::new(&Key::from(*key_bytes));
+    let nonce = Nonce::from(nonce_arr);
     let plaintext = cipher
         .decrypt(
-            Nonce::from_slice(nonce_bytes),
+            &nonce,
             Payload {
                 msg: ciphertext,
                 aad,

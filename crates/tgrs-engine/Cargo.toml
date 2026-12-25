@@ -16,7 +16,7 @@ turso = ["dep:turso"]
 sponsored-messages = []
 
 [dependencies]
-base64 = "0.23"
+base64.workspace = true
 chacha20poly1305 = { workspace = true }
 getrandom = { workspace = true }
 grammers-client = { workspace = true }
