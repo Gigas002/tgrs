@@ -29,6 +29,14 @@ impl Backend {
         if self.store.is_forum(chat_id) {
             self.run(BackendCommand::LoadTopics);
         }
+        #[cfg(feature = "sponsored-messages")]
+        if self
+            .store
+            .chat_state(chat_id)
+            .is_some_and(|c| c.kind == tgrs_core::model::ChatKind::Channel)
+        {
+            self.run(BackendCommand::LoadSponsoredMessages(chat_id));
+        }
         self.load_open_chat();
     }
 
@@ -206,6 +214,64 @@ impl Backend {
             store.set_open_chat_pinned(pins.clone());
             self.emit(BackendEvent::PinnedLoaded(pins));
             self.changed(false, true);
+        }
+    }
+
+    pub(super) async fn load_sponsored(&self, chat_id: i64) {
+        #[cfg(feature = "sponsored-messages")]
+        {
+            match self.requests.get_chat_sponsored_messages(chat_id).await {
+                Ok(messages) if self.store.open_chat_id_i64() == chat_id => {
+                    self.store.set_open_chat_sponsored(messages);
+                    self.changed(false, true);
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::debug!(chat_id, error = %e.message, "no sponsored messages");
+                }
+            }
+        }
+        #[cfg(not(feature = "sponsored-messages"))]
+        {
+            let _ = chat_id;
+        }
+    }
+
+    pub(super) async fn view_sponsored(&self, chat_id: i64, message_id: i64) {
+        #[cfg(feature = "sponsored-messages")]
+        {
+            self.requests
+                .view_sponsored_message(chat_id, message_id)
+                .await;
+        }
+        #[cfg(not(feature = "sponsored-messages"))]
+        {
+            let _ = (chat_id, message_id);
+        }
+    }
+
+    pub(super) async fn click_sponsored(&self, chat_id: i64, message_id: i64, url: String) {
+        #[cfg(feature = "sponsored-messages")]
+        {
+            if let Err(e) = self
+                .requests
+                .click_sponsored_message(chat_id, message_id, false)
+                .await
+            {
+                tracing::debug!(
+                    chat_id,
+                    message_id,
+                    error = %e.message,
+                    "failed to record sponsored message click"
+                );
+            }
+            if !url.trim().is_empty() {
+                self.run(BackendCommand::OpenUrl(url));
+            }
+        }
+        #[cfg(not(feature = "sponsored-messages"))]
+        {
+            let _ = (chat_id, message_id, url);
         }
     }
 

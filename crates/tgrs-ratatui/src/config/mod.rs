@@ -11,8 +11,8 @@ mod tests;
 pub use keymap::KeymapFile;
 pub use tgrs_app::config::{
     AppFile, ConfigError, CredentialStore, CredentialsFile, FILE_NAME, FileChooser, FileConfig,
-    GuiFile, LogLevel, LoggerFile, MediaFile, NotificationsFile, PrivacyFile, ProxyFile, ProxyType,
-    Rotation, TelegramFile, TuiFile, load, parse, read_toml,
+    GuiFile, LogLevel, LoggerFile, MediaFile, NotificationsFile, ProxyFile, ProxyType, Rotation,
+    TelegramFile, TuiFile, load, parse, read_toml,
 };
 pub use theme::ThemeFile;
 

@@ -10,7 +10,10 @@ use tgrs_app::{
     session::{
         Action, Menu, MessageOp, Open,
         view_model::{
-            chat::{ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, no_chat},
+            chat::{
+                ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
+                no_chat,
+            },
             decode_base64,
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
@@ -276,7 +279,54 @@ impl TelegramApp {
             Some(RowVm::Message(m)) => {
                 ui.push_id(m.id, |ui| self.message_row(ui, chat_id, &m));
             }
+            Some(RowVm::Sponsored(s)) => {
+                ui.push_id(("sponsored", s.message_id), |ui| {
+                    self.sponsored_row(ui, &s);
+                });
+            }
         }
+    }
+
+    fn sponsored_row(&mut self, ui: &mut Ui, s: &SponsoredVm) {
+        ui.add_space(Size::sm());
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            Frame::new()
+                .fill(P::surface())
+                .stroke(Stroke::new(1.0, P::accent()))
+                .corner_radius(10.0)
+                .inner_margin(Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_max_width(MESSAGE_WIDTH);
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    ui.horizontal(|ui| {
+                        label(ui, strong(s.badge, Size::small(), P::accent_text()));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if text_button(ui, s.about_label, ButtonKind::Plain).clicked() {
+                                self.out.push(Action::OpenSponsoredInfo {
+                                    chat_id: s.chat_id,
+                                    message_id: s.message_id,
+                                });
+                            }
+                        });
+                    });
+                    if !s.title.is_empty() {
+                        label(ui, strong(&s.title, Size::body(), P::text_primary()));
+                    }
+                    if !s.body.is_empty() {
+                        label(ui, text(&s.body, Size::body(), P::text_secondary()));
+                    }
+                    if s.has_action
+                        && text_button(ui, &s.button_text, ButtonKind::Primary).clicked()
+                    {
+                        self.out.push(Action::ClickSponsoredMessage {
+                            chat_id: s.chat_id,
+                            message_id: s.message_id,
+                        });
+                    }
+                });
+        });
+        ui.add_space(Size::sm());
     }
 
     fn message_row(&mut self, ui: &mut Ui, chat_id: i64, m: &MessageVm) {

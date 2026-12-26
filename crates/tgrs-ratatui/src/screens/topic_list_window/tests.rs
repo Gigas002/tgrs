@@ -50,13 +50,11 @@ fn the_selection_follows_its_topic_when_topics_move() {
     assert_eq!(selected_name(&window).as_deref(), Some("Rust"));
     // A new message moves Go to the top
     let message = MessageEntry::plain(1, TdMessageSender::User(2), "hi", 0);
-    let go = tgrs_tdlib::tdlib_rs::enums::MessageTopic::Forum(
-        tgrs_tdlib::tdlib_rs::types::MessageTopicForum { forum_topic_id: 3 },
-    );
+    let go = tgrs_core::model::MessageTopicRef::Forum(3);
     window
         .app_context
         .store()
-        .add_open_chat_topic_message(Some(&go), &message);
+        .add_open_chat_topic_message(Some(go), &message);
     window.refresh();
     assert_eq!(window.topic_list_state.selected(), Some(2));
     assert_eq!(selected_name(&window).as_deref(), Some("Rust"));

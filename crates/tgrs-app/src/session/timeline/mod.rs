@@ -7,7 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tgrs_core::model::{MessageEntry, ReplyReturnStack, TdMessageSender, local_time};
+use tgrs_core::model::{
+    MessageEntry, ReplyReturnStack, SponsoredMessage, TdMessageSender, local_time,
+};
 
 use super::text_selection::TextSelection;
 
@@ -30,6 +32,8 @@ pub enum TimelineRow {
         /// Ends a group of the same sender (anchors an incoming avatar).
         is_last_in_group: bool,
     },
+    /// An official sponsored message shown at the bottom of a public channel.
+    Sponsored(usize),
 }
 
 /// Where the view should scroll the timeline to.
@@ -68,6 +72,7 @@ enum RowKey {
     Day(String),
     Unread,
     Message(i64),
+    Sponsored(i64),
 }
 
 /// How long until the same page of history may be asked for again: it came back empty.
@@ -87,6 +92,10 @@ pub enum Edge {
 pub struct TimelineState {
     /// Messages of the open chat, oldest first.
     pub messages: Vec<MessageEntry>,
+    /// Official sponsored messages for the open channel.
+    pub sponsored: Vec<SponsoredMessage>,
+    /// Sponsored messages already reported as viewed (`(chat_id, message_id)`).
+    pub viewed_sponsored: HashSet<(i64, i64)>,
     /// Message id to its index in `messages`.
     pub index: HashMap<i64, usize>,
     /// Rows to draw, oldest first.
@@ -130,6 +139,9 @@ impl TimelineState {
             self.index.insert(m.id(), idx);
         }
         self.rows = build_rows(&messages, layout);
+        for idx in 0..self.sponsored.len() {
+            self.rows.push(TimelineRow::Sponsored(idx));
+        }
         self.messages = messages;
         // Gone or edited: its offsets are of another text
         self.text_selection = self.text_selection.take().filter(|selection| {
@@ -169,6 +181,9 @@ impl TimelineState {
                 TimelineRow::Message { msg_index, .. } => {
                     RowKey::Message(self.messages.get(*msg_index).map_or(0, MessageEntry::id))
                 }
+                TimelineRow::Sponsored(idx) => {
+                    RowKey::Sponsored(self.sponsored.get(*idx).map_or(0, |m| m.message_id))
+                }
             })
             .collect()
     }
@@ -207,6 +222,7 @@ impl TimelineState {
     /// Forgets everything about the previous chat.
     pub fn clear_for_chat_switch(&mut self) {
         self.messages.clear();
+        self.sponsored.clear();
         self.index.clear();
         self.rows.clear();
         self.selected.clear();

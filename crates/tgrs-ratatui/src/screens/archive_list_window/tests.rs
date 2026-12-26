@@ -1,9 +1,7 @@
 use super::*;
 use crate::app::test_support::DemoApp;
 use crate::ui::tests::create_test_app_context;
-use tgrs_tdlib::convert::OrderedChat;
-use tgrs_tdlib::tdlib_rs::enums::ChatList;
-use tgrs_tdlib::tdlib_rs::types::ChatPosition;
+use tgrs_core::model::{ChatPosition, OrderedChat, TdChatList};
 
 /// Puts the chats in the archive, the first on top.
 fn archive(app_context: &AppContext, chat_ids: &[i64]) {
@@ -12,10 +10,9 @@ fn archive(app_context: &AppContext, chat_ids: &[i64]) {
         index.insert(OrderedChat {
             chat_id: *chat_id,
             position: ChatPosition {
-                list: ChatList::Archive,
+                list: TdChatList::Archive,
                 order: order as i64 + 1,
                 is_pinned: false,
-                source: None,
             },
         });
     }

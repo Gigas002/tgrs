@@ -1,0 +1,42 @@
+[package]
+name = "tgrs-engine"
+description = "Native Rust Telegram backend engine for tgrs (DB, auth-key crypto, scheduler, files, updates, replay)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["sqlite", "sponsored-messages"]
+# Default persistent storage backend using system libsqlite3.
+sqlite = ["dep:rusqlite"]
+# Experimental pure-Rust SQLite-compatible storage backend using Turso.
+turso = ["dep:turso"]
+# Fetch and report official Telegram sponsored messages in public channels (terms §3.3).
+sponsored-messages = []
+
+[dependencies]
+base64.workspace = true
+chacha20poly1305 = { workspace = true }
+getrandom = { workspace = true }
+grammers-client = { workspace = true }
+grammers-mtsender = { workspace = true }
+grammers-session = { workspace = true }
+grammers-tl-types = { workspace = true }
+rusqlite = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tgrs-core = { path = "../tgrs-core" }
+tgrs-i18n = { path = "../tgrs-i18n" }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+turso = { workspace = true, optional = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

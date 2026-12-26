@@ -69,7 +69,8 @@ pub fn open_popup(session: &Session) -> Option<ComponentName> {
         | Overlay::ReactionPicker { .. }
         | Overlay::LinkPicker { .. }
         | Overlay::Topics
-        | Overlay::CommandGuide => ComponentName::Picker,
+        | Overlay::CommandGuide
+        | Overlay::SponsoredInfo { .. } => ComponentName::Picker,
     })
 }
 

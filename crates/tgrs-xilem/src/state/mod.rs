@@ -17,7 +17,7 @@ use tgrs_app::{
     },
     settings::SharedSettings,
 };
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 use tgrs_xilem_ui::{icons::QrTree, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{ImageBrush, WindowId};

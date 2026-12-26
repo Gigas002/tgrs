@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use tgrs_tdlib::client::Client;
+use tgrs_client::Client;
 
 use crate::{
     config::CredentialStore,

@@ -9,7 +9,10 @@ pub mod notification_settings;
 pub mod ordered_chat;
 pub mod privacy;
 pub mod profile;
+pub mod records;
 pub mod session;
+#[cfg(feature = "sponsored-messages")]
+pub mod sponsored;
 pub mod sticker;
 pub mod storage;
 pub mod td_enums;
@@ -30,7 +33,16 @@ pub use notification_settings::{
 pub use ordered_chat::OrderedChat;
 pub use privacy::{privacy_rules_from_td, privacy_rules_to_td, privacy_setting_to_td};
 pub use profile::{birthdate_text, user_status_text};
+pub use records::{
+    basic_group_full_record_from_td, basic_group_record_from_td, chat_position_from_td,
+    chat_record_from_td, client_error_from_td, file_progress_from_td, is_chat_muted,
+    message_topic_from_td, message_topic_to_td, supergroup_full_record_from_td,
+    supergroup_record_from_td, topic_info_from_td, topic_state_from_td, user_full_record_from_td,
+    user_record_from_td, user_status_from_td,
+};
 pub use session::{session_entries_from_td, session_entry_from_td, sign_in_alert_from_td};
+#[cfg(feature = "sponsored-messages")]
+pub use sponsored::sponsored_message_from_td;
 pub use sticker::{sticker_entry_from_td, sticker_set_from_td, sticker_set_info_from_td};
 pub use storage::storage_usage_from_td;
 pub use td_enums::{

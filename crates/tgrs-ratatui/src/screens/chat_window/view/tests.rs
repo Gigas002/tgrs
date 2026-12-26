@@ -20,6 +20,7 @@ fn vm() -> ChatVm {
             preview: "the pin".to_owned(),
         }),
         messages: Vec::new(),
+        sponsored: None,
         first_laid_out: 0,
         loading: Some("Loading…".to_owned()),
     }

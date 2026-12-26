@@ -68,6 +68,9 @@
 # keep = 7
 
 [telegram]
+# Telegram backend engine: "tdlib" (default) or "grammers" (when compiled with
+# the `grammers` feature).
+# backend = "tdlib"
 # Telegram API credentials from https://my.telegram.org.
 # Note: Telegram derives the session "application name" from `api_id` on the
 # server side. The built-in default (94575) is TDLib's public example ID and
@@ -141,13 +144,6 @@
 # unread_in_title = false
 # Which chats notify, with previews, mentions and pinned messages, are
 # Telegram's own settings: leader N changes them for every device.
-
-[privacy]
-# Show you online while tgrs runs. When off, others see your last seen time,
-# as your privacy settings allow (leader P changes those).
-# appear_online = true
-# Tell chats when you're typing a message.
-# send_typing = true
 
 [media]
 # Load the images shown under photos, videos and stickers in the chat without

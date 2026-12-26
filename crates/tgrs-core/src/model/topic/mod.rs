@@ -1,5 +1,59 @@
 use super::message::MessageEntry;
 
+/// Backend-neutral reference to a message's topic inside a chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MessageTopicRef {
+    /// A forum topic identified by its topic id.
+    Forum(i32),
+}
+
+impl MessageTopicRef {
+    /// The forum topic id, when this is a forum topic.
+    pub fn forum_topic_id(self) -> i32 {
+        match self {
+            Self::Forum(id) => id,
+        }
+    }
+}
+
+/// Metadata update for a forum topic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopicInfoUpdate {
+    /// Forum chat id.
+    pub chat_id: i64,
+    /// Forum topic id.
+    pub topic_id: i32,
+    /// Topic title.
+    pub name: String,
+    /// Whether this is the General topic.
+    pub is_general: bool,
+    /// Whether the topic is closed.
+    pub is_closed: bool,
+    /// Whether the topic is hidden.
+    pub is_hidden: bool,
+}
+
+/// State update for a forum topic (pin, read state, mute, draft).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopicStateUpdate {
+    /// Forum chat id.
+    pub chat_id: i64,
+    /// Forum topic id.
+    pub topic_id: i32,
+    /// Whether the topic is pinned.
+    pub is_pinned: bool,
+    /// Unread mentions count.
+    pub unread_mention_count: i32,
+    /// Last read incoming message id.
+    pub last_read_inbox_message_id: i64,
+    /// Last read outgoing message id.
+    pub last_read_outbox_message_id: i64,
+    /// Notifications muted.
+    pub is_muted: bool,
+    /// Draft message text.
+    pub draft: String,
+}
+
 /// One row of a forum's topic list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TopicEntry {

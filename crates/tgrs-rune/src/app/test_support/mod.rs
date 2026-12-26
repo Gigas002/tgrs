@@ -17,7 +17,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
     settings::{SharedCliOverrides, SharedSettings},
 };
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::TelegramApp;

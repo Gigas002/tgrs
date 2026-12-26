@@ -83,6 +83,7 @@ impl TelegramApp {
             }
             card = card.child(buttons);
         }
+        card = card.child(paragraph(vm.notice, Size::small(), P::text_secondary()));
         col().center().px(16.0).child(card)
     }
 }

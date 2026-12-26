@@ -8,12 +8,12 @@ use tgrs_app::{
     bridge::{AuthPrompt, BackendEvent},
     session::{self, Action as SessionAction, Effects, Session, SessionConfig},
 };
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
     app::action::Action,
-    settings::{App, Dirs, HighlightGroup, Keymap, Media, Notifications, Privacy, Settings, Theme},
+    settings::{App, Dirs, HighlightGroup, Keymap, Media, Notifications, Settings, Theme},
     ui::{
         clock::{Clock, SystemClock},
         component_name::ComponentName,
@@ -52,7 +52,6 @@ pub struct AppContext {
     keymap: Keymap,
     notifications: Notifications,
     media: Media,
-    privacy: Privacy,
     dirs: Dirs,
     theme: Theme,
     /// Actions from components and background tasks to the run loop.
@@ -111,7 +110,6 @@ impl AppContext {
             keymap: settings.keymap.clone(),
             notifications: settings.notifications.clone(),
             media: settings.media,
-            privacy: settings.privacy,
             dirs: settings.dirs.clone(),
             theme: settings.theme.clone(),
             action_tx,
@@ -159,11 +157,6 @@ impl AppContext {
     /// `[media]`.
     pub fn media(&self) -> Media {
         self.media
-    }
-
-    /// `[privacy]`.
-    pub fn privacy(&self) -> Privacy {
-        self.privacy
     }
 
     /// The directories files are kept in.

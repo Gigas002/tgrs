@@ -7,6 +7,11 @@ description = "TDLib conversion and client adapter layer wrapping tdlib-rs for t
 keywords.workspace = true
 repository.workspace = true
 
+[features]
+# Show official Telegram sponsored messages in channels (required by Telegram API terms §3.3).
+default = ["sponsored-messages"]
+sponsored-messages = []
+
 [dependencies]
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
 tgrs-core = { path = "../tgrs-core", version = "0.3" }

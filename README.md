@@ -1,8 +1,10 @@
 # tgrs
 
-A simple TUI for Telegram
+An unofficial Telegram client for Linux (TUI and GUI frontends) that uses the Telegram API.
 
 Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico Bruzzone.
+
+> **Disclaimer**: `tgrs` is an unofficial client and is not affiliated with or endorsed by Telegram. It uses the official Telegram API without reproducing Telegram's logo or branding. For account recovery or login issues, contact Telegram directly at `recover@telegram.org`.
 
 ## Installation
 
@@ -24,17 +26,20 @@ Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico 
 
 Build features can be combined (e.g. `cargo build --release --no-default-features --features media-preview` for previews without the keychain).
 
-| Feature         | Description                                                                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`       | Enables `file-chooser`, `jxl`, `keychain`, `media-preview` and `notifications`.                                                                |
-| `file-chooser`  | Pick files to send in the desktop's file dialog, through the XDG desktop portal on D-Bus. See `app.file_chooser` in `config.toml`.             |
-| `jxl`           | Send JPEG XL images as photos: Telegram takes none, so they are converted to JPEG first (jxl-rs), as Telegram Desktop does. Adds about 2.6 MB. |
-| `keychain`      | Encrypt the TDLib database (your login session) with a key kept in the system keychain (Secret Service). See `[credentials]` in `config.toml`. |
-| `media-preview` | Image previews in the chat: photos, static stickers and the thumbnails of videos, GIFs, video messages and files.                              |
-| `notifications` | Desktop notifications for new messages, following each chat's Telegram notification settings. See `[notifications]` in `config.toml`.          |
+| Feature              | Description                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default`            | Enables `file-chooser`, `jxl`, `keychain`, `media-preview`, `notifications`, `sponsored-messages` and `tdlib`.                                                                  |
+| `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`). Enabled by default; without any compiled backend, only `--demo` and tests run.                                                        |
+| `file-chooser`       | Pick files to send in the desktop's file dialog, through the XDG desktop portal on D-Bus. See `app.file_chooser` in `config.toml`.                                              |
+| `jxl`                | Send JPEG XL images as photos: Telegram takes none, so they are converted to JPEG first (jxl-rs), as Telegram Desktop does. Adds about 2.6 MB.                                  |
+| `keychain`           | Encrypt the TDLib database (your login session) with a key kept in the system keychain (Secret Service). See `[credentials]` in `config.toml`.                                  |
+| `media-preview`      | Image previews in the chat: photos, static stickers and the thumbnails of videos, GIFs, video messages and files.                                                               |
+| `notifications`      | Desktop notifications for new messages, following each chat's Telegram notification settings. See `[notifications]` in `config.toml`.                                           |
+| `sponsored-messages` | Show official Telegram sponsored messages in public channels (enabled by default; a build without this feature does not comply with Telegram API terms §3.3).                    |
 
 ## Documentation
 
 - [Usage](docs/USAGE.md): navigation, chats, messages, media, configuration, keybindings and themes.
 - [Architecture](docs/ARCHITECTURE.md): how the code is organized.
 - [Feature matrix](docs/TELEGRAM_FEATURE_MATRIX.md): what Telegram features `tgrs` supports.
+- [Compliance](docs/COMPLIANCE.md): Telegram API Terms of Service and MTProto security checklist.

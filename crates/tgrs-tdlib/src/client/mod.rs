@@ -20,21 +20,25 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 
 use crate::convert::{
-    apply_chat_option, apply_scope_option, chat_list_to_td, chat_settings_from_td,
-    inline_bot_result_from_td, message_entry_from_td, message_sender_from_td, message_sender_to_td,
+    apply_chat_option, apply_scope_option, basic_group_full_record_from_td, chat_list_to_td,
+    chat_record_from_td, chat_settings_from_td, client_error_from_td, inline_bot_result_from_td,
+    message_entry_from_td, message_sender_from_td, message_sender_to_td, message_topic_to_td,
     privacy_rules_from_td, privacy_rules_to_td, privacy_setting_to_td,
     reply_to_message_to_input_td, report_step_from_td, scope_settings_from_td, scope_to_td,
     session_entries_from_td, sticker_entry_from_td, sticker_set_from_td, sticker_set_info_from_td,
-    storage_usage_from_td, text_draft, topic_entry_from_td,
+    storage_usage_from_td, supergroup_full_record_from_td, text_draft, topic_entry_from_td,
+    user_full_record_from_td, user_record_from_td,
 };
 use crate::store::Store;
+use tgrs_core::client::{BackendCapabilities, BackendKind};
 use tgrs_core::model::notification_settings::MUTE_FOREVER;
+pub use tgrs_core::model::{ALBUM_SIZE, Destination, SendAs, album_groups, is_photo, send_groups};
 use tgrs_core::model::{
-    BlockedSender, InlineQueryResponse, MessageEntry, NotificationOption, NotificationScope,
-    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, ProfileSource, ReportStep, SessionEntry, SharedMediaFilter, StickerEntry,
-    StickerSetEntry, StorageUsage, TdChatList, TdMessageReplyToMessage, TdMessageSender,
-    TopicEntry,
+    BlockedSender, ClientError, InlineQueryResponse, MessageEntry, MessageTopicRef,
+    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, ProfileSource, ReportStep, SessionEntry,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
+    TdMessageReplyToMessage, TdMessageSender, TopicEntry,
 };
 
 /// The chats with the most files that the storage popup lists.
@@ -51,8 +55,36 @@ pub use auth::{Authenticator, Login, Proxy, ProxyKind, TdLogging, TdParams, Unat
 pub use logging::configure_logging;
 pub use updates::Notification;
 
-/// Errors returned by TDLib requests.
-pub type TdError = tdlib_rs::types::Error;
+/// Backend-neutral error type returned by TDLib requests.
+pub type TdError = ClientError;
+
+/// Capabilities reported by the TDLib backend.
+pub fn tdlib_capabilities() -> BackendCapabilities {
+    BackendCapabilities {
+        backend: BackendKind::Tdlib,
+        secret_chats: true,
+        sponsored_messages: cfg!(feature = "sponsored-messages"),
+        tdlib_logging: true,
+        qr_login: true,
+        email_login: true,
+        two_factor: true,
+        storage_stats: true,
+        proxy_socks5: true,
+        proxy_http: true,
+        proxy_mtproto: true,
+    }
+}
+
+/// Helper mapping TDLib's RPC errors into [`ClientError`].
+trait TdResultExt<T> {
+    fn client_err(self) -> Result<T, ClientError>;
+}
+
+impl<T> TdResultExt<T> for Result<T, tdlib_rs::types::Error> {
+    fn client_err(self) -> Result<T, ClientError> {
+        self.map_err(client_error_from_td)
+    }
+}
 
 /// Messages per `getChatHistory` request.
 const HISTORY_BATCH: i32 = 50;
@@ -114,6 +146,11 @@ impl Client {
     /// The requests that can run in a background task.
     pub fn requests(&self) -> Requests {
         self.requests.clone()
+    }
+
+    /// Capabilities of the TDLib backend.
+    pub fn capabilities(&self) -> BackendCapabilities {
+        tdlib_capabilities()
     }
 
     /// TDLib's id for this client.
@@ -257,33 +294,44 @@ impl Client {
         match state {
             AuthorizationState::WaitPhoneNumber => match auth.login() {
                 Login::PhoneNumber(phone_number) => {
-                    functions::set_authentication_phone_number(phone_number, None, id).await
+                    functions::set_authentication_phone_number(phone_number, None, id)
+                        .await
+                        .client_err()
                 }
-                Login::QrCode => functions::request_qr_code_authentication(Vec::new(), id).await,
+                Login::QrCode => functions::request_qr_code_authentication(Vec::new(), id)
+                    .await
+                    .client_err(),
             },
             AuthorizationState::WaitEmailAddress(_) => {
-                functions::set_authentication_email_address(auth.email_address(), id).await
+                functions::set_authentication_email_address(auth.email_address(), id)
+                    .await
+                    .client_err()
             }
-            AuthorizationState::WaitEmailCode(_) => {
-                functions::check_authentication_email_code(
-                    enums::EmailAddressAuthentication::Code(
-                        tdlib_rs::types::EmailAddressAuthenticationCode {
-                            code: auth.email_code(),
-                        },
-                    ),
-                    id,
-                )
-                .await
-            }
+            AuthorizationState::WaitEmailCode(_) => functions::check_authentication_email_code(
+                enums::EmailAddressAuthentication::Code(
+                    tdlib_rs::types::EmailAddressAuthenticationCode {
+                        code: auth.email_code(),
+                    },
+                ),
+                id,
+            )
+            .await
+            .client_err(),
             AuthorizationState::WaitCode(_) => {
-                functions::check_authentication_code(auth.code(), id).await
+                functions::check_authentication_code(auth.code(), id)
+                    .await
+                    .client_err()
             }
             AuthorizationState::WaitRegistration(_) => {
                 let (first_name, last_name) = auth.registration();
-                functions::register_user(first_name, last_name, false, id).await
+                functions::register_user(first_name, last_name, false, id)
+                    .await
+                    .client_err()
             }
             AuthorizationState::WaitPassword(_) => {
-                functions::check_authentication_password(auth.password(), id).await
+                functions::check_authentication_password(auth.password(), id)
+                    .await
+                    .client_err()
             }
             _ => Ok(()),
         }
@@ -309,12 +357,15 @@ impl Client {
             self.client_id,
         )
         .await
+        .client_err()
     }
 
     /// Re-encrypts the TDLib database with `key` (base64; empty decrypts it).
     pub async fn set_database_encryption_key(&mut self, key: String) -> Result<(), TdError> {
         let encrypted = !key.is_empty();
-        functions::set_database_encryption_key(key, self.client_id).await?;
+        functions::set_database_encryption_key(key, self.client_id)
+            .await
+            .client_err()?;
         self.database_encrypted = encrypted;
         Ok(())
     }
@@ -326,7 +377,8 @@ impl Client {
             proxy.server,
             proxy.port
         );
-        match functions::add_proxy(proxy.into(), true, String::new(), self.client_id).await {
+        match functions::add_proxy(auth::td_proxy(proxy), true, String::new(), self.client_id).await
+        {
             Ok(enums::AddedProxy::AddedProxy(added)) => {
                 tracing::info!("Proxy added and enabled: id={}", added.id);
             }
@@ -371,6 +423,11 @@ impl std::ops::Deref for Client {
 }
 
 impl Requests {
+    /// Capabilities of the TDLib backend.
+    pub fn capabilities(&self) -> BackendCapabilities {
+        tdlib_capabilities()
+    }
+
     /// A handle for downloading files that can be moved into other tasks.
     pub fn files(&self) -> Files {
         Files {
@@ -388,13 +445,13 @@ impl Requests {
             .is_ok()
     }
 
-    /// Chats whose title matches `query`.
-    pub async fn search_chats(&self, query: &str) -> Result<tdlib_rs::types::Chats, TdError> {
+    /// Chat IDs whose title matches `query`.
+    pub async fn search_chats(&self, query: &str) -> Result<Vec<i64>, TdError> {
         match functions::search_chats(query.to_owned(), None, 50, self.client_id).await {
-            Ok(enums::Chats::Chats(chats)) => Ok(chats),
+            Ok(enums::Chats::Chats(chats)) => Ok(chats.chat_ids),
             Err(e) => {
                 tracing::error!("Failed to search chats for {query:?}: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -423,15 +480,20 @@ impl Requests {
         }
     }
 
+    async fn td_chat_notification_settings(
+        &self,
+        chat_id: i64,
+    ) -> Option<tdlib_rs::types::ChatNotificationSettings> {
+        match functions::get_chat(chat_id, self.client_id).await {
+            Ok(enums::Chat::Chat(chat)) => Some(chat.notification_settings),
+            Err(_) => None,
+        }
+    }
+
     /// Turns a chat's notifications off for good, or back on. Its other
     /// notification settings are kept.
     pub async fn set_chat_muted(&self, chat_id: i64, muted: bool) -> Result<(), TdError> {
-        let Some(mut settings) = self
-            .store
-            .chats()
-            .get(&chat_id)
-            .map(|chat| chat.notification_settings.clone())
-        else {
+        let Some(mut settings) = self.td_chat_notification_settings(chat_id).await else {
             return Ok(());
         };
         settings.use_default_mute_for = false;
@@ -439,6 +501,7 @@ impl Requests {
         functions::set_chat_notification_settings(chat_id, settings, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to mute chat {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// The defaults of private chats, groups and channels, and `chat_id`'s
@@ -454,19 +517,22 @@ impl Requests {
                     .await
                     .inspect_err(|e| {
                         tracing::error!("Failed to get notification settings of {scope:?}: {e:?}")
-                    })?;
+                    })
+                    .client_err()?;
             scopes.push(scope_settings_from_td(scope, &td));
         }
-        let chat = chat_id.filter(|id| *id != 0).and_then(|chat_id| {
-            let state = self.store.chat_state(chat_id)?;
-            let td = self
-                .store
-                .chats()
-                .get(&chat_id)?
-                .notification_settings
-                .clone();
-            Some(chat_settings_from_td(chat_id, state.title, state.kind, &td))
-        });
+        let chat = if let Some(chat_id) = chat_id.filter(|id| *id != 0) {
+            if let (Some(state), Some(td)) = (
+                self.store.chat_state(chat_id),
+                self.td_chat_notification_settings(chat_id).await,
+            ) {
+                Some(chat_settings_from_td(chat_id, state.title, state.kind, &td))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         Ok(NotificationSettings { scopes, chat })
     }
 
@@ -482,21 +548,18 @@ impl Requests {
             NotificationTarget::Scope(scope) => {
                 let enums::ScopeNotificationSettings::ScopeNotificationSettings(mut td) =
                     functions::get_scope_notification_settings(scope_to_td(scope), self.client_id)
-                        .await?;
+                        .await
+                        .client_err()?;
                 apply_scope_option(&mut td, option, value.unwrap_or(true));
                 functions::set_scope_notification_settings(scope_to_td(scope), td, self.client_id)
                     .await
                     .inspect_err(|e| {
                         tracing::error!("Failed to set notification settings of {scope:?}: {e:?}")
                     })
+                    .client_err()
             }
             NotificationTarget::Chat(chat_id) => {
-                let Some(mut td) = self
-                    .store
-                    .chats()
-                    .get(&chat_id)
-                    .map(|chat| chat.notification_settings.clone())
-                else {
+                let Some(mut td) = self.td_chat_notification_settings(chat_id).await else {
                     return Ok(());
                 };
                 apply_chat_option(&mut td, option, value);
@@ -505,6 +568,7 @@ impl Requests {
                     .inspect_err(|e| {
                         tracing::error!("Failed to set notification settings of {chat_id}: {e:?}")
                     })
+                    .client_err()
             }
         }
     }
@@ -519,13 +583,15 @@ impl Requests {
                     self.client_id,
                 )
                 .await
-                .inspect_err(|e| tracing::error!("Failed to get privacy of {setting:?}: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to get privacy of {setting:?}: {e:?}"))
+                .client_err()?;
             rules.push((setting, privacy_rules_from_td(&td)));
         }
         let enums::ReadDatePrivacySettings::ReadDatePrivacySettings(read_date) =
             functions::get_read_date_privacy_settings(self.client_id)
                 .await
-                .inspect_err(|e| tracing::error!("Failed to get read date privacy: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to get read date privacy: {e:?}"))
+                .client_err()?;
         Ok(PrivacySettings {
             rules,
             show_read_date: read_date.show_read_date,
@@ -545,6 +611,7 @@ impl Requests {
         )
         .await
         .inspect_err(|e| tracing::error!("Failed to set privacy of {setting:?}: {e:?}"))
+        .client_err()
     }
 
     /// Shows others when you read their messages, or hides it.
@@ -557,14 +624,15 @@ impl Requests {
         )
         .await
         .inspect_err(|e| tracing::error!("Failed to set read date privacy: {e:?}"))
+        .client_err()
     }
 
     /// Tells the chat, or one of its forum topics, that you're typing;
     /// Telegram shows it for about 5 seconds.
-    pub async fn send_typing(&self, chat_id: i64, topic: Option<MessageTopic>) {
+    pub async fn send_typing(&self, chat_id: i64, topic: Option<MessageTopicRef>) {
         if let Err(e) = functions::send_chat_action(
             chat_id,
-            topic,
+            topic.map(message_topic_to_td),
             Some(enums::ChatAction::Typing),
             self.client_id,
         )
@@ -584,6 +652,7 @@ impl Requests {
         functions::add_chat_to_list(chat_id, list, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to move chat {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// Pins a chat at the top of its chat list (the archive for an archived
@@ -597,6 +666,7 @@ impl Requests {
         functions::toggle_chat_is_pinned(list, chat_id, pinned, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to pin chat {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// Keeps `text` as the unsent message of a chat, or of one of its forum
@@ -615,6 +685,7 @@ impl Requests {
         functions::set_chat_draft_message(chat_id, topic, text_draft(text, now), self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to save the draft of {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// Sets the order of the pinned chats of the main chat list, or of the
@@ -632,6 +703,7 @@ impl Requests {
         functions::set_pinned_chats(list, chat_ids, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to reorder pinned chats: {e:?}"))
+            .client_err()
     }
 
     /// Reads a chat up to `last_message_id` (0: nothing to read) with its
@@ -645,19 +717,23 @@ impl Requests {
         if !read {
             return functions::toggle_chat_is_marked_as_unread(chat_id, true, self.client_id)
                 .await
-                .inspect_err(|e| tracing::error!("Failed to mark chat {chat_id} unread: {e:?}"));
+                .inspect_err(|e| tracing::error!("Failed to mark chat {chat_id} unread: {e:?}"))
+                .client_err();
         }
         if last_message_id != 0 {
             functions::view_messages(chat_id, vec![last_message_id], None, true, self.client_id)
                 .await
-                .inspect_err(|e| tracing::error!("Failed to read chat {chat_id}: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to read chat {chat_id}: {e:?}"))
+                .client_err()?;
         }
         functions::read_all_chat_mentions(chat_id, self.client_id)
             .await
-            .inspect_err(|e| tracing::error!("Failed to read mentions of {chat_id}: {e:?}"))?;
+            .inspect_err(|e| tracing::error!("Failed to read mentions of {chat_id}: {e:?}"))
+            .client_err()?;
         functions::toggle_chat_is_marked_as_unread(chat_id, false, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to mark chat {chat_id} read: {e:?}"))
+            .client_err()
     }
 
     /// Leaves a group or channel.
@@ -665,6 +741,7 @@ impl Requests {
         functions::leave_chat(chat_id, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to leave chat {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// Deletes a chat's history for you and removes it from the chat list.
@@ -672,6 +749,7 @@ impl Requests {
         functions::delete_chat_history(chat_id, true, false, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to delete chat {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// Deletes every message of a chat, keeping it in the chat list: for
@@ -684,6 +762,7 @@ impl Requests {
         functions::delete_chat_history(chat_id, false, for_everyone, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to clear the history of {chat_id}: {e:?}"))
+            .client_err()
     }
 
     /// The chat of a public username (without `@`): a person's, bot's,
@@ -692,9 +771,13 @@ impl Requests {
         let enums::Chat::Chat(chat) =
             functions::search_public_chat(username.to_owned(), self.client_id)
                 .await
-                .inspect_err(|e| tracing::warn!("No public chat @{username}: {e:?}"))?;
+                .inspect_err(|e| tracing::warn!("No public chat @{username}: {e:?}"))
+                .client_err()?;
         let chat_id = chat.id;
-        self.store.chats().entry(chat_id).or_insert(chat);
+        self.store
+            .chats()
+            .entry(chat_id)
+            .or_insert_with(|| chat_record_from_td(&chat));
         Ok(chat_id)
     }
 
@@ -712,6 +795,7 @@ impl Requests {
         )
         .await
         .inspect_err(|e| tracing::error!("Failed to block {sender:?}: {e:?}"))
+        .client_err()
     }
 
     /// Blocks or unblocks the person or bot of a private or secret chat.
@@ -737,7 +821,8 @@ impl Requests {
                     self.client_id,
                 )
                 .await
-                .inspect_err(|e| tracing::error!("Failed to list blocked senders: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to list blocked senders: {e:?}"))
+                .client_err()?;
             let done = page.senders.is_empty();
             senders.extend(page.senders.iter().map(message_sender_from_td));
             if done || senders.len() >= page.total_count as usize {
@@ -759,14 +844,19 @@ impl Requests {
         match sender {
             TdMessageSender::User(user_id) if !self.store.users().contains_key(&user_id) => {
                 if let Ok(User::User(user)) = functions::get_user(user_id, self.client_id).await {
-                    self.store.users().insert(user_id, user);
+                    self.store
+                        .users()
+                        .insert(user_id, user_record_from_td(&user));
                 }
             }
             TdMessageSender::Chat(chat_id) if !self.store.chats().contains_key(&chat_id) => {
                 if let Ok(enums::Chat::Chat(chat)) =
                     functions::get_chat(chat_id, self.client_id).await
                 {
-                    self.store.chats().entry(chat_id).or_insert(chat);
+                    self.store
+                        .chats()
+                        .entry(chat_id)
+                        .or_insert_with(|| chat_record_from_td(&chat));
                 }
             }
             _ => {}
@@ -798,6 +888,7 @@ impl Requests {
         .await
         .map(report_step_from_td)
         .inspect_err(|e| tracing::error!("Failed to report chat {chat_id}: {e:?}"))
+        .client_err()
     }
 
     /// Forwards messages of `from_chat_id` to `chat_id` (to a forum's
@@ -824,7 +915,8 @@ impl Requests {
             self.client_id,
         )
         .await
-        .inspect_err(|e| tracing::error!("Failed to forward to {chat_id}: {e:?}"))?;
+        .inspect_err(|e| tracing::error!("Failed to forward to {chat_id}: {e:?}"))
+        .client_err()?;
         Ok(sent.messages.iter().filter(|m| m.is_none()).count())
     }
 
@@ -832,7 +924,8 @@ impl Requests {
     pub async fn active_sessions(&self) -> Result<Vec<SessionEntry>, TdError> {
         let enums::Sessions::Sessions(sessions) = functions::get_active_sessions(self.client_id)
             .await
-            .inspect_err(|e| tracing::error!("Failed to get active sessions: {e:?}"))?;
+            .inspect_err(|e| tracing::error!("Failed to get active sessions: {e:?}"))
+            .client_err()?;
         Ok(session_entries_from_td(&sessions.sessions))
     }
 
@@ -841,6 +934,7 @@ impl Requests {
         functions::terminate_session(session_id, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to terminate session {session_id}: {e:?}"))
+            .client_err()
     }
 
     /// Logs every other device and app out of your account.
@@ -848,6 +942,7 @@ impl Requests {
         functions::terminate_all_other_sessions(self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to terminate other sessions: {e:?}"))
+            .client_err()
     }
 
     /// The disk space Telegram's files and database take, with the chats
@@ -856,11 +951,13 @@ impl Requests {
         let enums::StorageStatisticsFast::StorageStatisticsFast(fast) =
             functions::get_storage_statistics_fast(self.client_id)
                 .await
-                .inspect_err(|e| tracing::error!("Failed to get storage statistics: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to get storage statistics: {e:?}"))
+                .client_err()?;
         let enums::StorageStatistics::StorageStatistics(stats) =
             functions::get_storage_statistics(STORAGE_CHAT_LIMIT, self.client_id)
                 .await
-                .inspect_err(|e| tracing::error!("Failed to get storage statistics: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to get storage statistics: {e:?}"))
+                .client_err()?;
         Ok(storage_usage_from_td(&fast, &stats, |chat_id| {
             self.store.name_from_chats(chat_id)
         }))
@@ -882,7 +979,8 @@ impl Requests {
             self.client_id,
         )
         .await
-        .inspect_err(|e| tracing::error!("Failed to clear the cache: {e:?}"))?;
+        .inspect_err(|e| tracing::error!("Failed to clear the cache: {e:?}"))
+        .client_err()?;
         Ok(deleted.size)
     }
 
@@ -905,7 +1003,8 @@ impl Requests {
             self.client_id,
         )
         .await
-        .inspect_err(|e| tracing::error!("Failed to trim the cache: {e:?}"))?;
+        .inspect_err(|e| tracing::error!("Failed to trim the cache: {e:?}"))
+        .client_err()?;
         Ok(deleted.size)
     }
 
@@ -914,6 +1013,7 @@ impl Requests {
         functions::confirm_session(session_id, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to confirm session {session_id}: {e:?}"))
+            .client_err()
     }
 
     /// Saves one change to your own profile. TDLib then sends the updated
@@ -931,6 +1031,7 @@ impl Requests {
             }
         }
         .inspect_err(|e| tracing::warn!("Failed to change the profile ({change:?}): {e:?}"))
+        .client_err()
     }
 
     /// Loads the full info a chat's profile shows (bio, description) into the
@@ -939,34 +1040,48 @@ impl Requests {
         let Some(source) = self.store.profile_source(chat_id) else {
             return Ok(());
         };
-        let log = |e: &TdError| tracing::error!("Failed to load profile of {chat_id}: {e:?}");
+        let log = |e: &tdlib_rs::types::Error| {
+            tracing::error!("Failed to load profile of {chat_id}: {e:?}")
+        };
         match source {
             ProfileSource::User(user_id) => {
                 if !self.store.users().contains_key(&user_id) {
                     let User::User(user) = functions::get_user(user_id, self.client_id)
                         .await
-                        .inspect_err(log)?;
-                    self.store.users().insert(user_id, user);
+                        .inspect_err(log)
+                        .client_err()?;
+                    self.store
+                        .users()
+                        .insert(user_id, user_record_from_td(&user));
                 }
                 let enums::UserFullInfo::UserFullInfo(info) =
                     functions::get_user_full_info(user_id, self.client_id)
                         .await
-                        .inspect_err(log)?;
-                self.store.users_full_info().insert(user_id, info);
+                        .inspect_err(log)
+                        .client_err()?;
+                self.store
+                    .users_full_info()
+                    .insert(user_id, user_full_record_from_td(&info));
             }
             ProfileSource::BasicGroup(group_id) => {
                 let enums::BasicGroupFullInfo::BasicGroupFullInfo(info) =
                     functions::get_basic_group_full_info(group_id, self.client_id)
                         .await
-                        .inspect_err(log)?;
-                self.store.basic_groups_full_info().insert(group_id, info);
+                        .inspect_err(log)
+                        .client_err()?;
+                self.store
+                    .basic_groups_full_info()
+                    .insert(group_id, basic_group_full_record_from_td(&info));
             }
             ProfileSource::Supergroup(group_id) => {
                 let enums::SupergroupFullInfo::SupergroupFullInfo(info) =
                     functions::get_supergroup_full_info(group_id, self.client_id)
                         .await
-                        .inspect_err(log)?;
-                self.store.supergroups_full_info().insert(group_id, info);
+                        .inspect_err(log)
+                        .client_err()?;
+                self.store
+                    .supergroups_full_info()
+                    .insert(group_id, supergroup_full_record_from_td(&info));
             }
         }
         Ok(())
@@ -990,7 +1105,8 @@ impl Requests {
                 self.client_id,
             )
             .await
-            .inspect_err(|e| tracing::error!("Failed to get forum topics: {e:?}"))?;
+            .inspect_err(|e| tracing::error!("Failed to get forum topics: {e:?}"))
+            .client_err()?;
             let next = (
                 found.next_offset_date,
                 found.next_offset_message_id,
@@ -1099,13 +1215,13 @@ impl Requests {
     pub async fn search_chat_messages(
         &self,
         chat_id: i64,
-        topic: Option<MessageTopic>,
+        topic: Option<MessageTopicRef>,
         query: String,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, TdError> {
         match functions::search_chat_messages(
             chat_id,
-            topic, // None: all topics
+            topic.map(message_topic_to_td), // None: all topics
             query,
             None, // any sender
             0,
@@ -1121,7 +1237,7 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("search_chat_messages failed: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1152,7 +1268,7 @@ impl Requests {
                 .collect()),
             Err(e) => {
                 tracing::error!("search_global_messages failed: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1161,11 +1277,11 @@ impl Requests {
     pub async fn next_unread_mention(
         &self,
         chat_id: i64,
-        topic: Option<MessageTopic>,
+        topic: Option<MessageTopicRef>,
     ) -> Result<Option<MessageEntry>, TdError> {
         match functions::search_chat_messages(
             chat_id,
-            topic,
+            topic.map(message_topic_to_td),
             String::new(),
             None,
             0,
@@ -1181,7 +1297,7 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("next_unread_mention failed: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1191,7 +1307,7 @@ impl Requests {
     pub async fn search_shared_media(
         &self,
         chat_id: i64,
-        topic: Option<MessageTopic>,
+        topic: Option<MessageTopicRef>,
         filter: SharedMediaFilter,
         from_message_id: i64,
         limit: i32,
@@ -1207,7 +1323,7 @@ impl Requests {
         };
         match functions::search_chat_messages(
             chat_id,
-            topic,
+            topic.map(message_topic_to_td),
             String::new(),
             None,
             from_message_id,
@@ -1223,7 +1339,7 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("search_shared_media failed: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1233,15 +1349,16 @@ impl Requests {
     pub async fn fetch_all_pinned_messages(
         &self,
         chat_id: i64,
-        topic: Option<MessageTopic>,
+        topic: Option<MessageTopicRef>,
     ) -> Vec<MessageEntry> {
         let in_topic = topic.is_some();
+        let td_topic = topic.map(message_topic_to_td);
         let mut by_id: HashMap<i64, MessageEntry> = HashMap::new();
         let mut from_message_id: i64 = 0;
         loop {
             match functions::search_chat_messages(
                 chat_id,
-                topic.clone(),
+                td_topic.clone(),
                 String::new(),
                 None,
                 from_message_id,
@@ -1298,14 +1415,15 @@ impl Requests {
         let enums::Chat::Chat(chat) =
             functions::search_public_chat(bot_username.to_owned(), self.client_id)
                 .await
-                .inspect_err(|e| tracing::warn!("Inline bot @{bot_username} not found: {e:?}"))?;
+                .inspect_err(|e| tracing::warn!("Inline bot @{bot_username} not found: {e:?}"))
+                .client_err()?;
         let bot_user_id = match chat.r#type {
             enums::ChatType::Private(p) => p.user_id,
             _ => {
-                return Err(TdError {
-                    code: 400,
-                    message: t!("client-not-a-bot", name = bot_username),
-                });
+                return Err(ClientError::new(
+                    400,
+                    t!("client-not-a-bot", name = bot_username),
+                ));
             }
         };
         let enums::InlineQueryResults::InlineQueryResults(res) =
@@ -1320,7 +1438,8 @@ impl Requests {
             .await
             .inspect_err(|e| {
                 tracing::warn!("Inline query @{bot_username} '{query}' failed: {e:?}");
-            })?;
+            })
+            .client_err()?;
         Ok(InlineQueryResponse {
             query_id: res.inline_query_id,
             bot_username: bot_username.to_owned(),
@@ -1336,11 +1455,11 @@ impl Requests {
         to: Destination,
         query_id: i64,
         result_id: String,
-    ) -> Result<tdlib_rs::types::Message, TdError> {
-        let (reply_to, options) = (to.reply(), to.options());
+    ) -> Result<MessageEntry, TdError> {
+        let (reply_to, options) = (td_reply(&to), td_send_options(&to));
         match functions::send_inline_query_result_message(
             to.chat_id,
-            to.topic,
+            to.topic.map(message_topic_to_td),
             reply_to,
             options,
             query_id,
@@ -1350,10 +1469,10 @@ impl Requests {
         )
         .await
         {
-            Ok(enums::Message::Message(message)) => Ok(message),
+            Ok(enums::Message::Message(message)) => Ok(message_entry_from_td(&message)),
             Err(e) => {
                 tracing::error!("Failed to send inline query result: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1363,7 +1482,7 @@ impl Requests {
         &self,
         to: Destination,
         message: String,
-    ) -> Result<tdlib_rs::types::Message, TdError> {
+    ) -> Result<MessageEntry, TdError> {
         let formatted = self.parse_formatted_text(message).await;
         self.send_content(to, text_content(formatted), t!("client-a-message"))
             .await
@@ -1374,11 +1493,11 @@ impl Requests {
         to: Destination,
         content: InputMessageContent,
         what: &str,
-    ) -> Result<tdlib_rs::types::Message, TdError> {
-        let (reply_to, options) = (to.reply(), to.options());
+    ) -> Result<MessageEntry, TdError> {
+        let (reply_to, options) = (td_reply(&to), td_send_options(&to));
         match functions::send_message(
             to.chat_id,
-            to.topic,
+            to.topic.map(message_topic_to_td),
             reply_to,
             options,
             content,
@@ -1386,10 +1505,10 @@ impl Requests {
         )
         .await
         {
-            Ok(enums::Message::Message(message)) => Ok(message),
+            Ok(enums::Message::Message(message)) => Ok(message_entry_from_td(&message)),
             Err(e) => {
                 tracing::error!("Failed to send {what}: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1459,15 +1578,16 @@ impl Requests {
                     .collect();
                 functions::send_message_album(
                     to.chat_id,
-                    to.topic.clone(),
-                    to.reply(),
-                    to.options(),
+                    to.topic.map(message_topic_to_td),
+                    td_reply(&to),
+                    td_send_options(&to),
                     contents,
                     self.client_id,
                 )
                 .await
                 .map(|_| ())
                 .inspect_err(|e| tracing::error!("Failed to send an album: {e:?}"))
+                .client_err()
             };
             if let Err(e) = sent {
                 first_error.get_or_insert(e);
@@ -1481,7 +1601,7 @@ impl Requests {
         &self,
         to: Destination,
         sticker: &StickerEntry,
-    ) -> Result<tdlib_rs::types::Message, TdError> {
+    ) -> Result<MessageEntry, TdError> {
         let content = InputMessageContent::InputMessageSticker(InputMessageSticker {
             sticker: InputSticker {
                 sticker: enums::InputFile::Id(InputFileId {
@@ -1502,7 +1622,8 @@ impl Requests {
         let StickerSets::StickerSets(installed) =
             functions::get_installed_sticker_sets(StickerType::Regular, self.client_id)
                 .await
-                .inspect_err(|e| tracing::error!("Failed to get sticker sets: {e:?}"))?;
+                .inspect_err(|e| tracing::error!("Failed to get sticker sets: {e:?}"))
+                .client_err()?;
         let recent = match functions::get_recent_stickers(false, self.client_id).await {
             Ok(enums::Stickers::Stickers(recent)) => recent.stickers,
             Err(e) => {
@@ -1524,7 +1645,7 @@ impl Requests {
             Ok(enums::StickerSet::StickerSet(set)) => Ok(sticker_set_from_td(&set)),
             Err(e) => {
                 tracing::error!("Failed to get sticker set {set_id}: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1558,7 +1679,7 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("Failed to edit message: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
@@ -1580,12 +1701,10 @@ impl Requests {
     ) -> Result<Vec<String>, TdError> {
         let enums::AvailableReactions::AvailableReactions(available) =
             functions::get_message_available_reactions(chat_id, message_id, 8, self.client_id)
-                .await?;
+                .await
+                .client_err()?;
         if available.unavailability_reason.is_some() {
-            return Err(TdError {
-                code: 400,
-                message: t!("client-no-reactions").to_owned(),
-            });
+            return Err(ClientError::new(400, t!("client-no-reactions").to_owned()));
         }
         let mut emoji: Vec<String> = Vec::new();
         for reaction in available
@@ -1622,8 +1741,11 @@ impl Requests {
                 self.client_id,
             )
             .await
+            .client_err()
         } else {
-            functions::remove_message_reaction(chat_id, message_id, reaction, self.client_id).await
+            functions::remove_message_reaction(chat_id, message_id, reaction, self.client_id)
+                .await
+                .client_err()
         }
     }
 
@@ -1635,9 +1757,13 @@ impl Requests {
         pinned: bool,
     ) -> Result<(), TdError> {
         if pinned {
-            functions::pin_chat_message(chat_id, message_id, false, false, self.client_id).await
+            functions::pin_chat_message(chat_id, message_id, false, false, self.client_id)
+                .await
+                .client_err()
         } else {
-            functions::unpin_chat_message(chat_id, message_id, self.client_id).await
+            functions::unpin_chat_message(chat_id, message_id, self.client_id)
+                .await
+                .client_err()
         }
     }
 
@@ -1653,7 +1779,8 @@ impl Requests {
             false,
             self.client_id,
         )
-        .await?;
+        .await
+        .client_err()?;
         Ok(link.link)
     }
 
@@ -1707,6 +1834,63 @@ impl Requests {
             Err(e) => tracing::error!("Failed to set option {name}: {e:?}"),
         }
     }
+
+    /// Fetches official Telegram sponsored messages for a channel chat.
+    #[cfg(feature = "sponsored-messages")]
+    pub async fn get_chat_sponsored_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::SponsoredMessage>, TdError> {
+        let enums::SponsoredMessages::SponsoredMessages(res) =
+            functions::get_chat_sponsored_messages(chat_id, self.client_id)
+                .await
+                .client_err()?;
+        Ok(res
+            .messages
+            .iter()
+            .map(crate::convert::sponsored_message_from_td)
+            .collect())
+    }
+
+    /// Reports to Telegram that a sponsored message in `chat_id` was viewed.
+    #[cfg(feature = "sponsored-messages")]
+    pub async fn view_sponsored_message(&self, chat_id: i64, message_id: i64) {
+        if let Err(e) = functions::view_messages(
+            chat_id,
+            vec![message_id],
+            Some(MessageSource::ChatHistory),
+            true,
+            self.client_id,
+        )
+        .await
+        {
+            tracing::debug!(
+                chat_id,
+                message_id,
+                error = %e.message,
+                "failed to mark sponsored message viewed"
+            );
+        }
+    }
+
+    /// Reports to Telegram that the user clicked a sponsored message in `chat_id`.
+    #[cfg(feature = "sponsored-messages")]
+    pub async fn click_sponsored_message(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        is_media_click: bool,
+    ) -> Result<(), TdError> {
+        functions::click_chat_sponsored_message(
+            chat_id,
+            message_id,
+            is_media_click,
+            false,
+            self.client_id,
+        )
+        .await
+        .client_err()
+    }
 }
 
 /// Whether `state` waits for something only the user knows.
@@ -1734,6 +1918,7 @@ impl Files {
         functions::cancel_download_file(file_id, false, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to pause download {file_id}: {e:?}"))
+            .client_err()
     }
 
     /// Stops downloading a file and deletes what was downloaded of it.
@@ -1742,6 +1927,7 @@ impl Files {
         functions::delete_file(file_id, self.client_id)
             .await
             .inspect_err(|e| tracing::error!("Failed to delete file {file_id}: {e:?}"))
+            .client_err()
     }
 
     /// Downloads a file completely and returns its local path.
@@ -1753,96 +1939,26 @@ impl Files {
             }
             Err(e) => {
                 tracing::error!("Failed to download file {file_id}: {e:?}");
-                Err(e)
+                Err(client_error_from_td(e))
             }
         }
     }
 }
 
-/// Most files in one album.
-pub const ALBUM_SIZE: usize = 10;
-
-/// `paths` in albums of at most [`ALBUM_SIZE`], sized evenly so that none
-/// is left with a single file when it can be avoided: 11 files are 6 and 5.
-pub fn album_groups(paths: &[String]) -> Vec<&[String]> {
-    if paths.is_empty() {
-        return Vec::new();
-    }
-    let albums = paths.len().div_ceil(ALBUM_SIZE);
-    let size = paths.len().div_ceil(albums);
-    paths.chunks(size).collect()
+fn td_reply(to: &Destination) -> Option<InputMessageReplyTo> {
+    to.reply_to.map(|message_id| {
+        InputMessageReplyTo::Message(reply_to_message_to_input_td(&TdMessageReplyToMessage {
+            chat_id: 0,
+            message_id,
+        }))
+    })
 }
 
-/// Where and how a message is sent.
-#[derive(Debug, Clone)]
-pub struct Destination {
-    /// The chat.
-    pub chat_id: i64,
-    /// The topic of a forum.
-    pub topic: Option<MessageTopic>,
-    /// The message of the same chat it answers.
-    pub reply_to: Option<i64>,
-    /// Without sound.
-    pub silent: bool,
-}
-
-impl Destination {
-    fn reply(&self) -> Option<InputMessageReplyTo> {
-        self.reply_to.map(|message_id| {
-            InputMessageReplyTo::Message(reply_to_message_to_input_td(&TdMessageReplyToMessage {
-                chat_id: 0,
-                message_id,
-            }))
-        })
-    }
-
-    fn options(&self) -> Option<tdlib_rs::types::MessageSendOptions> {
-        self.silent.then(|| tdlib_rs::types::MessageSendOptions {
-            disable_notification: true,
-            ..Default::default()
-        })
-    }
-}
-
-/// How files that are images are sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SendAs {
-    /// As documents, the images untouched.
-    #[default]
-    Files,
-    /// Images as photos, compressed by Telegram; other files as documents.
-    Photos,
-}
-
-/// Image formats Telegram takes as photos.
-const PHOTO_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
-
-/// Whether the file at `path` is an image Telegram can send as a photo, by
-/// its extension.
-pub fn is_photo(path: impl AsRef<std::path::Path>) -> bool {
-    path.as_ref()
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            PHOTO_EXTENSIONS
-                .iter()
-                .any(|photo| ext.eq_ignore_ascii_case(photo))
-        })
-}
-
-/// `paths` in the albums they are sent in, each sized by [`album_groups`].
-/// An album can't mix photos with documents: with [`SendAs::Photos`], the
-/// images come first in albums of their own, then the other files.
-pub fn send_groups(paths: &[String], send_as: SendAs) -> Vec<Vec<String>> {
-    let (photos, files): (Vec<String>, Vec<String>) = match send_as {
-        SendAs::Files => (Vec::new(), paths.to_vec()),
-        SendAs::Photos => paths.iter().cloned().partition(|path| is_photo(path)),
-    };
-    album_groups(&photos)
-        .into_iter()
-        .chain(album_groups(&files))
-        .map(<[String]>::to_vec)
-        .collect()
+fn td_send_options(to: &Destination) -> Option<tdlib_rs::types::MessageSendOptions> {
+    to.silent.then(|| tdlib_rs::types::MessageSendOptions {
+        disable_notification: true,
+        ..Default::default()
+    })
 }
 
 /// A local file with `caption`: as a photo when it's an image to send as

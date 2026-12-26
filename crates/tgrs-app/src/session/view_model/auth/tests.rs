@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 
 use crate::{
     bridge::{AuthPrompt, BackendEvent},
@@ -22,6 +22,9 @@ fn login_offers_qr_and_a_phone_field() {
     let vm = session_at(AuthPrompt::Login).auth_vm();
     assert!(vm.show_input && !vm.secret && !vm.show_secondary);
     assert_eq!(vm.qr_button, Some("Log in with QR Code"));
+    assert!(vm.notice.contains("Unofficial"));
+    assert!(vm.notice.contains("Telegram API"));
+    assert!(vm.notice.contains("recover@telegram.org"));
 }
 
 #[test]

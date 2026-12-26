@@ -32,12 +32,17 @@ impl AuthState {
         self.prompt == AuthPrompt::Ready
     }
 
-    /// Moves to a new step, clearing the fields and the error.
+    /// Moves to a new step, clearing the fields; clears `error` only when advancing to a
+    /// different step so re-prompting the same step after a backend error keeps the message
+    /// visible.
     pub fn set_prompt(&mut self, prompt: AuthPrompt) {
+        let changed = self.prompt != prompt;
         self.prompt = prompt;
         self.input.clear();
         self.secondary.clear();
-        self.error = None;
+        if changed {
+            self.error = None;
+        }
     }
 
     /// The answer to the current step from the typed fields (trimmed); `None` when the step

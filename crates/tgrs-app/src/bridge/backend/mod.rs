@@ -18,17 +18,14 @@ use std::{
     time::Instant,
 };
 
-use tgrs_tdlib::{
-    client::{Notification, Requests},
-    store::Store,
-};
+use tgrs_client::{Notification, Requests, store::Store};
 use tokio::sync::mpsc::UnboundedSender;
 
 use self::{messages::TypingNotice, queue::Queue};
 use super::types::{BackendCommand, BackendEvent};
 use crate::{
     notifier,
-    settings::{Media, Notifications, Privacy, SharedSettings},
+    settings::{Media, Notifications, SharedSettings},
 };
 
 /// The settings the backend reads.
@@ -38,8 +35,6 @@ pub struct BackendConfig {
     pub notifications: Notifications,
     /// `[media]`.
     pub media: Media,
-    /// `[privacy]`.
-    pub privacy: Privacy,
     /// Where media is saved.
     pub download_dir: PathBuf,
 }
@@ -49,7 +44,6 @@ impl From<&SharedSettings> for BackendConfig {
         Self {
             notifications: s.notifications.clone(),
             media: s.media,
-            privacy: s.privacy,
             download_dir: s.app.download_dir.clone(),
         }
     }
@@ -152,6 +146,26 @@ impl Backend {
             }
             BackendCommand::LoadPinnedMessages => {
                 self.load.run(async move { this.load_pins().await });
+            }
+            BackendCommand::LoadSponsoredMessages(chat_id) => {
+                self.load
+                    .run(async move { this.load_sponsored(chat_id).await });
+            }
+            BackendCommand::ViewSponsoredMessage {
+                chat_id,
+                message_id,
+            } => {
+                self.send
+                    .run(async move { this.view_sponsored(chat_id, message_id).await });
+            }
+            BackendCommand::ClickSponsoredMessage {
+                chat_id,
+                message_id,
+                url,
+            } => {
+                tokio::spawn(async move {
+                    this.click_sponsored(chat_id, message_id, url).await;
+                });
             }
             BackendCommand::LoadTopics => {
                 self.load.run(async move { this.load_topics().await });

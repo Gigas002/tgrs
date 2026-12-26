@@ -33,8 +33,6 @@ pub struct FileConfig {
     pub notifications: NotificationsFile,
     /// `[media]`.
     pub media: MediaFile,
-    /// `[privacy]`.
-    pub privacy: PrivacyFile,
 }
 
 /// `[app]`: shared application behavior.
@@ -121,10 +119,23 @@ pub struct LoggerFile {
     pub keep: Option<usize>,
 }
 
-/// `[telegram]`: TDLib parameters.
+/// Which Telegram backend engine to use (`[telegram] backend`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TelegramBackend {
+    /// TDLib (`tgrs-tdlib`, the default).
+    #[default]
+    Tdlib,
+    /// Native Rust MTProto engine (`tgrs-engine` on our `grammers`).
+    Grammers,
+}
+
+/// `[telegram]`: backend connection parameters.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct TelegramFile {
+    /// Which Telegram backend to run (`tdlib` or `grammers`).
+    pub backend: Option<TelegramBackend>,
     /// The Telegram API id, from my.telegram.org.
     pub api_id: Option<i32>,
     /// The Telegram API hash, from my.telegram.org.
@@ -199,16 +210,6 @@ pub struct NotificationsFile {
     pub open_on_click: Option<bool>,
     /// The number of unread messages in the window/terminal title.
     pub unread_in_title: Option<bool>,
-}
-
-/// `[privacy]`: what others see of you while tgrs runs.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub struct PrivacyFile {
-    /// Show you online while tgrs runs.
-    pub appear_online: Option<bool>,
-    /// Tell chats when you're typing.
-    pub send_typing: Option<bool>,
 }
 
 /// `[media]`: automatic downloads and the local file cache.

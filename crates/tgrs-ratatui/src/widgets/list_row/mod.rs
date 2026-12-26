@@ -15,12 +15,12 @@ use ratatui::{
     widgets::{List, ListDirection, ListState, Paragraph},
 };
 use tgrs_assets::Icon;
+use tgrs_client::store::Store;
 use tgrs_core::model::{
     ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
 };
 use tgrs_i18n::t;
 use tgrs_ratatui_ui::atoms::pane;
-use tgrs_tdlib::store::Store;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{

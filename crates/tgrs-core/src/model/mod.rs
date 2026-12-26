@@ -6,6 +6,8 @@ pub mod alert;
 /// Chat list rows and chat kinds.
 pub mod chat;
 pub mod chat_command;
+/// Backend-neutral client error type.
+pub mod error;
 pub mod ids;
 /// Inline bot queries (`@gif`, `@pic`, `@vid`) and results.
 pub mod inline_query;
@@ -16,7 +18,11 @@ pub mod notification_settings;
 pub mod privacy;
 pub mod profile;
 pub mod profile_edit;
+/// Sending options and album grouping rules.
+pub mod send;
 pub mod session;
+/// Official Telegram sponsored messages in channels.
+pub mod sponsored;
 /// Stickers and sticker sets.
 pub mod sticker;
 pub mod storage;
@@ -25,6 +31,8 @@ pub mod td_enums;
 /// Forum topics.
 pub mod topic;
 pub mod transfer;
+/// Backend-neutral user and presence types.
+pub mod user;
 pub mod username;
 
 #[cfg(test)]
@@ -32,8 +40,13 @@ mod tests;
 
 pub use activity::{ACTIVITY_TIMEOUT, ActivityKind, ChatActivity, activity_text};
 pub use alert::MessageAlert;
-pub use chat::{ChatFolderFilter, ChatKind, ChatListEntry, ChatState, PinMoveError, move_pinned};
+pub use chat::{
+    BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, ChatFolderFilter, ChatKind,
+    ChatListEntry, ChatPeerKind, ChatPosition, ChatRecord, ChatState, OrderedChat, PinMoveError,
+    SupergroupFullRecord, SupergroupRecord, move_pinned,
+};
 pub use chat_command::ChatCommand;
+pub use error::ClientError;
 pub use ids::{ChatId, MessageId};
 pub use inline_query::{
     InlineBotResult, InlineQueryResponse, InlineResultKind, parse_inline_bot_query,
@@ -54,12 +67,15 @@ pub use privacy::{
 };
 pub use profile::{MemberPreview, Profile, ProfileSource};
 pub use profile_edit::{ProfileChange, ProfileEdit, ProfileField, profile_change_failure};
+pub use send::{ALBUM_SIZE, Destination, SendAs, album_groups, is_photo, send_groups};
 pub use session::{DeviceKind, SessionEntry, SignInAlert};
+pub use sponsored::SponsoredMessage;
 pub use sticker::{StickerEntry, StickerSetEntry};
 pub use storage::{ChatStorage, StorageUsage};
 pub use td_enums::{
     TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender,
 };
-pub use topic::TopicEntry;
-pub use transfer::{Transfer, TransferPurpose, TransferState};
+pub use topic::{MessageTopicRef, TopicEntry, TopicInfoUpdate, TopicStateUpdate};
+pub use transfer::{FileProgress, Transfer, TransferPurpose, TransferState};
+pub use user::{UserFullRecord, UserKind, UserRecord, UserStatusKind};
 pub use username::parse_username;

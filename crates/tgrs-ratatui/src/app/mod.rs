@@ -30,9 +30,9 @@ use std::{
 use crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use tgrs_app::bridge::{
-    BackendCommand, BackendConfig, BackendEvent, ConnectError, Connection, run_demo_backend, serve,
+    BackendCommand, BackendConfig, BackendEvent, Connection, run_demo_backend, serve,
 };
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
@@ -82,8 +82,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         settings.credentials,
         Arc::clone(&store),
     )
-    .await
-    .map_err(ConnectError::from)?;
+    .await?;
     if settings.command == Command::Logout {
         return Ok(connection.log_out(&mut auth).await?);
     }
@@ -91,7 +90,6 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     let config = BackendConfig {
         notifications: settings.notifications.clone(),
         media: settings.media,
-        privacy: settings.privacy,
         download_dir: settings.app.download_dir.clone(),
     };
     if let Err(e) = connection.sign_in(&mut auth, &config).await {

@@ -1,4 +1,9 @@
+[default]
+extend-ignore-re = ["`[0-9a-f]{7,40}`"]
+
 [default.extend-words]
 ratatui = "ratatui"
+grammers = "grammers"
+GRAMMERS = "GRAMMERS"
 [files]
 extend-exclude = [ "target/", ]

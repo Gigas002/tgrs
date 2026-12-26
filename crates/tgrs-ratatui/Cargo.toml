@@ -16,10 +16,19 @@ name = "tgrs-ratatui"
 path = "src/main.rs"
 
 [features]
-default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
+default = [
+    "file-chooser",
+    "jxl",
+    "keychain",
+    "media-preview",
+    "notifications",
+    "sponsored-messages",
+    "sqlite",
+    "tdlib",
+]
 # Pick files to send in the desktop's file dialog (XDG desktop portal).
 file-chooser = ["tgrs-app/file-chooser"]
-# Keep the key of the encrypted TDLib database in the system keychain (Secret Service).
+# Keep the key of the encrypted database/session in the system keychain (Secret Service).
 keychain = ["tgrs-app/keychain"]
 # Image previews of photos, videos, GIFs and stickers in the chat.
 media-preview = ["dep:image", "tgrs-ratatui-ui/image", "tgrs-app/media-preview"]
@@ -27,12 +36,22 @@ media-preview = ["dep:image", "tgrs-ratatui-ui/image", "tgrs-app/media-preview"]
 jxl = ["tgrs-app/jxl"]
 # Desktop notifications for new messages.
 notifications = ["tgrs-app/notifications"]
+# Show official Telegram sponsored messages in channels (disabling does not meet terms §3.3).
+sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-messages"]
+# Compile the TDLib backend.
+tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
+# Compile the native Rust backend engine (`tgrs-engine`).
+grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
+# Enable default SQLite storage (`rusqlite`) inside `tgrs-engine` when `grammers` is enabled.
+sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
+# Enable experimental Turso storage inside `tgrs-engine`.
+turso = ["tgrs-app/turso", "tgrs-client/turso"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.3" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
 tgrs-core = { path = "../tgrs-core", version = "0.3" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3" }
+tgrs-client = { path = "../tgrs-client", version = "0.3", default-features = false }
 tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
 tgrs-ratatui-ui = { path = "../tgrs-ratatui-ui", version = "0.3" }
 jiff.workspace = true

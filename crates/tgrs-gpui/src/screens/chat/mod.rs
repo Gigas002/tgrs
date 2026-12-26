@@ -10,7 +10,7 @@ use gpui_component::scroll::ScrollableElement;
 use tgrs_app::session::{
     Action, Menu, MessageOp, Open,
     view_model::{
-        chat::{ChatVm, RowVm, no_chat},
+        chat::{ChatVm, RowVm, SponsoredVm, no_chat},
         message::MessageVm,
     },
 };
@@ -325,6 +325,9 @@ impl TelegramApp {
                         .into_any_element(),
                     Some(RowVm::Message(m)) => {
                         this.render_message_row(chat_id, &m, cx).into_any_element()
+                    }
+                    Some(RowVm::Sponsored(s)) => {
+                        this.render_sponsored_row(&s, cx).into_any_element()
                     }
                 }
             }),
@@ -834,5 +837,92 @@ impl TelegramApp {
                     })
                     .child(bubble),
             )
+    }
+
+    fn render_sponsored_row(&self, s: &SponsoredVm, cx: &mut Context<Self>) -> Div {
+        let chat_id = s.chat_id;
+        let message_id = s.message_id;
+        div().w_full().px(px(16.)).py(px(6.)).child(
+            div()
+                .max_w(px(MSG_MAX_WIDTH))
+                .p(px(12.))
+                .rounded(px(10.))
+                .bg(NightPalette::surface())
+                .border_1()
+                .border_color(NightPalette::accent())
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::accent_text())
+                                .child(s.badge),
+                        )
+                        .child(
+                            text_button(
+                                ("sponsored-about", message_id as u64),
+                                s.about_label,
+                                ButtonKind::Plain,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.dispatch(
+                                        Action::OpenSponsoredInfo {
+                                            chat_id,
+                                            message_id,
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        ),
+                )
+                .when(!s.title.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_sm()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(NightPalette::text_primary())
+                            .child(s.title.clone()),
+                    )
+                })
+                .when(!s.body.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_sm()
+                            .text_color(NightPalette::text_secondary())
+                            .child(s.body.clone()),
+                    )
+                })
+                .when(s.has_action, |d| {
+                    d.child(
+                        div().pt(px(2.)).child(
+                            text_button(
+                                ("sponsored-open", message_id as u64),
+                                s.button_text.clone(),
+                                ButtonKind::Primary,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.dispatch(
+                                        Action::ClickSponsoredMessage {
+                                            chat_id,
+                                            message_id,
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        ),
+                    )
+                }),
+        )
     }
 }

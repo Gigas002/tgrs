@@ -210,15 +210,29 @@ impl ChatWindow {
     /// Reads the session's messages again when they changed. The cursor stays on its message;
     /// it goes to the newest one when it has none, or was on the newest and newer ones came.
     fn sync(&mut self) {
-        let messages = {
+        let (messages, view_sponsored) = {
             let session = self.app_context.session();
             let timeline = &session.timeline;
             if self.revision == Some(timeline.revision) {
                 return;
             }
             self.revision = Some(timeline.revision);
-            timeline.messages.clone()
+            let chat_id = session.open_chat_id();
+            let view = timeline
+                .sponsored
+                .first()
+                .filter(|m| {
+                    chat_id != 0 && !timeline.viewed_sponsored.contains(&(chat_id, m.message_id))
+                })
+                .map(|m| (chat_id, m.message_id));
+            (timeline.messages.clone(), view)
         };
+        if let Some((chat_id, message_id)) = view_sponsored {
+            self.app_context.act(SessionAction::ViewSponsoredMessage {
+                chat_id,
+                message_id,
+            });
+        }
         let was_newest = self.message_list_state.selected().map(|index| index + 1)
             == Some(self.message_list.len());
         let newer_before = self.message_list.last().map(MessageEntry::id);

@@ -26,10 +26,25 @@ pub struct ChatVm {
     pub pins: Option<Pins>,
     /// The messages laid out, oldest first: the ones the list can reach.
     pub messages: Vec<message::Props>,
+    /// Official sponsored message shown at the bottom of a public channel.
+    pub sponsored: Option<SponsoredCard>,
     /// Which of the chat's messages is the first laid out.
     pub first_laid_out: usize,
     /// The row under the messages while older ones load.
     pub loading: Option<String>,
+}
+
+/// Official Telegram sponsored message displayed at the bottom of a channel pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SponsoredCard {
+    /// "Sponsored" or "Recommended".
+    pub badge: String,
+    /// Title of the sponsored message.
+    pub title: String,
+    /// Body text of the sponsored message.
+    pub body: String,
+    /// Action label and optional URL.
+    pub action: String,
 }
 
 /// The pane's title: the open chat, or `Chat`.
@@ -83,15 +98,43 @@ pub fn build(window: &ChatWindow, list: Rect) -> ChatVm {
     } else {
         laid_out(window, list, loading)
     };
+    let sponsored = empty.is_none().then(|| sponsored_card(window)).flatten();
     ChatVm {
         title: title(window),
         focused: window.focused,
         empty,
         pins: has_pins(window).then(|| pins(window)),
         messages,
+        sponsored,
         first_laid_out,
         loading: loading.then(|| t!("tui-chat-loading").to_owned()),
     }
+}
+
+fn sponsored_card(window: &ChatWindow) -> Option<SponsoredCard> {
+    let session = window.app_context.session();
+    let msg = session.timeline.sponsored.first()?;
+    let badge = if msg.is_recommended {
+        t!("chat-view-recommended-badge")
+    } else {
+        t!("chat-view-sponsored-badge")
+    };
+    let action_label = if msg.button_text.trim().is_empty() {
+        t!("chat-view-sponsored-open")
+    } else {
+        msg.button_text.as_str()
+    };
+    let action = if msg.has_url() {
+        format!("[{action_label}] {}", msg.sponsor_url)
+    } else {
+        format!("[{action_label}]")
+    };
+    Some(SponsoredCard {
+        badge: badge.to_owned(),
+        title: msg.title.clone(),
+        body: msg.body.clone(),
+        action,
+    })
 }
 
 /// The messages the list can reach from its offset (or the selection), each taking at

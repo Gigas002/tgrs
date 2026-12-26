@@ -1,5 +1,4 @@
 use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind, ReportStep};
-use tgrs_tdlib::convert::text_draft;
 
 use super::*;
 use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
@@ -580,7 +579,7 @@ fn a_draft_from_elsewhere_shows_unless_you_were_writing() {
     };
     let set = |h: &Harness, text: &str| {
         let mut chats = h.session.store.chats();
-        chats.get_mut(&CHAT_ALICE).unwrap().draft_message = text_draft(text, 1);
+        chats.get_mut(&CHAT_ALICE).unwrap().draft = text.to_owned();
     };
     set(&h, "from the phone");
     let fx = h.act(changed());

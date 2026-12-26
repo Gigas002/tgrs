@@ -7,7 +7,7 @@ use tgrs_app::{
     session::{
         Action, Input, Menu, MessageOp, Open,
         view_model::{
-            chat::{ChatVm, RowVm, no_chat},
+            chat::{ChatVm, RowVm, SponsoredVm, no_chat},
             message::MessageVm,
         },
     },
@@ -207,6 +207,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
             .width(Dim::Stretch)
             .boxed(),
             Some(RowVm::Message(m)) => message_view(s, chat_id, &m, menu_target, theme).boxed(),
+            Some(RowVm::Sponsored(sp)) => sponsored_view(&sp, theme).boxed(),
         }
     })
     .direction(ScrollDirection::BottomToTop)
@@ -549,4 +550,54 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
     .cross_axis_alignment(CrossAxisAlignment::Stretch)
     .gap(Length::px(0.0))
     .background_color(theme.palette.surface)
+}
+
+fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
+    let chat_id = s.chat_id;
+    let message_id = s.message_id;
+    let card = flex_col((
+        flex_row((
+            label(s.badge)
+                .text_size(theme.typography.small)
+                .color(theme.palette.accent_text),
+            chip_button(
+                s.about_label.to_owned(),
+                false,
+                theme,
+                move |app: &mut AppState| {
+                    app.dispatch(Action::OpenSponsoredInfo {
+                        chat_id,
+                        message_id,
+                    });
+                },
+            ),
+        ))
+        .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .width(Dim::Stretch),
+        (!s.title.is_empty()).then(|| heading_label(s.title.clone(), theme)),
+        (!s.body.is_empty()).then(|| muted_label(s.body.clone(), theme)),
+        s.has_action.then(|| {
+            chip_button(
+                s.button_text.clone(),
+                true,
+                theme,
+                move |app: &mut AppState| {
+                    app.dispatch(Action::ClickSponsoredMessage {
+                        chat_id,
+                        message_id,
+                    });
+                },
+            )
+        }),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Start)
+    .gap(Length::px(6.0))
+    .padding(Length::px(12.0))
+    .background_color(theme.palette.surface)
+    .corner_radius(Length::px(10.0));
+
+    sized_box(card)
+        .padding(Padding::from_vh(Length::px(6.0), Length::px(16.0)))
+        .width(Dim::Stretch)
 }

@@ -6,9 +6,9 @@
 use std::{ffi::OsString, path::PathBuf};
 
 use tgrs_app::settings::{SharedCliOverrides, SharedSettings, SharedSettingsError, load_file};
+use tgrs_client::{ClientParams as TdParams, TdLogging};
 #[cfg(test)]
-use tgrs_tdlib::client::{Proxy, ProxyKind};
-use tgrs_tdlib::client::{TdLogging, TdParams};
+use tgrs_client::{Proxy, ProxyKind};
 
 #[cfg(test)]
 use crate::config::{FileChooser, Rotation};
@@ -27,8 +27,7 @@ mod tests;
 pub use keymap::{ActionBinding, KeyMap, Keymap, KeymapError, is_plain_char};
 pub use tgrs_app::settings::{
     App, DEFAULT_API_HASH, DEFAULT_API_ID, DEFAULT_LOG_KEEP, DEFAULT_PROXY_PORT,
-    DEFAULT_TDLIB_VERBOSITY, Dirs, Gui, Logging, Media, Notifications, Privacy, QuietHours,
-    resolve_editor,
+    DEFAULT_TDLIB_VERBOSITY, Dirs, Gui, Logging, Media, Notifications, QuietHours, resolve_editor,
 };
 pub use theme::{BorderSurface, HighlightGroup, Theme};
 
@@ -88,8 +87,6 @@ pub struct Settings {
     pub notifications: Notifications,
     /// `[media]`.
     pub media: Media,
-    /// `[privacy]`.
-    pub privacy: Privacy,
     /// What to do.
     pub command: Command,
 }
@@ -203,7 +200,6 @@ impl Settings {
             credentials: shared.credentials,
             notifications: shared.notifications,
             media: shared.media,
-            privacy: shared.privacy,
             command: cli.command,
         })
     }

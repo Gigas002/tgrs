@@ -6,10 +6,7 @@ use std::{sync::Arc, time::Duration};
 #[cfg(feature = "media-preview")]
 use qrcode::Color as QrColor;
 use qrcode::QrCode;
-use tgrs_tdlib::{
-    client::{Authenticator, Login, Unattended},
-    store::Store,
-};
+use tgrs_client::{Authenticator, Login, Unattended, store::Store};
 use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
     oneshot,
@@ -46,13 +43,13 @@ async fn connection(
     settings: &SharedSettings,
     store: Arc<Store>,
 ) -> Result<Connection, ConnectError> {
-    Ok(Connection::open(
+    Connection::open(
         settings.telegram.clone(),
         &settings.tdlib_log,
         settings.credentials,
         store,
     )
-    .await?)
+    .await
 }
 
 /// The backend's thread, to stop when the frontend quits.

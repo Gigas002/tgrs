@@ -6,16 +6,8 @@ use std::{sync::Arc, time::Instant};
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
 use tgrs_app::{bridge::BackendEvent, session::Action as SessionAction};
-use tgrs_core::model::{MessageEntry, TdMessageSender};
-use tgrs_tdlib::{
-    convert::OrderedChat,
-    tdlib_rs::{
-        enums::{ChatAvailableReactions, ChatList, ChatType},
-        types::{
-            Chat, ChatAvailableReactionsAll, ChatNotificationSettings, ChatPosition,
-            ChatTypePrivate,
-        },
-    },
+use tgrs_core::model::{
+    ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, OrderedChat, TdChatList, TdMessageSender,
 };
 
 use super::create_test_app_context;
@@ -31,54 +23,12 @@ const CHATS: i64 = 300;
 const MESSAGES: i64 = 500;
 const OPEN_CHAT: i64 = 1;
 
-fn chat(id: i64, title: &str) -> Chat {
-    Chat {
+fn chat(id: i64, title: &str) -> ChatRecord {
+    ChatRecord {
         id,
-        r#type: ChatType::Private(ChatTypePrivate { user_id: id }),
+        peer: ChatPeerKind::Private { user_id: id },
         title: title.to_owned(),
-        photo: None,
-        accent_color_id: 0,
-        background_custom_emoji_id: 0,
-        upgraded_gift_colors: None,
-        profile_accent_color_id: 0,
-        profile_background_custom_emoji_id: 0,
-        permissions: Default::default(),
-        last_message: None,
-        positions: Vec::new(),
-        chat_lists: Vec::new(),
-        message_sender_id: None,
-        block_list: None,
-        has_protected_content: false,
-        is_translatable: false,
-        is_marked_as_unread: false,
-        is_marked_as_spam: false,
-        view_as_topics: false,
-        has_scheduled_messages: false,
-        has_welcome_messages: false,
-        can_be_deleted_only_for_self: false,
-        can_be_deleted_for_all_users: false,
-        can_be_reported: false,
-        default_disable_notification: false,
-        unread_count: 0,
-        last_read_inbox_message_id: 0,
-        last_read_outbox_message_id: 0,
-        unread_mention_count: 0,
-        unread_reaction_count: 0,
-        unread_poll_vote_count: 0,
-        notification_settings: ChatNotificationSettings::default(),
-        available_reactions: ChatAvailableReactions::All(ChatAvailableReactionsAll::default()),
-        message_auto_delete_time: 0,
-        emoji_status: None,
-        background: None,
-        theme: None,
-        action_bar: None,
-        business_bot_manage_bar: None,
-        video_chat: Default::default(),
-        pending_join_requests: None,
-        reply_markup_message_id: 0,
-        draft_message: None,
-        text_composition_parameters: None,
-        client_data: String::new(),
+        ..ChatRecord::default()
     }
 }
 
@@ -91,10 +41,9 @@ fn populate(app_context: &AppContext) {
         store.chats_index().insert(OrderedChat {
             chat_id: id,
             position: ChatPosition {
-                list: ChatList::Main,
+                list: TdChatList::Main,
                 order: 10_000 - id,
                 is_pinned: false,
-                source: None,
             },
         });
     }

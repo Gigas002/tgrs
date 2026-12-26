@@ -105,5 +105,6 @@ impl TelegramApp {
                 }
             });
         }
+        label(ui, text(vm.notice, Size::small(), P::text_secondary()));
     }
 }

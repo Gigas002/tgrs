@@ -4,6 +4,8 @@ members = [
     "crates/tgrs-i18n",
     "crates/tgrs-core",
     "crates/tgrs-tdlib",
+    "crates/tgrs-engine",
+    "crates/tgrs-client",
     "crates/tgrs-app",
     "crates/tgrs-ratatui-ui",
     "crates/tgrs-ratatui",
@@ -33,6 +35,10 @@ ashpd = { version = "0.14", default-features = false, features = [
     "open_uri",
 ] }
 clap = { version = "4", features = ["derive"] }
+base64 = "0.23"
+chacha20poly1305 = { version = "0.11", default-features = false, features = [
+    "alloc",
+] }
 crossterm = { version = "0.29", features = ["event-stream"] }
 zbus-secret-service-keyring-store = { version = "2", features = [
     "crypto-rust",
@@ -62,9 +68,20 @@ futures = { version = "0.3", default-features = false, features = [
     "async-await",
 ] }
 getrandom = "0.4"
+grammers-client = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", default-features = false, features = [
+    "fs",
+    "proxy",
+] }
+grammers-mtsender = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", default-features = false, features = [
+    "proxy",
+] }
+grammers-session = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", default-features = false }
+grammers-tl-types = { git = "https://github.com/Gigas002/grammers", rev = "ad228a52834910b93d25cd385ecf5d6af5793a19", features = [
+    "tl-mtproto",
+] }
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["wayland"] }
-gpui-component = "1.1"
+gpui-component = "1"
 image = { version = "0.25", default-features = false, features = [
     "gif",
     "jpeg",
@@ -84,8 +101,10 @@ qrcode = { version = "0.15", default-features = false }
 ratatui = "0.30"
 ratatui-explorer = "0.3"
 ratatui-image = { version = "12", default-features = false }
+rusqlite = "0.44"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 signal-hook = "0.4"
 tdlib-rs = { git = "https://github.com/Gigas002/tdlib-rs" }
 tempfile = "3"
@@ -104,8 +123,11 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
     "registry",
     "std",
 ] }
+turso = { version = "0.8", default-features = false }
 unicode-width = "0.2"
+# The version Xilem's `view::svg` expects.
 usvg = "0.47"
+zeroize = { version = "1", features = ["derive"] }
 # Without what draws nothing here: X11, `accessibility`, `dbus` and `desktop-shell`
 rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
     "animated",

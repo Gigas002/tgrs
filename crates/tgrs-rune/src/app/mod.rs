@@ -15,6 +15,7 @@ use tgrs_app::{
     },
     settings::SharedSettings,
 };
+use tgrs_client::store::Store;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
@@ -22,7 +23,6 @@ use tgrs_rune_ui::{
     },
     tokens::{NightPalette, Size},
 };
-use tgrs_tdlib::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::screens::DRAWER;
@@ -276,6 +276,10 @@ impl TelegramApp {
                 message_key(timeline.messages[*msg_index].id())
             }
             Some(TimelineRow::DateDivider(day)) => format!("day {day}"),
+            Some(TimelineRow::Sponsored(idx)) => format!(
+                "sponsored {}",
+                timeline.sponsored.get(*idx).map_or(0, |m| m.message_id)
+            ),
             Some(TimelineRow::UnreadDivider(_)) | None => "unread".to_owned(),
         }
     }

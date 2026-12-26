@@ -8,17 +8,31 @@ keywords.workspace = true
 repository.workspace = true
 
 [features]
-default = ["file-chooser", "jxl", "keychain", "media-preview", "notifications"]
+default = [
+    "file-chooser",
+    "jxl",
+    "keychain",
+    "media-preview",
+    "notifications",
+    "sponsored-messages",
+    "sqlite",
+    "tdlib",
+]
 file-chooser = ["tgrs-app/file-chooser"]
 keychain = ["tgrs-app/keychain"]
 media-preview = ["dep:image", "tgrs-app/media-preview"]
 jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
+sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-messages"]
+tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
+grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
+sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
+turso = ["tgrs-app/turso", "tgrs-client/turso"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.3", features = ["fonts"] }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3" }
+tgrs-client = { path = "../tgrs-client", version = "0.3", default-features = false }
 tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
 tgrs-xilem-ui = { path = "../tgrs-xilem-ui", version = "0.3" }
 clap.workspace = true

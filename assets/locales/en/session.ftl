@@ -69,6 +69,7 @@ auth-placeholder = Type here…
 auth-last-name-optional = Last name (optional)
 auth-continue = Continue
 auth-use-qr = Log in with QR Code
+auth-unofficial-notice = Unofficial client using the Telegram API. Account recovery: recover@telegram.org
 
 ## chat
 
@@ -87,6 +88,12 @@ chat-view-delete = Delete ({ $count })
 chat-view-cancel = Cancel
 chat-view-pinned-message = Pinned message
 chat-view-pinned-message-number = Pinned message #{ $number }
+chat-view-sponsored-badge = Sponsored
+chat-view-recommended-badge = Recommended
+chat-view-sponsored-about = About
+chat-view-sponsored-open = Open
+drawer-sponsored-title = About Sponsored Messages
+drawer-sponsored-explain = Official sponsored messages are provided by Telegram in public channels in accordance with the Telegram API Terms of Service.
 
 ## chat-list
 

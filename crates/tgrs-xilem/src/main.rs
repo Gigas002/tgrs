@@ -18,7 +18,7 @@ use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
     settings::SharedSettings,
 };
-use tgrs_tdlib::store::Store;
+use tgrs_client::store::Store;
 use xilem::{Xilem, dpi::LogicalSize, window};
 
 use crate::{

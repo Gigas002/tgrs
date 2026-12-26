@@ -103,7 +103,7 @@ mod masked_input {
 }
 
 mod login {
-    use tgrs_tdlib::client::Login;
+    use tgrs_client::Login;
 
     use crate::app::auth::{parse_login, qr_code_text};
 
@@ -283,7 +283,7 @@ mod key_sequences {
     use std::time::Duration;
 
     use crossterm::event::{KeyCode, KeyModifiers};
-    use tgrs_tdlib::store::Store;
+    use tgrs_client::store::Store;
 
     use super::*;
     use crate::{

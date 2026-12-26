@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use tgrs_i18n::t;
 
-use tgrs_tdlib::client::{self, SendAs};
+use tgrs_client::{self as client, SendAs};
 
 #[cfg(test)]
 mod tests;

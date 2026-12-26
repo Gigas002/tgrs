@@ -4,7 +4,7 @@
 use tgrs_core::model::{
     BlockedSender, GlobalSearchHit, MessageEntry, NotificationSettings, PrivacySettings,
     ProfileEdit, ProfileField, ReportOption, ReportStep, SessionEntry, SharedMediaFilter,
-    StorageUsage,
+    SponsoredMessage, StorageUsage,
 };
 use tgrs_i18n::t;
 
@@ -208,6 +208,13 @@ pub enum Overlay {
     },
     /// Keyboard shortcuts and commands.
     CommandGuide,
+    /// Disclosure details for an official Telegram sponsored message.
+    SponsoredInfo {
+        /// Channel chat id.
+        chat_id: i64,
+        /// The sponsored message.
+        message: SponsoredMessage,
+    },
 }
 
 impl Overlay {

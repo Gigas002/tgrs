@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Telegram API terms compliance (`docs/COMPLIANCE.md`)**: added unofficial client disclosure and `recover@telegram.org` contact across `README.md` and all five sign-in screens (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`, `tgrs-egui`, `tgrs-rune`); added default-on `sponsored-messages` Cargo feature displaying official Telegram sponsored messages with action buttons and "About" disclosure drawer in public channels (with README warning that disabling does not meet terms §3.3).
+- **`tgrs-client` backend facade**: introduced a unified `Client`, `Requests`, `Files`, `Store`, and `BackendCapabilities` facade over backend-neutral domain records in `tgrs-core` (removing all `tdlib-rs` leakage outside `tgrs-tdlib`), with `[telegram] backend = "tdlib" | "grammers"` selection and optional `tdlib` (default) and `grammers` Cargo features.
+- **`tgrs-engine` native Rust engine crate**: added keychain-backed `ChaCha20-Poly1305` auth-key encryption (`keyring_crypto`), a dedicated local database (`engine.db`, never touching TDLib files) on `rusqlite` (default, system `libsqlite3`) plus optional experimental `turso` (`--features turso`), a single flood-wait-respecting `RequestScheduler`, chunked `FileManager` with resume/pause/cancel and `FILE_REFERENCE_EXPIRED` auto-refresh, `UpdateApplier` with `pts` gap detection, live `GrammersTransport` + `EngineSessionAdapter` backed by our independent hardened `grammers` workspace (`crypto-bigint`, `zeroize`, HTTP/SOCKS5/MTProto proxies, `#![forbid(unsafe_code)]`), `FakeTransport`, `EngineClient` (deliberately omitting secret chats), and a sanitized JSONL replay verifier (`tgrs-engine::replay`) confirming chat-order and unread-count parity against TDLib store semantics including multi-hour offline gaps.
+
+### Removed
+
+- **`[privacy] appear_online` and `send_typing` toggles**: removed client-side online-hiding and typing-suppression options to comply with Telegram API terms §1.4 (legacy keys in existing `config.toml` files are ignored safely; server-side privacy settings remain available).
+
+### Security
+
+- Redacted proxy passwords/MTProto secrets in `ProxyKind::fmt`, MTProto `auth_key` bytes and QR links in `AuthChallenge::fmt`, and zeroized `tgrs-engine` encryption keys and auth keys in memory (`zeroize`).
+- Enforced owner-only Unix permissions (`0700`/`0600`) on `tgrs-engine` database and cached media files, bounded downloads to `MAX_DOWNLOAD_BYTES` (4 GiB), and enforced `can_be_forwarded` content protection locally in `tgrs-engine` (`CHAT_FORWARDS_RESTRICTED`).
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

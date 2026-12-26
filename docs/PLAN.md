@@ -127,6 +127,31 @@ frontends, union of capabilities.
 - [x] 9.1 `tgrs-rune-ui` and `tgrs-rune` on [anomalyco/rune](https://github.com/anomalyco/rune)
       (git, pinned rev) on the session; widgets Rune lacks are built in `tgrs-rune-ui`.
 
+### M10. Telegram API compliance, `tgrs-client` facade & `tgrs-engine` (`feat/grammers-migration`)
+
+- [x] 10.1 Telegram API terms compliance across both backends: remove `appear_online` &
+      `send_typing` toggles (`b5e8672`), add unofficial client notice & `recover@telegram.org`
+      across README & all five frontends (`4f464b2`), add default-on `sponsored-messages`
+      feature across backends/app/frontends (`977379e`), record every Terms & MTProto rule
+      in `docs/COMPLIANCE.md` (`3d0fa27`).
+- [x] 10.2 Backend-neutral `tgrs-core` client/chat/user/topic/error/`Store` types (`77a7402`),
+      TDLib record conversions (`9828091`), and `tgrs-client` facade removing all `tdlib-rs`
+      leakage outside `tgrs-tdlib` (`2140091`).
+- [x] 10.3 New `tgrs-engine` crate: keychain-encrypted auth keys (`ChaCha20-Poly1305` +
+      `Zeroizing`), dedicated `engine.db` on `rusqlite` (default, system `libsqlite3`) +
+      optional `turso`, flood-wait `RequestScheduler`, chunked `FileManager` with
+      `FILE_REFERENCE_EXPIRED` refresh, `UpdateApplier`, `MtprotoTransport` trait +
+      `FakeTransport`, and `EngineClient` wired behind optional `grammers` & `turso`
+      features (`2f8d895`, `ba33472`, `d9cd773`).
+- [x] 10.4 Sanitized update replay verification (`tgrs-engine::replay`) comparing live &
+      cold-restart state against TDLib store semantics across Memory, SQLite, and Turso,
+      including multi-hour offline gap recovery (`e0d8649`).
+- [x] 10.5 Security, performance, and compliance audit of `tgrs` recorded in `docs/AUDIT.md`
+      (`6009d16`, `08c34f6`, `263cfe5`, `a409b50`, `912d706`).
+- [ ] 10.6 Clone and refactor independent `grammers` fork (`../grammers`, `crypto-bigint` +
+      `zeroize`, proxies, CDN error handling) and wire live `MtprotoTransport` (pending
+      network access + maintainer review).
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
@@ -152,3 +177,4 @@ frontends, union of capabilities.
 - 7.1: `tgrs-gpui` draws its text boxes, buttons, menus, popover, tabs and scrollbars with `gpui-component`, themed from the tokens (`install_theme`); the 850-line `TextInput` went. The composer grows with its text, menus work with the keyboard, the password is hidden. The keyboard shortcuts and the composer's keys are the session's (`session::shortcuts`), and Xilem has them.
 - 8.1: `tgrs-egui` draws every screen of the session with `tgrs-egui-ui`: styled and selectable message text, menus at the pointer, picker, drawer, topics, shortcuts. `tgrs_app::fonts` also gives font files, and there are two new icons, `eye` and `eye_off`.
 - 9.1: `tgrs-rune` draws every screen of the session with `tgrs-rune-ui`, on a pinned revision of Rune. Rune had every widget needed (text editor, virtual list, menus' focus, text selection), so the design system only gives them their look.
+- 10.1–10.5 (`b5e8672`..`912d706`): Telegram API terms compliance (`docs/COMPLIANCE.md`, removed online/typing toggles, unofficial notice + `recover@telegram.org`, default-on `sponsored-messages` feature across all 5 frontends); backend-neutral `tgrs-core::store::Store` and `tgrs-client` facade with zero `tdlib-rs` leakage; new `tgrs-engine` crate (keychain AEAD crypto, `rusqlite` + optional `turso` DB, flood-wait scheduler, file cache with expired-ref refresh, update applier, `MtprotoTransport`, `EngineClient`, sanitized TDLib-parity replay harness) wired behind optional `grammers` & `turso` features while keeping `tdlib` default; full audit recorded in `docs/AUDIT.md`.
