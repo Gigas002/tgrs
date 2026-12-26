@@ -27,8 +27,8 @@ rusqlite = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-tgrs-core = { path = "../tgrs-core" }
-tgrs-i18n = { path = "../tgrs-i18n" }
+tgrs-core = { path = "../tgrs-core", version = "0.4" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

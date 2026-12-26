@@ -13,8 +13,8 @@ default = ["sponsored-messages"]
 sponsored-messages = []
 
 [dependencies]
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
-tgrs-core = { path = "../tgrs-core", version = "0.3" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
+tgrs-core = { path = "../tgrs-core", version = "0.4" }
 serde_json.workspace = true
 tdlib-rs.workspace = true
 tokio.workspace = true

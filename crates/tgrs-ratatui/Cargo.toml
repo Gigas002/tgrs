@@ -48,12 +48,12 @@ sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
 
 [dependencies]
-tgrs-assets = { path = "../tgrs-assets", version = "0.3" }
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
-tgrs-core = { path = "../tgrs-core", version = "0.3" }
-tgrs-client = { path = "../tgrs-client", version = "0.3", default-features = false }
-tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
-tgrs-ratatui-ui = { path = "../tgrs-ratatui-ui", version = "0.3" }
+tgrs-assets = { path = "../tgrs-assets", version = "0.4" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
+tgrs-core = { path = "../tgrs-core", version = "0.4" }
+tgrs-client = { path = "../tgrs-client", version = "0.4", default-features = false }
+tgrs-app = { path = "../tgrs-app", version = "0.4", default-features = false }
+tgrs-ratatui-ui = { path = "../tgrs-ratatui-ui", version = "0.4" }
 jiff.workspace = true
 clap.workspace = true
 crossterm.workspace = true

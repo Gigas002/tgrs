@@ -24,10 +24,10 @@ sponsored-messages = [
 ]
 
 [dependencies]
-tgrs-core = { path = "../tgrs-core", version = "0.3" }
-tgrs-engine = { path = "../tgrs-engine", version = "0.3", default-features = false, optional = true }
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
-tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.3", default-features = false, optional = true }
+tgrs-core = { path = "../tgrs-core", version = "0.4" }
+tgrs-engine = { path = "../tgrs-engine", version = "0.4", default-features = false, optional = true }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
+tgrs-tdlib = { path = "../tgrs-tdlib", version = "0.4", default-features = false, optional = true }
 tokio.workspace = true
 
 [lints]

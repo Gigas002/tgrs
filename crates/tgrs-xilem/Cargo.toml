@@ -30,11 +30,11 @@ sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
 
 [dependencies]
-tgrs-assets = { path = "../tgrs-assets", version = "0.3", features = ["fonts"] }
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.3" }
-tgrs-client = { path = "../tgrs-client", version = "0.3", default-features = false }
-tgrs-app = { path = "../tgrs-app", version = "0.3", default-features = false }
-tgrs-xilem-ui = { path = "../tgrs-xilem-ui", version = "0.3" }
+tgrs-assets = { path = "../tgrs-assets", version = "0.4", features = ["fonts"] }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
+tgrs-client = { path = "../tgrs-client", version = "0.4", default-features = false }
+tgrs-app = { path = "../tgrs-app", version = "0.4", default-features = false }
+tgrs-xilem-ui = { path = "../tgrs-xilem-ui", version = "0.4" }
 clap.workspace = true
 image = { workspace = true, optional = true }
 qrcode.workspace = true
