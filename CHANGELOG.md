@@ -5,11 +5,26 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - **Telegram API terms compliance (`docs/COMPLIANCE.md`)**: added unofficial client disclosure and `recover@telegram.org` contact across `README.md` and all five sign-in screens (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`, `tgrs-egui`, `tgrs-rune`); added default-on `sponsored-messages` Cargo feature displaying official Telegram sponsored messages with action buttons and "About" disclosure drawer in public channels (with README warning that disabling does not meet terms §3.3).
 - **`tgrs-client` backend facade**: introduced a unified `Client`, `Requests`, `Files`, `Store`, and `BackendCapabilities` facade over backend-neutral domain records in `tgrs-core` (removing all `tdlib-rs` leakage outside `tgrs-tdlib`), with `[telegram] backend = "tdlib" | "grammers"` selection and optional `tdlib` (default) and `grammers` Cargo features.
-- **`tgrs-engine` native Rust engine crate**: added keychain-backed `ChaCha20-Poly1305` auth-key encryption (`keyring_crypto`), a dedicated local database (`engine.db`, never touching TDLib files) on `rusqlite` (default, system `libsqlite3`) plus optional experimental `turso` (`--features turso`), a single flood-wait-respecting `RequestScheduler`, chunked `FileManager` with resume/pause/cancel and `FILE_REFERENCE_EXPIRED` auto-refresh, `UpdateApplier` with `pts` gap detection, live `GrammersTransport` + `EngineSessionAdapter` backed by our independent hardened `grammers` workspace (`crypto-bigint`, `zeroize`, HTTP/SOCKS5/MTProto proxies, `#![forbid(unsafe_code)]`), `FakeTransport`, `EngineClient` (deliberately omitting secret chats), and a sanitized JSONL replay verifier (`tgrs-engine::replay`) confirming chat-order and unread-count parity against TDLib store semantics including multi-hour offline gaps.
+- **`tgrs-engine` native Rust engine crate**: added keychain-backed `ChaCha20-Poly1305` auth-key encryption (`keyring_crypto`), a dedicated local database (`engine.db`, never touching TDLib files) on `rusqlite` (`sqlite` feature, system `libsqlite3`) plus optional experimental `turso` (`--features turso`), a single flood-wait-respecting `RequestScheduler`, chunked `FileManager` with resume/pause/cancel, magic-byte extension sniffing, and `FILE_REFERENCE_EXPIRED` auto-refresh, `UpdateApplier` with `pts` gap detection, live `GrammersTransport` + `EngineSessionAdapter` backed by our independent hardened `grammers` workspace (`crypto-bigint`, `zeroize`, HTTP/SOCKS5/MTProto proxies, `#![forbid(unsafe_code)]`) with full photo/avatar/GIF/sticker/document/link-preview media support and `auth.signUp` support, `FakeTransport`, `EngineClient` (deliberately omitting secret chats), and a sanitized JSONL replay verifier (`tgrs-engine::replay`) confirming chat-order and unread-count parity against TDLib store semantics including multi-hour offline gaps.
+- **Decoupled `sqlite` / `turso` storage features**: decoupled `sqlite` (`rusqlite`) from `grammers` across `tgrs-client`, `tgrs-app`, and all five frontends so `grammers` + `turso` builds compile with zero `rusqlite`, `libsqlite3`, or `tdlib` dependencies and automatically open `EngineDb::open_turso`.
+
+### Changed
+
+- Upgraded `chacha20poly1305` and `sha2` to `0.11`, normalized workspace dependency specs to minimal semver, and centralized `base64` in `[workspace.dependencies]`.
+
+### Fixed
+
+- Preserved authentication error messages in the sign-in screen when re-prompting the same step after a backend error.
+- Paced QR login polling (2 s interval, up to 5 minutes, no QR redraw flicker) and added automatic `-404` stale auth-key recovery in `tgrs-engine`.
+- Persisted `home_dc_id` across restarts (including migrated accounts on DCs 1/3/4/5) and guarded rotated keychain-encrypted auth keys against plaintext overwrites.
+- Attributed outgoing 1-on-1 DM messages to `my_user_id` (checking `m.out` when Telegram omits `from_id`) so sent messages no longer appear as incoming or unread.
+- Honored Telegram's `Dialog::folder_id` in `get_dialogs` so archived pinned chats stay in the Archive list instead of appearing in the Main list.
 
 ### Removed
 
