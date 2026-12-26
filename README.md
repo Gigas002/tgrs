@@ -12,10 +12,11 @@ Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico 
 
 `tgrs` does not download or bundle any native library. Install these system-wide with your package manager before building:
 
-| Dependency                                      | Required for              | Notes                                                                                                                                                              |
-| ----------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [TDLib](https://github.com/tdlib/td) (`tdjson`) | always                    | Must be discoverable via `pkg-config` (`pkg-config --modversion tdjson`). Version must match the one expected by [tdlib-rs](https://github.com/Gigas002/tdlib-rs). |
-| `pkg-config`                                    | always                    | Used to locate the native libraries.                                                                                                                               |
+| Dependency                                      | Required for               | Notes                                                                                                                                                              |
+| ----------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [TDLib](https://github.com/tdlib/td) (`tdjson`) | `tdlib` (default)          | Must be discoverable via `pkg-config` (`pkg-config --modversion tdjson`). Version must match the one expected by [tdlib-rs](https://github.com/Gigas002/tdlib-rs). Not required when building with `--no-default-features --features ...,grammers`. |
+| `sqlite3` (`libsqlite3`)                        | `grammers` + `sqlite`      | System `libsqlite3` for `tgrs-engine`'s default persistent store (`rusqlite`). Not required when using `turso` without `sqlite`.                                   |
+| `pkg-config`                                    | `tdlib`, `sqlite`, desktop | Used to locate native libraries.                                                                                                                                   |
 | `xdg-desktop-portal` and a backend              | `file-chooser` (default)  | The desktop's file dialog for sending files, e.g. `xdg-desktop-portal-gtk`, `-kde` or `-cosmic`; without one, the built-in file explorer is used.                 |
 | `xdg-open` (`xdg-utils`)                        | opening media             | Media is opened with your default applications, e.g. mpv for videos and audio, an image viewer for photos.                                                         |
 | D-Bus (`libdbus-1`)                             | `keychain`, `file-chooser` | Found with `pkg-config` (`dbus-1`); talks to the keychain and the desktop portal.                                                                                                       |
@@ -28,8 +29,11 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 
 | Feature              | Description                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`            | Enables `file-chooser`, `jxl`, `keychain`, `media-preview`, `notifications`, `sponsored-messages` and `tdlib`.                                                                  |
-| `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`). Enabled by default; without any compiled backend, only `--demo` and tests run.                                                        |
+| `default`            | Enables `file-chooser`, `jxl`, `keychain`, `media-preview`, `notifications`, `sponsored-messages`, `sqlite` (weak), and `tdlib`.                                                |
+| `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`). Enabled by default; without any compiled backend (`tdlib` or `grammers`), only `--demo` and tests run.                                |
+| `grammers`           | Compile the native Rust MTProto backend engine (`tgrs-engine` on our independent `grammers` fork). Select at runtime with `[telegram] backend = "grammers"`.                    |
+| `sqlite`             | Default persistent SQLite storage (`rusqlite` / system `libsqlite3`) inside `tgrs-engine` when `grammers` is enabled (weak dependency: adds nothing to `tdlib`-only builds).    |
+| `turso`              | Experimental pure-Rust SQLite-compatible storage (`turso`) inside `tgrs-engine`. Can be combined with `grammers` without `sqlite` or `tdlib` for a pure-Rust backend build.     |
 | `file-chooser`       | Pick files to send in the desktop's file dialog, through the XDG desktop portal on D-Bus. See `app.file_chooser` in `config.toml`.                                              |
 | `jxl`                | Send JPEG XL images as photos: Telegram takes none, so they are converted to JPEG first (jxl-rs), as Telegram Desktop does. Adds about 2.6 MB.                                  |
 | `keychain`           | Encrypt the TDLib database (your login session) with a key kept in the system keychain (Secret Service). See `[credentials]` in `config.toml`.                                  |
