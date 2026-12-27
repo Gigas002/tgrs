@@ -583,3 +583,163 @@ async fn what_older_versions_kept_is_deleted_once() {
     let left = db.load_messages(10, None, 0, 9).await.unwrap();
     assert_eq!(left, messages, "only once");
 }
+
+fn live_client(dir: &std::path::Path, scheduler: RequestScheduler) -> (Client, FakeTransport) {
+    let transport = FakeTransport::new();
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir, ""),
+        EngineDb::memory(),
+        Arc::new(transport.clone()),
+        scheduler,
+    );
+    client.shared.store.set_me(1);
+    (client, transport)
+}
+
+fn chat_of(id: i64, title: &str) -> ChatRecord {
+    ChatRecord {
+        id,
+        title: title.into(),
+        peer: ChatPeerKind::Private { user_id: id },
+        positions: vec![ChatPosition {
+            list: TdChatList::Main,
+            order: 1,
+            is_pinned: false,
+        }],
+        ..ChatRecord::default()
+    }
+}
+
+fn new_message(chat_id: i64, id: i64, timestamp: i64) -> EngineUpdate {
+    let sender = TdMessageSender::User(chat_id);
+    EngineUpdate::NewMessage {
+        chat_id,
+        topic: None,
+        message: MessageEntry::plain(id, sender, "hi", i32::try_from(timestamp).unwrap()),
+        pts: None,
+        pts_count: 0,
+        silent: false,
+        chat_order: None,
+    }
+}
+
+fn signed_out() -> ClientError {
+    ClientError::new(401, "AUTH_KEY_UNREGISTERED")
+}
+
+fn alerts(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Notification>) -> Vec<(String, i64)> {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .filter_map(|n| match n {
+            Notification::NewMessage(alert) => Some((alert.chat_title, alert.message_id)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn updates_arrive_from_the_sign_in_until_the_client_closes() {
+    // Regression: nothing ever asked Telegram for updates, so new, edited and deleted messages
+    // showed only after a chat was opened again.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut client, transport) = live_client(dir.path(), RequestScheduler::new());
+    let key = transport.state().valid_auth_key.clone();
+    client.db().save_auth_key(2, "", &key, 0).await.unwrap();
+    client.authorize(&mut ScriptedAuth::qr()).await;
+    assert!(client.is_authorized());
+    assert!(client.background.is_some(), "nobody would ever get them");
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+
+    transport.push_updates(Ok(vec![new_message(10, 5, 1), new_message(10, 6, 1)]));
+    transport.wait_for_confirmed(1).await;
+    let stored = client.db().load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(stored.len(), 2);
+    assert_eq!(client.shared.store.chat_list()[0].unread_count, 2);
+
+    let deleted = EngineUpdate::AccountMessagesDeleted {
+        message_ids: vec![5, 6],
+    };
+    transport.push_updates(Ok(vec![deleted]));
+    transport.wait_for_confirmed(2).await;
+    let stored = client.db().load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(stored, []);
+
+    client.close().await;
+    assert_eq!(Arc::strong_count(&client.shared), 1, "nothing runs on");
+}
+
+#[tokio::test]
+async fn only_news_is_notified() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut client, transport) = live_client(dir.path(), RequestScheduler::new());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    client.start(tx);
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+    // A chat that isn't in the list yet: the list has its message too
+    let mut bob = chat_of(20, "Bob");
+    bob.last_message = Some(MessageEntry::plain(7, TdMessageSender::User(20), "hi", 1));
+    bob.unread_count = 1;
+    transport.state().chats.insert(20, bob);
+
+    let now = unix_now();
+    transport.push_updates(Ok(vec![
+        new_message(10, 5, now - 3600),
+        new_message(10, 6, now),
+        new_message(20, 7, now),
+        new_message(10, 6, now),
+    ]));
+    transport.push_updates(Err(signed_out()));
+    client.shared.follow_updates().await;
+
+    let expected = [("Alice".to_owned(), 6), ("Bob".to_owned(), 7)];
+    assert_eq!(alerts(&mut rx), expected);
+    let unread = |id| client.shared.store.chats().get(&id).unwrap().unread_count;
+    assert_eq!((unread(10), unread(20)), (2, 1));
+}
+
+#[derive(Debug, Default)]
+struct RecordingClock(Mutex<Vec<Duration>>);
+
+impl crate::scheduler::SchedulerClock for RecordingClock {
+    fn now(&self) -> std::time::Instant {
+        std::time::Instant::now()
+    }
+
+    fn sleep(&self, duration: Duration) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.0.lock().unwrap().push(duration);
+        Box::pin(async {})
+    }
+}
+
+#[tokio::test]
+async fn updates_go_on_after_a_lost_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(RecordingClock::default());
+    let policy = crate::scheduler::RetryPolicy {
+        max_retries: 0,
+        ..Default::default()
+    };
+    let scheduler = RequestScheduler::with_clock(clock.clone(), policy);
+    let (client, transport) = live_client(dir.path(), scheduler);
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+    for _ in 0..8 {
+        transport.push_updates(Err(ClientError::new(503, "connection reset")));
+    }
+    transport.push_updates(Ok(vec![new_message(10, 5, 1)]));
+    transport.push_updates(Err(ClientError::new(503, "connection reset")));
+    transport.push_updates(Err(signed_out()));
+
+    client.shared.follow_updates().await;
+
+    let stored = client.db().load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(transport.state().confirmed_updates, 1);
+    let pauses: Vec<u64> = clock
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(Duration::as_secs)
+        .collect();
+    assert_eq!(pauses, [1, 2, 4, 8, 16, 32, 60, 60, 1]);
+}

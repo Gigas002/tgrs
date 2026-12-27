@@ -246,6 +246,11 @@ impl RequestScheduler {
             .or_insert(until);
     }
 
+    /// Waits for `duration` by the scheduler's clock.
+    pub async fn pause(&self, duration: Duration) {
+        self.clock.sleep(duration).await;
+    }
+
     /// Executes `operation` for `method` on `lane`, honoring existing cooldowns
     /// and retrying bounded flood waits / transient errors automatically.
     pub async fn execute<T, F, Fut>(
