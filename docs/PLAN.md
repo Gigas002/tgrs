@@ -165,16 +165,16 @@ the Windows build is checked by its author.
 | `clipboard` | `offered`, `contents`, `text`, `set_text` |
 | `dialog` (feature `file-chooser`) | `pick_files`: the paths, none if it was closed, or an `io::Error` |
 | `files` | `open_url`, `open_file`, `is_executable_type`, `allowed_name`, `uri_path` |
-| `dirs` | `Dirs::from_lookup`, `cache_home` |
+| `dirs` | `BaseDirs::from_lookup`, `cache_home` |
 | `notifications` (feature `notifications`) | `show` |
 
-- [ ] 11.1 Drop the portal helpers of `file_chooser` that only their tests use.
-- [ ] 11.2 `tgrs-linux` with `clipboard`; `tgrs-app` picks the platform crate in `lib.rs`.
-- [ ] 11.3 `dialog`: the portal's file dialog.
-- [ ] 11.4 `files`: opening files and links, the types of programs, names and URIs.
-- [ ] 11.5 `dirs`: the XDG directories.
-- [ ] 11.6 `notifications`: markup, and the click that opens the chat.
-- [ ] 11.7 Full gates, stress, the program in a scratch home; a type check for Windows.
+- [x] 11.1 Drop the portal helpers of `file_chooser` that only their tests use (`c100ddd`).
+- [x] 11.2 `tgrs-linux` with `clipboard`; `tgrs-app` picks the platform crate in `lib.rs` (`59899b6`).
+- [x] 11.3 `dialog`: the portal's file dialog (`64f3e0b`).
+- [x] 11.4 `files`: opening files and links, the types of programs, names and URIs (`a4d6e19`).
+- [x] 11.5 `dirs`: the XDG directories, and the cache's (`116611e`, `519fecd`).
+- [x] 11.6 `notifications`: markup, and the click that opens the chat (`f8d051b`).
+- [x] 11.7 Full gates, stress, the program in a scratch home; a type check for Windows.
 
 ## Progress
 
@@ -202,3 +202,4 @@ the Windows build is checked by its author.
 - 8.1: `tgrs-egui` draws every screen of the session with `tgrs-egui-ui`: styled and selectable message text, menus at the pointer, picker, drawer, topics, shortcuts. `tgrs_app::fonts` also gives font files, and there are two new icons, `eye` and `eye_off`.
 - 9.1: `tgrs-rune` draws every screen of the session with `tgrs-rune-ui`, on a pinned revision of Rune. Rune had every widget needed (text editor, virtual list, menus' focus, text selection), so the design system only gives them their look.
 - 10.1–10.5 (`b5e8672`..`912d706`): Telegram API terms compliance (`docs/COMPLIANCE.md`, removed online/typing toggles, unofficial notice + `recover@telegram.org`, default-on `sponsored-messages` feature across all 5 frontends); backend-neutral `tgrs-core::store::Store` and `tgrs-client` facade with zero `tdlib-rs` leakage; new `tgrs-engine` crate (keychain AEAD crypto, `rusqlite` + optional `turso` DB, flood-wait scheduler, file cache with expired-ref refresh, update applier, `MtprotoTransport`, `EngineClient`, sanitized TDLib-parity replay harness) wired behind optional `grammers` & `turso` features while keeping `tdlib` default; full audit recorded in `docs/AUDIT.md`.
+- 11.1–11.7: `tgrs-app` has one `cfg` for the system, in `lib.rs`. Checked: every gate but `deny` (zbus 5 of GPUI and Xilem has RUSTSEC-2026-0724 and no fixed version; `master` fails too); the services against a fake portal and notification server on a private bus; clippy for `x86_64-pc-windows-msvc` of `tgrs-rune` and the crates below it, without a storage feature. Not run on Windows. Found, and there before: `login_stops_when_input_ends` crashes in TDLib at exit in about one of eight runs under load, and quitting doesn't close the portal's file dialog, for `ashpd` waits for the answer in `send`.
