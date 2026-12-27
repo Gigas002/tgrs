@@ -504,8 +504,7 @@ Recurring defects found by audits of projects built this way. Check new code aga
 ### 10.1 Latest versions
 
 Use the latest stable release of every dependency; versions live in
-`[workspace.dependencies]`, but for the libraries only `tgrs-windows` uses, which are in its
-own manifest. Every job starts with `cargo update`, committed on its own as
+`[workspace.dependencies]`. Every job starts with `cargo update`, committed on its own as
 `chore: bump deps` when `Cargo.lock` changes. Updates it can't apply (a new major) and
 new APIs of updated crates are weighed for pros, cons and price, and done only if the user
 picks them (AGENTS.md rule 7). Dependabot proposes all updates in one weekly pull request

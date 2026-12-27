@@ -560,6 +560,7 @@ doesn't open its chat there.
 ## 2026-12-27 `tgrs-windows`: Windows' side in a crate of its own
 
 **Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): where the code is, not what it does.
+**Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27).
 
 **Decision** (the user): the clipboard, file dialog, opening of files, Credential Manager,
 directories and file name rules of Windows are the crate `tgrs-windows`, which only `tgrs-app`
@@ -569,3 +570,15 @@ for a few `cfg`s that call the crate. What can't move stays: the build scripts t
 linked assets, SQLite's `bundled` in `tgrs-engine`, and the default backend in the
 configuration. **Alternatives**: modules inside `tgrs-app` (as it was at first: a Windows side
 next to each Linux one). **Cost**: one crate more, and versions in two places.
+
+## 2026-12-27 Windows' library versions in the workspace's manifest
+
+**Partly supersedes** "`tgrs-windows`: Windows' side in a crate of its own" (2026-12-27): where
+the versions are.
+
+**Decision** (the user): the versions of `clipboard-win`, `open`, `rfd` and
+`windows-native-keyring-store` are in `[workspace.dependencies]` like all others, as a group of
+their own with a comment that they are only for Windows. **Why**: every version is in one place,
+without an exception to remember. **Alternatives**: the `cfg(windows)` check in the workspace's
+manifest too (Cargo takes no `target` section in a manifest without a package, so it stays in
+`tgrs-windows`); the versions in that crate, as they were.

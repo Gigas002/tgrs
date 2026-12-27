@@ -5,8 +5,7 @@ What Windows does for tgrs, in place of the Wayland, XDG and D-Bus services that
 the crate is empty and brings no dependencies in.
 
 May depend on: no workspace crate; restricted libraries: `clipboard-win`, `image`, `open`, `rfd`,
-`windows-native-keyring-store` ([crates/README.md](../README.md)). Their versions are in this
-crate's manifest.
+`windows-native-keyring-store` ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

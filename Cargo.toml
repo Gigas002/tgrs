@@ -160,6 +160,14 @@ xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48
 masonry_winit = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
 imaging_vello_gpu = "0.0.4"
 
+# Only for Windows: `tgrs-windows` alone uses these, behind its `cfg(windows)`. The check is
+# there because Cargo takes no `target` section in a workspace's manifest
+clipboard-win = { version = "5", features = ["std"] }
+# Asks Windows itself; without the feature it starts PowerShell for that
+open = { version = "5", features = ["shellexecute-on-windows"] }
+rfd = { version = "0.18", default-features = false }
+windows-native-keyring-store = { version = "1", default-features = false }
+
 # Empty: only for the web, and its exact `unicode-properties` keeps egui out
 # (docs/DECISIONS.md). Remove once GPUI allows newer versions.
 [patch.crates-io]
