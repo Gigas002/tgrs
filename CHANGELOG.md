@@ -19,6 +19,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- **With `grammers`, content that must disappear does.** Telegram's API terms (§1.4) ask for it:
+  - A photo, video, voice message or file with a self-destruct timer is no longer shown and kept like any other. The message says to open it in Telegram on your phone.
+  - Deleted messages, and those whose auto-delete timer ran out, go from the chat, the database and the file cache, also when that happened while tgrs was closed.
+  - The messages and files that 0.4.0 stored are deleted once, at the first start, for they may be such content. They are downloaded again as you open the chats.
+- With `grammers`, new, edited and deleted messages, reactions, typing and what you read on another device arrive while tgrs runs, and notifications are shown. Before, they appeared only after a chat was opened again. What was missed while tgrs was closed is caught up at the start, without a notification for each.
 - In `tgrs-gpui` and `tgrs-xilem`, a D-Bus message with a header field or a flag unknown to zbus 5 no longer ends that connection to the desktop's services (RUSTSEC-2026-0724).
 
 ## [0.4.0] - 2026-12-27
