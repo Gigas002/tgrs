@@ -8,10 +8,49 @@ use std::{
 #[cfg(test)]
 mod tests;
 
+/// The base directories of the user, in which programs have their own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseDirs {
+    /// The home directory.
+    pub home: PathBuf,
+    /// `$XDG_CONFIG_HOME` or `%APPDATA%`.
+    pub config_home: PathBuf,
+    /// `$XDG_DATA_HOME` or `%LOCALAPPDATA%`.
+    pub data_home: PathBuf,
+    /// `$XDG_STATE_HOME` or `%LOCALAPPDATA%`.
+    pub state_home: PathBuf,
+    /// `$XDG_DOWNLOAD_DIR`, fallback `%USERPROFILE%\Downloads`.
+    pub download_dir: PathBuf,
+}
+
+impl BaseDirs {
+    /// The directories an environment `lookup` gives, e.g. `std::env::var_os`; none without a
+    /// profile.
+    pub fn from_lookup<F>(lookup: &F) -> Option<Self>
+    where
+        F: Fn(&str) -> Option<OsString>,
+    {
+        let lookup = as_xdg(lookup);
+        let dir = |var| {
+            lookup(var)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+        };
+        let home = dir("HOME")?;
+        Some(Self {
+            config_home: dir("XDG_CONFIG_HOME")?,
+            data_home: dir("XDG_DATA_HOME")?,
+            state_home: dir("XDG_STATE_HOME")?,
+            download_dir: dir("XDG_DOWNLOAD_DIR").unwrap_or_else(|| home.join("Downloads")),
+            home,
+        })
+    }
+}
+
 /// `lookup` for a program that asks for `HOME` and the XDG base directories: `HOME` is
 /// `%USERPROFILE%`, and unless they are set, the configuration is in `%APPDATA%`, data and
 /// state in `%LOCALAPPDATA%`.
-pub fn as_xdg<F>(lookup: &F) -> impl Fn(&str) -> Option<OsString>
+fn as_xdg<F>(lookup: &F) -> impl Fn(&str) -> Option<OsString>
 where
     F: Fn(&str) -> Option<OsString>,
 {

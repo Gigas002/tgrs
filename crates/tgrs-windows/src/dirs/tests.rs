@@ -42,3 +42,14 @@ fn without_a_profile_there_are_none() {
     assert_eq!(find(&[], "HOME"), None);
     assert_eq!(find(&[], "XDG_CONFIG_HOME"), None);
 }
+
+#[test]
+fn the_base_directories_are_those() {
+    let profile = |name: &str| (name == "USERPROFILE").then(|| OsString::from(r"C:\Users\u"));
+    let dirs = BaseDirs::from_lookup(&profile).unwrap();
+    assert_eq!(dirs.home, Path::new(r"C:\Users\u"));
+    assert_eq!(dirs.config_home, Path::new(r"C:\Users\u\AppData\Roaming"));
+    assert_eq!(dirs.state_home, Path::new(r"C:\Users\u\AppData\Local"));
+    assert_eq!(dirs.download_dir, Path::new(r"C:\Users\u\Downloads"));
+    assert_eq!(BaseDirs::from_lookup(&|_: &str| None), None);
+}

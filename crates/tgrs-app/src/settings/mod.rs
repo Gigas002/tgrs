@@ -13,7 +13,7 @@ use crate::{
         self, ConfigError, CredentialStore, FileChooser, FileConfig, GuiFile, LogLevel, ProxyFile,
         ProxyType, Rotation, TelegramBackend,
     },
-    utils::{self, AppDirs, PathsError, XdgDirs},
+    utils::{self, AppDirs, BaseDirs, PathsError},
 };
 
 /// Default public Telegram API ID (TDLib's public example credentials).
@@ -345,8 +345,8 @@ impl SharedSettings {
     where
         F: Fn(&str) -> Option<OsString>,
     {
-        let xdg = XdgDirs::from_lookup(lookup)?;
-        let defaults = AppDirs::new(&xdg);
+        let base = BaseDirs::from_lookup(lookup).ok_or(PathsError::NoHome)?;
+        let defaults = AppDirs::new(&base);
 
         let file = load_file(
             cli.config,
@@ -355,10 +355,10 @@ impl SharedSettings {
             config::load,
         )?
         .unwrap_or_default();
-        let from_config = |key, path| config_path(key, path, &xdg.home);
+        let from_config = |key, path| config_path(key, path, &base.home);
 
         let dirs = Dirs {
-            home: xdg.home.clone(),
+            home: base.home.clone(),
             data: defaults.data,
             state: defaults.state,
         };
@@ -378,7 +378,7 @@ impl SharedSettings {
         };
 
         let download_dir = from_config("app.download_dir", file.app.download_dir.clone())?
-            .unwrap_or_else(|| xdg.download_dir.clone());
+            .unwrap_or_else(|| base.download_dir.clone());
         let editor_cfg = file.tui.editor.as_deref().or(file.app.editor.as_deref());
         let editor = resolve_editor(editor_cfg, lookup);
         let app = resolve_app(&file, download_dir, editor);

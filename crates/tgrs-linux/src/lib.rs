@@ -6,4 +6,6 @@ pub mod clipboard;
 #[cfg(all(not(windows), feature = "file-chooser"))]
 pub mod dialog;
 #[cfg(not(windows))]
+pub mod dirs;
+#[cfg(not(windows))]
 pub mod files;

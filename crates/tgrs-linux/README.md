@@ -13,4 +13,5 @@ May depend on: `tgrs-i18n`, for the errors that name a portal; restricted librar
 | ------ | ---- |
 | `clipboard` | The clipboard by MIME type, through the data-control protocol of Wayland compositors |
 | `dialog` | The file dialog, through the XDG desktop portal (feature `file-chooser`) |
+| `dirs` | The XDG base directories |
 | `files` | Which files are programs, `file://` URIs, opening files and links through the portal |

@@ -22,4 +22,4 @@ May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, and `tgrs-
 | `notifier` | Desktop notifications for new messages (feature `notifications`) |
 | `photo` | Images Telegram doesn't take as photos, converted first: JPEG XL to JPEG (feature `jxl`) |
 | `attachment` | Files attached to the prompt: dropped paths, or an image pasted from the clipboard |
-| `utils` | XDG base directories and small path helpers |
+| `utils` | tgrs's directories and small path helpers |
