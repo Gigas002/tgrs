@@ -12,7 +12,7 @@ use fontique::{
 
 /// A font with the signs tgrs writes that common text fonts lack, such as the ticks of a read
 /// message (`assets/fonts/signs.py` draws it).
-pub const SIGNS: &[u8] = include_bytes!("../../assets/fonts/signs.ttf");
+pub const SIGNS: &[u8] = include_bytes!(concat!(env!("TGRS_ASSETS"), "/fonts/signs.ttf"));
 
 /// The weights a frontend draws text in.
 const WEIGHTS: [FontWeight; 4] = [
