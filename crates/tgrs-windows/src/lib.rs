@@ -1,5 +1,5 @@
-//! What Windows does for tgrs, in place of the Wayland, XDG and D-Bus services used on Linux.
-//! On other systems the crate is empty.
+//! What Windows does for tgrs, with the same functions as `tgrs-linux`. On other systems the
+//! crate is empty.
 
 // Only for its feature `bundled` (see Cargo.toml)
 #[cfg(all(windows, feature = "sqlite"))]

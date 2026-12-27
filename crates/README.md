@@ -39,7 +39,8 @@ flowchart TD
         tgrs_tdlib[tgrs-tdlib]
         tgrs_engine[tgrs-engine]
     end
-    subgraph l35 [Platform: what Windows does in place of Linux desktop services]
+    subgraph l35 [Platform: what each system does for tgrs, behind the same functions]
+        tgrs_linux[tgrs-linux]
         tgrs_windows[tgrs-windows]
     end
     subgraph l4 [Domain: pure types, rules, neutral store, and message cache]
@@ -73,6 +74,7 @@ flowchart TD
     tgrs_client --> tgrs_engine
     tgrs_app --> tgrs_core
     tgrs_app --> tgrs_client
+    tgrs_app --> tgrs_linux
     tgrs_app --> tgrs_windows
     tgrs_ratatui --> tgrs_core
     tgrs_ratatui --> tgrs_client
@@ -106,8 +108,9 @@ flowchart TD
 | `tgrs-tdlib` | `tgrs-i18n`, `tgrs-core` |  | `serde_json`, `tdlib-rs` |
 | `tgrs-engine` | `tgrs-i18n`, `tgrs-core` |  | `grammers-client`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `rusqlite`, `serde_json`, `turso` |
 | `tgrs-client` | `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-engine` |  |  |
+| `tgrs-linux` |  |  | `wl-clipboard-rs` |
 | `tgrs-windows` |  |  | `clipboard-win`, `image`, `open`, `rfd`, `rusqlite` |
-| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
+| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-linux`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component` |
@@ -128,7 +131,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `clipboard-win`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `grammers-client`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `open`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rfd`, `rune`, `rusqlite`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `turso`, `winit`, `xilem`
+  `clap`, `clipboard-win`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `grammers-client`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `open`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rfd`, `rune`, `rusqlite`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `turso`, `winit`, `wl-clipboard-rs`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -143,6 +146,7 @@ flowchart TD
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs` and TDLib async `client/` populating `tgrs_core::store::Store` | leaking `tdlib-rs` types outside the crate, rendering, CLI, config |
 | `tgrs-engine` | Backend adapter | Native Rust Telegram engine (`db/` on `rusqlite`/optional `turso`, keychain auth-key crypto, flood-wait `scheduler/`, `files/`, `updates/`, `transport/`, `replay/`) populating `tgrs_core::store::Store` | touching TDLib's database, secret chats, rendering, CLI, config |
 | `tgrs-client` | Backend facade | Unified `Client`, `Requests`, `Files`, `Store`, and `capabilities()`, selecting compiled Telegram backends by Cargo feature (`tdlib`, `grammers`) and config | leaking backend-specific types, rendering, CLI, config |
+| `tgrs-linux` | Platform (Linux) | The clipboard of Wayland; empty on Windows | workspace crates; deciding what tgrs does with any of it |
 | `tgrs-windows` | Platform (Windows) | The clipboard, the file dialog, opening files and links, directories and the rules for file names on Windows; empty on other systems | workspace crates; deciding what tgrs does with any of it |
 | `tgrs-app` | Application and desktop services | Shared view-models (`session`: screen state, actions, `update`), every request to Telegram and its answer (`bridge`: sign-in, the database's key, the ordered queues, the offline demo), shared config (`config.toml`, `theme.toml`), resolved settings, XDG paths, logger, keychain credentials, XDG portals (`media`, `file_chooser`), desktop notifications, JXL photo conversion, attachment helpers | terminal or GUI rendering, `clap` CLI parsing |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | The terminal's look: `tokens/`, `atoms/`, `molecules/`, from plain values; image previews and the file explorer widget | domain types; it never depends on a workspace crate |

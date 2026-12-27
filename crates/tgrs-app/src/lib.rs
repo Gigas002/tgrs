@@ -2,8 +2,6 @@
 
 pub mod attachment;
 pub mod bridge;
-#[cfg(not(windows))]
-pub mod clipboard;
 pub mod config;
 pub mod credentials;
 pub mod file_chooser;
@@ -15,5 +13,10 @@ pub mod session;
 pub mod settings;
 pub mod utils;
 
+// What the system does for tgrs: one crate each, with the same functions
+#[cfg(not(windows))]
+use tgrs_linux as platform;
 #[cfg(windows)]
-pub use tgrs_windows::clipboard;
+use tgrs_windows as platform;
+
+pub use platform::clipboard;

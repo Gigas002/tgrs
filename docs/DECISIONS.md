@@ -636,3 +636,17 @@ Developer Mode, as the README says. **Why**: the code has no case for Windows.
 **Alternatives**: a build script in each crate that follows a link checked out as a text file, as
 it was at first; paths out of the crate (a packaged crate wouldn't have the files). **Cost**: a
 Windows clone without the setting doesn't build.
+
+## 2026-12-27 `tgrs-linux`: Linux' side in a crate of its own
+
+**Decision** (the user): what only Linux has moves from `tgrs-app` to the crate `tgrs-linux`,
+next to `tgrs-windows`, and `tgrs-app` is a layer above both. The two offer the same functions,
+and `tgrs-app` picks one of them in `lib.rs`. They have no common trait, for only one of them is
+ever in a build, and the compiler finds a function that is missing. What tgrs decides stays in
+`tgrs-app`: which links are opened, how files are named, when a notification is shown; so does
+the keychain, as `keyring` covers both systems. Types shared by the two are the standard
+library's, such as `io::Error`. **Why**: one `cfg` in place of one in every function, and a
+third system is one more crate. **Alternatives**: the name `tgrs-wayland` (only the clipboard is
+Wayland's, and ARCHITECTURE.md §4.1 has the name for a crate that owns windows); moving only
+what uses `ashpd` and `wl-clipboard-rs`. **Cost**: one crate more, and a function for one system
+needs its counterpart for the other.

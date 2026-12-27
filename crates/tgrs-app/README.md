@@ -6,7 +6,7 @@ The application and desktop services every tgrs frontend shares: the settings an
 the frontends (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`, `tgrs-egui`, `tgrs-rune`)
 do.
 
-May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, and on Windows `tgrs-windows`; restricted libraries: `image`, `serde_json`, `toml`,
+May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, and `tgrs-linux` or, on Windows, `tgrs-windows`; restricted libraries: `image`, `serde_json`, `toml`,
 `tracing-subscriber` ([crates/README.md](../README.md)).
 
 | Module | What |

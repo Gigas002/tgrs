@@ -64,7 +64,7 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(not(windows))'.dependencies]
 ashpd.workspace = true
-wl-clipboard-rs.workspace = true
+tgrs-linux = { path = "../tgrs-linux", version = "0.4" }
 
 [target.'cfg(windows)'.dependencies]
 tgrs-windows = { path = "../tgrs-windows", version = "0.4" }

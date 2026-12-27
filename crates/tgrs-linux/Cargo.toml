@@ -1,0 +1,16 @@
+[package]
+name = "tgrs-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What Linux does for tgrs: Wayland, XDG and D-Bus services"
+keywords.workspace = true
+repository.workspace = true
+
+# Empty on Windows
+[target.'cfg(not(windows))'.dependencies]
+tracing.workspace = true
+wl-clipboard-rs.workspace = true
+
+[lints]
+workspace = true

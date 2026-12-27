@@ -1,0 +1,5 @@
+//! What Linux does for tgrs, through Wayland, XDG and D-Bus services. `tgrs-windows` has the
+//! same functions for Windows, where this crate is empty.
+
+#[cfg(not(windows))]
+pub mod clipboard;

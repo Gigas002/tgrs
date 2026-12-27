@@ -1,8 +1,8 @@
 # tgrs-windows
 
-What Windows does for tgrs, in place of the Wayland, XDG and D-Bus services that
-[tgrs-app](../tgrs-app/README.md) uses on Linux, behind the same functions. On other systems
-the crate is empty and brings no dependencies in.
+What Windows does for [tgrs-app](../tgrs-app/README.md), with the same functions as
+[tgrs-linux](../tgrs-linux/README.md). On other systems the crate is empty and brings no
+dependencies in.
 
 May depend on: no workspace crate; restricted libraries: `clipboard-win`, `image`, `open`, `rfd`,
 `rusqlite` ([crates/README.md](../README.md)). `rusqlite` is only for the feature `sqlite`,

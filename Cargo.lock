@@ -10043,6 +10043,7 @@ dependencies = [
  "tgrs-client",
  "tgrs-core",
  "tgrs-i18n",
+ "tgrs-linux",
  "tgrs-windows",
  "thiserror 2.0.24",
  "tokio",
@@ -10050,7 +10051,6 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
- "wl-clipboard-rs",
 ]
 
 [[package]]
@@ -10165,6 +10165,14 @@ name = "tgrs-i18n"
 version = "0.4.0"
 dependencies = [
  "fluent-bundle",
+]
+
+[[package]]
+name = "tgrs-linux"
+version = "0.4.0"
+dependencies = [
+ "tracing",
+ "wl-clipboard-rs",
 ]
 
 [[package]]

@@ -6,6 +6,7 @@ members = [
     "crates/tgrs-tdlib",
     "crates/tgrs-engine",
     "crates/tgrs-client",
+    "crates/tgrs-linux",
     "crates/tgrs-windows",
     "crates/tgrs-app",
     "crates/tgrs-ratatui-ui",
