@@ -2,7 +2,7 @@
 
 The application and desktop services every tgrs frontend shares: the settings and
 `config.toml`, the logger, the shared view-models (`session`) every frontend draws from, the backend every frontend asks Telegram through, and the desktop
-(keychain, portals, notifications, media). It parses no command line and draws nothing;
+(keychain, file dialog, notifications, media), whose services are in the crate of the system. It parses no command line and draws nothing;
 the frontends (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`, `tgrs-egui`, `tgrs-rune`)
 do.
 

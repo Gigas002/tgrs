@@ -41,14 +41,6 @@ fn title_names_the_sender_in_groups() {
     assert_eq!(private.title(), "Rust");
 }
 
-#[test]
-fn markup_is_escaped() {
-    assert_eq!(
-        escape_markup("<b>a & b</b>"),
-        "&lt;b&gt;a &amp; b&lt;/b&gt;"
-    );
-}
-
 fn settings() -> Notifications {
     Notifications {
         enabled: true,

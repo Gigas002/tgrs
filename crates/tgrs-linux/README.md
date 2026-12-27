@@ -15,3 +15,4 @@ May depend on: `tgrs-i18n`, for the errors that name a portal; restricted librar
 | `dialog` | The file dialog, through the XDG desktop portal (feature `file-chooser`) |
 | `dirs` | The XDG base directories |
 | `files` | Which files are programs, `file://` URIs, opening files and links through the portal |
+| `notifications` | Notifications through the D-Bus server, and the click on one (feature `notifications`) |

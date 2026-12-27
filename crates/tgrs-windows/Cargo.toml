@@ -12,6 +12,8 @@ repository.workspace = true
 file-chooser = ["dep:rfd"]
 # Paste images that are on the clipboard only as a bitmap.
 images = ["dep:image"]
+# Show toasts.
+notifications = ["dep:notify-rust"]
 # Build SQLite in: Windows has none. Nothing here uses it; Cargo gives `bundled` to the
 # `rusqlite` of `tgrs-engine` too, as they are one library in a build.
 sqlite = ["dep:rusqlite"]
@@ -20,6 +22,7 @@ sqlite = ["dep:rusqlite"]
 [target.'cfg(windows)'.dependencies]
 clipboard-win.workspace = true
 image = { workspace = true, optional = true, features = ["bmp"] }
+notify-rust = { workspace = true, optional = true }
 open.workspace = true
 rfd = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true, features = ["bundled"] }

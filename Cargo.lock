@@ -10033,7 +10033,6 @@ dependencies = [
  "jiff 1.1.1",
  "jxl",
  "keyring",
- "notify-rust",
  "nucleo-matcher",
  "qrcode",
  "serde",
@@ -10171,6 +10170,7 @@ name = "tgrs-linux"
 version = "0.4.0"
 dependencies = [
  "ashpd 0.14.3",
+ "notify-rust",
  "tempfile",
  "tgrs-i18n",
  "tokio",
@@ -10259,6 +10259,7 @@ version = "0.4.0"
 dependencies = [
  "clipboard-win",
  "image",
+ "notify-rust",
  "open",
  "rfd",
  "rusqlite",

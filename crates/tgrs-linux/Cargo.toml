@@ -10,11 +10,14 @@ repository.workspace = true
 [features]
 # Pick files in the desktop's file dialog (XDG desktop portal).
 file-chooser = ["ashpd/file_chooser", "dep:tokio"]
+# Desktop notifications.
+notifications = ["dep:notify-rust"]
 
 # Empty on Windows
 [target.'cfg(not(windows))'.dependencies]
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
 ashpd.workspace = true
+notify-rust = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 tracing.workspace = true
 wl-clipboard-rs.workspace = true
