@@ -234,3 +234,25 @@ async fn files_other_messages_show_are_kept() {
     let outcome = applier.apply(update).await.unwrap();
     assert_eq!(outcome.removed_files, [900, 901]);
 }
+
+#[tokio::test]
+async fn an_expired_message_is_forgotten_everywhere() {
+    // Regression: nothing kept track of a chat's auto-delete timer.
+    let expires_at = |message: MessageEntry, at| message.with_expires_at(Some(at));
+    let (store, db, applier) = with_open_chat(vec![
+        expires_at(media_message(50, 10, MediaKind::Photo, 700), 3000),
+        expires_at(media_message(51, 10, MediaKind::Photo, 800), 2000),
+    ])
+    .await;
+
+    let early = applier.forget_expired(1999).await.unwrap();
+    assert!(early.notifications.is_empty() && early.removed_files.is_empty());
+    assert_eq!(store.open_chat_messages().ordered_message_ids(), [50, 51]);
+
+    let outcome = applier.forget_expired(2000).await.unwrap();
+    assert_eq!(outcome.removed_files, [800, 801]);
+    assert_eq!(store.open_chat_messages().ordered_message_ids(), [50]);
+    assert_eq!(ids(&db.load_messages(10, None, 0, 9).await.unwrap()), [50]);
+    let last = store.chat_list().remove(0).last_message;
+    assert_eq!(last.map(|m| m.id()), Some(50));
+}

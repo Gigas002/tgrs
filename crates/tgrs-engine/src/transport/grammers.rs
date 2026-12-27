@@ -3598,7 +3598,8 @@ fn message_from_tl(
                     .collect();
                 entry.set_reactions(reactions);
             }
-            Some((chat_id, entry))
+            let expires_at = m.ttl_period.map(|period| m.date.saturating_add(period));
+            Some((chat_id, entry.with_expires_at(expires_at)))
         }
         tl::enums::Message::Service(s) => {
             let chat_id = fallback_chat_id.unwrap_or_else(|| peer_to_chat_id(&s.peer_id));
@@ -4180,6 +4181,25 @@ mod tests {
 
         assert!(convert(photo(Some(tl_photo()), None)).media().is_some());
         assert!(!transport.peers.lock().unwrap().files.is_empty());
+    }
+
+    #[test]
+    fn an_auto_delete_timer_sets_when_a_message_expires() {
+        let peer = || tl::enums::Peer::User(tl::types::PeerUser { user_id: 999 });
+        let expires_at = |ttl_period| {
+            let message = tl::types::Message {
+                ttl_period,
+                ..tl_message(1, peer())
+            };
+            let message = tl::enums::Message::Message(message);
+            message_from_tl(&message, None, None)
+                .unwrap()
+                .1
+                .expires_at()
+        };
+        assert_eq!(expires_at(None), None);
+        assert_eq!(expires_at(Some(86_400)), Some(1_700_086_400));
+        assert_eq!(expires_at(Some(i32::MAX)), Some(i32::MAX));
     }
 
     #[test]

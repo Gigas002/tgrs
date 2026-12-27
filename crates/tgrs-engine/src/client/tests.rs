@@ -470,3 +470,34 @@ async fn the_file_of_a_deleted_message_leaves_the_cache() {
     assert!(!std::path::Path::new(&path).exists());
     assert_eq!(client.db().load_file(7).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn messages_that_expired_while_tgrs_was_closed_are_gone_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EngineDb::memory();
+    let message = |id| MessageEntry::plain(id, TdMessageSender::User(10), "timed", 1_700_000_000);
+    let expired = message(5).with_expires_at(Some(1_700_000_060));
+    let chat = ChatRecord {
+        id: 10,
+        last_message: Some(expired.clone()),
+        ..ChatRecord::default()
+    };
+    db.upsert_chat(&chat, 0).await.unwrap();
+    db.upsert_messages(10, None, &[message(4), expired])
+        .await
+        .unwrap();
+    let store = Arc::new(Store::default());
+    let client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), ""),
+        db.clone(),
+        Arc::new(FakeTransport::new()),
+        RequestScheduler::new(),
+    );
+    client.hydrate_from_db().await.unwrap();
+
+    let left = db.load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(left, [message(4)]);
+    let last = store.chats().get(&10).unwrap().last_message.clone();
+    assert_eq!(last, Some(message(4)));
+}

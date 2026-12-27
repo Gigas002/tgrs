@@ -550,6 +550,17 @@ impl EngineDb {
         }
     }
 
+    /// The messages whose auto-delete timer has run out at `now`, as `(chat_id, message_id)`.
+    pub async fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        match self {
+            Self::Memory(m) => m.expired_messages(now),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.expired_messages(now),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.expired_messages(now).await,
+        }
+    }
+
     /// Deletes specific messages from `chat_id`.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {
         match self {

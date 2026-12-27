@@ -359,6 +359,16 @@ impl TursoStorage {
                 stmt.execute(params![chat_id, tid, msg.id(), i64::from(msg.timestamp()), json])
                     .await
                     .map_err(|e| DbError::Backend(e.to_string()))?;
+                if let Some(expires_at) = msg.expires_at() {
+                    self.conn
+                        .execute(
+                            "INSERT OR REPLACE INTO message_expiry (chat_id, message_id, expires_at)
+                             VALUES (?1, ?2, ?3)",
+                            params![chat_id, msg.id(), i64::from(expires_at)],
+                        )
+                        .await
+                        .map_err(|e| DbError::Backend(e.to_string()))?;
+                }
             }
             Ok(())
         }
@@ -499,19 +509,41 @@ impl TursoStorage {
         Ok(out)
     }
 
+    pub(crate) async fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT chat_id, message_id FROM message_expiry WHERE expires_at <= ?1",
+                params![now],
+            )
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut out = Vec::new();
+        while let Some(row) = rows
+            .next()
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?
+        {
+            out.push((col_i64(&row, 0)?, col_i64(&row, 1)?));
+        }
+        Ok(out)
+    }
+
     pub(crate) async fn delete_messages(
         &self,
         chat_id: i64,
         message_ids: &[i64],
     ) -> Result<(), DbError> {
         for &mid in message_ids {
-            self.conn
-                .execute(
-                    "DELETE FROM messages WHERE chat_id = ?1 AND message_id = ?2",
-                    params![chat_id, mid],
-                )
-                .await
-                .map_err(|e| DbError::Backend(e.to_string()))?;
+            for sql in [
+                "DELETE FROM messages WHERE chat_id = ?1 AND message_id = ?2",
+                "DELETE FROM message_expiry WHERE chat_id = ?1 AND message_id = ?2",
+            ] {
+                self.conn
+                    .execute(sql, params![chat_id, mid])
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+            }
         }
         Ok(())
     }

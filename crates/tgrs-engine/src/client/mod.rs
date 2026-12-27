@@ -237,6 +237,8 @@ impl Client {
         if self.shared.db.has_encrypted_auth_keys().await? {
             self.shared.encrypted.store(true, Ordering::Release);
         }
+        let expired = self.shared.applier.forget_expired(unix_now()).await?;
+        self.shared.settle(expired).await;
         self.shared.emit(vec![Notification::ChatListChanged]);
         Ok(())
     }

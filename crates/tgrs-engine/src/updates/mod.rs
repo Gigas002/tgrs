@@ -175,6 +175,18 @@ pub enum EngineUpdate {
     NewSignIn(SignInAlert),
 }
 
+/// Groups `(chat_id, message_id)` pairs by chat, each message once.
+fn by_chat(found: Vec<(i64, i64)>) -> BTreeMap<i64, Vec<i64>> {
+    let mut chats: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for (chat_id, id) in found {
+        let ids = chats.entry(chat_id).or_default();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    chats
+}
+
 /// The files that are a message's own. Stickers and GIFs aren't: other messages show the same.
 fn own_files(message: &MessageEntry) -> Vec<i32> {
     let Some(media) = message.media() else {
@@ -295,14 +307,35 @@ impl UpdateApplier {
             let id = chat.last_message.as_ref()?.id();
             (chat_id > MAX_CHANNEL_CHAT_ID && message_ids.contains(&id)).then_some((chat_id, id))
         }));
-        let mut chats: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
-        for (chat_id, id) in found {
-            let ids = chats.entry(chat_id).or_default();
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
+        Ok(by_chat(found))
+    }
+
+    /// Forgets the messages whose auto-delete timer has run out at `now` (unix time), which
+    /// Telegram also reports as deleted, but only with a connection.
+    pub async fn forget_expired(&self, now: i64) -> Result<UpdateOutcome, DbError> {
+        let is_expired = |message: &MessageEntry| {
+            message
+                .expires_at()
+                .is_some_and(|expires_at| i64::from(expires_at) <= now)
+        };
+        let mut found = self.db.expired_messages(now).await?;
+        let open = self.store.open_chat_id_i64();
+        let messages = self.store.open_chat_messages().ordered_messages();
+        found.extend(
+            messages
+                .iter()
+                .filter(|m| is_expired(m))
+                .map(|m| (open, m.id())),
+        );
+        found.extend(self.store.chats().iter().filter_map(|(&chat_id, chat)| {
+            let last = chat.last_message.as_ref().filter(|m| is_expired(m))?;
+            Some((chat_id, last.id()))
+        }));
+        let mut outcome = UpdateOutcome::default();
+        for (chat_id, ids) in by_chat(found) {
+            self.forget_messages(chat_id, &ids, &mut outcome).await?;
         }
-        Ok(chats)
+        Ok(outcome)
     }
 
     /// Removes messages from everything the engine keeps: the database, the open chat and its

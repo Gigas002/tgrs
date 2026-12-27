@@ -176,7 +176,19 @@ async fn run_shared_storage_suite(db: EngineDb) {
     assert_eq!(cleared, vec![file]);
     assert!(db.load_file(77).await.unwrap().is_none());
 
-    // 7. Delete messages & chat & auth keys
+    // 7. Messages with an auto-delete timer
+    let timed = MessageEntry::plain(40, TdMessageSender::User(101), "timed", 1030)
+        .with_expires_at(Some(2000));
+    db.upsert_messages(101, None, std::slice::from_ref(&timed))
+        .await
+        .unwrap();
+    assert_eq!(db.load_messages_by_id(101, &[40]).await.unwrap(), [timed]);
+    assert_eq!(db.expired_messages(1999).await.unwrap(), []);
+    assert_eq!(db.expired_messages(2000).await.unwrap(), [(101, 40)]);
+    db.delete_messages(101, &[40]).await.unwrap();
+    assert_eq!(db.expired_messages(2000).await.unwrap(), []);
+
+    // 8. Delete messages & chat & auth keys
     let channel_id = MAX_CHANNEL_CHAT_ID - 5;
     db.upsert_messages(channel_id, None, &msgs[1..2])
         .await

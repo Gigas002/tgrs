@@ -282,6 +282,14 @@ impl SqliteStorage {
                     .map_err(|e| DbError::Codec(e.to_string()))?;
                 stmt.execute(params![chat_id, tid, msg.id(), msg.timestamp(), json])
                     .map_err(|e| DbError::Backend(e.to_string()))?;
+                if let Some(expires_at) = msg.expires_at() {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO message_expiry (chat_id, message_id, expires_at)
+                         VALUES (?1, ?2, ?3)",
+                        params![chat_id, msg.id(), expires_at],
+                    )
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                }
             }
         }
         tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
@@ -420,6 +428,18 @@ impl SqliteStorage {
         Ok(out)
     }
 
+    pub(crate) fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached("SELECT chat_id, message_id FROM message_expiry WHERE expires_at <= ?1")
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        rows.collect::<Result<_, _>>()
+            .map_err(|e| DbError::Backend(e.to_string()))
+    }
+
     pub(crate) fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {
         if message_ids.is_empty() {
             return Ok(());
@@ -432,8 +452,14 @@ impl SqliteStorage {
             let mut stmt = tx
                 .prepare_cached("DELETE FROM messages WHERE chat_id = ?1 AND message_id = ?2")
                 .map_err(|e| DbError::Backend(e.to_string()))?;
+            let mut expiry = tx
+                .prepare_cached("DELETE FROM message_expiry WHERE chat_id = ?1 AND message_id = ?2")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
             for &mid in message_ids {
                 stmt.execute(params![chat_id, mid])
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                expiry
+                    .execute(params![chat_id, mid])
                     .map_err(|e| DbError::Backend(e.to_string()))?;
             }
         }

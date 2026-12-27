@@ -192,6 +192,16 @@ impl MemoryStorage {
             .collect())
     }
 
+    pub(crate) fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(inner
+            .messages
+            .iter()
+            .filter(|(_, (_, m))| m.expires_at().is_some_and(|at| i64::from(at) <= now))
+            .map(|(&key, _)| key)
+            .collect())
+    }
+
     pub(crate) fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {
         let mut inner = self.inner.lock().unwrap();
         for &mid in message_ids {

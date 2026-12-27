@@ -50,6 +50,13 @@ pub const DDL_STATEMENTS: &[&str] = &[
         ON messages (chat_id, topic_id, message_id DESC)",
     // Telegram names a deleted message of a user or a basic group without its chat
     "CREATE INDEX IF NOT EXISTS idx_messages_id ON messages (message_id)",
+    // Messages of chats with an auto-delete timer
+    "CREATE TABLE IF NOT EXISTS message_expiry (
+        chat_id INTEGER NOT NULL,
+        message_id INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (chat_id, message_id)
+    )",
     "CREATE TABLE IF NOT EXISTS history_gaps (
         chat_id INTEGER NOT NULL,
         topic_id INTEGER NOT NULL,
