@@ -177,6 +177,17 @@ async fn run_shared_storage_suite(db: EngineDb) {
     assert!(db.load_file(77).await.unwrap().is_none());
 
     // 7. Delete messages & chat & auth keys
+    let channel_id = MAX_CHANNEL_CHAT_ID - 5;
+    db.upsert_messages(channel_id, None, &msgs[1..2])
+        .await
+        .unwrap();
+    assert_eq!(
+        db.find_account_messages(&[20, 30, 99]).await.unwrap(),
+        vec![(101, 20), (101, 30)],
+        "a channel's messages have ids of their own"
+    );
+    let by_id = db.load_messages_by_id(101, &[99, 20]).await.unwrap();
+    assert_eq!(by_id, msgs[1..2]);
     db.delete_messages(101, &[20]).await.unwrap();
     assert_eq!(
         db.load_messages(101, None, 0, 10)

@@ -161,6 +161,9 @@ pub struct CachedFileRecord {
     pub last_accessed: i64,
 }
 
+/// Ids of channels and supergroups are at most this; those of users and basic groups above it.
+pub(crate) const MAX_CHANNEL_CHAT_ID: i64 = -1_000_000_000_000;
+
 /// Unified async database facade over Memory, SQLite (`rusqlite`), and Turso.
 #[derive(Debug, Clone)]
 pub enum EngineDb {
@@ -514,6 +517,36 @@ impl EngineDb {
             Self::Sqlite(s) => s.load_messages(chat_id, topic_id, before_id, limit),
             #[cfg(feature = "turso")]
             Self::Turso(t) => t.load_messages(chat_id, topic_id, before_id, limit).await,
+        }
+    }
+
+    /// The persisted messages of `chat_id` among `message_ids`.
+    pub async fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        match self {
+            Self::Memory(m) => m.load_messages_by_id(chat_id, message_ids),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.load_messages_by_id(chat_id, message_ids),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.load_messages_by_id(chat_id, message_ids).await,
+        }
+    }
+
+    /// The chats of `message_ids` that aren't channels or supergroups, as `(chat_id, message_id)`:
+    /// only in those do message ids belong to the account, and name one message each.
+    pub async fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        match self {
+            Self::Memory(m) => m.find_account_messages(message_ids),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.find_account_messages(message_ids),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.find_account_messages(message_ids).await,
         }
     }
 

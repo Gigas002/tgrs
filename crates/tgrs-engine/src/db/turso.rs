@@ -8,7 +8,9 @@ use turso::{Builder, Connection, Database, Row, Value, params};
 
 use super::codec::{StoredChat, StoredMessage, StoredTopic, StoredUser, chat_list_orders};
 use super::schema::{DDL_STATEMENTS, SCHEMA_VERSION};
-use super::{CachedFileRecord, DbError, HistoryGap, QueuedSend, SendQueueState};
+use super::{
+    CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
+};
 
 /// Persistent storage backed by the experimental pure-Rust `turso` engine.
 #[derive(Clone)]
@@ -440,6 +442,59 @@ impl TursoStorage {
             let stored: StoredMessage =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(stored.into());
+        }
+        Ok(out)
+    }
+
+    pub(crate) async fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        let mut out = Vec::new();
+        for &id in message_ids {
+            let mut rows = self
+                .conn
+                .query(
+                    "SELECT record_json FROM messages WHERE chat_id = ?1 AND message_id = ?2",
+                    params![chat_id, id],
+                )
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            while let Some(row) = rows
+                .next()
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?
+            {
+                let stored: StoredMessage = serde_json::from_str(&col_text(&row, 0)?)
+                    .map_err(|e| DbError::Codec(e.to_string()))?;
+                out.push(stored.into());
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) async fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        let mut out = Vec::new();
+        for &id in message_ids {
+            let mut rows = self
+                .conn
+                .query(
+                    "SELECT chat_id FROM messages WHERE message_id = ?1 AND chat_id > ?2",
+                    params![id, MAX_CHANNEL_CHAT_ID],
+                )
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            while let Some(row) = rows
+                .next()
+                .await
+                .map_err(|e| DbError::Backend(e.to_string()))?
+            {
+                out.push((col_i64(&row, 0)?, id));
+            }
         }
         Ok(out)
     }

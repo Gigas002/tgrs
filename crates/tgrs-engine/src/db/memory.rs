@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
 
-use super::{CachedFileRecord, DbError, HistoryGap, QueuedSend, SendQueueState};
+use super::{
+    CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
+};
 
 #[derive(Debug, Default)]
 struct Inner {
@@ -162,6 +164,32 @@ impl MemoryStorage {
             .collect();
         matched.reverse();
         Ok(matched)
+    }
+
+    pub(crate) fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(message_ids
+            .iter()
+            .filter_map(|&id| inner.messages.get(&(chat_id, id)))
+            .map(|(_, message)| message.clone())
+            .collect())
+    }
+
+    pub(crate) fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(inner
+            .messages
+            .range((MAX_CHANNEL_CHAT_ID + 1, i64::MIN)..)
+            .map(|(&key, _)| key)
+            .filter(|(_, id)| message_ids.contains(id))
+            .collect())
     }
 
     pub(crate) fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {

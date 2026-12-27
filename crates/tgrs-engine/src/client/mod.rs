@@ -24,7 +24,7 @@ use crate::files::FileManager;
 use crate::scheduler::{RequestLane, RequestScheduler};
 use crate::transport::grammers::GrammersTransport;
 use crate::transport::{AuthChallenge, MtprotoTransport};
-use crate::updates::{EngineUpdate, UpdateApplier};
+use crate::updates::{EngineUpdate, UpdateApplier, UpdateOutcome};
 
 #[cfg(test)]
 mod tests;
@@ -78,6 +78,12 @@ impl EngineShared {
                 let _ = tx.send(n);
             }
         }
+    }
+
+    /// Carries out what an applied update leaves to do: files to delete, and what to tell the UI.
+    async fn settle(&self, outcome: UpdateOutcome) {
+        self.files.remove(&outcome.removed_files).await;
+        self.emit(outcome.notifications);
     }
 
     fn encryption_key(&self) -> Zeroizing<String> {
@@ -470,7 +476,7 @@ impl Client {
         let count = updates.len();
         for update in updates {
             let outcome = self.shared.applier.apply(update).await?;
-            self.shared.emit(outcome.notifications);
+            self.shared.settle(outcome).await;
         }
         self.shared.applier.set_state(next_state).await?;
         Ok(count)
@@ -480,8 +486,9 @@ impl Client {
     /// `pts` gap is detected.
     pub async fn apply_update(&self, update: EngineUpdate) -> Result<(), ClientError> {
         let outcome = self.shared.applier.apply(update).await?;
-        self.shared.emit(outcome.notifications);
-        if outcome.gap_detected {
+        let gap_detected = outcome.gap_detected;
+        self.shared.settle(outcome).await;
+        if gap_detected {
             let _ = self.sync_difference().await;
         }
         Ok(())
@@ -1723,7 +1730,7 @@ impl Requests {
                 })
                 .await
         {
-            self.shared.emit(outcome.notifications);
+            self.shared.settle(outcome).await;
         }
     }
 

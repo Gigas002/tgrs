@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use tgrs_core::client::Notification;
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, TdChatList, TdMessageSender,
+    ChatPeerKind, ChatPosition, ChatRecord, Media, MediaFile, MediaKind, MessageEntry, TdChatList,
+    TdMessageSender,
 };
 use tgrs_core::store::Store;
 
@@ -102,4 +103,134 @@ async fn tracks_pts_gaps_unread_totals_and_open_chat_messages() {
         read.notifications
             .contains(&Notification::UnreadCountChanged(0))
     );
+}
+
+fn private_chat(id: i64, last_message: MessageEntry, unread_count: i32) -> ChatRecord {
+    ChatRecord {
+        id,
+        title: format!("Chat {id}"),
+        peer: ChatPeerKind::Private { user_id: id },
+        positions: vec![ChatPosition {
+            list: TdChatList::Main,
+            order: 100,
+            is_pinned: false,
+        }],
+        last_message: Some(last_message),
+        unread_count,
+        ..ChatRecord::default()
+    }
+}
+
+fn media_message(id: i64, sender: i64, kind: MediaKind, file_id: i32) -> MessageEntry {
+    let file = |id| MediaFile {
+        id,
+        ..MediaFile::default()
+    };
+    let media = Media {
+        kind,
+        file: file(file_id),
+        file_name: String::new(),
+        mime_type: String::new(),
+        duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
+        preview: Some(file(file_id)),
+        thumbnail: Some(file(file_id + 1)),
+    };
+    MessageEntry::with_media(id, TdMessageSender::User(sender), media, 1_700_000_000)
+}
+
+fn ids(messages: &[MessageEntry]) -> Vec<i64> {
+    messages.iter().map(MessageEntry::id).collect()
+}
+
+/// An applier whose chat 10 is open and has the messages, the last one in the chat list too.
+async fn with_open_chat(messages: Vec<MessageEntry>) -> (Arc<Store>, EngineDb, UpdateApplier) {
+    let store = Arc::new(Store::default());
+    store.set_me(1);
+    let db = EngineDb::memory();
+    let applier = UpdateApplier::new(store.clone(), db.clone(), UpdateState::default());
+    let last = messages.last().unwrap().clone();
+    let chat = private_chat(10, last, 1);
+    applier.apply(EngineUpdate::Chat(chat)).await.unwrap();
+    db.upsert_messages(10, None, &messages).await.unwrap();
+    store.open_chat(10);
+    store.open_chat_messages().insert_messages(messages);
+    (store, db, applier)
+}
+
+#[tokio::test]
+async fn a_deleted_message_is_forgotten_everywhere() {
+    // Regression: a message someone else deleted stayed in the chat list, the pins and the cache.
+    let kept = MessageEntry::plain(50, TdMessageSender::User(1), "kept", 1_700_000_000);
+    let gone = media_message(51, 10, MediaKind::Photo, 700);
+    let (store, db, applier) = with_open_chat(vec![kept.clone(), gone.clone()]).await;
+    store.set_open_chat_pinned(vec![gone, kept]);
+
+    // Telegram doesn't say which chat it was in
+    let update = EngineUpdate::AccountMessagesDeleted {
+        message_ids: vec![51, 9999],
+    };
+    let outcome = applier.apply(update).await.unwrap();
+
+    assert_eq!(ids(&db.load_messages(10, None, 0, 9).await.unwrap()), [50]);
+    assert_eq!(store.open_chat_messages().ordered_message_ids(), [50]);
+    assert_eq!(ids(&store.open_chat_pinned_snapshot()), [50]);
+    let chat = store.chat_list().remove(0);
+    assert_eq!(chat.last_message.map(|m| m.id()), Some(50));
+    assert_eq!(chat.unread_count, 0);
+    let saved = db.load_chats().await.unwrap().remove(0);
+    assert_eq!(saved.last_message.map(|m| m.id()), Some(50));
+    assert_eq!(outcome.removed_files, [700, 701]);
+    for notification in [
+        Notification::OpenChatMessageChanged(51),
+        Notification::OpenChatPinsChanged,
+        Notification::ChatListChanged,
+        Notification::UnreadCountChanged(0),
+    ] {
+        assert!(outcome.notifications.contains(&notification));
+    }
+}
+
+#[tokio::test]
+async fn deleting_by_id_alone_spares_channels() {
+    let (store, db, applier) =
+        with_open_chat(vec![media_message(51, 10, MediaKind::Photo, 700)]).await;
+    let post = MessageEntry::plain(51, TdMessageSender::Chat(-1_000_000_000_007), "post", 1);
+    let channel = private_chat(-1_000_000_000_007, post.clone(), 0);
+    applier.apply(EngineUpdate::Chat(channel)).await.unwrap();
+    db.upsert_messages(-1_000_000_000_007, None, &[post])
+        .await
+        .unwrap();
+
+    let update = EngineUpdate::AccountMessagesDeleted {
+        message_ids: vec![51],
+    };
+    applier.apply(update).await.unwrap();
+
+    assert!(store.open_chat_messages().is_empty());
+    let posts = db.load_messages(-1_000_000_000_007, None, 0, 9).await;
+    assert_eq!(ids(&posts.unwrap()), [51]);
+    let channel = store.chats().get(&-1_000_000_000_007).cloned().unwrap();
+    assert!(channel.last_message.is_some());
+}
+
+#[tokio::test]
+async fn files_other_messages_show_are_kept() {
+    let (_store, _db, applier) = with_open_chat(vec![
+        media_message(50, 10, MediaKind::Photo, 700),
+        media_message(51, 10, MediaKind::Photo, 700),
+        media_message(52, 10, MediaKind::Sticker, 800),
+        media_message(53, 10, MediaKind::Document, 900),
+    ])
+    .await;
+    let update = EngineUpdate::MessagesDeleted {
+        chat_id: 10,
+        message_ids: vec![51, 52, 53],
+        pts: None,
+        pts_count: 0,
+    };
+    let outcome = applier.apply(update).await.unwrap();
+    assert_eq!(outcome.removed_files, [900, 901]);
 }

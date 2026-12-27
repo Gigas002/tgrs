@@ -8,7 +8,9 @@ use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
 
 use super::codec::{StoredChat, StoredMessage, StoredTopic, StoredUser, chat_list_orders};
 use super::schema::{DDL_STATEMENTS, SCHEMA_VERSION};
-use super::{CachedFileRecord, DbError, HistoryGap, QueuedSend, SendQueueState};
+use super::{
+    CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
+};
 
 /// Persistent SQLite storage backed by system `libsqlite3`.
 #[derive(Debug, Clone)]
@@ -368,6 +370,52 @@ impl SqliteStorage {
             let stored: StoredMessage =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(stored.into());
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT record_json FROM messages WHERE chat_id = ?1 AND message_id = ?2",
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut out = Vec::new();
+        for id in message_ids {
+            let json = stmt
+                .query_row(params![chat_id, id], |r| r.get::<_, String>(0))
+                .optional()
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            if let Some(json) = json {
+                let stored: StoredMessage =
+                    serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
+                out.push(stored.into());
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached("SELECT chat_id FROM messages WHERE message_id = ?1 AND chat_id > ?2")
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut out = Vec::new();
+        for &id in message_ids {
+            let chats = stmt
+                .query_map(params![id, MAX_CHANNEL_CHAT_ID], |r| r.get::<_, i64>(0))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            for chat_id in chats {
+                out.push((chat_id.map_err(|e| DbError::Backend(e.to_string()))?, id));
+            }
         }
         Ok(out)
     }

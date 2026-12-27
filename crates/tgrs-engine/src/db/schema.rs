@@ -48,6 +48,8 @@ pub const DDL_STATEMENTS: &[&str] = &[
     )",
     "CREATE INDEX IF NOT EXISTS idx_messages_chat_topic_id
         ON messages (chat_id, topic_id, message_id DESC)",
+    // Telegram names a deleted message of a user or a basic group without its chat
+    "CREATE INDEX IF NOT EXISTS idx_messages_id ON messages (message_id)",
     "CREATE TABLE IF NOT EXISTS history_gaps (
         chat_id INTEGER NOT NULL,
         topic_id INTEGER NOT NULL,

@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use tgrs_core::client::{Authenticator, BackendKind, ClientParams, Login, Unattended};
 use tgrs_core::model::{
-    Audience, ChatPeerKind, ChatPosition, ChatRecord, Destination, MessageEntry,
-    NotificationOption, NotificationScope, NotificationTarget, PrivacyRules, PrivacySetting,
-    ProfileChange, StickerEntry, StickerSetEntry, TdChatList, TdMessageSender, TopicEntry,
+    Audience, ChatPeerKind, ChatPosition, ChatRecord, Destination, Media, MediaFile, MediaKind,
+    MessageEntry, NotificationOption, NotificationScope, NotificationTarget, PrivacyRules,
+    PrivacySetting, ProfileChange, StickerEntry, StickerSetEntry, TdChatList, TdMessageSender,
+    TopicEntry,
 };
 use tgrs_core::store::Store;
 
@@ -422,4 +423,50 @@ async fn refuses_forwarding_protected_messages() {
         .unwrap_err();
     assert_eq!(err.code, 400);
     assert_eq!(err.message, "CHAT_FORWARDS_RESTRICTED");
+}
+
+#[tokio::test]
+async fn the_file_of_a_deleted_message_leaves_the_cache() {
+    // Regression: a photo stayed on disk after its sender deleted it.
+    let dir = tempfile::tempdir().unwrap();
+    let transport = FakeTransport::new();
+    transport.state().files.insert(7, vec![1, 2, 3]);
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), ""),
+        EngineDb::memory(),
+        Arc::new(transport),
+        RequestScheduler::new(),
+    );
+    let photo = Media {
+        kind: MediaKind::Photo,
+        file: MediaFile {
+            id: 7,
+            ..MediaFile::default()
+        },
+        file_name: String::new(),
+        mime_type: String::new(),
+        duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+    };
+    let message = MessageEntry::with_media(5, TdMessageSender::User(10), photo, 1_700_000_000);
+    client
+        .db()
+        .upsert_messages(10, None, &[message])
+        .await
+        .unwrap();
+    let path = client.shared.files.download(7).await.unwrap();
+    assert!(std::path::Path::new(&path).exists());
+
+    let update = EngineUpdate::AccountMessagesDeleted {
+        message_ids: vec![5],
+    };
+    client.apply_update(update).await.unwrap();
+
+    assert!(!std::path::Path::new(&path).exists());
+    assert_eq!(client.db().load_file(7).await.unwrap(), None);
 }
