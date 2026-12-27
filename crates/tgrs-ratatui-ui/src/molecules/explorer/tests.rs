@@ -77,5 +77,11 @@ fn it_shows_the_folder_and_how_many_entries() {
         row(0)
     );
     assert!(row(1).contains("> ../"), "{}", row(1));
-    assert!(row(5).contains("[3 entries]"), "{}", row(5));
+    // A dot at the start of a name hides nothing on Windows
+    let count = if cfg!(windows) {
+        "[4 entries]"
+    } else {
+        "[3 entries]"
+    };
+    assert!(row(5).contains(count), "{}", row(5));
 }

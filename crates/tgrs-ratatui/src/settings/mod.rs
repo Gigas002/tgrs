@@ -207,8 +207,13 @@ impl Settings {
     /// Defaults only: no config files or CLI values.
     #[cfg(test)]
     pub(crate) fn for_tests() -> Self {
+        let home = if cfg!(windows) {
+            "C:/nonexistent/tgrs-test-home"
+        } else {
+            "/nonexistent/tgrs-test-home"
+        };
         Self::resolve(CliOverrides::default(), |key| {
-            (key == "HOME").then(|| "/nonexistent/tgrs-test-home".into())
+            (key == "HOME").then(|| home.into())
         })
         .expect("default settings resolve")
     }
