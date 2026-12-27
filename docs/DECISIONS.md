@@ -538,8 +538,9 @@ system `libsqlite3` when building `grammers` / `tgrs-engine`.
 
 ## 2026-12-27 `tgrs-rune` on Windows
 
-**Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27) and
-"`keyring` for the system keychain" (2026-12-27).
+**Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27),
+"`keyring` for the system keychain" (2026-12-27) and "Symbolic links in a Windows clone"
+(2026-12-27).
 
 **Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
 crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
@@ -564,8 +565,8 @@ doesn't open its chat there.
 
 **Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): where the code is, not what it does.
 **Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27),
-"Built-in SQLite is asked for in `tgrs-windows`" (2026-12-27) and "`keyring` for the system
-keychain" (2026-12-27).
+"Built-in SQLite is asked for in `tgrs-windows`" (2026-12-27), "`keyring` for the system
+keychain" (2026-12-27) and "Symbolic links in a Windows clone" (2026-12-27).
 
 **Decision** (the user): the clipboard, file dialog, opening of files, Credential Manager,
 directories and file name rules of Windows are the crate `tgrs-windows`, which only `tgrs-app`
@@ -622,3 +623,16 @@ found. Only its features `zsecret` and `windows` are on: each system has one sto
 **Why**: one dependency, and no `cfg` of ours for the keychain. **Alternatives**: `keyring` 4 (an
 older store for Linux); waiting for the release of 5.0. **Cost**: an alpha from git until then;
 on Windows also `regex`, for a search we don't use.
+
+## 2026-12-27 Symbolic links in a Windows clone
+
+**Partly supersedes** "`tgrs-rune` on Windows" and "`tgrs-windows`: Windows' side in a crate of
+its own" (both 2026-12-27): no build script finds the linked assets.
+
+**Decision** (the user, as the review of the port asked): `tgrs-assets` and `tgrs-i18n` read
+their files through the links `assets` and `locales` by a plain path on every system, without
+build scripts or variables set by them. A clone on Windows needs `core.symlinks=true` and
+Developer Mode, as the README says. **Why**: the code has no case for Windows.
+**Alternatives**: a build script in each crate that follows a link checked out as a text file, as
+it was at first; paths out of the crate (a packaged crate wouldn't have the files). **Cost**: a
+Windows clone without the setting doesn't build.

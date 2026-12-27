@@ -27,6 +27,14 @@ On Linux, `tgrs` does not download or bundle any native library. Install these s
 
 Only `tgrs-rune` builds on Windows, with the `grammers` backend: TDLib's binding is for Linux. It needs Rust's MSVC toolchain with the Visual Studio C++ build tools, and none of the libraries above: SQLite is built in, and files, notifications and the key of the session go through Windows itself (its file dialog, toasts and Credential Manager).
 
+The repository has symbolic links, which Git for Windows checks out as text files unless told otherwise, and then the build doesn't find the assets. Turn on Developer Mode in Windows' settings, which lets programs create links, and clone with them:
+
+```sh
+git clone -c core.symlinks=true https://github.com/Gigas002/tgrs
+```
+
+In a clone made without that, run `git config core.symlinks true`, delete `crates/tgrs-assets/assets`, `crates/tgrs-i18n/locales` and `.claude/skills`, and get them back with `git checkout -- <path>`.
+
 ```sh
 cargo build --release -p tgrs-rune --no-default-features --features file-chooser,grammers,jxl,keychain,media-preview,notifications,sponsored-messages,sqlite
 ```

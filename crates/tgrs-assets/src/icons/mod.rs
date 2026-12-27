@@ -4,11 +4,8 @@ use std::{collections::HashMap, sync::LazyLock};
 
 /// The icons' characters for a terminal, by name.
 static GLYPHS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(concat!(
-        env!("TGRS_ASSETS"),
-        "/icons/glyphs.json"
-    )))
-    .expect("assets/icons/glyphs.json is embedded and tested")
+    serde_json::from_str(include_str!("../../assets/icons/glyphs.json"))
+        .expect("assets/icons/glyphs.json is embedded and tested")
 });
 
 macro_rules! icons {
@@ -42,7 +39,7 @@ macro_rules! icons {
             pub const fn svg(self) -> &'static str {
                 match self {
                     $(Self::$icon => include_str!(
-                        concat!(env!("TGRS_ASSETS"), "/icons/", $name, ".svg")
+                        concat!("../../assets/icons/", $name, ".svg")
                     ),)*
                 }
             }

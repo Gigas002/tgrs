@@ -9,11 +9,8 @@ const BODY_SIZE: f32 = 14.0;
 
 /// Telegram Desktop's Night theme.
 static NIGHT: LazyLock<Values> = LazyLock::new(|| {
-    Values::parse(include_str!(concat!(
-        env!("TGRS_ASSETS"),
-        "/tokens/telegram-night.json"
-    )))
-    .expect("assets/tokens/telegram-night.json is embedded and tested")
+    Values::parse(include_str!("../../assets/tokens/telegram-night.json"))
+        .expect("assets/tokens/telegram-night.json is embedded and tested")
 });
 
 #[derive(Debug, Default)]

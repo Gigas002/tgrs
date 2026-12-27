@@ -14,30 +14,12 @@ use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentB
 
 /// The files of `assets/locales/en`, by name.
 const ENGLISH: &[(&str, &str)] = &[
-    (
-        "cli",
-        include_str!(concat!(env!("TGRS_LOCALES"), "/en/cli.ftl")),
-    ),
-    (
-        "gui",
-        include_str!(concat!(env!("TGRS_LOCALES"), "/en/gui.ftl")),
-    ),
-    (
-        "model",
-        include_str!(concat!(env!("TGRS_LOCALES"), "/en/model.ftl")),
-    ),
-    (
-        "session",
-        include_str!(concat!(env!("TGRS_LOCALES"), "/en/session.ftl")),
-    ),
-    (
-        "status",
-        include_str!(concat!(env!("TGRS_LOCALES"), "/en/status.ftl")),
-    ),
-    (
-        "tui",
-        include_str!(concat!(env!("TGRS_LOCALES"), "/en/tui.ftl")),
-    ),
+    ("cli", include_str!("../locales/en/cli.ftl")),
+    ("gui", include_str!("../locales/en/gui.ftl")),
+    ("model", include_str!("../locales/en/model.ftl")),
+    ("session", include_str!("../locales/en/session.ftl")),
+    ("status", include_str!("../locales/en/status.ftl")),
+    ("tui", include_str!("../locales/en/tui.ftl")),
 ];
 
 /// The messages, and those without arguments already written out: views ask for them on
