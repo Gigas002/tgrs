@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - What only Linux has (clipboard, file dialog, opening files, directories, notifications) is a crate of its own, `tgrs-linux`, next to `tgrs-windows`; `tgrs-app` is a layer above both.
 - A relative `XDG_CACHE_HOME` is ignored, as the other XDG directories are and the specification says.
 
+### Fixed
+
+- In `tgrs-gpui` and `tgrs-xilem`, a D-Bus message with a header field or a flag unknown to zbus 5 no longer ends that connection to the desktop's services (RUSTSEC-2026-0724).
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
