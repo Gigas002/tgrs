@@ -1,0 +1,17 @@
+name: Setup Linux
+description: Installs the system libraries tgrs links against, but TDLib.
+
+runs:
+  using: composite
+  steps:
+    - name: Install system dependencies
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq \
+          build-essential pkg-config \
+          libdbus-1-dev libsqlite3-dev \
+          libfontconfig1-dev libfreetype-dev \
+          libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+          libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+          libx11-dev libegl-dev libgles-dev

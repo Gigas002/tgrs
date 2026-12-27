@@ -54,7 +54,8 @@ git push origin v0.4.0
 
 `deploy.yml` then:
 
-1. Builds, strips and archives each crate in `BINARY_CRATES` (x86_64 Linux).
+1. Builds, strips and archives each crate in `BINARY_CRATES` (x86_64): a `.tar.gz` for
+   Linux, linked against the system's libraries and without TDLib, and a `.zip` for Windows.
 2. Creates the GitHub release with the archives and generated release notes.
 3. Publishes each crate in `PUBLISH_CRATES`, in that order (dependencies first:
    [`crates/README.md`](../../crates/README.md)'s graph from the bottom up), to crates.io
