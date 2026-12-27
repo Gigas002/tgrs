@@ -38,7 +38,12 @@ pub(crate) struct DemoApp {
 impl DemoApp {
     /// The app just after it started.
     pub(crate) fn new() -> Self {
-        let home = |name: &str| (name == "HOME").then(|| OsString::from("/nonexistent"));
+        let dir = if cfg!(windows) {
+            "C:/nonexistent"
+        } else {
+            "/nonexistent"
+        };
+        let home = |name: &str| (name == "HOME").then(|| OsString::from(dir));
         let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
         crate::install_design(&settings.gui);
         let store = Arc::new(Store::default());
