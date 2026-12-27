@@ -421,6 +421,9 @@ impl UpdateApplier {
 
         match update {
             EngineUpdate::User(user) => {
+                if self.store.users().get(&user.id) == Some(&user) {
+                    return Ok(outcome);
+                }
                 self.db.upsert_user(&user, now_unix).await?;
                 let uid = user.id;
                 self.store.users().insert(uid, user.clone());
@@ -638,20 +641,29 @@ impl UpdateApplier {
                     return Ok(outcome);
                 }
 
+                let me = self.store.me();
+                let is_incoming = message.sender_id() != me;
+                let msg_id = message.id();
+                // The chat list, or a request of ours, may have brought it before
+                let is_known = !self
+                    .db
+                    .load_messages_by_id(chat_id, &[msg_id])
+                    .await?
+                    .is_empty();
                 self.db
                     .upsert_messages(chat_id, topic_id, std::slice::from_ref(&message))
                     .await?;
 
-                let me = self.store.me();
-                let is_incoming = message.sender_id() != me;
-                let msg_id = message.id();
-
-                let (updated_chat, is_muted) = {
+                let (updated_chat, is_quiet) = {
                     let mut chats = self.store.chats();
                     if let Some(chat) = chats.get_mut(&chat_id) {
-                        chat.last_message = Some(message.clone());
-                        if is_incoming && msg_id > chat.last_read_inbox_message_id {
-                            chat.unread_count += 1;
+                        let is_unread = msg_id > chat.last_read_inbox_message_id;
+                        let is_newest = chat.last_message.as_ref().is_none_or(|m| m.id() < msg_id);
+                        if is_newest {
+                            chat.last_message = Some(message.clone());
+                            if is_incoming && is_unread {
+                                chat.unread_count += 1;
+                            }
                         }
                         let next_order = chat_order.unwrap_or_else(|| {
                             (i64::from(message.timestamp()) << 32) | (msg_id & 0xFFFF_FFFF)
@@ -672,7 +684,7 @@ impl UpdateApplier {
                             });
                         }
                         self.store.set_chat_positions(chat, positions);
-                        (Some(chat.clone()), chat.is_muted)
+                        (Some(chat.clone()), chat.is_muted || !is_unread)
                     } else {
                         (None, false)
                     }
@@ -683,12 +695,15 @@ impl UpdateApplier {
 
                 if self.store.open_chat_id_i64() == chat_id {
                     if self.store.shows_message_topic(topic) {
-                        self.store
-                            .open_chat_messages()
-                            .insert_messages(std::iter::once(message.clone()));
-                        outcome
-                            .notifications
-                            .push(Notification::OpenChatMessageAdded(msg_id));
+                        let mut open = self.store.open_chat_messages();
+                        // A message of ours: from the request that sent it, and as an update
+                        let is_shown = open.get_message(msg_id).is_some();
+                        open.insert_messages(std::iter::once(message.clone()));
+                        outcome.notifications.push(if is_shown {
+                            Notification::OpenChatMessageChanged(msg_id)
+                        } else {
+                            Notification::OpenChatMessageAdded(msg_id)
+                        });
                     }
                     if self.store.open_chat_is_forum()
                         && self.store.add_open_chat_topic_message(topic, &message)
@@ -699,7 +714,7 @@ impl UpdateApplier {
                     }
                 }
 
-                if is_incoming && !is_muted {
+                if is_incoming && !is_quiet && !is_known {
                     let alert = self.store.message_alert(chat_id, &message, true, silent);
                     outcome.notifications.push(Notification::NewMessage(alert));
                 }

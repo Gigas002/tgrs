@@ -256,3 +256,35 @@ async fn an_expired_message_is_forgotten_everywhere() {
     let last = store.chat_list().remove(0).last_message;
     assert_eq!(last.map(|m| m.id()), Some(50));
 }
+
+#[tokio::test]
+async fn a_message_that_comes_twice_counts_once() {
+    let (store, _db, applier) =
+        with_open_chat(vec![media_message(50, 10, MediaKind::Photo, 700)]).await;
+    let message = MessageEntry::plain(51, TdMessageSender::User(10), "hi", 1_700_000_001);
+    let update = |message: &MessageEntry| EngineUpdate::NewMessage {
+        chat_id: 10,
+        topic: None,
+        message: message.clone(),
+        pts: None,
+        pts_count: 0,
+        silent: false,
+        chat_order: None,
+    };
+    let is_alert = |n: &Notification| matches!(n, Notification::NewMessage(_));
+
+    let first = applier.apply(update(&message)).await.unwrap();
+    let added = Notification::OpenChatMessageAdded(51);
+    assert!(first.notifications.contains(&added));
+    assert!(first.notifications.iter().any(is_alert));
+    let again = applier.apply(update(&message)).await.unwrap();
+    assert!(!again.notifications.contains(&added));
+    assert!(!again.notifications.iter().any(is_alert));
+    assert_eq!(store.chat_list()[0].unread_count, 2, "one was there before");
+
+    // An older one that arrives late isn't the chat's last
+    let late = MessageEntry::plain(49, TdMessageSender::User(10), "late", 1_600_000_000);
+    applier.apply(update(&late)).await.unwrap();
+    let last = store.chat_list().remove(0).last_message;
+    assert_eq!(last.map(|m| m.id()), Some(51));
+}
