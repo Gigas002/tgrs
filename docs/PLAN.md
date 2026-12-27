@@ -189,6 +189,21 @@ features, and a release has a `.zip` with each program for Windows.
 - [x] 12.3 `deploy.yml` builds without TDLib, and for Windows (`e188f82`).
 - [ ] 12.4 The Windows jobs pass on GitHub (they can't be run here).
 
+### M13. Content that disappears, and live updates, in `tgrs-engine` (`refactor/tgrs-linux`)
+
+`tgrs-engine` kept what Telegram's terms (§1.4) say must disappear: self-destructing media, and
+messages that were deleted or whose auto-delete timer ran out. The user decided on 2026-12-28 to
+connect Telegram's updates, which the engine never received, and not to show self-destructing
+media at all.
+
+- [ ] 13.1 Self-destructing media is a text that sends the user to their phone; it's never a file.
+- [ ] 13.2 A deleted message goes from the chat, its pins, the chat list, the database and the
+  file cache; also when Telegram names only the message, not the chat.
+- [ ] 13.3 A message with an auto-delete timer goes when it runs out, without a connection too.
+- [ ] 13.4 What the history no longer has goes from the database, and so does what older versions kept.
+- [ ] 13.5 Updates arrive while tgrs runs, and those missed since the last run (`MtprotoTransport::next_updates`).
+- [ ] 13.6 Checked with a real account.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
