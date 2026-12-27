@@ -12,7 +12,7 @@ fn names_windows_takes_for_something_else_are_changed() {
 
 #[test]
 fn what_windows_runs_is_a_program() {
-    for name in ["a.hta", "b.reg", "c.LNK", "d.exe.", "e.bat . "] {
+    for name in ["a.hta", "b.reg", "c.LNK", "d.exe.", "e.bat . ", "f.sh"] {
         assert!(is_executable_type(Path::new(name)), "{name}");
     }
     assert!(!is_executable_type(Path::new("photo.jpg")));

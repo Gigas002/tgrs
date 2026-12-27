@@ -50,7 +50,9 @@ fn save_to_dir_creates_the_directory_and_never_overwrites() {
 async fn programs_and_scripts_are_not_opened() {
     for name in [
         "setup.sh",
+        #[cfg(not(windows))]
         "app.AppImage",
+        #[cfg(not(windows))]
         "tool.desktop",
         "x.jar",
         "a/b/run.EXE",

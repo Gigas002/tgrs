@@ -12,6 +12,7 @@ mod tests;
 
 /// Extensions of programs, scripts and installers, which the default
 /// application may run instead of showing.
+#[cfg(not(windows))]
 const EXECUTABLE_EXTENSIONS: &[&str] = &[
     "apk",
     "appimage",
@@ -48,9 +49,8 @@ const EXECUTABLE_EXTENSIONS: &[&str] = &[
 /// Whether opening `path` could run it as a program.
 pub fn is_executable_type(path: &Path) -> bool {
     #[cfg(windows)]
-    if tgrs_windows::files::is_executable_type(path) {
-        return true;
-    }
+    return tgrs_windows::files::is_executable_type(path);
+    #[cfg(not(windows))]
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {

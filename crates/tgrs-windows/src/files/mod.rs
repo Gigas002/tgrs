@@ -5,13 +5,15 @@ use std::{ffi::OsStr, io, path::Path};
 #[cfg(test)]
 mod tests;
 
-/// What Windows runs, installs, mounts or takes settings and links from.
+/// What Windows runs, installs, mounts or takes settings and links from, and shell scripts,
+/// which Git for Windows can run.
 const EXECUTABLE_EXTENSIONS: &[&str] = &[
     "appinstaller",
     "application",
     "appref-ms",
     "appx",
     "appxbundle",
+    "bash",
     "bat",
     "chm",
     "cmd",
@@ -49,6 +51,7 @@ const EXECUTABLE_EXTENSIONS: &[&str] = &[
     "scr",
     "search-ms",
     "settingcontent-ms",
+    "sh",
     "theme",
     "url",
     "vbe",
