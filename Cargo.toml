@@ -131,6 +131,12 @@ turso = { version = "0.8", default-features = false }
 unicode-width = "0.2"
 # The version Xilem's `view::svg` expects.
 usvg = "0.47"
+# Only for the test of `patches/zbus`: the version GPUI and Xilem have, on their async runtime
+zbus5 = { package = "zbus", version = "5", default-features = false, features = [
+    "async-io",
+    "blocking-api",
+    "p2p",
+] }
 zeroize = { version = "1", features = ["derive"] }
 # Without what draws nothing here: X11, `accessibility`, `dbus` and `desktop-shell`
 rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
@@ -174,6 +180,9 @@ rfd = { version = "0.18", default-features = false }
 # (docs/DECISIONS.md). Remove once GPUI allows newer versions.
 [patch.crates-io]
 gpui_platform_web = { path = "patches/gpui_platform_web" }
+# 5.19.0 with the fix of RUSTSEC-2026-0724, which only zbus 6.9 has (docs/DECISIONS.md).
+# Remove once GPUI and Xilem are on zbus 6, or a zbus 5 has the fix
+zbus = { path = "patches/zbus" }
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]

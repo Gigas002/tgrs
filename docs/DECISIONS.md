@@ -677,3 +677,18 @@ third system is one more crate. **Alternatives**: the name `tgrs-wayland` (only 
 Wayland's, and ARCHITECTURE.md §4.1 has the name for a crate that owns windows); moving only
 what uses `ashpd` and `wl-clipboard-rs`. **Cost**: one crate more, and a function for one system
 needs its counterpart for the other.
+
+## 2026-12-27 A patched zbus 5
+
+**Decision** (the user asked for a local patch): `[patch.crates-io]` replaces zbus 5.19.0 with a
+copy (`patches/zbus`) that ignores header fields and flags it doesn't know, as the D-Bus
+specification asks. **Why**: with either, zbus stopped reading its connection
+(RUSTSEC-2026-0724), which fails the `deny` gate. Only zbus 6.9 has the fix, and GPUI and Xilem
+want zbus 5 (`accesskit_unix`, `ashpd` 0.13, `atspi`). The fix for the fields follows zbus' own
+(z-galaxy/zbus#2251), written for the parser of 5; unknown flags are dropped. A test in
+`tgrs-linux` sends such messages to a zbus 5 connection. The version stays 5.19.0: `cargo-deny`
+matches advisories only against crates from a registry. Remove the copy once GPUI and Xilem are
+on zbus 6, or a zbus 5 has the fix. **Alternatives**: an `ignore` in `deny.toml`, which leaves the
+bug; a fork in git, one more repository to keep. **Cost**: 18,500 lines in the repository, and
+neither `cargo update` nor `cargo-deny` tells of later zbus 5 releases and advisories: they have
+to be looked up by hand.
