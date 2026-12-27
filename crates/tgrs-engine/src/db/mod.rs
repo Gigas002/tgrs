@@ -30,7 +30,7 @@ pub mod turso;
 mod tests;
 
 pub use memory::MemoryStorage;
-pub use schema::{ENGINE_DB_FILENAME, SCHEMA_VERSION};
+pub use schema::{ENGINE_DB_FILENAME, SCHEMA_VERSION, SCHEMA_VERSION_KEY};
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteStorage;
 #[cfg(feature = "turso")]
@@ -587,6 +587,23 @@ impl EngineDb {
             #[cfg(feature = "turso")]
             Self::Turso(t) => t.delete_messages(chat_id, message_ids).await,
         }
+    }
+
+    /// Clears the messages and gaps of every chat, and the chats' last messages.
+    pub async fn clear_messages(&self) -> Result<(), DbError> {
+        match self {
+            Self::Memory(m) => m.clear_messages(),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.clear_messages(),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.clear_messages().await,
+        }?;
+        for mut chat in self.load_chats().await? {
+            if chat.last_message.take().is_some() {
+                self.upsert_chat(&chat, 0).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Clears all messages and gaps for `chat_id`.

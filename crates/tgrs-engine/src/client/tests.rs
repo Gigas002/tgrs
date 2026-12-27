@@ -543,3 +543,43 @@ async fn history_forgets_what_was_deleted_meanwhile() {
     requests.get_chat_history_batch(10, None, 0, 0, 9).await;
     assert_eq!(left().await, [0i64; 0]);
 }
+
+#[tokio::test]
+async fn what_older_versions_kept_is_deleted_once() {
+    // Regression: self-destructing media that 0.4.0 stored would stay for good.
+    let dir = tempfile::tempdir().unwrap();
+    let db = EngineDb::memory();
+    db.set_meta(SCHEMA_VERSION_KEY, "1").await.unwrap();
+    let message = MessageEntry::plain(5, TdMessageSender::User(10), "old", 1_700_000_000);
+    let chat = ChatRecord {
+        id: 10,
+        title: "Alice".into(),
+        last_message: Some(message.clone()),
+        ..ChatRecord::default()
+    };
+    db.upsert_chat(&chat, 0).await.unwrap();
+    let messages = [message];
+    db.upsert_messages(10, None, &messages).await.unwrap();
+    let transport = FakeTransport::new();
+    transport.state().files.insert(7, vec![1, 2, 3]);
+    let store = Arc::new(Store::default());
+    let client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), ""),
+        db.clone(),
+        Arc::new(transport),
+        RequestScheduler::new(),
+    );
+    let path = client.shared.files.download(7).await.unwrap();
+
+    client.hydrate_from_db().await.unwrap();
+    assert!(!std::path::Path::new(&path).exists());
+    assert_eq!(db.load_messages(10, None, 0, 9).await.unwrap(), []);
+    let chat = store.chats().get(&10).cloned().unwrap();
+    assert_eq!((chat.title.as_str(), chat.last_message), ("Alice", None));
+
+    db.upsert_messages(10, None, &messages).await.unwrap();
+    client.hydrate_from_db().await.unwrap();
+    let left = db.load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(left, messages, "only once");
+}

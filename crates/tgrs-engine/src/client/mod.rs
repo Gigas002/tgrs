@@ -20,7 +20,9 @@ use tgrs_core::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
 use zeroize::Zeroizing;
 
-use crate::db::{EngineDb, QueuedSend, SendQueueState, UpdateState};
+use crate::db::{
+    EngineDb, QueuedSend, SCHEMA_VERSION, SCHEMA_VERSION_KEY, SendQueueState, UpdateState,
+};
 use crate::files::FileManager;
 use crate::scheduler::{RequestLane, RequestScheduler};
 use crate::transport::grammers::GrammersTransport;
@@ -223,6 +225,7 @@ impl Client {
     /// Hydrates [`Store`] from persisted local `engine.db` (chats, users, `me`, update state)
     /// so chats and cached messages are immediately readable even while offline.
     pub async fn hydrate_from_db(&self) -> Result<(), ClientError> {
+        self.drop_old_cache().await?;
         let me = self.shared.db.load_me_id().await?;
         if me != 0 {
             self.shared.store.set_me(me);
@@ -241,6 +244,20 @@ impl Client {
         let expired = self.shared.applier.forget_expired(unix_now()).await?;
         self.shared.settle(expired).await;
         self.shared.emit(vec![Notification::ChatListChanged]);
+        Ok(())
+    }
+
+    /// Deletes the messages and files stored by versions up to 0.4.0, once: they may be
+    /// self-destructing media or messages deleted since, and don't say so. Telegram has the rest.
+    async fn drop_old_cache(&self) -> Result<(), ClientError> {
+        let db = &self.shared.db;
+        if db.get_meta(SCHEMA_VERSION_KEY).await?.as_deref() != Some("1") {
+            return Ok(());
+        }
+        self.shared.files.clear_cache(None).await?;
+        db.clear_messages().await?;
+        db.set_meta(SCHEMA_VERSION_KEY, &SCHEMA_VERSION.to_string())
+            .await?;
         Ok(())
     }
 

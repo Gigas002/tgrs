@@ -8,7 +8,7 @@ use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
 use turso::{Builder, Connection, Database, Row, Value, params};
 
 use super::codec::{StoredChat, StoredMessage, StoredTopic, StoredUser, chat_list_orders};
-use super::schema::{DDL_STATEMENTS, SCHEMA_VERSION};
+use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION};
 use super::{
     CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
 };
@@ -579,6 +579,13 @@ impl TursoStorage {
             }
         }
         Ok(())
+    }
+
+    pub(crate) async fn clear_messages(&self) -> Result<(), DbError> {
+        self.conn
+            .execute_batch(CLEAR_MESSAGES)
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))
     }
 
     pub(crate) async fn clear_chat_messages(&self, chat_id: i64) -> Result<(), DbError> {

@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
 
 use super::codec::{StoredChat, StoredMessage, StoredTopic, StoredUser, chat_list_orders};
-use super::schema::{DDL_STATEMENTS, SCHEMA_VERSION};
+use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION};
 use super::{
     CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
 };
@@ -490,6 +490,14 @@ impl SqliteStorage {
         }
         tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
         Ok(())
+    }
+
+    pub(crate) fn clear_messages(&self) -> Result<(), DbError> {
+        self.conn
+            .lock()
+            .unwrap()
+            .execute_batch(CLEAR_MESSAGES)
+            .map_err(|e| DbError::Backend(e.to_string()))
     }
 
     pub(crate) fn clear_chat_messages(&self, chat_id: i64) -> Result<(), DbError> {

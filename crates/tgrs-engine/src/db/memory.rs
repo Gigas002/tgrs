@@ -229,6 +229,13 @@ impl MemoryStorage {
         Ok(())
     }
 
+    pub(crate) fn clear_messages(&self) -> Result<(), DbError> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.messages.clear();
+        inner.gaps.clear();
+        Ok(())
+    }
+
     pub(crate) fn clear_chat_messages(&self, chat_id: i64) -> Result<(), DbError> {
         let mut inner = self.inner.lock().unwrap();
         inner.messages.retain(|&(cid, _), _| cid != chat_id);
