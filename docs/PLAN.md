@@ -152,6 +152,30 @@ frontends, union of capabilities.
       `zeroize`, proxies, CDN error handling) and wire live `MtprotoTransport` (pending
       network access + maintainer review).
 
+### M11. `tgrs-linux`: Linux' side in a crate of its own (`refactor/tgrs-linux`)
+
+`tgrs-app` becomes a wrapper over one crate per system: `tgrs-linux` and `tgrs-windows` offer
+the same functions, and one `cfg` in `tgrs-app` picks the crate. Nothing changes for the user.
+Decided with the user (QA selector, 2026-12-27): the name, everything of Linux moves but the
+keychain (`keyring` covers both systems), the branch starts at the Windows port (PR #19), and
+the Windows build is checked by its author.
+
+| Module, in both crates | What |
+| ---------------------- | ---- |
+| `clipboard` | `offered`, `contents`, `text`, `set_text` |
+| `dialog` (feature `file-chooser`) | `pick_files`: the paths, none if it was closed, or an `io::Error` |
+| `files` | `open_url`, `open_file`, `is_executable_type`, `allowed_name`, `uri_path` |
+| `dirs` | `Dirs::from_lookup`, `cache_home` |
+| `notifications` (feature `notifications`) | `show` |
+
+- [ ] 11.1 Drop the portal helpers of `file_chooser` that only their tests use.
+- [ ] 11.2 `tgrs-linux` with `clipboard`; `tgrs-app` picks the platform crate in `lib.rs`.
+- [ ] 11.3 `dialog`: the portal's file dialog.
+- [ ] 11.4 `files`: opening files and links, the types of programs, names and URIs.
+- [ ] 11.5 `dirs`: the XDG directories.
+- [ ] 11.6 `notifications`: markup, and the click that opens the chat.
+- [ ] 11.7 Full gates, stress, the program in a scratch home; a type check for Windows.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
