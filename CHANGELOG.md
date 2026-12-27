@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Changed
 
 - The system keychain is opened with [`keyring`](https://github.com/open-source-cooperative/keyring-rs) (5.0 alpha, from git) in place of `keyring-core` and a store for each system. Saved keys stay valid.
+- What only Linux has (clipboard, file dialog, opening files, directories, notifications) is a crate of its own, `tgrs-linux`, next to `tgrs-windows`; `tgrs-app` is a layer above both.
+- A relative `XDG_CACHE_HOME` is ignored, as the other XDG directories are and the specification says.
 
 ## [0.4.0] - 2026-12-27
 
