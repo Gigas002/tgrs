@@ -109,3 +109,26 @@ fn links_open_only_as_web_mail_or_phone_addresses() {
         assert_eq!(link_url(refused), None, "{refused}");
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn names_windows_takes_for_something_else_are_changed() {
+    assert_eq!(
+        sanitize_file_name(r"..\..\Startup\a.txt"),
+        "_.._Startup_a.txt"
+    );
+    assert_eq!(sanitize_file_name(r"C:\a.txt"), "C__a.txt");
+    assert_eq!(sanitize_file_name("a.txt:stream"), "a.txt_stream");
+    assert_eq!(sanitize_file_name("NUL"), "_NUL");
+    assert_eq!(sanitize_file_name("com1.txt"), "_com1.txt");
+    assert_eq!(sanitize_file_name("console.txt"), "console.txt");
+}
+
+#[cfg(windows)]
+#[test]
+fn what_windows_runs_is_not_opened() {
+    for name in ["a.hta", "b.reg", "c.LNK", "d.exe.", "e.bat . "] {
+        assert!(is_executable_type(Path::new(name)), "{name}");
+    }
+    assert!(!is_executable_type(Path::new("photo.jpg")));
+}

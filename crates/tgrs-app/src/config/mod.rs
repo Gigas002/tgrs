@@ -123,10 +123,11 @@ pub struct LoggerFile {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TelegramBackend {
-    /// TDLib (`tgrs-tdlib`, the default).
-    #[default]
+    /// TDLib (`tgrs-tdlib`), the default but on Windows, where it can't be built.
+    #[cfg_attr(not(windows), default)]
     Tdlib,
-    /// Native Rust MTProto engine (`tgrs-engine` on our `grammers`).
+    /// Native Rust MTProto engine (`tgrs-engine` on our `grammers`), the default on Windows.
+    #[cfg_attr(windows, default)]
     Grammers,
 }
 

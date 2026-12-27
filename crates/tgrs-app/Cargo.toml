@@ -18,11 +18,13 @@ default = [
     "sqlite",
     "tdlib",
 ]
-# Pick files to send in the desktop's file dialog (XDG desktop portal).
-file-chooser = ["ashpd/file_chooser"]
-# Keep the key of the encrypted database/session in the system keychain (Secret Service).
+# Pick files to send in the desktop's file dialog (XDG desktop portal; Windows' own).
+file-chooser = ["ashpd/file_chooser", "dep:rfd"]
+# Keep the key of the encrypted database/session in the system keychain (Secret Service; Windows'
+# Credential Manager).
 keychain = [
     "dep:keyring-core",
+    "dep:windows-native-keyring-store",
     "dep:zbus-secret-service-keyring-store",
     "dep:getrandom",
 ]
@@ -48,7 +50,6 @@ tgrs-assets = { path = "../tgrs-assets", version = "0.4" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
 tgrs-core = { path = "../tgrs-core", version = "0.4" }
 tgrs-client = { path = "../tgrs-client", version = "0.4", default-features = false }
-ashpd.workspace = true
 futures.workspace = true
 getrandom = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
@@ -65,8 +66,18 @@ toml.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+ashpd.workspace = true
 wl-clipboard-rs.workspace = true
 zbus-secret-service-keyring-store = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win.workspace = true
+image = { workspace = true, optional = true, features = ["bmp"] }
+open.workspace = true
+rfd = { workspace = true, optional = true }
+windows-native-keyring-store = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -68,7 +68,7 @@
 # keep = 7
 
 [telegram]
-# Telegram backend engine: "tdlib" (default) or "grammers" (when compiled with
+# Telegram backend engine: "tdlib" (default; on Windows "grammers") or "grammers" (when compiled with
 # the `grammers` feature).
 # backend = "tdlib"
 # Telegram API credentials from https://my.telegram.org.

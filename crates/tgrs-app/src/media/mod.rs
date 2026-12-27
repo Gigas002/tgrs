@@ -45,13 +45,71 @@ const EXECUTABLE_EXTENSIONS: &[&str] = &[
     "zsh",
 ];
 
+/// What Windows runs, installs, mounts or takes settings and links from, besides
+/// [`EXECUTABLE_EXTENSIONS`].
+const WINDOWS_EXECUTABLE_EXTENSIONS: &[&str] = &[
+    "appinstaller",
+    "application",
+    "appref-ms",
+    "appx",
+    "appxbundle",
+    "chm",
+    "cpl",
+    "diagcab",
+    "gadget",
+    "hlp",
+    "hta",
+    "img",
+    "inf",
+    "iso",
+    "jse",
+    "library-ms",
+    "msc",
+    "msix",
+    "msixbundle",
+    "msp",
+    "mst",
+    "pif",
+    "psd1",
+    "psm1",
+    "pyw",
+    "reg",
+    "scf",
+    "search-ms",
+    "settingcontent-ms",
+    "theme",
+    "url",
+    "vbe",
+    "vhd",
+    "vhdx",
+    "wsf",
+    "wsh",
+    "xll",
+];
+
 /// Whether opening `path` could run it as a program.
 pub fn is_executable_type(path: &Path) -> bool {
-    path.extension()
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    // Windows ignores dots and spaces at the end: `a.exe.` is `a.exe`
+    let name = if cfg!(windows) {
+        name.trim_end_matches(['.', ' '])
+    } else {
+        name
+    };
+    let windows: &[&str] = if cfg!(windows) {
+        WINDOWS_EXECUTABLE_EXTENSIONS
+    } else {
+        &[]
+    };
+    Path::new(name)
+        .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {
             EXECUTABLE_EXTENSIONS
                 .iter()
+                .chain(windows)
                 .any(|known| known.eq_ignore_ascii_case(ext))
         })
 }
@@ -111,6 +169,7 @@ fn phone_url(target: &str) -> Option<String> {
 
 /// Opens `url` in the default browser (or mail/phone application) via the
 /// XDG desktop portal (`org.freedesktop.portal.OpenURI`).
+#[cfg(not(windows))]
 pub async fn open_url(url: &str) -> io::Result<()> {
     let uri = ashpd::Uri::parse(url).map_err(|e| {
         io::Error::new(
@@ -131,8 +190,25 @@ pub async fn open_url(url: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Opens `url` in the default browser (or mail/phone application).
+#[cfg(windows)]
+pub async fn open_url(url: &str) -> io::Result<()> {
+    open_in_shell(url.into()).await
+}
+
+/// Hands `target`, a path or a URL, to the program Windows has for it. `that_detached` calls
+/// `ShellExecuteExW`; `open::that` would start PowerShell.
+#[cfg(windows)]
+async fn open_in_shell(target: std::ffi::OsString) -> io::Result<()> {
+    tokio::task::spawn_blocking(move || open::that_detached(target))
+        .await
+        .map_err(io::Error::other)?
+        .map_err(|e| io::Error::other(t!("media-windows-open-failed", error = e.to_string())))
+}
+
 /// Opens `path` with the default application (e.g. mpv for videos, an image
-/// viewer for photos) via the XDG desktop portal (`org.freedesktop.portal.OpenURI`).
+/// viewer for photos): via the XDG desktop portal (`org.freedesktop.portal.OpenURI`), or
+/// what Windows has for its type.
 /// Programs and scripts are refused: received files must not run with a
 /// single key press.
 pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
@@ -143,8 +219,18 @@ pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
         ));
     }
     let file = fs::File::open(path)?;
+    open_file(path, &file).await
+}
+
+#[cfg(windows)]
+async fn open_file(path: &Path, _: &fs::File) -> io::Result<()> {
+    open_in_shell(path.into()).await
+}
+
+#[cfg(not(windows))]
+async fn open_file(_: &Path, file: &fs::File) -> io::Result<()> {
     ashpd::desktop::open_uri::OpenFileRequest::default()
-        .send_file(&file)
+        .send_file(file)
         .await
         .map_err(|e| {
             io::Error::other(t!(
@@ -192,17 +278,41 @@ pub fn save_to_dir(source: &Path, dir: &Path, file_name: &str) -> io::Result<Pat
 
 /// A file name that stays inside the target directory: path separators and
 /// control characters are replaced, and leading dots and spaces are dropped.
+/// On Windows also what it allows in no name, and the names of devices.
 pub fn sanitize_file_name(name: &str) -> String {
     let sanitized: String = name
         .chars()
-        .map(|c| if c.is_control() || c == '/' { '_' } else { c })
+        .map(|c| {
+            let refused = c == '/' || (cfg!(windows) && r#"\:*?"<>|"#.contains(c));
+            if c.is_control() || refused { '_' } else { c }
+        })
         .collect();
     let sanitized = sanitized.trim_matches([' ', '.']);
     if sanitized.is_empty() {
         "file".to_owned()
+    } else if cfg!(windows) && is_device_name(sanitized) {
+        format!("_{sanitized}")
     } else {
         sanitized.to_owned()
     }
+}
+
+/// Whether Windows takes the file name `name` for a device, whatever its extension: `NUL`,
+/// `com1.txt`.
+fn is_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let stem = stem.to_ascii_lowercase();
+    let numbered = |prefix| {
+        stem.strip_prefix(prefix).is_some_and(|rest: &str| {
+            let mut chars = rest.chars();
+            matches!(chars.next(), Some('1'..='9' | '¹' | '²' | '³')) && chars.next().is_none()
+        })
+    };
+    matches!(
+        stem.as_str(),
+        "con" | "prn" | "aux" | "nul" | "conin$" | "conout$"
+    ) || numbered("com")
+        || numbered("lpt")
 }
 
 /// `dir/file_name`, or the first `dir/stem (n).ext` that doesn't exist.

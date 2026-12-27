@@ -1,6 +1,7 @@
 //! Picking files to send in the desktop's own file dialog, through the XDG
 //! desktop portal (`org.freedesktop.portal.FileChooser`) on the session
-//! D-Bus: GNOME, KDE and wlroots desktops each show their native dialog.
+//! D-Bus: GNOME, KDE and wlroots desktops each show their native dialog. On Windows it is the
+//! system's own.
 
 use std::path::PathBuf;
 #[cfg(not(feature = "file-chooser"))]
@@ -48,7 +49,20 @@ pub fn file_uri_path(uri: &str) -> Option<PathBuf> {
     if !path.starts_with('/') {
         return None;
     }
+    // `/C:/a.jpg` is `C:/a.jpg`
+    #[cfg(windows)]
+    let path = match path.as_bytes() {
+        [_, drive, b':', b'/', ..] if drive.is_ascii_alphabetic() => &path[1..],
+        _ => return None,
+    };
     percent_decode(path).map(PathBuf::from)
+}
+
+/// The path of a local file as the `file://` URI that [`file_uri_path`] reads.
+#[cfg(windows)]
+pub(crate) fn file_uri(path: &std::path::Path) -> String {
+    let path = path.to_string_lossy().replace('%', "%25");
+    format!("file:///{}", path.replace('\\', "/"))
 }
 
 /// Decodes `%xx` escapes; None if they don't make UTF-8.
@@ -80,7 +94,7 @@ pub fn request_path(sender: &str, token: &str) -> String {
     format!("/org/freedesktop/portal/desktop/request/{sender}/{token}")
 }
 
-#[cfg(feature = "file-chooser")]
+#[cfg(all(feature = "file-chooser", not(windows)))]
 mod portal {
     use std::time::Duration;
 
@@ -141,12 +155,46 @@ mod portal {
     }
 }
 
+#[cfg(all(feature = "file-chooser", windows))]
+mod dialog {
+    use std::{path::Path, time::Duration};
+
+    use super::{Answer, ChooserError};
+
+    /// How often `stop` is checked while the dialog is open.
+    const POLL: Duration = Duration::from_millis(200);
+
+    /// Shows Windows' dialog titled `title` to pick files, several at once, and waits for the
+    /// answer. Once `stop` says so the answer is no longer waited for; the dialog itself
+    /// can't be closed from here.
+    pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
+        let mut picked = std::pin::pin!(rfd::AsyncFileDialog::new().set_title(title).pick_files());
+        loop {
+            tokio::select! {
+                files = &mut picked => {
+                    return Ok(files.map_or(Answer::Cancelled, |files| {
+                        Answer::Picked(files.iter().map(|f| Path::to_path_buf(f.path())).collect())
+                    }));
+                }
+                () = tokio::time::sleep(POLL) => {
+                    if stop() {
+                        return Ok(Answer::Cancelled);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Shows the desktop's file dialog titled `title` to pick files to send,
 /// several at once, and waits for the answer. Gives up, closing the dialog,
 /// once `stop` says so.
 #[cfg(feature = "file-chooser")]
 pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
-    portal::pick_files(title, stop).await
+    #[cfg(not(windows))]
+    return portal::pick_files(title, stop).await;
+    #[cfg(windows)]
+    return dialog::pick_files(title, stop).await;
 }
 
 /// Without the `file-chooser` feature there's no file dialog.

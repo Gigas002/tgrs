@@ -17,9 +17,9 @@ May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`; restricted
 | `session` | The shared view-models every frontend draws from: state, `Action`, `update` → `Effects` (backend commands, scroll, text boxes) for sign-in, the chat list, the timeline, the composer, overlays and media |
 | `bridge` | Everything asked of Telegram, for every frontend: signing in, the encrypted database's key, the backend that runs commands in ordered queues and reports events, and the offline demo |
 | `credentials` | The encrypted TDLib database's key, in the system keychain (feature `keychain`) |
-| `file_chooser` | Picking files to send through the XDG desktop portal (feature `file-chooser`) |
+| `file_chooser` | Picking files to send through the XDG desktop portal, or Windows' dialog (feature `file-chooser`) |
 | `media` | Opening media in the default application and saving it to the download directory |
 | `notifier` | Desktop notifications for new messages (feature `notifications`) |
 | `photo` | Images Telegram doesn't take as photos, converted first: JPEG XL to JPEG (feature `jxl`) |
 | `attachment` | Files attached to the prompt: dropped paths, or an image pasted from the clipboard |
-| `utils` | XDG base directories and small path helpers |
+| `utils` | XDG base directories (Windows' own there) and small path helpers |

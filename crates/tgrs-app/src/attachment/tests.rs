@@ -1,6 +1,14 @@
 use super::*;
 use std::fs;
 
+/// `path` as file managers put it on the clipboard.
+fn uri(path: &Path) -> String {
+    #[cfg(windows)]
+    return crate::file_chooser::file_uri(path);
+    #[cfg(not(windows))]
+    format!("file://{}", path.display().to_string().replace(' ', "%20"))
+}
+
 /// A directory with `a.jpg` and `my photo.png`.
 fn files() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -11,6 +19,8 @@ fn files() -> (tempfile::TempDir, PathBuf, PathBuf) {
     (dir, a, spaced)
 }
 
+// Pastes are read like a shell does, where `\` escapes
+#[cfg(not(windows))]
 #[test]
 fn a_dropped_file_is_its_path() {
     let (_dir, a, _) = files();
@@ -20,6 +30,8 @@ fn a_dropped_file_is_its_path() {
     assert_eq!(dropped_files(&format!("{paste} \n")), Some(vec![a]));
 }
 
+// Pastes are read like a shell does, where `\` escapes
+#[cfg(not(windows))]
 #[test]
 fn spaces_are_quoted_or_escaped() {
     let (_dir, a, spaced) = files();
@@ -34,10 +46,11 @@ fn spaces_are_quoted_or_escaped() {
     );
 }
 
+// Pastes are read like a shell does, where `\` escapes
+#[cfg(not(windows))]
 #[test]
 fn file_uris_are_decoded() {
     let (_dir, a, spaced) = files();
-    let uri = |path: &PathBuf| format!("file://{}", path.display().to_string().replace(' ', "%20"));
     assert_eq!(
         dropped_files(&format!("{}\n{}", uri(&a), uri(&spaced))),
         Some(vec![a.clone(), spaced])
@@ -122,7 +135,6 @@ fn text_or_unknown_images_paste_nothing() {
 #[test]
 fn a_uri_list_of_files_is_those_files() {
     let (_dir, a, spaced) = files();
-    let uri = |p: &PathBuf| format!("file://{}", p.display().to_string().replace(' ', "%20"));
     let list = format!(
         "# copied by a file manager\r\n{}\r\n{}\r\n",
         uri(&a),
@@ -134,17 +146,14 @@ fn a_uri_list_of_files_is_those_files() {
 #[test]
 fn a_uri_list_with_a_link_or_a_missing_file_is_not_files() {
     let (dir, a, _) = files();
-    let file = format!("file://{}", a.display());
+    let file = uri(&a);
     assert_eq!(
         uri_list_files(&format!("{file}\nhttps://example.org/a.jpg")),
         None
     );
-    let missing = format!("file://{}", dir.path().join("gone.jxl").display());
+    let missing = uri(&dir.path().join("gone.jxl"));
     assert_eq!(uri_list_files(&format!("{file}\n{missing}")), None);
     assert_eq!(uri_list_files("# only a comment\n"), None);
     // A directory isn't a file to send.
-    assert_eq!(
-        uri_list_files(&format!("file://{}", dir.path().display())),
-        None
-    );
+    assert_eq!(uri_list_files(&uri(dir.path())), None);
 }
