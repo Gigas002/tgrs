@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 - `tgrs-rune` builds on Windows (MSVC), with the `grammers` backend and SQLite built in: Windows' file dialog, clipboard (screenshots too), notifications, and Credential Manager for the key of the session. See the README for the command.
 
+### Changed
+
+- The system keychain is opened with [`keyring`](https://github.com/open-source-cooperative/keyring-rs) (5.0 alpha, from git) in place of `keyring-core` and a store for each system. Saved keys stay valid.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
