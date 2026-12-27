@@ -712,3 +712,14 @@ database exists; publishing Linux programs with both, which don't start without 
 installed. **Cost**: a new sign-in; no secret chats; tgrs doesn't start without a connection, as
 the engine asks Telegram before it shows anything; and the switch comes before the live checks of
 [COMPLIANCE.md](COMPLIANCE.md) §3.
+
+## 2026-12-27 Windows in CI and in releases
+
+**Decision** (the user): every push builds the workspace in release mode on Windows, and runs
+clippy and the tests there, all with the default features and without `tgrs-tdlib`. A release has
+a `.zip` with each frontend for Windows next to the Linux archives. The programs link the C
+runtime statically (`.cargo/config.toml`). **Why**: the port was only ever checked by hand; and a
+program from a release has to start on a Windows without the Visual C++ redistributable.
+**Alternatives**: all three feature levels (three times the jobs for little code that depends on
+them); no programs until they are tried more. **Cost**: slower runs and more cache; the programs
+aren't signed, so Windows warns about them.

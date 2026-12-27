@@ -544,7 +544,8 @@ features you use (`default-features = false` where the defaults are heavy).
 ## 11. Quality gates: quick before every commit, all before a push
 
 `scripts/gates.sh` runs them all locally; the lint, typos, deny, test and doc workflows
-run the same commands in CI. They are heavy (clippy and tests three times), so they run
+run the same commands in CI. On Windows, CI builds everything in release mode, and runs clippy
+and the tests, at the default level only and without `tgrs-tdlib`. The gates are heavy (clippy and tests three times), so they run
 once, before a push and before a job is reported done. Every commit passes
 `scripts/gates.sh quick` (formatting, clippy and tests at the default level), so each
 commit builds and passes its tests on its own.

@@ -22,15 +22,27 @@ jobs:
             cargo_args: --workspace --release
           - name: minimal
             cargo_args: --workspace --release --no-default-features
+          # TDLib's binding is for Linux
+          - name: windows
+            os: windows-latest
+            cargo_args: --workspace --exclude tgrs-tdlib --release
 
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
 
     steps:
+      # As on Linux: the assets are reached through links, and texts end their lines in LF
+      - name: Check out links and line ends as they are
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.symlinks true
+          git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Setup TDLib
+        if: runner.os == 'Linux'
         uses: ./.github/actions/setup-tdlib
 
       - uses: dtolnay/rust-toolchain@stable

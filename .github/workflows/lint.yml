@@ -34,16 +34,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        features:
-          - ""
-          - --all-features
-          - --no-default-features
+        include:
+          - name: clippy
+            cargo_args: --workspace
+          - name: clippy (--all-features)
+            cargo_args: --workspace --all-features
+          - name: clippy (--no-default-features)
+            cargo_args: --workspace --no-default-features
+          # TDLib's binding is for Linux
+          - name: clippy (windows)
+            os: windows-latest
+            cargo_args: --workspace --exclude tgrs-tdlib
 
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
 
     steps:
+      # As on Linux: the assets are reached through links, and texts end their lines in LF
+      - name: Check out links and line ends as they are
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.symlinks true
+          git config --global core.autocrlf false
+
       - uses: actions/checkout@v7
       - name: Setup TDLib
+        if: runner.os == 'Linux'
         uses: ./.github/actions/setup-tdlib
 
       - uses: dtolnay/rust-toolchain@stable
@@ -53,6 +69,6 @@ jobs:
       - name: Build cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.features }}
-      - name: Clippy (${{ matrix.features }})
-        run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
+          key: ${{ matrix.name }}
+      - name: Clippy
+        run: cargo clippy --all-targets ${{ matrix.cargo_args }} -- -D warnings

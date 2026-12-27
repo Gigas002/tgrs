@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Quality gates (docs/ARCHITECTURE.md §11): the checks of the lint (with the crate rules),
-# typos, deny, test and doc workflows, run locally, so a green local run means green CI.
+# typos, deny, test and doc workflows, run locally, so a green local run means green CI, but for its
+# Windows jobs.
 # `quick` passes before every commit; the full run before every push and before an agent
 # reports a job done.
 #
