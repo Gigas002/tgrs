@@ -20,25 +20,13 @@ pub enum ChooserError {
     Failed,
 }
 
-/// What the portal answered (`org.freedesktop.portal.Request.Response`).
+/// What the dialog answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
     /// Files were picked; the others are skipped, e.g. remote URIs.
     Picked(Vec<PathBuf>),
     /// The dialog was closed without picking anything.
     Cancelled,
-}
-
-/// The portal's answer from its response code (0 picked, 1 cancelled,
-/// 2 failed) and the `uris` it returned. Only local files are kept.
-pub fn answer(response: u32, uris: &[String]) -> Result<Answer, ChooserError> {
-    match response {
-        0 => Ok(Answer::Picked(
-            uris.iter().filter_map(|uri| file_uri_path(uri)).collect(),
-        )),
-        1 => Ok(Answer::Cancelled),
-        _ => Err(ChooserError::Failed),
-    }
 }
 
 /// A local `file://` URI as a path, e.g. `file:///home/me/a%20b.jpg`.
@@ -72,14 +60,6 @@ fn percent_decode(text: &str) -> Option<String> {
         }
     }
     String::from_utf8(decoded).ok()
-}
-
-/// The object path of the request the portal makes for a call from the bus
-/// name `sender` (e.g. `:1.42`) with `token`, known before the call so that
-/// its answer can't be missed.
-pub fn request_path(sender: &str, token: &str) -> String {
-    let sender = sender.trim_start_matches(':').replace('.', "_");
-    format!("/org/freedesktop/portal/desktop/request/{sender}/{token}")
 }
 
 #[cfg(all(feature = "file-chooser", windows))]
