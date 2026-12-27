@@ -538,7 +538,8 @@ system `libsqlite3` when building `grammers` / `tgrs-engine`.
 
 ## 2026-12-27 `tgrs-rune` on Windows
 
-**Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27).
+**Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27) and
+"`keyring` for the system keychain" (2026-12-27).
 
 **Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
 crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
@@ -562,8 +563,9 @@ doesn't open its chat there.
 ## 2026-12-27 `tgrs-windows`: Windows' side in a crate of its own
 
 **Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): where the code is, not what it does.
-**Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27)
-and "Built-in SQLite is asked for in `tgrs-windows`" (2026-12-27).
+**Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27),
+"Built-in SQLite is asked for in `tgrs-windows`" (2026-12-27) and "`keyring` for the system
+keychain" (2026-12-27).
 
 **Decision** (the user): the clipboard, file dialog, opening of files, Credential Manager,
 directories and file name rules of Windows are the crate `tgrs-windows`, which only `tgrs-app`
@@ -607,3 +609,16 @@ use `rusqlite` itself: Cargo builds one `rusqlite` with the features all crates 
 **Why**: `tgrs-engine` stays as it was before the port. **Alternatives**: `bundled` for Windows in
 `tgrs-engine`, as it was at first. **Cost**: `tgrs-engine` built or tested on Windows without
 `tgrs-app` doesn't link, unless the system has a `sqlite3.lib`.
+
+## 2026-12-27 `keyring` for the system keychain
+
+**Partly supersedes** "`tgrs-rune` on Windows" and "`tgrs-windows`: Windows' side in a crate of
+its own" (both 2026-12-27): Credential Manager is no longer in `tgrs-windows`.
+
+**Decision** (the user): `keyring`, at the revision of 5.0.0-alpha.2, replaces `keyring-core`,
+`zbus-secret-service-keyring-store` and `windows-native-keyring-store`. It re-exports the first
+and opens the other two, in the same versions and with the same settings, so saved keys are
+found. Only its features `zsecret` and `windows` are on: each system has one store to prefer.
+**Why**: one dependency, and no `cfg` of ours for the keychain. **Alternatives**: `keyring` 4 (an
+older store for Linux); waiting for the release of 5.0. **Cost**: an alpha from git until then;
+on Windows also `regex`, for a search we don't use.

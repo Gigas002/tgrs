@@ -3,7 +3,7 @@ name = "tgrs-windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "What Windows does for tgrs: clipboard, files, credentials and directories"
+description = "What Windows does for tgrs: clipboard, files and directories"
 keywords.workspace = true
 repository.workspace = true
 
@@ -12,8 +12,6 @@ repository.workspace = true
 file-chooser = ["dep:rfd", "dep:tokio"]
 # Paste images that are on the clipboard only as a bitmap.
 images = ["dep:image"]
-# Keep secrets in Credential Manager.
-keychain = ["dep:keyring-core", "dep:windows-native-keyring-store"]
 # Build SQLite in: Windows has none. Nothing here uses it; Cargo gives `bundled` to the
 # `rusqlite` of `tgrs-engine` too, as they are one library in a build.
 sqlite = ["dep:rusqlite"]
@@ -22,13 +20,11 @@ sqlite = ["dep:rusqlite"]
 [target.'cfg(windows)'.dependencies]
 clipboard-win.workspace = true
 image = { workspace = true, optional = true, features = ["bmp"] }
-keyring-core = { workspace = true, optional = true }
 open.workspace = true
 rfd = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true, features = ["bundled"] }
 tokio = { workspace = true, optional = true }
 tracing.workspace = true
-windows-native-keyring-store = { workspace = true, optional = true }
 
 [lints]
 workspace = true

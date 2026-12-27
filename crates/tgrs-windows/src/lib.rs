@@ -13,5 +13,3 @@ pub mod dialog;
 pub mod dirs;
 #[cfg(windows)]
 pub mod files;
-#[cfg(all(windows, feature = "keychain"))]
-pub mod keychain;

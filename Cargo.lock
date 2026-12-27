@@ -5033,6 +5033,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyring"
+version = "5.0.0-alpha.2"
+source = "git+https://github.com/open-source-cooperative/keyring-rs?rev=f797aa62c385079fe4915c9b39d8aab090e07c44#f797aa62c385079fe4915c9b39d8aab090e07c44"
+dependencies = [
+ "keyring-core",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
+]
+
+[[package]]
 name = "keyring-core"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10023,7 +10033,7 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "jxl",
- "keyring-core",
+ "keyring",
  "notify-rust",
  "nucleo-matcher",
  "qrcode",
@@ -10041,7 +10051,6 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "wl-clipboard-rs",
- "zbus-secret-service-keyring-store",
 ]
 
 [[package]]
@@ -10239,13 +10248,11 @@ version = "0.4.0"
 dependencies = [
  "clipboard-win",
  "image",
- "keyring-core",
  "open",
  "rfd",
  "rusqlite",
  "tokio",
  "tracing",
- "windows-native-keyring-store",
 ]
 
 [[package]]
@@ -12579,6 +12586,7 @@ checksum = "063426e76fdec7438d56bb777f67e318a84a25c707b07e575cb8b78e10c028f8"
 dependencies = [
  "byteorder",
  "keyring-core",
+ "regex",
  "windows-sys 0.61.2",
  "zeroize",
 ]
