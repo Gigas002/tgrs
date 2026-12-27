@@ -5,8 +5,10 @@
 //! stickers, privacy, sessions, profiles, notifications, sponsored messages,
 //! expired file references, and offline/flood-wait failure injection.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
+
+use tokio::sync::Notify;
 
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
@@ -106,6 +108,10 @@ pub struct FakeServerState {
     pub file_ref_refreshes: HashMap<i32, u32>,
     /// Queued difference updates returned by `get_difference`.
     pub pending_difference: (UpdateState, Vec<EngineUpdate>),
+    /// What `next_updates` returns, in order; then it waits for more.
+    pub live_updates: VecDeque<Result<Vec<EngineUpdate>, ClientError>>,
+    /// Count of `confirm_updates` calls.
+    pub confirmed_updates: usize,
     /// Online/offline calls recorded.
     pub online_history: Vec<bool>,
     /// Typing calls recorded `(chat_id, topic)`.
@@ -181,6 +187,8 @@ impl Default for FakeServerState {
             expired_file_refs: HashSet::new(),
             file_ref_refreshes: HashMap::new(),
             pending_difference: (UpdateState::default(), Vec::new()),
+            live_updates: VecDeque::new(),
+            confirmed_updates: 0,
             online_history: Vec::new(),
             typing_calls: Vec::new(),
             drafts: HashMap::new(),
@@ -193,9 +201,24 @@ impl Default for FakeServerState {
 #[derive(Debug, Clone, Default)]
 pub struct FakeTransport {
     state: Arc<Mutex<FakeServerState>>,
+    updates_arrived: Arc<Notify>,
+    updates_confirmed: Arc<Notify>,
 }
 
 impl FakeTransport {
+    /// Lets `next_updates` return `updates`.
+    pub fn push_updates(&self, updates: Result<Vec<EngineUpdate>, ClientError>) {
+        self.state.lock().unwrap().live_updates.push_back(updates);
+        self.updates_arrived.notify_one();
+    }
+
+    /// Waits until `confirm_updates` was called `count` times.
+    pub async fn wait_for_confirmed(&self, count: usize) {
+        while self.state.lock().unwrap().confirmed_updates < count {
+            self.updates_confirmed.notified().await;
+        }
+    }
+
     /// Creates a new fake transport with default state.
     pub fn new() -> Self {
         Self::default()
@@ -431,6 +454,24 @@ impl MtprotoTransport for FakeTransport {
         let mut s = self.state.lock().unwrap();
         let res = Self::check_online(&s).map(|()| std::mem::take(&mut s.pending_difference));
         Box::pin(async move { res })
+    }
+
+    fn next_updates(&self) -> BoxFuture<'_, Result<Vec<EngineUpdate>, ClientError>> {
+        Box::pin(async move {
+            loop {
+                let next = self.state.lock().unwrap().live_updates.pop_front();
+                if let Some(updates) = next {
+                    return updates;
+                }
+                self.updates_arrived.notified().await;
+            }
+        })
+    }
+
+    fn confirm_updates(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        self.state.lock().unwrap().confirmed_updates += 1;
+        self.updates_confirmed.notify_one();
+        Box::pin(async { Ok(()) })
     }
 
     fn mark_read(

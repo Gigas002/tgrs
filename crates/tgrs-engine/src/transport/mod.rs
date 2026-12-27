@@ -201,6 +201,13 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         state: UpdateState,
     ) -> BoxFuture<'_, Result<(UpdateState, Vec<EngineUpdate>), ClientError>>;
 
+    /// Waits for Telegram's next updates: those missed since the last run first, then live ones.
+    /// They are in order and complete, so they carry no `pts`.
+    fn next_updates(&self) -> BoxFuture<'_, Result<Vec<EngineUpdate>, ClientError>>;
+
+    /// Saves that everything `next_updates` returned is applied: the next run continues after it.
+    fn confirm_updates(&self) -> BoxFuture<'_, Result<(), ClientError>>;
+
     /// Marks messages up to `max_message_id` as read.
     fn mark_read(
         &self,
@@ -607,6 +614,12 @@ impl MtprotoTransport for UnwiredTransport {
         &self,
         _state: UpdateState,
     ) -> BoxFuture<'_, Result<(UpdateState, Vec<EngineUpdate>), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    fn next_updates(&self) -> BoxFuture<'_, Result<Vec<EngineUpdate>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    fn confirm_updates(&self) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn mark_read(

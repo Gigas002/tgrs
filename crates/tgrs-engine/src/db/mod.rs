@@ -96,6 +96,34 @@ pub struct HistoryGap {
     pub max_id: i64,
 }
 
+/// Up to where Telegram's updates were applied, for the next run to continue from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamState {
+    /// Sequence number of the account's messages.
+    pub pts: i32,
+    /// Sequence number of secret chats and bots.
+    pub qts: i32,
+    /// Server time of the last update.
+    pub date: i32,
+    /// Sequence number of the packets.
+    pub seq: i32,
+    /// Channels and supergroups, which count for themselves.
+    pub channels: Vec<ChannelStreamState>,
+}
+
+/// A channel's or supergroup's part of [`StreamState`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelStreamState {
+    /// The channel, without the prefix of chat ids.
+    pub id: i64,
+    /// Sequence number of its messages.
+    pub pts: i32,
+    /// What Telegram wants to see to answer about it.
+    pub access_hash: Option<i64>,
+}
+
+const STREAM_STATE_KEY: &str = "stream_state";
+
 /// Lifecycle state of an outgoing message in the persistent send queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SendQueueState {
@@ -259,6 +287,22 @@ impl EngineDb {
             #[cfg(feature = "turso")]
             Self::Turso(t) => t.set_meta(key, value).await,
         }
+    }
+
+    /// Loads where the last run stopped receiving updates; `None` before the first.
+    pub async fn load_stream_state(&self) -> Result<Option<StreamState>, DbError> {
+        match self.get_meta(STREAM_STATE_KEY).await? {
+            Some(json) => serde_json::from_str(&json)
+                .map(Some)
+                .map_err(|e| DbError::Codec(e.to_string())),
+            None => Ok(None),
+        }
+    }
+
+    /// Saves where receiving updates stopped.
+    pub async fn save_stream_state(&self, state: &StreamState) -> Result<(), DbError> {
+        let json = serde_json::to_string(state).map_err(|e| DbError::Codec(e.to_string()))?;
+        self.set_meta(STREAM_STATE_KEY, &json).await
     }
 
     /// Loads the persisted MTProto update state (`pts`/`qts`/`date`/`seq`).

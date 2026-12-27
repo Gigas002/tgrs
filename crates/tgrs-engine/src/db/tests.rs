@@ -23,6 +23,19 @@ async fn run_shared_storage_suite(db: EngineDb) {
     db.save_update_state(state).await.unwrap();
     assert_eq!(db.load_update_state().await.unwrap(), state);
 
+    assert_eq!(db.load_stream_state().await.unwrap(), None);
+    let stream = StreamState {
+        pts: 5,
+        channels: vec![ChannelStreamState {
+            id: 7,
+            pts: 9,
+            access_hash: Some(-3),
+        }],
+        ..StreamState::default()
+    };
+    db.save_stream_state(&stream).await.unwrap();
+    assert_eq!(db.load_stream_state().await.unwrap(), Some(stream));
+
     // 2. Encrypted auth keys + rotation + logout wipe
     let key_bytes = vec![0x5Au8; 256];
     db.save_auth_key(2, "keychain-v1", &key_bytes, 1_700_000_001)
