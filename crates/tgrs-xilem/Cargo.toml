@@ -10,13 +10,13 @@ repository.workspace = true
 [features]
 default = [
     "file-chooser",
+    "grammers",
     "jxl",
     "keychain",
     "media-preview",
     "notifications",
     "sponsored-messages",
     "sqlite",
-    "tdlib",
 ]
 file-chooser = ["tgrs-app/file-chooser"]
 keychain = ["tgrs-app/keychain"]

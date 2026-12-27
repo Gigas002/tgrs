@@ -60,7 +60,7 @@ pub struct SharedSettings {
     pub telegram: TdParams,
     /// TDLib's own log.
     pub tdlib_log: TdLogging,
-    /// Where the key of the encrypted TDLib database is kept.
+    /// Where the key of the encrypted database is kept.
     pub credentials: CredentialStore,
     /// `[notifications]`.
     pub notifications: Notifications,
@@ -73,7 +73,7 @@ pub struct SharedSettings {
 pub struct Dirs {
     /// The home directory, for `~` in paths.
     pub home: PathBuf,
-    /// `$XDG_DATA_HOME`: the TDLib database's parent.
+    /// `$XDG_DATA_HOME`: the database's parent.
     pub data: PathBuf,
     /// `$XDG_STATE_HOME`: the logs' parent.
     pub state: PathBuf,

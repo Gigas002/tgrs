@@ -1,4 +1,4 @@
-//! Secrets kept outside config files: the key of the encrypted TDLib database,
+//! Secrets kept outside config files: the key of the encrypted database,
 //! stored in the system keychain (Secret Service).
 //!
 //! TDLib keeps the login session in its database; encrypting it with a key
@@ -31,7 +31,7 @@ pub enum CredentialsError {
     Random(getrandom::Error),
 }
 
-/// A credential store holding one database key per TDLib database directory.
+/// A credential store holding one key per database directory.
 pub struct Keychain {
     #[cfg(feature = "keychain")]
     store: std::sync::Arc<keyring::CredentialStore>,

@@ -27,7 +27,10 @@ fn compiled_backends_match_cargo_features() {
     #[cfg(feature = "tdlib")]
     {
         assert!(backends.contains(&BackendKind::Tdlib));
-        assert_eq!(default_backend(), Some(BackendKind::Tdlib));
+        // The backup: the default only where nothing else is built
+        if !cfg!(feature = "grammers") {
+            assert_eq!(default_backend(), Some(BackendKind::Tdlib));
+        }
         let caps = capabilities_for(BackendKind::Tdlib).unwrap();
         assert_eq!(caps.backend, BackendKind::Tdlib);
         assert!(caps.secret_chats);
@@ -39,6 +42,7 @@ fn compiled_backends_match_cargo_features() {
     #[cfg(feature = "grammers")]
     {
         assert!(backends.contains(&BackendKind::Grammers));
+        assert_eq!(default_backend(), Some(BackendKind::Grammers));
         let caps = capabilities_for(BackendKind::Grammers).unwrap();
         assert_eq!(caps.backend, BackendKind::Grammers);
         assert!(!caps.secret_chats);

@@ -70,7 +70,7 @@ fn defaults_follow_xdg() {
     assert_eq!(settings.dirs.data, data);
     assert_eq!(settings.dirs.state, state);
     assert_eq!(settings.logging.dir, state.join("logs"));
-    assert_eq!(settings.telegram.database_dir, data.join("tdlib"));
+    assert_eq!(settings.telegram.database_dir, data.join("grammers"));
     assert_eq!(settings.tdlib_log.path, state.join("tdlib.log"));
     assert_eq!(settings.telegram.api_id, DEFAULT_API_ID);
     assert_eq!(settings.telegram.api_hash, DEFAULT_API_HASH);
@@ -638,19 +638,19 @@ fn removed_privacy_keys_in_config_are_ignored() {
 }
 
 #[test]
-fn telegram_backend_defaults_to_tdlib_and_accepts_grammers() {
+fn telegram_backend_defaults_to_grammers_and_accepts_tdlib() {
     let defaults = Env::new().resolve(CliOverrides::default()).unwrap();
-    assert_eq!(defaults.telegram.backend, tgrs_client::BackendKind::Tdlib);
-    assert!(defaults.telegram.database_dir.ends_with("tdlib"));
-
-    let env = Env::new();
-    env.write_config("config.toml", "[telegram]\nbackend = \"grammers\"\n");
-    let resolved = env.resolve(CliOverrides::default()).unwrap();
     assert_eq!(
-        resolved.telegram.backend,
+        defaults.telegram.backend,
         tgrs_client::BackendKind::Grammers
     );
-    assert!(resolved.telegram.database_dir.ends_with("grammers"));
+    assert!(defaults.telegram.database_dir.ends_with("grammers"));
+
+    let env = Env::new();
+    env.write_config("config.toml", "[telegram]\nbackend = \"tdlib\"\n");
+    let resolved = env.resolve(CliOverrides::default()).unwrap();
+    assert_eq!(resolved.telegram.backend, tgrs_client::BackendKind::Tdlib);
+    assert!(resolved.telegram.database_dir.ends_with("tdlib"));
 }
 
 #[test]

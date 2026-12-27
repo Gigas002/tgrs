@@ -513,6 +513,8 @@ dependency until 0.6, and Vello's old renderer is still compiled in, for `xilem`
 
 ## 2026-12-25 Telegram API compliance, `tgrs-client` facade, and own `grammers` fork
 
+**Partly superseded** by "`grammers` is the default backend" (2026-12-27): `tdlib` is off by default.
+
 **Decision** (the user, `GRAMMERS_PLAN.md` + QA selector):
 - Remove `[privacy] appear_online` and `send_typing` to comply with Telegram API terms §1.4
   (server-side Telegram privacy settings stay; legacy config keys are ignored).
@@ -590,6 +592,8 @@ manifest too (Cargo takes no `target` section in a manifest without a package, s
 `tgrs-windows`); the versions in that crate, as they were.
 
 ## 2026-12-27 TDLib is the default backend on Windows too
+
+**Superseded** by "`grammers` is the default backend" (2026-12-27).
 
 **Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): `grammers` is the only backend
 there, but not the default one.
@@ -692,3 +696,19 @@ on zbus 6, or a zbus 5 has the fix. **Alternatives**: an `ignore` in `deny.toml`
 bug; a fork in git, one more repository to keep. **Cost**: 18,500 lines in the repository, and
 neither `cargo update` nor `cargo-deny` tells of later zbus 5 releases and advisories: they have
 to be looked up by hand.
+
+## 2026-12-27 `grammers` is the default backend
+
+**Supersedes** "TDLib is the default backend on Windows too" (2026-12-27), and the default in
+"Telegram API compliance, `tgrs-client` facade, and own `grammers` fork" (2026-12-25).
+
+**Decision** (the user): `[telegram] backend` is `grammers` by default, and so are the Cargo
+features; TDLib is the backup, in builds with `--features tdlib`. Whoever signed in through TDLib
+signs in again, or asks for `tdlib`: the default doesn't depend on which database is found. The
+published programs have no TDLib. `tgrs-tdlib` isn't in the workspace's `default-members`, so a
+plain `cargo build` needs no TDLib; the gates still cover it. **Why**: one default for every
+system, and building and publishing without TDLib. **Alternatives**: keeping TDLib where its
+database exists; publishing Linux programs with both, which don't start without the exact TDLib
+installed. **Cost**: a new sign-in; no secret chats; tgrs doesn't start without a connection, as
+the engine asks Telegram before it shows anything; and the switch comes before the live checks of
+[COMPLIANCE.md](COMPLIANCE.md) §3.

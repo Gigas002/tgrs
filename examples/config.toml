@@ -68,9 +68,9 @@
 # keep = 7
 
 [telegram]
-# Telegram backend engine: "tdlib" (default) or "grammers" (when compiled with
-# the `grammers` feature).
-# backend = "tdlib"
+# Telegram backend engine: "grammers" (default) or "tdlib" (in builds with the
+# `tdlib` feature). Each keeps its own database, so changing it means signing in again.
+# backend = "grammers"
 # Telegram API credentials from https://my.telegram.org.
 # Note: Telegram derives the session "application name" from `api_id` on the
 # server side. The built-in default (94575) is TDLib's public example ID and
@@ -78,8 +78,8 @@
 # https://my.telegram.org and set api_id + api_hash here to show "tgrs".
 # api_id = 94575
 # api_hash = "a3406de8d171bb422bb6ddf3bbd800e2"
-# TDLib database directory (default $XDG_DATA_HOME/tgrs/tdlib).
-# database_dir = "~/.local/share/tgrs/tdlib"
+# Database directory (default $XDG_DATA_HOME/tgrs/grammers, or tgrs/tdlib with TDLib).
+# database_dir = "~/.local/share/tgrs/grammers"
 # Keep information about downloaded and uploaded files between restarts.
 # use_file_database = true
 # Keep users, groups, channels and secret chats between restarts.
@@ -117,7 +117,7 @@
 # secret = ""
 
 [credentials]
-# Where the key of the encrypted TDLib database (your login session) is kept:
+# Where the key of the encrypted database (your login session) is kept:
 #   auto     - the system keychain (Secret Service) when available, otherwise
 #              the database is left unencrypted;
 #   keychain - only the system keychain; tgrs refuses to start without it;

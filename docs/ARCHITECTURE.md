@@ -34,24 +34,28 @@ crate sits in `crates/<name>/` (§2).
 Data flow at runtime:
 
 ```text
-TDLib ──updates──▶ tgrs-tdlib::client ──writes──▶ tgrs-tdlib::store ◀──reads── frontends
-                          │                                                       │
-                          └──Notification──▶ tgrs-app::bridge / run loop ◀──Cmd───┘
+Telegram ──updates──▶ tgrs-client ──writes──▶ tgrs-core::store ◀──reads── frontends
+                          │                                                  │
+                          └──Notification──▶ tgrs-app::bridge / run loop ◀─Cmd┘
                                                   │
-                                                  └──requests──▶ tgrs-tdlib::client
+                                                  └──requests──▶ tgrs-client
 ```
 
+`tgrs-client` runs one of two backends: `tgrs-engine` (`grammers`, the default) or `tgrs-tdlib`
+(feature `tdlib`).
+
 Settings precedence is `CLI > config.toml > defaults`; no environment variables besides `HOME`, the XDG ones and `EDITOR`/`VISUAL` (the default for `app.editor`) are read.
-Files live in XDG directories: config in `$XDG_CONFIG_HOME/tgrs`, the TDLib database in
-`$XDG_DATA_HOME/tgrs/tdlib` (encrypted with a key from the keychain), logs in `$XDG_STATE_HOME/tgrs`.
+Files live in XDG directories: config in `$XDG_CONFIG_HOME/tgrs`, the database in
+`$XDG_DATA_HOME/tgrs/grammers` (`tgrs/tdlib` with TDLib; encrypted with a key from the keychain), logs in `$XDG_STATE_HOME/tgrs`.
 Settings are only changed by editing these files; the UI never writes them.
 
 Each screen's state, view model and view, and each widget, have their tests in a sibling
 `tests.rs` (§1.3, §7.8); the helpers they share are in `ui/tests/mod.rs`.
 
-Native libraries are linked from the system: TDLib (`tdjson`, found with `pkg-config`)
-and libdbus (`keychain`). Media is played by external programs through `xdg-open`. CI builds TDLib at
-the pinned commit with `.github/actions/setup-tdlib`. CI runs the tests in parallel, as
+Native libraries are linked from the system: SQLite (`sqlite`; built in on Windows), libdbus
+(`keychain`), and TDLib (`tdjson`, found with `pkg-config`) with the feature `tdlib`. Media is played by
+external programs through `xdg-open`. CI builds TDLib at the pinned commit with
+`.github/actions/setup-tdlib`, for `tgrs-tdlib` is tested too. CI runs the tests in parallel, as
 `scripts/gates.sh` and `scripts/stress.sh` do.
 
 ---

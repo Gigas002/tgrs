@@ -275,7 +275,7 @@ pub enum BackendCommand {
     TerminateAllOtherSessions,
     /// Load storage usage.
     LoadStorage,
-    /// Clear TDLib cache.
+    /// Clear the cache.
     ClearCache(Option<i64>),
     /// Trim TDLib's cache to the limits in `[media]`.
     TrimCache,

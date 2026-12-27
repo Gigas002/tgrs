@@ -1,4 +1,4 @@
-//! Keeping the TDLib database encrypted with a key from the system keychain, as
+//! Keeping the database encrypted with a key from the system keychain, as
 //! `[credentials] store` asks.
 
 use std::path::Path;
@@ -20,7 +20,7 @@ pub enum DatabaseKeyError {
     Keychain(#[from] CredentialsError),
 
     /// TDLib refused the new key.
-    #[error("failed to encrypt the TDLib database: {0}")]
+    #[error("failed to encrypt the database: {0}")]
     Encrypt(String),
 }
 
@@ -32,7 +32,7 @@ pub fn open(store: CredentialStore) -> Result<Option<Keychain>, DatabaseKeyError
         CredentialStore::Auto => match blocking(Keychain::system) {
             Ok(keychain) => Ok(Some(keychain)),
             Err(e) => {
-                tracing::warn!("keychain unavailable, the TDLib database stays unencrypted: {e}");
+                tracing::warn!("keychain unavailable, the database stays unencrypted: {e}");
                 Ok(None)
             }
         },
@@ -70,12 +70,12 @@ pub async fn encrypt(
 ) -> Result<(), DatabaseKeyError> {
     match try_encrypt(client, keychain, database_dir).await {
         Ok(()) => {
-            tracing::info!("encrypted the TDLib database with a key from the keychain");
+            tracing::info!("encrypted the database with a key from the keychain");
             Ok(())
         }
         Err(e) if store == CredentialStore::Keychain => Err(e),
         Err(e) => {
-            tracing::warn!("the TDLib database stays unencrypted: {e}");
+            tracing::warn!("the database stays unencrypted: {e}");
             Ok(())
         }
     }

@@ -10,13 +10,13 @@ repository.workspace = true
 [features]
 default = [
     "file-chooser",
+    "grammers",
     "jxl",
     "keychain",
     "media-preview",
     "notifications",
     "sponsored-messages",
     "sqlite",
-    "tdlib",
 ]
 # Pick files to send in the system's file dialog.
 file-chooser = ["tgrs-linux/file-chooser", "tgrs-windows/file-chooser"]

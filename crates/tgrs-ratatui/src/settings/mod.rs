@@ -81,7 +81,7 @@ pub struct Settings {
     pub theme: Theme,
     /// Problems in `theme.toml` that were skipped, to report after logging starts.
     pub warnings: Vec<String>,
-    /// Where the key of the encrypted TDLib database is kept.
+    /// Where the key of the encrypted database is kept.
     pub credentials: CredentialStore,
     /// `[notifications]`.
     pub notifications: Notifications,

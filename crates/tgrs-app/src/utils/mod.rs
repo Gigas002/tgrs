@@ -26,7 +26,7 @@ pub enum PathsError {
 pub struct AppDirs {
     /// `config.toml`, `keymap.toml` and `theme.toml`.
     pub config: PathBuf,
-    /// TDLib database and downloaded files.
+    /// The database and downloaded files.
     pub data: PathBuf,
     /// Logs.
     pub state: PathBuf,
