@@ -11,3 +11,4 @@ May depend on: no workspace crate; restricted libraries: `wl-clipboard-rs`
 | Module | What |
 | ------ | ---- |
 | `clipboard` | The clipboard by MIME type, through the data-control protocol of Wayland compositors |
+| `dialog` | The file dialog, through the XDG desktop portal (feature `file-chooser`) |

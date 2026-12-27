@@ -7,8 +7,14 @@ description = "What Linux does for tgrs: Wayland, XDG and D-Bus services"
 keywords.workspace = true
 repository.workspace = true
 
+[features]
+# Pick files in the desktop's file dialog (XDG desktop portal).
+file-chooser = ["dep:ashpd", "ashpd/file_chooser", "dep:tokio"]
+
 # Empty on Windows
 [target.'cfg(not(windows))'.dependencies]
+ashpd = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 tracing.workspace = true
 wl-clipboard-rs.workspace = true
 

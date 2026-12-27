@@ -10171,6 +10171,8 @@ dependencies = [
 name = "tgrs-linux"
 version = "0.4.0"
 dependencies = [
+ "ashpd 0.14.3",
+ "tokio",
  "tracing",
  "wl-clipboard-rs",
 ]

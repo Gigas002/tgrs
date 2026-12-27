@@ -1,6 +1,4 @@
-//! Picking files to send in the desktop's own file dialog, through the XDG
-//! desktop portal (`org.freedesktop.portal.FileChooser`) on the session
-//! D-Bus: GNOME, KDE and wlroots desktops each show their native dialog.
+//! Picking files to send in the system's own file dialog.
 
 use std::path::PathBuf;
 #[cfg(not(feature = "file-chooser"))]
@@ -12,10 +10,10 @@ mod tests;
 /// Why the desktop's file dialog couldn't be shown.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ChooserError {
-    /// No session bus or no portal implementing the file chooser.
+    /// The system has none, e.g. no portal for it on the session bus.
     #[error("no file dialog: {0}")]
     Unavailable(String),
-    /// The portal showed the dialog but failed.
+    /// It was shown but failed.
     #[error("the file dialog failed")]
     Failed,
 }
@@ -62,84 +60,18 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-#[cfg(all(feature = "file-chooser", windows))]
-mod portal {
-    use super::{Answer, ChooserError};
-
-    /// The same with Windows' dialog.
-    pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
-        let picked = tgrs_windows::dialog::pick_files(title, stop).await;
-        Ok(picked.map_or(Answer::Cancelled, Answer::Picked))
-    }
-}
-
-#[cfg(all(feature = "file-chooser", not(windows)))]
-mod portal {
-    use std::time::Duration;
-
-    use ashpd::desktop::{ResponseError, file_chooser::SelectedFiles};
-
-    use super::{Answer, ChooserError, file_uri_path};
-
-    /// How often `stop` is checked while the dialog is open.
-    const POLL: Duration = Duration::from_millis(200);
-
-    fn map_error(e: ashpd::Error) -> ChooserError {
-        match e {
-            ashpd::Error::Response(ResponseError::Cancelled) => {
-                // Handled directly below, but kept here defensively.
-                ChooserError::Failed
-            }
-            ashpd::Error::Response(ResponseError::Other) => ChooserError::Failed,
-            other => ChooserError::Unavailable(other.to_string()),
-        }
-    }
-
-    /// Shows the dialog titled `title` to pick files, several at once, and
-    /// waits for the answer. Gives up, closing the dialog, once `stop`
-    /// says so.
-    pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
-        let request = SelectedFiles::open_file()
-            .title(title)
-            .multiple(true)
-            .modal(true)
-            .send()
-            .await
-            .map_err(map_error)?;
-
-        let mut response_fut = std::pin::pin!(async { request.response() });
-        loop {
-            tokio::select! {
-                res = &mut response_fut => {
-                    return match res {
-                        Ok(files) => Ok(Answer::Picked(
-                            files
-                                .uris()
-                                .iter()
-                                .filter_map(|uri| file_uri_path(uri.as_str()))
-                                .collect(),
-                        )),
-                        Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(Answer::Cancelled),
-                        Err(e) => Err(map_error(e)),
-                    };
-                }
-                () = tokio::time::sleep(POLL) => {
-                    if stop() {
-                        let _ = request.close().await;
-                        return Ok(Answer::Cancelled);
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Shows the desktop's file dialog titled `title` to pick files to send,
 /// several at once, and waits for the answer. Gives up, closing the dialog,
 /// once `stop` says so.
 #[cfg(feature = "file-chooser")]
 pub async fn pick_files<F: Fn() -> bool>(title: &str, stop: F) -> Result<Answer, ChooserError> {
-    portal::pick_files(title, stop).await
+    match crate::platform::dialog::pick_files(title, stop, file_uri_path).await {
+        Ok(picked) => Ok(picked.map_or(Answer::Cancelled, Answer::Picked)),
+        Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
+            Err(ChooserError::Unavailable(e.to_string()))
+        }
+        Err(_) => Err(ChooserError::Failed),
+    }
 }
 
 /// Without the `file-chooser` feature there's no file dialog.
