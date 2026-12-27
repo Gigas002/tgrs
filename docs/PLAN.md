@@ -176,6 +176,19 @@ the Windows build is checked by its author.
 - [x] 11.6 `notifications`: markup, and the click that opens the chat (`f8d051b`).
 - [x] 11.7 Full gates, stress, the program in a scratch home; a type check for Windows.
 
+### M12. `grammers` by default, and Windows in CI (`refactor/tgrs-linux`)
+
+Decided with the user (QA selector, 2026-12-27): `grammers` replaces TDLib as the default
+backend and Cargo feature, and TDLib is a backup that has to be built in; whoever used TDLib
+signs in again. CI runs clippy, the tests and the release build on Windows too, with the default
+features, and a release has a `.zip` with each program for Windows.
+
+- [ ] 12.1 `grammers` in the default features and the configuration; `tgrs-tdlib` out of
+  `default-members`; docs, and the API terms read again.
+- [ ] 12.2 `clippy (windows)`, `test (windows)` and `windows` (release build) in CI.
+- [ ] 12.3 `deploy.yml` builds without TDLib, and for Windows.
+- [ ] 12.4 The Windows jobs pass on GitHub (they can't be run here).
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
