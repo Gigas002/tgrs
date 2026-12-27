@@ -9,7 +9,7 @@ repository.workspace = true
 
 [features]
 # Pick files in Windows' own dialog.
-file-chooser = ["dep:rfd", "dep:tokio"]
+file-chooser = ["dep:rfd"]
 # Paste images that are on the clipboard only as a bitmap.
 images = ["dep:image"]
 # Build SQLite in: Windows has none. Nothing here uses it; Cargo gives `bundled` to the
@@ -23,7 +23,7 @@ image = { workspace = true, optional = true, features = ["bmp"] }
 open.workspace = true
 rfd = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true, features = ["bundled"] }
-tokio = { workspace = true, optional = true }
+tokio.workspace = true
 tracing.workspace = true
 
 [lints]

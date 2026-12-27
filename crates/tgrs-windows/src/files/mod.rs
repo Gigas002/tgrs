@@ -1,6 +1,10 @@
 //! Files: what Windows takes their names for, and opening them.
 
-use std::{ffi::OsStr, io, path::Path};
+use std::{
+    ffi::{OsStr, OsString},
+    fs, io,
+    path::Path,
+};
 
 #[cfg(test)]
 mod tests;
@@ -123,8 +127,20 @@ pub fn uri_path(path: &str) -> Option<&str> {
     }
 }
 
+/// Opens `url` in the default browser (or mail/phone application).
+pub async fn open_url(url: &str) -> io::Result<()> {
+    open(url.into()).await
+}
+
+/// Opens the file `path` with the default application.
+pub async fn open_file(path: &Path) -> io::Result<()> {
+    // Whether it can be read, before Windows shows an error of its own
+    drop(fs::File::open(path)?);
+    open(path.into()).await
+}
+
 /// Hands `target`, a path or a URL, to the program Windows has for it. `that_detached` calls
 /// `ShellExecuteExW`; `open::that` would start PowerShell.
-pub fn open(target: impl AsRef<OsStr>) -> io::Result<()> {
-    open::that_detached(target)
+async fn open(target: OsString) -> io::Result<()> {
+    tokio::task::spawn_blocking(move || open::that_detached(target)).await?
 }

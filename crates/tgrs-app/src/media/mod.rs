@@ -7,57 +7,14 @@ use std::{
 };
 use tgrs_i18n::t;
 
+use crate::platform::files;
+
 #[cfg(test)]
 mod tests;
 
-/// Extensions of programs, scripts and installers, which the default
-/// application may run instead of showing.
-#[cfg(not(windows))]
-const EXECUTABLE_EXTENSIONS: &[&str] = &[
-    "apk",
-    "appimage",
-    "bash",
-    "bat",
-    "bin",
-    "cmd",
-    "com",
-    "csh",
-    "deb",
-    "desktop",
-    "exe",
-    "fish",
-    "flatpak",
-    "flatpakref",
-    "jar",
-    "js",
-    "ksh",
-    "lnk",
-    "msi",
-    "pl",
-    "ps1",
-    "py",
-    "rb",
-    "rpm",
-    "run",
-    "scr",
-    "sh",
-    "snap",
-    "vbs",
-    "zsh",
-];
-
 /// Whether opening `path` could run it as a program.
 pub fn is_executable_type(path: &Path) -> bool {
-    #[cfg(windows)]
-    return tgrs_windows::files::is_executable_type(path);
-    #[cfg(not(windows))]
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            EXECUTABLE_EXTENSIONS
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(ext))
-        })
+    files::is_executable_type(path)
 }
 
 /// Schemes of links from messages that are opened. Others, like `file:` or
@@ -113,40 +70,14 @@ fn phone_url(target: &str) -> Option<String> {
     })
 }
 
-/// Opens `url` in the default browser (or mail/phone application) via the
-/// XDG desktop portal (`org.freedesktop.portal.OpenURI`).
-#[cfg(not(windows))]
-pub async fn open_url(url: &str) -> io::Result<()> {
-    let uri = ashpd::Uri::parse(url).map_err(|e| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            t!("media-invalid-uri", error = e.to_string()),
-        )
-    })?;
-    ashpd::desktop::open_uri::OpenFileRequest::default()
-        .send_uri(&uri)
-        .await
-        .map_err(|e| {
-            io::Error::other(t!("media-xdg-portal-openuri-failed", error = e.to_string()))
-        })?
-        .response()
-        .map_err(|e| {
-            io::Error::other(t!("media-xdg-portal-openuri-failed", error = e.to_string()))
-        })?;
-    Ok(())
-}
-
 /// Opens `url` in the default browser (or mail/phone application).
-#[cfg(windows)]
 pub async fn open_url(url: &str) -> io::Result<()> {
-    let url = url.to_owned();
-    tokio::task::spawn_blocking(move || tgrs_windows::files::open(url)).await?
+    files::open_url(url).await
 }
 
 /// Opens `path` with the default application (e.g. mpv for videos, an image
-/// viewer for photos) via the XDG desktop portal (`org.freedesktop.portal.OpenURI`).
-/// Programs and scripts are refused: received files must not run with a
-/// single key press.
+/// viewer for photos). Programs and scripts are refused: received files must
+/// not run with a single key press.
 pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
     if is_executable_type(path) {
         return Err(io::Error::new(
@@ -154,31 +85,7 @@ pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
             t!("media-not-opened-program"),
         ));
     }
-    let file = fs::File::open(path)?;
-    #[cfg(windows)]
-    {
-        drop(file);
-        let path = path.to_owned();
-        tokio::task::spawn_blocking(move || tgrs_windows::files::open(path)).await??;
-    }
-    #[cfg(not(windows))]
-    ashpd::desktop::open_uri::OpenFileRequest::default()
-        .send_file(&file)
-        .await
-        .map_err(|e| {
-            io::Error::other(t!(
-                "media-xdg-portal-openfile-failed",
-                error = e.to_string()
-            ))
-        })?
-        .response()
-        .map_err(|e| {
-            io::Error::other(t!(
-                "media-xdg-portal-openfile-failed",
-                error = e.to_string()
-            ))
-        })?;
-    Ok(())
+    files::open_file(path).await
 }
 
 /// Copies `source` into `dir` as `file_name`, without replacing existing
@@ -212,8 +119,7 @@ pub fn save_to_dir(source: &Path, dir: &Path, file_name: &str) -> io::Result<Pat
 /// A file name that stays inside the target directory: path separators and
 /// control characters are replaced, and leading dots and spaces are dropped.
 pub fn sanitize_file_name(name: &str) -> String {
-    #[cfg(windows)]
-    let name = &tgrs_windows::files::allowed_name(name);
+    let name = files::allowed_name(name);
     let sanitized: String = name
         .chars()
         .map(|c| if c.is_control() || c == '/' { '_' } else { c })

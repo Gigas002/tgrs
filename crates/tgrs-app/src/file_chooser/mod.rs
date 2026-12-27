@@ -1,6 +1,8 @@
 //! Picking files to send in the system's own file dialog.
 
 use std::path::PathBuf;
+
+use crate::platform::files;
 #[cfg(not(feature = "file-chooser"))]
 use tgrs_i18n::t;
 
@@ -31,12 +33,7 @@ pub enum Answer {
 pub fn file_uri_path(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     let path = rest.strip_prefix("localhost").unwrap_or(rest);
-    if !path.starts_with('/') {
-        return None;
-    }
-    #[cfg(windows)]
-    let path = tgrs_windows::files::uri_path(path)?;
-    percent_decode(path).map(PathBuf::from)
+    percent_decode(files::uri_path(path)?).map(PathBuf::from)
 }
 
 /// Decodes `%xx` escapes; None if they don't make UTF-8.

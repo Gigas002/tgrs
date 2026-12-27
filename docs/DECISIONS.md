@@ -645,7 +645,8 @@ and `tgrs-app` picks one of them in `lib.rs`. They have no common trait, for onl
 ever in a build, and the compiler finds a function that is missing. What tgrs decides stays in
 `tgrs-app`: which links are opened, how files are named, when a notification is shown; so does
 the keychain, as `keyring` covers both systems. Types shared by the two are the standard
-library's, such as `io::Error`. **Why**: one `cfg` in place of one in every function, and a
+library's, such as `io::Error`. `tgrs-linux` depends on `tgrs-i18n`, for the errors that name
+a portal. **Why**: one `cfg` in place of one in every function, and a
 third system is one more crate. **Alternatives**: the name `tgrs-wayland` (only the clipboard is
 Wayland's, and ARCHITECTURE.md §4.1 has the name for a crate that owns windows); moving only
 what uses `ashpd` and `wl-clipboard-rs`. **Cost**: one crate more, and a function for one system

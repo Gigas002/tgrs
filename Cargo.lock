@@ -10027,7 +10027,6 @@ dependencies = [
 name = "tgrs-app"
 version = "0.4.0"
 dependencies = [
- "ashpd 0.14.3",
  "futures",
  "getrandom 0.4.4",
  "image",
@@ -10172,6 +10171,8 @@ name = "tgrs-linux"
 version = "0.4.0"
 dependencies = [
  "ashpd 0.14.3",
+ "tempfile",
+ "tgrs-i18n",
  "tokio",
  "tracing",
  "wl-clipboard-rs",
