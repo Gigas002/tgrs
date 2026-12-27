@@ -535,3 +535,24 @@ and avoids bundling native C libraries.
 `rusqlite`; pinning sponsored messages as a sticky bar above the composer.
 **Cost**: extra feature-gate matrix coverage (`minimal` has no live backend) and requiring
 system `libsqlite3` when building `grammers` / `tgrs-engine`.
+
+## 2026-12-27 `tgrs-rune` on Windows
+
+**Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
+crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
+which holds for every other frontend. Rune draws and opens windows there by itself. The backend
+is `grammers`, also by default, because our tdlib-rs refuses any system but Linux. What the
+desktop does for tgrs has a Windows side in the same modules of `tgrs-app`: `clipboard-win`
+(clipboard), `rfd` (file dialog), `open` (links and files), `windows-native-keyring-store`
+(Credential Manager, the sibling of the store used on Linux). They are dependencies for Windows only, and
+the Linux ones for the rest. All four are safe to call, for the workspace forbids `unsafe`.
+SQLite is built in (`rusqlite`'s `bundled`): Windows has no system `libsqlite3`. More file types
+are refused as programs, and names Windows reads as devices or paths are changed on saving. An image copied only as a bitmap, as PrintScreen does, is pasted as a PNG.
+`crates/tgrs-assets/assets` and `crates/tgrs-i18n/locales` stay symbolic links, and a build
+script in each follows them, because Git for Windows checks a link out as a text file.
+**Alternatives**: TDLib on Windows (a change to the fork, and a TDLib build to install);
+`turso` for storage (experimental); `core.symlinks` in every clone (a setting to know about);
+`arboard` for the clipboard (it gives images only decoded, not the files they were).
+**Cost**: `cargo build` with the default features fails on Windows, as `tdlib` is one of them;
+CI doesn't build for Windows, so a change can break it unseen. A click on a notification
+doesn't open its chat there.

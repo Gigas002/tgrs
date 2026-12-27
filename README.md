@@ -1,6 +1,6 @@
 # tgrs
 
-An unofficial Telegram client for Linux (TUI and GUI frontends) that uses the Telegram API.
+An unofficial Telegram client for Linux (TUI and GUI frontends) that uses the Telegram API. One of the GUIs, `tgrs-rune`, also builds on [Windows](#windows).
 
 Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico Bruzzone.
 
@@ -10,7 +10,7 @@ Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico 
 
 ### Requirements
 
-`tgrs` does not download or bundle any native library. Install these system-wide with your package manager before building:
+On Linux, `tgrs` does not download or bundle any native library. Install these system-wide with your package manager before building:
 
 | Dependency                                      | Required for               | Notes                                                                                                                                                              |
 | ----------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -22,6 +22,16 @@ Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico 
 | D-Bus (`libdbus-1`)                             | `keychain`, `file-chooser` | Found with `pkg-config` (`dbus-1`); talks to the keychain and the desktop portal.                                                                                                       |
 | A Secret Service provider                       | `keychain` (default)      | E.g. GNOME Keyring or KeePassXC. Without one, `store = "auto"` leaves the TDLib database unencrypted.                                                              |
 | A notification server                           | `notifications` (default) | E.g. mako, dunst or your desktop's own; reached over D-Bus.                                                                                                        |
+
+### Windows
+
+Only `tgrs-rune` builds on Windows, with the `grammers` backend: TDLib's binding is for Linux. It needs Rust's MSVC toolchain with the Visual Studio C++ build tools, and none of the libraries above: SQLite is built in, and files, notifications and the key of the session go through Windows itself (its file dialog, toasts and Credential Manager).
+
+```sh
+cargo build --release -p tgrs-rune --no-default-features --features file-chooser,grammers,jxl,keychain,media-preview,notifications,sponsored-messages,sqlite
+```
+
+The program is `target/release/tgrs-rune.exe`; `--demo` runs it with sample chats and no account.
 
 ### Build features
 
