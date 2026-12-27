@@ -42,6 +42,15 @@ impl BaseDirs {
     }
 }
 
+/// `$XDG_CACHE_HOME`, fallback `~/.cache`; none without either.
+pub fn cache_home<F>(lookup: &F) -> Option<PathBuf>
+where
+    F: Fn(&str) -> Option<OsString>,
+{
+    absolute_var(lookup, "XDG_CACHE_HOME")
+        .or_else(|| Some(absolute_var(lookup, "HOME")?.join(".cache")))
+}
+
 fn absolute_var<F>(lookup: &F, var: &str) -> Option<PathBuf>
 where
     F: Fn(&str) -> Option<OsString>,

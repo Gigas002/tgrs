@@ -47,6 +47,17 @@ impl BaseDirs {
     }
 }
 
+/// `$XDG_CACHE_HOME`, if it is set: Windows has no directory only for caches but the temporary
+/// one.
+pub fn cache_home<F>(lookup: &F) -> Option<PathBuf>
+where
+    F: Fn(&str) -> Option<OsString>,
+{
+    lookup("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
 /// `lookup` for a program that asks for `HOME` and the XDG base directories: `HOME` is
 /// `%USERPROFILE%`, and unless they are set, the configuration is in `%APPDATA%`, data and
 /// state in `%LOCALAPPDATA%`.

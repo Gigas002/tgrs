@@ -50,3 +50,24 @@ fn without_a_home_there_are_none() {
     assert_eq!(dirs(&[]), None);
     assert_eq!(dirs(&[("HOME", "relative")]), None);
 }
+
+#[test]
+fn the_cache_is_in_the_home_unless_it_is_moved() {
+    let cache = |vars: &'static [(&str, &str)]| {
+        cache_home(&move |name: &str| {
+            let found = vars.iter().find(|(known, _)| *known == name);
+            found.map(|(_, value)| OsString::from(value))
+        })
+    };
+    assert_eq!(cache(&[]), None);
+    let home = Some("/home/u/.cache".into());
+    assert_eq!(cache(&[("HOME", "/home/u")]), home);
+    assert_eq!(
+        cache(&[("HOME", "/home/u"), ("XDG_CACHE_HOME", "relative")]),
+        home
+    );
+    assert_eq!(
+        cache(&[("HOME", "/home/u"), ("XDG_CACHE_HOME", "/cache")]),
+        Some("/cache".into())
+    );
+}
