@@ -106,7 +106,7 @@ flowchart TD
 | `tgrs-tdlib` | `tgrs-i18n`, `tgrs-core` |  | `serde_json`, `tdlib-rs` |
 | `tgrs-engine` | `tgrs-i18n`, `tgrs-core` |  | `grammers-client`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `rusqlite`, `serde_json`, `turso` |
 | `tgrs-client` | `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-engine` |  |  |
-| `tgrs-windows` |  |  | `clipboard-win`, `image`, `open`, `rfd`, `windows-native-keyring-store` |
+| `tgrs-windows` |  |  | `clipboard-win`, `image`, `open`, `rfd`, `rusqlite`, `windows-native-keyring-store` |
 | `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |

@@ -14,6 +14,9 @@ file-chooser = ["dep:rfd", "dep:tokio"]
 images = ["dep:image"]
 # Keep secrets in Credential Manager.
 keychain = ["dep:keyring-core", "dep:windows-native-keyring-store"]
+# Build SQLite in: Windows has none. Nothing here uses it; Cargo gives `bundled` to the
+# `rusqlite` of `tgrs-engine` too, as they are one library in a build.
+sqlite = ["dep:rusqlite"]
 
 # Empty on other systems
 [target.'cfg(windows)'.dependencies]
@@ -22,6 +25,7 @@ image = { workspace = true, optional = true, features = ["bmp"] }
 keyring-core = { workspace = true, optional = true }
 open.workspace = true
 rfd = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true, features = ["bundled"] }
 tokio = { workspace = true, optional = true }
 tracing.workspace = true
 windows-native-keyring-store = { workspace = true, optional = true }

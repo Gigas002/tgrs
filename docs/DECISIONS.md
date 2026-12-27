@@ -562,7 +562,8 @@ doesn't open its chat there.
 ## 2026-12-27 `tgrs-windows`: Windows' side in a crate of its own
 
 **Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): where the code is, not what it does.
-**Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27).
+**Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27)
+and "Built-in SQLite is asked for in `tgrs-windows`" (2026-12-27).
 
 **Decision** (the user): the clipboard, file dialog, opening of files, Credential Manager,
 directories and file name rules of Windows are the crate `tgrs-windows`, which only `tgrs-app`
@@ -594,3 +595,15 @@ there, but not the default one.
 Windows the configuration has to say `grammers`. **Why**: the shared configuration has no case
 for Windows. **Alternatives**: `grammers` by default there, as it was at first. **Cost**:
 without that line, tgrs can't connect on Windows; it says that `tdlib` isn't in the build.
+
+## 2026-12-27 Built-in SQLite is asked for in `tgrs-windows`
+
+**Partly supersedes** "`tgrs-windows`: Windows' side in a crate of its own" (2026-12-27): what
+can't move there.
+
+**Decision** (the user): `rusqlite`'s `bundled` is a feature `sqlite` of `tgrs-windows`, which
+`tgrs-app`'s `sqlite` turns on, and `tgrs-engine` says nothing of Windows. `tgrs-windows` doesn't
+use `rusqlite` itself: Cargo builds one `rusqlite` with the features all crates ask for.
+**Why**: `tgrs-engine` stays as it was before the port. **Alternatives**: `bundled` for Windows in
+`tgrs-engine`, as it was at first. **Cost**: `tgrs-engine` built or tested on Windows without
+`tgrs-app` doesn't link, unless the system has a `sqlite3.lib`.

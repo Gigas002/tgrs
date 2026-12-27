@@ -10242,6 +10242,7 @@ dependencies = [
  "keyring-core",
  "open",
  "rfd",
+ "rusqlite",
  "tokio",
  "tracing",
  "windows-native-keyring-store",

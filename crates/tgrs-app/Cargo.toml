@@ -40,7 +40,7 @@ tdlib = ["tgrs-client/tdlib"]
 # Compile the native Rust backend engine (`tgrs-engine`).
 grammers = ["tgrs-client/grammers"]
 # Enable default SQLite storage (`rusqlite`) inside `tgrs-engine` when `grammers` is enabled.
-sqlite = ["tgrs-client/sqlite"]
+sqlite = ["tgrs-client/sqlite", "tgrs-windows/sqlite"]
 # Enable experimental Turso storage inside `tgrs-engine`.
 turso = ["tgrs-client/turso"]
 
