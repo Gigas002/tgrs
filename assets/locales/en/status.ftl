@@ -82,7 +82,6 @@ media-cant-pick-files = Can't pick files: { $error }
 media-invalid-uri = invalid URI: { $error }
 media-xdg-portal-openuri-failed = XDG portal OpenURI failed: { $error }
 media-not-opened-program = programs and scripts aren't opened, download the file instead
-media-windows-open-failed = Windows could not open it: { $error }
 media-xdg-portal-openfile-failed = XDG portal OpenFile failed: { $error }
 
 ## messages

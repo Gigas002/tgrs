@@ -66,25 +66,3 @@ fn expand_tilde_only_expands_leading_tilde() {
     );
     assert_eq!(expand_tilde(Path::new("/abs"), home), Path::new("/abs"));
 }
-
-#[cfg(windows)]
-#[test]
-fn windows_directories_are_used_without_xdg_vars() {
-    let home = ("USERPROFILE", r"C:\Users\u");
-    let xdg = XdgDirs::from_lookup(&lookup(&[home])).unwrap();
-    assert_eq!(xdg.config_home, Path::new(r"C:\Users\u\AppData\Roaming"));
-    assert_eq!(xdg.data_home, Path::new(r"C:\Users\u\AppData\Local"));
-    assert_eq!(xdg.download_dir, Path::new(r"C:\Users\u\Downloads"));
-
-    let xdg = XdgDirs::from_lookup(&lookup(&[
-        home,
-        ("APPDATA", r"D:\Roaming"),
-        ("LOCALAPPDATA", r"D:\Local"),
-        ("XDG_STATE_HOME", r"D:\State"),
-    ]))
-    .unwrap();
-    let dirs = AppDirs::new(&xdg);
-    assert_eq!(dirs.config, Path::new(r"D:\Roaming\tgrs"));
-    assert_eq!(dirs.data, Path::new(r"D:\Local\tgrs"));
-    assert_eq!(dirs.state, Path::new(r"D:\State\tgrs"));
-}

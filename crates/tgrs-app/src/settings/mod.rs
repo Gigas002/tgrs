@@ -747,7 +747,7 @@ inline_media_max_width = 500
                 config: Some(cfg),
                 ..Default::default()
             },
-            &|k| (k == utils::HOME).then(|| home.as_os_str().to_owned()),
+            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
         )
         .unwrap();
 
@@ -778,7 +778,7 @@ inline_media_max_width = 500
                 config: Some(cfg.clone()),
                 ..Default::default()
             },
-            &|k| (k == utils::HOME).then(|| home.as_os_str().to_owned()),
+            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
         )
         .unwrap();
         assert!(shared.app.low_memory);
@@ -796,7 +796,7 @@ inline_media_max_width = 500
                 config: Some(cfg),
                 ..Default::default()
             },
-            &|k| (k == utils::HOME).then(|| home.as_os_str().to_owned()),
+            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
         )
         .unwrap();
         assert!(overridden.app.low_memory);

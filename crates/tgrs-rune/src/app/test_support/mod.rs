@@ -16,7 +16,6 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
     settings::{SharedCliOverrides, SharedSettings},
-    utils::HOME,
 };
 use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -50,11 +49,11 @@ impl DemoApp {
     /// The app just after it started.
     pub(crate) fn new() -> Self {
         let dir = if cfg!(windows) {
-            r"C:\nonexistent"
+            "C:/nonexistent"
         } else {
             "/nonexistent"
         };
-        let home = |name: &str| (name == HOME).then(|| OsString::from(dir));
+        let home = |name: &str| (name == "HOME").then(|| OsString::from(dir));
         let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
         crate::install_design(&settings.gui);
         let store = Arc::new(Store::default());

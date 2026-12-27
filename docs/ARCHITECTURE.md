@@ -14,6 +14,7 @@ onto this repository.
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` from the Fluent files of `assets/locales/` |
 | `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`); no IO, no TDLib |
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` |
+| `tgrs-windows` | Platform (Windows) | What Windows does in place of the Linux desktop services: clipboard, file dialog, opening files, Credential Manager, directories; empty on other systems |
 | `tgrs-app` | Application & services | Shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | Terminal `tokens/`, `atoms/`, `molecules/` from plain values; image previews and file explorer |
 | `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
@@ -503,7 +504,8 @@ Recurring defects found by audits of projects built this way. Check new code aga
 ### 10.1 Latest versions
 
 Use the latest stable release of every dependency; versions live in
-`[workspace.dependencies]`. Every job starts with `cargo update`, committed on its own as
+`[workspace.dependencies]`, but for the libraries only `tgrs-windows` uses, which are in its
+own manifest. Every job starts with `cargo update`, committed on its own as
 `chore: bump deps` when `Cargo.lock` changes. Updates it can't apply (a new major) and
 new APIs of updated crates are weighed for pros, cons and price, and done only if the user
 picks them (AGENTS.md rule 7). Dependabot proposes all updates in one weekly pull request

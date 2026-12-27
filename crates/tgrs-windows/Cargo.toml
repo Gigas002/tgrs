@@ -1,0 +1,32 @@
+[package]
+name = "tgrs-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What Windows does for tgrs: clipboard, files, credentials and directories"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+# Pick files in Windows' own dialog.
+file-chooser = ["dep:rfd", "dep:tokio"]
+# Paste images that are on the clipboard only as a bitmap.
+images = ["dep:image"]
+# Keep secrets in Credential Manager.
+keychain = ["dep:keyring-core", "dep:windows-native-keyring-store"]
+
+# Empty on other systems. The versions are here and not in the workspace's manifest, for no
+# other crate uses these libraries (docs/DECISIONS.md)
+[target.'cfg(windows)'.dependencies]
+clipboard-win = { version = "5", features = ["std"] }
+image = { workspace = true, optional = true, features = ["bmp"] }
+keyring-core = { workspace = true, optional = true }
+# Asks Windows itself; without the feature it starts PowerShell for that
+open = { version = "5", features = ["shellexecute-on-windows"] }
+rfd = { version = "0.18", default-features = false, optional = true }
+tokio = { workspace = true, optional = true }
+tracing.workspace = true
+windows-native-keyring-store = { version = "1", default-features = false, optional = true }
+
+[lints]
+workspace = true

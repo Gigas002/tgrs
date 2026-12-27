@@ -2,6 +2,7 @@
 
 pub mod attachment;
 pub mod bridge;
+#[cfg(not(windows))]
 pub mod clipboard;
 pub mod config;
 pub mod credentials;
@@ -13,3 +14,6 @@ pub mod photo;
 pub mod session;
 pub mod settings;
 pub mod utils;
+
+#[cfg(windows)]
+pub use tgrs_windows::clipboard;

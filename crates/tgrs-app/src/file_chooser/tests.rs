@@ -18,20 +18,6 @@ fn file_uris_become_paths() {
     );
 }
 
-#[cfg(windows)]
-#[test]
-fn file_uris_become_paths_with_a_drive() {
-    assert_eq!(
-        file_uri_path("file:///C:/Users/me/a%20b.jpg"),
-        Some(PathBuf::from(r"C:\Users\me\a b.jpg"))
-    );
-    let path = PathBuf::from(r"D:\100% #1.png");
-    assert_eq!(file_uri_path(&file_uri(&path)), Some(path));
-    // Without a drive, and on another computer
-    assert_eq!(file_uri_path("file:///home/me/a.jpg"), None);
-    assert_eq!(file_uri_path(&file_uri(r"\\server\a.jpg".as_ref())), None);
-}
-
 #[test]
 fn other_uris_are_not_local_files() {
     assert_eq!(file_uri_path("https://example.com/a.jpg"), None);

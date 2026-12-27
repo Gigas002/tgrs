@@ -1,5 +1,5 @@
 //! Secrets kept outside config files: the key of the encrypted TDLib database,
-//! stored in the system keychain (Secret Service; Credential Manager on Windows).
+//! stored in the system keychain (Secret Service).
 //!
 //! TDLib keeps the login session in its database; encrypting it with a key
 //! that only the keychain knows keeps the session safe at rest.
@@ -45,14 +45,14 @@ impl std::fmt::Debug for Keychain {
 
 #[cfg(feature = "keychain")]
 impl Keychain {
-    /// The system keychain: the Secret Service through its D-Bus API, or Windows' Credential
-    /// Manager.
+    /// The system keychain, through the Secret Service D-Bus API.
     pub fn system() -> Result<Self, CredentialsError> {
-        #[cfg(not(windows))]
-        let store = zbus_secret_service_keyring_store::Store::new()?;
-        #[cfg(windows)]
-        let store = windows_native_keyring_store::Store::new()?;
-        Ok(Self { store })
+        Ok(Self {
+            #[cfg(not(windows))]
+            store: zbus_secret_service_keyring_store::Store::new()?,
+            #[cfg(windows)]
+            store: tgrs_windows::keychain::store()?,
+        })
     }
 
     /// An in-memory store for tests.

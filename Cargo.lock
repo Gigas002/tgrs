@@ -10018,7 +10018,6 @@ name = "tgrs-app"
 version = "0.4.0"
 dependencies = [
  "ashpd 0.14.3",
- "clipboard-win",
  "futures",
  "getrandom 0.4.4",
  "image",
@@ -10027,22 +10026,20 @@ dependencies = [
  "keyring-core",
  "notify-rust",
  "nucleo-matcher",
- "open",
  "qrcode",
- "rfd",
  "serde",
  "tempfile",
  "tgrs-assets",
  "tgrs-client",
  "tgrs-core",
  "tgrs-i18n",
+ "tgrs-windows",
  "thiserror 2.0.24",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
- "windows-native-keyring-store",
  "wl-clipboard-rs",
  "zbus-secret-service-keyring-store",
 ]
@@ -10234,6 +10231,20 @@ dependencies = [
  "tgrs-i18n",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "tgrs-windows"
+version = "0.4.0"
+dependencies = [
+ "clipboard-win",
+ "image",
+ "keyring-core",
+ "open",
+ "rfd",
+ "tokio",
+ "tracing",
+ "windows-native-keyring-store",
 ]
 
 [[package]]

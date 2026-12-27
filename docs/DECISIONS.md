@@ -556,3 +556,16 @@ script in each follows them, because Git for Windows checks a link out as a text
 **Cost**: `cargo build` with the default features fails on Windows, as `tdlib` is one of them;
 CI doesn't build for Windows, so a change can break it unseen. A click on a notification
 doesn't open its chat there.
+
+## 2026-12-27 `tgrs-windows`: Windows' side in a crate of its own
+
+**Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): where the code is, not what it does.
+
+**Decision** (the user): the clipboard, file dialog, opening of files, Credential Manager,
+directories and file name rules of Windows are the crate `tgrs-windows`, which only `tgrs-app`
+depends on, and only on Windows. The versions of its libraries are in its manifest, an
+exception to keeping them in the workspace's. **Why**: the code for Linux stays as it was, but
+for a few `cfg`s that call the crate. What can't move stays: the build scripts that find the
+linked assets, SQLite's `bundled` in `tgrs-engine`, and the default backend in the
+configuration. **Alternatives**: modules inside `tgrs-app` (as it was at first: a Windows side
+next to each Linux one). **Cost**: one crate more, and versions in two places.

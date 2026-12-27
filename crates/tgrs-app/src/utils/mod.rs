@@ -17,17 +17,12 @@ pub const APP_NAME: &str = "tgrs";
 /// Why the platform's directories couldn't be found.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PathsError {
-    /// `$HOME` (`%USERPROFILE%` on Windows) isn't set.
-    #[error("{HOME} is not set or is not an absolute path")]
+    /// `$HOME` isn't set.
+    #[error("HOME is not set or is not an absolute path")]
     NoHome,
 }
 
-/// The variable that names the home directory.
-pub const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-
-/// XDG base directories, with the spec's fallbacks applied. Windows has directories of its own
-/// for the same things, which are the fallbacks there: `%APPDATA%` for the configuration,
-/// `%LOCALAPPDATA%` for data and state.
+/// XDG base directories, with the spec's fallbacks applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XdgDirs {
     /// The home directory.
@@ -50,21 +45,10 @@ impl XdgDirs {
     where
         F: Fn(&str) -> Option<OsString>,
     {
-        let home = absolute_var(lookup, HOME).ok_or(PathsError::NoHome)?;
+        #[cfg(windows)]
+        let lookup = &tgrs_windows::dirs::as_xdg(lookup);
+        let home = absolute_var(lookup, "HOME").ok_or(PathsError::NoHome)?;
         let base = |var, fallback: &str| absolute_var(lookup, var).unwrap_or(home.join(fallback));
-
-        if cfg!(windows) {
-            let windows = |xdg, var, fallback| {
-                absolute_var(lookup, xdg).unwrap_or_else(|| base(var, fallback))
-            };
-            return Ok(Self {
-                config_home: windows("XDG_CONFIG_HOME", "APPDATA", r"AppData\Roaming"),
-                data_home: windows("XDG_DATA_HOME", "LOCALAPPDATA", r"AppData\Local"),
-                state_home: windows("XDG_STATE_HOME", "LOCALAPPDATA", r"AppData\Local"),
-                download_dir: base("XDG_DOWNLOAD_DIR", "Downloads"),
-                home,
-            });
-        }
 
         Ok(Self {
             config_home: base("XDG_CONFIG_HOME", ".config"),

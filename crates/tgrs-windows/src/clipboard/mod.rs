@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use clipboard_win::{Clipboard, EnumFormats, formats, raw};
 
-use crate::file_chooser::file_uri;
+use crate::files::file_uri;
 
 #[cfg(test)]
 mod tests;
@@ -36,14 +36,14 @@ fn mime_type(name: &str) -> Option<String> {
 }
 
 /// What a bitmap is given as: a PNG, if it can be made into one.
-const BITMAP: Option<&str> = if cfg!(any(feature = "jxl", feature = "media-preview")) {
+const BITMAP: Option<&str> = if cfg!(feature = "images") {
     Some("image/png")
 } else {
     None
 };
 
 /// The bytes of a BMP file as those of a PNG.
-#[cfg(any(feature = "jxl", feature = "media-preview"))]
+#[cfg(feature = "images")]
 fn png(bmp: &[u8]) -> Result<Vec<u8>, String> {
     let image = image::load_from_memory_with_format(bmp, image::ImageFormat::Bmp)
         .map_err(|e| e.to_string())?;
@@ -54,8 +54,8 @@ fn png(bmp: &[u8]) -> Result<Vec<u8>, String> {
     Ok(png.into_inner())
 }
 
-/// Nothing decodes images without the features that need it.
-#[cfg(not(any(feature = "jxl", feature = "media-preview")))]
+/// Nothing decodes images without the feature.
+#[cfg(not(feature = "images"))]
 fn png(_: &[u8]) -> Result<Vec<u8>, String> {
     Err("tgrs was built without image support".to_owned())
 }
@@ -84,18 +84,18 @@ fn typed_formats() -> Vec<(u32, String)> {
 }
 
 /// `files` as a `text/uri-list`.
-fn uri_list(files: &[PathBuf]) -> String {
+pub fn uri_list(files: &[PathBuf]) -> String {
     files.iter().map(|file| file_uri(file) + "\r\n").collect()
 }
 
 /// The types the clipboard offers, in its order; none when it is empty.
-pub(crate) fn offered() -> Result<Vec<String>, String> {
+pub fn offered() -> Result<Vec<String>, String> {
     let _open = open()?;
     Ok(typed_formats().into_iter().map(|(_, mime)| mime).collect())
 }
 
 /// What is on the clipboard as the type `mime`.
-pub(crate) fn contents(mime: &str) -> Result<Option<Vec<u8>>, String> {
+pub fn contents(mime: &str) -> Result<Option<Vec<u8>>, String> {
     let open = open()?;
     let Some((format, _)) = typed_formats()
         .into_iter()
