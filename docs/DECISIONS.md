@@ -540,7 +540,7 @@ system `libsqlite3` when building `grammers` / `tgrs-engine`.
 
 **Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27),
 "`keyring` for the system keychain" (2026-12-27), "Symbolic links in a Windows clone"
-(2026-12-27) and "Every GUI on Windows" (2026-12-27).
+(2026-12-27), "Every GUI on Windows" (2026-12-27) and "The TUI on Windows" (2026-12-27).
 
 **Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
 crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
@@ -639,6 +639,8 @@ Windows clone without the setting doesn't build.
 
 ## 2026-12-27 Every GUI on Windows
 
+**Partly superseded** by "The TUI on Windows" (2026-12-27): the TUI builds there too.
+
 **Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): "Wayland only" (2026-12-23) no longer
 holds for the other GUIs there.
 
@@ -648,3 +650,15 @@ and start there with no change to their code, for what they need of Windows is i
 their toolkits. **Alternatives**: the TUI too (its external editor and its suspending use Unix
 calls). **Cost**: three more programs that CI doesn't build for Windows; only their demos were
 tried there.
+
+## 2026-12-27 The TUI on Windows
+
+**Partly supersedes** "`tgrs-rune` on Windows" and "Every GUI on Windows" (both 2026-12-27):
+"Wayland only" (2026-12-23) no longer holds for the TUI there, and it is no longer left out.
+
+**Decision** (the user): `tgrs-ratatui` builds on Windows too. Suspending it, and the permissions of
+the editor's temporary file, are for Unix only. Windows reports the terminal's focus unasked, so
+the focus does nothing there. **Why**: these three places were all that kept it from building and
+working. **Alternatives**: calls of `tgrs-windows` for them (there is nothing to put in their
+place). **Cost**: crossterm gives no pastes on Windows, so a pasted text comes as keys, and dropped
+files as typed paths; the default editor stays `vi`, which is seldom there.
