@@ -183,10 +183,10 @@ backend and Cargo feature, and TDLib is a backup that has to be built in; whoeve
 signs in again. CI runs clippy, the tests and the release build on Windows too, with the default
 features, and a release has a `.zip` with each program for Windows.
 
-- [ ] 12.1 `grammers` in the default features and the configuration; `tgrs-tdlib` out of
-  `default-members`; docs, and the API terms read again.
-- [ ] 12.2 `clippy (windows)`, `test (windows)` and `windows` (release build) in CI.
-- [ ] 12.3 `deploy.yml` builds without TDLib, and for Windows.
+- [x] 12.1 `grammers` in the default features and the configuration; `tgrs-tdlib` out of
+  `default-members`; docs, and the API terms read again (`08fa485`).
+- [x] 12.2 `clippy (windows)`, `test (windows)` and `windows` (release build) in CI (`f8ffe09`).
+- [x] 12.3 `deploy.yml` builds without TDLib, and for Windows (`e188f82`).
 - [ ] 12.4 The Windows jobs pass on GitHub (they can't be run here).
 
 ## Progress
@@ -217,3 +217,4 @@ features, and a release has a `.zip` with each program for Windows.
 - 10.1–10.5 (`b5e8672`..`912d706`): Telegram API terms compliance (`docs/COMPLIANCE.md`, removed online/typing toggles, unofficial notice + `recover@telegram.org`, default-on `sponsored-messages` feature across all 5 frontends); backend-neutral `tgrs-core::store::Store` and `tgrs-client` facade with zero `tdlib-rs` leakage; new `tgrs-engine` crate (keychain AEAD crypto, `rusqlite` + optional `turso` DB, flood-wait scheduler, file cache with expired-ref refresh, update applier, `MtprotoTransport`, `EngineClient`, sanitized TDLib-parity replay harness) wired behind optional `grammers` & `turso` features while keeping `tdlib` default; full audit recorded in `docs/AUDIT.md`.
 - 11.1–11.7: `tgrs-app` has one `cfg` for the system, in `lib.rs`. Checked: every gate but `deny` (zbus 5 of GPUI and Xilem has RUSTSEC-2026-0724 and no fixed version; `master` fails too); the services against a fake portal and notification server on a private bus; clippy for `x86_64-pc-windows-msvc` of `tgrs-rune` and the crates below it, without a storage feature. Not run on Windows. Found, and there before: `login_stops_when_input_ends` crashes in TDLib at exit in about one of eight runs under load, and quitting doesn't close the portal's file dialog, for `ashpd` waits for the answer in `send`.
 - After M11: the new commits of PR #19 (the TUI on Windows, every GUI documented there) are merged. `deny` passes: `patches/zbus` is zbus 5.19.0 with the fix of RUSTSEC-2026-0724 (`ad84367`), to be removed once GPUI and Xilem are on zbus 6.
+- 12.1–12.3: Checked: clippy for `x86_64-pc-windows-msvc` of the whole workspace and its tests, but `tgrs-tdlib`, as the CI job runs it; the workflows with `actionlint`; the default release build of `tgrs-ratatui` doesn't link TDLib. Not run yet: the tests, the linking and the programs on Windows. Found while reading the API terms again: `tgrs-engine` keeps received self-destructing media (docs/COMPLIANCE.md §1).
