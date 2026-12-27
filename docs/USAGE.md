@@ -252,7 +252,7 @@ Previews already downloaded always show. Files are only downloaded otherwise whe
 | TDLib database key                         | the system keychain, service `tgrs` (see `[credentials]`)                       |
 | Downloads                                  | `app.download_dir`, default `$XDG_DOWNLOAD_DIR` or `~/Downloads`               |
 
-On Windows the XDG variables work too; without them, the configuration is in `%APPDATA%\tgrs`, the database and the logs in `%LOCALAPPDATA%\tgrs`, and downloads in `%USERPROFILE%\Downloads`. The default backend there is `grammers`.
+On Windows the XDG variables work too; without them, the configuration is in `%APPDATA%\tgrs`, the database and the logs in `%LOCALAPPDATA%\tgrs`, and downloads in `%USERPROFILE%\Downloads`. The backend has to be set there: `backend = "grammers"` under `[telegram]` ([README](../README.md#windows)).
 
 Settings are resolved as `CLI > config.toml > defaults`; tgrs reads no environment variables of its own, besides `$EDITOR` and `$VISUAL` for the editor. They are only changed by editing the files: `tgrs` never writes to them and has no settings UI. A file passed with `--config`, `--keymap` or `--theme` must exist.
 

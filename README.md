@@ -31,7 +31,12 @@ Only `tgrs-rune` builds on Windows, with the `grammers` backend: TDLib's binding
 cargo build --release -p tgrs-rune --no-default-features --features file-chooser,grammers,jxl,keychain,media-preview,notifications,sponsored-messages,sqlite
 ```
 
-The program is `target/release/tgrs-rune.exe`; `--demo` runs it with sample chats and no account.
+The program is `target/release/tgrs-rune.exe`; `--demo` runs it with sample chats and no account. To sign in, choose the backend in `%APPDATA%\tgrs\config.toml` first, for the default is TDLib everywhere:
+
+```toml
+[telegram]
+backend = "grammers"
+```
 
 ### Build features
 

@@ -538,6 +538,8 @@ system `libsqlite3` when building `grammers` / `tgrs-engine`.
 
 ## 2026-12-27 `tgrs-rune` on Windows
 
+**Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27).
+
 **Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
 crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
 which holds for every other frontend. Rune draws and opens windows there by itself. The backend
@@ -582,3 +584,13 @@ their own with a comment that they are only for Windows. **Why**: every version 
 without an exception to remember. **Alternatives**: the `cfg(windows)` check in the workspace's
 manifest too (Cargo takes no `target` section in a manifest without a package, so it stays in
 `tgrs-windows`); the versions in that crate, as they were.
+
+## 2026-12-27 TDLib is the default backend on Windows too
+
+**Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): `grammers` is the only backend
+there, but not the default one.
+
+**Decision** (the user): `[telegram] backend` is `tdlib` by default on every system, and on
+Windows the configuration has to say `grammers`. **Why**: the shared configuration has no case
+for Windows. **Alternatives**: `grammers` by default there, as it was at first. **Cost**:
+without that line, tgrs can't connect on Windows; it says that `tdlib` isn't in the build.
