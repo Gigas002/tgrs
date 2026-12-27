@@ -196,12 +196,12 @@ messages that were deleted or whose auto-delete timer ran out. The user decided 
 connect Telegram's updates, which the engine never received, and not to show self-destructing
 media at all.
 
-- [ ] 13.1 Self-destructing media is a text that sends the user to their phone; it's never a file.
-- [ ] 13.2 A deleted message goes from the chat, its pins, the chat list, the database and the
+- [x] 13.1 Self-destructing media is a text that sends the user to their phone; it's never a file.
+- [x] 13.2 A deleted message goes from the chat, its pins, the chat list, the database and the
   file cache; also when Telegram names only the message, not the chat.
-- [ ] 13.3 A message with an auto-delete timer goes when it runs out, without a connection too.
-- [ ] 13.4 What the history no longer has goes from the database, and so does what older versions kept.
-- [ ] 13.5 Updates arrive while tgrs runs, and those missed since the last run (`MtprotoTransport::next_updates`).
+- [x] 13.3 A message with an auto-delete timer goes when it runs out, without a connection too.
+- [x] 13.4 What the history no longer has goes from the database, and so does what older versions kept.
+- [x] 13.5 Updates arrive while tgrs runs, and those missed since the last run (`MtprotoTransport::next_updates`).
 - [ ] 13.6 Checked with a real account.
 
 ## Progress
@@ -233,3 +233,4 @@ media at all.
 - 11.1–11.7: `tgrs-app` has one `cfg` for the system, in `lib.rs`. Checked: every gate but `deny` (zbus 5 of GPUI and Xilem has RUSTSEC-2026-0724 and no fixed version; `master` fails too); the services against a fake portal and notification server on a private bus; clippy for `x86_64-pc-windows-msvc` of `tgrs-rune` and the crates below it, without a storage feature. Not run on Windows. Found, and there before: `login_stops_when_input_ends` crashes in TDLib at exit in about one of eight runs under load, and quitting doesn't close the portal's file dialog, for `ashpd` waits for the answer in `send`.
 - After M11: the new commits of PR #19 (the TUI on Windows, every GUI documented there) are merged. `deny` passes: `patches/zbus` is zbus 5.19.0 with the fix of RUSTSEC-2026-0724 (`ad84367`), to be removed once GPUI and Xilem are on zbus 6.
 - 12.1–12.3: Checked: clippy for `x86_64-pc-windows-msvc` of the whole workspace and its tests, but `tgrs-tdlib`, as the CI job runs it; the workflows with `actionlint`; the default release build of `tgrs-ratatui` doesn't link TDLib. Not run yet: the tests, the linking and the programs on Windows. Found while reading the API terms again: `tgrs-engine` keeps received self-destructing media (docs/COMPLIANCE.md §1).
+- 13.1–13.5 (`ec7c393`..`c5d740a`): Checked: updates, deletions, timers, a lost connection and the next run's start against the fake server, and each of these tests without its fix; the storage tests with SQLite and Turso. Not run yet: anything against Telegram (13.6).

@@ -723,3 +723,29 @@ program from a release has to start on a Windows without the Visual C++ redistri
 **Alternatives**: all three feature levels (three times the jobs for little code that depends on
 them); no programs until they are tried more. **Cost**: slower runs and more cache; the programs
 aren't signed, so Windows warns about them.
+
+## 2026-12-28 Self-destructing media isn't shown with `grammers`
+
+**Decision** (the user): a photo, video, voice message or file with a self-destruct timer is a
+text, "open it in Telegram on your phone"; `tgrs-engine` never learns of its file, so nothing can
+download, show or keep it. What versions up to 0.4.0 stored is deleted once, at the first start:
+it doesn't say which of it had a timer. **Why**: Telegram's API terms (§1.4) forbid keeping such
+content from disappearing, and Telegram Desktop treats media to view once the same way.
+**Alternatives**: showing it, starting its timer and deleting it afterwards: every copy in five
+frontends (cache, preview, external viewer) would have to go too. **Cost**: such media can't be
+seen in tgrs; messages and files are downloaded again after the update.
+
+## 2026-12-28 Telegram's updates in `tgrs-engine`
+
+**Decision** (the user, on receiving them; the rest follows from it): from the sign-in on, a task
+of the client asks its transport for updates and gives them to `UpdateApplier`. Order, gaps and
+lost connections are left to `grammers`' `UpdatesReceiver`; where it stopped is saved in
+`engine.db` after a batch is applied, so a crash repeats a batch and never loses one. The
+`access_hash` of channels is saved with it: without it, what was missed in a channel can't be
+asked for. Deleted messages go with their photos and files, but not stickers and GIFs, which other
+messages share. A page of history also removes the stored messages it no longer has, for Telegram
+doesn't list every deletion after a long absence. Notifications are only shown for messages of the
+last five minutes: what was missed counts as unread. **Why**: without updates, messages that were
+deleted or expired stayed, and new ones showed only after opening a chat again.
+**Alternatives**: asking `updates.getDifference` now and then, which is late, and needs the
+rules for gaps written once more. **Cost**: at a start, one request for each channel known.

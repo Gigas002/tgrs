@@ -11,10 +11,14 @@ Native Rust Telegram backend engine for `tgrs`.
   experimental `turso` backend is available behind `--features turso`.
 - **Request scheduler** (`scheduler`): single flood-wait-respecting scheduler with priority lanes
   and Telegram RPC error parsing (`FLOOD_WAIT`, `FILE_REFERENCE_EXPIRED`, `MIGRATE`, `AUTH_KEY`).
-- **File cache, update applier, transport abstraction, client, and replay verifier** (`files`,
-  `updates`, `transport`, `client`, `replay`).
+- **Updates** (`transport/grammers/updates`, `updates`): Telegram's updates from the sign-in until
+  the client closes, those missed since the last run first; the chats, messages and files they
+  change, or remove.
+- **File cache, transport abstraction, client, and replay verifier** (`files`, `transport`,
+  `client`, `replay`).
 
 ## Deliberately omitted
 
 - Secret chats (`BackendCapabilities::secret_chats == false`).
+- Self-destructing media: such a message is a text that sends the user to their phone.
 - Reading or writing TDLib's database directory or `td.binlog`.
