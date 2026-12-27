@@ -399,7 +399,10 @@ async fn handle_app_actions(
                     .terminal
                     .resize(Rect::new(0, 0, *width, *height))?;
             }
+            // Windows reports the focus unasked, and has no job control to stop with
+            #[cfg(unix)]
             Action::FocusLost => tui_backend.suspend()?,
+            #[cfg(unix)]
             Action::FocusGained => tui_backend.resume()?,
             // The editor takes the terminal until it exits
             Action::OpenEditor(text) => {

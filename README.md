@@ -1,6 +1,6 @@
 # tgrs
 
-An unofficial Telegram client for Linux (TUI and GUI frontends) that uses the Telegram API. One of the GUIs, `tgrs-rune`, also builds on [Windows](#windows).
+An unofficial Telegram client for Linux (TUI and GUI frontends) that uses the Telegram API. It also builds on [Windows](#windows).
 
 Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico Bruzzone.
 
@@ -25,7 +25,7 @@ On Linux, `tgrs` does not download or bundle any native library. Install these s
 
 ### Windows
 
-Only `tgrs-rune` builds on Windows, with the `grammers` backend: TDLib's binding is for Linux. It needs Rust's MSVC toolchain with the Visual Studio C++ build tools, and none of the libraries above: SQLite is built in, and files, notifications and the key of the session go through Windows itself (its file dialog, toasts and Credential Manager).
+All frontends build on Windows, with the `grammers` backend: TDLib's binding is for Linux. They need Rust's MSVC toolchain with the Visual Studio C++ build tools, and none of the libraries above: SQLite is built in, and files, notifications and the key of the session go through Windows itself (its file dialog, toasts and Credential Manager).
 
 The repository has symbolic links, which Git for Windows checks out as text files unless told otherwise, and then the build doesn't find the assets. Turn on Developer Mode in Windows' settings, which lets programs create links, and clone with them:
 
@@ -39,7 +39,7 @@ In a clone made without that, run `git config core.symlinks true`, delete `crate
 cargo build --release -p tgrs-rune --no-default-features --features file-chooser,grammers,jxl,keychain,media-preview,notifications,sponsored-messages,sqlite
 ```
 
-The program is `target/release/tgrs-rune.exe`; `--demo` runs it with sample chats and no account. To sign in, choose the backend in `%APPDATA%\tgrs\config.toml` first, for the default is TDLib everywhere:
+For another frontend, put `tgrs-egui`, `tgrs-gpui`, `tgrs-ratatui` or `tgrs-xilem` in place of `tgrs-rune`. The program is `target/release/tgrs-rune.exe`, or the other name; `--demo` runs it with sample chats and no account. To sign in, choose the backend in `%APPDATA%\tgrs\config.toml` first, for the default is TDLib everywhere:
 
 ```toml
 [telegram]

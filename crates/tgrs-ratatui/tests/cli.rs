@@ -2,6 +2,13 @@
 
 use std::{path::Path, process::Command};
 
+/// Where the configuration is in the home.
+const CONFIG_DIR: &str = if cfg!(windows) {
+    "AppData/Roaming/tgrs"
+} else {
+    ".config/tgrs"
+};
+
 fn tgrs(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_tgrs-ratatui"));
     command
@@ -56,13 +63,13 @@ fn files_are_managed_by_hand() {
         let output = tgrs(home.path()).args(args).output().unwrap();
         assert!(!output.status.success(), "{args:?} is not a command");
     }
-    assert!(!home.path().join(".config/tgrs").exists());
+    assert!(!home.path().join(CONFIG_DIR).exists());
 }
 
 #[test]
 fn invalid_config_is_reported() {
     let home = tempfile::tempdir().unwrap();
-    let config = home.path().join(".config/tgrs");
+    let config = home.path().join(CONFIG_DIR);
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(config.join("config.toml"), "[app\n").unwrap();
 
@@ -78,7 +85,7 @@ fn login_stops_when_input_ends() {
     // TDLib's start-up isn't logged to the terminal, and closed input quits
     // instead of asking again forever
     let home = tempfile::tempdir().unwrap();
-    let config = home.path().join(".config/tgrs");
+    let config = home.path().join(CONFIG_DIR);
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join("config.toml"),
@@ -105,7 +112,7 @@ fn login_stops_when_input_ends() {
 #[test]
 fn live_launch_without_backend_reports_clear_error() {
     let home = tempfile::tempdir().unwrap();
-    let config = home.path().join(".config/tgrs");
+    let config = home.path().join(CONFIG_DIR);
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join("config.toml"),

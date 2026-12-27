@@ -254,6 +254,8 @@ Previews already downloaded always show. Files are only downloaded otherwise whe
 
 On Windows the XDG variables work too; without them, the configuration is in `%APPDATA%\tgrs`, the database and the logs in `%LOCALAPPDATA%\tgrs`, and downloads in `%USERPROFILE%\Downloads`. The backend has to be set there: `backend = "grammers"` under `[telegram]` ([README](../README.md#windows)).
 
+The TUI gets no pastes from the terminal on Windows, only keys: files dropped on the window are typed as their paths, and a line break in a pasted text counts as `enter`, which sends the message. `alt+v` still sends files and images from the clipboard. For `alt+e`, set `app.editor` (e.g. `notepad`), as `vi` is seldom there.
+
 Settings are resolved as `CLI > config.toml > defaults`; tgrs reads no environment variables of its own, besides `$EDITOR` and `$VISUAL` for the editor. They are only changed by editing the files: `tgrs` never writes to them and has no settings UI. A file passed with `--config`, `--keymap` or `--theme` must exist.
 
 To customize, copy the files you want to change from [`examples/`](../examples/) into the config directory; missing files keep their defaults.

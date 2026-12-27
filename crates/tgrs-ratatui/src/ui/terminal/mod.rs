@@ -171,6 +171,7 @@ impl TuiBackend {
     ///
     /// # Returns
     /// * `Result<(), io::Error>` - An Ok result or an error.
+    #[cfg(unix)]
     pub fn suspend(&mut self) -> Result<(), std::io::Error> {
         tracing::info!("Suspending TuiBackend");
         self.exit();
@@ -192,6 +193,7 @@ impl TuiBackend {
     ///
     /// # Returns
     /// * `Result<(), io::Error>` - An Ok result or an error.
+    #[cfg(unix)]
     pub fn resume(&mut self) -> Result<(), std::io::Error> {
         tracing::info!("Resuming TuiBackend");
         self.enter()?;
