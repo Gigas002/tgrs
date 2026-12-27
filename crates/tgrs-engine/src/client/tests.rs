@@ -501,3 +501,45 @@ async fn messages_that_expired_while_tgrs_was_closed_are_gone_at_the_start() {
     let last = store.chats().get(&10).unwrap().last_message.clone();
     assert_eq!(last, Some(message(4)));
 }
+
+#[tokio::test]
+async fn history_forgets_what_was_deleted_meanwhile() {
+    // Regression: messages deleted while tgrs was closed stayed readable without a connection.
+    let dir = tempfile::tempdir().unwrap();
+    let message = |id| MessageEntry::plain(id, TdMessageSender::User(10), "text", 1_700_000_000);
+    let db = EngineDb::memory();
+    let stored: Vec<_> = (1..=6).map(message).collect();
+    db.upsert_messages(10, None, &stored).await.unwrap();
+    let transport = FakeTransport::new();
+    let on_server = vec![message(1), message(3), message(5)];
+    transport.state().messages.insert(10, on_server);
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), ""),
+        db.clone(),
+        Arc::new(transport.clone()),
+        RequestScheduler::new(),
+    );
+    let requests = client.requests();
+    let left = async || {
+        let left = db.load_messages(10, None, 0, 9).await.unwrap();
+        left.iter().map(MessageEntry::id).collect::<Vec<_>>()
+    };
+
+    // A page only tells about the messages it spans
+    requests.get_chat_history_batch(10, None, 0, 0, 2).await;
+    assert_eq!(left().await, [1, 2, 3, 5], "the page is 3 and 5");
+    requests.get_chat_history_batch(10, None, 3, 0, 2).await;
+    assert_eq!(left().await, [1, 3, 5]);
+
+    // Without a connection nothing is known to be gone
+    transport.state().offline = true;
+    let (messages, _) = requests.get_chat_history_batch(10, None, 0, 0, 9).await;
+    assert_eq!(messages.len(), 3);
+    assert_eq!(left().await, [1, 3, 5]);
+
+    transport.state().offline = false;
+    transport.state().messages.clear();
+    requests.get_chat_history_batch(10, None, 0, 0, 9).await;
+    assert_eq!(left().await, [0i64; 0]);
+}

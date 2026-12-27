@@ -1,5 +1,6 @@
 //! SQLite storage backend (`rusqlite`, linked against system `libsqlite3`).
 
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -426,6 +427,30 @@ impl SqliteStorage {
             }
         }
         Ok(out)
+    }
+
+    pub(crate) fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT message_id FROM messages WHERE chat_id = ?1
+                 AND message_id BETWEEN ?2 AND ?3 AND (?4 IS NULL OR topic_id = ?4)
+                 ORDER BY message_id",
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let rows = stmt
+            .query_map(
+                params![chat_id, range.start(), range.end(), topic_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        rows.collect::<Result<_, _>>()
+            .map_err(|e| DbError::Backend(e.to_string()))
     }
 
     pub(crate) fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {

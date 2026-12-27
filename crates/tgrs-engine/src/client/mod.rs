@@ -1,6 +1,7 @@
 //! Native Rust Telegram client implementation (`EngineClient`, `EngineRequests`,
 //! `EngineFiles`) backing `tgrs-client` when `backend = "grammers"`.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -1284,6 +1285,12 @@ impl Requests {
         limit: i32,
     ) -> (Vec<MessageEntry>, bool) {
         let transport = self.shared.transport.clone();
+        let cached = self
+            .shared
+            .db
+            .load_messages(chat_id, topic_id, from_message_id, limit.max(0) as usize)
+            .await
+            .unwrap_or_default();
         match self
             .shared
             .scheduler
@@ -1302,19 +1309,64 @@ impl Requests {
                     .db
                     .upsert_messages(chat_id, topic_id, &messages)
                     .await;
+                if offset == 0 {
+                    let newest_stored = cached.last().map_or(0, MessageEntry::id);
+                    self.forget_missing(
+                        chat_id,
+                        topic_id,
+                        from_message_id,
+                        newest_stored,
+                        &messages,
+                    )
+                    .await;
+                }
                 let has_more = messages.len() >= limit.max(1) as usize;
                 (messages, has_more)
             }
             Err(_) => {
-                let cached = self
-                    .shared
-                    .db
-                    .load_messages(chat_id, topic_id, from_message_id, limit.max(0) as usize)
-                    .await
-                    .unwrap_or_default();
                 let has_more = cached.len() >= limit.max(1) as usize;
                 (cached, has_more)
             }
+        }
+    }
+
+    /// Forgets the stored messages that a `page` of history before `before_id` (0: the newest)
+    /// spans and doesn't have, as they were deleted while tgrs wasn't running. `newest_stored` is
+    /// the newest message stored before the page was asked for: what came later isn't missing.
+    async fn forget_missing(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        before_id: i64,
+        newest_stored: i64,
+        page: &[MessageEntry],
+    ) {
+        let ids: HashSet<i64> = page.iter().map(MessageEntry::id).collect();
+        let oldest = ids.iter().copied().min().unwrap_or(1);
+        let newest = ids.iter().copied().max().unwrap_or(0).max(newest_stored);
+        let newest = if before_id > 0 {
+            newest.min(before_id - 1)
+        } else {
+            newest
+        };
+        let stored = self
+            .shared
+            .db
+            .message_ids(chat_id, topic_id, oldest..=newest);
+        let mut missing = stored.await.unwrap_or_default();
+        missing.retain(|id| !ids.contains(id));
+        if missing.is_empty() {
+            return;
+        }
+        let update = EngineUpdate::MessagesDeleted {
+            chat_id,
+            message_ids: missing,
+            pts: None,
+            pts_count: 0,
+        };
+        match self.shared.applier.apply(update).await {
+            Ok(outcome) => self.shared.settle(outcome).await,
+            Err(err) => tracing::warn!(chat_id, %err, "couldn't forget deleted messages"),
         }
     }
 

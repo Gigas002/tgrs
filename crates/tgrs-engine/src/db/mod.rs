@@ -7,6 +7,7 @@
 //!
 //! Never reads or modifies TDLib's database files.
 
+use std::ops::RangeInclusive;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -547,6 +548,22 @@ impl EngineDb {
             Self::Sqlite(s) => s.find_account_messages(message_ids),
             #[cfg(feature = "turso")]
             Self::Turso(t) => t.find_account_messages(message_ids).await,
+        }
+    }
+
+    /// The ids of the persisted messages of `chat_id` (and optional `topic_id`) in `range`.
+    pub async fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        match self {
+            Self::Memory(m) => m.message_ids(chat_id, topic_id, range),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.message_ids(chat_id, topic_id, range),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.message_ids(chat_id, topic_id, range).await,
         }
     }
 

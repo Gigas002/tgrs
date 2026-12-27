@@ -1,6 +1,7 @@
 //! In-memory storage backend for tests and ephemeral sessions.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
 use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
@@ -189,6 +190,24 @@ impl MemoryStorage {
             .range((MAX_CHANNEL_CHAT_ID + 1, i64::MIN)..)
             .map(|(&key, _)| key)
             .filter(|(_, id)| message_ids.contains(id))
+            .collect())
+    }
+
+    pub(crate) fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        // Not a range of the map: that panics when it ends before it starts
+        Ok(inner
+            .messages
+            .range((chat_id, i64::MIN)..=(chat_id, i64::MAX))
+            .filter(|((_, id), (topic, _))| {
+                range.contains(id) && topic_id.is_none_or(|want| *topic == want)
+            })
+            .map(|(&(_, id), _)| id)
             .collect())
     }
 

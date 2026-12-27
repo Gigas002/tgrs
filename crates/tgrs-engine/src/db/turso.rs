@@ -1,5 +1,6 @@
 //! Experimental pure-Rust SQLite-compatible storage backend using `turso`.
 
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -505,6 +506,38 @@ impl TursoStorage {
             {
                 out.push((col_i64(&row, 0)?, id));
             }
+        }
+        Ok(out)
+    }
+
+    pub(crate) async fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT message_id FROM messages WHERE chat_id = ?1
+                 AND message_id BETWEEN ?2 AND ?3 AND (?4 IS NULL OR topic_id = ?4)
+                 ORDER BY message_id",
+                params![
+                    chat_id,
+                    *range.start(),
+                    *range.end(),
+                    topic_id.map(i64::from)
+                ],
+            )
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut out = Vec::new();
+        while let Some(row) = rows
+            .next()
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?
+        {
+            out.push(col_i64(&row, 0)?);
         }
         Ok(out)
     }

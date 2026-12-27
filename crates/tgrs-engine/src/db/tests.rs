@@ -176,6 +176,26 @@ async fn run_shared_storage_suite(db: EngineDb) {
     assert_eq!(cleared, vec![file]);
     assert!(db.load_file(77).await.unwrap().is_none());
 
+    db.upsert_messages(
+        101,
+        Some(5),
+        &[MessageEntry::plain(
+            25,
+            TdMessageSender::User(101),
+            "topic",
+            1015,
+        )],
+    )
+    .await
+    .unwrap();
+    let in_range = db.message_ids(101, None, 20..=30).await.unwrap();
+    assert_eq!(in_range, [20, 25, 30]);
+    let backwards = std::ops::RangeInclusive::new(30, 20);
+    let in_topic = db.message_ids(101, Some(5), 0..=99).await.unwrap();
+    assert_eq!(in_topic, [25]);
+    assert_eq!(db.message_ids(101, None, backwards).await.unwrap(), [0; 0]);
+    db.delete_messages(101, &[25]).await.unwrap();
+
     // 7. Messages with an auto-delete timer
     let timed = MessageEntry::plain(40, TdMessageSender::User(101), "timed", 1030)
         .with_expires_at(Some(2000));
