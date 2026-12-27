@@ -539,8 +539,8 @@ system `libsqlite3` when building `grammers` / `tgrs-engine`.
 ## 2026-12-27 `tgrs-rune` on Windows
 
 **Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27),
-"`keyring` for the system keychain" (2026-12-27) and "Symbolic links in a Windows clone"
-(2026-12-27).
+"`keyring` for the system keychain" (2026-12-27), "Symbolic links in a Windows clone"
+(2026-12-27) and "Every GUI on Windows" (2026-12-27).
 
 **Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
 crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
@@ -636,3 +636,15 @@ Developer Mode, as the README says. **Why**: the code has no case for Windows.
 **Alternatives**: a build script in each crate that follows a link checked out as a text file, as
 it was at first; paths out of the crate (a packaged crate wouldn't have the files). **Cost**: a
 Windows clone without the setting doesn't build.
+
+## 2026-12-27 Every GUI on Windows
+
+**Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): "Wayland only" (2026-12-23) no longer
+holds for the other GUIs there.
+
+**Decision** (the user): `tgrs-egui`, `tgrs-gpui` and `tgrs-xilem` are documented as building on
+Windows, like `tgrs-rune` and with the same features. The TUI is left out. **Why**: they build
+and start there with no change to their code, for what they need of Windows is in `tgrs-app` and
+their toolkits. **Alternatives**: the TUI too (its external editor and its suspending use Unix
+calls). **Cost**: three more programs that CI doesn't build for Windows; only their demos were
+tried there.
