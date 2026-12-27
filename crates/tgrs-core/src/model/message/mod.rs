@@ -223,6 +223,19 @@ impl MediaKind {
             Self::Document => t!("message-file"),
         }
     }
+
+    /// What stands in place of self-destructing media, which tgrs neither shows nor saves.
+    pub fn self_destructing_label(self) -> &'static str {
+        match self {
+            Self::Photo => t!("message-self-destructing-photo"),
+            Self::Video => t!("message-self-destructing-video"),
+            Self::VideoNote => t!("message-self-destructing-video-message"),
+            Self::Voice => t!("message-self-destructing-voice-message"),
+            Self::Animation | Self::Audio | Self::Sticker | Self::Document => {
+                t!("message-self-destructing-file")
+            }
+        }
+    }
 }
 
 /// A TDLib file: its id and, once downloaded, where it lives on disk.

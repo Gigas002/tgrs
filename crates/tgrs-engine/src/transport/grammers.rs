@@ -24,6 +24,7 @@ use grammers_session::types::{
 };
 use grammers_session::{BoxFuture as SessionBoxFuture, Session};
 use grammers_tl_types as tl;
+use tgrs_i18n::t;
 use tokio::sync::Mutex as AsyncMutex;
 use zeroize::Zeroizing;
 
@@ -3408,6 +3409,38 @@ fn text_lines(text: &str) -> Vec<TextLine> {
         .collect()
 }
 
+/// What to show in place of media with a self-destruct timer (`ttl_seconds`), or `None` for
+/// media without one. Telegram's API terms (§1.4) forbid keeping it from disappearing.
+fn self_destructing_label(media: &tl::enums::MessageMedia) -> Option<&'static str> {
+    let (kind, is_there) = match media {
+        tl::enums::MessageMedia::Photo(photo) => {
+            photo.ttl_seconds?;
+            let is_there = matches!(photo.photo, Some(tl::enums::Photo::Photo(_)));
+            (MediaKind::Photo, is_there)
+        }
+        tl::enums::MessageMedia::Document(document) => {
+            document.ttl_seconds?;
+            let kind = if document.round {
+                MediaKind::VideoNote
+            } else if document.voice {
+                MediaKind::Voice
+            } else if document.video {
+                MediaKind::Video
+            } else {
+                MediaKind::Document
+            };
+            let is_there = matches!(document.document, Some(tl::enums::Document::Document(_)));
+            (kind, is_there)
+        }
+        _ => return None,
+    };
+    Some(if is_there {
+        kind.self_destructing_label()
+    } else {
+        t!("message-self-destructed")
+    })
+}
+
 fn message_from_tl(
     msg: &tl::enums::Message,
     fallback_chat_id: Option<i64>,
@@ -3431,8 +3464,11 @@ fn message_from_tl(
                 }
             };
 
+            let self_destructing = m.media.as_ref().and_then(self_destructing_label);
             let mut link_preview: Option<Box<LinkPreview>> = None;
             let parsed_media: Option<Media> = match &m.media {
+                // Never a file: what isn't known can't be downloaded, shown or kept.
+                _ if self_destructing.is_some() => None,
                 Some(tl::enums::MessageMedia::Photo(mp)) => match &mp.photo {
                     Some(tl::enums::Photo::Photo(p)) => {
                         media_from_photo(p, chat_id, m.id, transport)
@@ -3468,7 +3504,23 @@ fn message_from_tl(
                 _ => None,
             };
 
-            let mut entry = if let Some(media) = parsed_media {
+            let mut entry = if let Some(label) = self_destructing {
+                let mut lines = vec![vec![TextSpan::plain(label)]];
+                lines.extend(text_lines(&m.message));
+                MessageEntry::from_parts(
+                    i64::from(m.id),
+                    sender,
+                    lines,
+                    MessageContentType::Other,
+                    None,
+                    None,
+                    m.date,
+                    m.edit_date.is_some(),
+                    m.pinned,
+                    Vec::new(),
+                    false,
+                )
+            } else if let Some(media) = parsed_media {
                 let mut lines = vec![vec![TextSpan::plain(media.summary())]];
                 lines.extend(text_lines(&m.message));
                 MessageEntry::from_parts(
@@ -3938,6 +3990,196 @@ mod tests {
                 .files
                 .contains_key(&thumb.id)
         );
+    }
+
+    pub(super) fn offline_transport() -> GrammersTransport {
+        let params = ClientParams {
+            backend: tgrs_core::client::BackendKind::Grammers,
+            api_id: 1,
+            api_hash: "test-hash".into(),
+            database_dir: std::path::PathBuf::from("/tmp/tgrs-test-unused"),
+            database_encryption_key: String::new(),
+            use_file_database: true,
+            use_chat_info_database: true,
+            use_message_database: true,
+            use_test_dc: true,
+            system_language_code: "en".into(),
+            device_model: "Linux".into(),
+            system_version: "Linux".into(),
+            application_version: "0.3.0".into(),
+            proxy: None,
+        };
+        let transport = GrammersTransport::new(params, EngineDb::memory());
+        transport.set_my_user_id(777);
+        transport
+    }
+
+    /// A message with a text and nothing else, to change from.
+    pub(super) fn tl_message(id: i32, peer: tl::enums::Peer) -> tl::types::Message {
+        tl::types::Message {
+            out: false,
+            mentioned: false,
+            media_unread: false,
+            silent: false,
+            post: false,
+            from_scheduled: false,
+            legacy: false,
+            edit_hide: false,
+            pinned: false,
+            noforwards: false,
+            invert_media: false,
+            offline: false,
+            video_processing_pending: false,
+            paid_suggested_post_stars: false,
+            paid_suggested_post_ton: false,
+            id,
+            from_id: None,
+            from_boosts_applied: None,
+            from_rank: None,
+            peer_id: peer,
+            saved_peer_id: None,
+            fwd_from: None,
+            via_bot_id: None,
+            via_business_bot_id: None,
+            guestchat_via_from: None,
+            reply_to: None,
+            date: 1_700_000_000,
+            message: "hello".into(),
+            media: None,
+            reply_markup: None,
+            entities: None,
+            views: None,
+            forwards: None,
+            replies: None,
+            edit_date: None,
+            post_author: None,
+            grouped_id: None,
+            reactions: None,
+            restriction_reason: None,
+            ttl_period: None,
+            quick_reply_shortcut_id: None,
+            effect: None,
+            factcheck: None,
+            report_delivery_until_date: None,
+            paid_message_stars: None,
+            suggested_post: None,
+            schedule_repeat_period: None,
+            summary_from_language: None,
+            rich_message: None,
+        }
+    }
+
+    fn tl_photo() -> tl::enums::Photo {
+        tl::enums::Photo::Photo(tl::types::Photo {
+            has_stickers: false,
+            id: 5555,
+            access_hash: 1234,
+            file_reference: vec![1, 2, 3],
+            date: 1_700_000_000,
+            sizes: vec![
+                tl::enums::PhotoSize::PhotoStrippedSize(tl::types::PhotoStrippedSize {
+                    r#type: "i".into(),
+                    bytes: vec![0x01, 20, 30, 0xaa, 0xbb],
+                }),
+                tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                    r#type: "y".into(),
+                    w: 1280,
+                    h: 960,
+                    size: 95_000,
+                }),
+            ],
+            video_sizes: None,
+            dc_id: 2,
+        })
+    }
+
+    fn tl_document() -> tl::enums::Document {
+        tl::enums::Document::Document(tl::types::Document {
+            id: 6666,
+            access_hash: 1234,
+            file_reference: vec![1, 2, 3],
+            date: 1_700_000_000,
+            mime_type: "video/mp4".into(),
+            size: 95_000,
+            thumbs: None,
+            video_thumbs: None,
+            dc_id: 2,
+            attributes: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn self_destructing_media_is_a_text_and_never_a_file() {
+        // Regression: `ttl_seconds` was ignored, so tgrs showed, downloaded and kept such media.
+        const VIEW_ONCE: i32 = 0x7fff_ffff;
+        let photo = |photo, ttl_seconds| {
+            tl::enums::MessageMedia::Photo(tl::types::MessageMediaPhoto {
+                spoiler: false,
+                live_photo: false,
+                photo,
+                ttl_seconds,
+                video: None,
+            })
+        };
+        let document = |document, video, round, voice| {
+            tl::enums::MessageMedia::Document(tl::types::MessageMediaDocument {
+                nopremium: false,
+                spoiler: false,
+                video,
+                round,
+                voice,
+                document,
+                alt_documents: None,
+                video_cover: None,
+                video_timestamp: None,
+                ttl_seconds: Some(VIEW_ONCE),
+            })
+        };
+        let file = || Some(tl_document());
+        let cases = [
+            (photo(Some(tl_photo()), Some(10)), "Self-destructing photo:"),
+            (
+                document(file(), true, false, false),
+                "Self-destructing video:",
+            ),
+            (
+                document(file(), true, true, false),
+                "Self-destructing video message:",
+            ),
+            (
+                document(file(), false, false, true),
+                "Self-destructing voice message:",
+            ),
+            (
+                document(file(), false, false, false),
+                "Self-destructing file:",
+            ),
+            (photo(None, Some(10)), "Self-destructed media"),
+            (document(None, true, false, false), "Self-destructed media"),
+        ];
+        let transport = offline_transport();
+        let peer = || tl::enums::Peer::User(tl::types::PeerUser { user_id: 999 });
+        let convert = |media| {
+            let message = tl::types::Message {
+                media: Some(media),
+                ..tl_message(1, peer())
+            };
+            let message = tl::enums::Message::Message(message);
+            message_from_tl(&message, None, Some(&transport)).unwrap().1
+        };
+        for (media, label) in cases {
+            let entry = convert(media);
+            assert_eq!(entry.media(), None, "{label}");
+            assert_eq!(entry.content_type(), &MessageContentType::Other);
+            assert!(!entry.can_be_forwarded(), "{label}");
+            let text = entry.message_content_to_string();
+            assert!(text.starts_with(label), "{text}");
+            assert!(text.ends_with("\nhello"), "the caption stays: {text}");
+        }
+        assert!(transport.peers.lock().unwrap().files.is_empty());
+
+        assert!(convert(photo(Some(tl_photo()), None)).media().is_some());
+        assert!(!transport.peers.lock().unwrap().files.is_empty());
     }
 
     #[test]
