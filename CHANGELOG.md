@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- `tgrs-rune` builds on Windows (MSVC), with the `grammers` backend and SQLite built in: Windows' file dialog, clipboard (screenshots too), notifications, and Credential Manager for the key of the session. See the README for the command.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
