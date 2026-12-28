@@ -280,7 +280,8 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         revoke: bool,
     ) -> BoxFuture<'_, Result<(), ClientError>>;
 
-    /// Forwards messages to another chat.
+    /// Forwards messages to another chat. Returns how many requested messages could not be
+    /// forwarded (`0` when every message succeeded), matching TDLib's contract.
     fn forward_messages(
         &self,
         chat_id: i64,
