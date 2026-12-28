@@ -140,7 +140,8 @@
 
 # Behind the messages, over the color surface.bg.
 # [background]
-# The picture's path; it may start with ~ or be relative to this file.
+# The picture's path; it may start with ~ or be relative to this file. PNG, JPEG, GIF or
+# WebP of at most 8192x8192 pixels, in a tgrs with the media-preview feature.
 #   image = "wall.png"
 # cover (cuts off what is too much), contain (shows all of it), stretch, tile or center.
 # fit = "cover"

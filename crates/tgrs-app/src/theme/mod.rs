@@ -50,6 +50,10 @@ const FONT_SIZE: f32 = 14.0;
 /// The largest size a token can have, in logical pixels.
 const MAX_SIZE: f32 = 4096.0;
 
+/// The widest and the highest a picture can be: what every graphics card takes.
+#[cfg(feature = "media-preview")]
+const MAX_PICTURE: u32 = 8192;
+
 /// How tgrs looks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Theme {
@@ -211,14 +215,41 @@ impl Chat {
     }
 }
 
+/// Why the picture at `path` can't be drawn, if so.
+#[cfg(feature = "media-preview")]
+fn unusable(path: &Path) -> Option<String> {
+    let size = image::ImageReader::open(path)
+        .and_then(image::ImageReader::with_guessed_format)
+        .map_err(image::ImageError::IoError)
+        .and_then(image::ImageReader::into_dimensions);
+    match size {
+        Err(error) => Some(format!("can't be read from {}: {error}", path.display())),
+        Ok((width, height)) if width.max(height) > MAX_PICTURE => Some(format!(
+            "has {width}x{height} pixels, more than {MAX_PICTURE}x{MAX_PICTURE}"
+        )),
+        Ok(_) => None,
+    }
+}
+
+#[cfg(not(feature = "media-preview"))]
+fn unusable(_: &Path) -> Option<String> {
+    Some("needs tgrs built with its media-preview feature".to_owned())
+}
+
 impl Background {
     fn read(&mut self, reader: &mut Reader, fields: &toml::Table, dir: &Path, home: &Path) {
         for (name, value) in fields {
             let entry = format!("[background] {name}");
             match name.as_str() {
                 "image" => {
-                    let path = reader.text(&entry, value).map(PathBuf::from);
-                    self.image = path.map(|path| dir.join(expand_tilde(&path, home)));
+                    let Some(path) = reader.text(&entry, value) else {
+                        continue;
+                    };
+                    let path = dir.join(expand_tilde(Path::new(&path), home));
+                    match unusable(&path) {
+                        None => self.image = Some(path),
+                        Some(why) => reader.skip(&entry, &why),
+                    }
                 }
                 "fit" => self.fit = reader.choice(&entry, value, &FITS).unwrap_or(self.fit),
                 "opacity" => {

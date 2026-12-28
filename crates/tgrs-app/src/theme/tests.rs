@@ -68,14 +68,52 @@ fn a_missing_file_is_none_and_a_broken_one_names_itself() {
     assert!(error.contains(FILE_NAME), "{error}");
 }
 
+#[cfg(feature = "media-preview")]
 #[test]
 fn the_background_is_found_beside_the_theme() {
-    let image = |toml: &str| read(toml).0.background.image.unwrap();
-    let beside = image("[background]\nimage = 'wall.png'");
-    assert_eq!(beside, Path::new("/themes/wall.png"));
-    let home = image("[background]\nimage = '~/wall.png'");
-    assert_eq!(home, Path::new("/home/me/wall.png"));
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, home) = (tmp.path().join("themes"), tmp.path().join("me"));
+    let read = |image: &str| {
+        let file = format!("[background]\nimage = '{image}'");
+        let (theme, warnings) = parse(&toml::from_str(&file).unwrap(), &dir, &home);
+        (theme.background.image, warnings)
+    };
+    for dir in [&dir, &home] {
+        std::fs::create_dir(dir).unwrap();
+        let picture = image::GrayImage::new(2, 2);
+        picture.save(dir.join("wall.png")).unwrap();
+    }
+    assert_eq!(read("wall.png"), (Some(dir.join("wall.png")), Vec::new()));
+    assert_eq!(
+        read("~/wall.png"),
+        (Some(home.join("wall.png")), Vec::new())
+    );
 
+    // Not there, no picture, and more than a graphics card takes
+    std::fs::write(dir.join("words.png"), "words").unwrap();
+    let wide = image::GrayImage::new(MAX_PICTURE + 1, 1);
+    wide.save(dir.join("wide.png")).unwrap();
+    for (image, why) in [
+        ("none.png", "none.png"),
+        ("words.png", "can't be read"),
+        ("wide.png", "8193x1"),
+    ] {
+        let (image, warnings) = read(image);
+        assert_eq!((image, warnings.len()), (None, 1));
+        assert!(warnings[0].contains(why), "{warnings:?}");
+    }
+}
+
+#[cfg(not(feature = "media-preview"))]
+#[test]
+fn a_background_needs_its_feature() {
+    let (theme, warnings) = read("[background]\nimage = 'wall.png'");
+    assert_eq!(theme, Theme::default());
+    assert!(warnings[0].contains("media-preview"), "{warnings:?}");
+}
+
+#[test]
+fn a_background_fits_as_the_theme_says() {
     let (theme, warnings) = read("[background]\nfit = 'tile'\nopacity = 0.4");
     assert_eq!(warnings, [""; 0]);
     assert_eq!(theme.background.fit, Fit::Tile);
