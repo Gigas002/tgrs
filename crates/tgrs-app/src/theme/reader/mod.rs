@@ -95,4 +95,39 @@ impl Reader {
         }
         number
     }
+
+    /// `true` or `false`.
+    pub fn flag(&mut self, entry: &str, value: &toml::Value) -> Option<bool> {
+        let flag = value.as_bool();
+        if flag.is_none() {
+            self.skip(entry, "must be true or false");
+        }
+        flag
+    }
+
+    /// Text that isn't empty.
+    pub fn text(&mut self, entry: &str, value: &toml::Value) -> Option<String> {
+        let text = value.as_str().map(str::trim).filter(|s| !s.is_empty());
+        if text.is_none() {
+            self.skip(entry, "must be text");
+        }
+        text.map(str::to_owned)
+    }
+
+    /// One of `choices`, by its name.
+    pub fn choice<T: Copy>(
+        &mut self,
+        entry: &str,
+        value: &toml::Value,
+        choices: &[(&str, T)],
+    ) -> Option<T> {
+        let chosen = value
+            .as_str()
+            .and_then(|text| choices.iter().find(|(name, _)| *name == text));
+        if chosen.is_none() {
+            let names: Vec<_> = choices.iter().map(|(name, _)| *name).collect();
+            self.skip(entry, &format!("must be one of {}", names.join(", ")));
+        }
+        chosen.map(|(_, choice)| *choice)
+    }
 }

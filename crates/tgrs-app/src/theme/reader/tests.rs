@@ -42,3 +42,15 @@ fn a_number_has_limits() {
     }
     assert_eq!(reader.warnings.len(), 5);
 }
+
+#[test]
+fn a_wrong_choice_names_the_right_ones() {
+    let mut reader = Reader::default();
+    let choices = [("left", 1), ("right", 2)];
+    assert_eq!(reader.choice("side", &value("'right'"), &choices), Some(2));
+    assert_eq!(reader.choice("side", &value("'up'"), &choices), None);
+    assert_eq!(
+        reader.warnings,
+        ["side must be one of left, right and was ignored"]
+    );
+}

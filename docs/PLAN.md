@@ -280,7 +280,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 14.1 `tgrs_app::theme`: `[palette]`, `[colors]` and `[sizes]` over the built-in tokens.
 - [ ] 14.2 `[fonts]`: the family, the size and the weight of each element.
 - [ ] 14.3 `[controls]`: each control's look.
-- [ ] 14.4 `[background]` and `[chat]`.
+- [x] 14.4 `[background]` and `[chat]`.
 - [ ] 14.5 `[panels]` and `[buttons]`; actions of the session by name.
 - [ ] 14.6 `theme::Watch`: tells a frontend when the file changed.
 

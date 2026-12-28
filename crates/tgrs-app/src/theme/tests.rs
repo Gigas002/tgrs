@@ -1,7 +1,11 @@
 use super::*;
 
-fn read(toml: &str) -> (Theme, Vec<String>) {
-    parse(&toml::from_str(toml).unwrap())
+pub(super) fn read(toml: &str) -> (Theme, Vec<String>) {
+    parse(
+        &toml::from_str(toml).unwrap(),
+        Path::new("/themes"),
+        Path::new("/home/me"),
+    )
 }
 
 #[test]
@@ -58,8 +62,34 @@ fn the_sections_of_the_tui_are_no_mistake() {
 fn a_missing_file_is_none_and_a_broken_one_names_itself() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
-    assert!(load(&path).unwrap().is_none());
+    assert!(load(&path, dir.path()).unwrap().is_none());
     std::fs::write(&path, "[colors").unwrap();
-    let error = load(&path).unwrap_err().to_string();
+    let error = load(&path, dir.path()).unwrap_err().to_string();
     assert!(error.contains(FILE_NAME), "{error}");
+}
+
+#[test]
+fn the_background_is_found_beside_the_theme() {
+    let image = |toml: &str| read(toml).0.background.image.unwrap();
+    let beside = image("[background]\nimage = 'wall.png'");
+    assert_eq!(beside, Path::new("/themes/wall.png"));
+    let home = image("[background]\nimage = '~/wall.png'");
+    assert_eq!(home, Path::new("/home/me/wall.png"));
+
+    let (theme, warnings) = read("[background]\nfit = 'tile'\nopacity = 0.4");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(theme.background.fit, Fit::Tile);
+    assert_eq!(theme.background.opacity, 0.4);
+    let (theme, warnings) = read("[background]\nfit = 'zoom'\nopacity = 2\nblur = 3");
+    assert_eq!(theme, Theme::default());
+    assert_eq!(warnings.len(), 3, "{warnings:?}");
+}
+
+#[test]
+fn a_compact_chat_has_smaller_gaps() {
+    let (theme, warnings) = read("[chat]\ncompact = true\navatars = false\nmedia_max_width = 200");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(theme.tokens.size("space.md"), 8.0);
+    assert!(!theme.chat.avatars);
+    assert_eq!(theme.chat.media_max_width, 200.0);
 }
