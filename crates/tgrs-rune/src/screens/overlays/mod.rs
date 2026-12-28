@@ -92,7 +92,7 @@ impl TelegramApp {
             });
         }
         if let Some((heading, members)) = vm.members {
-            let line = el().w_full().h(1.0).mt(Size::md()).fill(P::border());
+            let line = el().w_full().h(1.0).mt(Size::md()).fill(P::separator());
             body = body
                 .child(line)
                 .child(strong(heading, Size::small(), P::accent_text()));

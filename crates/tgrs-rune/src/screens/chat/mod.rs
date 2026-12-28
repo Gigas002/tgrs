@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
+use rune::{Color, Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     bridge::BackendCommand,
     session::{
@@ -41,10 +41,6 @@ use tgrs_rune_ui::{
 use super::across;
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
 
-/// Telegram Desktop's `st::msgMaxWidth`.
-const MESSAGE_WIDTH: f32 = 430.0;
-/// Width of the avatar beside a message.
-const AVATAR: f32 = 33.0;
 /// Width of a corner button.
 const CORNER: f32 = 38.0;
 /// Highest thumbnail of a link preview.
@@ -172,7 +168,7 @@ impl TelegramApp {
     fn sponsored_row(&self, s: &SponsoredVm, width: f32) -> El {
         let chat_id = s.chat_id;
         let message_id = s.message_id;
-        let max_w = (width - 32.0).clamp(80.0, MESSAGE_WIDTH);
+        let max_w = (width - 2.0 * Size::lg()).clamp(80.0, Size::bubble_width());
         let header = row()
             .w_full()
             .items_center()
@@ -213,13 +209,17 @@ impl TelegramApp {
                 )),
             );
         }
-        row().w_full().px(16.0).py(Size::sm()).child(card)
+        row().w_full().px(Size::lg()).py(Size::sm()).child(card)
     }
 
     fn message_row(&self, chat_id: i64, m: &MessageVm, width: f32) -> El {
         let above = if m.grouped { 2.0 } else { Size::sm() };
-        let column = if m.avatar_column { AVATAR + 8.0 } else { 0.0 };
-        let max_width = (width - 32.0 - column).clamp(80.0, MESSAGE_WIDTH);
+        let column = if m.avatar_column {
+            Size::message_avatar() + 8.0
+        } else {
+            0.0
+        };
+        let max_width = (width - 2.0 * Size::lg() - column).clamp(80.0, Size::bubble_width());
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
@@ -228,7 +228,7 @@ impl TelegramApp {
         let message_id = m.id;
         let mut line = row()
             .w_full()
-            .px(16.0)
+            .px(Size::lg())
             .pt(above)
             .pb(1.0)
             .items_end()
@@ -253,7 +253,7 @@ impl TelegramApp {
                 color: P::peer(m.sender_seed),
                 online: false,
             };
-            let shown = m.show_avatar.then(|| avatar(face, AVATAR));
+            let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));
             line = line.child(el().w(column).children(shown));
         }
         line.child(bubble(look, self.message(m, look.content_width())))
@@ -329,7 +329,7 @@ impl TelegramApp {
             parts.push(from.key("forwarded"));
         }
         if let Some(reply) = &m.reply {
-            parts.push(reply_quote(m.id, reply));
+            parts.push(reply_quote(m, reply));
         }
         if let Some(media) = &m.media {
             self.media(m.id, media, width, &mut parts);
@@ -338,7 +338,7 @@ impl TelegramApp {
             parts.push(self.message_text(m));
         }
         if let Some(card) = &m.link_card {
-            parts.push(self.link_card(card, width));
+            parts.push(self.link_card(card, reply_bar(m), width));
         }
         if let Some((url, shown)) = &m.bare_link {
             let link = row()
@@ -389,7 +389,7 @@ impl TelegramApp {
                 .gap(Size::sm())
                 .px(8.0)
                 .py(5.0)
-                .radius(8.0)
+                .radius(Size::radius())
                 .child(line(&**label, Size::small(), P::text_primary()).grow(1.0))
                 .child(strong(t!("gui-open"), Size::small(), P::accent_text()));
             parts.push(
@@ -421,7 +421,7 @@ impl TelegramApp {
         .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
     }
 
-    fn link_card(&self, card: &LinkCardVm, width: f32) -> El {
+    fn link_card(&self, card: &LinkCardVm, bar: Color, width: f32) -> El {
         let words = [
             (&card.site_name, P::accent_text(), true),
             (&card.title, P::text_primary(), true),
@@ -450,7 +450,7 @@ impl TelegramApp {
                 row().gap(8.0).child(words.grow(1.0)).child(picture)
             }
         };
-        quote(true, content)
+        quote(true, bar, content)
             .key("card")
             .on_press(run(open_url(&card.url)))
     }
@@ -559,7 +559,7 @@ fn corner_button(name: &'static str, face: El, unread: i32) -> El {
         .key(name)
         .label(name)
         .radius(CORNER / 2.0)
-        .fill(P::surface_elevated())
+        .fill(P::to_down())
         .hover_fill(P::surface_hover())
         .border(1.0, P::border())
         .child(face);
@@ -570,16 +570,25 @@ fn corner_button(name: &'static str, face: El, unread: i32) -> El {
     button.child(count.pin(None, Some(-5.0), Some(-3.0), None))
 }
 
-fn reply_quote(message_id: i64, reply: &ReplyVm) -> El {
+/// The color of the bar beside something quoted in the message.
+fn reply_bar(m: &MessageVm) -> Color {
+    if m.outgoing {
+        P::reply_bar_out()
+    } else {
+        P::reply_bar_in()
+    }
+}
+
+fn reply_quote(m: &MessageVm, reply: &ReplyVm) -> El {
     let words = col()
         .gap(1.0)
         .child(strong_line(&*reply.sender, Size::small(), P::accent_text()))
         .child(line(&*reply.text, Size::small(), P::text_secondary()));
-    let quoted = quote(reply.target.is_some(), words).key("reply");
+    let quoted = quote(reply.target.is_some(), reply_bar(m), words).key("reply");
     match reply.target {
         Some(target) => quoted.on_press(run(Action::JumpTo {
             message_id: target,
-            from: Some(message_id),
+            from: Some(m.id),
         })),
         None => quoted,
     }

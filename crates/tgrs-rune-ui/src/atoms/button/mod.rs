@@ -102,15 +102,15 @@ pub fn panel_button(button: PanelButton) -> El {
 
 /// A button saying `label`.
 pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
-    let raised = (P::surface_elevated(), P::surface_hover());
+    let raised = (P::surface_elevated(), P::surface_elevated_hover());
     let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::accent(), P::accent_hover())),
+        ButtonKind::Primary => (P::on_accent(), (P::button(), P::accent())),
         ButtonKind::Plain => (P::text_primary(), raised),
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (raised.0.alpha(0.0), raised.0)),
     };
     let style = Control::Button.style_unless(kind != ButtonKind::Plain);
-    let button = pressable(el().px(12.0).py(6.0).radius(8.0).center())
+    let button = pressable(el().px(12.0).py(6.0).radius(Size::radius()).center())
         .fill(fill)
         .hover_fill(hovered);
     let fg = style.foreground.unwrap_or(fg);
@@ -122,11 +122,11 @@ pub fn chip(label: impl Into<String>, active: bool) -> El {
     let (fg, fill, hovered) = if active {
         (P::on_accent(), P::accent(), P::accent_hover())
     } else {
-        let hovered = P::surface_selected_hover();
+        let hovered = P::surface_elevated_hover();
         (P::text_primary(), P::surface_elevated(), hovered)
     };
     let style = Control::Chip.style_unless(active);
-    let chip = pressable(el().px(12.0).py(4.0).radius(13.0).center())
+    let chip = pressable(el().px(12.0).py(4.0).radius(Size::pill()).center())
         .a11y_selected(active)
         .fill(fill)
         .hover_fill(hovered);
@@ -168,7 +168,7 @@ pub fn menu_item(label: impl Into<String>, danger: bool) -> El {
         .cursor(Cursor::Pointer)
         .px(x)
         .py(y)
-        .radius(8.0)
+        .radius(Size::radius())
         .focus_highlight(hovered)
         .hover_fill(hovered)
         .child(text(label, Typeface::button(), color))
@@ -176,7 +176,7 @@ pub fn menu_item(label: impl Into<String>, danger: bool) -> El {
 
 /// An emoji to pick, in a square `size` wide.
 pub fn emoji_button(emoji: &str, size: f32) -> El {
-    pressable(el().size(size, size).radius(8.0).center())
+    pressable(el().size(size, size).radius(Size::radius()).center())
         .label(emoji)
         .hover_fill(P::surface_elevated())
         .child(text(emoji, size * 0.55, P::text_primary()))

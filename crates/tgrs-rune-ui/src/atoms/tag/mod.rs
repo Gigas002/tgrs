@@ -7,7 +7,12 @@ use crate::tokens::{Control, NightPalette as P, Size, Typeface};
 
 /// A count or a sign in a colored pill.
 pub fn badge(label: impl Into<String>, bg: Color, fg: Color) -> El {
-    let badge = el().px(6.0).py(1.0).min_w(18.0).center().radius(9.0);
+    let badge = el()
+        .px(6.0)
+        .py(1.0)
+        .min_w(18.0)
+        .center()
+        .radius(Size::pill());
     let shape = Control::Badge.style().shape();
     shape
         .on(badge)
@@ -36,7 +41,7 @@ pub fn date_pill(label: impl Into<String>) -> El {
     el().px(12.0)
         .py(3.0)
         .center()
-        .radius(12.0)
+        .radius(Size::pill())
         .fill(P::date_pill())
         .child(strong(label, Size::small(), P::text_primary()))
 }

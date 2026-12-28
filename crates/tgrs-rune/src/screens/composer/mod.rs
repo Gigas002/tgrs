@@ -103,7 +103,7 @@ impl TelegramApp {
             PickerTab::Gifs => gifs(&vm),
             PickerTab::Stickers => self.stickers(&vm),
         };
-        let line = el().w_full().h(1.0).mb(6.0).fill(P::popover_border());
+        let line = el().w_full().h(1.0).mb(6.0).fill(P::separator());
         let at = self.picker_spot();
         let picker = popup(PICKER)
             .w(PICKER_WIDTH)
@@ -126,7 +126,7 @@ impl TelegramApp {
             let picture = picture.and_then(|path| self.picture(path, 60.0));
             let shown = match picture {
                 None => emoji_button(&sticker.emoji, 68.0),
-                Some(picture) => pressable(el().size(68.0, 68.0).center().radius(8.0))
+                Some(picture) => pressable(el().size(68.0, 68.0).center().radius(Size::radius()))
                     .label(&*sticker.emoji)
                     .hover_fill(P::surface_hover())
                     .child(contain(picture.pixels(), 60.0, 60.0, 0.0)),
@@ -190,7 +190,7 @@ impl TelegramApp {
 
     /// A square to pick, `size` wide: a picture, or the `caption`'s lines.
     pub(crate) fn tile(&self, size: f32, image: Option<&Path>, caption: &[&str]) -> El {
-        let tile = col().size(size, size).radius(8.0).center();
+        let tile = col().size(size, size).radius(Size::radius()).center();
         let tile = pressable(tile)
             .label(caption.join(" "))
             .fill(P::surface_elevated())

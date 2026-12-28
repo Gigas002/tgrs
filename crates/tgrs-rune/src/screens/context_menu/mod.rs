@@ -22,7 +22,7 @@ impl TelegramApp {
                 .reactions
                 .into_iter()
                 .map(|(emoji, action)| emoji_button(emoji, 30.0).key(emoji).on_press(run(action)));
-            let line = el().w_full().h(1.0).my(4.0).fill(P::popover_border());
+            let line = el().w_full().h(1.0).my(4.0).fill(P::separator());
             menu = menu.child(row().gap(4.0).children(reactions)).child(line);
         }
         let items = vm.items.into_iter().enumerate().map(|(i, item)| {

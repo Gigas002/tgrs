@@ -326,7 +326,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 18.4 The background.
 - [x] 18.5 Panels.
 - [x] 18.6 The buttons on them.
-- [ ] 18.7 Every token does something.
+- [x] 18.7 Every token does something.
 
 ### M19. The TUI
 

@@ -1,10 +1,10 @@
 //! Message bubbles: as wide as what is in them, at the left or the right.
 
-use rune::{El, col, el, row};
+use rune::{Color, El, col, el, row};
 
 use crate::{
     atoms::button::pressable,
-    tokens::{Control, NightPalette as P, Style},
+    tokens::{Control, NightPalette as P, Size, Style},
 };
 
 /// What a bubble looks like.
@@ -21,7 +21,7 @@ pub struct Bubble {
 /// Around what is in a bubble: at its sides, and over and under it.
 fn padding(outgoing: bool) -> [f32; 2] {
     let own = Control::bubble(outgoing).style().padding;
-    own.unwrap_or([12.0, 7.0])
+    own.unwrap_or_else(|| [Size::bubble_x(), Size::bubble_y()])
 }
 
 impl Bubble {
@@ -38,9 +38,9 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
         return column.padding(2.0).children(content);
     }
     let style = Control::bubble(bubble.outgoing).style();
-    let radius = style.radius.unwrap_or(12.0);
+    let radius = style.radius.unwrap_or_else(Size::bubble_radius);
     // One corner points to who wrote it
-    let tail = radius.min(4.0);
+    let tail = radius.min(Size::bubble_tail());
     let (fill, corners) = if bubble.outgoing {
         (P::bubble_out(), [radius, radius, tail, radius])
     } else {
@@ -56,10 +56,10 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     still.on(column).corners(corners).children(content)
 }
 
-/// Something quoted in a bubble: `content` beside a bar, on a darker background. It is
-/// hovered and pressed as one.
-pub fn quote(clickable: bool, content: El) -> El {
-    let bar = el().w(2.0).radius(1.0).fill(P::accent_text());
+/// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker
+/// background. It is hovered and pressed as one.
+pub fn quote(clickable: bool, bar: Color, content: El) -> El {
+    let bar = el().w(2.0).radius(1.0).fill(bar);
     let quote = row()
         .shrink()
         .radius(6.0)

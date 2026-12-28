@@ -2,7 +2,7 @@
 
 use rune::{El, TextEdit, text_input};
 
-use crate::tokens::{Control, NightPalette as P, Style, Typeface};
+use crate::tokens::{Control, NightPalette as P, Size, Style, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: f32 = 8.0;
@@ -24,8 +24,8 @@ pub enum Look {
 /// One line of text, as wide as there is space.
 pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
     let (radius, px, py) = match look {
-        Look::Search => (18.0, 14.0, 7.0),
-        Look::Field | Look::Secret { .. } => (8.0, 10.0, 8.0),
+        Look::Search => (Size::pill(), 14.0, 7.0),
+        Look::Field | Look::Secret { .. } => (Size::radius(), 10.0, 8.0),
     };
     let input = field(edit, placeholder)
         .single_line()
@@ -59,7 +59,7 @@ pub fn composer(edit: &TextEdit, placeholder: &str) -> El {
     let field = field(edit, placeholder)
         .px(x)
         .py(y)
-        .radius(8.0)
+        .radius(Size::radius())
         .max_h(row * COMPOSER_ROWS + y * 2.0);
     let padding = None;
     Style { padding, ..style }.on(field)

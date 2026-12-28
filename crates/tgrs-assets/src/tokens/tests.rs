@@ -86,6 +86,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
         ("tgrs-egui-ui", "tgrs-egui", functions),
         ("tgrs-gpui-ui", "tgrs-gpui", functions),
         ("tgrs-xilem-ui", "tgrs-xilem", fields),
+        ("tgrs-rune-ui", "tgrs-rune", functions),
     ] {
         let roles = sources(&[&format!("{design}/src/tokens")]);
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);

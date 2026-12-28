@@ -57,18 +57,28 @@ palette! {
     surface_hover = "surface.hover",
     /// Inputs, panels and hovered icon buttons.
     surface_elevated = "surface.elevated",
+    /// Hovered, what is drawn on that.
+    surface_elevated_hover = "surface.elevatedHover",
     /// The open chat.
     surface_selected = "surface.active",
     /// The open chat, hovered.
     surface_selected_hover = "surface.activeHover",
     /// Hairline between panes.
     border = "surface.border",
+    /// Lines inside a panel or a menu.
+    separator = "surface.separator",
     /// Border of menus and popovers.
     popover_border = "surface.popoverBorder",
     /// Text.
     text_primary = "text.primary",
     /// Less important text, and icons.
     text_secondary = "text.secondary",
+    /// Times in the chat list.
+    text_date = "text.date",
+    /// A folder's icon and name.
+    folder = "text.sidebar",
+    /// Those of the open folder.
+    folder_active = "text.sidebarActive",
     /// Text on an accent or a picture.
     on_accent = "text.onAccent",
     /// Time in an incoming bubble.
@@ -79,6 +89,8 @@ palette! {
     accent = "accent.primary",
     /// The blue, hovered.
     accent_hover = "accent.primaryHover",
+    /// The button for the main thing to do.
+    button = "accent.button",
     /// Links, active tabs and the send icon.
     accent_text = "text.accent",
     /// Incoming bubble.
@@ -93,6 +105,10 @@ palette! {
     badge_muted = "accent.unreadMuted",
     /// Behind dates between messages.
     date_pill = "message.serviceBg",
+    /// Beside a quote in an incoming bubble.
+    reply_bar_in = "message.inReplyBar",
+    /// Beside a quote in an outgoing bubble.
+    reply_bar_out = "message.outReplyBar",
     /// Behind a quote in a bubble.
     reply_bg = "message.replyBg",
     /// Behind code in a bubble.
@@ -101,6 +117,10 @@ palette! {
     spoiler = "message.spoiler",
     /// What destroys something, and errors.
     danger = "accent.danger",
+    /// The word before a draft.
+    draft = "accent.draft",
+    /// The round buttons over the messages.
+    to_down = "surface.toDown",
     /// Someone online.
     online = "accent.online",
     /// Selected text.

@@ -195,9 +195,9 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
 fn folder_tab(folder: &FolderVm) -> El {
     let (fg, bg) = if folder.active {
-        (P::accent_text(), P::surface_elevated())
+        (P::folder_active(), P::surface_elevated())
     } else {
-        (P::text_secondary(), P::bg())
+        (P::folder(), P::bg())
     };
     let label = if folder.active {
         strong(folder.label, Typeface::folder(), fg)

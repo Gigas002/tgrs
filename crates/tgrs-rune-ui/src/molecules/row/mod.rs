@@ -62,10 +62,11 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     let style = Control::ChatRow.style_unless(chat.selected);
     let name = style.foreground.unwrap_or_else(P::text_primary);
     let title = line(chat.title, Typeface::chat_name(), name).grow(1.0);
-    let time = text(chat.time, Typeface::time(), meta);
+    let date = if chat.selected { meta } else { P::text_date() };
+    let time = text(chat.time, Typeface::time(), date);
     let mut under = row().items_center().gap(6.0).h(20.0);
     if let Some(draft) = chat.draft {
-        under = under.child(text(draft, Typeface::chat_preview(), P::danger()));
+        under = under.child(text(draft, Typeface::chat_preview(), P::draft()));
     }
     under = under.child(line(chat.snippet, Typeface::chat_preview(), snippet).grow(1.0));
     if chat.mentioned {
@@ -126,7 +127,7 @@ pub fn two_line_row(
         .px(12.0)
         .py(8.0)
         .gap(2.0)
-        .radius(8.0)
+        .radius(Size::radius())
         .child(first);
     if !secondary.is_empty() {
         lines = lines.child(line(secondary, Size::small(), P::text_secondary()));
