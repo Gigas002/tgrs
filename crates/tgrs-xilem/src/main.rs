@@ -1,8 +1,7 @@
 //! `tgrs-xilem`: Xilem-based graphical Telegram client sharing `tgrs-core`, `tgrs-tdlib`, and `tgrs-app`.
 
-use tgrs_assets::fonts::Fonts;
 use tgrs_i18n::t;
-use tgrs_xilem_ui::tokens::font::{font_context, install_fonts};
+use tgrs_xilem_ui::tokens::default_properties;
 
 mod bridge;
 mod cli;
@@ -17,6 +16,7 @@ use clap::Parser;
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
     settings::SharedSettings,
+    theme::watch::Watch,
 };
 use tgrs_client::store::Store;
 use xilem::{Xilem, dpi::LogicalSize, window};
@@ -68,29 +68,32 @@ fn main() -> ExitCode {
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
 
-    let mut fonts = Fonts::load(&settings.theme.fonts.family, &settings.theme.fonts.fallback);
-    install_fonts(fonts.families(), fonts.code().unwrap_or_default());
+    let (sender, themes) = tokio::sync::mpsc::unbounded_channel();
+    let watch = Watch::new(settings.theme_file.clone(), settings.dirs.home.clone());
+    if let Err(e) = watch.start(move |change| sender.send(change).is_ok()) {
+        eprintln!("tgrs-gui: warning: can't watch the theme: {e}");
+    }
+
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
-    let state = AppState::new(settings, store, commands, events, pressed);
-    let theme = state.theme;
+    let (fonts, for_text) = std::sync::mpsc::channel();
+    let state = AppState::new(settings, store, (commands, events), pressed, themes, fonts);
+    // Those of the window count from the first change on
+    let properties = default_properties(state.theme);
     let app = Xilem::new(state, move |state: &mut AppState| {
         let title = state.session.window_title();
         std::iter::once(
-            window(state.window, title, app_logic(state)).with_options(|options| {
-                options
-                    .with_initial_inner_size(size)
-                    .on_close(|state: &mut AppState| state.running = false)
-            }),
+            window(state.window, title, app_logic(state))
+                .with_base_color(state.theme.palette.bg)
+                .with_default_properties(Arc::clone(&state.properties))
+                .with_options(|options| {
+                    options
+                        .with_initial_inner_size(size)
+                        .on_close(|state: &mut AppState| state.running = false)
+                }),
         )
-    })
-    .with_default_base_color(theme.palette.bg);
+    });
 
-    let ran = run::run(
-        app,
-        tgrs_xilem_ui::tokens::default_properties(theme),
-        font_context(fonts.files()),
-        shortcuts,
-    );
+    let ran = run::run(app, properties, for_text, shortcuts);
     thread.stop();
     if let Err(e) = ran {
         eprintln!("tgrs-gui: {e}");

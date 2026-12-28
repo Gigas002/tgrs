@@ -308,9 +308,25 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 16.6 The buttons on them.
 - [x] 16.7 Every token does something.
 
-### M17. Xilem, M18. Rune
+### M17. Xilem follows the theme
 
-- [ ] Each as 16.1 to 16.7, one commit a step.
+- [x] 17.1 Applied when it is saved.
+- [ ] 17.2 The font of each element.
+- [ ] 17.3 Controls.
+- [ ] 17.4 The background.
+- [ ] 17.5 Panels.
+- [ ] 17.6 The buttons on them.
+- [ ] 17.7 Every token does something.
+
+### M18. Rune follows the theme
+
+- [ ] 18.1 Applied when it is saved.
+- [ ] 18.2 The font of each element.
+- [ ] 18.3 Controls.
+- [ ] 18.4 The background.
+- [ ] 18.5 Panels.
+- [ ] 18.6 The buttons on them.
+- [ ] 18.7 Every token does something.
 
 ### M19. The TUI
 

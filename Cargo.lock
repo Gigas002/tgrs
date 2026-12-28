@@ -10296,6 +10296,7 @@ dependencies = [
  "imaging_vello_gpu",
  "masonry_winit",
  "qrcode",
+ "tempfile",
  "tgrs-app",
  "tgrs-assets",
  "tgrs-client",

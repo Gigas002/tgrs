@@ -393,6 +393,12 @@ where
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
+        if self.theme != prev.theme {
+            element.widget.theme = self.theme;
+            element.widget.layout = None;
+            element.ctx.request_layout();
+            element.ctx.request_render();
+        }
         if self.content != prev.content {
             MessageTextWidget::set_content(&mut element, &self.content);
         }

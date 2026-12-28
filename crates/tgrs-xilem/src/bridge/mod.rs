@@ -6,6 +6,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use qrcode::{Color as QrColor, QrCode};
+use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 #[cfg(feature = "media-preview")]
 use xilem::{Blob, ImageFormat, peniko::ImageData};
 use xilem::{ImageBrush, core::MessageProxy};
@@ -20,8 +21,9 @@ pub async fn run_backend(
     BackendChannels {
         mut requests,
         commands,
-        mut events,
-        mut shortcuts,
+        events,
+        shortcuts,
+        themes,
     }: BackendChannels,
     proxy: MessageProxy<XEvent>,
 ) {
@@ -35,22 +37,11 @@ pub async fn run_backend(
             }
         }
     });
-    let ev_proxy = proxy.clone();
-    let ev_task = tokio::spawn(async move {
-        while let Some(ev) = events.recv().await {
-            if ev_proxy.message(XEvent::Backend(ev)).is_err() {
-                break;
-            }
-        }
-    });
-    let key_proxy = proxy.clone();
-    let key_task = tokio::spawn(async move {
-        while let Some(action) = shortcuts.recv().await {
-            if key_proxy.message(XEvent::Shortcut(action)).is_err() {
-                break;
-            }
-        }
-    });
+    let told = [
+        pass_on(events, &proxy, XEvent::Backend),
+        pass_on(shortcuts, &proxy, XEvent::Shortcut),
+        pass_on(themes, &proxy, XEvent::Theme),
+    ];
     while let Some(out) = requests.recv().await {
         match out {
             Outgoing::Command(cmd) => {
@@ -59,9 +50,26 @@ pub async fn run_backend(
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
         }
     }
-    key_task.abort();
-    ev_task.abort();
+    for task in told {
+        task.abort();
+    }
     tick_task.abort();
+}
+
+/// Tells the app everything `from` brings, as `event`, until one of them is gone.
+fn pass_on<T: Send + 'static>(
+    mut from: UnboundedReceiver<T>,
+    proxy: &MessageProxy<XEvent>,
+    event: fn(T) -> XEvent,
+) -> JoinHandle<()> {
+    let proxy = proxy.clone();
+    tokio::spawn(async move {
+        while let Some(told) = from.recv().await {
+            if proxy.message(event(told)).is_err() {
+                break;
+            }
+        }
+    })
 }
 
 #[cfg(feature = "media-preview")]

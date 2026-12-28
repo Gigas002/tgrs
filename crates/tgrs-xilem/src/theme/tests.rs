@@ -1,8 +1,22 @@
+use tgrs_app::theme::{FILE_NAME, load};
+
 use super::*;
 
 #[test]
-fn every_token_of_the_design_system_exists() {
-    let theme = theme(&Shared::default());
-    assert_eq!(theme.typography.body, 14.0);
-    assert_ne!(theme.palette.peer(1), theme.palette.peer(2));
+fn another_theme_is_another_look() {
+    let night = theme(&Shared::default());
+    assert_eq!(night.typography.body, 14.0);
+    assert_ne!(night.palette.peer(1), night.palette.peer(2));
+
+    let text =
+        "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE_NAME);
+    std::fs::write(&path, text).unwrap();
+    let (shared, warnings) = load(&path, dir.path()).unwrap().unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let own = theme(&shared);
+    assert_ne!(own.palette.bg, night.palette.bg);
+    assert_eq!(own.spacing.md, 30.0);
+    assert_eq!(own.typography.body, 21.0);
 }

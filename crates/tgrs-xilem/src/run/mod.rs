@@ -3,7 +3,7 @@
 //! letter of `Ctrl+F`. Files dropped on the window are taken here too (winit tells of them
 //! on X11 only).
 
-use std::sync::Arc;
+use std::sync::{Arc, mpsc::Receiver};
 
 use imaging_vello_gpu::VelloGpuRenderer;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
@@ -27,12 +27,12 @@ use xilem::{
 
 use crate::state::KeyPress;
 
-/// Runs `app` until its window closes, with text in `fonts`, sending what the shortcuts
-/// pressed do to `shortcuts`.
+/// Runs `app` until its window closes, with text in the last `fonts` it got, sending what the
+/// shortcuts pressed do to `shortcuts`.
 pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
     default_properties: DefaultProperties,
-    fonts: FontContext,
+    fonts: Receiver<FontContext>,
     shortcuts: UnboundedSender<KeyPress>,
 ) -> Result<(), EventLoopError>
 where
@@ -52,7 +52,7 @@ where
             default_properties,
         ),
         driver: Box::new(driver),
-        fonts: Some(fonts),
+        fonts,
         modifiers: ModifiersState::empty(),
         shortcuts,
         dropped: Vec::new(),
@@ -64,8 +64,8 @@ where
 struct Main {
     masonry: MasonryState,
     driver: Box<dyn AppDriver>,
-    /// The fonts, until there is a window to give them to.
-    fonts: Option<FontContext>,
+    /// The fonts to draw text with from now on.
+    fonts: Receiver<FontContext>,
     modifiers: ModifiersState,
     shortcuts: UnboundedSender<KeyPress>,
     /// Files dropped, which come one by one.
@@ -73,6 +73,18 @@ struct Main {
 }
 
 impl Main {
+    /// Draws all text with the last fonts sent, once there is a window.
+    fn take_fonts(&mut self) {
+        // Masonry starts with every font of the system, and has no option for others
+        if let Some(root) = self.masonry.roots().next()
+            && let Some(fonts) = self.fonts.try_iter().last()
+        {
+            root.edit_main_subwindow(|mut widget| *widget.ctx.text_contexts().0 = fonts);
+            // It adds nothing, but lays all text out again
+            root.register_fonts(Blob::new(Arc::new([])));
+        }
+    }
+
     /// Runs the shortcut `event` is, if any; whether Masonry shouldn't see it.
     fn take_shortcut(&self, event: &KeyEvent) -> bool {
         let Some(chord) = pressed(self.modifiers, &event.logical_key) else {
@@ -115,14 +127,7 @@ fn pressed(modifiers: ModifiersState, key: &Key) -> Option<String> {
 impl ApplicationHandler<MasonryUserEvent> for Main {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         self.masonry.handle_resumed(event_loop, &mut *self.driver);
-        // Masonry starts with every font of the system, and has no option for others
-        if let Some(root) = self.masonry.roots().next()
-            && let Some(fonts) = self.fonts.take()
-        {
-            root.edit_main_subwindow(|mut widget| *widget.ctx.text_contexts().0 = fonts);
-            // It adds nothing, but lays all text out again
-            root.register_fonts(Blob::new(Arc::new([])));
-        }
+        self.take_fonts();
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
@@ -143,6 +148,8 @@ impl ApplicationHandler<MasonryUserEvent> for Main {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: MasonryUserEvent) {
         self.masonry
             .handle_user_event(event_loop, event, &mut *self.driver);
+        // A theme may have come with it
+        self.take_fonts();
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {

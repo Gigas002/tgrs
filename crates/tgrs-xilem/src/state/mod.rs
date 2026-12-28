@@ -4,7 +4,7 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, mpsc::Sender},
 };
 
 use tgrs_app::{
@@ -16,11 +16,17 @@ use tgrs_app::{
         view_model::chat_list::ChatListVm,
     },
     settings::SharedSettings,
+    theme::watch::Change,
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{icons::QrTree, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use xilem::{ImageBrush, WindowId};
+use xilem::{
+    ImageBrush, WindowId,
+    masonry::{core::DefaultProperties, parley::FontContext},
+};
+
+use crate::theme::{Look, look};
 
 /// Decoded pictures kept (normal, low memory).
 const PREVIEWS: (usize, usize) = (32, 12);
@@ -65,6 +71,8 @@ pub enum XEvent {
     Shortcut(KeyPress),
     /// Time to show an animation's next frame.
     AnimationTick,
+    /// `theme.toml` was saved.
+    Theme(Change),
 }
 
 /// What the backend task passes on: the app's requests, and the backend's channels.
@@ -78,6 +86,8 @@ pub struct BackendChannels {
     pub events: UnboundedReceiver<BackendEvent>,
     /// What the keyboard shortcuts pressed do.
     pub shortcuts: UnboundedReceiver<KeyPress>,
+    /// What became of `theme.toml`.
+    pub themes: UnboundedReceiver<Change>,
 }
 
 /// The app's state.
@@ -86,6 +96,8 @@ pub struct AppState {
     pub settings: SharedSettings,
     /// The design tokens.
     pub theme: Theme,
+    /// How Masonry's widgets look.
+    pub properties: Arc<DefaultProperties>,
     /// The shared session.
     pub session: Session,
     /// The window.
@@ -106,6 +118,8 @@ pub struct AppState {
     pub at_bottom: bool,
     /// The composer has the focus.
     pub composer_focused: bool,
+    /// Where the fonts of a theme go.
+    fonts: Sender<FontContext>,
     tx: UnboundedSender<Outgoing>,
     previews: HashMap<PathBuf, Vec<ImageBrush>>,
     preview_order: VecDeque<PathBuf>,
@@ -121,20 +135,26 @@ impl xilem::AppState for AppState {
 }
 
 impl AppState {
-    /// The state before the event loop starts.
+    /// The state before the event loop starts, which gets the theme's `fonts`.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
-        commands: UnboundedSender<BackendCommand>,
-        events: UnboundedReceiver<BackendEvent>,
+        (commands, events): (
+            UnboundedSender<BackendCommand>,
+            UnboundedReceiver<BackendEvent>,
+        ),
         shortcuts: UnboundedReceiver<KeyPress>,
+        themes: UnboundedReceiver<Change>,
+        fonts: Sender<FontContext>,
     ) -> Self {
-        let theme = crate::theme::theme(&settings.theme);
+        let look = look(&settings.theme);
+        let _ = fonts.send(look.fonts);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
         let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {
             settings,
-            theme,
+            theme: look.theme,
+            properties: look.properties,
             session,
             window: WindowId::next(),
             running: true,
@@ -143,6 +163,7 @@ impl AppState {
                 commands,
                 events,
                 shortcuts,
+                themes,
             }),
             chat_list: None,
             timeline_jump_to: None,
@@ -150,6 +171,7 @@ impl AppState {
             focus: (None, 0),
             at_bottom: true,
             composer_focused: false,
+            fonts,
             tx,
             previews: HashMap::new(),
             preview_order: VecDeque::new(),
@@ -187,6 +209,21 @@ impl AppState {
             self.preview_order.retain(|p| kept.contains(p));
             self.preview_requested.retain(|p| kept.contains(p));
             self.minithumbnails.clear();
+        }
+    }
+
+    /// Draws with what `theme.toml` holds now, if it can be used.
+    fn follow_theme(&mut self, change: Change) {
+        self.session.tell_theme(&change);
+        if let Change::Theme(theme, _) = change {
+            let Look {
+                theme: tokens,
+                properties,
+                fonts,
+            } = look(&theme);
+            (self.theme, self.properties) = (tokens, properties);
+            let _ = self.fonts.send(fonts);
+            self.settings.theme = *theme;
         }
     }
 
@@ -238,6 +275,7 @@ impl AppState {
                 self.composer_key(key);
             }
             XEvent::Shortcut(KeyPress::Composer(_)) => {}
+            XEvent::Theme(change) => self.follow_theme(change),
             XEvent::AnimationTick => {
                 if self.previews.values().any(|f| f.len() > 1) {
                     self.anim_tick = self.anim_tick.wrapping_add(1);
