@@ -370,7 +370,7 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
 
 ### M23. `theme.toml` UX knobs, categorized Settings, menu icons, and Send menu (`tgrs-app`)
 
-- [ ] 23.1 Extend `theme.toml` with reversible defaults for the reworked UX: `[chat]`
+- [x] 23.1 Extend `theme.toml` with reversible defaults for the reworked UX: `[chat]`
       (`bubble_tails`, `group_window_secs`), `[panels.status]` (`style = "toast" | "bar"`),
       `[panels.info]` (`mode = "modal" | "panel"`), and `[panels.chats]` (`topics_avatar_strip`).
 - [ ] 23.2 Shared categorized Settings pages (Privacy & Security, Chat Settings, Advanced,

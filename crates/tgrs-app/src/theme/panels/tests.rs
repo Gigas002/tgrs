@@ -75,3 +75,15 @@ fn a_wrong_place_is_skipped() {
     assert_eq!(panels, read("").0);
     assert_eq!(warnings.len(), 8, "{warnings:?}");
 }
+
+#[test]
+fn ux_panel_modes_can_be_configured() {
+    let (panels, warnings) = read(
+        "[panels.status]\nstyle = 'toast'\n[panels.info]\nmode = 'modal'\n\
+         [panels.chats]\ntopics_avatar_strip = false",
+    );
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(panels.status_style, StatusStyle::Toast);
+    assert_eq!(panels.info_mode, InfoMode::Modal);
+    assert!(!panels.topics_avatar_strip);
+}

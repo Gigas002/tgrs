@@ -50,4 +50,21 @@ fn a_hidden_status_bar_still_tells_what_went_wrong() {
     assert!(h.session.status_shown(&hidden).is_none());
     h.session.set_status("Not sent", true);
     assert!(h.session.status_shown(&hidden).is_some());
+
+    let toast = panels("[panels.status]\nstyle = 'toast'");
+    assert!(h.session.status_shown(&toast).is_none());
+    assert!(h.session.status_toast(&toast).is_some());
+}
+
+#[test]
+fn modal_info_mode_keeps_profiles_in_side_column_and_others_in_modal() {
+    let mut h = Harness::new();
+    let modal = panels("[panels.info]\nmode = 'modal'");
+    h.act(Action::Open(Open::MainMenu));
+    assert!(h.session.modal_overlay(&modal));
+    assert_eq!(h.session.panels_at(&modal, Side::Right), []);
+
+    h.act(Action::Open(Open::Profile(1)));
+    assert!(!h.session.modal_overlay(&modal));
+    assert_eq!(h.session.panels_at(&modal, Side::Right), [Panel::Info]);
 }

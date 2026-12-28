@@ -37,9 +37,7 @@ use self::{
     overlay::{Lookup, Overlay, ReportStage, Search},
     sidebar::SidebarState,
     text_selection::TextSelection,
-    timeline::{
-        Edge, GROUP_GAP_SECS, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label,
-    },
+    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
 };
 use crate::{
     bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
@@ -119,7 +117,7 @@ impl From<&SharedSettings> for SessionConfig {
             unread_in_title: s.notifications.unread_in_title,
             no_pictures: false,
             media_max_width: s.theme.chat.media_max_width,
-            group_gap: GROUP_GAP_SECS,
+            group_gap: s.theme.chat.group_window_secs,
         }
     }
 }
@@ -1491,6 +1489,7 @@ impl Session {
         match change {
             Change::Theme(theme, skipped) => {
                 self.config.media_max_width = theme.chat.media_max_width;
+                self.config.group_gap = theme.chat.group_window_secs;
                 for entry in skipped {
                     tracing::warn!("theme.toml: {entry}");
                 }
