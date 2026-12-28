@@ -6,5 +6,5 @@ ratatui = "ratatui"
 grammers = "grammers"
 GRAMMERS = "GRAMMERS"
 [files]
-# `patches/zbus` keeps the spelling of its authors
-extend-exclude = [ "target/", "patches/zbus/", ]
+# `patches/zbus` keeps the spelling of its authors, and the list of countries has their codes
+extend-exclude = [ "target/", "crates/tgrs-core/src/countries/list/", "patches/zbus/", ]

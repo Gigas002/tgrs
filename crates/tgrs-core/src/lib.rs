@@ -4,6 +4,7 @@
 //! This crate performs no IO and has no dependency on TDLib or any UI toolkit.
 
 pub mod client;
+pub mod countries;
 pub mod model;
 pub mod open_chat;
 pub mod store;

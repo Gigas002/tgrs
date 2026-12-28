@@ -344,7 +344,7 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
 
 - [x] 20.1 Windows system time zones (`jiff` `tzdb-bundle-platform`) and Rune debug-assertions
       workaround (`rune-runtime-paint`).
-- [ ] 20.2 Country dialing codes and phone-number formatting in `tgrs-core::countries`.
+- [x] 20.2 Country dialing codes and phone-number formatting in `tgrs-core::countries`.
 - [ ] 20.3 Sign-in backend detours (go back, switch QR/phone while waiting, resend code via SMS)
       and `grammers` 5-minute QR timeout fix across `tgrs-core`, `tgrs-client`, `tgrs-engine`,
       `tgrs-tdlib`, and `tgrs-app`.
