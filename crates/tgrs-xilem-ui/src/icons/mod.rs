@@ -29,8 +29,12 @@ pub struct Icons {
     pub pin: &'static str,
     /// Opens a message's actions.
     pub more: &'static str,
-    /// A selected message.
+    /// A selected message, or a sent receipt.
     pub check: &'static str,
+    /// A read receipt.
+    pub check_double: &'static str,
+    /// A custom-emoji reaction badge.
+    pub star: &'static str,
     /// A message that can be selected.
     pub circle: &'static str,
 }

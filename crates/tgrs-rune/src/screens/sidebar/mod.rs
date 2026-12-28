@@ -110,7 +110,8 @@ impl TelegramApp {
         chat_row(&ChatRow {
             avatar,
             title: &chat.name,
-            time: &format!("{}{}", chat.read.prefix(), chat.time),
+            read_icon: chat.read.icon().map(Icon::path),
+            time: &chat.time,
             snippet: &chat.snippet,
             draft: chat.has_draft.then(|| t!("gui-draft")),
             mentioned: chat.unread_mentions > 0,

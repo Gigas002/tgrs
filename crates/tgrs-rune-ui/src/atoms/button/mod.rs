@@ -119,6 +119,15 @@ pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
 
 /// A small rounded button of a group, such as a tab or a filter.
 pub fn chip(label: impl Into<String>, active: bool) -> El {
+    chip_with_icon(None, label, active)
+}
+
+/// A small rounded button with an optional leading SVG icon.
+pub fn chip_with_icon(
+    icon_path: Option<&'static str>,
+    label: impl Into<String>,
+    active: bool,
+) -> El {
     let (fg, fill, hovered) = if active {
         (P::on_accent(), P::accent(), P::accent_hover())
     } else {
@@ -126,12 +135,23 @@ pub fn chip(label: impl Into<String>, active: bool) -> El {
         (P::text_primary(), P::surface_elevated(), hovered)
     };
     let style = Control::Chip.style_unless(active);
-    let chip = pressable(el().px(12.0).py(4.0).radius(Size::pill()).center())
-        .a11y_selected(active)
-        .fill(fill)
-        .hover_fill(hovered);
+    let chip = pressable(
+        row()
+            .px(12.0)
+            .py(4.0)
+            .gap(4.0)
+            .radius(Size::pill())
+            .center(),
+    )
+    .a11y_selected(active)
+    .fill(fill)
+    .hover_fill(hovered);
     let fg = style.foreground.unwrap_or(fg);
-    style.on(chip).child(text(label, small_font(), fg))
+    let mut chip = style.on(chip);
+    if let Some(path) = icon_path {
+        chip = chip.child(icon(path, 12.0, fg));
+    }
+    chip.child(text(label, small_font(), fg))
 }
 
 /// A tab of a bar, underlined while it is shown.

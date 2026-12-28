@@ -38,8 +38,8 @@ pub struct ChatRowProps {
     pub unread_count: i32,
     /// Unread mentions count (`@` badge).
     pub unread_mention_count: i32,
-    /// Outgoing read indicator prefix (`""`, `"✓ "`, `"✓✓ "`).
-    pub read_check: &'static str,
+    /// Outgoing read-receipt SVG icon (when outgoing).
+    pub read_icon: Option<&'static str>,
     /// Whether notifications are muted for this chat.
     pub is_muted: bool,
     /// Whether this chat is pinned.
@@ -94,17 +94,16 @@ pub fn chat_row<
             .corner_radius(Length::px(4.0))
     });
 
+    let read_svg = props.read_icon.map(|icon| svg_icon(icon, time_color, 13.0));
+
     let title_line = flex_row((
         lettered(props.title.clone(), theme.faces.chat_name)
             .color(name_color.unwrap_or(theme.palette.text_primary))
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),
         online_dot,
-        lettered(
-            format!("{}{}", props.read_check, props.time),
-            theme.faces.time,
-        )
-        .color(time_color),
+        read_svg,
+        lettered(props.time, theme.faces.time).color(time_color),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(6.0))

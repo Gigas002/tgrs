@@ -28,7 +28,7 @@ use tgrs_core::model::TextStyle;
 use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, paint_avatar},
-        button::{ButtonKind, chip, icon_button, pointing, text_button},
+        button::{ButtonKind, chip_with_icon, icon_button, pointing, text_button},
         label::{bold_font, label, line, strong, styled, text},
         message_text::{MessageText, StyledRun, TextEvent, message_text},
         picture::{self, Fit, paint_background, paint_contain, paint_cover},
@@ -457,7 +457,12 @@ impl TelegramApp {
         if !m.reactions.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for reaction in &m.reactions {
-                    if chip(ui, &reaction.label, reaction.chosen).clicked() {
+                    let (icon_path, text) = if reaction.custom {
+                        (Some(Icon::Star.path()), reaction.count.to_string())
+                    } else {
+                        (None, reaction.label.clone())
+                    };
+                    if chip_with_icon(ui, icon_path, text, reaction.chosen).clicked() {
                         let react = MessageOp::React(reaction.emoji.clone());
                         self.out.push(Action::Message(react, m.id));
                     }
@@ -662,16 +667,26 @@ fn meta(ui: &mut Ui, m: &MessageVm) {
     } else {
         P::meta_in()
     };
-    let words = styled(&m.meta, Typeface::time(), color);
+    let words = styled(&m.time, Typeface::time(), color);
+    let read_icon = m.read.icon().map(Icon::path);
+    let content = |ui: &mut Ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.label(words.clone());
+            if let Some(path) = read_icon {
+                ui.add(icon(path, 13.0, color));
+            }
+        });
+    };
     let draw = |ui: &mut Ui| {
         if m.bare {
             Frame::new()
                 .fill(P::date_pill())
                 .corner_radius(10.0)
                 .inner_margin(Margin::symmetric(7, 1))
-                .show(ui, |ui| ui.label(words.clone()));
+                .show(ui, content);
         } else {
-            ui.label(words.clone());
+            content(ui);
         }
     };
     if ui.is_sizing_pass() {

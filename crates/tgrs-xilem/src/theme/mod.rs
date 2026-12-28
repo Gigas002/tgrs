@@ -66,6 +66,8 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             pin: Icon::Pin.svg(),
             more: Icon::MoreHorizontal.svg(),
             check: Icon::Check.svg(),
+            check_double: Icon::CheckDouble.svg(),
+            star: Icon::Star.svg(),
             circle: Icon::Circle.svg(),
         },
         show_avatars: theme.chat.avatars,

@@ -479,10 +479,18 @@ fn chat_row(
                         )
                         .child(
                             div()
+                                .flex()
+                                .items_center()
+                                .gap(px(3.))
                                 .flex_shrink_0()
                                 .face(Typeface::time())
                                 .text_color(time_color(selected))
-                                .child(format!("{}{}", c.read.prefix(), c.time)),
+                                .children(
+                                    c.read
+                                        .icon()
+                                        .map(|i| icon(i.path(), 13.0, time_color(selected))),
+                                )
+                                .child(c.time.clone()),
                         ),
                 )
                 .child(

@@ -93,6 +93,10 @@ pub struct ReactionVm {
     pub emoji: String,
     /// `👍 3`.
     pub label: String,
+    /// How many people chose it.
+    pub count: i32,
+    /// Whether this is a custom-emoji placeholder (GUIs draw [`tgrs_assets::Icon::Star`]).
+    pub custom: bool,
     /// The user chose it.
     pub chosen: bool,
 }
@@ -377,6 +381,8 @@ impl Session {
                 .reactions()
                 .iter()
                 .map(|r| ReactionVm {
+                    custom: r.emoji == tgrs_core::model::Reaction::CUSTOM,
+                    count: r.count,
                     emoji: r.emoji.clone(),
                     label: format!("{} {}", r.emoji, r.count),
                     chosen: r.chosen,

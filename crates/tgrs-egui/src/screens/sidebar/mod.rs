@@ -135,11 +135,11 @@ impl TelegramApp {
             color: P::peer(chat.avatar_seed),
             online: chat.online,
         });
-        let time = format!("{}{}", chat.read.prefix(), chat.time);
         let row = ChatRow {
             avatar,
             title: &chat.name,
-            time: &time,
+            read_icon: chat.read.icon().map(Icon::path),
+            time: &chat.time,
             snippet: &chat.snippet,
             draft: chat.has_draft.then(|| t!("gui-draft")),
             mentioned: chat.unread_mentions > 0,

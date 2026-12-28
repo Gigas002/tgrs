@@ -58,6 +58,8 @@ icons! {
     BellOff = "bell_off",
     /// Done, or chosen.
     Check = "check",
+    /// Read by the recipient.
+    CheckDouble = "check_double",
     /// An option that is off.
     CheckboxOff = "checkbox_off",
     /// An option that is on.
@@ -120,6 +122,8 @@ icons! {
     Search = "search",
     /// Send.
     Send = "send",
+    /// Custom-emoji reaction mark.
+    Star = "star",
     /// Topics of a forum.
     Topics = "topics",
 }

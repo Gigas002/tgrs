@@ -56,10 +56,12 @@ pub struct MessageCardProps {
     pub preview_size: (f64, f64),
     /// Whether this message is a sticker (transparent background, floating timestamp pill).
     pub is_sticker: bool,
-    /// Formatted timestamp + edited/read indicators (`22:24 ✓✓`).
+    /// Formatted timestamp + edited indicator (`22:24`, `edited 22:24`).
     pub meta: String,
-    /// Interactive reaction pills `(emoji, label, chosen)`.
-    pub reactions: Vec<(String, String, bool)>,
+    /// Outgoing read-receipt SVG icon, when outgoing.
+    pub read_icon: Option<&'static str>,
+    /// Interactive reaction pills `(emoji, label, count, custom, chosen)`.
+    pub reactions: Vec<(String, String, i32, bool, bool)>,
     /// Whether this message was sent by the current user (right-aligned blue bubble).
     pub is_outgoing: bool,
     /// Whether this message is currently selected or highlighted.
@@ -239,7 +241,7 @@ pub fn message_card<
         let pills: Vec<_> = props
             .reactions
             .into_iter()
-            .map(|(emoji, text, chosen)| {
+            .map(|(emoji, text, count, custom, chosen)| {
                 let on_react = on_react.clone();
                 let emoji_cb = emoji.clone();
                 let bg = if chosen {
@@ -247,11 +249,19 @@ pub fn message_card<
                 } else {
                     theme.palette.surface_elevated
                 };
+                let star =
+                    custom.then(|| svg_icon(theme.icons.star, theme.palette.text_primary, 12.0));
+                let display = if custom { count.to_string() } else { text };
                 button(
-                    label(text)
-                        .text_size(theme.typography.small)
-                        .weight(FontWeight::MEDIUM)
-                        .color(theme.palette.text_primary),
+                    flex_row((
+                        star,
+                        label(display)
+                            .text_size(theme.typography.small)
+                            .weight(FontWeight::MEDIUM)
+                            .color(theme.palette.text_primary),
+                    ))
+                    .cross_axis_alignment(CrossAxisAlignment::Center)
+                    .gap(Length::px(4.0)),
                     move |s: &mut State| on_react(s, emoji_cb.clone()),
                 )
                 .with_class("bubble-action")
@@ -278,10 +288,18 @@ pub fn message_card<
             Length::px(0.0),
         )
     };
-    let footer_label = sized_box(lettered(props.meta, theme.faces.time).color(footer_fg))
-        .padding(footer_pad)
-        .background_color(footer_bg)
-        .corner_radius(footer_radius);
+    let read_svg = props.read_icon.map(|icon| svg_icon(icon, footer_fg, 13.0));
+    let footer_label = sized_box(
+        flex_row((
+            lettered(props.meta, theme.faces.time).color(footer_fg),
+            read_svg,
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(3.0)),
+    )
+    .padding(footer_pad)
+    .background_color(footer_bg)
+    .corner_radius(footer_radius);
 
     let (action_icon, action_color) = match (props.is_multi_select, props.is_selected) {
         (true, true) => (theme.icons.check, theme.palette.accent_text),

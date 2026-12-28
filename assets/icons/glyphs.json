@@ -4,6 +4,7 @@
   "bell_off": "🔕",
   "attach": "📎",
   "check": "✓",
+  "check_double": "✓✓",
   "checkbox_off": "☐",
   "checkbox_on": "☑",
   "circle": "○",
@@ -35,5 +36,6 @@
   "return": "↩",
   "search": "🔍",
   "send": "➤",
+  "star": "✦",
   "topics": "#"
 }

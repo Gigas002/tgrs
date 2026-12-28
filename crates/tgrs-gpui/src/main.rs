@@ -17,7 +17,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::watch::Watch,
 };
-use tgrs_assets::{Icon, fonts::SIGNS};
+use tgrs_assets::Icon;
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::icons::Icons;
 
@@ -79,10 +79,6 @@ fn main() -> ExitCode {
         })
         .run(move |cx| {
             gpui_component::init(cx);
-            // GPUI finds the others itself
-            if let Err(e) = cx.text_system().add_fonts(vec![SIGNS.into()]) {
-                eprintln!("tgrs-gpui: warning: can't load the font of signs: {e:?}");
-            }
             design::install(&settings.theme, cx);
             bind_app_keys(cx);
 

@@ -472,6 +472,9 @@ own.
 
 ## 2026-12-23 `gui.fonts_fallback`: only the fonts the settings name
 
+**Partly superseded** by "No bundled `signs.ttf`: SVG icons for read receipts and custom reactions"
+(2026-12-28): `assets/fonts/signs.ttf` is removed.
+
 **Decision** (the user, QA selector: "Empty box"): the GUIs draw text with `gui.font_family`
 and the families of `gui.fonts_fallback`, by default the system's `sans-serif`, `monospace`
 and `emoji`; a character none of them has is an empty box. `tgrs_assets::fonts` finds their
@@ -810,3 +813,17 @@ every `.rs` file (churn across the whole codebase without matching Rust conventi
 database that `jiff` can read, so every timestamp was shown in UTC. **Alternatives**:
 `tzdb-bundle-always` (Linux has its own system zones kept up to date by the OS). **Cost**: bundles
 `jiff-tzdb` in Windows builds, so new zone rules arrive with updates.
+
+## 2026-12-28 No bundled `signs.ttf`: SVG icons for read receipts and custom reactions
+
+**Partly supersedes** "`gui.fonts_fallback`: only the fonts the settings name" (2026-12-23).
+
+**Decision** (the user, QA selector): `assets/fonts/signs.ttf`, `assets/fonts/signs.py`, and
+`tgrs_assets::fonts::SIGNS` are removed. The two signs that font existed for (`✓`/`✓✓` read
+receipts and `✦` custom-emoji reaction badges) are now plain-text SVG icons
+(`assets/icons/check.svg`, `check_double.svg`, `star.svg`) rendered through the existing icon
+pipeline across all four GUI frontends (`tgrs-egui`, `tgrs-gpui`, `tgrs-rune`, `tgrs-xilem`).
+`tgrs-ratatui` continues to draw terminal characters from `glyphs.json` and `ReadMark`. **Why**:
+eliminates the last binary font asset from `assets/`, renders crisply at any DPI, and removes
+custom font registration code. **Alternatives**: relying on system fallback fonts (shows empty
+boxes on Noto Sans).

@@ -720,11 +720,14 @@ impl TelegramApp {
             bubble = bubble.child(div().flex().flex_wrap().gap(px(4.)).children(
                 m.reactions.iter().enumerate().map(|(ridx, r)| {
                     let emoji = r.emoji.clone();
-                    div()
+                    let pill = div()
                         .id((
                             "msg-react",
                             (mid as usize).wrapping_mul(31).wrapping_add(ridx),
                         ))
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
                         .px(px(7.))
                         .py(px(1.))
                         .rounded(px(10.))
@@ -742,15 +745,30 @@ impl TelegramApp {
                                 Action::Message(MessageOp::React(emoji.clone()), mid),
                                 cx,
                             );
-                        }))
-                        .child(r.label.clone())
+                        }));
+                    if r.custom {
+                        pill.child(icon(Icon::Star.path(), 12.0, NightPalette::text_primary()))
+                            .child(r.count.to_string())
+                    } else {
+                        pill.child(r.label.clone())
+                    }
                 }),
             ));
         }
 
+        let footer_color = if bare {
+            NightPalette::text_primary()
+        } else if outgoing {
+            NightPalette::meta_out()
+        } else {
+            NightPalette::meta_in()
+        };
         bubble = bubble.child(
             div().flex().justify_end().child(
                 div()
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
                     .when(bare, |el| {
                         el.px(px(7.))
                             .py(px(1.))
@@ -758,14 +776,9 @@ impl TelegramApp {
                             .bg(NightPalette::date_pill())
                     })
                     .face(Typeface::time())
-                    .text_color(if bare {
-                        NightPalette::text_primary()
-                    } else if outgoing {
-                        NightPalette::meta_out()
-                    } else {
-                        NightPalette::meta_in()
-                    })
-                    .child(m.meta.clone()),
+                    .text_color(footer_color)
+                    .child(m.time.clone())
+                    .children(m.read.icon().map(|i| icon(i.path(), 13.0, footer_color))),
             ),
         );
 

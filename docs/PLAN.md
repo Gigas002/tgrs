@@ -354,7 +354,7 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
 
 ### M21. Purge `signs.ttf` binary font with SVG icons
 
-- [ ] 21.1 Add plain-text `assets/icons/check_double.svg` and `assets/icons/star.svg`, remove
+- [x] 21.1 Add plain-text `assets/icons/check_double.svg` and `assets/icons/star.svg`, remove
       `assets/fonts/signs.ttf`, `assets/fonts/signs.py`, and `tgrs_assets::fonts::SIGNS`, and
       render read receipts and custom-emoji reaction badges via SVG icons in all four GUI
       frontends (`tgrs-ratatui` keeps terminal glyphs).

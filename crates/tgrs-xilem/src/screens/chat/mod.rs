@@ -301,11 +301,20 @@ fn message_view(
             (f64::from(md.size.0), f64::from(md.size.1))
         }),
         is_sticker: m.media.as_ref().is_some_and(|md| md.is_sticker),
-        meta: m.meta.clone(),
+        meta: m.time.clone(),
+        read_icon: m.read.icon().map(Icon::svg),
         reactions: m
             .reactions
             .iter()
-            .map(|r| (r.emoji.clone(), r.label.clone(), r.chosen))
+            .map(|r| {
+                (
+                    r.emoji.clone(),
+                    r.label.clone(),
+                    r.count,
+                    r.custom,
+                    r.chosen,
+                )
+            })
             .collect(),
         is_outgoing: m.outgoing,
         is_selected: m.selected || m.highlighted || menu_target == Some(mid),

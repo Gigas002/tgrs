@@ -27,7 +27,7 @@ use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
-        button::{ButtonKind, chip, icon_button, pressable, text_button},
+        button::{ButtonKind, chip_with_icon, icon_button, pressable, text_button},
         label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
         message_text::{MessageText, StyledRun, message_text},
         picture::{Fit, background, contain, cover},
@@ -351,7 +351,12 @@ impl TelegramApp {
         if !m.reactions.is_empty() {
             let reactions = m.reactions.iter().map(|reaction| {
                 let react = MessageOp::React(reaction.emoji.clone());
-                chip(&*reaction.label, reaction.chosen)
+                let (icon_path, label) = if reaction.custom {
+                    (Some(Icon::Star.path()), reaction.count.to_string())
+                } else {
+                    (None, reaction.label.clone())
+                };
+                chip_with_icon(icon_path, label, reaction.chosen)
                     .key(reaction.emoji.to_string())
                     .on_press(run(Action::Message(react, m.id)))
             });
@@ -603,11 +608,17 @@ fn meta(m: &MessageVm) -> El {
     } else {
         P::meta_in()
     };
-    let words = text(&*m.meta, Typeface::time(), color);
+    let mut line = row()
+        .items_center()
+        .gap(3.0)
+        .child(text(&*m.time, Typeface::time(), color));
+    if let Some(path) = m.read.icon().map(Icon::path) {
+        line = line.child(icon(path, 13.0, color));
+    }
     if m.bare {
         let pill = el().px(7.0).py(1.0).radius(10.0).fill(P::date_pill());
-        pill.child(words).self_end()
+        pill.child(line).self_end()
     } else {
-        words.self_end()
+        line.self_end()
     }
 }
