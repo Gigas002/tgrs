@@ -169,7 +169,7 @@ pub struct MemberVm {
 }
 
 /// The header of a profile.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ProfileHeaderVm {
     /// The chat.
     pub chat_id: i64,
@@ -928,6 +928,19 @@ impl Session {
             ),
         ];
         d
+    }
+
+    /// The user as at the top of their profile.
+    pub fn me_vm(&self) -> ProfileHeaderVm {
+        let me = self.store.me();
+        let vm = self.profile_vm(me, SharedMediaFilter::Photos, &[], false);
+        let mut header = vm.profile.unwrap_or_default();
+        // The profile may not be loaded yet
+        if let Some(name) = self.store.my_name().filter(|name| !name.is_empty()) {
+            header.initials = initials(&name);
+            header.name = name;
+        }
+        header
     }
 
     fn profile_vm(

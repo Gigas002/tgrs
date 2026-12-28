@@ -37,7 +37,9 @@ use self::{
     overlay::{Lookup, Overlay, ReportStage, Search},
     sidebar::SidebarState,
     text_selection::TextSelection,
-    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
+    timeline::{
+        Edge, GROUP_GAP_SECS, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label,
+    },
 };
 use crate::{
     bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
@@ -105,6 +107,8 @@ pub struct SessionConfig {
     /// The widest a picture in a message is, in logical pixels: the theme's
     /// `[chat] media_max_width`.
     pub media_max_width: f32,
+    /// Seconds between two messages of one group at most.
+    pub group_gap: i32,
 }
 
 impl From<&SharedSettings> for SessionConfig {
@@ -115,6 +119,7 @@ impl From<&SharedSettings> for SessionConfig {
             unread_in_title: s.notifications.unread_in_title,
             no_pictures: false,
             media_max_width: s.theme.chat.media_max_width,
+            group_gap: GROUP_GAP_SECS,
         }
     }
 }
@@ -1472,6 +1477,7 @@ impl Session {
             me: self.store.me(),
             last_read_inbox: self.store.open_chat_last_read_inbox(),
             today_text: t!("notice-today").to_owned(),
+            group_gap: self.config.group_gap,
         };
         let messages = self.store.ordered_messages_snapshot();
         #[cfg(feature = "sponsored-messages")]

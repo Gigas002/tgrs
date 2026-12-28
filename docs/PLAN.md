@@ -348,7 +348,7 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
 - [x] 20.3 Sign-in backend detours (go back, switch QR/phone while waiting, resend code via SMS)
       and `grammers` 5-minute QR timeout fix across `tgrs-core`, `tgrs-client`, `tgrs-engine`,
       `tgrs-tdlib`, and `tgrs-app`.
-- [ ] 20.4 Richer shared view-model metadata in `tgrs-app::session::view_model` (per-message
+- [x] 20.4 Richer shared view-model metadata in `tgrs-app::session::view_model` (per-message
       time/day, grouping start/end with configurable window, reply sender/preview, edited message
       preview, current user identity).
 
