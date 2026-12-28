@@ -2,7 +2,7 @@
 
 use tgrs_app::{
     session::{
-        Action,
+        Action, Menu,
         view_model::button::{ButtonVm, Press},
     },
     theme::panels::Panel,
@@ -10,6 +10,7 @@ use tgrs_app::{
 use tgrs_assets::Icon;
 use tgrs_xilem_ui::{
     atoms::button::{PanelButton, panel_button},
+    pointer_area::{AreaEvent, pointer_area},
     tokens::Theme,
 };
 use xilem::WidgetView;
@@ -40,8 +41,18 @@ fn button(vm: ButtonVm, theme: Theme) -> Any {
         Press::Menu(menu) => Action::OpenMenu(menu),
         Press::Picker => Action::TogglePicker,
     };
-    panel_button(look, theme, move |s: &mut AppState| {
+    let is_send = matches!(action, Action::SendComposer);
+    let btn = panel_button(look, theme, move |s: &mut AppState| {
         s.dispatch(action.clone());
-    })
-    .boxed()
+    });
+    if is_send {
+        pointer_area(btn, |s: &mut AppState, event| {
+            if event == AreaEvent::Menu {
+                s.dispatch(Action::OpenMenu(Menu::Send));
+            }
+        })
+        .boxed()
+    } else {
+        btn.boxed()
+    }
 }

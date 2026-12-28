@@ -67,6 +67,8 @@ pub struct TelegramApp {
     themes: Receiver<Change>,
     /// The theme to draw the next pass with, when its fonts are there.
     next_theme: Option<Theme>,
+    /// Input waiting to be focused once its widget is drawn (e.g. on a newly opened modal).
+    pub(crate) pending_focus: Option<Input>,
 }
 
 /// What egui calls the text box of `input`.
@@ -99,6 +101,7 @@ impl TelegramApp {
             window_title: String::new(),
             themes,
             next_theme: None,
+            pending_focus: None,
         }
     }
 
@@ -132,6 +135,7 @@ impl TelegramApp {
             select(ctx, input_id(input), &value, value.len()..value.len());
         }
         if let Some(input) = fx.focus {
+            self.pending_focus = Some(input);
             ctx.memory_mut(|memory| memory.request_focus(input_id(input)));
         }
         if fx.media_evicted {
@@ -225,12 +229,16 @@ impl TelegramApp {
         let (typed, enter): (Typed, Option<Action>) = match input {
             Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
             Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
+            Input::AuthCountrySearch => (Action::SetAuthCountryQuery, None),
             Input::ChatFilter => (Action::SetChatFilter, None),
             Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),
             Input::Composer => (Action::SetComposerText, Some(Action::SendComposer)),
         };
         let mut value = value.to_owned();
         let response = text_box(ui, input_id(input), &mut value, placeholder, look);
+        if self.pending_focus.take_if(|i| *i == input).is_some() {
+            response.request_focus();
+        }
         if response.changed() {
             self.out.push(typed(value));
         }
@@ -263,15 +271,46 @@ impl TelegramApp {
         });
     }
 
+    fn status_toast(&self, ui: &mut Ui) {
+        let panels = &self.settings.theme.panels;
+        let Some(status) = self.session.status_toast(panels) else {
+            return;
+        };
+        let (bg, fg) = if status.is_error {
+            (NightPalette::danger(), NightPalette::on_accent())
+        } else {
+            (
+                NightPalette::surface_elevated(),
+                NightPalette::text_primary(),
+            )
+        };
+        egui::Area::new(egui::Id::unique("tgrs-status-toast"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -18.0))
+            .interactable(false)
+            .show(ui.ctx(), |ui| {
+                Frame::new()
+                    .fill(bg)
+                    .stroke(egui::Stroke::new(1.0, NightPalette::popover_border()))
+                    .corner_radius(Size::pill())
+                    .inner_margin(Margin::symmetric(14, 8))
+                    .show(ui, |ui| {
+                        line(ui, text(&status.text, Size::small(), fg));
+                    });
+            });
+    }
+
     /// Draws the whole app and does what was asked for in it.
     pub fn show(&mut self, ui: &mut Ui) {
         self.status(ui);
         if self.session.auth.is_ready() {
             self.beside(ui);
             self.chat(ui);
+            self.modal_overlay(ui);
         } else {
             self.sign_in(ui);
         }
+        self.status_toast(ui);
         self.context_menu(ui);
 
         let dropped: Vec<String> = ui.input(|i| {

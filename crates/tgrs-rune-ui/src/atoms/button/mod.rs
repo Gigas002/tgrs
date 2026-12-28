@@ -119,6 +119,15 @@ pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
 
 /// A small rounded button of a group, such as a tab or a filter.
 pub fn chip(label: impl Into<String>, active: bool) -> El {
+    chip_with_icon(None, label, active)
+}
+
+/// A small rounded button with an optional leading SVG icon.
+pub fn chip_with_icon(
+    icon_path: Option<&'static str>,
+    label: impl Into<String>,
+    active: bool,
+) -> El {
     let (fg, fill, hovered) = if active {
         (P::on_accent(), P::accent(), P::accent_hover())
     } else {
@@ -126,12 +135,23 @@ pub fn chip(label: impl Into<String>, active: bool) -> El {
         (P::text_primary(), P::surface_elevated(), hovered)
     };
     let style = Control::Chip.style_unless(active);
-    let chip = pressable(el().px(12.0).py(4.0).radius(Size::pill()).center())
-        .a11y_selected(active)
-        .fill(fill)
-        .hover_fill(hovered);
+    let chip = pressable(
+        row()
+            .px(12.0)
+            .py(4.0)
+            .gap(4.0)
+            .radius(Size::pill())
+            .center(),
+    )
+    .a11y_selected(active)
+    .fill(fill)
+    .hover_fill(hovered);
     let fg = style.foreground.unwrap_or(fg);
-    style.on(chip).child(text(label, small_font(), fg))
+    let mut chip = style.on(chip);
+    if let Some(path) = icon_path {
+        chip = chip.child(icon(path, 12.0, fg));
+    }
+    chip.child(text(label, small_font(), fg))
 }
 
 /// A tab of a bar, underlined while it is shown.
@@ -153,7 +173,7 @@ pub fn tab(label: impl Into<String>, active: bool) -> El {
 }
 
 /// An entry of a menu, as wide as the menu; `danger` for what destroys something.
-pub fn menu_item(label: impl Into<String>, danger: bool) -> El {
+pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, danger: bool) -> El {
     let color = if danger {
         P::danger()
     } else {
@@ -163,15 +183,21 @@ pub fn menu_item(label: impl Into<String>, danger: bool) -> El {
     let style = Control::Menu.style();
     let hovered = style.hover.unwrap_or_else(P::surface_elevated);
     let [x, y] = style.padding.unwrap_or([12.0, 6.0]);
-    el().role("menuitem")
+    let mut entry = row()
+        .role("menuitem")
         .focusable(true)
         .cursor(Cursor::Pointer)
+        .items_center()
+        .gap(8.0)
         .px(x)
         .py(y)
         .radius(Size::radius())
         .focus_highlight(hovered)
-        .hover_fill(hovered)
-        .child(text(label, Typeface::button(), color))
+        .hover_fill(hovered);
+    if let Some(path) = icon_path {
+        entry = entry.child(icon(path, 15.0, color));
+    }
+    entry.child(text(label, Typeface::button(), color))
 }
 
 /// An emoji to pick, in a square `size` wide.

@@ -21,6 +21,8 @@ type Trees = HashMap<(usize, [u8; 4]), Arc<usvg::Tree>>;
 /// The SVGs the design system draws by itself, whose `currentColor` is replaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Icons {
+    /// Navigates back inside a panel.
+    pub back: &'static str,
     /// Closes a panel.
     pub close: &'static str,
     /// Before a link.
@@ -29,8 +31,12 @@ pub struct Icons {
     pub pin: &'static str,
     /// Opens a message's actions.
     pub more: &'static str,
-    /// A selected message.
+    /// A selected message, or a sent receipt.
     pub check: &'static str,
+    /// A read receipt.
+    pub check_double: &'static str,
+    /// A custom-emoji reaction badge.
+    pub star: &'static str,
     /// A message that can be selected.
     pub circle: &'static str,
 }

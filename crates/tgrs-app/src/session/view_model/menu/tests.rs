@@ -72,3 +72,21 @@ fn deleting_a_chat_asks_first() {
     assert_eq!(armed.label, "Once more to confirm: delete chat");
     assert_eq!(h.act(armed.action).commands.len(), 1);
 }
+
+#[test]
+fn send_menu_sends_silently_without_toggling_persistent_silent_mode() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("quiet note".into()));
+    h.act(Action::OpenMenu(Menu::Send));
+    let m = h.session.menu_vm().unwrap();
+    assert_eq!(m.items.len(), 1);
+    assert_eq!(m.items[0].icon, Some(Icon::BellOff));
+    assert_eq!(m.items[0].label, "Send without sound");
+    let fx = h.act(m.items[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { text, silent: true, .. }] if text == "quiet note"
+    ));
+    assert!(!h.session.composer.silent);
+    assert!(h.session.menu.is_none());
+}

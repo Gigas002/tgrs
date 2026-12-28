@@ -6,7 +6,7 @@ use tgrs_i18n::t;
 
 use tgrs_core::model::{
     MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_short_timestamp,
-    format_size,
+    format_size, local_time,
 };
 
 use super::{ReadMark, ellipsize, initials};
@@ -44,6 +44,8 @@ pub struct ReplyVm {
     pub target: Option<i64>,
     /// Who wrote it (or `Reply`, `Story`).
     pub sender: String,
+    /// Seeds the colour of who wrote it, when that is known.
+    pub sender_seed: Option<i64>,
     /// What it says, shortened.
     pub text: String,
 }
@@ -91,6 +93,10 @@ pub struct ReactionVm {
     pub emoji: String,
     /// `👍 3`.
     pub label: String,
+    /// How many people chose it.
+    pub count: i32,
+    /// Whether this is a custom-emoji placeholder (GUIs draw [`tgrs_assets::Icon::Star`]).
+    pub custom: bool,
     /// The user chose it.
     pub chosen: bool,
 }
@@ -116,6 +122,8 @@ pub struct MessageVm {
     pub avatar_column: bool,
     /// It continues a group (less space above it).
     pub grouped: bool,
+    /// No message of its group comes after it.
+    pub last_in_group: bool,
     /// It is selected.
     pub selected: bool,
     /// It was jumped to.
@@ -146,6 +154,8 @@ pub struct MessageVm {
     pub reactions: Vec<ReactionVm>,
     /// `edited 12:30 ✓✓`.
     pub meta: String,
+    /// `edited 12:30`, with the time of day however old it is.
+    pub time: String,
     /// Its read state (outgoing only).
     pub read: ReadMark,
     /// The quote a double click replies with.
@@ -170,6 +180,13 @@ pub fn media_box(w: i32, h: i32, is_sticker: bool, widest: f32) -> (f32, f32) {
     let (wf, hf) = (w as f32, h as f32);
     let scale = (max_w / wf).min(max_h / hf).min(1.0);
     ((wf * scale).max(64.0), (hf * scale).max(64.0))
+}
+
+/// What the colours of `sender` are made from.
+fn seed_of(sender: TdMessageSender) -> i64 {
+    match sender {
+        TdMessageSender::User(id) | TdMessageSender::Chat(id) => id,
+    }
 }
 
 /// A message's lines joined with `\n`, with the styled stretches; offsets match
@@ -208,9 +225,7 @@ impl Session {
         let id = msg.id();
         let store = &self.store;
         let sender_ref = msg.sender();
-        let sender_seed = match sender_ref {
-            TdMessageSender::User(id) | TdMessageSender::Chat(id) => id,
-        };
+        let sender_seed = seed_of(sender_ref);
         let outgoing = matches!(sender_ref, TdMessageSender::User(uid) if uid == store.me());
         let sender = store
             .sender_name(sender_ref)
@@ -231,10 +246,16 @@ impl Session {
             ReadMark::Sent
         };
         let time = format_short_timestamp(msg.timestamp());
+        let clock = local_time(msg.timestamp()).strftime("%H:%M").to_string();
         let meta = if msg.is_edited() {
             t!("bubble-edited", time = time, suffix = read.suffix())
         } else {
             format!("{time}{}", read.suffix())
+        };
+        let clock = if msg.is_edited() {
+            t!("bubble-edited", time = clock, suffix = "")
+        } else {
+            clock
         };
         let media = msg.media().map(|m| {
             let is_sticker = m.kind == MediaKind::Sticker;
@@ -277,17 +298,20 @@ impl Session {
                     sender: store
                         .sender_name(target.sender())
                         .unwrap_or_else(|| t!("bubble-message").to_owned()),
+                    sender_seed: Some(seed_of(target.sender())),
                     text: target.pinned_strip_preview(REPLY_SNIPPET),
                 },
                 None => ReplyVm {
                     target: Some(rm.message_id),
                     sender: t!("bubble-reply").to_owned(),
+                    sender_seed: None,
                     text: t!("bubble-message-number", id = rm.message_id),
                 },
             },
             TdMessageReplyTo::Story(_) => ReplyVm {
                 target: None,
                 sender: t!("bubble-story").to_owned(),
+                sender_seed: None,
                 text: t!("bubble-replied-to-story").to_owned(),
             },
         });
@@ -330,6 +354,7 @@ impl Session {
             sender,
             sender_seed,
             grouped,
+            last_in_group,
             selected: self.timeline.selected.contains(&id),
             highlighted: self.timeline.highlighted == Some(id),
             forwarded: (!bare).then(|| msg.forward_origin()).flatten().map(|o| {
@@ -356,12 +381,15 @@ impl Session {
                 .reactions()
                 .iter()
                 .map(|r| ReactionVm {
+                    custom: r.emoji == tgrs_core::model::Reaction::CUSTOM,
+                    count: r.count,
                     emoji: r.emoji.clone(),
                     label: format!("{} {}", r.emoji, r.count),
                     chosen: r.chosen,
                 })
                 .collect(),
             meta,
+            time: clock,
             read,
             reply_quote: msg.pinned_strip_preview(64),
         }

@@ -18,6 +18,9 @@ fn read_marks_render() {
     assert_eq!(ReadMark::Read.prefix(), "✓✓ ");
     assert_eq!(ReadMark::Sent.suffix(), " ✓");
     assert_eq!(ReadMark::None.suffix(), "");
+    assert_eq!(ReadMark::None.icon(), None);
+    assert_eq!(ReadMark::Sent.icon(), Some(Icon::Check));
+    assert_eq!(ReadMark::Read.icon(), Some(Icon::CheckDouble));
 }
 
 #[test]

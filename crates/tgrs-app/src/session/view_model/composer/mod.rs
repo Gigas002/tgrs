@@ -28,6 +28,8 @@ pub const QUICK_GIF_TOPICS: &[&str] = &[
     "mind blown",
 ];
 
+/// Most characters of a message in the banner.
+const BANNER_SNIPPET: usize = 120;
 /// Results shown as a grid of pictures.
 const GRID_RESULTS: usize = 24;
 /// Results shown as a list.
@@ -40,6 +42,10 @@ pub struct BannerVm {
     pub text: String,
     /// It is an edit (cancelling clears the text).
     pub editing: bool,
+    /// `Edit message`, or `Reply to` who wrote the other message.
+    pub title: String,
+    /// What that message says, shortened.
+    pub snippet: String,
 }
 
 /// One inline-bot result.
@@ -145,10 +151,25 @@ impl Session {
         let c = &self.composer;
         let banner = match (c.editing, &c.reply_to) {
             (Some(id), _) => Some(BannerVm {
+                title: t!("composer-edit-message").to_owned(),
+                snippet: self
+                    .timeline
+                    .message(id)
+                    .map(|m| m.pinned_strip_preview(BANNER_SNIPPET))
+                    .unwrap_or_default(),
                 text: t!("composer-editing-message", id = id),
                 editing: true,
             }),
             (None, Some((id, quote))) => Some(BannerVm {
+                title: self
+                    .timeline
+                    .message(*id)
+                    .and_then(|m| self.store.sender_name(m.sender()))
+                    .map_or_else(
+                        || t!("composer-reply").to_owned(),
+                        |name| t!("composer-reply-to", name = name),
+                    ),
+                snippet: quote.clone(),
                 text: t!("composer-replying-to", id = id, quote = quote),
                 editing: false,
             }),

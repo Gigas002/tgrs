@@ -1,7 +1,7 @@
 //! The right-hand drawer: whatever overlay is open, drawn from the session's generic
 //! [`DrawerVm`].
 
-use egui::{Align, CentralPanel, Frame, Layout, Margin, Panel, ScrollArea, Ui, Vec2};
+use egui::{Align, Frame, Id, Layout, Margin, Modal, Panel, ScrollArea, Stroke, Ui, Vec2};
 use tgrs_app::{
     session::{
         Action, Input,
@@ -29,17 +29,60 @@ use crate::app::TelegramApp;
 
 impl TelegramApp {
     pub(crate) fn drawer(&mut self, ui: &mut Ui, panel: Panel) {
-        let Some(mut vm) = self.session.drawer_vm() else {
+        let Some(vm) = self.session.drawer_vm() else {
             return;
         };
         let pane = |margin| Frame::new().fill(P::surface()).inner_margin(margin);
-        // As high as the open chat's title beside it
-        let height = self.settings.theme.panels.get(panels::Panel::Header).size;
         panel.frame(pane(Margin::ZERO)).show(ui, |ui| {
-            Panel::top("drawer-title")
-                .exact_size(height)
-                .frame(pane(Margin::symmetric(14, 0)))
-                .show(ui, |ui| {
+            self.drawer_contents(ui, vm);
+        });
+    }
+
+    /// Renders the active non-profile overlay in a centered dimmed modal layer when
+    /// `[panels.info] mode = "modal"`.
+    pub(crate) fn modal_overlay(&mut self, ui: &mut Ui) {
+        if !self.session.modal_overlay(&self.settings.theme.panels) {
+            return;
+        }
+        let Some(vm) = self.session.drawer_vm() else {
+            return;
+        };
+        let screen = ui.ctx().content_rect();
+        let max_w = 440.0_f32.min(screen.width() - 32.0).max(260.0);
+        let max_h = (screen.height() * 0.8).clamp(240.0, 560.0);
+        let modal = Modal::new(Id::unique("tgrs-modal"))
+            .backdrop_color(P::bg().gamma_multiply(0.6))
+            .frame(
+                Frame::new()
+                    .fill(P::surface())
+                    .stroke(Stroke::new(1.0, P::popover_border()))
+                    .corner_radius(12.0),
+            )
+            .show(ui.ctx(), |ui| {
+                ui.set_min_size(Vec2::new(max_w, max_h));
+                ui.set_max_size(Vec2::new(max_w, max_h));
+                self.drawer_contents(ui, vm);
+            });
+        if modal.backdrop_response.clicked() {
+            self.out.push(Action::CloseOverlay);
+        }
+    }
+
+    fn drawer_contents(&mut self, ui: &mut Ui, mut vm: DrawerVm) {
+        let height = self.settings.theme.panels.get(panels::Panel::Header).size;
+        let back = vm.back.take();
+        Frame::new()
+            .fill(P::surface())
+            .inner_margin(Margin::symmetric(14, 0))
+            .show(ui, |ui| {
+                ui.set_min_height(height);
+                ui.set_max_height(height);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if let Some(back_action) = back
+                        && icon_button(ui, Icon::Back.path(), false).clicked()
+                    {
+                        self.out.push(back_action);
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if icon_button(ui, Icon::Close.path(), false).clicked() {
                             self.out.push(Action::CloseOverlay);
@@ -50,13 +93,17 @@ impl TelegramApp {
                         molecules::title::title(ui, 0.0, title_lines(title, subtitle, color));
                     });
                 });
-            let margin = Margin::same(Size::md() as i8);
-            CentralPanel::default().frame(pane(margin)).show(ui, |ui| {
+            });
+        ui.separator();
+        let margin = Margin::same(Size::md() as i8);
+        Frame::new()
+            .fill(P::surface())
+            .inner_margin(margin)
+            .show(ui, |ui| {
                 ScrollArea::vertical()
                     .auto_shrink(false)
                     .show(ui, |ui| self.drawer_body(ui, vm));
             });
-        });
     }
 
     fn drawer_body(&mut self, ui: &mut Ui, vm: DrawerVm) {

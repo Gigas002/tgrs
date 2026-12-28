@@ -10,8 +10,8 @@ use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
 
 pub use tgrs_core::client::{
-    Authenticator, BackendCapabilities, BackendKind, ClientParams, Login, Notification, Proxy,
-    ProxyKind, TdLogging, Unattended,
+    Authenticator, BackendCapabilities, BackendKind, ClientParams, CodeSent, Detour, Login,
+    LoginDetails, Notification, Proxy, ProxyKind, TdLogging, Unattended,
 };
 pub use tgrs_core::model::{
     ALBUM_SIZE, BlockedSender, ClientError, Destination, InlineQueryResponse, MessageEntry,

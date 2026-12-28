@@ -26,20 +26,22 @@ use tgrs_xilem_ui::{
     },
     classes::ClassExt,
     focus::focus_on,
+    icons::svg_icon,
     molecules::{action_row::action_row, modal_shell::modal_shell},
+    pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::{Control, Theme},
 };
 use xilem::{
-    WidgetView,
+    Color, WidgetView,
     masonry::{
-        layout::{Dim, Length},
+        layout::{Dim, Length, UnitPoint},
         properties::{
-            Padding,
+            Dimensions, Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
     style::Style,
-    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box},
+    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box, zstack},
 };
 
 use super::Any;
@@ -170,6 +172,37 @@ pub fn side_panel(state: &mut AppState) -> Option<Any> {
     Some(drawer_panel(state, drawer, wide, theme))
 }
 
+/// Centered dimmed modal overlay for non-profile overlays when `[panels.info] mode = "modal"`.
+pub fn modal_overlay(state: &mut AppState) -> Option<Any> {
+    if !state.session.modal_overlay(&state.settings.theme.panels) {
+        return None;
+    }
+    let theme = state.theme;
+    let drawer = state.session.drawer_vm()?;
+    let card = keep_clicks(
+        sized_box(drawer_panel(state, drawer, 420.0, theme))
+            .width(Length::px(440.0))
+            .height(Length::px(540.0))
+            .background_color(theme.palette.surface)
+            .corner_radius(Length::px(12.0)),
+    );
+    let backdrop = pointer_area(
+        sized_box(label(""))
+            .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
+            .background_color(Color::from_rgba8(0, 0, 0, 140)),
+        |s: &mut AppState, event| {
+            if matches!(event, AreaEvent::Press { .. }) {
+                s.dispatch(Action::CloseOverlay);
+            }
+        },
+    );
+    Some(
+        zstack((backdrop, card))
+            .alignment(UnitPoint::CENTER)
+            .boxed(),
+    )
+}
+
 fn menu_panel(vm: MenuVm, wide: f64, theme: Theme) -> Any {
     let reactions = (!vm.reactions.is_empty()).then(|| {
         flow(
@@ -184,13 +217,17 @@ fn menu_panel(vm: MenuVm, wide: f64, theme: Theme) -> Any {
         .items
         .into_iter()
         .map(|item| {
-            let text = lettered(item.label, theme.faces.button).color(if item.danger {
+            let fg = if item.danger {
                 theme.palette.danger
             } else {
                 theme.palette.text_primary
-            });
-            let line = flex_row((text,))
+            };
+            let icon = item.icon.map(|ic| svg_icon(ic.svg(), fg, 16.0));
+            let text = lettered(item.label, theme.faces.button).color(fg);
+            let line = flex_row((icon, text))
                 .main_axis_alignment(MainAxisAlignment::Start)
+                .cross_axis_alignment(CrossAxisAlignment::Center)
+                .gap(Length::px(8.0))
                 .width(Dim::Stretch);
             button(line, act(item.action))
                 .with_class("menu-item")
@@ -210,6 +247,7 @@ fn menu_panel(vm: MenuVm, wide: f64, theme: Theme) -> Any {
         .gap(Length::px(8.0)),
         theme,
         Some(theme.controls.get(Control::Menu)),
+        None,
         act(Action::CloseMenu),
     )
     .boxed()
@@ -287,6 +325,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, wide: f64, theme: Theme) -> 
             .gap(Length::px(8.0)),
         theme,
         Some(theme.controls.get(Control::Menu)),
+        None,
         act(Action::TogglePicker),
     )
     .boxed()
@@ -438,6 +477,9 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
     });
 
     let subtitle = (!d.subtitle.is_empty()).then_some(d.subtitle);
+    let on_back = d
+        .back
+        .map(|a| Box::new(act(a)) as Box<dyn Fn(&mut AppState) + Send + Sync>);
     modal_shell(
         d.title,
         subtitle,
@@ -459,6 +501,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         .padding(Padding::from_vh(Length::px(4.0), Length::px(4.0))),
         theme,
         None,
+        on_back,
         act(Action::CloseOverlay),
     )
     .boxed()

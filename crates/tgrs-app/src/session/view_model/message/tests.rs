@@ -22,6 +22,22 @@ fn outgoing_and_incoming_messages() {
 }
 
 #[test]
+fn the_time_of_day_shows_however_old_a_message_is() {
+    let h = Harness::new();
+    let mut old = MessageEntry::plain(1, TdMessageSender::User(2), "hi", 0);
+    let clock = tgrs_core::model::local_time(0)
+        .strftime("%H:%M")
+        .to_string();
+    let vm = |h: &Harness, m: &MessageEntry| h.session.message_vm(m, true, false, false);
+    let shown = vm(&h, &old);
+    assert_eq!(shown.time, clock);
+    assert_ne!(shown.meta, clock);
+    assert!(shown.grouped && !shown.last_in_group);
+    old.set_is_edited(true);
+    assert_eq!(vm(&h, &old).time, format!("edited {clock}"));
+}
+
+#[test]
 fn selection_highlight_and_spoilers_show() {
     let mut h = Harness::new();
     h.act(Action::ToggleSelect(1));

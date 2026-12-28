@@ -92,6 +92,7 @@ const EVENT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
 pub(crate) struct Inputs {
     pub(crate) auth: Entity<InputState>,
     pub(crate) auth_secondary: Entity<InputState>,
+    pub(crate) auth_country_search: Entity<InputState>,
     pub(crate) chat_filter: Entity<InputState>,
     pub(crate) composer: Entity<TextareaState>,
     pub(crate) overlay: Entity<InputState>,
@@ -102,6 +103,7 @@ impl Inputs {
         match input {
             Input::Auth => self.auth.focus_handle(cx),
             Input::AuthSecondary => self.auth_secondary.focus_handle(cx),
+            Input::AuthCountrySearch => self.auth_country_search.focus_handle(cx),
             Input::ChatFilter => self.chat_filter.focus_handle(cx),
             Input::Composer => self.composer.focus_handle(cx),
             Input::Overlay => self.overlay.focus_handle(cx),
@@ -113,6 +115,7 @@ impl Inputs {
         let state = match input {
             Input::Auth => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
+            Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,
             Input::Overlay => &self.overlay,
             Input::Composer => {
@@ -130,6 +133,7 @@ impl Inputs {
         let state = match input {
             Input::Auth => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
+            Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,
             Input::Overlay => &self.overlay,
             Input::Composer => {
@@ -182,17 +186,23 @@ impl TelegramApp {
         let inputs = Inputs {
             auth: cx.new(|cx| InputState::new(window, cx)),
             auth_secondary: cx.new(|cx| InputState::new(window, cx)),
+            auth_country_search: cx.new(|cx| InputState::new(window, cx)),
             chat_filter: cx.new(|cx| InputState::new(window, cx).placeholder(t!("gui-search"))),
             composer: cx.new(|cx| composer_state(TextareaState::new(window, cx))),
             overlay: cx.new(|cx| InputState::new(window, cx)),
         };
         type Typed = fn(String) -> Action;
-        let boxes: [(_, Typed, Option<Action>); 4] = [
+        let boxes: [(_, Typed, Option<Action>); 5] = [
             (&inputs.auth, Action::SetAuthInput, Some(Action::SubmitAuth)),
             (
                 &inputs.auth_secondary,
                 Action::SetAuthSecondary,
                 Some(Action::SubmitAuth),
+            ),
+            (
+                &inputs.auth_country_search,
+                Action::SetAuthCountryQuery,
+                None,
             ),
             (&inputs.chat_filter, Action::SetChatFilter, None),
             (
@@ -432,6 +442,46 @@ impl TelegramApp {
         Some(bar.child(words.child(status.text.clone())))
     }
 
+    /// Floating transient status toast when `[panels.status] style = "toast"`.
+    fn render_status_toast(&self) -> Option<gpui::AnyElement> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_toast(panels)?;
+        let (bg, fg) = if status.is_error {
+            (NightPalette::danger(), NightPalette::on_accent())
+        } else {
+            (
+                NightPalette::surface_elevated(),
+                NightPalette::text_primary(),
+            )
+        };
+        Some(
+            gpui::deferred(
+                div()
+                    .absolute()
+                    .bottom(px(18.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .px(px(14.))
+                            .py(px(8.))
+                            .rounded(Size::pill())
+                            .bg(bg)
+                            .border_1()
+                            .border_color(NightPalette::popover_border())
+                            .shadow_md()
+                            .text_size(Size::small())
+                            .text_color(fg)
+                            .child(status.text.clone()),
+                    ),
+            )
+            .priority(2)
+            .into_any_element(),
+        )
+    }
+
     fn run_shortcut(&mut self, run: &RunShortcut, cx: &mut Context<Self>) {
         if let Some((_, action)) = shortcuts().into_iter().nth(run.0) {
             self.dispatch(action, cx);
@@ -468,6 +518,12 @@ impl Render for TelegramApp {
         } else {
             self.render_auth_screen(window, cx)
         };
+        let modal = if self.session.auth.is_ready() {
+            self.render_modal_overlay(window, cx)
+        } else {
+            None
+        };
+        let toast = self.render_status_toast();
         let ctx_menu = self.render_context_menu(cx);
         let status = self.render_status();
         let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
@@ -487,6 +543,8 @@ impl Render for TelegramApp {
             .children(over)
             .child(main_body)
             .children(under)
+            .children(modal)
+            .children(toast)
             .children(ctx_menu)
     }
 }

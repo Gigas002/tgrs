@@ -3,6 +3,7 @@
 
 use egui::{Id, LayerId, Order, Popup, PopupCloseBehavior, PopupKind, Ui};
 use tgrs_app::session::{Action, Menu};
+use tgrs_assets::Icon;
 use tgrs_egui_ui::atoms::button::{emoji_button, menu_item, menu_width};
 
 use crate::app::{OpenMenu, TelegramApp};
@@ -52,7 +53,7 @@ impl TelegramApp {
                     ui.separator();
                 }
                 for (i, item) in vm.items.into_iter().enumerate() {
-                    let entry = menu_item(ui, item.label, item.danger);
+                    let entry = menu_item(ui, item.icon.map(Icon::path), item.label, item.danger);
                     if first && i == 0 {
                         entry.request_focus();
                     }

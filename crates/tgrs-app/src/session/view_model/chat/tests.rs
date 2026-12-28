@@ -1,3 +1,5 @@
+use tgrs_core::model::{MessageEntry, TdMessageSender};
+
 use super::*;
 use crate::{
     bridge::demo::CHAT_ALICE,
@@ -38,6 +40,33 @@ fn rows_map_to_view_models() {
         .count();
     assert_eq!(messages, 5);
     assert!(h.session.row_vm(999, false).is_none());
+}
+
+#[test]
+fn a_day_in_full_has_its_year_when_it_is_long_ago() {
+    let mut h = Harness::new();
+    let day = |h: &Harness| h.session.day_in_full(0).unwrap();
+    // The harness's clock stands on 2026-12-15
+    let at = |h: &mut Harness, unix: i32| {
+        let sender = TdMessageSender::User(2);
+        h.session.timeline.messages = vec![MessageEntry::plain(1, sender, "hi", unix)];
+        h.session.timeline.rows = vec![
+            TimelineRow::DateDivider(String::new()),
+            TimelineRow::Message {
+                msg_index: 0,
+                is_grouped: false,
+                is_last_in_group: true,
+            },
+        ];
+    };
+    const DAY: i32 = 86_400;
+    at(&mut h, 1_797_314_400 - 9 * DAY);
+    assert_eq!(day(&h), "December 6");
+    at(&mut h, 1_797_314_400 - 365 * DAY);
+    assert_eq!(day(&h), "December 15, 2025");
+    at(&mut h, 1_797_314_400 + 30 * DAY);
+    assert_eq!(day(&h), "January 14");
+    assert_eq!(h.session.day_in_full(2), None);
 }
 
 #[test]

@@ -1,5 +1,7 @@
-//! The menu opened on a chat or a message: a right-click menu in a GUI, a popup in the TUI.
+//! The menu opened on a chat, a message, or the send button: a right-click menu in a GUI,
+//! a popup in the TUI.
 
+use tgrs_assets::Icon;
 use tgrs_core::model::{ChatCommand, MessageEntry};
 use tgrs_i18n::t;
 
@@ -11,6 +13,8 @@ pub const QUICK_REACTIONS: [&str; 5] = ["👍", "❤️", "🔥", "🎉", "😂"
 /// An entry of the menu.
 #[derive(Debug, Clone)]
 pub struct MenuItem {
+    /// Leading SVG icon, if any.
+    pub icon: Option<Icon>,
     /// What it says.
     pub label: String,
     /// It deletes or leaves (drawn in the danger colour).
@@ -30,8 +34,9 @@ pub struct MenuVm {
     pub items: Vec<MenuItem>,
 }
 
-fn item(label: impl Into<String>, action: Action) -> MenuItem {
+fn item(icon: Option<Icon>, label: impl Into<String>, action: Action) -> MenuItem {
     MenuItem {
+        icon,
         label: label.into(),
         danger: false,
         armed: false,
@@ -39,11 +44,31 @@ fn item(label: impl Into<String>, action: Action) -> MenuItem {
     }
 }
 
-fn danger(label: impl Into<String>, action: Action) -> MenuItem {
+fn danger(icon: Option<Icon>, label: impl Into<String>, action: Action) -> MenuItem {
     MenuItem {
         danger: true,
-        ..item(label, action)
+        ..item(icon, label, action)
     }
+}
+
+fn chat_command_icon(command: ChatCommand, muted: bool) -> Option<Icon> {
+    Some(match command {
+        ChatCommand::ToggleMute => {
+            if muted {
+                Icon::Bell
+            } else {
+                Icon::BellOff
+            }
+        }
+        ChatCommand::TogglePin => Icon::Pin,
+        ChatCommand::ToggleArchive => Icon::FolderArchive,
+        ChatCommand::ToggleRead => Icon::CheckDouble,
+        ChatCommand::ToggleBlock => Icon::Lock,
+        ChatCommand::Remove | ChatCommand::ClearHistory | ChatCommand::ClearHistoryForEveryone => {
+            Icon::Close
+        }
+        ChatCommand::Report => Icon::Info,
+    })
 }
 
 /// `text` with its first letter in upper case.
@@ -65,6 +90,14 @@ impl Session {
                 let msg = self.timeline.message(message_id)?;
                 self.message_menu_vm(msg)
             }
+            Menu::Send => MenuVm {
+                reactions: Vec::new(),
+                items: vec![item(
+                    Some(Icon::BellOff),
+                    t!("composer-send-silent"),
+                    Action::SendComposerSilent,
+                )],
+            },
         })
     }
 
@@ -73,7 +106,7 @@ impl Session {
         let op = |op: ChatOp| Action::Chat(op, chat_id);
         let mut items = Vec::new();
         if let Some(profile) = (chat_id != 0).then(|| op(ChatOp::Profile)) {
-            items.push(item(t!("menu-view-profile"), profile));
+            items.push(item(Some(Icon::Info), t!("menu-view-profile"), profile));
         }
         for command in ChatCommand::ALL {
             if command.unavailable(&st).is_some() {
@@ -81,20 +114,26 @@ impl Session {
             }
             let label = capitalized(command.label(&st));
             let action = Self::chat_command(chat_id, command);
+            let icon = chat_command_icon(command, st.is_muted);
             items.push(match &action {
                 Action::Confirm { key, .. } if self.is_armed(key) => {
                     let label = t!("menu-once-more-to-confirm", label = command.label(&st));
                     MenuItem {
                         armed: true,
-                        ..danger(label, action)
+                        ..danger(icon, label, action)
                     }
                 }
-                Action::Confirm { .. } => danger(label, action),
-                _ => item(label, action),
+                Action::Confirm { .. } => danger(icon, label, action),
+                _ => item(icon, label, action),
             });
             if command == ChatCommand::TogglePin && st.is_pinned {
-                items.push(item(t!("menu-move-pinned-up"), op(ChatOp::MovePin(true))));
                 items.push(item(
+                    Some(Icon::Pin),
+                    t!("menu-move-pinned-up"),
+                    op(ChatOp::MovePin(true)),
+                ));
+                items.push(item(
+                    Some(Icon::Pin),
                     t!("menu-move-pinned-down"),
                     op(ChatOp::MovePin(false)),
                 ));
@@ -114,9 +153,14 @@ impl Session {
             .filter(|s| s.message_id == id)
             .and_then(TextSelection::selected)
             .filter(|s| !s.trim().is_empty());
-        let mut items = vec![item(t!("menu-reply"), op(MessageOp::Reply))];
+        let mut items = vec![item(
+            Some(Icon::Return),
+            t!("menu-reply"),
+            op(MessageOp::Reply),
+        )];
         if let Some(sel) = selected {
             items.push(item(
+                Some(Icon::Return),
                 t!("menu-quote-reply"),
                 op(MessageOp::QuoteReply(sel.to_owned())),
             ));
@@ -124,18 +168,28 @@ impl Session {
         let full = msg.message_content_to_string();
         match selected {
             Some(sel) => items.push(item(
+                Some(Icon::Paste),
                 t!("menu-copy-selected-text"),
                 op(MessageOp::CopyText(sel.to_owned())),
             )),
-            None if !full.is_empty() => items.push(item(t!("menu-copy-text"), op(MessageOp::Copy))),
+            None if !full.is_empty() => items.push(item(
+                Some(Icon::Paste),
+                t!("menu-copy-text"),
+                op(MessageOp::Copy),
+            )),
             None => {}
         }
         if msg.code_blocks_text().is_some() {
-            items.push(item(t!("menu-copy-code"), op(MessageOp::CopyCode)));
+            items.push(item(
+                Some(Icon::Paste),
+                t!("menu-copy-code"),
+                op(MessageOp::CopyCode),
+            ));
         }
         if msg.has_spoiler() {
             let shown = self.timeline.revealed_spoilers.contains(&id);
             items.push(item(
+                Some(if shown { Icon::EyeOff } else { Icon::Eye }),
                 if shown {
                     t!("menu-hide-spoiler")
                 } else {
@@ -145,22 +199,32 @@ impl Session {
             ));
         }
         if self.can_edit(msg) {
-            items.push(item(t!("menu-edit"), op(MessageOp::Edit)));
+            items.push(item(Some(Icon::Edit), t!("menu-edit"), op(MessageOp::Edit)));
         }
         if msg.can_be_forwarded() {
-            items.push(item(t!("menu-forward"), op(MessageOp::Forward)));
+            items.push(item(
+                Some(Icon::Forward),
+                t!("menu-forward"),
+                op(MessageOp::Forward),
+            ));
         }
         if self.replied_here(msg).is_some() {
             items.push(item(
+                Some(Icon::Return),
                 t!("menu-go-to-replied-message"),
                 op(MessageOp::GoToReply),
             ));
         }
         if !msg.links().is_empty() {
-            items.push(item(t!("menu-open-link"), op(MessageOp::OpenLink)));
+            items.push(item(
+                Some(Icon::Link),
+                t!("menu-open-link"),
+                op(MessageOp::OpenLink),
+            ));
         }
         items.extend([
             item(
+                Some(Icon::Pin),
                 if msg.is_pinned() {
                     t!("menu-unpin")
                 } else {
@@ -168,20 +232,48 @@ impl Session {
                 },
                 op(MessageOp::TogglePin),
             ),
-            item(t!("menu-select"), op(MessageOp::Select)),
-            item(t!("menu-copy-message-link"), op(MessageOp::CopyLink)),
-            item(t!("menu-more-reactions"), op(MessageOp::LoadReactions)),
+            item(Some(Icon::Check), t!("menu-select"), op(MessageOp::Select)),
+            item(
+                Some(Icon::Link),
+                t!("menu-copy-message-link"),
+                op(MessageOp::CopyLink),
+            ),
+            item(
+                Some(Icon::Emoji),
+                t!("menu-more-reactions"),
+                op(MessageOp::LoadReactions),
+            ),
         ]);
         if msg.media().is_some() {
-            items.push(item(t!("menu-open-media"), op(MessageOp::OpenMedia)));
-            items.push(item(t!("menu-save-media"), op(MessageOp::SaveMedia)));
+            items.push(item(
+                Some(Icon::Link),
+                t!("menu-open-media"),
+                op(MessageOp::OpenMedia),
+            ));
+            items.push(item(
+                Some(Icon::Download),
+                t!("menu-save-media"),
+                op(MessageOp::SaveMedia),
+            ));
         }
         if !self.is_own(msg) {
-            items.push(item(t!("menu-report"), op(MessageOp::Report)));
+            items.push(item(
+                Some(Icon::Info),
+                t!("menu-report"),
+                op(MessageOp::Report),
+            ));
         }
         items.extend([
-            danger(t!("menu-delete-for-me"), op(MessageOp::Delete(false))),
-            danger(t!("menu-delete-for-everyone"), op(MessageOp::Delete(true))),
+            danger(
+                Some(Icon::Close),
+                t!("menu-delete-for-me"),
+                op(MessageOp::Delete(false)),
+            ),
+            danger(
+                Some(Icon::Close),
+                t!("menu-delete-for-everyone"),
+                op(MessageOp::Delete(true)),
+            ),
         ]);
         MenuVm {
             reactions: QUICK_REACTIONS

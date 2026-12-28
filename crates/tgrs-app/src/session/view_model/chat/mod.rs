@@ -1,7 +1,7 @@
 //! The open chat's frame: the header (or the selection bar), the pinned strip, the corner
 //! buttons, and the timeline rows.
 
-use tgrs_core::model::ChatKind;
+use tgrs_core::model::{ChatKind, local_time};
 use tgrs_i18n::t;
 
 use super::message::MessageVm;
@@ -45,6 +45,10 @@ pub struct PinnedStripVm {
     pub snippet: String,
     /// The message a click jumps to.
     pub message_id: i64,
+    /// Which of the pinned messages it is, from 0.
+    pub index: usize,
+    /// How many are pinned.
+    pub count: usize,
 }
 
 /// The floating buttons over the timeline.
@@ -180,6 +184,8 @@ impl Session {
                 },
                 snippet: msg.pinned_strip_preview(PINNED_SNIPPET),
                 message_id: msg.id(),
+                index: idx,
+                count: total,
             }
         });
         let (unread, mentions) = store.open_chat_unread_counts();
@@ -200,6 +206,22 @@ impl Session {
             corner,
             is_group,
         })
+    }
+
+    /// The day of the messages under timeline row `idx` in full: `December 26`, and its year
+    /// when that is another one and more than three months away.
+    pub fn day_in_full(&self, idx: usize) -> Option<String> {
+        let under = self.timeline.rows.iter().skip(idx);
+        let message = under.into_iter().find_map(|row| match row {
+            TimelineRow::Message { msg_index, .. } => self.timeline.messages.get(*msg_index),
+            _ => None,
+        })?;
+        let day = local_time(message.timestamp());
+        let now = local_time(self.clock.now_unix() as i32);
+        let months = |of: &jiff::ZonedDateTime| i32::from(of.year()) * 12 + i32::from(of.month());
+        let near = day.year() == now.year() || (months(&day) - months(&now)).abs() <= 3;
+        let format = if near { "%B %-d" } else { "%B %-d, %Y" };
+        Some(day.strftime(format).to_string())
     }
 
     /// Timeline row `idx` (oldest first) as drawn.

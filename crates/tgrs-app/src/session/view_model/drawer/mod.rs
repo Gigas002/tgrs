@@ -20,7 +20,7 @@ use crate::{
     photo::can_send_as_photo,
     session::{
         Action, ChatOp, MessageOp, Open, Session,
-        overlay::{Lookup, Overlay, ReportStage, Search},
+        overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
         sidebar::filter_chats,
     },
 };
@@ -82,6 +82,18 @@ impl DrawerRow {
             action,
             icon: None,
             sides: Vec::new(),
+        }
+    }
+
+    fn with_icon(
+        icon: Icon,
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        action: Option<Action>,
+    ) -> Self {
+        Self {
+            icon: Some(icon),
+            ..Self::new(title, subtitle, action)
         }
     }
 
@@ -169,7 +181,7 @@ pub struct MemberVm {
 }
 
 /// The header of a profile.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ProfileHeaderVm {
     /// The chat.
     pub chat_id: i64,
@@ -203,6 +215,8 @@ pub struct DrawerVm {
     pub title: String,
     /// A line under the heading; may be empty.
     pub subtitle: String,
+    /// Action for a Back button in the header (e.g. from a Settings sub-page to Settings).
+    pub back: Option<Action>,
     /// The profile header.
     pub profile: Option<ProfileHeaderVm>,
     /// Tabs or chips (profile fields, shared-media tabs).
@@ -230,6 +244,7 @@ impl DrawerVm {
         Self {
             title: title.into(),
             subtitle: String::new(),
+            back: None,
             profile: None,
             tabs: Vec::new(),
             input: None,
@@ -348,6 +363,7 @@ impl Session {
         Some(match &self.overlay {
             Overlay::None => return None,
             Overlay::MainMenu => self.main_menu_vm(),
+            Overlay::Settings(page) => self.settings_vm(*page),
             Overlay::Report {
                 message_ids, stage, ..
             } => {
@@ -422,11 +438,13 @@ impl Session {
             }
             Overlay::CommandGuide => {
                 let mut d = DrawerVm::titled(t!("drawer-shortcuts-guide"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
                 d.lines = shortcuts().map(str::to_owned).to_vec();
                 d
             }
             Overlay::EditProfile { field, saving, .. } => {
                 let mut d = DrawerVm::titled(t!("drawer-edit-profile"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
                 if *saving {
                     d.notice = Some(t!("drawer-saving").to_owned());
                 }
@@ -621,6 +639,9 @@ impl Session {
             }
             Overlay::Sessions { sessions } => {
                 let mut d = DrawerVm::titled(t!("drawer-active-sessions"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
                 let Some(sessions) = sessions else {
                     d.notice = Some(t!("drawer-loading").to_owned());
                     return Some(d);
@@ -682,6 +703,7 @@ impl Session {
             }
             Overlay::Storage { usage } => {
                 let mut d = DrawerVm::titled(t!("drawer-storage-cache"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Advanced)));
                 match usage {
                     None => d.notice = Some(t!("drawer-loading").to_owned()),
                     Some(u) => {
@@ -752,6 +774,9 @@ impl Session {
             }
             Overlay::BlockedList { blocked } => {
                 let mut d = DrawerVm::titled(t!("drawer-blocked-users"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
                 let Some(blocked) = blocked else {
                     d.notice = Some(t!("drawer-loading").to_owned());
                     return Some(d);
@@ -773,6 +798,9 @@ impl Session {
             }
             Overlay::PrivacySettings { settings } => {
                 let mut d = DrawerVm::titled(t!("drawer-privacy-security"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
                 match settings {
                     None => d.notice = Some(t!("drawer-loading").to_owned()),
                     Some(ps) => {
@@ -804,6 +832,7 @@ impl Session {
             }
             Overlay::NotificationSettings { settings } => {
                 let mut d = DrawerVm::titled(t!("drawer-notifications"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
                 match settings {
                     None => d.notice = Some(t!("drawer-loading").to_owned()),
                     Some(ns) => {
@@ -866,68 +895,145 @@ impl Session {
         d.subtitle = self.store.my_name().unwrap_or_default();
         let open = |o: Open| Some(Action::Open(o));
         d.rows = vec![
-            DrawerRow::new(
+            DrawerRow::with_icon(
+                Icon::FolderPersonal,
                 t!("drawer-my-profile"),
                 t!("drawer-how-others-see-you"),
                 open(Open::Profile(self.store.me())),
             ),
-            DrawerRow::new(
-                t!("drawer-edit-profile"),
-                t!("drawer-change-first-name-last-name"),
-                open(Open::EditProfile),
-            ),
-            DrawerRow::new(
+            DrawerRow::with_icon(
+                Icon::Pin,
                 t!("drawer-saved-messages"),
                 t!("drawer-your-cloud-notes"),
                 Some(Action::OpenSavedMessages),
             ),
-            DrawerRow::new(
+            DrawerRow::with_icon(
+                Icon::Search,
                 t!("drawer-search-all-chats"),
                 t!("drawer-search-messages-across-every-chat"),
                 open(Open::GlobalSearch),
             ),
-            DrawerRow::new(
+            DrawerRow::with_icon(
+                Icon::Link,
                 t!("drawer-find-username"),
                 t!("drawer-open-a-public-chat-or"),
                 open(Open::FindChat),
             ),
-            DrawerRow::new(
-                t!("drawer-active-sessions"),
-                t!("drawer-view-and-terminate-devices"),
-                open(Open::Sessions),
-            ),
-            DrawerRow::new(
-                t!("drawer-storage-cache"),
-                t!("drawer-inspect-and-clear-the-tdlib"),
-                open(Open::Storage),
-            ),
-            DrawerRow::new(
+            DrawerRow::with_icon(
+                Icon::Download,
                 t!("drawer-downloads"),
                 t!("drawer-active-and-recent-file-transfers"),
                 open(Open::Downloads),
             ),
-            DrawerRow::new(
-                t!("drawer-blocked-users"),
-                t!("drawer-manage-blocked-senders"),
-                open(Open::BlockedList),
-            ),
-            DrawerRow::new(
-                t!("drawer-privacy-security"),
-                t!("drawer-read-dates-and-privacy-rules"),
-                open(Open::Privacy),
-            ),
-            DrawerRow::new(
-                t!("drawer-notifications"),
-                t!("drawer-configure-desktop-alerts"),
-                open(Open::NotificationSettings(None)),
-            ),
-            DrawerRow::new(
-                t!("drawer-shortcuts-guide"),
-                t!("drawer-keyboard-and-mouse-reference"),
-                open(Open::CommandGuide),
+            DrawerRow::with_icon(
+                Icon::More,
+                t!("drawer-settings"),
+                t!("drawer-settings-hint"),
+                open(Open::Settings(SettingsPage::Root)),
             ),
         ];
         d
+    }
+
+    fn settings_vm(&self, page: SettingsPage) -> DrawerVm {
+        let open = |o: Open| Some(Action::Open(o));
+        match page {
+            SettingsPage::Root => {
+                let mut d = DrawerVm::titled(t!("drawer-settings"));
+                d.subtitle = self.store.my_name().unwrap_or_default();
+                d.back = Some(Action::Open(Open::MainMenu));
+                d.rows = vec![
+                    DrawerRow::with_icon(
+                        Icon::Edit,
+                        t!("drawer-edit-profile"),
+                        t!("drawer-change-first-name-last-name"),
+                        open(Open::EditProfile),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Bell,
+                        t!("drawer-notifications"),
+                        t!("drawer-configure-desktop-alerts"),
+                        open(Open::NotificationSettings(None)),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Lock,
+                        t!("drawer-privacy-security"),
+                        t!("drawer-privacy-section-hint"),
+                        open(Open::Settings(SettingsPage::PrivacyAndSecurity)),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::More,
+                        t!("drawer-advanced"),
+                        t!("drawer-advanced-hint"),
+                        open(Open::Settings(SettingsPage::Advanced)),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Info,
+                        t!("drawer-shortcuts-guide"),
+                        t!("drawer-keyboard-and-mouse-reference"),
+                        open(Open::CommandGuide),
+                    ),
+                ];
+                d
+            }
+            SettingsPage::PrivacyAndSecurity => {
+                let mut d = DrawerVm::titled(t!("drawer-privacy-security"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                d.rows = vec![
+                    DrawerRow::with_icon(
+                        Icon::Lock,
+                        t!("drawer-privacy-security"),
+                        t!("drawer-read-dates-and-privacy-rules"),
+                        open(Open::Privacy),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Close,
+                        t!("drawer-blocked-users"),
+                        t!("drawer-manage-blocked-senders"),
+                        open(Open::BlockedList),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Online,
+                        t!("drawer-active-sessions"),
+                        t!("drawer-view-and-terminate-devices"),
+                        open(Open::Sessions),
+                    ),
+                ];
+                d
+            }
+            SettingsPage::Advanced => {
+                let mut d = DrawerVm::titled(t!("drawer-advanced"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                d.rows = vec![
+                    DrawerRow::with_icon(
+                        Icon::FolderArchive,
+                        t!("drawer-storage-cache"),
+                        t!("drawer-inspect-and-clear-the-tdlib"),
+                        open(Open::Storage),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Download,
+                        t!("drawer-downloads"),
+                        t!("drawer-active-and-recent-file-transfers"),
+                        open(Open::Downloads),
+                    ),
+                ];
+                d
+            }
+        }
+    }
+
+    /// The user as at the top of their profile.
+    pub fn me_vm(&self) -> ProfileHeaderVm {
+        let me = self.store.me();
+        let vm = self.profile_vm(me, SharedMediaFilter::Photos, &[], false);
+        let mut header = vm.profile.unwrap_or_default();
+        // The profile may not be loaded yet
+        if let Some(name) = self.store.my_name().filter(|name| !name.is_empty()) {
+            header.initials = initials(&name);
+            header.name = name;
+        }
+        header
     }
 
     fn profile_vm(

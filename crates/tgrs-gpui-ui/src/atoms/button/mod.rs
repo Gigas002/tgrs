@@ -249,7 +249,11 @@ pub fn tab(
 }
 
 /// An entry of a menu; `danger` for what destroys something.
-pub fn menu_item(label: impl Into<SharedString>, danger: bool) -> PopupMenuItem {
+pub fn menu_item(
+    icon_path: Option<&'static str>,
+    label: impl Into<SharedString>,
+    danger: bool,
+) -> PopupMenuItem {
     let label = label.into();
     let text = label.clone();
     let item = PopupMenuItem::element(move |_, _| {
@@ -260,10 +264,14 @@ pub fn menu_item(label: impl Into<SharedString>, danger: bool) -> PopupMenuItem 
             style.foreground.unwrap_or_else(P::text_primary)
         };
         let [x, y] = style.padding.unwrap_or_default();
-        words(text.clone(), Typeface::button())
-            .text_color(color)
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
             .px(x)
             .py(y)
+            .children(icon_path.map(|path| icon(path, 15.0, color)))
+            .child(words(text.clone(), Typeface::button()).text_color(color))
     });
     item.accessibility_label(label)
 }

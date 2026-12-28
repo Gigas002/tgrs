@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 use tgrs_client::store::Store;
 use tgrs_core::model::MessageEntry;
 
-use super::{Action, Clock, Effects, Session, SessionConfig};
+use super::{Action, Clock, Effects, Session, SessionConfig, timeline::GROUP_GAP_SECS};
 use crate::{
     bridge::{
         AuthPrompt, BackendEvent,
@@ -43,6 +43,7 @@ impl Harness {
             low_memory: false,
             unread_in_title: true,
             media_max_width: 340.0,
+            group_gap: GROUP_GAP_SECS,
             media: MediaSettings {
                 auto_download_previews: true,
                 ..MediaSettings::default()

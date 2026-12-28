@@ -2,7 +2,10 @@
 
 use egui::{Response, Ui, Vec2, vec2};
 use tgrs_app::{
-    session::view_model::button::{ButtonVm, Press},
+    session::{
+        Action, Menu,
+        view_model::button::{ButtonVm, Press},
+    },
     theme::{
         buttons::Button,
         panels::{Panel, Place},
@@ -48,7 +51,13 @@ impl TelegramApp {
         for vm in buttons {
             let response = panel_button(ui, &drawn(vm));
             let clicked = response.clicked();
+            let secondary = response.secondary_clicked();
             match &vm.press {
+                Press::Do(action)
+                    if secondary && matches!(action.as_ref(), Action::SendComposer) =>
+                {
+                    self.open_menu(ui, Menu::Send);
+                }
                 Press::Do(action) if clicked => self.out.push(action.as_ref().clone()),
                 Press::Menu(menu) if clicked => self.open_menu(ui, *menu),
                 Press::Picker => picker = Some(response),

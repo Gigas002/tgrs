@@ -34,7 +34,7 @@ use self::{
     auth::AuthState,
     composer::{ComposerState, PickerTab},
     media::MediaState,
-    overlay::{Lookup, Overlay, ReportStage, Search},
+    overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
@@ -105,6 +105,8 @@ pub struct SessionConfig {
     /// The widest a picture in a message is, in logical pixels: the theme's
     /// `[chat] media_max_width`.
     pub media_max_width: f32,
+    /// Seconds between two messages of one group at most.
+    pub group_gap: i32,
 }
 
 impl From<&SharedSettings> for SessionConfig {
@@ -115,6 +117,7 @@ impl From<&SharedSettings> for SessionConfig {
             unread_in_title: s.notifications.unread_in_title,
             no_pictures: false,
             media_max_width: s.theme.chat.media_max_width,
+            group_gap: s.theme.chat.group_window_secs,
         }
     }
 }
@@ -135,6 +138,8 @@ pub enum Input {
     Auth,
     /// The sign-in form's second field (last name).
     AuthSecondary,
+    /// Search filter inside the sign-in country picker.
+    AuthCountrySearch,
     /// The chat list's search box.
     ChatFilter,
     /// The message composer.
@@ -158,6 +163,8 @@ pub enum Menu {
         /// The message.
         message_id: i64,
     },
+    /// The composer send button's actions (e.g. send without sound).
+    Send,
 }
 
 /// Something done to a chat.
@@ -219,6 +226,8 @@ pub enum MessageOp {
 pub enum Open {
     /// The main menu (toggles).
     MainMenu,
+    /// A categorized Settings page.
+    Settings(SettingsPage),
     /// Search the open chat.
     SearchMessages,
     /// Search every chat.
@@ -264,8 +273,24 @@ pub enum Action {
     SetAuthSecondary(String),
     /// Submit the sign-in form.
     SubmitAuth,
+    /// Advance past the initial sign-in welcome screen.
+    AuthStart,
+    /// Return to the previous step of the sign-in flow.
+    AuthBack,
+    /// Switch from QR sign-in to phone number entry.
+    AuthUsePhone,
+    /// Open or close the searchable country picker on the Phone sign-in step.
+    ToggleAuthCountryPicker,
+    /// The sign-in country search text changed.
+    SetAuthCountryQuery(String),
+    /// Pick a country by ISO2 code on the Phone sign-in step.
+    PickAuthCountry(&'static str),
     /// Sign in with a QR code instead of a phone number.
     UseQrLogin,
+    /// Sign in with this phone number, whatever step is asked for now.
+    SignInWithPhone(String),
+    /// Ask for the login code again, sent another way.
+    ResendCode,
 
     /// The chat list's search text changed.
     SetChatFilter(String),
@@ -407,6 +432,8 @@ pub enum Action {
     SetComposerText(String),
     /// Send what the composer holds.
     SendComposer,
+    /// Send what the composer holds silently (one-shot, without toggling silent mode).
+    SendComposerSilent,
     /// Start editing the newest own message (`Up` in an empty composer).
     EditLastOwn,
     /// Stop replying or editing.
@@ -645,15 +672,78 @@ impl Session {
                 }
                 fx.send(cmd);
             }
-            Action::SetAuthInput(text) => self.auth.input = text,
+            Action::SetAuthInput(text) => self.auth.set_input(text),
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
+            Action::AuthStart => {
+                self.auth.welcome_dismissed = true;
+                self.auth.override_step = None;
+                self.auth.error = None;
+                if self.auth.details.leaves_qr {
+                    fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+                } else {
+                    fx.focus = Some(Input::Auth);
+                }
+            }
+            Action::AuthBack => {
+                self.auth.go_back();
+                fx.set_input(Input::Auth, self.auth.input.clone());
+                fx.set_input(Input::AuthCountrySearch, "");
+                if self.auth.step() == auth::AuthStep::Phone {
+                    fx.focus = Some(Input::Auth);
+                }
+            }
+            Action::AuthUsePhone => {
+                self.auth.show_phone();
+                fx.set_input(Input::Auth, self.auth.input.clone());
+                fx.focus = Some(Input::Auth);
+            }
+            Action::ToggleAuthCountryPicker => {
+                self.auth.country_picker_open = !self.auth.country_picker_open;
+                self.auth.country_query.clear();
+                fx.set_input(Input::AuthCountrySearch, "");
+                fx.focus = Some(if self.auth.country_picker_open {
+                    Input::AuthCountrySearch
+                } else {
+                    Input::Auth
+                });
+            }
+            Action::SetAuthCountryQuery(text) => self.auth.country_query = text,
+            Action::PickAuthCountry(iso2) => {
+                self.auth.pick_country(iso2);
+                fx.set_input(Input::Auth, self.auth.input.clone());
+                fx.set_input(Input::AuthCountrySearch, "");
+                fx.focus = Some(Input::Auth);
+            }
             Action::SubmitAuth => {
+                if self.auth.step() == auth::AuthStep::Welcome {
+                    return self.update(Action::AuthStart);
+                }
                 if let Some(answer) = self.auth.answer() {
+                    if let AuthAnswer::Phone(ref phone) = answer {
+                        self.auth.last_phone =
+                            self.auth.formatted_phone().unwrap_or_else(|| phone.clone());
+                        self.auth.override_step = None;
+                        self.auth.country_picker_open = false;
+                    }
                     self.auth.error = None;
                     fx.send(BackendCommand::Auth(answer));
                 }
             }
-            Action::UseQrLogin => fx.send(BackendCommand::Auth(AuthAnswer::QrCode)),
+            Action::UseQrLogin => {
+                self.auth.welcome_dismissed = true;
+                self.auth.override_step = None;
+                self.auth.country_picker_open = false;
+                self.auth.error = None;
+                fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+            }
+            Action::SignInWithPhone(phone) => {
+                self.auth.error = None;
+                fx.send(BackendCommand::Auth(AuthAnswer::Phone(phone)));
+            }
+            Action::ResendCode => {
+                self.auth.error = None;
+                fx.send(BackendCommand::Auth(AuthAnswer::ResendCode));
+            }
             Action::SetChatFilter(text) => {
                 self.sidebar.filter = text;
                 self.refresh_sidebar(&mut fx);
@@ -915,7 +1005,11 @@ impl Session {
                 }
             }
             Action::SetComposerText(text) => self.set_composer_text(text, &mut fx),
-            Action::SendComposer => self.send_composer(&mut fx),
+            Action::SendComposer => self.send_composer(false, &mut fx),
+            Action::SendComposerSilent => {
+                self.menu = None;
+                self.send_composer(true, &mut fx);
+            }
             Action::EditLastOwn => {
                 let me = self.store.me();
                 if let Some(msg) = self.timeline.last_own_text_message(me) {
@@ -1101,11 +1195,21 @@ impl Session {
         match event {
             BackendEvent::AuthPrompt(prompt) => {
                 self.auth.set_prompt(prompt);
-                fx.set_input(Input::Auth, "");
+                fx.set_input(Input::Auth, self.auth.input.clone());
                 fx.set_input(Input::AuthSecondary, "");
+                fx.set_input(Input::AuthCountrySearch, "");
                 fx.focus = Some(Input::Auth);
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
+            BackendEvent::AuthDetails(details) => {
+                if self.auth.country_iso2.is_none()
+                    && let Some(iso2) = details.country.as_deref()
+                    && let Some(country) = tgrs_core::countries::by_iso2(iso2)
+                {
+                    self.auth.country_iso2 = Some(country.iso2);
+                }
+                self.auth.details = details;
+            }
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);
@@ -1395,6 +1499,7 @@ impl Session {
         match change {
             Change::Theme(theme, skipped) => {
                 self.config.media_max_width = theme.chat.media_max_width;
+                self.config.group_gap = theme.chat.group_window_secs;
                 for entry in skipped {
                     tracing::warn!("theme.toml: {entry}");
                 }
@@ -1459,6 +1564,7 @@ impl Session {
             me: self.store.me(),
             last_read_inbox: self.store.open_chat_last_read_inbox(),
             today_text: t!("notice-today").to_owned(),
+            group_gap: self.config.group_gap,
         };
         let messages = self.store.ordered_messages_snapshot();
         #[cfg(feature = "sponsored-messages")]
@@ -1742,7 +1848,7 @@ impl Session {
         }
     }
 
-    fn send_composer(&mut self, fx: &mut Effects) {
+    fn send_composer(&mut self, force_silent: bool, fx: &mut Effects) {
         if self.open_chat_id() == 0 {
             return;
         }
@@ -1761,11 +1867,12 @@ impl Session {
             self.composer.text.clone_from(&rest);
             self.composer.saved_draft.clone_from(&rest);
             fx.set_input(Input::Composer, rest);
+            let silent = force_silent || std::mem::take(&mut self.composer.silent);
             fx.send(BackendCommand::SendMessage {
                 text,
                 reply_to,
                 edit_id,
-                silent: edit_id.is_none() && std::mem::take(&mut self.composer.silent),
+                silent: edit_id.is_none() && silent,
             });
         }
     }
@@ -2049,6 +2156,9 @@ impl Session {
                 } else {
                     Overlay::MainMenu
                 };
+            }
+            Open::Settings(page) => {
+                self.overlay = Overlay::Settings(page);
             }
             Open::SearchMessages => {
                 if !self.auth.is_ready() || chat_id == 0 {

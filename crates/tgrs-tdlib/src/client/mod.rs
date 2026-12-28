@@ -51,7 +51,10 @@ mod updates;
 #[cfg(test)]
 mod tests;
 
-pub use auth::{Authenticator, Login, Proxy, ProxyKind, TdLogging, TdParams, Unattended};
+pub use auth::{
+    Authenticator, CodeSent, Detour, Login, LoginDetails, Proxy, ProxyKind, TdLogging, TdParams,
+    Unattended,
+};
 pub use logging::configure_logging;
 pub use updates::Notification;
 
@@ -290,50 +293,74 @@ impl Client {
         state: &AuthorizationState,
         auth: &mut impl Authenticator,
     ) -> Result<(), TdError> {
+        /// What was typed.
+        enum Typed {
+            Login(Login),
+            Text(String),
+            Names(String, String),
+        }
         let id = self.client_id;
-        match state {
-            AuthorizationState::WaitPhoneNumber => match auth.login() {
-                Login::PhoneNumber(phone_number) => {
-                    functions::set_authentication_phone_number(phone_number, None, id)
-                        .await
-                        .client_err()
-                }
-                Login::QrCode => functions::request_qr_code_authentication(Vec::new(), id)
-                    .await
-                    .client_err(),
-            },
-            AuthorizationState::WaitEmailAddress(_) => {
-                functions::set_authentication_email_address(auth.email_address(), id)
-                    .await
-                    .client_err()
-            }
-            AuthorizationState::WaitEmailCode(_) => functions::check_authentication_email_code(
-                enums::EmailAddressAuthentication::Code(
-                    tdlib_rs::types::EmailAddressAuthenticationCode {
-                        code: auth.email_code(),
-                    },
-                ),
-                id,
-            )
-            .await
-            .client_err(),
-            AuthorizationState::WaitCode(_) => {
-                functions::check_authentication_code(auth.code(), id)
-                    .await
-                    .client_err()
-            }
+        auth.told(auth::login_details(state));
+        let typed = match state {
+            AuthorizationState::WaitPhoneNumber => Typed::Login(auth.login()),
+            AuthorizationState::WaitEmailAddress(_) => Typed::Text(auth.email_address()),
+            AuthorizationState::WaitEmailCode(_) => Typed::Text(auth.email_code()),
+            AuthorizationState::WaitCode(_) => Typed::Text(auth.code()),
             AuthorizationState::WaitRegistration(_) => {
                 let (first_name, last_name) = auth.registration();
+                Typed::Names(first_name, last_name)
+            }
+            AuthorizationState::WaitPassword(_) => Typed::Text(auth.password()),
+            _ => return Ok(()),
+        };
+        let typed = match auth.detour() {
+            Some(Detour::Login(login)) => Typed::Login(login),
+            Some(Detour::ResendCode) => {
+                return functions::resend_authentication_code(None, id)
+                    .await
+                    .client_err();
+            }
+            None => typed,
+        };
+        match (typed, state) {
+            (Typed::Login(Login::PhoneNumber(phone_number)), _) => {
+                functions::set_authentication_phone_number(phone_number, None, id)
+                    .await
+                    .client_err()
+            }
+            (Typed::Login(Login::QrCode), _) => {
+                functions::request_qr_code_authentication(Vec::new(), id)
+                    .await
+                    .client_err()
+            }
+            (Typed::Names(first_name, last_name), _) => {
                 functions::register_user(first_name, last_name, false, id)
                     .await
                     .client_err()
             }
-            AuthorizationState::WaitPassword(_) => {
-                functions::check_authentication_password(auth.password(), id)
+            (Typed::Text(email), AuthorizationState::WaitEmailAddress(_)) => {
+                functions::set_authentication_email_address(email, id)
                     .await
                     .client_err()
             }
-            _ => Ok(()),
+            (Typed::Text(code), AuthorizationState::WaitEmailCode(_)) => {
+                functions::check_authentication_email_code(
+                    enums::EmailAddressAuthentication::Code(
+                        tdlib_rs::types::EmailAddressAuthenticationCode { code },
+                    ),
+                    id,
+                )
+                .await
+                .client_err()
+            }
+            (Typed::Text(password), AuthorizationState::WaitPassword(_)) => {
+                functions::check_authentication_password(password, id)
+                    .await
+                    .client_err()
+            }
+            (Typed::Text(code), _) => functions::check_authentication_code(code, id)
+                .await
+                .client_err(),
         }
     }
 

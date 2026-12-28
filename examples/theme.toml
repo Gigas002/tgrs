@@ -148,6 +148,10 @@
 # compact = false
 # The widest a picture in a message gets, in a bubble as wide as message.maxWidth above.
 # media_max_width = 340
+# Subtle tail / sharpened corner on the last bubble of a group.
+# bubble_tails = true
+# Consecutive messages from one sender within this many seconds group together (0 disables grouping).
+# group_window_secs = 600
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
 # chat_row, menu. What isn't set follows the colors and the sizes above, whose names these
@@ -177,12 +181,16 @@
 # side = "left"
 # size = 300
 # order = 1
+# Keep a compact avatar-only chat strip beside forum topics.
+# topics_avatar_strip = true
 # left = []
 # right = []
 # [panels.info]  # profiles, searches and what else opens beside the chat; hidden until then
 # side = "right"
 # size = 340
 # order = 2
+# modal keeps profiles here and opens other overlays in a centered dimmed modal; panel opens all here.
+# mode = "modal"
 # [panels.header]  # the open chat's name
 # visible = true
 # side = "top"
@@ -206,6 +214,8 @@
 # visible = true
 # side = "bottom"
 # size = 24
+# toast shows floating transient notices; bar shows a full-width status bar.
+# style = "toast"
 
 # Buttons of your own for the lists above, and another icon or text for tgrs's. icon is the
 # name of a file of assets/icons, without .svg. action is one of: focus_search,

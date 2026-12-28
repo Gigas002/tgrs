@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tgrs_core::client::{
-    Authenticator, BackendCapabilities, BackendKind, ClientParams, Login, Notification,
+    Authenticator, BackendCapabilities, BackendKind, ClientParams, Detour, Login, LoginDetails,
+    Notification,
 };
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
@@ -453,19 +454,24 @@ impl Client {
         let mut interactive_steps = 0usize;
         let mut qr_polls = 0usize;
         let mut last_qr_link: Option<String> = None;
+        let mut country = None;
         loop {
             let is_qr_poll = matches!(challenge, AuthChallenge::WaitQrConfirmation { .. });
             if is_qr_poll {
                 qr_polls += 1;
                 if qr_polls > MAX_QR_POLLS {
                     auth.report_error("QR login timed out; please try again");
-                    return;
+                    challenge = AuthChallenge::NeedLogin;
+                    continue;
                 }
             } else {
+                qr_polls = 0;
+                last_qr_link = None;
                 interactive_steps += 1;
                 if interactive_steps > MAX_INTERACTIVE_STEPS {
                     break;
                 }
+                auth.told(self.login_details(country.clone()));
             }
             match challenge {
                 AuthChallenge::Authorized {
@@ -499,25 +505,21 @@ impl Client {
                     if !auth.can_answer() {
                         return;
                     }
-                    let res = match auth.login() {
-                        Login::PhoneNumber(phone) => {
-                            if phone.trim().is_empty() {
-                                return;
-                            }
-                            self.shared.transport.request_login_code(&phone).await
-                        }
-                        Login::QrCode => self.shared.transport.request_qr_login().await,
-                    };
-                    match res {
-                        Ok(next) => challenge = next,
-                        Err(err) => auth.report_error(&err.message),
+                    let login = auth.login();
+                    if matches!(&login, Login::PhoneNumber(phone) if phone.trim().is_empty()) {
+                        return;
                     }
+                    challenge = self.turn(Detour::Login(login), auth, challenge).await;
                 }
                 AuthChallenge::NeedCode => {
                     if !auth.can_answer() {
                         return;
                     }
                     let code = auth.code();
+                    if let Some(detour) = auth.detour() {
+                        challenge = self.turn(detour, auth, challenge).await;
+                        continue;
+                    }
                     if code.trim().is_empty() {
                         return;
                     }
@@ -538,6 +540,10 @@ impl Client {
                         return;
                     }
                     let email = auth.email_address();
+                    if let Some(detour) = auth.detour() {
+                        challenge = self.turn(detour, auth, challenge).await;
+                        continue;
+                    }
                     if email.trim().is_empty() {
                         return;
                     }
@@ -551,6 +557,10 @@ impl Client {
                         return;
                     }
                     let code = auth.email_code();
+                    if let Some(detour) = auth.detour() {
+                        challenge = self.turn(detour, auth, challenge).await;
+                        continue;
+                    }
                     if code.trim().is_empty() {
                         return;
                     }
@@ -564,6 +574,10 @@ impl Client {
                         return;
                     }
                     let password = auth.password();
+                    if let Some(detour) = auth.detour() {
+                        challenge = self.turn(detour, auth, challenge).await;
+                        continue;
+                    }
                     if password.is_empty() {
                         return;
                     }
@@ -577,6 +591,10 @@ impl Client {
                         return;
                     }
                     let (first, last) = auth.registration();
+                    if let Some(detour) = auth.detour() {
+                        challenge = self.turn(detour, auth, challenge).await;
+                        continue;
+                    }
                     if first.trim().is_empty() {
                         return;
                     }
@@ -591,6 +609,11 @@ impl Client {
                     }
                 }
                 AuthChallenge::WaitQrConfirmation { link } => {
+                    if let Some(detour) = auth.detour() {
+                        let stay = AuthChallenge::WaitQrConfirmation { link };
+                        challenge = self.turn(detour, auth, stay).await;
+                        continue;
+                    }
                     if !auth.can_answer() {
                         return;
                     }
@@ -598,17 +621,51 @@ impl Client {
                         auth.confirm_link(&link);
                         last_qr_link = Some(link);
                     }
-                    match self.shared.transport.poll_qr_login().await {
-                        Ok(next) => challenge = next,
+                    if country.is_none() {
+                        country = self.shared.transport.login_country().await;
+                        auth.told(self.login_details(country.clone()));
+                        // Asked once, whether it is known or not
+                        country.get_or_insert_default();
+                    }
+                    challenge = match self.shared.transport.poll_qr_login().await {
+                        Ok(next) => next,
                         Err(err) => {
                             auth.report_error(&err.message);
-                            return;
+                            AuthChallenge::NeedLogin
                         }
                     }
                 }
             }
         }
         auth.report_error("authorization exceeded maximum step limit");
+    }
+
+    /// What the screens that sign in may know.
+    fn login_details(&self, country: Option<String>) -> LoginDetails {
+        LoginDetails {
+            country: country.filter(|country| !country.is_empty()),
+            leaves_qr: true,
+            ..self.shared.transport.login_details()
+        }
+    }
+
+    /// The step after `detour`; `stay` if Telegram refuses it.
+    async fn turn(
+        &self,
+        detour: Detour,
+        auth: &mut impl Authenticator,
+        stay: AuthChallenge,
+    ) -> AuthChallenge {
+        let transport = &self.shared.transport;
+        let next = match detour {
+            Detour::Login(Login::PhoneNumber(phone)) => transport.request_login_code(&phone).await,
+            Detour::Login(Login::QrCode) => transport.request_qr_login().await,
+            Detour::ResendCode => transport.resend_login_code().await,
+        };
+        next.unwrap_or_else(|err| {
+            auth.report_error(&err.message);
+            stay
+        })
     }
 
     /// Re-encrypts all persisted MTProto auth keys under `key`.

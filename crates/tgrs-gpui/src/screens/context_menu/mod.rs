@@ -7,6 +7,7 @@ use gpui::{
 };
 use gpui_component::menu::PopupMenu;
 use tgrs_app::session::{Action, Menu};
+use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::button::menu_item,
     tokens::{Control, NightPalette, Outlined},
@@ -40,9 +41,11 @@ impl TelegramApp {
             for item in vm.items {
                 let app = app.clone();
                 let action = item.action;
-                let entry = menu_item(item.label, item.danger).on_click(move |_, _, cx| {
-                    let _ = app.update(cx, |this, cx| this.dispatch(action.clone(), cx));
-                });
+                let entry = menu_item(item.icon.map(Icon::path), item.label, item.danger).on_click(
+                    move |_, _, cx| {
+                        let _ = app.update(cx, |this, cx| this.dispatch(action.clone(), cx));
+                    },
+                );
                 popup = popup.item(entry);
             }
             popup

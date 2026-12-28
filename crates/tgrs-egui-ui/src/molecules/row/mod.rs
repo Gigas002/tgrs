@@ -26,7 +26,9 @@ pub struct ChatRow<'a> {
     pub avatar: Option<Avatar<'a>>,
     /// Its name.
     pub title: &'a str,
-    /// The time, after a read mark.
+    /// The read-receipt SVG drawn before the time.
+    pub read_icon: Option<&'static str>,
+    /// The time of the last message.
     pub time: &'a str,
     /// The last message.
     pub snippet: &'a str,
@@ -109,14 +111,21 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
     let middle = inner.center().y;
     let mut top = Rect::from_x_y_ranges(inner.x_range(), middle - 21.0..=middle - 1.0);
     let mut bottom = Rect::from_x_y_ranges(inner.x_range(), middle + 1.0..=middle + 21.0);
+    let time_color = if row.selected { meta } else { P::text_date() };
     let time = ui.painter().text(
         top.right_center(),
         Align2::RIGHT_CENTER,
         row.time,
         Typeface::time(),
-        if row.selected { meta } else { P::text_date() },
+        time_color,
     );
-    top.set_right(time.left() - 6.0);
+    let mut top_right = time.left() - 6.0;
+    if let Some(path) = row.read_icon {
+        let at = Rect::from_center_size(pos2(top_right - 5.0, top.center().y), vec2(13.0, 13.0));
+        icon(path, 13.0, time_color).paint_at(ui, at);
+        top_right -= 16.0;
+    }
+    top.set_right(top_right);
     cut(ui, top, row.title, Typeface::chat_name(), title);
 
     let mut right = bottom.right();

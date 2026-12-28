@@ -12,6 +12,8 @@ mod layout;
 pub mod menu;
 pub mod message;
 
+use tgrs_assets::Icon;
+
 /// How a chat or a message was read, for its check marks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadMark {
@@ -39,6 +41,15 @@ impl ReadMark {
             Self::None => "",
             Self::Sent => " ✓",
             Self::Read => " ✓✓",
+        }
+    }
+
+    /// The SVG icon for a graphical frontend; none when incoming.
+    pub const fn icon(self) -> Option<Icon> {
+        match self {
+            Self::None => None,
+            Self::Sent => Some(Icon::Check),
+            Self::Read => Some(Icon::CheckDouble),
         }
     }
 }

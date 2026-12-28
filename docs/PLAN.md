@@ -335,6 +335,59 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 19.3 Applied when it is saved.
 - [x] 19.4 `[palette]` names in `[highlight]`.
 
+### M20. Backported fixes, countries, and sign-in backend detours (`feat/selpats-backport`)
+
+Selected backports and reworks from `selpats/tgrs` (the user, 2026-12-28, QA selector): zero new
+binary assets, zero new file formats, single `AGPL-3.0-or-later` license, full `theme.toml`
+customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`,
+`tgrs-xilem`).
+
+- [x] 20.1 Windows system time zones (`jiff` `tzdb-bundle-platform`) and Rune debug-assertions
+      workaround (`rune-runtime-paint`).
+- [x] 20.2 Country dialing codes and phone-number formatting in `tgrs-core::countries`.
+- [x] 20.3 Sign-in backend detours (go back, switch QR/phone while waiting, resend code via SMS)
+      and `grammers` 5-minute QR timeout fix across `tgrs-core`, `tgrs-client`, `tgrs-engine`,
+      `tgrs-tdlib`, and `tgrs-app`.
+- [x] 20.4 Richer shared view-model metadata in `tgrs-app::session::view_model` (per-message
+      time/day, grouping start/end with configurable window, reply sender/preview, edited message
+      preview, current user identity).
+
+### M21. Purge `signs.ttf` binary font with SVG icons
+
+- [x] 21.1 Add plain-text `assets/icons/check_double.svg` and `assets/icons/star.svg`, remove
+      `assets/fonts/signs.ttf`, `assets/fonts/signs.py`, and `tgrs_assets::fonts::SIGNS`, and
+      render read receipts and custom-emoji reaction badges via SVG icons in all four GUI
+      frontends (`tgrs-ratatui` keeps terminal glyphs).
+
+### M22. Shared multi-step sign-in across all four GUI frontends
+
+- [x] 22.1 Reworked multi-step sign-in state machine and view models in `tgrs-app::session::auth`
+      (welcome page, QR code, phone number with searchable country picker and formatting, code
+      input with SMS resend, 2FA password keeping the show-password toggle, registration, and back
+      navigation at every step), tested without a toolkit.
+- [x] 22.2 Wire multi-step sign-in into `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, and `tgrs-xilem`
+      styled with `theme.toml`.
+
+### M23. `theme.toml` UX knobs, categorized Settings, menu icons, and Send menu (`tgrs-app`)
+
+- [x] 23.1 Extend `theme.toml` with reversible defaults for the reworked UX: `[chat]`
+      (`bubble_tails`, `group_window_secs`), `[panels.status]` (`style = "toast" | "bar"`),
+      `[panels.info]` (`mode = "modal" | "panel"`), and `[panels.chats]` (`topics_avatar_strip`).
+- [x] 23.2 Shared categorized Settings pages (Privacy & Security, Chat Settings, Advanced,
+      Shortcuts), `MenuItem::icon`, and `Menu::Send` ("Send without sound") in `tgrs-app::session`,
+      keeping `tgrs-ratatui` popups compatible.
+
+### M24. Reworked UX across all four GUI frontends
+
+- [x] 24.1 `tgrs-rune-ui` and `tgrs-rune`: grouped bubble corners & tails, inline meta, toasts +
+      right-click Send menu, menu icons, avatar-only chat strip beside forum topics, 3rd-column
+      profile / centered modal overlay layer, and categorized Settings.
+- [x] 24.2 `tgrs-egui-ui` and `tgrs-egui`: matching UX rework and tests.
+- [x] 24.3 `tgrs-gpui-ui` and `tgrs-gpui`: matching UX rework and tests.
+- [x] 24.4 `tgrs-xilem-ui` and `tgrs-xilem`: matching UX rework and tests.
+- [x] 24.5 Docs, changelog commit, stress tests (`scripts/stress.sh 20`), release `--demo`
+      verification, and full `scripts/gates.sh`.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
@@ -366,3 +419,4 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - 12.1–12.3: Checked: clippy for `x86_64-pc-windows-msvc` of the whole workspace and its tests, but `tgrs-tdlib`, as the CI job runs it; the workflows with `actionlint`; the default release build of `tgrs-ratatui` doesn't link TDLib. Not run yet: the tests, the linking and the programs on Windows. Found while reading the API terms again: `tgrs-engine` keeps received self-destructing media (docs/COMPLIANCE.md §1).
 - 13.1–13.5 (`ec7c393`..`c5d740a`): Checked: updates, deletions, timers, a lost connection and the next run's start against the fake server, and each of these tests without its fix; the storage tests with SQLite and Turso. Not run yet: anything against Telegram (13.6).
 - 14.1–19.4 (`b5025cd`..`adfe4f1`): One `theme.toml` for all five frontends, applied when it is saved. Checked: the release binaries over the demo in a scratch home, the GUIs in a headless compositor and the TUI in a terminal emulator, with a theme saved while they ran that moves, resizes and hides panels, lists buttons and changes colors, fonts and the background; themes with mistakes and one that is no TOML; the tests of each frontend over its whole app. Not run: anything against Telegram, and Windows.
+- 20.1–24.5 (`f6a4946`..HEAD on `feat/selpats-backport`): Backported and reworked selected `selpats/tgrs` improvements under `AGPL-3.0-or-later` with zero new binary assets or file formats, and purged `assets/fonts/signs.ttf` (replaced with `check.svg`, `check_double.svg`, `star.svg` across all four GUIs): Windows time zones (`jiff` `tzdb-bundle-platform`), `rune-runtime-paint` dev profile override, `tgrs-core::countries`, sign-in detours/resend + `grammers` 5-min QR timeout fix, richer view-model metadata, shared multi-step sign-in with country picker across all four GUIs (keeping show-password toggle), reversible `theme.toml` UX defaults (`bubble_tails`, `group_window_secs`, `[panels.status] style = "toast"`, `[panels.info] mode = "modal"`, `[panels.chats] topics_avatar_strip = true`), categorized Settings with back navigation, menu icons, and right-click Send without sound across `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, and `tgrs-xilem`. Checked: full `scripts/gates.sh` (`fmt`, `typos`, `crates`, `deny`, `clippy` and `test` at minimal/default/full, `doc`), `scripts/stress.sh 20` + 20x `tgrs-egui`, and release `tgrs-ratatui --demo` in a scratch home. Not run: live Telegram sign-in/account traffic and Windows.

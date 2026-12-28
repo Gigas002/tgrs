@@ -2,16 +2,20 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use tgrs_app::{
-    session::{Action, Input, Menu, view_model::chat_list::TopicListVm},
+    session::{
+        Action, Input, Menu,
+        view_model::chat_list::{ChatRowVm, TopicListVm},
+    },
     theme::panels::Panel,
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
+        avatar::avatar_sized,
         badge::{badge, unread_colors},
         button::svg_icon_button,
-        divider::{h_divider, separator},
+        divider::{h_divider, separator, v_divider},
         label::{label, lettered, panel_subtitle, panel_title},
         text_box::text_box,
     },
@@ -102,12 +106,21 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
 /// The chat list with its filter box, or the open forum's topics.
 pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
     if let Some(topics) = state.chat_list.as_ref().and_then(|v| v.topics.clone()) {
-        return topics_view(
-            topics,
-            f64::from(state.settings.theme.panels.get(Panel::Chats).size),
-            theme,
-        )
-        .boxed();
+        let total = f64::from(state.settings.theme.panels.get(Panel::Chats).size);
+        let chats = state
+            .chat_list
+            .as_ref()
+            .map(|v| v.chats.as_slice())
+            .unwrap_or_default();
+        if state.settings.theme.panels.topics_avatar_strip && !chats.is_empty() {
+            let strip = avatar_strip(chats, theme);
+            let topics = topics_view(topics, (total - 57.0).max(120.0), theme);
+            return flex_row((strip, v_divider(theme), topics.flex(1.0)))
+                .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .gap(Length::ZERO)
+                .boxed();
+        }
+        return topics_view(topics, total, theme).boxed();
     }
     let sidebar_width = f64::from(state.settings.theme.panels.get(Panel::Chats).size);
     let chat_count = state.chat_list.as_ref().map_or(0, |v| v.chats.len());
@@ -124,7 +137,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
             time: c.time.clone(),
             unread_count: c.unread,
             unread_mention_count: c.unread_mentions,
-            read_check: c.read.prefix(),
+            read_icon: c.read.icon().map(Icon::svg),
             is_muted: c.muted,
             is_pinned: c.pinned,
             is_selected: c.selected,
@@ -180,6 +193,42 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         .boxed()
 }
 
+fn avatar_strip(chats: &[ChatRowVm], theme: Theme) -> impl WidgetView<AppState> + use<> {
+    let items: Vec<_> = chats
+        .iter()
+        .map(|c| {
+            let cid = c.chat_id;
+            let avatar = avatar_sized(
+                c.initials.clone(),
+                theme.palette.peer(c.avatar_seed),
+                38.0,
+                theme,
+            );
+            button(avatar, move |s: &mut AppState| {
+                s.dispatch(Action::OpenChat(cid));
+            })
+            .with_class(if c.selected {
+                "folder-active"
+            } else {
+                "folder"
+            })
+            .padding(Length::px(4.0))
+        })
+        .collect();
+    sized_box(
+        portal(
+            flex_col(items)
+                .cross_axis_alignment(CrossAxisAlignment::Center)
+                .gap(Length::px(4.0))
+                .padding(Padding::from_vh(Length::px(6.0), Length::px(4.0))),
+        )
+        .constrain_horizontal(true)
+        .dims(Dim::Stretch),
+    )
+    .width(Length::px(56.0))
+    .background_color(theme.palette.bg)
+}
+
 fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let header = flex_row((
         svg_icon_button(Icon::Back.svg(), false, theme, |s: &mut AppState| {
@@ -204,7 +253,7 @@ fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<App
         time: String::new(),
         unread_count: 0,
         unread_mention_count: 0,
-        read_check: "",
+        read_icon: None,
         is_muted: false,
         is_pinned: false,
         is_selected: false,

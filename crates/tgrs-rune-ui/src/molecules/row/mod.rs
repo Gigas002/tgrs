@@ -29,7 +29,9 @@ pub struct ChatRow<'a> {
     pub avatar: Option<Avatar<'a>>,
     /// Its name.
     pub title: &'a str,
-    /// The time, after a read mark.
+    /// The read-receipt SVG drawn before the time.
+    pub read_icon: Option<&'static str>,
+    /// The time of the last message.
     pub time: &'a str,
     /// The last message.
     pub snippet: &'a str,
@@ -63,7 +65,11 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     let name = style.foreground.unwrap_or_else(P::text_primary);
     let title = line(chat.title, Typeface::chat_name(), name).grow(1.0);
     let date = if chat.selected { meta } else { P::text_date() };
-    let time = text(chat.time, Typeface::time(), date);
+    let mut top = row().items_center().gap(4.0).h(20.0).child(title);
+    if let Some(path) = chat.read_icon {
+        top = top.child(icon(path, 13.0, date));
+    }
+    top = top.child(text(chat.time, Typeface::time(), date));
     let mut under = row().items_center().gap(6.0).h(20.0);
     if let Some(draft) = chat.draft {
         under = under.child(text(draft, Typeface::chat_preview(), P::draft()));
@@ -78,19 +84,7 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     } else if let Some(path) = chat.icon {
         under = under.child(icon(path, 14.0, meta));
     }
-    let words = col()
-        .grow(1.0)
-        .shrink()
-        .gap(2.0)
-        .child(
-            row()
-                .items_center()
-                .gap(6.0)
-                .h(20.0)
-                .child(title)
-                .child(time),
-        )
-        .child(under);
+    let words = col().grow(1.0).shrink().gap(2.0).child(top).child(under);
     let line = row()
         .w_full()
         .h(chat_row_height())

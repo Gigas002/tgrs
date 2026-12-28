@@ -14,6 +14,12 @@ pub struct Bubble {
     pub outgoing: bool,
     /// Nothing around what is in it, for stickers.
     pub bare: bool,
+    /// Continues a message group from the same sender.
+    pub grouped: bool,
+    /// Last message of its group.
+    pub last_in_group: bool,
+    /// Sharpen the tail corner on the last bubble of a group (`[chat] bubble_tails`).
+    pub tails: bool,
     /// The widest it gets.
     pub max_width: f32,
 }
@@ -39,12 +45,23 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     }
     let style = Control::bubble(bubble.outgoing).style();
     let radius = style.radius.unwrap_or_else(Size::bubble_radius);
-    // One corner points to who wrote it
     let tail = radius.min(Size::bubble_tail());
     let (fill, corners) = if bubble.outgoing {
-        (P::bubble_out(), [radius, radius, tail, radius])
+        let top_right = if bubble.grouped { tail } else { radius };
+        let bottom_right = if !bubble.last_in_group || bubble.tails {
+            tail
+        } else {
+            radius
+        };
+        (P::bubble_out(), [radius, top_right, bottom_right, radius])
     } else {
-        (P::bubble_in(), [radius, radius, radius, tail])
+        let top_left = if bubble.grouped { tail } else { radius };
+        let bottom_left = if !bubble.last_in_group || bubble.tails {
+            tail
+        } else {
+            radius
+        };
+        (P::bubble_in(), [top_left, radius, radius, bottom_left])
     };
     let [x, y] = padding(bubble.outgoing);
     let column = column.px(x).py(y).fill(fill);

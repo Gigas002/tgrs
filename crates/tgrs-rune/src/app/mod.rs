@@ -48,9 +48,10 @@ pub(crate) const TIMELINE: &str = "timeline";
 /// How wide a drawing (SVG) behind the messages is made.
 const BACKGROUND: f32 = 1920.0;
 /// Every text box, in the order of [`Input`].
-const INPUTS: [Input; 5] = [
+const INPUTS: [Input; 6] = [
     Input::Auth,
     Input::AuthSecondary,
+    Input::AuthCountrySearch,
     Input::ChatFilter,
     Input::Composer,
     Input::Overlay,
@@ -103,6 +104,7 @@ pub(crate) const fn input_key(input: Input) -> &'static str {
     match input {
         Input::Auth => "input-auth",
         Input::AuthSecondary => "input-auth-secondary",
+        Input::AuthCountrySearch => "input-auth-country-search",
         Input::ChatFilter => "input-chat-filter",
         Input::Composer => "input-composer",
         Input::Overlay => "input-overlay",
@@ -202,6 +204,7 @@ impl TelegramApp {
         match input {
             Input::Auth => &session.auth.input,
             Input::AuthSecondary => &session.auth.secondary,
+            Input::AuthCountrySearch => &session.auth.country_query,
             Input::ChatFilter => &session.sidebar.filter,
             Input::Composer => &session.composer.text,
             Input::Overlay => session.overlay.input().unwrap_or_default(),
@@ -233,6 +236,7 @@ impl TelegramApp {
         let (typed, enter): (Typed, Option<Action>) = match input {
             Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
             Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
+            Input::AuthCountrySearch => (Action::SetAuthCountryQuery, None),
             Input::ChatFilter => (Action::SetChatFilter, None),
             Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),
             Input::Composer => (Action::SetComposerText, Some(Action::SendComposer)),
@@ -330,6 +334,35 @@ impl TelegramApp {
         };
         let bar = across(place.size, place.side).key("status").px(12.0);
         Some(bar.child(line(&status.text, Size::small(), color)))
+    }
+
+    /// Floating transient status toast when `[panels.status] style = "toast"`.
+    fn status_toast(&self) -> Option<El> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_toast(panels)?;
+        let (bg, fg) = if status.is_error {
+            (NightPalette::danger(), NightPalette::on_accent())
+        } else {
+            (
+                NightPalette::surface_elevated(),
+                NightPalette::text_primary(),
+            )
+        };
+        let pill = rune::el()
+            .key("status-toast")
+            .px(14.0)
+            .py(8.0)
+            .radius(Size::pill())
+            .fill(bg)
+            .border(1.0, NightPalette::popover_border())
+            .shadow(2.0, 12.0, NightPalette::bg().alpha(0.5))
+            .child(line(&status.text, Size::small(), fg));
+        Some(
+            row()
+                .pin(Some(0.0), None, Some(0.0), Some(18.0))
+                .justify_center()
+                .child(pill),
+        )
     }
 
     /// The key of row `row` of the timeline, which stays with what it shows.
@@ -474,7 +507,10 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         .children(over)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
-    root.children(app.picker()).children(app.context_menu())
+    root.children(app.status_toast())
+        .children(app.modal_overlay())
+        .children(app.picker())
+        .children(app.context_menu())
 }
 
 #[cfg(test)]

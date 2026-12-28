@@ -19,11 +19,12 @@ fn what_opens_beside_the_chat_is_there_while_open() {
     let mut h = Harness::new();
     let usual = panels("");
     assert_eq!(h.session.panels_at(&usual, Side::Right), []);
-    h.act(Action::Open(Open::MainMenu));
+    h.act(Action::Open(Open::Profile(1)));
     assert_eq!(h.session.panels_at(&usual, Side::Right), [Panel::Info]);
-    let left = panels("[panels.info]\nside = 'left'\norder = -1");
+    let panel_mode = panels("[panels.info]\nmode = 'panel'\nside = 'left'\norder = -1");
+    h.act(Action::Open(Open::MainMenu));
     let all = [Panel::Info, Panel::Folders, Panel::Chats];
-    assert_eq!(h.session.panels_at(&left, Side::Left), all);
+    assert_eq!(h.session.panels_at(&panel_mode, Side::Left), all);
 }
 
 #[test]
@@ -44,10 +45,29 @@ fn a_hidden_panel_shows_what_was_asked_for() {
 #[test]
 fn a_hidden_status_bar_still_tells_what_went_wrong() {
     let mut h = Harness::new();
-    let hidden = panels("[panels.status]\nvisible = false");
+    let bar = panels("[panels.status]\nstyle = 'bar'");
+    let hidden_bar = panels("[panels.status]\nstyle = 'bar'\nvisible = false");
     h.session.set_status("Sent", false);
-    assert!(h.session.status_shown(&panels("")).is_some());
-    assert!(h.session.status_shown(&hidden).is_none());
+    assert!(h.session.status_shown(&bar).is_some());
+    assert!(h.session.status_shown(&hidden_bar).is_none());
     h.session.set_status("Not sent", true);
-    assert!(h.session.status_shown(&hidden).is_some());
+    assert!(h.session.status_shown(&hidden_bar).is_some());
+
+    // Default style is toast: status_shown is None and status_toast carries the notice.
+    let toast = panels("");
+    assert!(h.session.status_shown(&toast).is_none());
+    assert!(h.session.status_toast(&toast).is_some());
+}
+
+#[test]
+fn modal_info_mode_keeps_profiles_in_side_column_and_others_in_modal() {
+    let mut h = Harness::new();
+    let modal = panels("");
+    h.act(Action::Open(Open::MainMenu));
+    assert!(h.session.modal_overlay(&modal));
+    assert_eq!(h.session.panels_at(&modal, Side::Right), []);
+
+    h.act(Action::Open(Open::Profile(1)));
+    assert!(!h.session.modal_overlay(&modal));
+    assert_eq!(h.session.panels_at(&modal, Side::Right), [Panel::Info]);
 }

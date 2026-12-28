@@ -6,7 +6,7 @@ use std::{sync::Arc, time::Duration};
 #[cfg(feature = "media-preview")]
 use qrcode::Color as QrColor;
 use qrcode::QrCode;
-use tgrs_client::{Authenticator, Login, Unattended, store::Store};
+use tgrs_client::{Authenticator, Detour, Login, LoginDetails, Unattended, store::Store};
 use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
     oneshot,
@@ -126,10 +126,25 @@ struct ChannelAuthenticator {
     answers: std::sync::mpsc::Receiver<AuthAnswer>,
     /// The frontend is gone.
     closed: bool,
+    /// What came instead of an answer.
+    detour: Option<Detour>,
+    /// A QR code is shown, and nothing is asked.
+    shows_qr: bool,
+}
+
+/// What `answer` is while something else than how to log in is asked.
+fn detour(answer: AuthAnswer) -> Result<Detour, AuthAnswer> {
+    match answer {
+        AuthAnswer::Phone(phone) => Ok(Detour::Login(Login::PhoneNumber(phone))),
+        AuthAnswer::QrCode => Ok(Detour::Login(Login::QrCode)),
+        AuthAnswer::ResendCode => Ok(Detour::ResendCode),
+        answer @ (AuthAnswer::Text(_) | AuthAnswer::Registration(..)) => Err(answer),
+    }
 }
 
 impl ChannelAuthenticator {
     fn ask(&mut self, prompt: AuthPrompt) -> AuthAnswer {
+        self.shows_qr = false;
         let _ = self.ev_tx.send(BackendEvent::AuthPrompt(prompt));
         tokio::task::block_in_place(|| self.answers.recv()).unwrap_or_else(|_| {
             self.closed = true;
@@ -137,10 +152,21 @@ impl ChannelAuthenticator {
         })
     }
 
+    /// The answer, unless it is a [`Detour`], which is kept.
+    fn ask_or_turn(&mut self, prompt: AuthPrompt) -> Option<AuthAnswer> {
+        match detour(self.ask(prompt)) {
+            Ok(detour) => {
+                self.detour = Some(detour);
+                None
+            }
+            Err(answer) => Some(answer),
+        }
+    }
+
     fn ask_text(&mut self, prompt: AuthPrompt) -> String {
-        match self.ask(prompt) {
-            AuthAnswer::Text(text) | AuthAnswer::Phone(text) => text,
-            AuthAnswer::QrCode | AuthAnswer::Registration(..) => String::new(),
+        match self.ask_or_turn(prompt) {
+            Some(AuthAnswer::Text(text)) => text,
+            _ => String::new(),
         }
     }
 }
@@ -151,10 +177,14 @@ impl Authenticator for ChannelAuthenticator {
     }
 
     fn login(&mut self) -> Login {
-        match self.ask(AuthPrompt::Login) {
-            AuthAnswer::QrCode => Login::QrCode,
-            AuthAnswer::Phone(p) | AuthAnswer::Text(p) | AuthAnswer::Registration(p, _) => {
-                Login::PhoneNumber(p)
+        loop {
+            match self.ask(AuthPrompt::Login) {
+                AuthAnswer::QrCode => return Login::QrCode,
+                AuthAnswer::Phone(p) | AuthAnswer::Text(p) | AuthAnswer::Registration(p, _) => {
+                    return Login::PhoneNumber(p);
+                }
+                // There is no code yet
+                AuthAnswer::ResendCode => {}
             }
         }
     }
@@ -176,14 +206,36 @@ impl Authenticator for ChannelAuthenticator {
     }
 
     fn registration(&mut self) -> (String, String) {
-        match self.ask(AuthPrompt::Registration) {
-            AuthAnswer::Registration(first, last) => (first, last),
-            AuthAnswer::Text(first) => (first, String::new()),
-            AuthAnswer::Phone(_) | AuthAnswer::QrCode => (String::new(), String::new()),
+        match self.ask_or_turn(AuthPrompt::Registration) {
+            Some(AuthAnswer::Registration(first, last)) => (first, last),
+            Some(AuthAnswer::Text(first)) => (first, String::new()),
+            _ => (String::new(), String::new()),
         }
     }
 
+    fn told(&mut self, details: LoginDetails) {
+        let _ = self.ev_tx.send(BackendEvent::AuthDetails(details));
+    }
+
+    fn detour(&mut self) -> Option<Detour> {
+        use std::sync::mpsc::TryRecvError;
+        while self.detour.is_none() && self.shows_qr {
+            match self.answers.try_recv() {
+                // The QR code is what is shown already
+                Ok(AuthAnswer::QrCode) => {}
+                Ok(answer) => self.detour = detour(answer).ok(),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    self.closed = true;
+                    break;
+                }
+            }
+        }
+        self.detour.take()
+    }
+
     fn confirm_link(&mut self, link: &str) {
+        self.shows_qr = true;
         let qr_png = QrCode::new(link.as_bytes())
             .map(|code| render_qr_png(&code))
             .unwrap_or_default();
@@ -258,6 +310,8 @@ async fn run_live_backend(
         ev_tx: ev_tx.clone(),
         answers,
         closed: false,
+        detour: None,
+        shows_qr: false,
     };
     let (signed_in, mut sign_in_done) = oneshot::channel::<()>();
     let forward = tokio::spawn(async move {

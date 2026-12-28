@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use tgrs_client::SendAs;
+use tgrs_client::{LoginDetails, SendAs};
 use tgrs_core::model::{
     BlockedSender, ChatCommand, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry,
     NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
@@ -50,6 +50,8 @@ pub enum AuthAnswer {
     Text(String),
     /// Registration first and last name.
     Registration(String, String),
+    /// Send the login code again, another way.
+    ResendCode,
 }
 
 /// What a frontend asks of the backend.
@@ -380,6 +382,8 @@ pub enum BackendEvent {
     AuthPrompt(AuthPrompt),
     /// Auth error message.
     AuthError(String),
+    /// What the backend knows for the step it asks for next.
+    AuthDetails(LoginDetails),
     /// Shared [`tgrs_client::store::Store`] changed; selectively refresh sidebar and/or timeline.
     StoreUpdated {
         /// Sidebar chat list changed.

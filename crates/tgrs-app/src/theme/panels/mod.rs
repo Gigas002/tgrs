@@ -90,10 +90,38 @@ pub struct Place {
     pub right: Vec<Button>,
 }
 
+/// How status notices are presented in graphical frontends (`[panels.status] style`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusStyle {
+    /// Classic full-width status bar panel at the window edge.
+    Bar,
+    /// Floating transient toast overlay over the chat canvas.
+    Toast,
+}
+
+/// How overlays (Settings, Main Menu, Pickers, Search) are presented (`[panels.info] mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoMode {
+    /// Classic side panel beside the chat for every overlay.
+    Panel,
+    /// Profiles stay in `[panels.info]` as a 3rd column; other overlays open in a centered dimmed modal layer.
+    Modal,
+}
+
+const STATUS_STYLES: &[(&str, StatusStyle)] =
+    &[("bar", StatusStyle::Bar), ("toast", StatusStyle::Toast)];
+const INFO_MODES: &[(&str, InfoMode)] = &[("panel", InfoMode::Panel), ("modal", InfoMode::Modal)];
+
 /// The place of every panel.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Panels {
     places: Vec<Place>,
+    /// How status notices are shown (`[panels.status] style`).
+    pub status_style: StatusStyle,
+    /// How non-profile overlays are shown (`[panels.info] mode`).
+    pub info_mode: InfoMode,
+    /// Keep a compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip`).
+    pub topics_avatar_strip: bool,
 }
 
 /// The names of the buttons a panel has unless the theme lists others.
@@ -134,6 +162,9 @@ impl Panels {
         };
         Self {
             places: Panel::ALL.iter().enumerate().map(place).collect(),
+            status_style: StatusStyle::Toast,
+            info_mode: InfoMode::Modal,
+            topics_avatar_strip: true,
         }
     }
 
@@ -159,9 +190,43 @@ impl Panels {
                 continue;
             };
             if let Some(fields) = reader.table(&format!("panels.{name}"), value) {
-                self.places[*panel as usize].read(reader, *panel, fields, buttons);
+                self.read_panel(reader, *panel, fields, buttons);
             }
         }
+    }
+
+    fn read_panel(
+        &mut self,
+        reader: &mut Reader,
+        panel: Panel,
+        fields: &toml::Table,
+        buttons: &Buttons,
+    ) {
+        let mut extra = toml::Table::new();
+        for (name, value) in fields {
+            let entry = format!("[panels.{}] {name}", panel.name());
+            match (panel, name.as_str()) {
+                (Panel::Status, "style") => {
+                    self.status_style = reader
+                        .choice(&entry, value, STATUS_STYLES)
+                        .unwrap_or(self.status_style);
+                }
+                (Panel::Info, "mode") => {
+                    self.info_mode = reader
+                        .choice(&entry, value, INFO_MODES)
+                        .unwrap_or(self.info_mode);
+                }
+                (Panel::Chats, "topics_avatar_strip") => {
+                    self.topics_avatar_strip = reader
+                        .flag(&entry, value)
+                        .unwrap_or(self.topics_avatar_strip);
+                }
+                _ => {
+                    extra.insert(name.clone(), value.clone());
+                }
+            }
+        }
+        self.places[panel as usize].read(reader, panel, &extra, buttons);
     }
 }
 

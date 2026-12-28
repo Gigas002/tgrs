@@ -42,8 +42,8 @@ pub struct MessageCardProps {
     pub is_last_in_group: bool,
     /// True when rendered inside a multi-user group chat.
     pub is_group_chat: bool,
-    /// Optional reply quote `(sender_name, snippet)`.
-    pub reply_preview: Option<(String, String)>,
+    /// Optional reply quote `(sender_seed, sender_name, snippet)`.
+    pub reply_preview: Option<(Option<i64>, String, String)>,
     /// Optional forward origin label.
     pub forward_origin: Option<String>,
     /// Main message body text.
@@ -56,10 +56,12 @@ pub struct MessageCardProps {
     pub preview_size: (f64, f64),
     /// Whether this message is a sticker (transparent background, floating timestamp pill).
     pub is_sticker: bool,
-    /// Formatted timestamp + edited/read indicators (`22:24 ✓✓`).
+    /// Formatted timestamp + edited indicator (`22:24`, `edited 22:24`).
     pub meta: String,
-    /// Interactive reaction pills `(emoji, label, chosen)`.
-    pub reactions: Vec<(String, String, bool)>,
+    /// Outgoing read-receipt SVG icon, when outgoing.
+    pub read_icon: Option<&'static str>,
+    /// Interactive reaction pills `(emoji, label, count, custom, chosen)`.
+    pub reactions: Vec<(String, String, i32, bool, bool)>,
     /// Whether this message was sent by the current user (right-aligned blue bubble).
     pub is_outgoing: bool,
     /// Whether this message is currently selected or highlighted.
@@ -158,36 +160,40 @@ pub fn message_card<
             .color(theme.palette.accent_text)
     });
 
-    let reply = props.reply_preview.map(|(reply_sender, quote)| {
-        let quote = button(
-            flex_row((
-                sized_box(label(""))
-                    .width(Length::px(2.0))
-                    .height(Dim::Stretch)
-                    .background_color(reply_bar)
-                    .corner_radius(Length::px(1.0)),
-                flex_col((
-                    label(reply_sender)
-                        .text_size(theme.typography.small)
-                        .weight(FontWeight::SEMI_BOLD)
-                        .color(theme.palette.accent_text),
-                    label(quote)
-                        .text_size(theme.typography.small)
-                        .color(theme.palette.text_secondary)
-                        .line_break_mode(LineBreaking::Clip),
+    let reply = props
+        .reply_preview
+        .map(|(reply_seed, reply_sender, quote)| {
+            let sender_color =
+                reply_seed.map_or(theme.palette.accent_text, |seed| theme.palette.peer(seed));
+            let quote = button(
+                flex_row((
+                    sized_box(label(""))
+                        .width(Length::px(2.0))
+                        .height(Dim::Stretch)
+                        .background_color(reply_bar)
+                        .corner_radius(Length::px(1.0)),
+                    flex_col((
+                        label(reply_sender)
+                            .text_size(theme.typography.small)
+                            .weight(FontWeight::SEMI_BOLD)
+                            .color(sender_color),
+                        label(quote)
+                            .text_size(theme.typography.small)
+                            .color(theme.palette.text_secondary)
+                            .line_break_mode(LineBreaking::Clip),
+                    ))
+                    .cross_axis_alignment(CrossAxisAlignment::Start)
+                    .gap(Length::px(1.0)),
                 ))
-                .cross_axis_alignment(CrossAxisAlignment::Start)
-                .gap(Length::px(1.0)),
-            ))
-            .gap(Length::px(6.0))
-            .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
-            .background_color(theme.palette.reply_bg)
-            .corner_radius(Length::px(6.0)),
-            on_reply_click,
-        )
-        .with_class("bubble-action");
-        keep_clicks(quote)
-    });
+                .gap(Length::px(6.0))
+                .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
+                .background_color(theme.palette.reply_bg)
+                .corner_radius(Length::px(6.0)),
+                on_reply_click,
+            )
+            .with_class("bubble-action");
+            keep_clicks(quote)
+        });
 
     let (pw, ph) = props.preview_size;
     let preview = props.preview_image.map(|brush| {
@@ -239,7 +245,7 @@ pub fn message_card<
         let pills: Vec<_> = props
             .reactions
             .into_iter()
-            .map(|(emoji, text, chosen)| {
+            .map(|(emoji, text, count, custom, chosen)| {
                 let on_react = on_react.clone();
                 let emoji_cb = emoji.clone();
                 let bg = if chosen {
@@ -247,11 +253,19 @@ pub fn message_card<
                 } else {
                     theme.palette.surface_elevated
                 };
+                let star =
+                    custom.then(|| svg_icon(theme.icons.star, theme.palette.text_primary, 12.0));
+                let display = if custom { count.to_string() } else { text };
                 button(
-                    label(text)
-                        .text_size(theme.typography.small)
-                        .weight(FontWeight::MEDIUM)
-                        .color(theme.palette.text_primary),
+                    flex_row((
+                        star,
+                        label(display)
+                            .text_size(theme.typography.small)
+                            .weight(FontWeight::MEDIUM)
+                            .color(theme.palette.text_primary),
+                    ))
+                    .cross_axis_alignment(CrossAxisAlignment::Center)
+                    .gap(Length::px(4.0)),
                     move |s: &mut State| on_react(s, emoji_cb.clone()),
                 )
                 .with_class("bubble-action")
@@ -278,10 +292,18 @@ pub fn message_card<
             Length::px(0.0),
         )
     };
-    let footer_label = sized_box(lettered(props.meta, theme.faces.time).color(footer_fg))
-        .padding(footer_pad)
-        .background_color(footer_bg)
-        .corner_radius(footer_radius);
+    let read_svg = props.read_icon.map(|icon| svg_icon(icon, footer_fg, 13.0));
+    let footer_label = sized_box(
+        flex_row((
+            lettered(props.meta, theme.faces.time).color(footer_fg),
+            read_svg,
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(3.0)),
+    )
+    .padding(footer_pad)
+    .background_color(footer_bg)
+    .corner_radius(footer_radius);
 
     let (action_icon, action_color) = match (props.is_multi_select, props.is_selected) {
         (true, true) => (theme.icons.check, theme.palette.accent_text),
@@ -306,17 +328,30 @@ pub fn message_card<
             radius,
         )
     };
-    // One corner points to who wrote it
-    let tail = radius.min(gaps.bubble_tail);
-    let (left, right) = if props.is_outgoing {
-        (radius, tail)
+    // Consecutive bubbles from one sender tighten their inner corners; the last points to who wrote it.
+    let small = radius.min(gaps.bubble_tail);
+    let tails = theme.bubble_tails;
+    let corners = if props.is_outgoing {
+        let tr = if props.is_grouped { small } else { radius };
+        let br = if !props.is_last_in_group || tails {
+            small
+        } else {
+            radius
+        };
+        [radius, tr, br, radius]
     } else {
-        (tail, radius)
+        let tl = if props.is_grouped { small } else { radius };
+        let bl = if !props.is_last_in_group || tails {
+            small
+        } else {
+            radius
+        };
+        [tl, radius, radius, bl]
     };
     let border = style.line(&palette);
     let shape = Shape {
         max_width: gaps.bubble_width,
-        corners: [radius, radius, right, left],
+        corners,
         background: bubble_bg,
         border,
     };

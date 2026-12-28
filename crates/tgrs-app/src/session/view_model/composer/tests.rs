@@ -8,9 +8,11 @@ fn banner_shows_reply_or_edit() {
     h.act(Action::Message(MessageOp::Reply, 4));
     let b = h.session.composer_vm().banner.unwrap();
     assert!(!b.editing && b.text.starts_with("Replying to #4: "));
+    assert!(b.title.starts_with("Reply to ") && !b.snippet.is_empty());
     h.act(Action::Message(MessageOp::Edit, 3));
     let b = h.session.composer_vm().banner.unwrap();
     assert!(b.editing && b.text == "Editing message #3");
+    assert!(b.title == "Edit message" && !b.snippet.is_empty());
 }
 
 #[test]

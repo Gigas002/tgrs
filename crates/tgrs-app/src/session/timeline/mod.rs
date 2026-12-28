@@ -13,7 +13,8 @@ use tgrs_core::model::{
 
 use super::text_selection::TextSelection;
 
-/// Messages of one sender closer together than this (seconds) are drawn as one group.
+/// Messages of one sender closer together than this (seconds) are drawn as one group, unless
+/// the frontend says otherwise ([`RowLayout::group_gap`]).
 pub const GROUP_GAP_SECS: i32 = 600;
 
 /// One row of the timeline, oldest first.
@@ -312,6 +313,8 @@ pub struct RowLayout {
     pub last_read_inbox: i64,
     /// The word for today's pill.
     pub today_text: String,
+    /// Seconds between two messages of one group at most.
+    pub group_gap: i32,
 }
 
 /// The day label of a Unix time in local time (`Dec 15`).
@@ -353,7 +356,8 @@ pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<Timeline
             divider_done = true;
         }
         let close_to = |other: &MessageEntry| {
-            other.sender() == sender && (m.timestamp() - other.timestamp()).abs() <= GROUP_GAP_SECS
+            other.sender() == sender
+                && (m.timestamp() - other.timestamp()).abs() <= layout.group_gap
         };
         let is_grouped = !new_day && idx > 0 && close_to(&messages[idx - 1]);
         let is_last_in_group = messages

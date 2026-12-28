@@ -116,6 +116,10 @@ pub struct Chat {
     pub compact: bool,
     /// The widest a picture in a message gets, in logical pixels.
     pub media_max_width: f32,
+    /// Subtle tails / sharpened corner on the last bubble of a group.
+    pub bubble_tails: bool,
+    /// Consecutive messages from one sender within this many seconds group together (0 = off).
+    pub group_window_secs: i32,
 }
 
 impl Default for Theme {
@@ -134,6 +138,8 @@ impl Default for Theme {
                 avatars: true,
                 compact: false,
                 media_max_width: 340.0,
+                bubble_tails: true,
+                group_window_secs: 600,
             },
             panels: Panels::new(&buttons),
             buttons,
@@ -209,6 +215,14 @@ impl Chat {
                     let width = reader.number(&entry, value, 120.0, MAX_SIZE);
                     self.media_max_width = width.unwrap_or(self.media_max_width);
                 }
+                "bubble_tails" => {
+                    self.bubble_tails = reader.flag(&entry, value).unwrap_or(self.bubble_tails);
+                }
+                "group_window_secs" => match value.as_integer().and_then(|n| i32::try_from(n).ok())
+                {
+                    Some(secs) if (0..=3600).contains(&secs) => self.group_window_secs = secs,
+                    _ => reader.skip(&entry, "must be a whole number from 0 to 3600"),
+                },
                 _ => reader.skip(&entry, "is unknown"),
             }
         }
