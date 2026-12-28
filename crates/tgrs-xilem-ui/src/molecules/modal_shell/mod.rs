@@ -22,6 +22,9 @@ use crate::{
     tokens::{Style, Theme},
 };
 
+/// An optional boxed callback for a header action such as navigating back.
+pub type HeaderCallback<State> = Box<dyn Fn(&mut State) + Send + Sync>;
+
 /// The panel beside the chat, looking as `style` says if it is a menu.
 pub fn modal_shell<
     State: 'static,
@@ -33,6 +36,7 @@ pub fn modal_shell<
     body: Body,
     theme: Theme,
     style: Option<Style>,
+    on_back: Option<HeaderCallback<State>>,
     on_close: F,
 ) -> impl WidgetView<State> + use<State, Body, F> {
     let style = style.unwrap_or_default();
@@ -41,7 +45,9 @@ pub fn modal_shell<
         padding: None,
         ..style
     };
+    let back = on_back.map(|cb| svg_icon_button(theme.icons.back, false, theme, cb));
     let header = flex_row((
+        back,
         flex_col((
             panel_title(title, theme),
             subtitle.map(|s| panel_subtitle(s, false, theme)),
@@ -53,6 +59,7 @@ pub fn modal_shell<
     ))
     .main_axis_alignment(MainAxisAlignment::SpaceBetween)
     .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(6.0))
     .padding(Padding::from_vh(Length::px(10.0), Length::px(14.0)));
 
     let panel = flex_col((

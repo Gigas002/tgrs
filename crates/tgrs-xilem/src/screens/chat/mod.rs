@@ -39,11 +39,11 @@ use tgrs_xilem_ui::{
     tokens::{Theme, sides},
 };
 use xilem::{
-    InsertNewline, WidgetView,
+    FontWeight, InsertNewline, WidgetView,
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{
-            Dimensions, Padding,
+            Dimensions, LineBreaking, Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
@@ -290,9 +290,12 @@ fn message_view(
         sender: m.sender.clone(),
         initials: m.initials.clone(),
         is_grouped: m.grouped,
-        is_last_in_group: m.show_avatar,
+        is_last_in_group: m.last_in_group,
         is_group_chat: m.avatar_column,
-        reply_preview: m.reply.as_ref().map(|r| (r.sender.clone(), r.text.clone())),
+        reply_preview: m
+            .reply
+            .as_ref()
+            .map(|r| (r.sender_seed, r.sender.clone(), r.text.clone())),
         forward_origin: m.forwarded.clone(),
         text: body_text(m),
         media_label: m.media.as_ref().and_then(|md| md.file_label.clone()),
@@ -419,8 +422,28 @@ fn composer_view(
     let vm = state.session.composer_vm();
 
     let banner = vm.banner.map(|b| {
+        let snippet = (!b.snippet.is_empty()).then(|| {
+            label(b.snippet)
+                .text_size(theme.typography.small)
+                .color(theme.palette.text_secondary)
+                .line_break_mode(LineBreaking::Clip)
+        });
         flex_row((
-            muted_label(b.text, theme).flex(1.0),
+            sized_box(label(""))
+                .width(Length::px(3.0))
+                .height(Length::px(28.0))
+                .background_color(theme.palette.accent_text)
+                .corner_radius(Length::px(2.0)),
+            flex_col((
+                label(b.title)
+                    .text_size(theme.typography.small)
+                    .weight(FontWeight::SEMI_BOLD)
+                    .color(theme.palette.accent_text),
+                snippet,
+            ))
+            .cross_axis_alignment(CrossAxisAlignment::Start)
+            .gap(Length::px(1.0))
+            .flex(1.0),
             svg_icon_button(
                 Icon::Close.svg(),
                 false,
@@ -429,6 +452,7 @@ fn composer_view(
             ),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(8.0))
         .padding(Padding::from_vh(Length::px(4.0), Length::px(12.0)))
     });
 

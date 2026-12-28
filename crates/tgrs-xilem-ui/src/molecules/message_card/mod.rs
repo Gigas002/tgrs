@@ -42,8 +42,8 @@ pub struct MessageCardProps {
     pub is_last_in_group: bool,
     /// True when rendered inside a multi-user group chat.
     pub is_group_chat: bool,
-    /// Optional reply quote `(sender_name, snippet)`.
-    pub reply_preview: Option<(String, String)>,
+    /// Optional reply quote `(sender_seed, sender_name, snippet)`.
+    pub reply_preview: Option<(Option<i64>, String, String)>,
     /// Optional forward origin label.
     pub forward_origin: Option<String>,
     /// Main message body text.
@@ -160,36 +160,40 @@ pub fn message_card<
             .color(theme.palette.accent_text)
     });
 
-    let reply = props.reply_preview.map(|(reply_sender, quote)| {
-        let quote = button(
-            flex_row((
-                sized_box(label(""))
-                    .width(Length::px(2.0))
-                    .height(Dim::Stretch)
-                    .background_color(reply_bar)
-                    .corner_radius(Length::px(1.0)),
-                flex_col((
-                    label(reply_sender)
-                        .text_size(theme.typography.small)
-                        .weight(FontWeight::SEMI_BOLD)
-                        .color(theme.palette.accent_text),
-                    label(quote)
-                        .text_size(theme.typography.small)
-                        .color(theme.palette.text_secondary)
-                        .line_break_mode(LineBreaking::Clip),
+    let reply = props
+        .reply_preview
+        .map(|(reply_seed, reply_sender, quote)| {
+            let sender_color =
+                reply_seed.map_or(theme.palette.accent_text, |seed| theme.palette.peer(seed));
+            let quote = button(
+                flex_row((
+                    sized_box(label(""))
+                        .width(Length::px(2.0))
+                        .height(Dim::Stretch)
+                        .background_color(reply_bar)
+                        .corner_radius(Length::px(1.0)),
+                    flex_col((
+                        label(reply_sender)
+                            .text_size(theme.typography.small)
+                            .weight(FontWeight::SEMI_BOLD)
+                            .color(sender_color),
+                        label(quote)
+                            .text_size(theme.typography.small)
+                            .color(theme.palette.text_secondary)
+                            .line_break_mode(LineBreaking::Clip),
+                    ))
+                    .cross_axis_alignment(CrossAxisAlignment::Start)
+                    .gap(Length::px(1.0)),
                 ))
-                .cross_axis_alignment(CrossAxisAlignment::Start)
-                .gap(Length::px(1.0)),
-            ))
-            .gap(Length::px(6.0))
-            .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
-            .background_color(theme.palette.reply_bg)
-            .corner_radius(Length::px(6.0)),
-            on_reply_click,
-        )
-        .with_class("bubble-action");
-        keep_clicks(quote)
-    });
+                .gap(Length::px(6.0))
+                .padding(Padding::from_vh(Length::px(3.0), Length::px(8.0)))
+                .background_color(theme.palette.reply_bg)
+                .corner_radius(Length::px(6.0)),
+                on_reply_click,
+            )
+            .with_class("bubble-action");
+            keep_clicks(quote)
+        });
 
     let (pw, ph) = props.preview_size;
     let preview = props.preview_image.map(|brush| {
@@ -324,17 +328,30 @@ pub fn message_card<
             radius,
         )
     };
-    // One corner points to who wrote it
-    let tail = radius.min(gaps.bubble_tail);
-    let (left, right) = if props.is_outgoing {
-        (radius, tail)
+    // Consecutive bubbles from one sender tighten their inner corners; the last points to who wrote it.
+    let small = radius.min(gaps.bubble_tail);
+    let tails = theme.bubble_tails;
+    let corners = if props.is_outgoing {
+        let tr = if props.is_grouped { small } else { radius };
+        let br = if !props.is_last_in_group || tails {
+            small
+        } else {
+            radius
+        };
+        [radius, tr, br, radius]
     } else {
-        (tail, radius)
+        let tl = if props.is_grouped { small } else { radius };
+        let bl = if !props.is_last_in_group || tails {
+            small
+        } else {
+            radius
+        };
+        [tl, radius, radius, bl]
     };
     let border = style.line(&palette);
     let shape = Shape {
         max_width: gaps.bubble_width,
-        corners: [radius, radius, right, left],
+        corners,
         background: bubble_bg,
         border,
     };

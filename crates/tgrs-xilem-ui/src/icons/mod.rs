@@ -21,6 +21,8 @@ type Trees = HashMap<(usize, [u8; 4]), Arc<usvg::Tree>>;
 /// The SVGs the design system draws by itself, whose `currentColor` is replaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Icons {
+    /// Navigates back inside a panel.
+    pub back: &'static str,
     /// Closes a panel.
     pub close: &'static str,
     /// Before a link.

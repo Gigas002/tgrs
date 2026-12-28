@@ -11,6 +11,7 @@ use tgrs_app::theme::panels::{Panel, Side};
 use tgrs_xilem_ui::{
     atoms::{
         divider::{h_divider, v_divider},
+        label::label,
         status_banner::status_banner,
     },
     focus::focus_scope,
@@ -19,11 +20,11 @@ use tgrs_xilem_ui::{
 use xilem::{
     WidgetView,
     masonry::{
-        layout::{Dim, Length},
-        properties::types::CrossAxisAlignment,
+        layout::{Dim, Length, UnitPoint},
+        properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, flex_col, flex_row, sized_box, task},
+    view::{FlexExt, flex_col, flex_row, sized_box, task, zstack},
 };
 
 use crate::{
@@ -88,23 +89,53 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     } else {
         auth::auth_screen(state, theme).boxed()
     };
+    let modal = if state.session.auth.is_ready() {
+        overlays::modal_overlay(state)
+    } else {
+        None
+    };
     let panels = &state.settings.theme.panels;
     let place = panels.get(Panel::Status);
     let status = state.session.status_shown(panels).map(|status| {
         let status = status_banner(status.text.clone(), status.is_error, theme);
         across(status, Some(place.size), place.side, theme)
     });
+    let toast = state.session.status_toast(panels).map(|status| {
+        let (bg, fg) = if status.is_error {
+            (theme.palette.danger, theme.palette.accent_fg)
+        } else {
+            (theme.palette.surface_elevated, theme.palette.text_primary)
+        };
+        sized_box(
+            sized_box(
+                label(status.text.clone())
+                    .text_size(theme.typography.small)
+                    .color(fg),
+            )
+            .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
+            .background_color(bg)
+            .corner_radius(Length::px(18.0)),
+        )
+        .padding(Padding {
+            bottom: Length::px(20.0),
+            ..Padding::ZERO
+        })
+    });
     let (over, under) = match place.side {
         Side::Top => (status, None),
         _ => (None, status),
     };
 
-    let ui = focus_scope(
-        flex_col((over, body.flex(1.0), under))
-            .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::ZERO)
-            .background_color(theme.palette.bg),
-    );
+    let main_col = flex_col((over, body.flex(1.0), under))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO)
+        .background_color(theme.palette.bg);
+    let layered = zstack((
+        main_col,
+        modal,
+        toast.map(|t| zstack((t,)).alignment(UnitPoint::BOTTOM)),
+    ));
+    let ui = focus_scope(layered);
     xilem::core::fork(ui, backend_task)
 }
 

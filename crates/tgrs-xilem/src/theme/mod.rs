@@ -61,6 +61,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         faces: Faces::new(|name| faces[name]),
         controls: Controls::new(|name| style(theme, name)),
         icons: Icons {
+            back: Icon::Back.svg(),
             close: Icon::Close.svg(),
             link: Icon::Link.svg(),
             pin: Icon::Pin.svg(),
@@ -71,6 +72,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             circle: Icon::Circle.svg(),
         },
         show_avatars: theme.chat.avatars,
+        bubble_tails: theme.chat.bubble_tails,
     }
 }
 
