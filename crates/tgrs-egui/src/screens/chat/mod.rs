@@ -185,33 +185,15 @@ impl TelegramApp {
     }
 
     fn chat_header(&mut self, ui: &mut Ui, h: ChatHeaderVm) {
-        let chat_id = h.chat_id;
+        let before = self.buttons_of(panels::Panel::Header, |place| &place.left);
+        let after = self.buttons_of(panels::Panel::Header, |place| &place.right);
+        ui.spacing_mut().item_spacing.x = 2.0;
+        self.buttons(ui, &before);
+        if !before.is_empty() {
+            ui.add_space(8.0);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let more = icon_button(ui, Icon::More.path(), false);
-            if more.clicked() {
-                self.open_menu(ui, Menu::Chat { chat_id });
-            }
-            for (icon, active, action) in [
-                (
-                    Icon::Info,
-                    h.profile_open,
-                    Action::Open(Open::Profile(chat_id)),
-                ),
-                (Icon::Pin, h.pins_open, Action::Open(Open::PinnedMessages)),
-                (
-                    Icon::Search,
-                    h.search_open,
-                    Action::Open(Open::SearchMessages),
-                ),
-            ] {
-                if icon_button(ui, icon.path(), active).clicked() {
-                    self.out.push(action);
-                }
-            }
-            if h.is_forum && icon_button(ui, Icon::Topics.path(), h.topics_open).clicked() {
-                self.out.push(Action::ToggleForumTopics(chat_id));
-            }
+            self.buttons(ui, after.iter().rev());
             let color = if h.subtitle_active {
                 P::accent_text()
             } else {

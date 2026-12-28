@@ -7,7 +7,7 @@ use egui::{
 };
 use tgrs_app::{
     session::{
-        Action, Input, Menu, Open,
+        Action, Input, Menu,
         view_model::chat_list::{ChatListVm, ChatRowVm, FolderVm, TopicListVm},
     },
     theme::panels::{self, Side},
@@ -63,17 +63,20 @@ impl TelegramApp {
         let frame = Frame::new()
             .fill(P::bg())
             .inner_margin(Margin::symmetric(5, 10));
+        let above = self.buttons_of(panels::Panel::Folders, |place| &place.left);
+        let below = self.buttons_of(panels::Panel::Folders, |place| &place.right);
         panel.frame(frame).show(ui, |ui| {
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                if icon_button(ui, Icon::Menu.path(), vm.menu_open).clicked() {
-                    self.out.push(Action::Open(Open::MainMenu));
-                }
-                ScrollArea::vertical().show(ui, |ui| {
-                    for folder in &vm.folders {
-                        if folder_tab(ui, folder).clicked() {
-                            self.out.push(Action::SetFolder(folder.folder));
+            ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
+                self.buttons(ui, below.iter().rev());
+                ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                    self.buttons(ui, &above);
+                    ScrollArea::vertical().show(ui, |ui| {
+                        for folder in &vm.folders {
+                            if folder_tab(ui, folder).clicked() {
+                                self.out.push(Action::SetFolder(folder.folder));
+                            }
                         }
-                    }
+                    });
                 });
             });
         });
@@ -85,14 +88,20 @@ impl TelegramApp {
                 self.topics(ui, topics);
                 return;
             }
+            let before = self.buttons_of(panels::Panel::Chats, |place| &place.left);
+            let after = self.buttons_of(panels::Panel::Chats, |place| &place.right);
             Panel::top("chat-filter")
                 .exact_size(54.0)
                 .frame(pane(Margin::symmetric(12, 0)))
                 .show(ui, |ui| {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        let filter = self.session.sidebar.filter.clone();
-                        let hint = t!("gui-search");
-                        self.text_box(ui, Input::ChatFilter, &filter, hint, Look::Search);
+                        self.buttons(ui, &before);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            self.buttons(ui, after.iter().rev());
+                            let filter = self.session.sidebar.filter.clone();
+                            let hint = t!("gui-search");
+                            self.text_box(ui, Input::ChatFilter, &filter, hint, Look::Search);
+                        });
                     });
                 });
             CentralPanel::default()

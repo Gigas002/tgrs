@@ -287,3 +287,49 @@ fn a_hidden_panel_is_gone_until_it_is_needed() {
     app.press_mouse(space, PointerButton::Primary, Modifiers::CTRL);
     app.shows(&["Forward (1)", "Cancel"]);
 }
+
+#[test]
+fn a_panel_has_the_buttons_the_theme_lists() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[buttons.next]\ntext = 'Next chat'\naction = 'next_chat'\n\
+         [buttons.keys]\nicon = 'info'\ntext = 'Keys'\naction = 'shortcuts'\n\
+         [buttons.send]\ntext = 'Send it'\n\
+         [panels.header]\nleft = ['next']\nright = ['menu']\n\
+         [panels.folders]\nright = ['main_menu']\nleft = []\n\
+         [panels.chats]\nright = ['keys']\n[panels.composer]\nleft = []\nright = ['send']",
+    );
+    for gone in ["attach", "paste", "emoji", "bell"] {
+        app.hides(gone);
+    }
+    assert!(app.rect("Keys").left() > app.rect("Search").left());
+    assert!(app.rect("menu").top() > app.rect("Unread").bottom());
+    app.click("Write a message");
+    app.type_text("hello");
+    app.click("Send it");
+    assert_eq!(sent_texts(&mut app), ["hello"]);
+    app.click("Keys");
+    app.shows(&["Shortcuts"]);
+    app.click("Next chat");
+    assert!(
+        !app.harness
+            .state()
+            .session
+            .chat_vm(true)
+            .unwrap()
+            .header
+            .title
+            .contains("Alice")
+    );
+}
+
+#[test]
+fn the_picker_opens_without_its_button() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is("[panels.composer]\nright = []");
+    app.harness.state_mut().out.push(Action::TogglePicker);
+    app.settle();
+    app.shows(&["Emoji", "Stickers"]);
+    app.press("Escape");
+    app.hides("Stickers");
+}

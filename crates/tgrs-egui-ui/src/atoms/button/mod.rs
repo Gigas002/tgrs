@@ -1,7 +1,10 @@
 //! Buttons.
 
+use std::sync::Arc;
+
 use egui::{
-    Button, Color32, FontId, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    Button, Color32, FontId, Galley, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use super::label::styled;
@@ -12,11 +15,56 @@ use crate::{
 
 /// Width and height of the icon in an [`icon_button`].
 const ICON: f32 = 20.0;
+/// Between the icon and the text of a [`PanelButton`].
+const ICON_GAP: f32 = 6.0;
 
-/// How big an [`icon_button`] is.
-pub fn icon_button_size() -> Vec2 {
+/// Around the icon in an [`icon_button`].
+fn icon_padding() -> Vec2 {
     let padding = Control::IconButton.style().padding;
-    Vec2::splat(ICON) + 2.0 * padding.unwrap_or(Vec2::splat(7.0))
+    padding.unwrap_or(Vec2::splat(7.0))
+}
+
+/// A button of a panel, with an icon, a text or both.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PanelButton<'a> {
+    /// The SVG's path.
+    pub icon: Option<&'static str>,
+    /// Its text.
+    pub text: Option<&'a str>,
+    /// What it opens is open, or what it turns on is on.
+    pub active: bool,
+    /// It is the main thing to do.
+    pub main: bool,
+}
+
+impl PanelButton<'_> {
+    fn color(&self) -> Color32 {
+        if self.active || self.main {
+            P::accent_text()
+        } else {
+            let own = Control::IconButton.style().foreground;
+            own.unwrap_or_else(P::text_secondary)
+        }
+    }
+
+    fn label(&self, ui: &Ui) -> Option<Arc<Galley>> {
+        let text = self.text?.to_owned();
+        let painter = ui.painter();
+        Some(painter.layout_no_wrap(text, Typeface::button(), self.color()))
+    }
+
+    /// How big it is.
+    pub fn size(&self, ui: &Ui) -> Vec2 {
+        let mut inner = vec2(0.0, ICON);
+        if let Some(label) = self.label(ui) {
+            inner = inner.max(label.size());
+        }
+        if self.icon.is_some() {
+            let gap = if self.text.is_some() { ICON_GAP } else { 0.0 };
+            inner.x += ICON + gap;
+        }
+        inner + 2.0 * icon_padding()
+    }
 }
 
 /// What a [`text_button`] is for.
@@ -34,27 +82,23 @@ pub enum ButtonKind {
 
 /// A round button with the SVG at `path`; `active` while what it opens is open.
 pub fn icon_button(ui: &mut Ui, path: &'static str, active: bool) -> Response {
-    let color = if active {
-        P::accent_text()
-    } else {
-        let own = Control::IconButton.style().foreground;
-        own.unwrap_or_else(P::text_secondary)
+    let button = PanelButton {
+        icon: Some(path),
+        active,
+        ..PanelButton::default()
     };
-    round_button(ui, path, color, active)
+    panel_button(ui, &button)
 }
 
-/// An [`icon_button`] for the main thing to do.
-pub fn main_icon_button(ui: &mut Ui, path: &'static str) -> Response {
-    round_button(ui, path, P::accent_text(), false)
-}
-
-fn round_button(ui: &mut Ui, path: &'static str, color: Color32, active: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(icon_button_size(), Sense::click());
+/// Draws `button`, with round ends.
+pub fn panel_button(ui: &mut Ui, button: &PanelButton<'_>) -> Response {
+    let (rect, response) = ui.allocate_exact_size(button.size(ui), Sense::click());
     let enabled = ui.is_enabled();
-    response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, name(path)));
+    let called = button.text.or(button.icon.map(name)).unwrap_or_default();
+    response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, button.active, called));
     if ui.is_rect_visible(rect) {
         let style = Control::IconButton.style();
-        let raised = active || response.hovered() || response.has_focus();
+        let raised = button.active || response.hovered() || response.has_focus();
         let fill = if raised {
             style.hover.unwrap_or_else(P::surface_elevated)
         } else {
@@ -68,8 +112,17 @@ fn round_button(ui: &mut Ui, path: &'static str, color: Color32, active: bool) -
         let radius = style.radius.unwrap_or(rect.size().min_elem() / 2.0);
         ui.painter()
             .rect(rect, radius, fill, border, StrokeKind::Inside);
-        let area = egui::Rect::from_center_size(rect.center(), Vec2::splat(ICON));
-        icon(path, ICON, color).paint_at(ui, area);
+        let mut inner = rect.shrink2(icon_padding());
+        if let Some(path) = button.icon {
+            let at = inner.left_center() + vec2(ICON / 2.0, 0.0);
+            let area = Rect::from_center_size(at, Vec2::splat(ICON));
+            icon(path, ICON, button.color()).paint_at(ui, area);
+            inner.min.x += ICON + ICON_GAP;
+        }
+        if let Some(label) = button.label(ui) {
+            let at = pos2(inner.left(), inner.center().y - label.size().y / 2.0);
+            ui.painter().galley(at, label, button.color());
+        }
     }
     pointing(ui, response)
 }

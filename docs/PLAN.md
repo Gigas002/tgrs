@@ -294,7 +294,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 15.5 Controls.
 - [x] 15.6 The background.
 - [x] 15.7 Panels: side, size, order, hidden or not.
-- [ ] 15.8 The buttons on them.
+- [x] 15.8 The buttons on them.
 - [ ] 15.9 Every token is used by a frontend, or goes: 23 of them, such as `message.paddingX`,
   are read by none, and `theme.toml` must not offer what does nothing.
 
