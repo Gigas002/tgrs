@@ -1,5 +1,5 @@
 //! The folders rail, the chat list and a forum's topic list, drawn from the session's
-//! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
+//! [`ChatListVm`].
 
 use egui::{
     Align, Align2, CentralPanel, Frame, Layout, Margin, Panel, Rect, Role, ScrollArea, Sense, Ui,
