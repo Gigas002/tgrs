@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use tgrs_client::store::Store;
+use tgrs_client::{CodeSent, LoginDetails, store::Store};
 
 use crate::{
-    bridge::{AuthPrompt, BackendEvent},
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
     session::{Action, Session, SessionConfig, SystemClock},
 };
 
@@ -18,18 +18,100 @@ fn session_at(prompt: AuthPrompt) -> Session {
 }
 
 #[test]
-fn login_offers_qr_and_a_phone_field() {
-    let vm = session_at(AuthPrompt::Login).auth_vm();
-    assert!(vm.show_input && !vm.secret && !vm.show_secondary);
+fn login_starts_with_welcome_and_advances_to_phone_and_country_picker() {
+    let mut s = session_at(AuthPrompt::Login);
+    let welcome = s.auth_vm();
+    assert!(welcome.welcome && !welcome.show_input && !welcome.can_go_back);
+    assert!(welcome.notice.contains("Unofficial"));
+    assert!(welcome.notice.contains("Telegram API"));
+    assert!(welcome.notice.contains("recover@telegram.org"));
+
+    s.update(Action::AuthStart);
+    let vm = s.auth_vm();
+    assert!(vm.show_input && !vm.secret && !vm.show_secondary && vm.can_go_back);
     assert_eq!(vm.qr_button, Some("Log in with QR Code"));
-    assert!(vm.notice.contains("Unofficial"));
-    assert!(vm.notice.contains("Telegram API"));
-    assert!(vm.notice.contains("recover@telegram.org"));
+    let country = vm.country.expect("phone step has country picker");
+    assert!(!country.open);
+
+    s.update(Action::ToggleAuthCountryPicker);
+    s.update(Action::SetAuthCountryQuery("azer".into()));
+    let picker = s.auth_vm().country.unwrap();
+    assert!(picker.open);
+    assert_eq!(picker.matches.len(), 1);
+    assert_eq!(picker.matches[0].iso2, "AZ");
+
+    s.update(Action::PickAuthCountry("AZ"));
+    let after = s.auth_vm().country.unwrap();
+    assert!(!after.open);
+    assert!(after.selected_label.contains("+994"));
 }
 
 #[test]
-fn password_is_secret_and_registration_has_two_fields() {
-    assert!(session_at(AuthPrompt::Password).auth_vm().secret);
+fn qr_can_switch_to_phone_when_backend_supports_detours() {
+    let mut s = session_at(AuthPrompt::QrCode {
+        link: "tg://login?token=x".into(),
+        qr_png: vec![1],
+    });
+    s.update(Action::Backend(BackendEvent::AuthDetails(LoginDetails {
+        leaves_qr: true,
+        ..LoginDetails::default()
+    })));
+    let vm = s.auth_vm();
+    assert!(!vm.show_input && vm.qr.is_some_and(|(l, _)| l.starts_with("tg://")));
+    assert_eq!(vm.phone_button, Some("Log in by phone number"));
+
+    s.update(Action::AuthUsePhone);
+    assert!(s.auth_vm().show_input);
+    s.update(Action::SetAuthInput("+15551234567".into()));
+    let fx = s.update(Action::SubmitAuth);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::Auth(AuthAnswer::Phone(p))] if p == "+15551234567"
+    ));
+}
+
+#[test]
+fn code_step_offers_sms_resend_and_back_to_phone() {
+    let mut s = session_at(AuthPrompt::Login);
+    s.update(Action::AuthStart);
+    s.update(Action::SetAuthInput("+15551234567".into()));
+    s.update(Action::SubmitAuth);
+    s.update(Action::Backend(BackendEvent::AuthDetails(LoginDetails {
+        code: Some(CodeSent {
+            length: 5,
+            by_app: true,
+            call_after: None,
+        }),
+        ..LoginDetails::default()
+    })));
+    s.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    let vm = s.auth_vm();
+    assert!(vm.can_go_back);
+    assert_eq!(vm.resend_button, Some("Send code via SMS"));
+    assert!(vm.hint.contains("5-digit") && vm.hint.contains("+1 555 123 4567"));
+
+    let fx = s.update(Action::ResendCode);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::Auth(AuthAnswer::ResendCode)]
+    ));
+
+    s.update(Action::AuthBack);
+    assert!(s.auth_vm().country.is_some());
+    assert_eq!(s.auth.input, "+1 555 123 4567");
+}
+
+#[test]
+fn password_shows_hint_and_registration_has_two_fields() {
+    let mut s = session_at(AuthPrompt::Password);
+    s.update(Action::Backend(BackendEvent::AuthDetails(LoginDetails {
+        password_hint: Some("favorite cat".into()),
+        ..LoginDetails::default()
+    })));
+    let vm = s.auth_vm();
+    assert!(vm.secret && vm.can_go_back);
+    assert!(vm.hint.contains("favorite cat"));
+
     assert!(
         session_at(AuthPrompt::Registration)
             .auth_vm()
@@ -38,15 +120,9 @@ fn password_is_secret_and_registration_has_two_fields() {
 }
 
 #[test]
-fn connecting_and_qr_show_no_field() {
+fn connecting_shows_no_field() {
     let vm = session_at(AuthPrompt::Connecting).auth_vm();
-    assert!(vm.connecting && !vm.show_input);
-    let vm = session_at(AuthPrompt::QrCode {
-        link: "tg://login?token=x".into(),
-        qr_png: vec![1],
-    })
-    .auth_vm();
-    assert!(!vm.show_input && vm.qr.is_some_and(|(l, _)| l.starts_with("tg://")));
+    assert!(vm.connecting && !vm.show_input && !vm.can_go_back);
 }
 
 #[test]

@@ -50,19 +50,25 @@ overlay-report-messages-only = This chat can only be reported with its messages:
 ## auth
 
 auth-connecting = Connecting to Telegram…
-auth-connecting-hint = Initializing TDLib session
+auth-connecting-hint = Initializing session
+auth-welcome-title = tgrs
+auth-welcome-hint = An unofficial Telegram client.
+auth-start = Start Messaging
 auth-phone = Sign in to Telegram
-auth-phone-hint = Enter your phone number with country code (e.g. +15551234567), or sign in with a QR code.
+auth-phone-hint = Choose a country and enter your phone number, or sign in with a QR code.
 auth-qr = Scan QR Code
 auth-qr-hint = Open Telegram on your phone → Settings → Devices → Link Desktop Device.
 auth-code = Verification Code
 auth-code-hint = Enter the login code sent by Telegram.
+auth-code-hint-phone = Enter the code sent to { $phone }.
+auth-code-hint-length = Enter the { $length }-digit code sent to { $phone }.
 auth-email = Email Address
 auth-email-hint = Telegram requires an email address to continue.
 auth-email-code = Email Code
 auth-email-code-hint = Enter the verification code sent to your email.
 auth-two-step = Two-Step Verification
 auth-two-step-hint = Enter your Telegram cloud password.
+auth-two-step-hint-with = Enter your Telegram cloud password (hint: { $hint }).
 auth-register = Create Account
 auth-register-hint = Enter your first name (and optional last name).
 auth-ready = Ready
@@ -72,6 +78,10 @@ auth-placeholder = Type here…
 auth-last-name-optional = Last name (optional)
 auth-continue = Continue
 auth-use-qr = Log in with QR Code
+auth-use-phone = Log in by phone number
+auth-resend-sms = Send code via SMS
+auth-country-search = Search country…
+auth-country-none = Choose country
 auth-unofficial-notice = Unofficial client using the Telegram API. Account recovery: recover@telegram.org
 
 ## chat

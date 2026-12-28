@@ -361,11 +361,11 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
 
 ### M22. Shared multi-step sign-in across all four GUI frontends
 
-- [ ] 22.1 Reworked multi-step sign-in state machine and view models in `tgrs-app::session::auth`
+- [x] 22.1 Reworked multi-step sign-in state machine and view models in `tgrs-app::session::auth`
       (welcome page, QR code, phone number with searchable country picker and formatting, code
       input with SMS resend, 2FA password keeping the show-password toggle, registration, and back
       navigation at every step), tested without a toolkit.
-- [ ] 22.2 Wire multi-step sign-in into `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, and `tgrs-xilem`
+- [x] 22.2 Wire multi-step sign-in into `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, and `tgrs-xilem`
       styled with `theme.toml`.
 
 ### M23. `theme.toml` UX knobs, categorized Settings, menu icons, and Send menu (`tgrs-app`)

@@ -48,9 +48,10 @@ pub(crate) const TIMELINE: &str = "timeline";
 /// How wide a drawing (SVG) behind the messages is made.
 const BACKGROUND: f32 = 1920.0;
 /// Every text box, in the order of [`Input`].
-const INPUTS: [Input; 5] = [
+const INPUTS: [Input; 6] = [
     Input::Auth,
     Input::AuthSecondary,
+    Input::AuthCountrySearch,
     Input::ChatFilter,
     Input::Composer,
     Input::Overlay,
@@ -103,6 +104,7 @@ pub(crate) const fn input_key(input: Input) -> &'static str {
     match input {
         Input::Auth => "input-auth",
         Input::AuthSecondary => "input-auth-secondary",
+        Input::AuthCountrySearch => "input-auth-country-search",
         Input::ChatFilter => "input-chat-filter",
         Input::Composer => "input-composer",
         Input::Overlay => "input-overlay",
@@ -202,6 +204,7 @@ impl TelegramApp {
         match input {
             Input::Auth => &session.auth.input,
             Input::AuthSecondary => &session.auth.secondary,
+            Input::AuthCountrySearch => &session.auth.country_query,
             Input::ChatFilter => &session.sidebar.filter,
             Input::Composer => &session.composer.text,
             Input::Overlay => session.overlay.input().unwrap_or_default(),
@@ -233,6 +236,7 @@ impl TelegramApp {
         let (typed, enter): (Typed, Option<Action>) = match input {
             Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
             Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
+            Input::AuthCountrySearch => (Action::SetAuthCountryQuery, None),
             Input::ChatFilter => (Action::SetChatFilter, None),
             Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),
             Input::Composer => (Action::SetComposerText, Some(Action::SendComposer)),

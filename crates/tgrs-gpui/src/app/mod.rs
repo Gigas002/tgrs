@@ -92,6 +92,7 @@ const EVENT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
 pub(crate) struct Inputs {
     pub(crate) auth: Entity<InputState>,
     pub(crate) auth_secondary: Entity<InputState>,
+    pub(crate) auth_country_search: Entity<InputState>,
     pub(crate) chat_filter: Entity<InputState>,
     pub(crate) composer: Entity<TextareaState>,
     pub(crate) overlay: Entity<InputState>,
@@ -102,6 +103,7 @@ impl Inputs {
         match input {
             Input::Auth => self.auth.focus_handle(cx),
             Input::AuthSecondary => self.auth_secondary.focus_handle(cx),
+            Input::AuthCountrySearch => self.auth_country_search.focus_handle(cx),
             Input::ChatFilter => self.chat_filter.focus_handle(cx),
             Input::Composer => self.composer.focus_handle(cx),
             Input::Overlay => self.overlay.focus_handle(cx),
@@ -113,6 +115,7 @@ impl Inputs {
         let state = match input {
             Input::Auth => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
+            Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,
             Input::Overlay => &self.overlay,
             Input::Composer => {
@@ -130,6 +133,7 @@ impl Inputs {
         let state = match input {
             Input::Auth => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
+            Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,
             Input::Overlay => &self.overlay,
             Input::Composer => {
@@ -182,17 +186,23 @@ impl TelegramApp {
         let inputs = Inputs {
             auth: cx.new(|cx| InputState::new(window, cx)),
             auth_secondary: cx.new(|cx| InputState::new(window, cx)),
+            auth_country_search: cx.new(|cx| InputState::new(window, cx)),
             chat_filter: cx.new(|cx| InputState::new(window, cx).placeholder(t!("gui-search"))),
             composer: cx.new(|cx| composer_state(TextareaState::new(window, cx))),
             overlay: cx.new(|cx| InputState::new(window, cx)),
         };
         type Typed = fn(String) -> Action;
-        let boxes: [(_, Typed, Option<Action>); 4] = [
+        let boxes: [(_, Typed, Option<Action>); 5] = [
             (&inputs.auth, Action::SetAuthInput, Some(Action::SubmitAuth)),
             (
                 &inputs.auth_secondary,
                 Action::SetAuthSecondary,
                 Some(Action::SubmitAuth),
+            ),
+            (
+                &inputs.auth_country_search,
+                Action::SetAuthCountryQuery,
+                None,
             ),
             (&inputs.chat_filter, Action::SetChatFilter, None),
             (

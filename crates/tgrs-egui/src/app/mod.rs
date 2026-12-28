@@ -225,6 +225,7 @@ impl TelegramApp {
         let (typed, enter): (Typed, Option<Action>) = match input {
             Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
             Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
+            Input::AuthCountrySearch => (Action::SetAuthCountryQuery, None),
             Input::ChatFilter => (Action::SetChatFilter, None),
             Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),
             Input::Composer => (Action::SetComposerText, Some(Action::SendComposer)),

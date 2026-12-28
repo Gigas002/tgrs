@@ -140,6 +140,8 @@ pub enum Input {
     Auth,
     /// The sign-in form's second field (last name).
     AuthSecondary,
+    /// Search filter inside the sign-in country picker.
+    AuthCountrySearch,
     /// The chat list's search box.
     ChatFilter,
     /// The message composer.
@@ -269,6 +271,18 @@ pub enum Action {
     SetAuthSecondary(String),
     /// Submit the sign-in form.
     SubmitAuth,
+    /// Advance past the initial sign-in welcome screen.
+    AuthStart,
+    /// Return to the previous step of the sign-in flow.
+    AuthBack,
+    /// Switch from QR sign-in to phone number entry.
+    AuthUsePhone,
+    /// Open or close the searchable country picker on the Phone sign-in step.
+    ToggleAuthCountryPicker,
+    /// The sign-in country search text changed.
+    SetAuthCountryQuery(String),
+    /// Pick a country by ISO2 code on the Phone sign-in step.
+    PickAuthCountry(&'static str),
     /// Sign in with a QR code instead of a phone number.
     UseQrLogin,
     /// Sign in with this phone number, whatever step is asked for now.
@@ -654,15 +668,70 @@ impl Session {
                 }
                 fx.send(cmd);
             }
-            Action::SetAuthInput(text) => self.auth.input = text,
+            Action::SetAuthInput(text) => self.auth.set_input(text),
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
+            Action::AuthStart => {
+                self.auth.welcome_dismissed = true;
+                self.auth.override_step = None;
+                self.auth.error = None;
+                if self.auth.details.leaves_qr {
+                    fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+                } else {
+                    fx.focus = Some(Input::Auth);
+                }
+            }
+            Action::AuthBack => {
+                self.auth.go_back();
+                fx.set_input(Input::Auth, self.auth.input.clone());
+                fx.set_input(Input::AuthCountrySearch, "");
+                if self.auth.step() == auth::AuthStep::Phone {
+                    fx.focus = Some(Input::Auth);
+                }
+            }
+            Action::AuthUsePhone => {
+                self.auth.show_phone();
+                fx.set_input(Input::Auth, self.auth.input.clone());
+                fx.focus = Some(Input::Auth);
+            }
+            Action::ToggleAuthCountryPicker => {
+                self.auth.country_picker_open = !self.auth.country_picker_open;
+                self.auth.country_query.clear();
+                fx.set_input(Input::AuthCountrySearch, "");
+                fx.focus = Some(if self.auth.country_picker_open {
+                    Input::AuthCountrySearch
+                } else {
+                    Input::Auth
+                });
+            }
+            Action::SetAuthCountryQuery(text) => self.auth.country_query = text,
+            Action::PickAuthCountry(iso2) => {
+                self.auth.pick_country(iso2);
+                fx.set_input(Input::Auth, self.auth.input.clone());
+                fx.set_input(Input::AuthCountrySearch, "");
+                fx.focus = Some(Input::Auth);
+            }
             Action::SubmitAuth => {
+                if self.auth.step() == auth::AuthStep::Welcome {
+                    return self.update(Action::AuthStart);
+                }
                 if let Some(answer) = self.auth.answer() {
+                    if let AuthAnswer::Phone(ref phone) = answer {
+                        self.auth.last_phone =
+                            self.auth.formatted_phone().unwrap_or_else(|| phone.clone());
+                        self.auth.override_step = None;
+                        self.auth.country_picker_open = false;
+                    }
                     self.auth.error = None;
                     fx.send(BackendCommand::Auth(answer));
                 }
             }
-            Action::UseQrLogin => fx.send(BackendCommand::Auth(AuthAnswer::QrCode)),
+            Action::UseQrLogin => {
+                self.auth.welcome_dismissed = true;
+                self.auth.override_step = None;
+                self.auth.country_picker_open = false;
+                self.auth.error = None;
+                fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+            }
             Action::SignInWithPhone(phone) => {
                 self.auth.error = None;
                 fx.send(BackendCommand::Auth(AuthAnswer::Phone(phone)));
@@ -1118,12 +1187,21 @@ impl Session {
         match event {
             BackendEvent::AuthPrompt(prompt) => {
                 self.auth.set_prompt(prompt);
-                fx.set_input(Input::Auth, "");
+                fx.set_input(Input::Auth, self.auth.input.clone());
                 fx.set_input(Input::AuthSecondary, "");
+                fx.set_input(Input::AuthCountrySearch, "");
                 fx.focus = Some(Input::Auth);
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
-            BackendEvent::AuthDetails(details) => self.auth.details = details,
+            BackendEvent::AuthDetails(details) => {
+                if self.auth.country_iso2.is_none()
+                    && let Some(iso2) = details.country.as_deref()
+                    && let Some(country) = tgrs_core::countries::by_iso2(iso2)
+                {
+                    self.auth.country_iso2 = Some(country.iso2);
+                }
+                self.auth.details = details;
+            }
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);
