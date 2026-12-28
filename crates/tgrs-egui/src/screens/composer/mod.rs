@@ -14,7 +14,9 @@ use tgrs_app::session::{
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
-        button::{ICON_BUTTON, chip, emoji_button, icon_button, main_icon_button, pointing, tab},
+        button::{
+            chip, emoji_button, icon_button, icon_button_size, main_icon_button, pointing, tab,
+        },
         label::{label, line, strong, text},
         picture::{paint_contain, paint_cover},
         tag::badge,
@@ -40,16 +42,16 @@ impl TelegramApp {
     pub(crate) fn composer(&mut self, ui: &mut Ui) {
         let vm = self.session.composer_vm();
         strip("composer", Margin::symmetric(10, 8)).show(ui, |ui| {
-            let gap = Size::xs();
+            let (gap, icon) = (Size::xs(), icon_button_size());
             ui.spacing_mut().item_spacing.x = gap;
             // Two buttons before the box, three after it
-            let (before, after) = (2.0 * (ICON_BUTTON + gap), 3.0 * (ICON_BUTTON + gap));
+            let (before, after) = (2.0 * (icon.x + gap), 3.0 * (icon.x + gap));
             let width = ui.available_width() - before - after;
             let text = composer_height(ui, &self.session.composer.text, width);
-            let size = vec2(ui.available_width(), text.max(ICON_BUTTON));
+            let size = vec2(ui.available_width(), text.max(icon.y));
             let (space, _) = ui.allocate_exact_size(size, Sense::hover());
             let part = |left: f32, width: f32, height: f32| {
-                let bottom = space.bottom() - (ICON_BUTTON - height).max(0.0) / 2.0;
+                let bottom = space.bottom() - (icon.y - height).max(0.0) / 2.0;
                 let rect = Rect::from_min_max(
                     pos2(space.left() + left, bottom - height),
                     pos2(space.left() + left + width, bottom),
@@ -57,7 +59,7 @@ impl TelegramApp {
                 let layout = Layout::left_to_right(Align::Min);
                 UiBuilder::new().max_rect(rect).layout(layout)
             };
-            ui.scope_builder(part(0.0, before, ICON_BUTTON), |ui| {
+            ui.scope_builder(part(0.0, before, icon.y), |ui| {
                 if icon_button(ui, Icon::Attach.path(), false).clicked() {
                     self.out.push(Action::PickFiles);
                 }
@@ -68,7 +70,7 @@ impl TelegramApp {
             ui.scope_builder(part(before, width, text), |ui| {
                 self.message_box(ui, vm.placeholder);
             });
-            ui.scope_builder(part(before + width + gap, after, ICON_BUTTON), |ui| {
+            ui.scope_builder(part(before + width + gap, after, icon.y), |ui| {
                 self.picker(ui, vm.picker);
                 let bell = if vm.silent { Icon::BellOff } else { Icon::Bell };
                 if icon_button(ui, bell.path(), vm.silent).clicked() {

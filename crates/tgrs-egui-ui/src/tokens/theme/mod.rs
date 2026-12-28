@@ -11,7 +11,7 @@ use egui::{
     vec2,
 };
 
-use super::{NightPalette as P, Size, Typeface, typeface::family_name};
+use super::{Control, NightPalette as P, Size, Typeface, typeface::family_name};
 
 /// The font family of bold text; egui has no font weights.
 pub const BOLD: &str = "bold";
@@ -113,8 +113,10 @@ pub fn install_fonts(ctx: &Context, fonts: Fonts) {
 }
 
 /// Makes egui's widgets use the palette and the sizes. Has to run after each
-/// [`NightPalette::install`](P::install), [`Size::install`] and [`Typeface::install`].
+/// [`NightPalette::install`](P::install), [`Size::install`], [`Typeface::install`] and
+/// [`Control::install`].
 pub fn install_style(ctx: &Context) {
+    let menu = Control::Menu.style();
     ctx.set_theme(Theme::Dark);
     ctx.all_styles_mut(|style| {
         for (kind, size) in [
@@ -135,14 +137,23 @@ pub fn install_style(ctx: &Context) {
         style.spacing.item_spacing = vec2(Size::xs(), Size::xs());
         style.spacing.button_padding = vec2(12.0, 6.0);
         style.spacing.scroll = ScrollStyle::floating();
+        if let Some(padding) = menu.padding {
+            style.spacing.menu_margin = padding.into();
+        }
 
         let v = &mut style.visuals;
         v.override_text_color = Some(P::text_primary());
         v.panel_fill = P::bg();
-        v.window_fill = P::surface();
-        v.window_stroke = Stroke::new(1.0, P::popover_border());
-        v.window_corner_radius = CornerRadius::same(RADIUS_LARGE);
-        v.menu_corner_radius = CornerRadius::same(RADIUS_LARGE);
+        v.window_fill = menu.background.unwrap_or_else(P::surface);
+        v.window_stroke = match menu.stroke() {
+            Stroke::NONE => Stroke::new(1.0, P::popover_border()),
+            border => border,
+        };
+        let radius = menu
+            .radius
+            .map_or(CornerRadius::same(RADIUS_LARGE), Into::into);
+        v.window_corner_radius = radius;
+        v.menu_corner_radius = radius;
         v.popup_shadow = Shadow {
             offset: [0, 6],
             blur: 18,

@@ -1,14 +1,14 @@
 //! Fills the design system in with the theme, the icons and the system's fonts.
 
 use egui::Context;
-use tgrs_app::theme::{Theme, fonts::Element};
+use tgrs_app::theme::{self, Theme, fonts::Element};
 use tgrs_assets::{
     Icon,
     fonts::{FontFile, Fonts},
 };
 use tgrs_egui_ui::{
     icons::install_icons,
-    tokens::{self, Font, NightPalette, OwnFont, Size, Typeface, install_style},
+    tokens::{self, Control, Font, NightPalette, OwnFont, Size, Style, Typeface, install_style},
 };
 
 /// Draws with the colors and sizes of `theme` from now on.
@@ -25,6 +25,23 @@ pub fn install(ctx: &Context, theme: &Theme) {
             family: font.family.clone(),
             size: font.size,
             bold: font.bold,
+        }
+    });
+    Control::install(|name| {
+        let control = theme::controls::Control::ALL.iter();
+        let control = control.copied().find(|control| control.name() == name);
+        let style = theme
+            .controls
+            .get(control.expect("the controls have the same names"));
+        let color = |color: Option<u32>| color.map(tokens::rgba);
+        Style {
+            radius: style.radius,
+            padding: style.padding.map(Into::into),
+            background: color(style.background),
+            foreground: color(style.foreground),
+            hover: color(style.hover),
+            border: color(style.border),
+            border_width: style.border_width,
         }
     });
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));

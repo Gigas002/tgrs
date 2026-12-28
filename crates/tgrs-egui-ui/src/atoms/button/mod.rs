@@ -1,15 +1,23 @@
 //! Buttons.
 
-use egui::{Button, Color32, FontId, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use egui::{
+    Button, Color32, FontId, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+};
 
 use super::label::styled;
 use crate::{
     icons::{icon, name},
-    tokens::{NightPalette as P, Size, Typeface},
+    tokens::{Control, NightPalette as P, Size, Style, Typeface},
 };
 
-/// Width and height of an [`icon_button`].
-pub const ICON_BUTTON: f32 = 34.0;
+/// Width and height of the icon in an [`icon_button`].
+const ICON: f32 = 20.0;
+
+/// How big an [`icon_button`] is.
+pub fn icon_button_size() -> Vec2 {
+    let padding = Control::IconButton.style().padding;
+    Vec2::splat(ICON) + 2.0 * padding.unwrap_or(Vec2::splat(7.0))
+}
 
 /// What a [`text_button`] is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +37,8 @@ pub fn icon_button(ui: &mut Ui, path: &'static str, active: bool) -> Response {
     let color = if active {
         P::accent_text()
     } else {
-        P::text_secondary()
+        let own = Control::IconButton.style().foreground;
+        own.unwrap_or_else(P::text_secondary)
     };
     round_button(ui, path, color, active)
 }
@@ -40,20 +49,27 @@ pub fn main_icon_button(ui: &mut Ui, path: &'static str) -> Response {
 }
 
 fn round_button(ui: &mut Ui, path: &'static str, color: Color32, active: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(ICON_BUTTON), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(icon_button_size(), Sense::click());
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, name(path)));
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let radius = ICON_BUTTON / 2.0;
-        if active || response.hovered() || response.has_focus() {
-            painter.circle_filled(rect.center(), radius, P::surface_elevated());
-        }
-        if response.has_focus() {
-            painter.circle_stroke(rect.center(), radius, Stroke::new(1.0, P::accent()));
-        }
-        let area = egui::Rect::from_center_size(rect.center(), Vec2::splat(20.0));
-        icon(path, 20.0, color).paint_at(ui, area);
+        let style = Control::IconButton.style();
+        let raised = active || response.hovered() || response.has_focus();
+        let fill = if raised {
+            style.hover.unwrap_or_else(P::surface_elevated)
+        } else {
+            style.background.unwrap_or(Color32::TRANSPARENT)
+        };
+        let border = if response.has_focus() {
+            Stroke::new(1.0, P::accent())
+        } else {
+            style.stroke()
+        };
+        let radius = style.radius.unwrap_or(rect.size().min_elem() / 2.0);
+        ui.painter()
+            .rect(rect, radius, fill, border, StrokeKind::Inside);
+        let area = egui::Rect::from_center_size(rect.center(), Vec2::splat(ICON));
+        icon(path, ICON, color).paint_at(ui, area);
     }
     pointing(ui, response)
 }
@@ -70,7 +86,23 @@ struct Look {
     hovered: Color32,
     padding: Vec2,
     radius: f32,
+    border: Stroke,
     font: FontId,
+}
+
+impl Look {
+    /// This look with what `style` sets.
+    fn themed(self, style: Style) -> Self {
+        Self {
+            fg: style.foreground.unwrap_or(self.fg),
+            fill: style.background.unwrap_or(self.fill),
+            hovered: style.hover.unwrap_or(self.hovered),
+            padding: style.padding.unwrap_or(self.padding),
+            radius: style.radius.unwrap_or(self.radius),
+            border: style.stroke(),
+            font: self.font,
+        }
+    }
 }
 
 /// Drawn here rather than with egui's button, whose colors can only be changed in a scope,
@@ -91,16 +123,22 @@ fn labeled_button(ui: &mut Ui, label: String, look: &Look, active: bool) -> Resp
         } else {
             look.fill
         };
-        ui.painter().rect_filled(rect, look.radius, fill);
-        if response.has_focus() {
-            let border = Stroke::new(1.0, P::accent_text());
-            let inside = egui::StrokeKind::Inside;
-            ui.painter().rect_stroke(rect, look.radius, border, inside);
-        }
+        let border = if response.has_focus() {
+            Stroke::new(1.0, P::accent_text())
+        } else {
+            look.border
+        };
+        ui.painter()
+            .rect(rect, look.radius, fill, border, StrokeKind::Inside);
         let at = rect.center() - galley.size() / 2.0;
         ui.painter().galley(at, galley, look.fg);
     }
     pointing(ui, response)
+}
+
+/// `style`, without its colors if the control's own ones are `telling`.
+fn unless(telling: bool, style: Style) -> Style {
+    if telling { style.shape() } else { style }
 }
 
 /// A button saying `label`.
@@ -118,8 +156,11 @@ pub fn text_button(ui: &mut Ui, label: impl Into<String>, kind: ButtonKind) -> R
         hovered,
         padding: Vec2::new(12.0, 6.0),
         radius: 8.0,
+        border: Stroke::NONE,
         font: Typeface::button(),
     };
+    let style = Control::Button.style();
+    let look = look.themed(unless(kind != ButtonKind::Plain, style));
     labeled_button(ui, label.into(), &look, false)
 }
 
@@ -137,8 +178,10 @@ pub fn chip(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         hovered,
         padding: Vec2::new(12.0, 4.0),
         radius: 13.0,
+        border: Stroke::NONE,
         font: small_button_font(),
     };
+    let look = look.themed(unless(active, Control::Chip.style()));
     labeled_button(ui, label.into(), &look, active)
 }
 
@@ -154,8 +197,10 @@ pub fn tab(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         hovered: Color32::TRANSPARENT,
         padding: Vec2::new(8.0, 5.0),
         radius: 0.0,
+        border: Stroke::NONE,
         font: small_button_font(),
     };
+    let look = look.themed(unless(active, Control::Tab.style()));
     let response = labeled_button(ui, label.into(), &look, active);
     if active {
         let line = Stroke::new(2.0, P::accent_text());
@@ -190,7 +235,8 @@ pub fn menu_item(ui: &mut Ui, label: impl Into<String>, danger: bool) -> Respons
     let color = if danger {
         P::danger()
     } else {
-        P::text_primary()
+        let own = Control::Menu.style().foreground;
+        own.unwrap_or_else(P::text_primary)
     };
     let label = styled(label, Typeface::button(), color);
     let wide = Vec2::new(ui.available_width(), 0.0);
@@ -198,6 +244,10 @@ pub fn menu_item(ui: &mut Ui, label: impl Into<String>, danger: bool) -> Respons
         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+            if let Some(hover) = Control::Menu.style().hover {
+                widgets.hovered.weak_bg_fill = hover;
+                widgets.active.weak_bg_fill = hover;
+            }
             ui.add(Button::new(label).min_size(wide))
         })
         .inner;

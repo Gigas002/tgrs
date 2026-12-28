@@ -53,6 +53,8 @@ pub struct MessageText<'a> {
     pub selection: Option<Range<usize>>,
     /// The mouse button is down since a press on it.
     pub dragging: bool,
+    /// Its color, if not the usual one.
+    pub color: Option<Color32>,
 }
 
 /// What the mouse did, at a byte of the text.
@@ -72,7 +74,7 @@ pub enum TextEvent {
 }
 
 /// The look of the text outside of the styled runs, or of `run`.
-fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
+fn format(run: Option<&StyledRun>, props: &MessageText<'_>) -> TextFormat {
     let plain = StyledRun::default();
     let run = run.unwrap_or(&plain);
     let font_id = match (run.code, run.bold) {
@@ -84,7 +86,7 @@ fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
     let mut color = if run.link || run.mention {
         P::accent_text()
     } else {
-        P::text_primary()
+        props.color.unwrap_or_else(P::text_primary)
     };
     if run.dim {
         color = color.gamma_multiply(0.72);
@@ -107,7 +109,7 @@ fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
         line_height: Some((size * 1.43).round()),
         ..Default::default()
     };
-    if run.spoiler && !spoilers {
+    if run.spoiler && !props.spoilers {
         format.color = P::spoiler();
         format.background = P::spoiler();
         format.underline = Stroke::NONE;
@@ -129,12 +131,12 @@ fn job(props: &MessageText<'_>, width: f32) -> LayoutJob {
             continue;
         };
         if !before.is_empty() {
-            job.append(before, 0.0, format(None, props.spoilers));
+            job.append(before, 0.0, format(None, props));
         }
-        job.append(styled, 0.0, format(Some(run), props.spoilers));
+        job.append(styled, 0.0, format(Some(run), props));
         done = run.range.end;
     }
-    job.append(&props.text[done..], 0.0, format(None, props.spoilers));
+    job.append(&props.text[done..], 0.0, format(None, props));
     job
 }
 

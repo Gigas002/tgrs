@@ -2,8 +2,8 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use egui::{
-    Align, Align2, CentralPanel, CornerRadius, Frame, Layout, Margin, Panel, Rect, Role,
-    ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, CentralPanel, Frame, Layout, Margin, Panel, Rect, Role, ScrollArea, Sense, Ui,
+    Vec2, WidgetInfo, pos2, vec2,
 };
 use tgrs_app::{
     session::{
@@ -18,10 +18,11 @@ use tgrs_egui_ui::{
         avatar::{Avatar, Face},
         button::{icon_button, pointing},
         label::{line, styled},
+        tag::{paint_badge, unread_colors},
         text_box::Look,
     },
     icons::icon,
-    molecules::row::{ChatRow, chat_row},
+    molecules::row::{ChatRow, chat_row, chat_row_height},
     tokens::{NightPalette as P, Size, Typeface, bold},
 };
 use tgrs_i18n::t;
@@ -97,7 +98,7 @@ impl TelegramApp {
 
     fn chats(&mut self, ui: &mut Ui, chats: &[ChatRowVm]) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let height = 46.0 + Size::sm() * 2.0;
+        let height = chat_row_height();
         let area = ScrollArea::vertical().auto_shrink(false);
         area.show_rows(ui, height, chats.len(), |ui, range| {
             self.out.extend(self.session.chat_shown(range.end));
@@ -242,17 +243,15 @@ fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
     let label = pos2(rect.center().x, rect.bottom() - 11.0);
     painter.text(label, Align2::CENTER_CENTER, folder.label, font, fg);
     if folder.unread > 0 {
-        let bg = if folder.active {
-            P::badge_unread()
-        } else {
-            P::badge_muted()
-        };
-        let count = folder.unread.to_string();
-        let galley = painter.layout_no_wrap(count, Typeface::badge(), P::on_accent());
-        let size = vec2((galley.size().x + 10.0).max(17.0), galley.size().y + 2.0);
-        let at = Rect::from_min_size(pos2(rect.right() - size.x - 3.0, rect.top() + 3.0), size);
-        painter.rect_filled(at, CornerRadius::same(8), bg);
-        painter.galley(at.center() - galley.size() / 2.0, galley, P::on_accent());
+        let corner = pos2(rect.right() - 3.0, rect.top() + 3.0);
+        let colors = unread_colors(false, !folder.active);
+        paint_badge(
+            ui,
+            Align2::RIGHT_TOP,
+            corner,
+            &folder.unread.to_string(),
+            colors,
+        );
     }
     pointing(ui, response)
 }

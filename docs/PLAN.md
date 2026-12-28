@@ -291,7 +291,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
   keys leave `config.toml`.
 - [x] 15.3 egui applies the theme when it is saved.
 - [x] 15.4 The font of each element.
-- [ ] 15.5 Controls.
+- [x] 15.5 Controls.
 - [ ] 15.6 The background.
 - [ ] 15.7 Panels and buttons.
 - [ ] 15.8 Every token is used by a frontend, or goes: 23 of them, such as `message.paddingX`,

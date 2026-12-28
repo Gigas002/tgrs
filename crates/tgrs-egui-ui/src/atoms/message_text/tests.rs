@@ -44,8 +44,27 @@ fn a_hidden_spoiler_has_the_color_of_its_background() {
         link: true,
         ..Default::default()
     };
-    let hidden = format(Some(&run), false);
+    let hidden = format(Some(&run), &MessageText::default());
     assert_eq!(hidden.color, hidden.background);
     assert_eq!(hidden.underline, Stroke::NONE);
-    assert_eq!(format(Some(&run), true).background, Color32::TRANSPARENT);
+    let shown = MessageText {
+        spoilers: true,
+        ..Default::default()
+    };
+    assert_eq!(format(Some(&run), &shown).background, Color32::TRANSPARENT);
+}
+
+#[test]
+fn a_color_is_for_plain_text_only() {
+    install_for_tests();
+    let props = MessageText {
+        color: Some(Color32::RED),
+        ..Default::default()
+    };
+    let link = StyledRun {
+        link: true,
+        ..Default::default()
+    };
+    assert_eq!(format(None, &props).color, Color32::RED);
+    assert_eq!(format(Some(&link), &props).color, P::accent_text());
 }

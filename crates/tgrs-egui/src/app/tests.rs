@@ -200,3 +200,23 @@ fn an_element_has_its_own_font() {
     app.shows(&["Theme applied"]);
     assert!(height(&app) > before * 1.5);
 }
+
+#[test]
+fn controls_look_as_the_theme_says() {
+    let mut app = DemoApp::in_chat("Alice");
+    let text = |app: &DemoApp| app.rect("Notice how short");
+    let button = |app: &DemoApp| app.rect("send");
+    let (before, small) = (text(&app), button(&app));
+    app.theme_is(
+        "[controls.bubble_in]\npadding = [40, 30]\nradius = 0\nforeground = '#ff0000'\n\
+         [controls.icon_button]\npadding = 12\nbackground = 'accent.primary'\n\
+         [controls.input]\nbackground = '#000000'\npadding = [20, 10]\n\
+         [controls.badge]\nbackground = '#00ff00'\n\
+         [controls.chat_row]\npadding = [4, 20]\nborder = '#ffffff'\n\
+         [controls.menu]\nradius = 0\nhover = '#0000ff'",
+    );
+    app.shows(&["Theme applied"]);
+    assert_eq!(text(&app).left(), before.left() + 28.0);
+    assert_eq!(small.width(), 34.0);
+    assert_eq!(button(&app).width(), 44.0);
+}

@@ -2,8 +2,8 @@
 //! drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
 use egui::{
-    Align, Align2, CentralPanel, CornerRadius, Frame, Id, Layout, Margin, Panel, Rect, Role, Sense,
-    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, CentralPanel, Frame, Id, Layout, Margin, Panel, Rect, Role, Sense, Stroke, Ui,
+    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use tgrs_app::{
     bridge::BackendCommand,
@@ -29,11 +29,11 @@ use tgrs_egui_ui::{
         message_text::{MessageText, StyledRun, TextEvent, message_text},
         picture::{paint_contain, paint_cover},
         press::presses,
-        tag::date_pill,
+        tag::{date_pill, paint_badge, unread_colors},
     },
     icons::icon,
     molecules::bubble::{Bubble, bubble, quote},
-    tokens::{NightPalette as P, Size, Typeface},
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 use tgrs_i18n::t;
 
@@ -554,6 +554,7 @@ impl TelegramApp {
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
             dragging: m.text_dragging,
+            color: Control::bubble(m.outgoing).style().foreground,
         };
         let action = match message_text(ui, shown) {
             None => return,
@@ -676,13 +677,9 @@ fn corner_button(ui: &mut Ui, rect: Rect, name: &'static str, unread: i32) -> eg
     let border = Stroke::new(1.0, P::border());
     painter.circle(rect.center(), CORNER / 2.0, fill, border);
     if unread > 0 {
-        let count = unread.to_string();
-        let galley = painter.layout_no_wrap(count, Typeface::badge(), P::on_accent());
-        let size = vec2((galley.size().x + 10.0).max(18.0), galley.size().y + 2.0);
-        let corner = pos2(rect.right() + 3.0 - size.x, rect.top() - 5.0);
-        let badge = Rect::from_min_size(corner, size);
-        painter.rect_filled(badge, CornerRadius::same(9), P::badge_unread());
-        painter.galley(badge.center() - galley.size() / 2.0, galley, P::on_accent());
+        let corner = pos2(rect.right() + 3.0, rect.top() - 5.0);
+        let colors = unread_colors(false, false);
+        paint_badge(ui, Align2::RIGHT_TOP, corner, &unread.to_string(), colors);
     }
     pointing(ui, response)
 }

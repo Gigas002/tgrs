@@ -5,7 +5,7 @@ use std::cell::Cell;
 use egui::Color32;
 
 /// `0xRRGGBBAA` as egui's color.
-fn rgba(color: u32) -> Color32 {
+pub fn rgba(color: u32) -> Color32 {
     let [r, g, b, a] = color.to_be_bytes();
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }

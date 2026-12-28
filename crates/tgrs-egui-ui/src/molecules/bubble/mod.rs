@@ -1,11 +1,11 @@
 //! Message bubbles: as wide as what is in them, at the left or the right.
 
 use egui::{
-    Color32, CornerRadius, Frame, Layout, Margin, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2,
-    vec2,
+    Color32, CornerRadius, Frame, Layout, Margin, Rect, Response, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, Vec2, pos2, vec2,
 };
 
-use crate::tokens::NightPalette as P;
+use crate::tokens::{Control, NightPalette as P};
 
 /// How big `draw` comes out in at most `max` of space, without drawing it.
 pub fn measure(ui: &mut Ui, max: Vec2, draw: &mut dyn FnMut(&mut Ui)) -> Vec2 {
@@ -35,13 +35,24 @@ pub struct Bubble {
 
 /// Draws `draw` in `bubble` at the bottom of the space there is.
 pub fn bubble(ui: &mut Ui, bubble: Bubble, draw: &mut dyn FnMut(&mut Ui)) {
-    let (pad, big, small, fill) = if bubble.bare {
-        (vec2(2.0, 2.0), 0, 0, Color32::TRANSPARENT)
-    } else if bubble.outgoing {
-        (vec2(12.0, 7.0), 12, 4, P::bubble_out())
+    let own = if bubble.outgoing {
+        P::bubble_out()
     } else {
-        (vec2(12.0, 7.0), 12, 4, P::bubble_in())
+        P::bubble_in()
     };
+    let style = Control::bubble(bubble.outgoing).style();
+    let (pad, radius, fill, border) = if bubble.bare {
+        (vec2(2.0, 2.0), 0.0, Color32::TRANSPARENT, Stroke::NONE)
+    } else {
+        (
+            style.padding.unwrap_or(vec2(12.0, 7.0)),
+            style.radius.unwrap_or(12.0),
+            style.background.unwrap_or(own),
+            style.stroke(),
+        )
+    };
+    // One corner points to who wrote it
+    let (big, small) = (radius as u8, radius.min(4.0) as u8);
     let space = ui.available_rect_before_wrap();
     let widest = space.width().min(bubble.max_width) - pad.x * 2.0;
     let inner = measure(ui, vec2(widest.max(0.0), f32::INFINITY), draw);
@@ -64,7 +75,8 @@ pub fn bubble(ui: &mut Ui, bubble: Bubble, draw: &mut dyn FnMut(&mut Ui)) {
         sw,
         se,
     };
-    ui.painter().rect_filled(rect, corners, fill);
+    ui.painter()
+        .rect(rect, corners, fill, border, StrokeKind::Inside);
     let mut content = ui.new_child(
         UiBuilder::new()
             .max_rect(rect.shrink2(pad))
