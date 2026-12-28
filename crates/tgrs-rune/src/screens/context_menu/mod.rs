@@ -5,7 +5,7 @@ use rune::{Align, El, Side, col, el, row};
 use tgrs_app::session::Action;
 use tgrs_rune_ui::{
     atoms::button::{emoji_button, menu_item},
-    tokens::NightPalette as P,
+    tokens::{Control, NightPalette as P, Style},
 };
 
 use crate::app::{TelegramApp, run};
@@ -42,11 +42,17 @@ impl TelegramApp {
 
 /// A panel over the rest of the window.
 pub(crate) fn popup(key: &'static str) -> El {
-    col()
+    let popup = col()
         .key(key)
         .padding(6.0)
         .radius(10.0)
         .fill(P::surface())
-        .border(1.0, P::popover_border())
-        .shadow(4.0, 16.0, P::bg().alpha(0.5))
+        .border(1.0, P::popover_border());
+    // Its padding and `hover` are those of the menu's entries
+    let style = Style {
+        padding: None,
+        hover: None,
+        ..Control::Menu.style()
+    };
+    style.on(popup).shadow(4.0, 16.0, P::bg().alpha(0.5))
 }

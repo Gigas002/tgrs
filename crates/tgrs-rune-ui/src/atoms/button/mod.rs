@@ -5,11 +5,11 @@ use rune::{Color, Cursor, El, el, tok::TextStyle};
 use super::label::text;
 use crate::{
     icons::{icon, name},
-    tokens::{NightPalette as P, Size, Typeface},
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
-/// Width and height of an [`icon_button`].
-pub const ICON_BUTTON: f32 = 34.0;
+/// Width and height of the icon on an [`icon_button`].
+const ICON: f32 = 20.0;
 
 /// What a [`text_button`] is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +46,8 @@ pub fn icon_button(path: &'static str, active: bool) -> El {
     let color = if active {
         P::accent_text()
     } else {
-        P::text_secondary()
+        let own = Control::IconButton.style().foreground;
+        own.unwrap_or_else(P::text_secondary)
     };
     round_button(path, color, active)
 }
@@ -62,13 +63,14 @@ fn round_button(path: &'static str, color: Color, active: bool) -> El {
     } else {
         P::surface_elevated().alpha(0.0)
     };
-    pressable(el().size(ICON_BUTTON, ICON_BUTTON).center())
+    let style = Control::IconButton.style_unless(active);
+    let button = pressable(el().px(7.0).py(7.0).center())
         .key(name(path))
         .label(name(path))
-        .radius(ICON_BUTTON / 2.0)
+        .radius(ICON)
         .fill(fill)
-        .hover_fill(P::surface_elevated())
-        .child(icon(path, 20.0, color))
+        .hover_fill(P::surface_elevated());
+    style.on(button).child(icon(path, ICON, color))
 }
 
 /// A button saying `label`.
@@ -80,10 +82,12 @@ pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (raised.0.alpha(0.0), raised.0)),
     };
-    pressable(el().px(12.0).py(6.0).radius(8.0).center())
+    let style = Control::Button.style_unless(kind != ButtonKind::Plain);
+    let button = pressable(el().px(12.0).py(6.0).radius(8.0).center())
         .fill(fill)
-        .hover_fill(hovered)
-        .child(text(label, Typeface::button(), fg))
+        .hover_fill(hovered);
+    let fg = style.foreground.unwrap_or(fg);
+    style.on(button).child(text(label, Typeface::button(), fg))
 }
 
 /// A small rounded button of a group, such as a tab or a filter.
@@ -94,24 +98,31 @@ pub fn chip(label: impl Into<String>, active: bool) -> El {
         let hovered = P::surface_selected_hover();
         (P::text_primary(), P::surface_elevated(), hovered)
     };
-    pressable(el().px(12.0).py(4.0).radius(13.0).center())
+    let style = Control::Chip.style_unless(active);
+    let chip = pressable(el().px(12.0).py(4.0).radius(13.0).center())
         .a11y_selected(active)
         .fill(fill)
-        .hover_fill(hovered)
-        .child(text(label, small_font(), fg))
+        .hover_fill(hovered);
+    let fg = style.foreground.unwrap_or(fg);
+    style.on(chip).child(text(label, small_font(), fg))
 }
 
 /// A tab of a bar, underlined while it is shown.
 pub fn tab(label: impl Into<String>, active: bool) -> El {
-    let (color, line) = if active {
-        (P::accent_text(), P::accent_text())
+    let color = if active {
+        P::accent_text()
     } else {
-        (P::text_secondary(), P::accent_text().alpha(0.0))
+        P::text_secondary()
     };
-    pressable(el().px(8.0).py(5.0).center())
-        .a11y_selected(active)
-        .border_sides([0.0, 0.0, 2.0, 0.0], line)
-        .child(text(label, small_font(), color))
+    let style = Control::Tab.style_unless(active);
+    let tab = pressable(el().px(8.0).py(5.0).center()).a11y_selected(active);
+    let fg = style.foreground.unwrap_or(color);
+    let tab = style.on(tab).child(text(label, small_font(), fg));
+    if !active {
+        return tab;
+    }
+    let line = el().h(2.0).fill(P::accent_text());
+    tab.child(line.pin(Some(0.0), None, Some(0.0), Some(0.0)))
 }
 
 /// An entry of a menu, as wide as the menu; `danger` for what destroys something.
@@ -119,16 +130,20 @@ pub fn menu_item(label: impl Into<String>, danger: bool) -> El {
     let color = if danger {
         P::danger()
     } else {
-        P::text_primary()
+        let own = Control::Menu.style().foreground;
+        own.unwrap_or_else(P::text_primary)
     };
+    let style = Control::Menu.style();
+    let hovered = style.hover.unwrap_or_else(P::surface_elevated);
+    let [x, y] = style.padding.unwrap_or([12.0, 6.0]);
     el().role("menuitem")
         .focusable(true)
         .cursor(Cursor::Pointer)
-        .px(12.0)
-        .py(6.0)
+        .px(x)
+        .py(y)
         .radius(8.0)
-        .focus_highlight(P::surface_elevated())
-        .hover_fill(P::surface_elevated())
+        .focus_highlight(hovered)
+        .hover_fill(hovered)
         .child(text(label, Typeface::button(), color))
 }
 

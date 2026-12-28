@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use rune::{Cursor, El, Span, TextHighlight, rich};
+use rune::{Color, Cursor, El, Span, TextHighlight, rich};
 
 use crate::tokens::{NightPalette as P, Typeface, bold};
 
@@ -42,14 +42,16 @@ pub struct MessageText<'a> {
     pub spoilers: bool,
     /// The selected bytes.
     pub selection: Option<Range<usize>>,
+    /// Its color, if it isn't the usual one.
+    pub color: Option<Color>,
 }
 
 /// The look of `run`.
-fn span(run: &StyledRun, spoilers: bool) -> Span {
+fn span(run: &StyledRun, spoilers: bool, plain: Color) -> Span {
     let mut color = if run.link || run.mention {
         P::accent_text()
     } else {
-        P::text_primary()
+        plain
     };
     if run.dim {
         color = color.alpha(0.72);
@@ -83,7 +85,11 @@ pub fn message_text(props: &MessageText<'_>) -> El {
         .runs
         .iter()
         .filter(|run| props.text.get(run.range.clone()).is_some());
-    let spans = runs.clone().map(|run| span(run, props.spoilers)).collect();
+    let plain = props.color.unwrap_or_else(P::text_primary);
+    let spans = runs
+        .clone()
+        .map(|run| span(run, props.spoilers, plain))
+        .collect();
     let strikes = runs
         .filter(|run| run.strikethrough && (props.spoilers || !run.spoiler))
         .map(|run| (run.range.start, run.range.end, None));
@@ -94,7 +100,7 @@ pub fn message_text(props: &MessageText<'_>) -> El {
         .strikes(strikes)
         .text_highlights(selected.map(|range| TextHighlight::new(range, P::text_selection())))
         .font(style)
-        .color(P::text_primary())
+        .color(plain)
         .wrap_anywhere()
         .shrink()
         .cursor(Cursor::Text)

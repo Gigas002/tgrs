@@ -2,7 +2,10 @@
 
 use rune::{El, col, el, row};
 
-use crate::{atoms::button::pressable, tokens::NightPalette as P};
+use crate::{
+    atoms::button::pressable,
+    tokens::{Control, NightPalette as P, Style},
+};
 
 /// What a bubble looks like.
 #[derive(Debug, Clone, Copy)]
@@ -15,27 +18,42 @@ pub struct Bubble {
     pub max_width: f32,
 }
 
+/// Around what is in a bubble: at its sides, and over and under it.
+fn padding(outgoing: bool) -> [f32; 2] {
+    let own = Control::bubble(outgoing).style().padding;
+    own.unwrap_or([12.0, 7.0])
+}
+
+impl Bubble {
+    /// The widest that what is in it gets.
+    pub fn content_width(&self) -> f32 {
+        self.max_width - padding(self.outgoing)[0] * 2.0
+    }
+}
+
 /// `content` under each other in `bubble`, to put in a row.
 pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     let column = col().max_w(bubble.max_width).shrink().gap(3.0);
-    let column = if bubble.bare {
-        column.padding(2.0)
-    } else if bubble.outgoing {
-        let corners = [12.0, 12.0, 4.0, 12.0];
-        column
-            .px(12.0)
-            .py(7.0)
-            .fill(P::bubble_out())
-            .corners(corners)
+    if bubble.bare {
+        return column.padding(2.0).children(content);
+    }
+    let style = Control::bubble(bubble.outgoing).style();
+    let radius = style.radius.unwrap_or(12.0);
+    // One corner points to who wrote it
+    let tail = radius.min(4.0);
+    let (fill, corners) = if bubble.outgoing {
+        (P::bubble_out(), [radius, radius, tail, radius])
     } else {
-        let corners = [12.0, 12.0, 12.0, 4.0];
-        column
-            .px(12.0)
-            .py(7.0)
-            .fill(P::bubble_in())
-            .corners(corners)
+        (P::bubble_in(), [radius, radius, radius, tail])
     };
-    column.children(content)
+    let [x, y] = padding(bubble.outgoing);
+    let column = column.px(x).py(y).fill(fill);
+    // A bubble isn't something to press
+    let still = Style {
+        hover: None,
+        ..style
+    };
+    still.on(column).corners(corners).children(content)
 }
 
 /// Something quoted in a bubble: `content` beside a bar, on a darker background. It is

@@ -2,7 +2,7 @@
 
 use rune::{El, TextEdit, text_input};
 
-use crate::tokens::{NightPalette as P, Typeface};
+use crate::tokens::{Control, NightPalette as P, Style, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: f32 = 8.0;
@@ -34,7 +34,10 @@ pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
         .px(px)
         .py(py)
         .radius(radius)
-        .fill(P::surface_elevated())
+        .fill(P::surface_elevated());
+    let input = Control::Input
+        .style()
+        .on(input)
         .focus_ring(1.0, 0.0, P::accent());
     match look {
         Look::Secret { shown } => input.secure().revealed(shown),
@@ -45,16 +48,28 @@ pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
 /// Where a message is written: grows with its text; `Shift+Enter` starts a new line.
 pub fn composer(edit: &TextEdit, placeholder: &str) -> El {
     let row = Typeface::input().size * 1.43;
-    field(edit, placeholder)
-        .px(4.0)
-        .py(6.0)
-        .max_h(row * COMPOSER_ROWS + 12.0)
+    let style = Control::Input.style();
+    // On the composer's panel, unless the theme says more
+    let [x, y] = style
+        .padding
+        .unwrap_or(match (style.background, style.line()) {
+            (None, None) => [4.0, 6.0],
+            _ => [10.0, 6.0],
+        });
+    let field = field(edit, placeholder)
+        .px(x)
+        .py(y)
+        .radius(8.0)
+        .max_h(row * COMPOSER_ROWS + y * 2.0);
+    let padding = None;
+    Style { padding, ..style }.on(field)
 }
 
 fn field(edit: &TextEdit, placeholder: &str) -> El {
+    let typed = Control::Input.style().foreground;
     text_input(edit, Typeface::input())
         .label(placeholder)
         .placeholder(placeholder, P::text_secondary())
-        .color(P::text_primary())
+        .color(typed.unwrap_or_else(P::text_primary))
         .selection_color(P::text_selection())
 }

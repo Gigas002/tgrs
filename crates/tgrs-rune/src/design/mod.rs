@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 
 use rune::Tx;
-use tgrs_app::theme::{Theme, fonts::Element};
+use tgrs_app::theme::{self, Theme, fonts::Element};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_rune_ui::{
     icons::install_icons,
-    tokens::{Font, NightPalette, Size, Typeface},
+    tokens::{Control, Font, NightPalette, Size, Style, Typeface, rgba},
 };
 
 /// Draws with the colors, sizes and fonts of `theme` from now on; without its `families`,
@@ -28,6 +28,23 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
                 .and_then(|name| families?.own.get(name).cloned()),
             size: font.size,
             bold: font.bold,
+        }
+    });
+    Control::install(|name| {
+        let control = theme::controls::Control::ALL.iter();
+        let control = control.copied().find(|control| control.name() == name);
+        let style = theme
+            .controls
+            .get(control.expect("the controls have the same names"));
+        let color = |color: Option<u32>| color.map(rgba);
+        Style {
+            radius: style.radius,
+            padding: style.padding,
+            background: color(style.background),
+            foreground: color(style.foreground),
+            hover: color(style.hover),
+            border: color(style.border),
+            border_width: style.border_width,
         }
     });
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));

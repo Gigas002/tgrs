@@ -31,7 +31,7 @@ use tgrs_rune_ui::{
     },
     icons::icon,
     molecules::bubble::{Bubble, bubble, quote},
-    tokens::{NightPalette as P, Size, Typeface},
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
@@ -46,8 +46,6 @@ const CORNER: f32 = 38.0;
 const LARGE_THUMBNAIL: f32 = 190.0;
 /// Width of the square one.
 const SMALL_THUMBNAIL: f32 = 54.0;
-/// Space beside what is in a bubble, together.
-const BUBBLE_PADDING: f32 = 24.0;
 /// How far from its end the timeline still counts as being there.
 const NEAR_BOTTOM: f32 = 24.0;
 
@@ -231,7 +229,7 @@ impl TelegramApp {
             let shown = m.show_avatar.then(|| avatar(face, AVATAR));
             line = line.child(el().w(column).children(shown));
         }
-        line.child(bubble(look, self.message(m, max_width - BUBBLE_PADDING)))
+        line.child(bubble(look, self.message(m, look.content_width())))
     }
 
     /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
@@ -390,6 +388,7 @@ impl TelegramApp {
             runs: &runs,
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
+            color: Control::bubble(m.outgoing).style().foreground,
         })
         .key("text")
         .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))

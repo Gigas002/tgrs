@@ -1,10 +1,12 @@
 //! Colors and sizes of the design system.
 
+mod control;
 mod palette;
 mod size;
 mod typeface;
 
-pub use palette::NightPalette;
+pub use control::{Control, Style};
+pub use palette::{NightPalette, rgba};
 pub use size::Size;
 pub use typeface::{Font, Typeface, bold};
 

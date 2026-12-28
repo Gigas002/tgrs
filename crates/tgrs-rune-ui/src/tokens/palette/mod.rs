@@ -5,7 +5,7 @@ use std::cell::Cell;
 use rune::Color;
 
 /// `0xRRGGBBAA` as Rune's color.
-fn rgba(color: u32) -> Color {
+pub fn rgba(color: u32) -> Color {
     Color::srgba(color)
 }
 
