@@ -1,8 +1,10 @@
 //! `theme.toml`: the look and the layout of every frontend, laid over the built-in Night
 //! theme. The TUI's own sections (`[ui]`, `[highlight]`) are read by the TUI.
 
+pub mod buttons;
 pub mod controls;
 pub mod fonts;
+pub mod panels;
 mod reader;
 
 use std::path::{Path, PathBuf};
@@ -13,8 +15,10 @@ use crate::{
     config::{ConfigError, read_toml},
     utils::expand_tilde,
 };
+use buttons::Buttons;
 use controls::Controls;
 use fonts::Fonts;
+use panels::Panels;
 use reader::Reader;
 
 #[cfg(test)]
@@ -27,7 +31,7 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 7] = [
+const SECTIONS: [&str; 9] = [
     "palette",
     "colors",
     "sizes",
@@ -35,6 +39,8 @@ const SECTIONS: [&str; 7] = [
     "controls",
     "background",
     "chat",
+    "buttons",
+    "panels",
 ];
 
 /// The size of a message's text, in logical pixels.
@@ -56,6 +62,10 @@ pub struct Theme {
     pub background: Background,
     /// What the chats show.
     pub chat: Chat,
+    /// The buttons a panel can have.
+    pub buttons: Buttons,
+    /// Where the panels are, and what is on them.
+    pub panels: Panels,
 }
 
 /// `[background]`: the picture behind the messages.
@@ -106,6 +116,7 @@ pub struct Chat {
 impl Default for Theme {
     fn default() -> Self {
         let tokens = Tokens::new(FONT_SIZE, false);
+        let buttons = Buttons::default();
         Self {
             fonts: Fonts::new(&tokens),
             controls: Controls::default(),
@@ -119,6 +130,8 @@ impl Default for Theme {
                 compact: false,
                 media_max_width: 420.0,
             },
+            panels: Panels::new(&buttons),
+            buttons,
             tokens,
         }
     }
@@ -164,6 +177,13 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     if let Some(fields) = section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);
+    }
+    if let Some(fields) = section(&mut reader, "buttons") {
+        theme.buttons.read(&mut reader, fields);
+    }
+    theme.panels = Panels::new(&theme.buttons);
+    if let Some(fields) = section(&mut reader, "panels") {
+        theme.panels.read(&mut reader, fields, &theme.buttons);
     }
     for name in file.keys().map(String::as_str) {
         if !SECTIONS.contains(&name) && !TUI_SECTIONS.contains(&name) {

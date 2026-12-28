@@ -281,7 +281,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 14.2 `[fonts]`: the family, the size and the weight of each element.
 - [x] 14.3 `[controls]`: each control's look.
 - [x] 14.4 `[background]` and `[chat]`.
-- [ ] 14.5 `[panels]` and `[buttons]`; actions of the session by name.
+- [x] 14.5 `[panels]` and `[buttons]`; actions of the session by name.
 - [ ] 14.6 `theme::Watch`: tells a frontend when the file changed.
 
 ### M15. egui follows the theme
