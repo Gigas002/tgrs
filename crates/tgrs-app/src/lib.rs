@@ -11,6 +11,7 @@ pub mod notifier;
 pub mod photo;
 pub mod session;
 pub mod settings;
+pub mod theme;
 pub mod utils;
 
 // What the system does for tgrs: one crate each, with the same functions
