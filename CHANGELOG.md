@@ -12,10 +12,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
   - The panels (`[panels]`) can be moved to another side, resized, put in another order and hidden, and list their buttons in order. `[buttons]` gives tgrs's buttons another icon or text, and adds your own, which run an action of tgrs, never a program.
   - `tgrs-ratatui` follows `[panels]` for its chat list, composer and status bar. `[ui.panes]` has its sizes, `[ui.title_bar]` and `[ui.status_bar]` list what is on the bars, clickable buttons included, and `[highlight]` takes the names of `[palette]`.
   - `--theme` names another file in every frontend.
+- **Reworked multi-step sign-in across all four GUI frontends (`tgrs-egui`, `tgrs-gpui`, `tgrs-rune`, `tgrs-xilem`).** Walks through Welcome, QR code (with refresh and switch-to-phone), phone number entry with a searchable country picker and automatic formatting (`tgrs-core::countries`), verification code (with SMS resend), two-step cloud password (keeping the show-password toggle), registration, and back navigation at every step.
+- **Reworked GUI UX across all four GUI frontends, reversible in `theme.toml`:**
+  - Grouped message bubble corners and directional tails (`[chat] bubble_tails = true`, `group_window_secs = 600`), peer-colored reply headers, and two-line reply/edit composer banners.
+  - Floating transient status toasts by default (`[panels.status] style = "toast"`, or `"bar"` for the full-width status bar) and right-click on the Send button for **Send without sound**.
+  - Centered dimmed modal overlay layer for Settings, menus, search, and pickers while profiles stay in the third column (`[panels.info] mode = "modal"`, or `"panel"` to open every overlay beside the chat).
+  - Compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip = true`).
+  - Categorized Settings (`Privacy & security`, `Advanced`, plus profile, notifications, and shortcuts) with back navigation, and icons in pointer context menus.
 - All frontends build on Windows (MSVC), with SQLite built in, and a release has a `.zip` of each: Windows' file dialog, clipboard (screenshots too), notifications, and Credential Manager for the key of the session. See the README for the command.
 
 ### Changed
 
+- **Replaced bundled `assets/fonts/signs.ttf` with plain-text SVG icons.** Read receipts (`✓`/`✓✓`) and custom-emoji reaction badges (`✦`) now render from `assets/icons/check.svg`, `check_double.svg`, and `star.svg` across all four GUI frontends (`tgrs-ratatui` keeps terminal glyphs), removing the last binary font asset from `assets/`.
 - **License switched from `MIT OR Apache-2.0` to GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`).** `LICENSE-MIT` and `LICENSE-APACHE` are replaced by [`LICENSE`](LICENSE), with upstream `tgt` copyright and MIT permission notices preserved in [`NOTICE`](NOTICE).
 - **Breaking: the look's keys of `config.toml` are in `theme.toml` now.** The old ones are ignored, with a warning in the log that names the new one. `[gui]`: `font_family`, `fonts_fallback` and `font_size` are `family`, `fallback` and `size` of `[fonts]`; `sidebar_width` is `[panels.chats] size`; `show_avatars`, `compact_mode` and `inline_media_max_width` are `avatars`, `compact` and `media_max_width` of `[chat]`. `[tui]` and `[app]`: `show_status_bar` is `[panels.status] visible`, `show_title_bar` is `[ui.title_bar] visible`.
 - **`grammers` is the default backend, in place of TDLib.** Whoever signed in through TDLib has to sign in again: each backend keeps its own database. Run `tgrs logout` before updating, or end the old session in the list of active sessions later. `grammers` has no secret chats, and tgrs doesn't start without a connection with it.
@@ -26,6 +34,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- Timestamps on Windows now display in the system's local time zone (`jiff` `tzdb-bundle-platform`) instead of UTC.
+- With `grammers`, QR sign-in polling now uses the full 5-minute deadline instead of timing out prematurely, and refreshing a QR token no longer kicks the user off phone-number entry.
 - The largest width of pictures in messages (`inline_media_max_width`, now `media_max_width`) works; it was read and ignored.
 - `tgrs-xilem` no longer closes when it has to draw an emoji of a font made of pictures, such as Noto Color Emoji. Those emoji are empty boxes for now.
 - Warnings are no longer printed over the screen of `tgrs-ratatui --demo`.
