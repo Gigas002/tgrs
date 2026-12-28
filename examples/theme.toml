@@ -163,7 +163,7 @@
 #   padding = [12, 6]            # at the sides, over and under; or one number for both
 #   background = "surface.elevated"
 #   foreground = "text.primary"
-#   hover = "surface.hover"
+#   hover = "surface.hover"      # under the pointer; bubbles and badges have none
 #   border = "accent.primary"
 #   border_width = 1
 

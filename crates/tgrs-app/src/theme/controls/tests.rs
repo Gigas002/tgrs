@@ -36,3 +36,20 @@ fn a_wrong_style_is_skipped() {
     assert_eq!(controls, Controls::default());
     assert_eq!(warnings.len(), 5, "{warnings:?}");
 }
+
+#[test]
+fn only_what_can_be_clicked_has_a_hover() {
+    let hover = |control: Control| {
+        let file = format!("[controls.{}]\nhover = '#ffffff'", control.name());
+        let (controls, warnings) = read(&file);
+        (controls.get(control).hover.is_some(), warnings.len())
+    };
+    for control in Control::ALL {
+        let still = matches!(
+            control,
+            Control::Badge | Control::BubbleIn | Control::BubbleOut
+        );
+        let expected = if still { (false, 1) } else { (true, 0) };
+        assert_eq!(hover(*control), expected, "{control:?}");
+    }
+}

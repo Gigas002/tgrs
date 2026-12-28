@@ -66,7 +66,7 @@ pub struct Style {
     pub background: Option<u32>,
     /// Its text or icon.
     pub foreground: Option<u32>,
-    /// Behind it, under the pointer.
+    /// Behind it, under the pointer; messages and counts have none.
     pub hover: Option<u32>,
     /// Its border.
     pub border: Option<u32>,
@@ -94,16 +94,28 @@ impl Controls {
                 continue;
             };
             if let Some(fields) = reader.table(&format!("controls.{name}"), value) {
-                self.styles[*control as usize].read(reader, name, fields, tokens);
+                self.styles[*control as usize].read(reader, *control, fields, tokens);
             }
         }
     }
 }
 
 impl Style {
-    fn read(&mut self, reader: &mut Reader, control: &str, fields: &toml::Table, tokens: &Tokens) {
+    fn read(
+        &mut self,
+        reader: &mut Reader,
+        control: Control,
+        fields: &toml::Table,
+        tokens: &Tokens,
+    ) {
+        use Control::{Badge, BubbleIn, BubbleOut};
+        let hovers = !matches!(control, Badge | BubbleIn | BubbleOut);
         for (name, value) in fields {
-            let entry = format!("[controls.{control}] {name}");
+            let entry = format!("[controls.{}] {name}", control.name());
+            if name == "hover" && !hovers {
+                reader.skip(&entry, "does nothing: this isn't a button");
+                continue;
+            }
             let color = match name.as_str() {
                 "background" => &mut self.background,
                 "foreground" => &mut self.foreground,
