@@ -35,7 +35,7 @@ impl fmt::Display for BackendKind {
 pub struct BackendCapabilities {
     /// Which backend reported these capabilities.
     pub backend: BackendKind,
-    /// Supports end-to-end encrypted secret chats (TDLib only; omitted in `tgrs-engine`).
+    /// Supports end-to-end encrypted secret chats (currently `false` on both backends).
     pub secret_chats: bool,
     /// Supports fetching and reporting official sponsored messages in channels.
     pub sponsored_messages: bool,

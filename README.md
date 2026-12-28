@@ -48,7 +48,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 | Feature              | Description                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `default`            | Enables `file-chooser`, `grammers`, `jxl`, `keychain`, `media-preview`, `notifications`, `sponsored-messages` and `sqlite`.                                                     |
-| `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`), the backup for the default one: `cargo build --release -p tgrs-rune --features tdlib`, then `[telegram] backend = "tdlib"`. Has secret chats, which `grammers` doesn't. Linux only. |
+| `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`), the backup for the default one: `cargo build --release -p tgrs-rune --features tdlib`, then `[telegram] backend = "tdlib"`. Linux only. |
 | `grammers`           | Compile the native Rust MTProto backend engine (`tgrs-engine` on our independent `grammers` fork), the default. Without any compiled backend (`grammers` or `tdlib`), only `--demo` and tests run. |
 | `sqlite`             | Default persistent SQLite storage (`rusqlite` / system `libsqlite3`) inside `tgrs-engine` when `grammers` is enabled (weak dependency: adds nothing to `tdlib`-only builds).    |
 | `turso`              | Experimental pure-Rust SQLite-compatible storage (`turso`) inside `tgrs-engine`. Can be combined with `grammers` without `sqlite` or `tdlib` for a pure-Rust backend build.     |

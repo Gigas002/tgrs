@@ -116,3 +116,11 @@ fn photos_go_in_albums_apart_from_files() {
         .collect();
     assert_eq!(sizes, [6, 5]);
 }
+
+#[test]
+fn tdlib_capabilities_do_not_advertise_secret_chats() {
+    let caps = tdlib_capabilities();
+    assert_eq!(caps.backend, tgrs_core::client::BackendKind::Tdlib);
+    assert!(!caps.secret_chats);
+    assert!(caps.tdlib_logging);
+}
