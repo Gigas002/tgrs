@@ -1,6 +1,7 @@
 //! `theme.toml`: the look and the layout of every frontend, laid over the built-in Night
 //! theme. The TUI's own sections (`[ui]`, `[highlight]`) are read by the TUI.
 
+pub mod controls;
 pub mod fonts;
 mod reader;
 
@@ -12,6 +13,7 @@ use crate::{
     config::{ConfigError, read_toml},
     utils::expand_tilde,
 };
+use controls::Controls;
 use fonts::Fonts;
 use reader::Reader;
 
@@ -25,7 +27,15 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 6] = ["palette", "colors", "sizes", "fonts", "background", "chat"];
+const SECTIONS: [&str; 7] = [
+    "palette",
+    "colors",
+    "sizes",
+    "fonts",
+    "controls",
+    "background",
+    "chat",
+];
 
 /// The size of a message's text, in logical pixels.
 const FONT_SIZE: f32 = 14.0;
@@ -40,6 +50,8 @@ pub struct Theme {
     pub tokens: Tokens,
     /// The font of each element.
     pub fonts: Fonts,
+    /// The look of each kind of control.
+    pub controls: Controls,
     /// Behind the messages.
     pub background: Background,
     /// What the chats show.
@@ -96,6 +108,7 @@ impl Default for Theme {
         let tokens = Tokens::new(FONT_SIZE, false);
         Self {
             fonts: Fonts::new(&tokens),
+            controls: Controls::default(),
             background: Background {
                 image: None,
                 fit: Fit::Cover,
@@ -145,6 +158,9 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     theme.fonts = Fonts::new(&theme.tokens);
     if let Some(fields) = fonts {
         theme.fonts.read(&mut reader, fields);
+    }
+    if let Some(fields) = section(&mut reader, "controls") {
+        theme.controls.read(&mut reader, fields, &theme.tokens);
     }
     if let Some(fields) = section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);
