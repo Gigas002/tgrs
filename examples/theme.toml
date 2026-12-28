@@ -124,6 +124,7 @@
 # [fonts.badge]
 # size = 11
 # bold = true
+# tgrs-gpui writes code in a line of other text as big as that text.
 # [fonts.code]
 # size = 14
 # bold = false

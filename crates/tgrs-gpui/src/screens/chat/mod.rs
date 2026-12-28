@@ -5,7 +5,6 @@ use gpui::{
     Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
     Window, div, img, list, prelude::*, px,
 };
-use gpui_component::ActiveTheme;
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::session::{
     Action, Menu, MessageOp, Open,
@@ -23,7 +22,7 @@ use tgrs_gpui_ui::{
         selectable_text::{SelectableText, StyledRun},
         tag::date_pill,
     },
-    tokens::{NightPalette, Space},
+    tokens::{Lettered, NightPalette, Size, Typeface},
 };
 use tgrs_i18n::t;
 
@@ -38,8 +37,7 @@ fn corner_badge(count: i32) -> Div {
         .py(px(1.))
         .rounded(px(9.))
         .bg(NightPalette::badge_unread())
-        .text_xs()
-        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .face(Typeface::badge())
         .text_color(NightPalette::on_accent())
         .child(count.to_string())
 }
@@ -61,7 +59,7 @@ fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        .text_sm()
+        .text_size(Size::body())
         .font_weight(gpui::FontWeight::BOLD)
 }
 
@@ -168,8 +166,7 @@ impl TelegramApp {
                             div()
                                 .overflow_hidden()
                                 .whitespace_nowrap()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .face(Typeface::panel_title())
                                 .text_color(NightPalette::text_primary())
                                 .child(h.title),
                         )
@@ -178,7 +175,7 @@ impl TelegramApp {
                                 div()
                                     .overflow_hidden()
                                     .whitespace_nowrap()
-                                    .text_xs()
+                                    .face(Typeface::panel_subtitle())
                                     .text_color(if h.subtitle_active {
                                         NightPalette::accent_text()
                                     } else {
@@ -268,7 +265,7 @@ impl TelegramApp {
                                 .flex_col()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(NightPalette::accent_text())
                                         .child(p.label),
@@ -277,7 +274,7 @@ impl TelegramApp {
                                     div()
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .text_color(NightPalette::text_secondary())
                                         .child(p.snippet),
                                 ),
@@ -317,7 +314,7 @@ impl TelegramApp {
                         .justify_center()
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
                                 .child(label),
@@ -437,8 +434,7 @@ impl TelegramApp {
             .when(m.show_sender, |b| {
                 b.child(
                     div()
-                        .text_xs()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .face(Typeface::sender())
                         .text_color(NightPalette::peer(m.sender_seed))
                         .child(m.sender.clone()),
                 )
@@ -446,7 +442,7 @@ impl TelegramApp {
             .when_some(m.forwarded.clone(), |b, label| {
                 b.child(
                     div()
-                        .text_xs()
+                        .text_size(Size::small())
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(NightPalette::accent_text())
                         .child(label),
@@ -487,14 +483,14 @@ impl TelegramApp {
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(NightPalette::accent_text())
                                         .child(r.sender),
                                 )
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .overflow_hidden()
                                         .whitespace_nowrap()
                                         .text_color(NightPalette::text_secondary())
@@ -551,13 +547,13 @@ impl TelegramApp {
                         }))
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .text_color(NightPalette::text_primary())
                                 .child(label),
                         )
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
                                 .child(t!("gui-open")),
@@ -585,7 +581,6 @@ impl TelegramApp {
                     NightPalette::text_selection().into(),
                 )
                 .styled_runs(runs)
-                .code_family(cx.theme().mono_font_family.clone())
                 .accent_color(NightPalette::accent_text().into())
                 .spoiler_revealed(!m.has_spoiler || m.spoiler_revealed)
                 .selection(m.text_selection.clone())
@@ -624,7 +619,7 @@ impl TelegramApp {
                 .when(!card.site_name.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::accent_text())
                             .child(card.site_name.clone()),
@@ -633,7 +628,7 @@ impl TelegramApp {
                 .when(!card.title.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
                             .child(card.title.clone()),
@@ -642,7 +637,7 @@ impl TelegramApp {
                 .when(!card.description.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .text_color(NightPalette::text_secondary())
                             .child(card.description.clone()),
                     )
@@ -705,7 +700,7 @@ impl TelegramApp {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .text_xs()
+                    .text_size(Size::small())
                     .text_color(NightPalette::accent_text())
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -738,7 +733,7 @@ impl TelegramApp {
                         })
                         .hover(|s| s.bg(NightPalette::surface_selected_hover()))
                         .cursor_pointer()
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(NightPalette::text_primary())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.dispatch(
@@ -760,7 +755,7 @@ impl TelegramApp {
                             .rounded(px(10.))
                             .bg(NightPalette::date_pill())
                     })
-                    .text_xs()
+                    .face(Typeface::time())
                     .text_color(if bare {
                         NightPalette::text_primary()
                     } else if outgoing {
@@ -775,7 +770,7 @@ impl TelegramApp {
         div()
             .w_full()
             .px(px(16.))
-            .pt(if m.grouped { px(2.) } else { Space::sm() })
+            .pt(if m.grouped { px(2.) } else { Size::sm() })
             .pb(px(1.))
             .when(m.selected || m.highlighted, |row| {
                 row.bg(NightPalette::selection_overlay())
@@ -860,7 +855,7 @@ impl TelegramApp {
                         .justify_between()
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
                                 .child(s.badge),
@@ -887,7 +882,7 @@ impl TelegramApp {
                 .when(!s.title.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_sm()
+                            .text_size(Size::body())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
                             .child(s.title.clone()),
@@ -896,7 +891,7 @@ impl TelegramApp {
                 .when(!s.body.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_sm()
+                            .text_size(Size::body())
                             .text_color(NightPalette::text_secondary())
                             .child(s.body.clone()),
                     )

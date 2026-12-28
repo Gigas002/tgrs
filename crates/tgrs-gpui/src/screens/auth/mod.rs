@@ -8,7 +8,7 @@ use tgrs_gpui_ui::{
         button::{ButtonKind, text_button},
         text_box::{sign_in_box, text_box},
     },
-    tokens::NightPalette,
+    tokens::{NightPalette, Size},
 };
 
 use crate::app::TelegramApp;
@@ -47,21 +47,21 @@ impl TelegramApp {
                     .gap(px(14.))
                     .child(
                         div()
-                            .text_lg()
+                            .text_size(Size::title())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
                             .child(vm.title),
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .text_size(Size::body())
                             .text_color(NightPalette::text_secondary())
                             .child(vm.hint),
                     )
                     .when_some(vm.error, |this, err| {
                         this.child(
                             div()
-                                .text_sm()
+                                .text_size(Size::body())
                                 .text_color(NightPalette::danger())
                                 .child(err),
                         )
@@ -105,7 +105,7 @@ impl TelegramApp {
                     })
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .text_color(NightPalette::text_secondary())
                             .child(vm.notice),
                     ),

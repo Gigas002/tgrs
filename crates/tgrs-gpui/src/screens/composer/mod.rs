@@ -20,7 +20,7 @@ use tgrs_gpui_ui::{
         button::{chip, icon_button, main_icon_button},
         text_box::composer,
     },
-    tokens::NightPalette,
+    tokens::{NightPalette, Size},
 };
 
 use crate::app::TelegramApp;
@@ -44,7 +44,7 @@ impl TelegramApp {
                 .justify_between()
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(NightPalette::accent_text())
                         .child(b.text),
                 )
@@ -174,14 +174,14 @@ impl TelegramApp {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_xs()
+                                    .text_size(Size::small())
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(NightPalette::accent_text())
                                     .child(r.label),
                             )
                             .child(
                                 div()
-                                    .text_xs()
+                                    .text_size(Size::small())
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_color(NightPalette::text_secondary())
@@ -201,14 +201,14 @@ impl TelegramApp {
                     .on_click(send)
                     .child(
                         div()
-                            .text_sm()
+                            .text_size(Size::body())
                             .text_color(NightPalette::text_primary())
                             .child(format!("[{}] {}", r.label, r.title)),
                     )
                     .when(!r.description.is_empty(), |el| {
                         el.child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .text_color(NightPalette::text_secondary())
                                 .child(r.description),
                         )
@@ -243,20 +243,20 @@ impl TelegramApp {
                                     .py(px(2.))
                                     .rounded(px(6.))
                                     .bg(NightPalette::surface_elevated())
-                                    .text_xs()
+                                    .text_size(Size::small())
                                     .text_color(NightPalette::accent_text())
                                     .child(p.badge),
                             )
                             .child(
                                 div()
-                                    .text_xs()
+                                    .text_size(Size::small())
                                     .text_color(NightPalette::text_primary())
                                     .child(p.title),
                             )
                             .when_some(p.notice, |d, notice| {
                                 d.child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .text_color(NightPalette::text_secondary())
                                         .child(notice),
                                 )
@@ -284,7 +284,7 @@ impl TelegramApp {
                             div()
                                 .px(px(8.))
                                 .py(px(4.))
-                                .text_xs()
+                                .text_size(Size::small())
                                 .text_color(NightPalette::danger())
                                 .child(err),
                         )
@@ -348,7 +348,7 @@ impl TelegramApp {
                 .gap(px(8.))
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(NightPalette::text_secondary())
                         .child(p.gif_hint),
                 )

@@ -3,7 +3,7 @@
 use gpui::{Entity, prelude::*, px};
 use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 
-use crate::tokens::NightPalette;
+use crate::tokens::{Lettered, NightPalette, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: usize = 8;
@@ -14,6 +14,7 @@ pub fn text_box(state: &Entity<InputState>) -> Input {
         .bordered(false)
         .focus_bordered(false)
         .bg(NightPalette::surface_elevated())
+        .face(Typeface::input())
 }
 
 /// The round search box.
@@ -35,5 +36,7 @@ pub fn composer_state(state: TextareaState) -> TextareaState {
 
 /// Where a message is written.
 pub fn composer(state: &Entity<TextareaState>) -> Textarea {
-    Textarea::new(state).appearance(false)
+    Textarea::new(state)
+        .appearance(false)
+        .face(Typeface::input())
 }

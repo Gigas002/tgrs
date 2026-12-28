@@ -23,7 +23,7 @@ use tgrs_gpui_ui::{
         tag::{badge, unread_badge},
         text_box::search_box,
     },
-    tokens::{NightPalette, Space},
+    tokens::{Lettered, NightPalette, Size, Typeface},
 };
 
 use crate::app::TelegramApp;
@@ -116,11 +116,10 @@ impl TelegramApp {
                     .child(icon(f.icon.path(), 20., fg))
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(if active {
-                                gpui::FontWeight::SEMIBOLD
+                            .face(if active {
+                                Typeface::folder().bold()
                             } else {
-                                gpui::FontWeight::NORMAL
+                                Typeface::folder()
                             })
                             .text_color(fg)
                             .child(f.label),
@@ -139,8 +138,7 @@ impl TelegramApp {
                                 } else {
                                     NightPalette::badge_muted()
                                 })
-                                .text_xs()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .face(Typeface::badge())
                                 .text_color(NightPalette::on_accent())
                                 .child(f.unread.to_string()),
                         )
@@ -227,14 +225,13 @@ impl TelegramApp {
                         div()
                             .overflow_hidden()
                             .whitespace_nowrap()
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .face(Typeface::panel_title())
                             .text_color(NightPalette::text_primary())
                             .child(vm.title),
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .face(Typeface::panel_subtitle())
                             .text_color(NightPalette::text_secondary())
                             .child(vm.subtitle),
                     ),
@@ -264,7 +261,7 @@ impl TelegramApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_sm()
+                    .text_size(Size::body())
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(NightPalette::accent_text())
                     .child(icon(Icon::Topics.path(), 18., NightPalette::accent_text())),
@@ -277,14 +274,13 @@ impl TelegramApp {
                     .flex_col()
                     .child(
                         div()
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .face(Typeface::chat_name())
                             .text_color(NightPalette::text_primary())
                             .child(t!("gui-all-messages")),
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .face(Typeface::chat_preview())
                             .text_color(NightPalette::text_secondary())
                             .child(t!("gui-all-messages-hint")),
                     ),
@@ -317,7 +313,7 @@ impl TelegramApp {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_sm()
+                        .text_size(Size::body())
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(NightPalette::on_accent())
                         .child("#"),
@@ -341,15 +337,14 @@ impl TelegramApp {
                                         .min_w_0()
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .text_sm()
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .face(Typeface::chat_name())
                                         .text_color(NightPalette::text_primary())
                                         .child(t.name),
                                 )
                                 .child(
                                     div()
                                         .flex_shrink_0()
-                                        .text_xs()
+                                        .face(Typeface::time())
                                         .text_color(meta_color(selected))
                                         .child(t.time),
                                 ),
@@ -366,7 +361,7 @@ impl TelegramApp {
                                         .min_w_0()
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .text_xs()
+                                        .face(Typeface::chat_preview())
                                         .text_color(meta_color(selected))
                                         .child(t.snippet),
                                 )
@@ -431,7 +426,7 @@ fn chat_row(
     });
     div()
         .id(("chat-row", idx))
-        .h(px(46.) + Space::sm() * 2.)
+        .h(px(46.) + Size::sm() * 2.)
         .w_full()
         .px(px(10.))
         .flex()
@@ -470,15 +465,14 @@ fn chat_row(
                                 .min_w_0()
                                 .overflow_hidden()
                                 .whitespace_nowrap()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .face(Typeface::chat_name())
                                 .text_color(NightPalette::text_primary())
                                 .child(c.name.clone()),
                         )
                         .child(
                             div()
                                 .flex_shrink_0()
-                                .text_xs()
+                                .face(Typeface::time())
                                 .text_color(meta_color(selected))
                                 .child(format!("{}{}", c.read.prefix(), c.time)),
                         ),
@@ -501,8 +495,7 @@ fn chat_row(
                                     d.child(
                                         div()
                                             .flex_shrink_0()
-                                            .text_xs()
-                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .face(Typeface::chat_preview())
                                             .text_color(NightPalette::danger())
                                             .child(t!("gui-draft")),
                                     )
@@ -513,7 +506,7 @@ fn chat_row(
                                         .min_w_0()
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .text_xs()
+                                        .face(Typeface::chat_preview())
                                         .text_color(if selected {
                                             NightPalette::text_primary()
                                         } else {

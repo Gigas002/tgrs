@@ -2,7 +2,10 @@
 
 use gpui::{Div, ElementId, SharedString, Stateful, div, prelude::*, px};
 
-use crate::{atoms::button::icon, tokens::NightPalette};
+use crate::{
+    atoms::button::icon,
+    tokens::{NightPalette, Size},
+};
 
 /// `primary` over `secondary` (left out when empty), after the SVG at `path`; `clickable`
 /// adds the hover and the pointer.
@@ -31,7 +34,7 @@ pub fn two_line_row(
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_sm()
+                .text_size(Size::body())
                 .text_color(NightPalette::text_primary())
                 .children(path.map(|path| icon(path, 16., NightPalette::text_secondary())))
                 .child(primary.into()),
@@ -39,7 +42,7 @@ pub fn two_line_row(
         .when(!secondary.is_empty(), |row| {
             row.child(
                 div()
-                    .text_xs()
+                    .text_size(Size::small())
                     .text_color(NightPalette::text_secondary())
                     .child(secondary),
             )

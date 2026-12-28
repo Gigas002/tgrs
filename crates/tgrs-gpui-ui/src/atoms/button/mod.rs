@@ -1,12 +1,13 @@
 //! Buttons, on gpui-component's.
 
-use gpui::{ElementId, SharedString, prelude::*, px, svg};
+use gpui::{ElementId, SharedString, div, prelude::*, px, svg};
 use gpui_component::{
     Selectable,
     button::{Button, ButtonVariants},
+    menu::PopupMenuItem,
 };
 
-use crate::tokens::NightPalette;
+use crate::tokens::{Face, Lettered, NightPalette, Size, Typeface};
 
 /// Width and height of an [`icon_button`].
 const ICON_BUTTON: f32 = 34.0;
@@ -58,13 +59,21 @@ fn round_button(id: impl Into<ElementId>) -> Button {
         .rounded(px(ICON_BUTTON / 2.0))
 }
 
+/// A button with `label` in `face`; gpui-component's own label has a fixed size.
+fn labeled(id: impl Into<ElementId>, label: impl Into<SharedString>, face: Face) -> Button {
+    let label = label.into();
+    Button::new(id)
+        .accessibility_label(label.clone())
+        .child(div().whitespace_nowrap().face(face).child(label))
+}
+
 /// A button saying `label`.
 pub fn text_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     kind: ButtonKind,
 ) -> Button {
-    let button = Button::new(id).label(label);
+    let button = labeled(id, label, Typeface::button());
     match kind {
         ButtonKind::Primary => button.primary(),
         ButtonKind::Plain => button,
@@ -75,10 +84,23 @@ pub fn text_button(
 
 /// A small rounded button of a group, such as a tab or a filter.
 pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bool) -> Button {
-    let button = Button::new(id)
-        .h(px(26.))
-        .rounded(px(13.))
-        .text_xs()
-        .label(label);
+    let face = Face {
+        size: Size::small(),
+        ..Typeface::button()
+    };
+    let button = labeled(id, label, face).h(px(26.)).rounded(px(13.));
     if active { button.primary() } else { button }
+}
+
+/// An entry of a menu; `danger` for what destroys something.
+pub fn menu_item(label: impl Into<SharedString>, danger: bool) -> PopupMenuItem {
+    let label = label.into();
+    let text = label.clone();
+    let item = PopupMenuItem::element(move |_, _| {
+        div()
+            .face(Typeface::button())
+            .when(danger, |item| item.text_color(NightPalette::danger()))
+            .child(text.clone())
+    });
+    item.accessibility_label(label)
 }

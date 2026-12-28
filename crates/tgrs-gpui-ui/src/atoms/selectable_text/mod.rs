@@ -7,14 +7,14 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    App, AvailableSpace, Bounds, CursorStyle, Element, ElementId, FontStyle, FontWeight,
+    App, AvailableSpace, Bounds, CursorStyle, Element, ElementId, Font, FontStyle, FontWeight,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size,
     StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill,
     point, px, size,
 };
 
-use crate::tokens::NightPalette;
+use crate::tokens::{Face, NightPalette, Typeface};
 
 type DownHandler = Box<dyn Fn(usize, usize, &mut Window, &mut App)>;
 type MoveHandler = Box<dyn Fn(usize, &mut Window, &mut App)>;
@@ -88,11 +88,11 @@ pub struct SelectableText {
     text_color: Hsla,
     accent_color: Hsla,
     code_bg: Hsla,
-    code_family: SharedString,
     spoiler_bg: Hsla,
     selection_bg: Hsla,
-    font_size: Pixels,
-    line_height: Pixels,
+    face: Face,
+    code: Face,
+    font: Option<Font>,
     styled_runs: Arc<Vec<StyledRun>>,
     spoiler_revealed: bool,
     selection: Option<Range<usize>>,
@@ -116,11 +116,11 @@ impl SelectableText {
             text_color,
             accent_color: text_color,
             code_bg: NightPalette::code_bg().into(),
-            code_family: SharedString::default(),
             spoiler_bg: NightPalette::spoiler().into(),
             selection_bg,
-            font_size: px(14.0),
-            line_height: px(20.0),
+            face: Typeface::message(),
+            code: Typeface::code(),
+            font: None,
             styled_runs: Arc::new(Vec::new()),
             spoiler_revealed: false,
             selection: None,
@@ -161,12 +161,6 @@ impl SelectableText {
         self
     }
 
-    /// The font family of code.
-    pub fn code_family(mut self, family: impl Into<SharedString>) -> Self {
-        self.code_family = family.into();
-        self
-    }
-
     /// Called on primary mouse down with `(byte_offset, click_count)`.
     pub fn on_mouse_down(
         mut self,
@@ -189,9 +183,30 @@ impl SelectableText {
     }
 }
 
+/// The height of a line of text of `size`.
+fn line_height(size: Pixels) -> Pixels {
+    size * (20.0 / 14.0)
+}
+
+/// A line of the text as written, wrapped.
+struct Paragraph {
+    /// Where it starts in the text.
+    start: usize,
+    text: WrappedLine,
+    /// Of each of the lines it is wrapped into.
+    line_height: Pixels,
+}
+
+impl Paragraph {
+    fn height(&self) -> Pixels {
+        let height = self.text.size(self.line_height).height;
+        height.max(self.line_height)
+    }
+}
+
 /// Shaped paragraph data carried between layout and paint.
 pub struct ShapedParagraph {
-    lines: Arc<Vec<(usize, WrappedLine)>>,
+    lines: Arc<Vec<Paragraph>>,
     total_height: Pixels,
     hitbox: Option<Hitbox>,
 }
@@ -201,9 +216,13 @@ impl SelectableText {
         &self,
         wrap_width: Option<Pixels>,
         window: &mut Window,
-    ) -> (Vec<(usize, WrappedLine)>, Size<Pixels>) {
-        let style = window.text_style();
-        let font = style.font();
+    ) -> (Vec<Paragraph>, Size<Pixels>) {
+        let around = || window.text_style().font();
+        let mut font = self.font.clone().unwrap_or_else(around);
+        font.weight = self.face.weight;
+        if let Some(family) = &self.face.family {
+            font.family = family.clone();
+        }
         let mut lines = Vec::new();
         let mut max_w = px(0.0);
         let mut total_h = px(0.0);
@@ -230,15 +249,18 @@ impl SelectableText {
                         let mut underline = None;
                         let mut strikethrough = None;
                         if let Some(st) = maybe_style {
-                            if st.bold {
-                                run_font.weight = FontWeight::BOLD;
-                            }
                             if st.italic {
                                 run_font.style = FontStyle::Italic;
                             }
                             if st.code {
-                                run_font.family = self.code_family.clone();
+                                if let Some(family) = &self.code.family {
+                                    run_font.family = family.clone();
+                                }
+                                run_font.weight = self.code.weight;
                                 background_color = Some(self.code_bg);
+                            }
+                            if st.bold {
+                                run_font.weight = FontWeight::BOLD;
                             }
                             if st.link || st.mention {
                                 color = self.accent_color;
@@ -280,11 +302,13 @@ impl SelectableText {
                     })
                     .collect()
             };
+            let size = self.line_size(offset..line_end);
+            let line_height = line_height(size);
             let shaped = window
                 .text_system()
                 .shape_text(
                     SharedString::from(part.to_owned()),
-                    self.font_size,
+                    size,
                     &runs,
                     wrap_width,
                     None,
@@ -292,37 +316,52 @@ impl SelectableText {
                 .ok()
                 .and_then(|mut v| v.pop());
             if let Some(wl) = shaped {
-                let sz = wl.size(self.line_height);
+                let sz = wl.size(line_height);
                 max_w = max_w.max(sz.width);
-                total_h += sz.height.max(self.line_height);
-                lines.push((offset, wl));
+                total_h += sz.height.max(line_height);
+                lines.push(Paragraph {
+                    start: offset,
+                    text: wl,
+                    line_height,
+                });
             } else {
-                total_h += self.line_height;
+                total_h += line_height;
             }
             offset += part.len() + 1;
         }
-        (lines, size(max_w, total_h.max(self.line_height)))
+        (lines, size(max_w, total_h.max(line_height(self.face.size))))
+    }
+
+    /// The size of the text in `line`: a line has only one, so code has its own where a
+    /// whole line is code.
+    fn line_size(&self, line: Range<usize>) -> Pixels {
+        let runs = slice_runs_for_line(line, &self.styled_runs);
+        let code = |(_, run): &(usize, Option<StyledRun>)| run.as_ref().is_some_and(|r| r.code);
+        if !runs.is_empty() && runs.iter().all(code) {
+            self.code.size
+        } else {
+            self.face.size
+        }
     }
 }
 
 fn byte_index_for_point(
-    lines: &[(usize, WrappedLine)],
+    lines: &[Paragraph],
     origin: Point<Pixels>,
     pos: Point<Pixels>,
-    line_height: Pixels,
     text_len: usize,
 ) -> usize {
     let mut y = origin.y;
-    for (idx, (base_offset, wl)) in lines.iter().enumerate() {
-        let sz = wl.size(line_height);
-        let h = sz.height.max(line_height);
+    for (idx, line) in lines.iter().enumerate() {
+        let h = line.height();
         let is_last = idx + 1 == lines.len();
         if pos.y < y + h || is_last {
             let rel = point((pos.x - origin.x).max(px(0.0)), (pos.y - y).max(px(0.0)));
-            let local = wl
-                .closest_index_for_position(rel, line_height)
+            let local = line
+                .text
+                .closest_index_for_position(rel, line.line_height)
                 .unwrap_or_else(|e| e);
-            return (*base_offset + local).min(text_len);
+            return (line.start + local).min(text_len);
         }
         y += h;
     }
@@ -348,9 +387,8 @@ impl Element for SelectableText {
         window: &mut Window,
         _cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        // As large as `text_sm`
-        self.font_size = window.rem_size() * 0.875;
-        self.line_height = window.rem_size() * 1.25;
+        // Not known any more while the text is measured
+        self.font = Some(window.text_style().font());
         let mut style = Style::default();
         style.size.width = gpui::relative(1.0).into();
 
@@ -358,11 +396,9 @@ impl Element for SelectableText {
         let text_color = self.text_color;
         let accent_color = self.accent_color;
         let code_bg = self.code_bg;
-        let code_family = self.code_family.clone();
         let spoiler_bg = self.spoiler_bg;
         let selection_bg = self.selection_bg;
-        let font_size = self.font_size;
-        let line_height = self.line_height;
+        let (face, code, font) = (self.face.clone(), self.code.clone(), self.font.clone());
         let styled_runs = Arc::clone(&self.styled_runs);
         let spoiler_revealed = self.spoiler_revealed;
 
@@ -379,11 +415,11 @@ impl Element for SelectableText {
                     text_color,
                     accent_color,
                     code_bg,
-                    code_family: code_family.clone(),
                     spoiler_bg,
                     selection_bg,
-                    font_size,
-                    line_height,
+                    face: face.clone(),
+                    code: code.clone(),
+                    font: font.clone(),
                     styled_runs: Arc::clone(&styled_runs),
                     spoiler_revealed,
                     selection: None,
@@ -437,16 +473,16 @@ impl Element for SelectableText {
 
         // Behind code and hidden spoilers
         let mut y = bounds.origin.y;
-        for (_, wl) in prepaint.lines.iter() {
-            let _ = wl.paint_background(
+        for line in prepaint.lines.iter() {
+            let _ = line.text.paint_background(
                 point(bounds.origin.x, y),
-                self.line_height,
+                line.line_height,
                 TextAlign::Left,
                 None,
                 window,
                 cx,
             );
-            y += wl.size(self.line_height).height.max(self.line_height);
+            y += line.height();
         }
 
         // 1. Paint selection highlight rectangles across wrapped lines.
@@ -454,22 +490,27 @@ impl Element for SelectableText {
             && sel.start < sel.end
         {
             let mut y = bounds.origin.y;
-            for (base_offset, wl) in prepaint.lines.iter() {
+            for line in prepaint.lines.iter() {
+                let Paragraph {
+                    start: base_offset,
+                    text: wl,
+                    line_height,
+                } = line;
+                let line_height = *line_height;
                 let part_len = wl.len();
                 let part_end = *base_offset + part_len;
-                let sz = wl.size(self.line_height);
-                let h = sz.height.max(self.line_height);
+                let h = line.height();
                 if sel.end > *base_offset && sel.start < part_end {
                     let local_start = sel.start.saturating_sub(*base_offset).min(part_len);
                     let local_end = sel.end.saturating_sub(*base_offset).min(part_len);
                     if let (Some(p0), Some(p1)) = (
-                        wl.position_for_index(local_start, self.line_height),
-                        wl.position_for_index(local_end, self.line_height),
+                        wl.position_for_index(local_start, line_height),
+                        wl.position_for_index(local_end, line_height),
                     ) {
                         if (p0.y - p1.y).abs() < px(1.0) {
                             let rect = Bounds::new(
                                 point(bounds.origin.x + p0.x, y + p0.y),
-                                size((p1.x - p0.x).max(px(3.0)), self.line_height),
+                                size((p1.x - p0.x).max(px(3.0)), line_height),
                             );
                             window.paint_quad(fill(rect, self.selection_bg));
                         } else {
@@ -478,21 +519,21 @@ impl Element for SelectableText {
                             let w_full = bounds.size.width;
                             let first = Bounds::new(
                                 point(bounds.origin.x + p0.x, y + p0.y),
-                                size((w_full - p0.x).max(px(4.0)), self.line_height),
+                                size((w_full - p0.x).max(px(4.0)), line_height),
                             );
                             window.paint_quad(fill(first, self.selection_bg));
-                            let mut mid_y = p0.y + self.line_height;
+                            let mut mid_y = p0.y + line_height;
                             while mid_y + px(1.0) < p1.y {
                                 let mid = Bounds::new(
                                     point(bounds.origin.x, y + mid_y),
-                                    size(w_full, self.line_height),
+                                    size(w_full, line_height),
                                 );
                                 window.paint_quad(fill(mid, self.selection_bg));
-                                mid_y += self.line_height;
+                                mid_y += line_height;
                             }
                             let last = Bounds::new(
                                 point(bounds.origin.x, y + p1.y),
-                                size(p1.x.max(px(4.0)), self.line_height),
+                                size(p1.x.max(px(4.0)), line_height),
                             );
                             window.paint_quad(fill(last, self.selection_bg));
                         }
@@ -504,22 +545,19 @@ impl Element for SelectableText {
 
         // 2. Paint each shaped wrapped paragraph.
         let mut y = bounds.origin.y;
-        for (_, wl) in prepaint.lines.iter() {
-            let sz = wl.size(self.line_height);
-            let h = sz.height.max(self.line_height);
-            let _ = wl.paint(
+        for line in prepaint.lines.iter() {
+            let _ = line.text.paint(
                 point(bounds.origin.x, y),
-                self.line_height,
+                line.line_height,
                 TextAlign::Left,
                 None,
                 window,
                 cx,
             );
-            y += h;
+            y += line.height();
         }
 
         // 3. Mouse handlers for text selection.
-        let line_height = self.line_height;
         let text_len = self.text.len();
 
         if let Some(on_down) = self.on_mouse_down.take() {
@@ -531,13 +569,7 @@ impl Element for SelectableText {
                     && !ev.modifiers.control
                     && hitbox.as_ref().is_some_and(|hb| hb.is_hovered(window))
                 {
-                    let idx = byte_index_for_point(
-                        &lines,
-                        bounds.origin,
-                        ev.position,
-                        line_height,
-                        text_len,
-                    );
+                    let idx = byte_index_for_point(&lines, bounds.origin, ev.position, text_len);
                     cx.stop_propagation();
                     on_down(idx, ev.click_count, window, cx);
                 }
@@ -551,13 +583,8 @@ impl Element for SelectableText {
                     if phase == gpui::DispatchPhase::Bubble
                         && ev.pressed_button == Some(MouseButton::Left)
                     {
-                        let idx = byte_index_for_point(
-                            &lines,
-                            bounds.origin,
-                            ev.position,
-                            line_height,
-                            text_len,
-                        );
+                        let idx =
+                            byte_index_for_point(&lines, bounds.origin, ev.position, text_len);
                         cx.stop_propagation();
                         on_move(idx, window, cx);
                     }

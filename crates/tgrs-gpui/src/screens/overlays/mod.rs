@@ -15,14 +15,14 @@ use tgrs_gpui_ui::{
         text_box::text_box,
     },
     molecules::row::two_line_row,
-    tokens::{NightPalette, Space},
+    tokens::{Lettered, NightPalette, Size, Typeface},
 };
 
 use crate::app::TelegramApp;
 
 fn secondary(text: impl Into<SharedString>) -> Div {
     div()
-        .text_xs()
+        .text_size(Size::small())
         .text_color(NightPalette::text_secondary())
         .child(text.into())
 }
@@ -99,7 +99,7 @@ impl TelegramApp {
             .child(avatar)
             .child(
                 div()
-                    .text_base()
+                    .text_size(Size::heading())
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(NightPalette::text_primary())
                     .child(p.name),
@@ -108,7 +108,7 @@ impl TelegramApp {
             .children(p.fields.into_iter().map(|(label, value)| {
                 div().w_full().child(secondary(label)).child(
                     div()
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(NightPalette::text_primary())
                         .child(value),
                 )
@@ -139,7 +139,7 @@ impl TelegramApp {
             self.set_placeholder(Input::Overlay, input.placeholder, window, cx);
         }
 
-        let mut body = div().flex().flex_col().gap(Space::xs());
+        let mut body = div().flex().flex_col().gap(Size::xs());
         if let Some(p) = d.profile {
             body = body.child(self.profile_header(p, cx));
         }
@@ -157,7 +157,7 @@ impl TelegramApp {
             body = body.child(div().flex().flex_col().gap(px(4.)).children(
                 d.lines.into_iter().map(|l| {
                     div()
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(NightPalette::text_secondary())
                         .child(l)
                 }),
@@ -234,7 +234,7 @@ impl TelegramApp {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::accent_text())
                             .child(heading),
@@ -261,7 +261,7 @@ impl TelegramApp {
                                         div()
                                             .overflow_hidden()
                                             .whitespace_nowrap()
-                                            .text_xs()
+                                            .text_size(Size::small())
                                             .font_weight(gpui::FontWeight::SEMIBOLD)
                                             .text_color(NightPalette::text_primary())
                                             .child(m.name),
@@ -269,7 +269,7 @@ impl TelegramApp {
                                     .when(!m.status.is_empty(), |col| {
                                         col.child(
                                             div()
-                                                .text_xs()
+                                                .text_size(Size::small())
                                                 .text_color(if m.online {
                                                     NightPalette::accent_text()
                                                 } else {
@@ -282,7 +282,7 @@ impl TelegramApp {
                             .when_some(m.role, |row, role| {
                                 row.child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .text_color(NightPalette::accent_text())
                                         .child(role),
                                 )
@@ -316,12 +316,13 @@ impl TelegramApp {
                                 .flex_col()
                                 .child(
                                     div()
-                                        .text_sm()
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .face(Typeface::panel_title())
                                         .text_color(NightPalette::text_primary())
                                         .child(d.title),
                                 )
-                                .when(!d.subtitle.is_empty(), |c| c.child(secondary(d.subtitle))),
+                                .when(!d.subtitle.is_empty(), |c| {
+                                    c.child(secondary(d.subtitle).face(Typeface::panel_subtitle()))
+                                }),
                         )
                         .child(
                             icon_button("drawer-close", Icon::Close.path(), false).on_click(
@@ -336,7 +337,7 @@ impl TelegramApp {
                         .id("drawer-scroll")
                         .flex_1()
                         .overflow_y_scrollbar()
-                        .p(Space::md())
+                        .p(Size::md())
                         .child(body),
                 ),
         )

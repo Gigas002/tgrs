@@ -34,7 +34,7 @@ use tgrs_app::{
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
     atoms::text_box::composer_state,
-    tokens::{NightPalette, text_font},
+    tokens::{NightPalette, Size, text_font},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -465,7 +465,7 @@ impl Render for TelegramApp {
                         .bg(NightPalette::surface())
                         .border_t_1()
                         .border_color(NightPalette::border())
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(if status.is_error {
                             NightPalette::danger()
                         } else {

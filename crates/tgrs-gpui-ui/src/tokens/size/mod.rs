@@ -1,0 +1,78 @@
+//! The gaps and text sizes, from the shared design tokens.
+
+use std::cell::Cell;
+
+use gpui::{Pixels, px};
+
+thread_local! {
+    /// GPUI draws on one thread.
+    static SIZES: Cell<Option<Sizes>> = const { Cell::new(None) };
+}
+
+macro_rules! sizes {
+    ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        #[derive(Clone, Copy)]
+        struct Sizes {
+            $($role: f32,)*
+        }
+
+        /// The sizes by what they are for, in logical pixels.
+        pub struct Size;
+
+        impl Size {
+            /// Takes every size from `size`, which knows them by token name. Has to run
+            /// before anything is drawn, on the same thread; what is drawn after another call
+            /// has its sizes.
+            pub fn install(size: impl Fn(&str) -> f32) {
+                SIZES.set(Some(Sizes { $($role: size($token),)* }));
+            }
+
+            $($(#[$doc])* pub fn $role() -> Pixels {
+                px(sizes().$role)
+            })*
+        }
+    };
+}
+
+sizes! {
+    /// Gap inside a control; smaller in the compact mode, as the other gaps.
+    xs = "space.xs",
+    /// Gap between related items.
+    sm = "space.sm",
+    /// Padding of a panel.
+    md = "space.md",
+    /// Between sections, and at the sides of the messages.
+    lg = "space.lg",
+    /// Corners of buttons and text boxes.
+    radius = "radius.control",
+    /// Corners of chips and the search box.
+    pill = "radius.pill",
+    /// The widest a bubble gets.
+    bubble_width = "message.maxWidth",
+    /// At the sides of what is in a bubble.
+    bubble_x = "message.paddingX",
+    /// Over and under what is in a bubble.
+    bubble_y = "message.paddingY",
+    /// Corners of a bubble.
+    bubble_radius = "message.radiusLarge",
+    /// The corner of a bubble at who wrote it.
+    bubble_tail = "message.radiusSmall",
+    /// Width of the picture beside a message.
+    message_avatar = "message.avatarSize",
+    /// Text of times and badges.
+    micro = "text.micro",
+    /// Text of subtitles and snippets.
+    small = "text.small",
+    /// Text of messages and names.
+    body = "text.body",
+    /// Titles of panes and panels.
+    heading = "text.heading",
+    /// The sign-in screen's title.
+    title = "text.title",
+}
+
+fn sizes() -> Sizes {
+    SIZES
+        .get()
+        .expect("Size::install runs before anything is drawn")
+}
