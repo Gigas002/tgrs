@@ -1859,7 +1859,9 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
+ "getrandom 0.4.4",
  "hybrid-array",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -3872,7 +3874,7 @@ dependencies = [
 [[package]]
 name = "grammers-client"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "futures-util",
  "grammers-crypto",
@@ -3889,9 +3891,10 @@ dependencies = [
 [[package]]
 name = "grammers-crypto"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "aes 0.9.4",
+ "chacha20poly1305",
  "crypto-bigint",
  "crypto-primes",
  "ctr 0.10.1",
@@ -3906,7 +3909,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtproto"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -3921,7 +3924,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtsender"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -3937,7 +3940,7 @@ dependencies = [
 [[package]]
 name = "grammers-session"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "grammers-tl-types",
  "tracing",
@@ -3946,7 +3949,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-gen"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "grammers-tl-parser",
 ]
@@ -3954,7 +3957,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-parser"
 version = "2.0.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "crc32fast",
 ]
@@ -3962,7 +3965,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-types"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=ad228a52834910b93d25cd385ecf5d6af5793a19#ad228a52834910b93d25cd385ecf5d6af5793a19"
+source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
 dependencies = [
  "grammers-tl-gen",
  "grammers-tl-parser",
@@ -10131,16 +10134,15 @@ name = "tgrs-engine"
 version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
- "chacha20poly1305",
  "getrandom 0.4.4",
  "grammers-client",
+ "grammers-crypto",
  "grammers-mtsender",
  "grammers-session",
  "grammers-tl-types",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tempfile",
  "tgrs-core",
  "tgrs-i18n",
