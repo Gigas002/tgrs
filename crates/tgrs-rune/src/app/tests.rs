@@ -3,7 +3,7 @@ use std::sync::Arc;
 use rune::ImageCache;
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
-    session::Input,
+    session::{Action, Input},
     theme::Theme,
 };
 use tgrs_rune_ui::tokens::{NightPalette, Size};
@@ -315,4 +315,41 @@ fn a_hidden_panel_is_gone_until_it_is_needed() {
         app.hides(text);
     }
     app.shows(&["Notice how short"]);
+}
+
+#[test]
+fn a_panel_has_the_buttons_the_theme_lists() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[buttons.next]\ntext = 'Next chat'\naction = 'next_chat'\n\
+         [buttons.keys]\nicon = 'info'\ntext = 'Keys'\naction = 'shortcuts'\n\
+         [buttons.send]\ntext = 'Send it'\n\
+         [panels.header]\nleft = ['next']\nright = ['menu']\n\
+         [panels.folders]\nright = ['main_menu']\nleft = []\n\
+         [panels.chats]\nright = ['keys']\n[panels.composer]\nleft = []\nright = ['send']",
+    );
+    for gone in ["attach", "paste", "emoji", "bell"] {
+        app.hides(gone);
+    }
+    assert!(app.rect("Keys")[0] > app.rect("Search")[0]);
+    assert!(app.rect("menu")[1] > app.rect("Unread")[1]);
+    app.click("Write a message");
+    app.type_text("hello");
+    app.click("Send it");
+    assert_eq!(sent_texts(&mut app), ["hello"]);
+    app.click("Keys");
+    app.shows(&["Shortcuts"]);
+    app.click("close");
+    app.click("Next chat");
+    let chat = app.runtime.state.session.chat_vm(true).unwrap();
+    assert!(!chat.header.title.contains("Alice"));
+}
+
+#[test]
+fn the_picker_opens_without_its_button() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is("[panels.composer]\nright = []");
+    app.runtime.state.dispatch_later([Action::TogglePicker]);
+    app.settle();
+    app.shows(&["Emoji", "Stickers"]);
 }

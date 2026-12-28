@@ -96,7 +96,7 @@ impl TelegramApp {
                 match panel {
                     Panel::Header => header.take().map(|vm| match vm {
                         (Some(selection), _) => selection_bar(place, selection),
-                        (None, header) => chat_header(place, header),
+                        (None, header) => chat_header(place, header, self.buttons(panel)),
                     }),
                     Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
                     Panel::Composer => Some(self.composer(side).key("composer")),
@@ -239,7 +239,7 @@ impl TelegramApp {
                     chat_id,
                     message_id,
                 };
-                app.open_menu(menu, at.x, at.y);
+                app.open_menu(menu, [at.x, at.y, 0.0, 0.0]);
             });
         if m.selected || m.highlighted {
             line = line.fill(P::selection_overlay());
@@ -489,44 +489,21 @@ fn selection_bar(place: El, vm: SelectionBarVm) -> El {
         .child(cancel.on_press(run(Action::ClearSelection)))
 }
 
-fn chat_header(place: El, h: ChatHeaderVm) -> El {
-    let chat_id = h.chat_id;
+fn chat_header(place: El, h: ChatHeaderVm, [before, after]: [Vec<El>; 2]) -> El {
     let color = if h.subtitle_active {
         P::accent_text()
     } else {
         P::text_secondary()
     };
-    let title = titles(h.title, h.subtitle, color);
-    let topics = h.is_forum.then(|| {
-        let toggle = Action::ToggleForumTopics(chat_id);
-        (Icon::Topics, h.topics_open, toggle)
-    });
-    let search = Action::Open(Open::SearchMessages);
-    let pins = Action::Open(Open::PinnedMessages);
-    let info = Action::Open(Open::Profile(chat_id));
-    let buttons = topics.into_iter().chain([
-        (Icon::Search, h.search_open, search),
-        (Icon::Pin, h.pins_open, pins),
-        (Icon::Info, h.profile_open, info),
-    ]);
-    let buttons = buttons
-        .map(|(icon, active, action)| icon_button(icon.path(), active).on_press(run(action)));
-    let more = icon_button(Icon::More.path(), false).on_press(
-        move |app: &mut TelegramApp, tx: &mut Tx| {
-            tx.read_layout("chat-more", move |app: &mut TelegramApp, rect, _| {
-                let [x, y, _, height] = rect.unwrap_or_default();
-                app.open_menu(Menu::Chat { chat_id }, x, y + height);
-            });
-            let _ = app;
-        },
-    );
+    let gap = if before.is_empty() { 0.0 } else { 8.0 };
+    let title = titles(h.title, h.subtitle, color).ml(gap);
     place
         .key("header")
         .px(14.0)
         .gap(2.0)
+        .children(before)
         .child(title)
-        .children(buttons)
-        .child(more.key("chat-more"))
+        .children(after)
 }
 
 fn pinned_strip(place: El, vm: PinnedStripVm) -> El {

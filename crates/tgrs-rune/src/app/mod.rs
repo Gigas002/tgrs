@@ -91,8 +91,8 @@ pub struct TelegramApp {
     pub(crate) at_bottom: bool,
     /// The rows of the timeline in view.
     pub(crate) rows: Range<usize>,
-    /// Where the open menu is.
-    pub(crate) menu_at: [f32; 2],
+    /// What the open menu is at: the pointer or a button.
+    pub(crate) menu_at: [f32; 4],
     /// The password is shown.
     pub(crate) show_secret: bool,
     window_title: String,
@@ -149,7 +149,7 @@ impl TelegramApp {
             background_shown: false,
             at_bottom: true,
             rows: 0..0,
-            menu_at: [0.0; 2],
+            menu_at: [0.0; 4],
             show_secret: false,
             window_title: String::new(),
         }
@@ -270,9 +270,9 @@ impl TelegramApp {
         }
     }
 
-    /// Opens the menu of a chat or a message at a point of the window.
-    pub(crate) fn open_menu(&mut self, menu: Menu, x: f32, y: f32) {
-        self.menu_at = [x, y];
+    /// Opens the menu of a chat or a message at a place in the window.
+    pub(crate) fn open_menu(&mut self, menu: Menu, at: [f32; 4]) {
+        self.menu_at = at;
         self.dispatch(Action::OpenMenu(menu));
     }
 
@@ -474,10 +474,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         .children(over)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
-    match app.context_menu() {
-        Some(menu) => root.child(menu),
-        None => root,
-    }
+    root.children(app.picker()).children(app.context_menu())
 }
 
 #[cfg(test)]

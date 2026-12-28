@@ -1,6 +1,6 @@
 //! Buttons, to give a press handler to.
 
-use rune::{Color, Cursor, El, el, tok::TextStyle};
+use rune::{Cursor, El, el, row, tok::TextStyle};
 
 use super::label::text;
 use crate::{
@@ -10,6 +10,19 @@ use crate::{
 
 /// Width and height of the icon on an [`icon_button`].
 const ICON: f32 = 20.0;
+
+/// A button of a panel, with an icon, a text or both.
+#[derive(Debug, Clone, Default)]
+pub struct PanelButton {
+    /// The SVG's path.
+    pub icon: Option<&'static str>,
+    /// Its text.
+    pub text: Option<String>,
+    /// What it opens is open, or what it turns on is on.
+    pub active: bool,
+    /// It is the main thing to do.
+    pub main: bool,
+}
 
 /// What a [`text_button`] is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,34 +56,48 @@ pub fn pressable(element: El) -> El {
 
 /// A round button with the SVG at `path`; `active` while what it opens is open.
 pub fn icon_button(path: &'static str, active: bool) -> El {
-    let color = if active {
+    let button = PanelButton {
+        icon: Some(path),
+        active,
+        ..PanelButton::default()
+    };
+    panel_button(button).key(name(path))
+}
+
+/// `button`, for a panel.
+pub fn panel_button(button: PanelButton) -> El {
+    let PanelButton {
+        icon: path,
+        text: words,
+        active,
+        main,
+    } = button;
+    let style = Control::IconButton.style_unless(active);
+    let color = if active || main {
         P::accent_text()
     } else {
-        let own = Control::IconButton.style().foreground;
-        own.unwrap_or_else(P::text_secondary)
+        style.foreground.unwrap_or_else(P::text_secondary)
     };
-    round_button(path, color, active)
-}
-
-/// An [`icon_button`] for the main thing to do.
-pub fn main_icon_button(path: &'static str) -> El {
-    round_button(path, P::accent_text(), false)
-}
-
-fn round_button(path: &'static str, color: Color, active: bool) -> El {
     let fill = if active {
         P::surface_elevated()
     } else {
         P::surface_elevated().alpha(0.0)
     };
-    let style = Control::IconButton.style_unless(active);
-    let button = pressable(el().px(7.0).py(7.0).center())
-        .key(name(path))
-        .label(name(path))
+    let label = words
+        .clone()
+        .or_else(|| path.map(|path| name(path).to_owned()));
+    let element = pressable(row().px(7.0).py(7.0).gap(6.0).center().shrink_by(0.0))
+        .label(label.unwrap_or_default())
         .radius(ICON)
         .fill(fill)
         .hover_fill(P::surface_elevated());
-    style.on(button).child(icon(path, ICON, color))
+    // As high without an icon as with one
+    let words = words.map(|words| text(words, Typeface::button(), color));
+    let words = words.map(|words| row().min_h(ICON).items_center().child(words));
+    style
+        .on(element)
+        .children(path.map(|path| icon(path, ICON, color)))
+        .children(words)
 }
 
 /// A button saying `label`.

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use rune::{Align, El, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
+use rune::{El, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     session::{
         Action,
@@ -16,7 +16,7 @@ use tgrs_app::{
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
-        button::{chip, emoji_button, icon_button, main_icon_button, pressable, tab},
+        button::{chip, emoji_button, icon_button, pressable, tab},
         label::{line, paragraph, strong_line, text},
         picture::{contain, cover},
         tag::badge,
@@ -34,8 +34,6 @@ const PICKER_WIDTH: f32 = 336.0;
 const PICKER_HEIGHT: f32 = 320.0;
 /// The key of the picker.
 const PICKER: &str = "picker";
-/// The key of the button that opens it.
-const PICKER_BUTTON: &str = "picker-button";
 
 impl TelegramApp {
     /// The composer at `side` of the chat, and between it and the messages what is about
@@ -60,23 +58,19 @@ impl TelegramApp {
             strips.push(banner);
         }
 
-        let attach = icon_button(Icon::Attach.path(), false);
-        let paste = icon_button(Icon::Paste.path(), false);
-        let bell = if vm.silent { Icon::BellOff } else { Icon::Bell };
-        let bell = icon_button(bell.path(), vm.silent);
-        let send = main_icon_button(Icon::Send.path());
         // As high as the theme says, until the text needs more; the buttons stay in the
         // last row
         let height = self.settings.theme.panels.get(Panel::Composer).size;
         let space = (height - 16.0).max(0.0);
-        let buttons = || row().min_h(space).gap(Size::xs()).items_center();
-        let before = buttons()
-            .child(attach.on_press(run(Action::PickFiles)))
-            .child(paste.on_press(run(Action::PasteAttachment)));
-        let after = buttons()
-            .child(self.picker(vm.picker))
-            .child(bell.on_press(run(Action::ToggleSilent)))
-            .child(send.on_press(run(Action::SendComposer)));
+        let row_of = |buttons: Vec<El>| {
+            let row = row()
+                .min_h(space)
+                .shrink_by(0.0)
+                .gap(Size::xs())
+                .items_center();
+            row.children(buttons)
+        };
+        let [before, after] = self.buttons(Panel::Composer);
         let text = self.message_box(vm.placeholder).w_full();
         let text = col().grow(1.0).shrink().min_h(space).center().child(text);
         let line = row()
@@ -85,7 +79,10 @@ impl TelegramApp {
             .py(8.0)
             .gap(Size::xs())
             .items_end();
-        let line = edged(line, side).child(before).child(text).child(after);
+        let line = edged(line, side)
+            .child(row_of(before))
+            .child(text)
+            .child(row_of(after));
         strips.push(line);
         if side == Side::Top {
             strips.reverse();
@@ -93,14 +90,9 @@ impl TelegramApp {
         col().shrink_by(0.0).children(strips)
     }
 
-    /// The button of the picker, and the picker while it is open.
-    fn picker(&self, vm: Option<PickerVm>) -> El {
-        let button = icon_button(Icon::Emoji.path(), vm.is_some())
-            .key(PICKER_BUTTON)
-            .on_press(run(Action::TogglePicker));
-        let Some(vm) = vm else {
-            return el().child(button);
-        };
+    /// The emoji, stickers and GIFs while they are open.
+    pub(crate) fn picker(&self) -> Option<El> {
+        let vm = self.session.composer_vm().picker?;
         let tabs = vm.tabs.iter().map(|shown| {
             tab(shown.label, shown.active)
                 .key(shown.label.to_string())
@@ -112,14 +104,15 @@ impl TelegramApp {
             PickerTab::Stickers => self.stickers(&vm),
         };
         let line = el().w_full().h(1.0).mb(6.0).fill(P::popover_border());
+        let at = self.picker_spot();
         let picker = popup(PICKER)
             .w(PICKER_WIDTH)
             .child(row().gap(4.0).children(tabs))
             .child(line)
             .child(content.h(PICKER_HEIGHT))
-            .anchored(PICKER_BUTTON, rune::Side::Top, Align::End, 8.0)
+            .anchored(at.key, at.side, at.align, 8.0)
             .on_any_press(close_picker);
-        el().child(button).child(picker)
+        Some(picker)
     }
 
     fn stickers(&self, vm: &PickerVm) -> El {
@@ -222,10 +215,10 @@ impl TelegramApp {
 fn close_picker(_: &mut TelegramApp, _: PointerButton, at: PointerEvent, tx: &mut Tx) {
     let at = at.window();
     tx.elements_at(at.x, at.y, |app: &mut TelegramApp, under, _| {
+        // Its button closes it itself
+        let button = app.picker_spot().key;
         let keys = under.iter().filter_map(|element| element.key());
-        let on_it = keys
-            .into_iter()
-            .any(|key| key == PICKER || key == PICKER_BUTTON);
+        let on_it = keys.into_iter().any(|key| key == PICKER || key == button);
         if !on_it && app.session.composer_vm().picker.is_some() {
             app.dispatch(Action::TogglePicker);
         }

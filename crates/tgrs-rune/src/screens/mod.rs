@@ -1,6 +1,7 @@
 //! The screens, each drawing one view model of the session.
 
 mod auth;
+mod buttons;
 mod chat;
 mod composer;
 mod context_menu;

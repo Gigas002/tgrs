@@ -16,7 +16,6 @@ const MIN_WIDTH: f32 = 200.0;
 impl TelegramApp {
     pub(crate) fn context_menu(&self) -> Option<El> {
         let vm = self.session.menu_vm()?;
-        let [x, y] = self.menu_at;
         let mut menu = popup("menu").role("menu").min_w(MIN_WIDTH);
         if !vm.reactions.is_empty() {
             let reactions = vm
@@ -34,7 +33,7 @@ impl TelegramApp {
         });
         let menu = menu
             .child(col().focus_group().children(items))
-            .anchored_rect([x, y, 0.0, 0.0], Side::Bottom, Align::Start, 2.0)
+            .anchored_rect(self.menu_at, Side::Bottom, Align::Start, 2.0)
             .modal(true, |app: &mut Self| app.dispatch(Action::CloseMenu));
         Some(menu)
     }

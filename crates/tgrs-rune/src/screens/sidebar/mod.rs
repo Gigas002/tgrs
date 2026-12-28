@@ -6,7 +6,7 @@ use std::{borrow::Cow, rc::Rc};
 use rune::{El, GrowthSpec, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     session::{
-        Action, Input, Menu, Open,
+        Action, Input, Menu,
         view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
     },
     theme::panels::{Panel, Side},
@@ -62,7 +62,7 @@ impl TelegramApp {
 
     fn folders(&self, place: El) -> El {
         let vm = self.session.chat_list_vm();
-        let menu = icon_button(Icon::Menu.path(), vm.menu_open);
+        let [above, below] = self.buttons(Panel::Folders);
         let folders = col().gap(4.0).children(vm.folders.iter().map(folder_tab));
         place
             .fill(P::bg())
@@ -70,8 +70,9 @@ impl TelegramApp {
             .py(10.0)
             .gap(4.0)
             .items_center()
-            .child(menu.on_press(run(Action::Open(Open::MainMenu))))
+            .children(above)
             .child(list("folder-list").w_full().child(folders))
+            .children(below)
     }
 
     fn chat_list(&self, place: El) -> El {
@@ -81,7 +82,15 @@ impl TelegramApp {
             return place.key("topics").children(topics_pane(topics, height));
         }
         let filter = self.text_box(Input::ChatFilter, t!("gui-search"), Look::Search);
-        let filter = row().h(54.0).px(12.0).items_center().child(filter);
+        let [before, after] = self.buttons(Panel::Chats);
+        let filter = row()
+            .h(54.0)
+            .px(12.0)
+            .gap(2.0)
+            .items_center()
+            .children(before)
+            .child(filter.grow(1.0).shrink())
+            .children(after);
         place.child(filter).child(chats(vm.chats))
     }
 
@@ -112,7 +121,7 @@ impl TelegramApp {
         })
         .on_press(run(Action::OpenChat(chat_id)))
         .on_secondary_press(move |app: &mut Self, at: PointerPress, _: &mut Tx| {
-            app.open_menu(Menu::Chat { chat_id }, at.x, at.y);
+            app.open_menu(Menu::Chat { chat_id }, [at.x, at.y, 0.0, 0.0]);
         })
     }
 }
