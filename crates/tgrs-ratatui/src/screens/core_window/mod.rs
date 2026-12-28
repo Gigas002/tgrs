@@ -90,6 +90,8 @@ pub struct CoreWindow {
     active_popup: Option<ComponentName>,
     /// Last known screen areas for focusable sections (chat list, chat, prompt) for click-to-focus.
     last_focusable_areas: HashMap<ComponentName, Rect>,
+    /// The look the panes were last laid out for.
+    look: Arc<Look>,
 }
 
 /// Does what `action` asks for `chat_id`: a command, its menu, its profile or its place among
@@ -109,6 +111,15 @@ pub(super) fn act_on_chat(app_context: &AppContext, chat_id: i64, action: &Actio
             app_context.act(SessionAction::Chat(ChatOp::MovePin(*up), chat_id));
         }
         _ => app_context.act(menu),
+    }
+}
+
+/// The chat list's width at first, in percent; 0 where the theme hides it.
+fn chat_list_size(look: &Look) -> u16 {
+    if look.panels.get(Panel::Chats).visible {
+        look.panes.chats
+    } else {
+        0
     }
 }
 
@@ -195,9 +206,7 @@ impl CoreWindow {
         let components: HashMap<ComponentName, Box<dyn Component>> =
             components_iter.into_iter().collect();
         let size_message_reply = 3;
-        let Look { panels, panes, .. } = app_context.look().clone();
-        let chats_shown = panels.get(Panel::Chats).visible;
-        let size_chat_list = if chats_shown { panes.chats } else { 0 };
+        let look = app_context.look();
         let small_area = false;
         // Some pane always has the focus; the chat list to start with, if it is shown
         let component_focused = None;
@@ -209,11 +218,11 @@ impl CoreWindow {
             name,
             action_tx,
             components,
-            size_chat_list,
-            size_topic_list: panes.topics,
-            size_archive_list: panes.archive,
+            size_chat_list: chat_list_size(&look),
+            size_topic_list: look.panes.topics,
+            size_archive_list: look.panes.archive,
             archive_list_shown: false,
-            size_prompt: panes.composer,
+            size_prompt: look.panes.composer,
             prompt_extra_rows: 0,
             focus_before_popup: None,
             size_message_reply,
@@ -222,6 +231,7 @@ impl CoreWindow {
             focused,
             active_popup: None,
             last_focusable_areas,
+            look,
         };
         window.focus_only(component_focused);
         window
@@ -244,6 +254,31 @@ impl CoreWindow {
     /// * `small_area` - A flag indicating whether the `CoreWindow` should be displayed as a
     pub fn with_small_area(&mut self, small_area: bool) {
         self.small_area = small_area;
+    }
+
+    /// Lays the panes out anew if the theme says something else about them than before;
+    /// otherwise they stay as they were resized.
+    fn follow_look(&mut self) {
+        let look = self.app_context.look();
+        let before = std::mem::replace(&mut self.look, Arc::clone(&look));
+        let chats = chat_list_size(&look);
+        if before.panes == look.panes && chat_list_size(&before) == chats {
+            return;
+        }
+        self.size_chat_list = chats;
+        self.size_topic_list = look.panes.topics;
+        self.size_archive_list = look.panes.archive;
+        self.size_prompt = look.panes.composer;
+        self.prompt_extra_rows = 0;
+        if chats == 0 {
+            let list = Some(ComponentName::ChatList);
+            if self.focus_before_popup == list {
+                self.focus_before_popup = Some(ComponentName::Chat);
+            }
+            if self.component_focused == list {
+                self.focus_only(Some(ComponentName::Chat));
+            }
+        }
     }
 
     /// Toggle the chat list component.
@@ -818,6 +853,7 @@ impl Component for CoreWindow {
                 }
             }
             // An open popup keeps the focus: the pane has it once it closes
+            Action::Restyle(_) => self.follow_look(),
             Action::FocusUnderPopup(pane) => {
                 if self.active_popup.is_some() {
                     self.focus_before_popup = Some(pane);

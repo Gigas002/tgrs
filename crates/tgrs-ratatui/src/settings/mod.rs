@@ -79,6 +79,8 @@ pub struct Settings {
     pub keymap: Keymap,
     /// `theme.toml`.
     pub look: Look,
+    /// The file it is from, whether or not there is one.
+    pub theme_file: PathBuf,
     /// What was skipped in the files, each naming its file, to report after logging starts.
     pub warnings: Vec<String>,
     /// Where the key of the encrypted database is kept.
@@ -198,6 +200,7 @@ impl Settings {
             tdlib_log: shared.tdlib_log,
             keymap,
             look,
+            theme_file: shared.theme_file,
             warnings,
             credentials: shared.credentials,
             notifications: shared.notifications,

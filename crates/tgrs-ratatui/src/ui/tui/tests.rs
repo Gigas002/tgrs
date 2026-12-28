@@ -93,3 +93,55 @@ fn a_hidden_pane_is_there_once_it_is_asked_for() {
     app.send(Action::FocusComponent(ComponentName::ChatList));
     app.shows(&["Chats"]);
 }
+
+/// The screen without the status bar.
+fn panes(app: &mut DemoApp) -> Vec<String> {
+    let mut rows: Vec<_> = app.screen().lines().map(str::to_owned).collect();
+    rows.pop();
+    rows
+}
+
+#[test]
+fn a_saved_theme_is_applied() {
+    let mut app = DemoApp::new();
+    let before = panes(&mut app);
+    app.save_theme(
+        "[ui.border]\ndefault = 'double'\n[ui.panes]\nchats = 40\n\
+         [ui.title_bar]\nleft = ['folder']",
+    );
+    app.shows(&["Theme applied", "╔ Chats", " All\n"]);
+    app.hides("tgrs - v");
+    let row = panes(&mut app).swap_remove(1);
+    assert_eq!(row.chars().position(|c| c == '╗'), Some(43), "{row}");
+
+    // One that is no TOML changes nothing, and says so
+    let applied = app.context.look();
+    app.save_theme("[ui.panes\nchats = 10");
+    app.shows(&["theme.toml", "╔ Chats"]);
+    assert_eq!(app.context.look(), applied);
+
+    app.save_theme("");
+    assert_eq!(panes(&mut app), before);
+}
+
+#[test]
+fn what_was_resized_stays_so_unless_the_theme_changes_the_panes() {
+    let mut app = DemoApp::new();
+    let before = panes(&mut app);
+    app.press("alt+right alt+right");
+    let resized = panes(&mut app);
+    assert_ne!(resized, before);
+    app.save_theme("[highlight.Normal]\nbold = true");
+    assert_eq!(panes(&mut app), resized);
+
+    app.save_theme("[panels.chats]\nvisible = false");
+    app.hides("Chats");
+    assert_eq!(app.focused(), Some(ComponentName::Chat));
+}
+
+#[test]
+fn what_is_wrong_in_a_saved_theme_is_told() {
+    let mut app = DemoApp::new();
+    app.save_theme("[ui.panes]\nchats = 5\n[highlight.Normal]\nbold = true");
+    app.shows(&["[ui.panes] chats"]);
+}

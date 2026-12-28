@@ -79,7 +79,7 @@ impl Component for ReplyMessage {
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> io::Result<()> {
         let reply_to = self.app_context.session().composer.reply_to.clone();
         let vm = view_model::build(&reply_to.map(|(_, quote)| quote).unwrap_or_default());
-        view::draw(frame, area, self.app_context.theme(), &vm);
+        view::draw(frame, area, &self.app_context.look().theme, &vm);
         Ok(())
     }
 }

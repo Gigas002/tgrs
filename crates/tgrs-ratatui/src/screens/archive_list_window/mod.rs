@@ -187,7 +187,7 @@ impl Component for ArchiveListWindow {
         self.last_list_area = Some(view::draw(
             frame,
             area,
-            app_context.theme(),
+            &app_context.look().theme,
             &vm,
             &mut self.chat_list_state,
         ));

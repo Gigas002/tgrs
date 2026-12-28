@@ -59,7 +59,7 @@ impl Bar {
         app_context: &AppContext,
         pieces: [Vec<Piece>; 2],
     ) {
-        let areas = view::draw(frame, area, app_context.theme(), &pieces);
+        let areas = view::draw(frame, area, &app_context.look().theme, &pieces);
         let pieces = pieces.into_iter().flatten().zip(areas);
         self.buttons = pieces
             .filter_map(|(piece, area)| Some((area, piece.press?)))

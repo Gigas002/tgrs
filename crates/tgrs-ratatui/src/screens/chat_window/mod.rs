@@ -409,7 +409,8 @@ impl Component for ChatWindow {
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
         self.sync();
         let app_context = Arc::clone(&self.app_context);
-        let theme = app_context.theme();
+        let look = app_context.look();
+        let theme = &look.theme;
         let areas = view::areas(area, view_model::has_pins(self));
         let vm = view_model::build(self, areas.list);
         // The list widget counts from the newest message; the screen, from the oldest

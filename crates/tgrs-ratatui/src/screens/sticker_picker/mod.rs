@@ -392,7 +392,7 @@ impl Component for StickerPicker {
         let scroll_row = self.scroll_row;
         view::draw(
             frame,
-            app_context.theme(),
+            &app_context.look().theme,
             &vm,
             &layout,
             scroll_row,

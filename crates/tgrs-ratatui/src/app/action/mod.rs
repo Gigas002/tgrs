@@ -7,7 +7,7 @@ use tgrs_app::session::{
 };
 use tgrs_core::model::ChatCommand;
 
-use crate::{app::error::AppError, ui::component_name::ComponentName};
+use crate::{app::error::AppError, settings::look::Restyled, ui::component_name::ComponentName};
 
 /// Something to do with one chat message, from a chat key or the message actions menu.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
@@ -212,6 +212,8 @@ pub enum Action {
     Session(SessionAction),
     /// The session changed.
     SessionChanged,
+    /// `theme.toml` was saved.
+    Restyle(Box<Restyled>),
     /// The session set a text box's text.
     SetInput(Input, String),
     /// The session moved in the chat.

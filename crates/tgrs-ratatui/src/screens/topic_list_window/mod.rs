@@ -188,7 +188,7 @@ impl Component for TopicListWindow {
         self.last_list_area = Some(view::draw(
             frame,
             area,
-            app_context.theme(),
+            &app_context.look().theme,
             &vm,
             &mut self.topic_list_state,
         ));

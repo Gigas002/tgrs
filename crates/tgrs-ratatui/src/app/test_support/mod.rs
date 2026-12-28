@@ -13,6 +13,7 @@ use ratatui::{Terminal, backend::TestBackend};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
     session::Action as SessionAction,
+    theme::watch::Watch,
 };
 use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -20,7 +21,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::{action::Action, backend, context::AppContext, event::Event};
 use crate::{
-    settings::Settings,
+    settings::{Settings, look::Restyled},
     ui::{Tui, clock::ManualClock, component_name::ComponentName, events::tests::ScriptedEvents},
 };
 
@@ -146,6 +147,16 @@ impl DemoApp {
     /// Something in the session.
     pub(crate) fn act(&mut self, action: SessionAction) {
         self.send(Action::Session(action));
+    }
+
+    /// `theme.toml` is saved with `toml` in it.
+    pub(crate) fn save_theme(&mut self, toml: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("theme.toml");
+        let mut watch = Watch::new(file.clone(), dir.path().to_owned());
+        std::fs::write(&file, toml).unwrap();
+        let change = watch.look().expect("the file is new");
+        self.send(Action::Restyle(Box::new(Restyled::new(change, &file))));
     }
 
     /// An action, as if a key was bound to it.

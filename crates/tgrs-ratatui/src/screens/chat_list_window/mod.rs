@@ -355,7 +355,8 @@ impl Component for ChatListWindow {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> std::io::Result<()> {
         let app_context = Arc::clone(&self.app_context);
-        let theme = app_context.theme();
+        let look = app_context.look();
+        let theme = &look.theme;
         self.sync();
         // Only the rows the list can show from its offset (or the selection) are laid out
         let rows = view::rows_area(area, theme, self.search_mode);

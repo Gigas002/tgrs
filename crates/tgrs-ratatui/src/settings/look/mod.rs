@@ -1,14 +1,17 @@
 //! How the TUI looks: the terminal's own part of `theme.toml`, and what it shares with the
 //! other frontends.
 
+use std::{path::Path, sync::Arc};
+
 use tgrs_app::theme::{
     self as shared,
     buttons::{Button, Buttons},
     panels::{Panels, Side},
+    watch::Change,
 };
 
 use super::theme::{self, Theme};
-use crate::config::theme::{Listed, Panes, ThemeFile};
+use crate::config::theme::{self as file, Listed, Panes, ThemeFile};
 
 #[cfg(test)]
 mod tests;
@@ -107,6 +110,41 @@ impl Look {
             title_bar: bar.visible.then_some(bar.side),
             title_items: BarItem::list("title_bar", &bar.listed, buttons, warnings),
             status_items: BarItem::list("status_bar", file.status_bar(), buttons, warnings),
+        }
+    }
+}
+
+/// What became of a `theme.toml` that was saved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Restyled {
+    /// The new look; `None` if the file can't be used.
+    pub look: Option<Arc<Look>>,
+    /// The part for every frontend, with the terminal's warnings.
+    pub change: Change,
+}
+
+impl Restyled {
+    /// Reads the terminal's part of the `file` that has the `change`.
+    pub fn new(change: Change, file: &Path) -> Self {
+        let (mut shared, mut warnings) = match change {
+            Change::Theme(shared, warnings) => (shared, warnings),
+            change => return Self { look: None, change },
+        };
+        let (own, skipped) = match file::load(file) {
+            Ok(own) => own.unwrap_or_default(),
+            // It was saved again meanwhile
+            Err(error) => {
+                let change = Change::Broken(error.to_string());
+                return Self { look: None, change };
+            }
+        };
+        warnings.extend(skipped);
+        let look = Look::resolve(&own, &shared, &mut warnings);
+        // The terminal's previews are as wide as its cells allow
+        shared.chat.media_max_width = f32::INFINITY;
+        Self {
+            look: Some(Arc::new(look)),
+            change: Change::Theme(shared, warnings),
         }
     }
 }
