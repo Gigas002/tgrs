@@ -335,6 +335,59 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 19.3 Applied when it is saved.
 - [x] 19.4 `[palette]` names in `[highlight]`.
 
+### M20. Backported fixes, countries, and sign-in backend detours (`feat/selpats-backport`)
+
+Selected backports and reworks from `selpats/tgrs` (the user, 2026-12-28, QA selector): zero new
+binary assets, zero new file formats, single `AGPL-3.0-or-later` license, full `theme.toml`
+customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`,
+`tgrs-xilem`).
+
+- [ ] 20.1 Windows system time zones (`jiff` `tzdb-bundle-platform`) and Rune debug-assertions
+      workaround (`rune-runtime-paint`).
+- [ ] 20.2 Country dialing codes and phone-number formatting in `tgrs-core::countries`.
+- [ ] 20.3 Sign-in backend detours (go back, switch QR/phone while waiting, resend code via SMS)
+      and `grammers` 5-minute QR timeout fix across `tgrs-core`, `tgrs-client`, `tgrs-engine`,
+      `tgrs-tdlib`, and `tgrs-app`.
+- [ ] 20.4 Richer shared view-model metadata in `tgrs-app::session::view_model` (per-message
+      time/day, grouping start/end with configurable window, reply sender/preview, edited message
+      preview, current user identity).
+
+### M21. Purge `signs.ttf` binary font with SVG icons
+
+- [ ] 21.1 Add plain-text `assets/icons/check_double.svg` and `assets/icons/star.svg`, remove
+      `assets/fonts/signs.ttf`, `assets/fonts/signs.py`, and `tgrs_assets::fonts::SIGNS`, and
+      render read receipts and custom-emoji reaction badges via SVG icons in all four GUI
+      frontends (`tgrs-ratatui` keeps terminal glyphs).
+
+### M22. Shared multi-step sign-in across all four GUI frontends
+
+- [ ] 22.1 Reworked multi-step sign-in state machine and view models in `tgrs-app::session::auth`
+      (welcome page, QR code, phone number with searchable country picker and formatting, code
+      input with SMS resend, 2FA password keeping the show-password toggle, registration, and back
+      navigation at every step), tested without a toolkit.
+- [ ] 22.2 Wire multi-step sign-in into `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, and `tgrs-xilem`
+      styled with `theme.toml`.
+
+### M23. `theme.toml` UX knobs, categorized Settings, menu icons, and Send menu (`tgrs-app`)
+
+- [ ] 23.1 Extend `theme.toml` with reversible defaults for the reworked UX: `[chat]`
+      (`bubble_tails`, `group_window_secs`), `[panels.status]` (`style = "toast" | "bar"`),
+      `[panels.info]` (`mode = "modal" | "panel"`), and `[panels.chats]` (`topics_avatar_strip`).
+- [ ] 23.2 Shared categorized Settings pages (Privacy & Security, Chat Settings, Advanced,
+      Shortcuts), `MenuItem::icon`, and `Menu::Send` ("Send without sound") in `tgrs-app::session`,
+      keeping `tgrs-ratatui` popups compatible.
+
+### M24. Reworked UX across all four GUI frontends
+
+- [ ] 24.1 `tgrs-rune-ui` and `tgrs-rune`: grouped bubble corners & tails, inline meta, toasts +
+      right-click Send menu, menu icons, avatar-only chat strip beside forum topics, 3rd-column
+      profile / centered modal overlay layer, and categorized Settings.
+- [ ] 24.2 `tgrs-egui-ui` and `tgrs-egui`: matching UX rework and tests.
+- [ ] 24.3 `tgrs-gpui-ui` and `tgrs-gpui`: matching UX rework and tests.
+- [ ] 24.4 `tgrs-xilem-ui` and `tgrs-xilem`: matching UX rework and tests.
+- [ ] 24.5 Docs, changelog commit, stress tests (`scripts/stress.sh 20`), release `--demo`
+      verification, and full `scripts/gates.sh`.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
