@@ -29,12 +29,22 @@ impl TelegramApp {
         let mut vm = self.session.drawer_vm()?;
         let title = std::mem::take(&mut vm.title);
         let subtitle = std::mem::take(&mut vm.subtitle);
+        let back = vm.back.take();
         let words = titles(&*title, subtitle, P::text_secondary());
         let close = icon_button(Icon::Close.path(), false);
-        let head = row()
+        let mut head = row()
             .h(self.settings.theme.panels.get(Panel::Header).size)
             .px(14.0)
-            .items_center()
+            .gap(Size::xs())
+            .items_center();
+        if let Some(back_action) = back {
+            head = head.child(
+                icon_button(Icon::Back.path(), false)
+                    .key("drawer-back")
+                    .on_press(run(back_action)),
+            );
+        }
+        let head = head
             .child(words)
             .child(close.on_press(run(Action::CloseOverlay)));
         let body = col()
@@ -44,6 +54,32 @@ impl TelegramApp {
             .scroll(ScrollSpec::default())
             .child(self.drawer_body(vm).key(title.clone()).padding(Size::md()));
         Some(place.child(head).child(body))
+    }
+
+    /// The active non-profile overlay shown in a centered dimmed modal layer when
+    /// `[panels.info] mode = "modal"`.
+    pub(crate) fn modal_overlay(&self) -> Option<El> {
+        if !self.session.modal_overlay(&self.settings.theme.panels) {
+            return None;
+        }
+        let card = col()
+            .key("modal-card")
+            .w(440.0)
+            .max_h(560.0)
+            .radius(12.0)
+            .fill(P::surface())
+            .border(1.0, P::popover_border())
+            .shadow(4.0, 24.0, P::bg().alpha(0.6));
+        let card = self.drawer(card)?;
+        Some(
+            col()
+                .key("modal-layer")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .center()
+                .fill(P::bg().alpha(0.55))
+                .child(card)
+                .modal(true, |app: &mut Self| app.dispatch(Action::CloseOverlay)),
+        )
     }
 
     fn drawer_body(&self, vm: DrawerVm) -> El {

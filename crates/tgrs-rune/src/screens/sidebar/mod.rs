@@ -79,7 +79,24 @@ impl TelegramApp {
         let vm = self.session.chat_list_vm();
         if let Some(topics) = vm.topics {
             let height = self.settings.theme.panels.get(Panel::Header).size;
-            return place.key("topics").children(topics_pane(topics, height));
+            let topics_col = col()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .h_full()
+                .children(topics_pane(topics, height));
+            if self.settings.theme.panels.topics_avatar_strip && !vm.chats.is_empty() {
+                let strip = self.avatar_strip(&vm.chats);
+                return place.key("topics").child(
+                    row()
+                        .grow(1.0)
+                        .h_full()
+                        .min_h(0.0)
+                        .child(strip)
+                        .child(topics_col),
+                );
+            }
+            return place.key("topics").child(topics_col);
         }
         let filter = self.text_box(Input::ChatFilter, t!("gui-search"), Look::Search);
         let [before, after] = self.buttons(Panel::Chats);
@@ -92,6 +109,53 @@ impl TelegramApp {
             .child(filter.grow(1.0).shrink())
             .children(after);
         place.child(filter).child(chats(vm.chats))
+    }
+
+    fn avatar_strip(&self, chats: &[ChatRowVm]) -> El {
+        let items = chats.iter().map(|chat| {
+            let picture = chat
+                .avatar
+                .as_deref()
+                .and_then(|path| self.picture(path, 38.0));
+            let face = Avatar {
+                face: match &picture {
+                    Some(p) => Face::Picture(p.pixels()),
+                    None => Face::Text(&chat.initials),
+                },
+                color: P::peer(chat.avatar_seed),
+                online: chat.online,
+            };
+            let bg = if chat.selected {
+                P::surface_selected()
+            } else {
+                P::surface()
+            };
+            pressable(el().size(48.0, 48.0).center().radius(10.0))
+                .key(format!("strip-{}", chat.chat_id))
+                .label(&chat.name)
+                .fill(bg)
+                .hover_fill(P::surface_hover())
+                .child(tgrs_rune_ui::atoms::avatar::avatar(face, 38.0))
+                .on_press(run(Action::OpenChat(chat.chat_id)))
+        });
+        row()
+            .h_full()
+            .shrink_by(0.0)
+            .child(
+                col()
+                    .w(56.0)
+                    .h_full()
+                    .shrink_by(0.0)
+                    .py(6.0)
+                    .gap(4.0)
+                    .items_center()
+                    .child(
+                        list("chat-avatar-strip")
+                            .w_full()
+                            .child(col().gap(4.0).items_center().children(items)),
+                    ),
+            )
+            .child(el().w(1.0).h_full().fill(P::border()))
     }
 
     fn chat_row(&self, chat: &ChatRowVm) -> El {

@@ -3,6 +3,7 @@
 
 use rune::{Align, El, Side, col, el, row};
 use tgrs_app::session::Action;
+use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::button::{emoji_button, menu_item},
     tokens::{Control, NightPalette as P, Style},
@@ -26,7 +27,7 @@ impl TelegramApp {
             menu = menu.child(row().gap(4.0).children(reactions)).child(line);
         }
         let items = vm.items.into_iter().enumerate().map(|(i, item)| {
-            let entry = menu_item(item.label, item.danger)
+            let entry = menu_item(item.icon.map(Icon::path), item.label, item.danger)
                 .key(i.to_string())
                 .on_press(run(item.action));
             if i == 0 { entry.autofocus() } else { entry }

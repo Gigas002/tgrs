@@ -336,6 +336,35 @@ impl TelegramApp {
         Some(bar.child(line(&status.text, Size::small(), color)))
     }
 
+    /// Floating transient status toast when `[panels.status] style = "toast"`.
+    fn status_toast(&self) -> Option<El> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_toast(panels)?;
+        let (bg, fg) = if status.is_error {
+            (NightPalette::danger(), NightPalette::on_accent())
+        } else {
+            (
+                NightPalette::surface_elevated(),
+                NightPalette::text_primary(),
+            )
+        };
+        let pill = rune::el()
+            .key("status-toast")
+            .px(14.0)
+            .py(8.0)
+            .radius(Size::pill())
+            .fill(bg)
+            .border(1.0, NightPalette::popover_border())
+            .shadow(2.0, 12.0, NightPalette::bg().alpha(0.5))
+            .child(line(&status.text, Size::small(), fg));
+        Some(
+            row()
+                .pin(Some(0.0), None, Some(0.0), Some(18.0))
+                .justify_center()
+                .child(pill),
+        )
+    }
+
     /// The key of row `row` of the timeline, which stays with what it shows.
     pub(crate) fn row_key(&self, row: usize) -> String {
         let timeline = &self.session.timeline;
@@ -478,7 +507,10 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         .children(over)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
-    root.children(app.picker()).children(app.context_menu())
+    root.children(app.status_toast())
+        .children(app.modal_overlay())
+        .children(app.picker())
+        .children(app.context_menu())
 }
 
 #[cfg(test)]

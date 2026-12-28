@@ -223,6 +223,9 @@ impl TelegramApp {
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
+            grouped: m.grouped,
+            last_in_group: m.last_in_group,
+            tails: self.settings.theme.chat.bubble_tails,
             max_width,
         };
         let message_id = m.id;
@@ -585,9 +588,10 @@ fn reply_bar(m: &MessageVm) -> Color {
 }
 
 fn reply_quote(m: &MessageVm, reply: &ReplyVm) -> El {
+    let sender_color = reply.sender_seed.map_or_else(P::accent_text, P::peer);
     let words = col()
         .gap(1.0)
-        .child(strong_line(&*reply.sender, Size::small(), P::accent_text()))
+        .child(strong_line(&*reply.sender, Size::small(), sender_color))
         .child(line(&*reply.text, Size::small(), P::text_secondary()));
     let quoted = quote(reply.target.is_some(), reply_bar(m), words).key("reply");
     match reply.target {

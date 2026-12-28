@@ -379,7 +379,7 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
 
 ### M24. Reworked UX across all four GUI frontends
 
-- [ ] 24.1 `tgrs-rune-ui` and `tgrs-rune`: grouped bubble corners & tails, inline meta, toasts +
+- [x] 24.1 `tgrs-rune-ui` and `tgrs-rune`: grouped bubble corners & tails, inline meta, toasts +
       right-click Send menu, menu icons, avatar-only chat strip beside forum topics, 3rd-column
       profile / centered modal overlay layer, and categorized Settings.
 - [ ] 24.2 `tgrs-egui-ui` and `tgrs-egui`: matching UX rework and tests.

@@ -1,9 +1,9 @@
 //! The buttons the theme puts on a panel.
 
-use rune::{Align, El, Tx};
+use rune::{Align, El, PointerPress, Tx};
 use tgrs_app::{
     session::{
-        Action,
+        Action, Menu,
         view_model::button::{ButtonVm, Press},
     },
     theme::panels::{Panel, Side},
@@ -96,7 +96,17 @@ fn button(key: String, vm: ButtonVm) -> El {
     });
     let button = button.key(key.clone());
     match vm.press {
-        Press::Do(action) => button.on_press(run(*action)),
+        Press::Do(action) => {
+            let is_send = matches!(action.as_ref(), Action::SendComposer);
+            let button = button.on_press(run(*action));
+            if is_send {
+                button.on_secondary_press(|app: &mut TelegramApp, at: PointerPress, _: &mut Tx| {
+                    app.open_menu(Menu::Send, [at.x, at.y, 0.0, 0.0]);
+                })
+            } else {
+                button
+            }
+        }
         Press::Picker => button.on_press(run(Action::TogglePicker)),
         Press::Menu(menu) => button.on_press(move |_: &mut TelegramApp, tx: &mut Tx| {
             tx.read_layout(key.clone(), move |app: &mut TelegramApp, rect, _| {

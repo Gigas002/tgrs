@@ -46,11 +46,19 @@ impl TelegramApp {
         }
         if let Some(banner) = vm.banner {
             let close = icon_button(Icon::Close.path(), false);
-            let words = line(banner.text, Size::small(), P::accent_text()).grow(1.0);
+            let mut words = col().grow(1.0).shrink().gap(1.0).child(strong_line(
+                banner.title,
+                Size::small(),
+                P::accent_text(),
+            ));
+            if !banner.snippet.is_empty() {
+                words = words.child(line(banner.snippet, Size::small(), P::text_secondary()));
+            }
             let banner = row()
                 .key("banner")
                 .px(14.0)
-                .py(2.0)
+                .py(4.0)
+                .gap(8.0)
                 .items_center()
                 .fill(P::surface())
                 .child(words)
