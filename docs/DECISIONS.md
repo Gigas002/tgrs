@@ -765,3 +765,12 @@ The file's changes are found by looking at it once a second, not with a file wat
 **Why**: it also works for a file that appears later, that an editor replaces, or that is a link
 into another directory (dotfile managers), each of which needs care with `inotify`, and it adds no
 dependency. **Cost**: up to a second until a change shows, and one `stat` a second.
+
+## 2026-12-28 tgrs-xilem leaves out fonts made of pictures
+
+**Decision**: fonts whose glyphs are pictures (`CBDT` or `sbix` tables and no `COLR`), such as Noto
+Color Emoji, are not given to Masonry; an emoji only they have is an empty box. **Why**:
+`vello_gpu` 0.5 draws such glyphs only from its glyph atlas, which `imaging_vello_gpu` 0.0.4 never
+turns on, and panics otherwise: one emoji on the screen closed the app. **Alternatives**: classic
+Vello, which draws them (it is slower: see "`tgrs-xilem` draws with `imaging_vello_gpu`"); a fork
+of `imaging_vello_gpu`. **To go** when a version of it turns the atlas on.
