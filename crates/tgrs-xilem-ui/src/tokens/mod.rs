@@ -10,7 +10,7 @@ pub mod theme;
 pub mod typeface;
 pub mod typography;
 
-pub use control::{Control, Controls, Style};
+pub use control::{Control, Controls, Style, sides};
 pub use palette::Palette;
 pub use properties::default_properties;
 pub use spacing::Spacing;

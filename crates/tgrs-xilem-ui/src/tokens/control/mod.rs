@@ -68,8 +68,8 @@ impl Style {
     }
 }
 
-/// `x` at the sides, `y` over and under.
-pub(crate) fn sides([x, y]: [f64; 2]) -> Padding {
+/// The padding `x` at the sides, `y` over and under.
+pub fn sides([x, y]: [f64; 2]) -> Padding {
     Padding::from_vh(Length::px(y), Length::px(x))
 }
 

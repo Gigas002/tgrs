@@ -35,7 +35,7 @@ use xilem::{
 
 use crate::state::AppState;
 
-/// The 68 px folders rail: the menu button and the folders with their unread counts.
+/// The folders rail: the menu button and the folders with their unread counts.
 pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let vm = state.chat_list.as_ref();
     let menu_open = vm.is_some_and(|v| v.menu_open);
@@ -81,13 +81,17 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
         })
         .collect();
 
+    let items = flex_col(items)
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(4.0));
     flex_col((
         svg_icon_button(Icon::Menu.svg(), menu_open, theme, |s: &mut AppState| {
             s.dispatch(Action::Open(Open::MainMenu));
         }),
-        flex_col(items)
-            .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::px(4.0)),
+        portal(items)
+            .constrain_horizontal(true)
+            .dims(Dim::Stretch)
+            .flex(1.0),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(10.0))

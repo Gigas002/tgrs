@@ -1,19 +1,16 @@
-//! Bottom status toast/banner atom.
+//! The status bar's text.
 
 use crate::atoms::label::label;
 use xilem::{
     WidgetView,
-    masonry::{
-        layout::Length,
-        properties::{Padding, types::CrossAxisAlignment},
-    },
+    masonry::{layout::Dim, properties::types::CrossAxisAlignment},
     style::Style,
-    view::{flex_col, flex_row},
+    view::flex_row,
 };
 
-use crate::{atoms::divider::h_divider, tokens::Theme};
+use crate::tokens::{Theme, control::sides};
 
-/// Subtle bottom status toast/banner with a single top hairline divider.
+/// What is going on, or went wrong if `is_error`.
 pub fn status_banner<State: 'static>(
     text: String,
     is_error: bool,
@@ -24,16 +21,8 @@ pub fn status_banner<State: 'static>(
     } else {
         theme.palette.text_secondary
     };
-    flex_col((
-        h_divider(theme),
-        flex_row((label(text).text_size(theme.typography.small).color(fg),))
-            .cross_axis_alignment(CrossAxisAlignment::Center)
-            .padding(Padding::from_vh(
-                Length::px(4.0),
-                Length::px(theme.spacing.md),
-            ))
-            .background_color(theme.palette.surface),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-    .gap(Length::px(0.0))
+    flex_row((label(text).text_size(theme.typography.small).color(fg),))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .padding(sides([theme.spacing.md, 0.0]))
+        .width(Dim::Stretch)
 }
