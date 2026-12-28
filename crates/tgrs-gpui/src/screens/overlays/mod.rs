@@ -88,7 +88,7 @@ impl TelegramApp {
                 .rounded_full()
                 .overflow_hidden()
                 .child(img(path).size(px(72.)).object_fit(ObjectFit::Cover)),
-            None => avatar_circle(p.initials, NightPalette::peer(p.chat_id), 72.0, false),
+            None => avatar_circle(p.initials, NightPalette::peer(p.chat_id), px(72.0), false),
         };
         div()
             .flex()
@@ -250,7 +250,7 @@ impl TelegramApp {
                             .child(avatar_circle(
                                 m.initials,
                                 NightPalette::peer(m.user_id),
-                                34.0,
+                                px(34.0),
                                 m.online,
                             ))
                             .child(

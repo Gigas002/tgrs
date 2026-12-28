@@ -47,7 +47,7 @@ fn an_own_value_replaces_the_token() {
     assert_eq!(tokens.find_size("no.such"), None);
 }
 
-/// Everything in the `src` folders of the crates called `names`.
+/// Everything in the folders `names` of `crates/`.
 fn sources(names: &[&str]) -> String {
     fn read(dir: &std::path::Path, all: &mut String) {
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -62,20 +62,53 @@ fn sources(names: &[&str]) -> String {
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut all = String::new();
     for name in names {
-        read(&crates.with_file_name(name).join("src"), &mut all);
+        read(&crates.with_file_name(name), &mut all);
     }
     all
+}
+
+/// What `roles` calls the token `name`: `bg` for `bg = "surface.bg",`.
+fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
+    let end = format!(" = \"{name}\",");
+    roles
+        .lines()
+        .find_map(|line| line.trim().strip_suffix(&end))
 }
 
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {
     // To go when Xilem marks messages as the others do (docs/PLAN.md, M17)
     let later = "message.selectedBg";
-    let used = sources(&["tgrs-egui-ui"]);
-    for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
-        // The compact mode's are chosen by `Tokens::size`
-        if name != later && !name.starts_with("spaceCompact.") {
-            assert!(used.contains(&format!("\"{name}\"")), "{name} isn't used");
+    // The elements of `[fonts]` have these
+    let fonts = sources(&["tgrs-app/src/theme/fonts"]);
+    for (design, frontend) in [("tgrs-egui-ui", "tgrs-egui"), ("tgrs-gpui-ui", "tgrs-gpui")] {
+        let roles = sources(&[&format!("{design}/src/tokens")]);
+        let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
+        for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
+            // The compact mode's are chosen by `Tokens::size`
+            if name == later
+                || name.starts_with("spaceCompact.")
+                || fonts.contains(&format!("\"{name}\""))
+            {
+                continue;
+            }
+            if name.starts_with("peer.") {
+                assert!(roles.contains(&format!("\"{name}\"")), "{design}: {name}");
+                continue;
+            }
+            let role = role(&roles, name);
+            let role = role.unwrap_or_else(|| panic!("{design} has no role for {name}"));
+            let used = uses.match_indices(&format!("::{role}")).any(|(at, found)| {
+                let palette = ["P", "NightPalette"]
+                    .iter()
+                    .any(|p| uses[..at].ends_with(p));
+                if !palette && !uses[..at].ends_with("Size") {
+                    return false;
+                }
+                let next = uses[at + found.len()..].chars().next();
+                next.is_none_or(|c| !c.is_alphanumeric() && c != '_')
+            });
+            assert!(used, "{frontend} draws nothing with {name}");
         }
     }
 }

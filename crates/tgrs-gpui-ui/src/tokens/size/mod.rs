@@ -59,8 +59,6 @@ sizes! {
     bubble_tail = "message.radiusSmall",
     /// Width of the picture beside a message.
     message_avatar = "message.avatarSize",
-    /// Text of times and badges.
-    micro = "text.micro",
     /// Text of subtitles and snippets.
     small = "text.small",
     /// Text of messages and names.

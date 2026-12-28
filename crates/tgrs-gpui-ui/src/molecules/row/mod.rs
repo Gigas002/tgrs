@@ -21,7 +21,7 @@ pub fn two_line_row(
         .id(id)
         .px(px(12.))
         .py(px(9.))
-        .rounded(px(8.))
+        .rounded(Size::radius())
         .when(clickable, |row| {
             row.hover(|st| st.bg(NightPalette::surface_hover()))
                 .cursor_pointer()

@@ -53,6 +53,15 @@ fn name_color(selected: bool) -> gpui::Rgba {
         .unwrap_or_else(NightPalette::text_primary)
 }
 
+/// The color of the time in a row.
+fn time_color(selected: bool) -> gpui::Rgba {
+    if selected {
+        NightPalette::meta_out()
+    } else {
+        NightPalette::text_date()
+    }
+}
+
 /// A row of a chat or a topic, with what the theme sets for one.
 fn row(id: impl Into<gpui::ElementId>, selected: bool) -> gpui::Stateful<Div> {
     let style = Control::ChatRow.style();
@@ -111,9 +120,9 @@ impl TelegramApp {
             let active = f.active;
             let folder = f.folder;
             let fg = if active {
-                NightPalette::accent_text()
+                NightPalette::folder_active()
             } else {
-                NightPalette::text_secondary()
+                NightPalette::folder()
             };
             div()
                 .id(("rail-folder", folder as usize))
@@ -207,7 +216,7 @@ impl TelegramApp {
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(12.))
+            .px(Size::md())
             .border_b_1()
             .border_color(NightPalette::border())
             .children(left)
@@ -365,7 +374,7 @@ impl TelegramApp {
                                     div()
                                         .flex_shrink_0()
                                         .face(Typeface::time())
-                                        .text_color(meta_color(selected))
+                                        .text_color(time_color(selected))
                                         .child(t.time),
                                 ),
                         )
@@ -429,7 +438,7 @@ fn chat_row(
         None => avatar_circle(
             c.initials.clone(),
             NightPalette::peer(c.avatar_seed),
-            44.0,
+            px(44.0),
             c.online,
         ),
     });
@@ -472,7 +481,7 @@ fn chat_row(
                             div()
                                 .flex_shrink_0()
                                 .face(Typeface::time())
-                                .text_color(meta_color(selected))
+                                .text_color(time_color(selected))
                                 .child(format!("{}{}", c.read.prefix(), c.time)),
                         ),
                 )
@@ -495,7 +504,7 @@ fn chat_row(
                                         div()
                                             .flex_shrink_0()
                                             .face(Typeface::chat_preview())
-                                            .text_color(NightPalette::danger())
+                                            .text_color(NightPalette::draft())
                                             .child(t!("gui-draft")),
                                     )
                                 })

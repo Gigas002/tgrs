@@ -83,8 +83,6 @@ pub fn bind_app_keys(cx: &mut App) {
     );
 }
 
-/// Telegram Desktop's `st::msgMaxWidth`.
-pub(crate) const MSG_MAX_WIDTH: f32 = 430.0;
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// How often backend events are drained.

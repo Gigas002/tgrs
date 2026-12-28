@@ -34,7 +34,7 @@ use tgrs_gpui_ui::{
 use tgrs_i18n::t;
 
 use super::across;
-use crate::app::{MSG_MAX_WIDTH, TelegramApp};
+use crate::app::TelegramApp;
 
 fn corner_badge(count: i32) -> Div {
     unread_badge(count, false, false)
@@ -48,10 +48,10 @@ fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
         .id(id)
         .absolute()
         .bottom(px(bottom))
-        .right(px(16.))
+        .right(Size::lg())
         .size(px(38.))
         .rounded_full()
-        .bg(NightPalette::surface_elevated())
+        .bg(NightPalette::to_down())
         .border_1()
         .border_color(NightPalette::border())
         .shadow_md()
@@ -62,6 +62,15 @@ fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
         .justify_center()
         .text_size(Size::body())
         .font_weight(gpui::FontWeight::BOLD)
+}
+
+/// Beside a quote in a bubble.
+fn reply_bar(outgoing: bool) -> gpui::Rgba {
+    if outgoing {
+        NightPalette::reply_bar_out()
+    } else {
+        NightPalette::reply_bar_in()
+    }
 }
 
 /// A [`TextStyle`] as the selectable text's run.
@@ -110,7 +119,7 @@ impl TelegramApp {
         };
 
         let (left, right) = self.buttons(Panel::Header, cx);
-        let header = place(Panel::Header).px(px(16.)).justify_between();
+        let header = place(Panel::Header).px(Size::lg()).justify_between();
         let header =
             if let Some(sel) = selection {
                 header
@@ -396,15 +405,17 @@ impl TelegramApp {
         let [pad_x, pad_y] = if bare {
             [px(2.); 2]
         } else {
-            style.padding.unwrap_or([px(12.), px(7.)])
+            style
+                .padding
+                .unwrap_or([Size::bubble_x(), Size::bubble_y()])
         };
         // One corner points to who wrote it
-        let big = style.radius.unwrap_or(px(12.));
-        let small = big.min(px(4.));
+        let big = style.radius.unwrap_or_else(Size::bubble_radius);
+        let small = big.min(Size::bubble_tail());
 
         let mut bubble = div()
             .min_w_0()
-            .max_w(px(MSG_MAX_WIDTH))
+            .max_w(Size::bubble_width())
             .px(pad_x)
             .py(pad_y)
             .rounded_t(big)
@@ -444,7 +455,7 @@ impl TelegramApp {
                         .rounded(px(6.))
                         .bg(NightPalette::reply_bg())
                         .border_l_2()
-                        .border_color(NightPalette::accent_text())
+                        .border_color(reply_bar(outgoing))
                         .when(target.is_some(), |el| {
                             el.cursor_pointer()
                                 .hover(|s| s.bg(NightPalette::surface_elevated()))
@@ -497,7 +508,11 @@ impl TelegramApp {
                     .w(px(pw))
                     .h(px(ph))
                     .object_fit(ObjectFit::Contain)
-                    .rounded(px(if md.is_sticker { 0. } else { 8. }));
+                    .rounded(if md.is_sticker {
+                        px(0.)
+                    } else {
+                        Size::radius()
+                    });
                 bubble = if open {
                     bubble.child(
                         div()
@@ -518,7 +533,7 @@ impl TelegramApp {
                         .id(("open-media", mid as usize))
                         .px(px(8.))
                         .py(px(5.))
-                        .rounded(px(8.))
+                        .rounded(Size::radius())
                         .bg(NightPalette::surface_elevated())
                         .hover(|s| s.bg(NightPalette::surface_hover()))
                         .cursor_pointer()
@@ -637,7 +652,7 @@ impl TelegramApp {
                 .rounded(px(6.))
                 .bg(NightPalette::reply_bg())
                 .border_l_2()
-                .border_color(NightPalette::accent_text())
+                .border_color(reply_bar(outgoing))
                 .cursor_pointer()
                 .flex()
                 .flex_col()
@@ -756,7 +771,7 @@ impl TelegramApp {
 
         div()
             .w_full()
-            .px(px(16.))
+            .px(Size::lg())
             .pt(if m.grouped { px(2.) } else { Size::sm() })
             .pb(px(1.))
             .when(m.selected || m.highlighted, |row| {
@@ -810,11 +825,11 @@ impl TelegramApp {
                             d.child(avatar_circle(
                                 m.initials.clone(),
                                 NightPalette::peer(m.sender_seed),
-                                33.0,
+                                Size::message_avatar(),
                                 false,
                             ))
                         } else {
-                            d.child(div().w(px(33.)).flex_shrink_0())
+                            d.child(div().w(Size::message_avatar()).flex_shrink_0())
                         }
                     })
                     .child(bubble),
@@ -824,9 +839,9 @@ impl TelegramApp {
     fn render_sponsored_row(&self, s: &SponsoredVm, cx: &mut Context<Self>) -> Div {
         let chat_id = s.chat_id;
         let message_id = s.message_id;
-        div().w_full().px(px(16.)).py(px(6.)).child(
+        div().w_full().px(Size::lg()).py(px(6.)).child(
             div()
-                .max_w(px(MSG_MAX_WIDTH))
+                .max_w(Size::bubble_width())
                 .p(px(12.))
                 .rounded(px(10.))
                 .bg(NightPalette::surface())

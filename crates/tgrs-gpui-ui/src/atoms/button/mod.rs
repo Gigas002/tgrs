@@ -152,9 +152,9 @@ pub fn text_button(
     kind: ButtonKind,
     cx: &App,
 ) -> Button {
-    let raised = (P::surface_elevated(), P::surface_hover());
+    let raised = (P::surface_elevated(), P::surface_elevated_hover());
     let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::accent(), P::accent_hover())),
+        ButtonKind::Primary => (P::on_accent(), (P::button(), P::accent())),
         ButtonKind::Plain => (P::text_primary(), raised),
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (clear(), raised.0)),
@@ -193,7 +193,11 @@ pub fn chip(
     let (fg, fill, hovered) = if active {
         (P::on_accent(), P::accent(), P::accent_hover())
     } else {
-        (P::text_primary(), P::surface_elevated(), P::surface_hover())
+        (
+            P::text_primary(),
+            P::surface_elevated(),
+            P::surface_elevated_hover(),
+        )
     };
     let look = Look {
         fg,
