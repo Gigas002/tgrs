@@ -31,7 +31,8 @@ fn bundled_config_parses_when_uncommented() {
 
     let file = parse(&uncommented).unwrap();
     assert_eq!(file.tui.mouse_support, Some(true));
-    assert_eq!(file.gui.sidebar_width, Some(300.0));
+    assert_eq!(file.gui.window_width, Some(1120.0));
+    assert!(file.gui.others.is_empty());
     assert_eq!(file.logger.level, Some(LogLevel::Info));
     assert_eq!(file.logger.rotation, Some(Rotation::Daily));
     assert_eq!(file.telegram.api_id, Some(94575));
@@ -132,12 +133,13 @@ pane = "wavy"
 [ui.indicator]
 selection = ""
 
+# Not the terminal's: `tgrs_app::theme` reads it
 [palette]
 "#,
     )
     .unwrap();
     let (file, warnings) = theme::parse(&table);
-    assert_eq!(warnings.len(), 7, "{warnings:#?}");
+    assert_eq!(warnings.len(), 6, "{warnings:#?}");
     // Valid siblings still apply
     assert_eq!(
         file.highlights()[&HighlightGroup::Normal].italic,

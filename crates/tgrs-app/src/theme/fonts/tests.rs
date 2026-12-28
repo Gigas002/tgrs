@@ -42,3 +42,12 @@ fn a_wrong_font_is_skipped() {
     assert_eq!(fonts, Fonts::new(&Tokens::new(14.0, false)));
     assert_eq!(warnings.len(), 6, "{warnings:?}");
 }
+
+#[test]
+fn a_size_that_would_be_cut_is_told() {
+    for size in [9, 29] {
+        let (fonts, warnings) = read(&format!("[fonts]\nsize = {size}"));
+        assert_eq!(fonts.size, 14.0);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+}

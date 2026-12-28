@@ -1,7 +1,10 @@
 //! The folders rail, the chat list and a forum's topics, drawn from the session's
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
-use tgrs_app::session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm};
+use tgrs_app::{
+    session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm},
+    theme::panels::Panel,
+};
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::atoms::label::label;
@@ -101,9 +104,14 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
 /// The chat list with its filter box, or the open forum's topics.
 pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
     if let Some(topics) = state.chat_list.as_ref().and_then(|v| v.topics.clone()) {
-        return topics_view(topics, state.settings.gui.sidebar_width, theme).boxed();
+        return topics_view(
+            topics,
+            f64::from(state.settings.theme.panels.get(Panel::Chats).size),
+            theme,
+        )
+        .boxed();
     }
-    let sidebar_width = state.settings.gui.sidebar_width;
+    let sidebar_width = f64::from(state.settings.theme.panels.get(Panel::Chats).size);
     let chat_count = state.chat_list.as_ref().map_or(0, |v| v.chats.len());
     let chat_list = virtual_scroll(chat_count, move |s: &mut AppState, idx: usize| {
         let Some(c) = s.chat_list.as_ref().and_then(|v| v.chats.get(idx)) else {

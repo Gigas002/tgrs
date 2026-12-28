@@ -58,9 +58,11 @@ pub fn parse(table: &toml::Table) -> (ThemeFile, Vec<String>) {
         match (section.as_str(), value.as_table()) {
             ("highlight", Some(groups)) => parser.parse_highlights(groups),
             ("ui", Some(ui)) => parser.parse_ui(ui),
-            _ => parser
+            ("highlight" | "ui", None) => parser
                 .warnings
-                .push(format!("[{section}] is unknown and was ignored")),
+                .push(format!("[{section}] must be a table and was ignored")),
+            // `tgrs_app::theme` reads the others, and tells which are unknown
+            _ => {}
         }
     }
     (parser.theme, parser.warnings)

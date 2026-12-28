@@ -5,9 +5,12 @@ use egui::{
     Align, Align2, CentralPanel, CornerRadius, Frame, Layout, Margin, Panel, Rect, Role,
     ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use tgrs_app::session::{
-    Action, Input, Menu, Open,
-    view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+use tgrs_app::{
+    session::{
+        Action, Input, Menu, Open,
+        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+    },
+    theme::panels::Panel as Place,
 };
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
@@ -38,7 +41,7 @@ fn pane(margin: Margin) -> Frame {
 impl TelegramApp {
     pub(crate) fn sidebar(&mut self, ui: &mut Ui) {
         let vm = self.session.chat_list_vm();
-        let width = self.settings.gui.sidebar_width as f32;
+        let width = self.settings.theme.panels.get(Place::Chats).size;
         if let Some(topics) = vm.topics {
             Panel::left("sidebar")
                 .exact_size(width)
@@ -109,7 +112,7 @@ impl TelegramApp {
             // Remembered, to be forgotten with the others
             let _ = self.picture(path);
         }
-        let avatar = self.settings.gui.show_avatars.then(|| Avatar {
+        let avatar = self.settings.theme.chat.avatars.then(|| Avatar {
             face: match &chat.avatar {
                 Some(path) => Face::File(path),
                 None => Face::Text(&chat.initials),

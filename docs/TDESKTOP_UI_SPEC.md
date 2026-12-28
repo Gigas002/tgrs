@@ -30,7 +30,7 @@ Status key:
   `tgrs-xilem-ui`, `tgrs-ratatui-ui`) derive their palette, spacing, radii, and component
   anatomy from one shared specification.
 - **Zero bundled fonts**: All frontends use system fonts only, configured via
-  `[gui].font_family` in `config.toml` (never bundled inside binaries).
+  `[fonts]` in `theme.toml` (never bundled inside binaries).
 
 ---
 
@@ -40,7 +40,7 @@ Status key:
 | --- | --- | --- | --- | --- | --- |
 | 2-column (Sidebar + Chat) layout | `MainWidget` | `[x]` | `[x]` | `[x]` | |
 | Persistent 3rd column (Right Info Panel) on wide windows | `info_wrap_widget.cpp` (`columnMinimalWidthThird = 292px`) | `[~]` | `[~]` | `N/A` | Currently opens as overlay drawer; should dock as persistent 3rd column when width >= 1100px |
-| Resizable sidebar splitter (`ResizeArea`) | `ui/resize_area.h` | `[ ]` | `[ ]` | `[ ]` | Currently fixed to `gui.sidebar_width` |
+| Resizable sidebar splitter (`ResizeArea`) | `ui/resize_area.h` | `[ ]` | `[ ]` | `[ ]` | Fixed to `[panels.chats] size` of `theme.toml` |
 | Dedicated vertical left Folders Rail (68px `#0E1621`, `☰`, 6 folders, unread badges) | `window_filters_menu.cpp` (`sideBarBg = #0e1621`) | `[x]` | `[x]` | `[x]` | Vertical 68px rail in GPUI & Xilem; `[` / `]` folder tabs bar in Ratatui |
 | Forum topics sub-column | `dialogs_main_list` + forum topics | `[x]` | `[~]` | `[x]` | GPUI has dedicated topics sub-column; Xilem uses overlay |
 | Multi-account switcher in Main Menu | `tray_accounts_menu.cpp`, `Command::ShowAccount1..6` | `[ ]` | `[ ]` | `[ ]` | Single TDLib session per `database_dir` |

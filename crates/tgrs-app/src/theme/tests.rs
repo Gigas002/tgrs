@@ -93,3 +93,43 @@ fn a_compact_chat_has_smaller_gaps() {
     assert!(!theme.chat.avatars);
     assert_eq!(theme.chat.media_max_width, 200.0);
 }
+
+#[test]
+fn the_example_shows_every_default() {
+    let example = include_str!("../../../../examples/theme.toml");
+    let shared = &example[..example.find("## The terminal").unwrap()];
+    let uncomment = |line: &'static str| match line.strip_prefix("# ") {
+        // Examples that are no defaults have more space before them
+        Some(rest) if rest.starts_with(['[', '"']) || rest.contains(" = ") => rest,
+        _ => "",
+    };
+    let lines: Vec<_> = shared.lines().map(uncomment).collect();
+    let lines = lines.iter().filter(|line| !line.starts_with(' '));
+    let toml: String = lines.flat_map(|line| [line, "\n"]).collect();
+    let (theme, warnings) = read(&toml);
+    assert_eq!(warnings, [""; 0]);
+    let night = Theme::default();
+    assert_eq!(theme.fonts, night.fonts);
+    assert_eq!(theme.background, night.background);
+    assert_eq!(theme.chat, night.chat);
+    assert_eq!(theme.panels, night.panels);
+    // Every token is there, with its value
+    let file: toml::Table = toml::from_str(&toml).unwrap();
+    for section in ["colors", "sizes"] {
+        for name in file[section].as_table().unwrap().keys() {
+            assert_eq!(theme.tokens.find_color(name), night.tokens.find_color(name));
+            assert_eq!(theme.tokens.find_size(name), night.tokens.find_size(name));
+        }
+    }
+    let count = |section: &str| file[section].as_table().unwrap().len();
+    assert_eq!((count("colors"), count("sizes")), (49, 24));
+    for name in ["fonts", "panels"] {
+        assert!(file.contains_key(name), "{name}");
+    }
+    for control in controls::Control::ALL {
+        assert!(shared.contains(control.name()), "{}", control.name());
+    }
+    for (action, _) in buttons::actions() {
+        assert!(shared.contains(action), "{action}");
+    }
+}

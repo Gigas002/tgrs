@@ -86,10 +86,10 @@
       "lg": { "$type": "dimension", "$value": "16px", "$description": "between sections" }
     },
     "spaceCompact": {
-      "xs": { "$type": "dimension", "$value": "2px", "$description": "space.xs with gui.compact_mode" },
-      "sm": { "$type": "dimension", "$value": "4px", "$description": "space.sm with gui.compact_mode" },
-      "md": { "$type": "dimension", "$value": "8px", "$description": "space.md with gui.compact_mode" },
-      "lg": { "$type": "dimension", "$value": "12px", "$description": "space.lg with gui.compact_mode" }
+      "xs": { "$type": "dimension", "$value": "2px", "$description": "space.xs with [chat] compact of theme.toml" },
+      "sm": { "$type": "dimension", "$value": "4px", "$description": "space.sm with [chat] compact of theme.toml" },
+      "md": { "$type": "dimension", "$value": "8px", "$description": "space.md with [chat] compact of theme.toml" },
+      "lg": { "$type": "dimension", "$value": "12px", "$description": "space.lg with [chat] compact of theme.toml" }
     },
     "radius": {
       "control": { "$type": "dimension", "$value": "8px", "$description": "buttons and inputs" },
@@ -98,7 +98,7 @@
     "text": {
       "micro": { "$type": "dimension", "$value": "11px", "$description": "times and badges" },
       "small": { "$type": "dimension", "$value": "12.5px", "$description": "subtitles and snippets" },
-      "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; gui.font_size sets it and scales the others" },
+      "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; [fonts] size of theme.toml sets it and scales the others" },
       "heading": { "$type": "dimension", "$value": "16px", "$description": "titles of panes and panels" },
       "title": { "$type": "dimension", "$value": "22px", "$description": "the sign-in screen" }
     }

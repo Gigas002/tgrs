@@ -49,6 +49,8 @@ fn main() -> ExitCode {
         }
     };
 
+    settings.log_warnings();
+
     if cli.command == Some(Command::Logout) {
         return match run_logout(&settings) {
             Ok(()) => {
@@ -68,7 +70,7 @@ fn main() -> ExitCode {
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
-    let tokens = settings.gui.tokens();
+    let tokens = settings.theme.tokens.clone();
     NightPalette::install(|name| tokens.color(name));
     Space::install(|name| tokens.size(name));
     let win_w = settings.gui.window_width as f32;
@@ -80,7 +82,8 @@ fn main() -> ExitCode {
         })
         .run(move |cx| {
             gpui_component::init(cx);
-            let mut fonts = Fonts::load(&settings.gui.font_family, &settings.gui.fonts_fallback);
+            let mut fonts =
+                Fonts::load(&settings.theme.fonts.family, &settings.theme.fonts.fallback);
             install_fallback(fonts.families().into_iter().skip(1).collect());
             // GPUI finds the others itself
             if let Err(e) = cx.text_system().add_fonts(vec![SIGNS.into()]) {
@@ -126,13 +129,13 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use tgrs_app::settings::Gui;
+    use tgrs_app::theme::Theme;
 
     use super::*;
 
     #[test]
     fn every_token_of_the_design_system_exists() {
-        let tokens = Gui::default().tokens();
+        let tokens = Theme::default().tokens;
         NightPalette::install(|name| tokens.color(name));
         Space::install(|name| tokens.size(name));
         assert_ne!(NightPalette::peer(1), NightPalette::peer(2));

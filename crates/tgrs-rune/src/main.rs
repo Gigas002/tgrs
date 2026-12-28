@@ -12,7 +12,8 @@ use clap::Parser;
 use rune::{App, AppSpec, Waker};
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
-    settings::{Gui, SharedSettings},
+    settings::SharedSettings,
+    theme::Theme,
 };
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_client::store::Store;
@@ -28,18 +29,18 @@ use crate::{
 };
 
 /// Fills the design system in with the shared tokens and icons.
-fn install_design(gui: &Gui) {
-    let tokens = gui.tokens();
+fn install_design(theme: &Theme) {
+    let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
     Size::install(|name| tokens.size(name));
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
 }
 
-/// The fonts the settings ask for, and their families; Rune looks for no others. They are
+/// The fonts the theme asks for, and their families; Rune looks for no others. They are
 /// used until the program ends, and stay mapped into memory as long.
-fn fonts(gui: &Gui) -> (&'static [&'static [u8]], Families) {
+fn fonts(theme: &Theme) -> (&'static [&'static [u8]], Families) {
     rune::text::set_system_fonts(false);
-    let mut fonts = Fonts::load(&gui.font_family, &gui.fonts_fallback);
+    let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
     let files: Vec<&[u8]> = fonts
         .files()
         .into_iter()
@@ -90,6 +91,8 @@ fn main() -> ExitCode {
         }
     };
 
+    settings.log_warnings();
+
     if cli.command == Some(Command::Logout) {
         return match run_logout(&settings) {
             Ok(()) => {
@@ -103,14 +106,14 @@ fn main() -> ExitCode {
         };
     }
 
-    install_design(&settings.gui);
+    install_design(&settings.theme);
     let store = Arc::new(Store::default());
     let RunningBackend {
         commands,
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
-    let (files, families) = fonts(&settings.gui);
+    let (files, families) = fonts(&settings.theme);
     let app = TelegramApp::new(settings, store, commands, events, Some(families));
     // The arguments are this program's, not Rune's
     let run = window(app, files, Some(setup))

@@ -27,7 +27,7 @@ mod tests;
 pub use keymap::{ActionBinding, KeyMap, Keymap, KeymapError, is_plain_char};
 pub use tgrs_app::settings::{
     App, DEFAULT_API_HASH, DEFAULT_API_ID, DEFAULT_LOG_KEEP, DEFAULT_PROXY_PORT,
-    DEFAULT_TDLIB_VERBOSITY, Dirs, Gui, Logging, Media, Notifications, QuietHours, resolve_editor,
+    DEFAULT_TDLIB_VERBOSITY, Dirs, Logging, Media, Notifications, QuietHours, resolve_editor,
 };
 pub use theme::{BorderSurface, HighlightGroup, Theme};
 
@@ -67,8 +67,6 @@ pub struct Settings {
     pub dirs: Dirs,
     /// `[app]` + `[tui]`.
     pub app: App,
-    /// `[gui]`.
-    pub gui: Gui,
     /// `[logger]`.
     pub logging: Logging,
     /// `[telegram]`: what TDLib starts with.
@@ -164,6 +162,7 @@ impl Settings {
         let shared = SharedSettings::resolve(
             SharedCliOverrides {
                 config: cli.config,
+                theme: cli.theme.clone(),
                 log_dir: cli.log_dir,
                 log_level: cli.log_level,
             },
@@ -186,11 +185,11 @@ impl Settings {
         )?
         .unwrap_or_default();
         let theme = theme::resolve(&theme_file, &mut warnings);
+        warnings.splice(0..0, shared.warnings);
 
         Ok(Self {
             dirs: shared.dirs,
             app: shared.app,
-            gui: shared.gui,
             logging: shared.logging,
             telegram: shared.telegram,
             tdlib_log: shared.tdlib_log,

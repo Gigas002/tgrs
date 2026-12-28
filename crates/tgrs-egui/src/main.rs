@@ -12,7 +12,8 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
-    settings::{Gui, SharedSettings},
+    settings::SharedSettings,
+    theme::Theme,
 };
 use tgrs_assets::{
     Icon,
@@ -31,16 +32,16 @@ use crate::{
 };
 
 /// Fills the design system in with the shared tokens and icons.
-fn install_design(gui: &Gui) {
-    let tokens = gui.tokens();
+fn install_design(theme: &Theme) {
+    let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
     Size::install(|name| tokens.size(name));
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
 }
 
-/// The fonts the settings ask for.
-fn fonts(gui: &Gui) -> tokens::Fonts {
-    let mut fonts = Fonts::load(&gui.font_family, &gui.fonts_fallback);
+/// The fonts the theme asks for.
+fn fonts(theme: &Theme) -> tokens::Fonts {
+    let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
     let (text, code) = (fonts.text(), fonts.code());
     let rest: Vec<_> = fonts.families().into_iter().skip(1).collect();
     let mut font = |family: &str, bold| fonts.font(family, bold).map(font_file);
@@ -81,6 +82,8 @@ fn main() -> ExitCode {
         }
     };
 
+    settings.log_warnings();
+
     if cli.command == Some(Command::Logout) {
         return match run_logout(&settings) {
             Ok(()) => {
@@ -115,8 +118,8 @@ fn main() -> ExitCode {
         "tgrs-egui",
         options,
         Box::new(move |cc| {
-            install_design(&settings.gui);
-            install_theme(&cc.egui_ctx, fonts(&settings.gui));
+            install_design(&settings.theme);
+            install_theme(&cc.egui_ctx, fonts(&settings.theme));
             cc.egui_ctx.add_plugin(clipboard::Copying);
             // egui draws only when something happens: the backend's events have to wake it
             let (sender, received) = std::sync::mpsc::channel();

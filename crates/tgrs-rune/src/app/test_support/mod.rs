@@ -55,7 +55,7 @@ impl DemoApp {
         };
         let home = |name: &str| (name == "HOME").then(|| OsString::from(dir));
         let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
-        crate::install_design(&settings.gui);
+        crate::install_design(&settings.theme);
         let store = Arc::new(Store::default());
         let (commands, asked) = unbounded_channel();
         let (to_app, received) = unbounded_channel();

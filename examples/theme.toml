@@ -1,5 +1,235 @@
-# tgrs theme: copy to $XDG_CONFIG_HOME/tgrs/theme.toml and uncomment what you
-# want to change. Without this file tgrs follows your terminal's colors.
+# tgrs's look and layout: copy to $XDG_CONFIG_HOME/tgrs/theme.toml, or name another file
+# with --theme, and uncomment what you want to change. What a line holds is the default.
+#
+# The first part is for the graphical frontends, the last ([ui] and [highlight]) for the
+# terminal's. Invalid entries are skipped with a warning in the log.
+#
+# A color is "#RRGGBB", "#RRGGBBAA" or a name of [palette]; sizes are in logical pixels.
+
+# Names for colors, to use below:
+# [palette]
+#   blue = "#89b4fa"
+#   base = "#1e1e2e"
+
+# [colors]
+# "surface.bg" = "#0e1621"                  # sideBarBg / chat canvas backdrop
+# "surface.window" = "#17212b"              # windowBg / dialogsBg / topBarBg / historyComposeAreaBg / menuBg
+# "surface.hover" = "#202b36"               # dialogsBgOver
+# "surface.elevated" = "#232e3c"            # windowBgOver
+# "surface.active" = "#2b5278"              # dialogsBgActive
+# "surface.toDown" = "#1d2b3a"              # historyToDownBg
+# "surface.separator" = "#232f39"           # menuSeparatorFg
+# "surface.elevatedHover" = "#2d3b4d"       # hover of what is drawn on surface.elevated
+# "surface.activeHover" = "#2e5a85"         # hover of the open chat
+# "surface.border" = "#101921"              # hairline between panes
+# "surface.popoverBorder" = "#2b3948"       # border of menus and popovers
+# "text.primary" = "#f5f5f5"                # windowFg / dialogsNameFg
+# "text.secondary" = "#7f91a4"              # dialogsTextFg
+# "text.muted" = "#708499"                  # windowSubTextFg
+# "text.date" = "#8696a8"                   # dialogsDateFg
+# "text.accent" = "#6ab3f3"                 # windowActiveTextFg
+# "text.sidebar" = "#768c9e"                # sideBarTextFg
+# "text.sidebarActive" = "#64b9fa"          # sideBarTextFgActive
+# "text.onAccent" = "#ffffff"               # windowFgActive / dialogsUnreadFg
+# "accent.primary" = "#5288c1"              # windowBgActive / historySendIconFg
+# "accent.button" = "#2f6ea5"               # activeButtonBg
+# "accent.unread" = "#4082bc"               # dialogsUnreadBg
+# "accent.unreadMuted" = "#3e546a"          # dialogsUnreadBgMuted
+# "accent.online" = "#63b6ff"               # dialogsOnlineBadgeFg
+# "accent.draft" = "#ff525d"                # dialogsDraftFg
+# "accent.danger" = "#ec3942"               # attentionButtonFg
+# "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
+# "accent.warning" = "#e5b567"              # what needs attention but is not an error
+# "message.inBg" = "#182533"                # msgInBg
+# "message.outBg" = "#2b5278"               # msgOutBg
+# "message.selectedBg" = "#2e70a5"          # msgInBgSelected / msgOutBgSelected
+# "message.inDate" = "#6d7f8f"              # msgInDateFg
+# "message.outDate" = "#7da8d3"             # msgOutDateFg
+# "message.inReplyBar" = "#429bdb"          # msgInReplyBarColor
+# "message.outReplyBar" = "#65b9f4"         # msgOutReplyBarColor
+# "message.serviceBg" = "#213040d5"         # msgServiceBg
+# "message.selectionOverlay" = "#5288c138"  # over a selected message row
+# "message.textSelection" = "#5288c170"     # selected text
+# "message.replyBg" = "#0e162160"           # behind a quote inside a bubble
+# "message.codeBg" = "#0e162188"            # behind code inside a bubble
+# "message.spoiler" = "#3d4c5c"             # over a hidden spoiler
+# "peer.1" = "#fb6169"                      # historyPeer1NameFg
+# "peer.2" = "#85de85"                      # historyPeer2NameFg
+# "peer.3" = "#f3bc5c"                      # historyPeer3NameFg
+# "peer.4" = "#65bdf3"                      # historyPeer4NameFg
+# "peer.5" = "#b48bf2"                      # historyPeer5NameFg
+# "peer.6" = "#ff5694"                      # historyPeer6NameFg
+# "peer.7" = "#62d4e3"                      # historyPeer7NameFg
+# "peer.8" = "#faa357"                      # historyPeer8NameFg
+
+# Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
+# [sizes]
+# "layout.topBarHeight" = 54      # st::topBarHeight (info.style)
+# "layout.dialogsRowHeight" = 62  # st::dialogsRowHeight (dialogs.style)
+# "layout.columnMaxLeft" = 540    # st::columnMaximalWidthLeft (window.style)
+# "layout.columnMinMain" = 380    # st::columnMinimalWidthMain (window.style)
+# "layout.columnMinThird" = 292   # st::columnMinimalWidthThird (window.style)
+# "layout.infoMinWidth" = 324     # st::infoMinimalWidth (info.style)
+# "message.maxWidth" = 430        # st::msgMaxWidth (chat.style)
+# "message.minWidth" = 160        # st::msgMinWidth (chat.style)
+# "message.avatarSize" = 33       # st::msgPhotoSize (chat.style)
+# "message.paddingX" = 11         # st::msgPadding horizontal (chat.style)
+# "message.paddingY" = 8          # st::msgPadding vertical (chat.style)
+# "message.radiusLarge" = 16      # st::bubbleRadiusLarge (chat.style)
+# "message.radiusSmall" = 6       # grouped / tail corner radius
+# "space.xs" = 4                  # inside a control
+# "space.sm" = 8                  # between related items
+# "space.md" = 12                 # padding of a panel
+# "space.lg" = 16                 # between sections
+# "radius.control" = 8            # buttons and inputs
+# "radius.pill" = 18              # chips, badges and the search box
+# "text.micro" = 11               # times and badges
+# "text.small" = 12.5             # subtitles and snippets
+# "text.body" = 14                # messages and names; [fonts] size sets it and scales the others
+# "text.heading" = 16             # titles of panes and panels
+# "text.title" = 22               # the sign-in screen
+
+# [fonts]
+# family = "sans-serif"
+# The fonts for what a family has no character for, in this order; no other font of the
+# system is looked at, and a character none of these has is an empty box. "monospace" is
+# what code is written in. Add a family for each script you read, e.g. "Noto Sans CJK JP".
+# fallback = ["sans-serif", "monospace", "emoji"]
+# The size of messages, from 10 to 28; the other texts follow it.
+# size = 14
+
+# Each element may have a family, a size and a weight of its own. Without a family it has
+# the one above, and code the monospace one.
+# [fonts.message]
+# size = 14
+# bold = false
+# [fonts.sender]
+# size = 12.5
+# bold = true
+# [fonts.time]
+# size = 11
+# bold = false
+# [fonts.chat_name]
+# size = 14
+# bold = true
+# [fonts.chat_preview]
+# size = 12.5
+# bold = false
+# [fonts.panel_title]
+# size = 14
+# bold = true
+# [fonts.panel_subtitle]
+# size = 12.5
+# bold = false
+# [fonts.folder]
+# size = 11
+# bold = false
+# [fonts.button]
+# size = 14
+# bold = false
+# [fonts.input]
+# size = 14
+# bold = false
+# [fonts.badge]
+# size = 11
+# bold = true
+# [fonts.code]
+# size = 14
+# bold = false
+#   family = "JetBrains Mono"
+
+# Behind the messages, over the color surface.bg.
+# [background]
+# The picture's path; it may start with ~ or be relative to this file.
+#   image = "wall.png"
+# cover (cuts off what is too much), contain (shows all of it), stretch, tile or center.
+# fit = "cover"
+# How much of the picture is seen, from 0 to 1.
+# opacity = 1
+
+# [chat]
+# Round pictures of people and chats.
+# avatars = true
+# Less space around chats and messages.
+# compact = false
+# The widest a picture in a message gets.
+# media_max_width = 420
+
+# The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
+# chat_row, menu. What isn't set follows the colors and the sizes above, whose names these
+# colors may be too. Buttons for the main thing to do and for deleting keep their colors.
+#   [controls.button]
+#   radius = 8
+#   padding = [12, 6]            # at the sides, over and under; or one number for both
+#   background = "surface.elevated"
+#   foreground = "text.primary"
+#   hover = "surface.hover"
+#   border = "accent.primary"
+#   border_width = 1
+
+# The panels. side is left or right for folders, chats and info, and top or bottom for the
+# others, which are over or under the messages; status is under everything. Of the panels at
+# a side, the one with the lowest order is at the edge. size is the width or the height.
+# left and right list the panel's buttons in order: one that isn't listed isn't shown.
+# [panels.folders]  # left is above the folders, right below them
+# visible = true
+# side = "left"
+# size = 68
+# order = 0
+# left = ["main_menu"]
+# right = []
+# [panels.chats]  # left and right of the search box
+# visible = true
+# side = "left"
+# size = 300
+# order = 1
+# left = []
+# right = []
+# [panels.info]  # profiles, searches and what else opens beside the chat
+# visible = true
+# side = "right"
+# size = 340
+# order = 2
+# [panels.header]  # the open chat's name
+# visible = true
+# side = "top"
+# size = 56
+# order = 3
+# left = []
+# right = ["topics", "search", "pins", "info", "menu"]
+# [panels.pinned]  # the pinned message
+# visible = true
+# side = "top"
+# size = 44
+# order = 4
+# [panels.composer]  # where you write; it grows with the text
+# visible = true
+# side = "bottom"
+# size = 50
+# order = 5
+# left = ["attach", "paste"]
+# right = ["picker", "silent", "send"]
+# [panels.status]  # what tgrs is doing
+# visible = true
+# side = "bottom"
+# size = 24
+# order = 6
+
+# Buttons of your own for the lists above, and another icon or text for tgrs's. icon is the
+# name of a file of assets/icons, without .svg. action is one of: focus_search,
+# global_search, find_chat, saved_messages, toggle_archive, next_chat, previous_chat,
+# next_folder, previous_folder, mark_read, next_mention, scroll_down, downloads,
+# sessions, storage, privacy, blocked, edit_profile, notification_settings, shortcuts.
+#   [buttons.archive]
+#   icon = "folder_archive"
+#   text = "Archive"
+#   action = "toggle_archive"
+#   [buttons.send]
+#   text = "Send"
+
+## The terminal
+#
+# Without these sections tgrs follows your terminal's colors.
 #
 # Each [highlight.<Group>] may set:
 #   link          = "<Group>" to inherit unset fields, or "none" to stop inheriting
@@ -11,8 +241,6 @@
 # ANSI name: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray,
 # light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan,
 # white. ANSI colors come from your terminal's palette.
-#
-# Invalid entries are skipped with a warning at startup.
 
 # [ui.border]
 # Shapes: plain, rounded, double, thick, light_double_dashed, heavy_double_dashed,

@@ -129,7 +129,7 @@ impl AppState {
         events: UnboundedReceiver<BackendEvent>,
         shortcuts: UnboundedReceiver<KeyPress>,
     ) -> Self {
-        let theme = crate::theme::theme(&settings.gui);
+        let theme = crate::theme::theme(&settings.theme);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
         let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {

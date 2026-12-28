@@ -7,8 +7,10 @@ use super::reader::Reader;
 #[cfg(test)]
 mod tests;
 
-/// The smallest and the largest text, in logical pixels.
+/// The smallest and the largest text of an element, in logical pixels.
 const SIZES: (f32, f32) = (6.0, 96.0);
+/// The same for the size all others follow, as [`Tokens::new`] takes it.
+const BASE_SIZES: (f32, f32) = (10.0, 28.0);
 
 macro_rules! elements {
     ($($(#[$doc:meta])* $element:ident = $name:literal, $token:literal, $bold:literal;)*) => {
@@ -126,7 +128,7 @@ impl Fonts {
     /// `size` of `[fonts]`, which the sizes of the tokens depend on.
     pub(super) fn read_size(reader: &mut Reader, fields: &toml::Table) -> Option<f32> {
         let value = fields.get("size")?;
-        reader.number("[fonts] size", value, SIZES.0, SIZES.1)
+        reader.number("[fonts] size", value, BASE_SIZES.0, BASE_SIZES.1)
     }
 
     /// Lays `[fonts]` over these, but for its `size`.

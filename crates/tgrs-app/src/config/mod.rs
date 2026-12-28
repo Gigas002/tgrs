@@ -4,6 +4,7 @@
 //! Every field is optional; precedence and defaults are applied in [`crate::settings`].
 
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
 };
@@ -85,24 +86,13 @@ pub struct TuiFile {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct GuiFile {
-    /// Font family name (fontconfig / CSS family list).
-    pub font_family: Option<String>,
-    /// The fonts for what `font_family` has no character for.
-    pub fonts_fallback: Option<Vec<String>>,
-    /// Base font size in logical pixels.
-    pub font_size: Option<f32>,
     /// Initial window width in logical pixels.
     pub window_width: Option<f64>,
     /// Initial window height in logical pixels.
     pub window_height: Option<f64>,
-    /// Chat list sidebar width in logical pixels.
-    pub sidebar_width: Option<f64>,
-    /// Show circular avatars next to chats and messages.
-    pub show_avatars: Option<bool>,
-    /// Denser spacing for chat list and messages.
-    pub compact_mode: Option<bool>,
-    /// Maximum width (logical pixels) for inline photo/sticker previews.
-    pub inline_media_max_width: Option<f64>,
+    /// Everything else, to tell what moved to `theme.toml`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[logger]`: tgrs's own log.

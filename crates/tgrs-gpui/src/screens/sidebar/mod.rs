@@ -8,9 +8,12 @@ use gpui::{
     Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, uniform_list,
 };
 use gpui_component::scroll::ScrollableElement;
-use tgrs_app::session::{
-    Action, Menu, Open,
-    view_model::chat_list::{ChatRowVm, TopicListVm},
+use tgrs_app::{
+    session::{
+        Action, Menu, Open,
+        view_model::chat_list::{ChatRowVm, TopicListVm},
+    },
+    theme::panels::Panel,
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
@@ -46,7 +49,7 @@ fn meta_color(selected: bool) -> gpui::Rgba {
 
 impl TelegramApp {
     pub(crate) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> Div {
-        let sidebar_w = self.settings.gui.sidebar_width as f32;
+        let sidebar_w = self.settings.theme.panels.get(Panel::Chats).size;
         let vm = self.session.chat_list_vm();
         if let Some(topics) = vm.topics {
             return self.render_forum_topics_sidebar(sidebar_w, topics, cx);
@@ -154,7 +157,7 @@ impl TelegramApp {
             .border_color(NightPalette::border())
             .child(search_box(&self.inputs.chat_filter).flex_1());
 
-        let avatars = self.settings.gui.show_avatars;
+        let avatars = self.settings.theme.chat.avatars;
         let chats: Rc<Vec<ChatRowVm>> = Rc::new(vm.chats);
         let chat_count = chats.len();
         let chat_list = uniform_list(

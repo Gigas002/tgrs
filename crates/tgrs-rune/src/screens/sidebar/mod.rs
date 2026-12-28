@@ -4,9 +4,12 @@
 use std::{borrow::Cow, rc::Rc};
 
 use rune::{El, GrowthSpec, PointerPress, ScrollSpec, Tx, col, el, row};
-use tgrs_app::session::{
-    Action, Input, Menu, Open,
-    view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+use tgrs_app::{
+    session::{
+        Action, Input, Menu, Open,
+        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+    },
+    theme::panels::Panel,
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
@@ -40,7 +43,7 @@ fn list(key: &'static str) -> El {
 impl TelegramApp {
     /// How wide [`Self::sidebar`] is.
     pub(crate) fn sidebar_width(&self) -> f32 {
-        let list = self.settings.gui.sidebar_width as f32;
+        let list = self.settings.theme.panels.get(Panel::Chats).size;
         match self.session.chat_list_vm().topics {
             Some(_) => list,
             None => list + RAIL,
@@ -50,7 +53,7 @@ impl TelegramApp {
     pub(crate) fn sidebar(&self) -> El {
         let vm = self.session.chat_list_vm();
         let pane = col()
-            .w(self.settings.gui.sidebar_width as f32)
+            .w(self.settings.theme.panels.get(Panel::Chats).size)
             .fill(P::surface())
             .border_sides([0.0, 1.0, 0.0, 0.0], P::border());
         if let Some(topics) = vm.topics {
@@ -76,7 +79,7 @@ impl TelegramApp {
     }
 
     fn chat_row(&self, chat: &ChatRowVm) -> El {
-        let show = self.settings.gui.show_avatars;
+        let show = self.settings.theme.chat.avatars;
         let picture = chat.avatar.as_deref().filter(|_| show);
         let picture = picture.and_then(|path| self.picture(path, 44.0));
         let avatar = show.then(|| Avatar {

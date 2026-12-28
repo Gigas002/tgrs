@@ -45,6 +45,8 @@ fn main() -> ExitCode {
         }
     };
 
+    settings.log_warnings();
+
     if cli.command == Some(Command::Logout) {
         return match run_logout(&settings) {
             Ok(()) => {
@@ -66,7 +68,7 @@ fn main() -> ExitCode {
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
 
-    let mut fonts = Fonts::load(&settings.gui.font_family, &settings.gui.fonts_fallback);
+    let mut fonts = Fonts::load(&settings.theme.fonts.family, &settings.theme.fonts.fallback);
     install_fonts(fonts.families(), fonts.code().unwrap_or_default());
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
     let state = AppState::new(settings, store, commands, events, pressed);

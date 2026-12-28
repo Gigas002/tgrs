@@ -286,14 +286,17 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 
 ### M15. egui follows the theme
 
-- [ ] 15.1 The design system's tokens can be replaced while it runs.
-- [ ] 15.2 `--theme`, colours, sizes and fonts from the theme, applied on save; the look's keys
-  leave `config.toml`.
-- [ ] 15.3 Controls. 15.4 The background. 15.5 Panels. 15.6 Buttons.
+- [x] 15.1 The design system's tokens can be replaced while it runs.
+- [x] 15.2 Every frontend: `--theme`, colours, the font and the sizes from the theme; the look's
+  keys leave `config.toml`.
+- [ ] 15.3 egui applies the theme when it is saved.
+- [ ] 15.4 The font of each element. 15.5 Controls. 15.6 The background. 15.7 Panels and buttons.
+- [ ] 15.8 Every token is used by a frontend, or goes: 23 of them, such as `message.paddingX`,
+  are read by none, and `theme.toml` must not offer what does nothing.
 
 ### M16. GPUI, M17. Xilem, M18. Rune
 
-- [ ] Each as M15, one commit a step.
+- [ ] Each as 15.3 to 15.7, one commit a step.
 
 ### M19. The TUI
 

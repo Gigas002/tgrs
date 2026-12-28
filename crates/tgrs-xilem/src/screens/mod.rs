@@ -6,6 +6,7 @@ pub mod chat;
 pub mod overlays;
 pub mod sidebar;
 
+use tgrs_app::theme::panels::Panel;
 use tgrs_xilem_ui::{
     atoms::{divider::v_divider, status_banner::status_banner},
     focus::focus_scope,
@@ -79,7 +80,9 @@ fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppStat
     flex_row((
         sized_box(folders_rail).width(Length::px(68.0)),
         v_divider(theme),
-        sized_box(sidebar).width(Length::px(state.settings.gui.sidebar_width)),
+        sized_box(sidebar).width(Length::px(f64::from(
+            state.settings.theme.panels.get(Panel::Chats).size,
+        ))),
         v_divider(theme),
         chat.flex(1.0),
         panel,
