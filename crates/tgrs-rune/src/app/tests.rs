@@ -245,3 +245,14 @@ fn an_element_has_its_own_font() {
     assert!(height(&app) > before * 1.5);
     assert_eq!(app.rect("Alice")[3], name);
 }
+
+#[test]
+fn a_theme_styles_the_controls() {
+    let mut app = DemoApp::in_chat("Alice");
+    let text = |app: &DemoApp| app.rect("Notice how short");
+    let send = |app: &DemoApp| app.rect("send")[2];
+    let (before, small) = (text(&app)[0], send(&app));
+    app.theme_is("[controls.bubble_in]\npadding = [40, 30]\n[controls.icon_button]\npadding = 12");
+    assert_eq!(text(&app)[0], before + 28.0);
+    assert_eq!((small, send(&app)), (34.0, 44.0));
+}
