@@ -153,8 +153,8 @@
 # avatars = true
 # Less space around chats and messages.
 # compact = false
-# The widest a picture in a message gets.
-# media_max_width = 420
+# The widest a picture in a message gets, in a bubble as wide as message.maxWidth above.
+# media_max_width = 340
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
 # chat_row, menu. What isn't set follows the colors and the sizes above, whose names these

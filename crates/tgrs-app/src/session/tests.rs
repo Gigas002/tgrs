@@ -750,4 +750,8 @@ fn the_status_bar_tells_what_became_of_the_theme() {
         "{}",
         status.text
     );
+    let mut wide = crate::theme::Theme::default();
+    wide.chat.media_max_width = 500.0;
+    told(Change::Theme(Box::new(wide), Vec::new()));
+    assert_eq!(h.session.config.media_max_width, 500.0);
 }

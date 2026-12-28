@@ -253,7 +253,7 @@ border_width = 1
 [chat]
 avatars = true
 compact = false
-media_max_width = 420
+media_max_width = 340
 
 [panels.folders]                # folders, chats, header, pinned, composer, info, status
 visible = true

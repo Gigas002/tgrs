@@ -133,7 +133,7 @@ impl Default for Theme {
             chat: Chat {
                 avatars: true,
                 compact: false,
-                media_max_width: 420.0,
+                media_max_width: 340.0,
             },
             panels: Panels::new(&buttons),
             buttons,

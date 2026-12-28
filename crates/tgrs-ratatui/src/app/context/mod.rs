@@ -98,6 +98,8 @@ impl AppContext {
             unread_in_title: settings.notifications.unread_in_title,
             // The chat asks for the ones it draws
             no_pictures: true,
+            // The terminal's are as wide as its cells allow
+            media_max_width: f32::INFINITY,
         };
         let session_clock = Arc::new(SessionClock(Arc::clone(&clock)));
         let mut session = Session::new(Arc::clone(&store), config, session_clock);

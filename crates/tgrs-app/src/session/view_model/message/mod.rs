@@ -152,18 +152,19 @@ pub struct MessageVm {
     pub reply_quote: String,
 }
 
-/// The box a picture of `w`×`h` is drawn in: scaled down to fit, never below 64 px.
-pub fn media_box(w: i32, h: i32, is_sticker: bool) -> (f32, f32) {
+/// The box a picture of `w`×`h` is drawn in: scaled down to be at most `widest`, and not
+/// much higher than wide, but never below 64 px. A sticker's is always small.
+pub fn media_box(w: i32, h: i32, is_sticker: bool, widest: f32) -> (f32, f32) {
     let (max_w, max_h) = if is_sticker {
         (180.0_f32, 180.0_f32)
     } else {
-        (340.0_f32, 280.0_f32)
+        (widest, widest * 280.0 / 340.0)
     };
     if w <= 0 || h <= 0 {
         return if is_sticker {
             (160.0, 160.0)
         } else {
-            (260.0, 190.0)
+            (260.0_f32.min(widest), 190.0)
         };
     }
     let (wf, hf) = (w as f32, h as f32);
@@ -253,7 +254,7 @@ impl Session {
                 kind: m.kind,
                 image,
                 minithumbnail,
-                size: media_box(m.width, m.height, is_sticker),
+                size: media_box(m.width, m.height, is_sticker, self.config.media_max_width),
                 is_sticker,
                 file_label: (!shows_picture).then(|| {
                     format!(

@@ -71,10 +71,12 @@ fn text_runs_cover_styled_spans() {
 
 #[test]
 fn media_box_fits_and_has_a_floor() {
-    let (sw, sh) = media_box(512, 512, true);
+    let (sw, sh) = media_box(512, 512, true, 340.0);
     assert!(sw <= 180.0 && sh <= 180.0);
-    let (pw, ph) = media_box(1920, 1080, false);
+    let (pw, ph) = media_box(1920, 1080, false, 340.0);
     assert!(pw <= 340.0 && ph <= 280.0 && pw > ph);
-    assert_eq!(media_box(0, 0, false), (260.0, 190.0));
-    assert_eq!(media_box(10, 1000, false).0, 64.0);
+    assert_eq!(media_box(0, 0, false, 340.0), (260.0, 190.0));
+    assert_eq!(media_box(10, 1000, false, 340.0).0, 64.0);
+    assert_eq!(media_box(1920, 1080, false, 480.0), (480.0, 270.0));
+    assert_eq!(media_box(0, 0, false, 120.0).0, 120.0);
 }
