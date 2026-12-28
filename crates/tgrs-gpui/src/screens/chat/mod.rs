@@ -2,8 +2,8 @@
 //! message rows, drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
 use gpui::{
-    Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    Window, div, img, list, prelude::*, px,
+    AnyElement, Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ObjectFit, Window, div, img, list, prelude::*, px,
 };
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::{
@@ -14,7 +14,10 @@ use tgrs_app::{
             message::MessageVm,
         },
     },
-    theme,
+    theme::{
+        self,
+        panels::{Panel, Side},
+    },
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -30,6 +33,7 @@ use tgrs_gpui_ui::{
 };
 use tgrs_i18n::t;
 
+use super::across;
 use crate::app::{MSG_MAX_WIDTH, TelegramApp};
 
 fn corner_badge(count: i32) -> Div {
@@ -99,17 +103,15 @@ impl TelegramApp {
             is_group,
         } = vm;
         let chat_id = h.chat_id;
+        let places = self.settings.theme.panels.clone();
+        let place = |panel: Panel| {
+            let place = places.get(panel);
+            across(place.size, place.side)
+        };
 
+        let header = place(Panel::Header).px(px(16.)).justify_between();
         let header = if let Some(sel) = selection {
-            div()
-                .h(px(56.))
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .bg(NightPalette::surface())
-                .border_b_1()
-                .border_color(NightPalette::border())
+            header
                 .child(
                     div()
                         .flex()
@@ -145,16 +147,8 @@ impl TelegramApp {
                     ),
                 )
         } else {
-            div()
-                .h(px(56.))
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .justify_between()
+            header
                 .gap(px(8.))
-                .bg(NightPalette::surface())
-                .border_b_1()
-                .border_color(NightPalette::border())
                 .child(
                     div()
                         .flex_1()
@@ -232,17 +226,11 @@ impl TelegramApp {
         };
 
         let pinned_bar = pinned.map(|p| {
-            div()
+            place(Panel::Pinned)
                 .id("pinned-strip")
-                .h(px(44.))
                 .px(px(14.))
-                .bg(NightPalette::surface())
-                .border_b_1()
-                .border_color(NightPalette::border())
                 .hover(|s| s.bg(NightPalette::surface_hover()))
                 .cursor_pointer()
-                .flex()
-                .items_center()
                 .justify_between()
                 .gap(px(10.))
                 .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::CyclePinned, cx)))
@@ -336,7 +324,19 @@ impl TelegramApp {
         .flex_1()
         .w_full();
 
-        let composer_area = self.render_composer(window, cx);
+        let (mut header, mut pinned_bar) = (Some(header), pinned_bar);
+        let mut bars = |this: &mut Self, side, cx: &mut Context<Self>| -> Vec<AnyElement> {
+            let panels = this.session.panels_at(&this.settings.theme.panels, side);
+            let drawn = panels.into_iter().filter_map(|panel| match panel {
+                Panel::Header => header.take().map(IntoElement::into_any_element),
+                Panel::Pinned => pinned_bar.take().map(IntoElement::into_any_element),
+                Panel::Composer => Some(this.render_composer(window, cx).into_any_element()),
+                _ => None,
+            });
+            drawn.collect()
+        };
+        let over = bars(self, Side::Top, cx);
+        let under = bars(self, Side::Bottom, cx);
 
         let timeline_wrap = div()
             .relative()
@@ -399,10 +399,9 @@ impl TelegramApp {
                     .collect();
                 this.dispatch(Action::DropFiles(paths), cx);
             }))
-            .child(header)
-            .children(pinned_bar)
+            .children(over)
             .child(timeline_wrap)
-            .child(composer_area)
+            .children(under.into_iter().rev())
     }
 
     /// The theme's picture behind the messages.

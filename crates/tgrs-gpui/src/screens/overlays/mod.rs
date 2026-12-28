@@ -129,8 +129,10 @@ impl TelegramApp {
             )
     }
 
+    /// What is open beside the chat, in `place`.
     pub(crate) fn render_overlay_drawer(
         &mut self,
+        place: Div,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
@@ -292,13 +294,7 @@ impl TelegramApp {
         }
 
         Some(
-            div()
-                .w(px(340.))
-                .flex_shrink_0()
-                .h_full()
-                .bg(NightPalette::surface())
-                .border_l_1()
-                .border_color(NightPalette::border())
+            place
                 .flex()
                 .flex_col()
                 .child(

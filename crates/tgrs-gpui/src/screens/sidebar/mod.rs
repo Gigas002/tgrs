@@ -5,7 +5,8 @@ use std::rc::Rc;
 use tgrs_i18n::t;
 
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, ObjectFit, div, img, prelude::*, px, uniform_list,
+    Context, Div, MouseButton, MouseDownEvent, ObjectFit, Window, div, img, prelude::*, px,
+    relative, uniform_list,
 };
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::{
@@ -13,7 +14,7 @@ use tgrs_app::{
         Action, Menu, Open,
         view_model::chat_list::{ChatRowVm, TopicListVm},
     },
-    theme::panels::Panel,
+    theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
@@ -26,6 +27,7 @@ use tgrs_gpui_ui::{
     tokens::{Control, Lettered, NightPalette, Outlined, Size, Typeface},
 };
 
+use super::beside;
 use crate::app::TelegramApp;
 
 /// Behind a row, and that under the pointer.
@@ -81,23 +83,99 @@ fn meta_color(selected: bool) -> gpui::Rgba {
 }
 
 impl TelegramApp {
-    pub(crate) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> Div {
-        let sidebar_w = self.settings.theme.panels.get(Panel::Chats).size;
-        let vm = self.session.chat_list_vm();
-        if let Some(topics) = vm.topics {
-            return self.render_forum_topics_sidebar(sidebar_w, topics, cx);
+    /// The panels at the left or right `side` of the window, from its edge inwards.
+    pub(crate) fn render_beside(
+        &mut self,
+        side: Side,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Div> {
+        let panels = self.session.panels_at(&self.settings.theme.panels, side);
+        let mut drawn = Vec::new();
+        for panel in panels {
+            let place = beside(self.settings.theme.panels.get(panel).size, side);
+            match panel {
+                Panel::Folders => drawn.push(self.render_folders(place, cx)),
+                Panel::Chats => drawn.push(self.render_chats(place, cx)),
+                Panel::Info => drawn.extend(self.render_overlay_drawer(place, window, cx)),
+                Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => {}
+            }
         }
+        drawn
+    }
 
-        let folders_rail = div()
-            .w(px(68.))
-            .flex_shrink_0()
-            .h_full()
+    fn render_folders(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+        let vm = self.session.chat_list_vm();
+        let folders = vm.folders.into_iter().map(|f| {
+            let active = f.active;
+            let folder = f.folder;
+            let fg = if active {
+                NightPalette::accent_text()
+            } else {
+                NightPalette::text_secondary()
+            };
+            div()
+                .id(("rail-folder", folder as usize))
+                .relative()
+                .w_full()
+                .flex_shrink_0()
+                .py(px(7.))
+                .rounded(px(10.))
+                .bg(if active {
+                    NightPalette::surface_elevated()
+                } else {
+                    NightPalette::bg()
+                })
+                .hover(|s| s.bg(NightPalette::surface_hover()))
+                .cursor_pointer()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(2.))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.dispatch(Action::SetFolder(folder), cx);
+                }))
+                .when(active, |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .left(px(-5.))
+                            .top(px(10.))
+                            .w(px(3.))
+                            .h(px(28.))
+                            .rounded(px(2.))
+                            .bg(NightPalette::accent_text()),
+                    )
+                })
+                .child(icon(f.icon.path(), 20., fg))
+                .child(
+                    div()
+                        .face(if active {
+                            Typeface::folder().bold()
+                        } else {
+                            Typeface::folder()
+                        })
+                        .text_color(fg)
+                        .child(f.label),
+                )
+                .when(f.unread > 0, |el| {
+                    el.child(
+                        unread_badge(f.unread as i32, false, !active)
+                            .absolute()
+                            .top(px(3.))
+                            // At the icon, however wide the panel is
+                            .left(relative(0.5))
+                            .ml(px(6.)),
+                    )
+                })
+        });
+        place
             .bg(NightPalette::bg())
-            .border_r_1()
-            .border_color(NightPalette::border())
             .flex()
             .flex_col()
             .items_center()
+            .px(px(5.))
             .py(px(10.))
             .gap(px(4.))
             .child(
@@ -105,67 +183,25 @@ impl TelegramApp {
                     cx.listener(|this, _, _, cx| this.dispatch(Action::Open(Open::MainMenu), cx)),
                 ),
             )
-            .children(vm.folders.into_iter().map(|f| {
-                let active = f.active;
-                let folder = f.folder;
-                let fg = if active {
-                    NightPalette::accent_text()
-                } else {
-                    NightPalette::text_secondary()
-                };
+            .child(
                 div()
-                    .id(("rail-folder", folder as usize))
-                    .relative()
-                    .w(px(58.))
-                    .py(px(7.))
-                    .rounded(px(10.))
-                    .bg(if active {
-                        NightPalette::surface_elevated()
-                    } else {
-                        NightPalette::bg()
-                    })
-                    .hover(|s| s.bg(NightPalette::surface_hover()))
-                    .cursor_pointer()
+                    .id("folders")
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(2.))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.dispatch(Action::SetFolder(folder), cx);
-                    }))
-                    .when(active, |el| {
-                        el.child(
-                            div()
-                                .absolute()
-                                .left(px(-5.))
-                                .top(px(10.))
-                                .w(px(3.))
-                                .h(px(28.))
-                                .rounded(px(2.))
-                                .bg(NightPalette::accent_text()),
-                        )
-                    })
-                    .child(icon(f.icon.path(), 20., fg))
-                    .child(
-                        div()
-                            .face(if active {
-                                Typeface::folder().bold()
-                            } else {
-                                Typeface::folder()
-                            })
-                            .text_color(fg)
-                            .child(f.label),
-                    )
-                    .when(f.unread > 0, |el| {
-                        el.child(
-                            unread_badge(f.unread as i32, false, !active)
-                                .absolute()
-                                .top(px(3.))
-                                .right(px(3.)),
-                        )
-                    })
-            }));
+                    .gap(px(4.))
+                    .children(folders),
+            )
+    }
+
+    fn render_chats(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+        let vm = self.session.chat_list_vm();
+        if let Some(topics) = vm.topics {
+            return self.render_forum_topics_sidebar(place, topics, cx);
+        }
 
         let top_bar = div()
             .h(px(54.))
@@ -196,29 +232,12 @@ impl TelegramApp {
         .track_scroll(&self.sidebar_scroll)
         .flex_1();
 
-        let list_col = div()
-            .w(px(sidebar_w))
-            .flex_shrink_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(NightPalette::surface())
-            .border_r_1()
-            .border_color(NightPalette::border())
-            .child(top_bar)
-            .child(chat_list);
-
-        div()
-            .flex_shrink_0()
-            .h_full()
-            .flex()
-            .child(folders_rail)
-            .child(list_col)
+        place.flex().flex_col().child(top_bar).child(chat_list)
     }
 
     fn render_forum_topics_sidebar(
         &mut self,
-        sidebar_w: f32,
+        place: Div,
         vm: TopicListVm,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -372,26 +391,16 @@ impl TelegramApp {
                 )
         });
 
-        div()
-            .w(px(sidebar_w))
-            .flex_shrink_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(NightPalette::surface())
-            .border_r_1()
-            .border_color(NightPalette::border())
-            .child(header)
-            .child(
-                div()
-                    .id("forum-topics-scroll")
-                    .flex_1()
-                    .overflow_y_scrollbar()
-                    .flex()
-                    .flex_col()
-                    .child(all_row)
-                    .children(topic_rows),
-            )
+        place.flex().flex_col().child(header).child(
+            div()
+                .id("forum-topics-scroll")
+                .flex_1()
+                .overflow_y_scrollbar()
+                .flex()
+                .flex_col()
+                .child(all_row)
+                .children(topic_rows),
+        )
     }
 }
 

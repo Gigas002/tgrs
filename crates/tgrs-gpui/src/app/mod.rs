@@ -12,8 +12,9 @@ use std::{
 };
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ListAlignment,
-    ListState, Pixels, Point, Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
+    App, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding,
+    ListAlignment, ListState, Pixels, Point, Subscription, UniformListScrollHandle, Window, div,
+    prelude::*, px,
 };
 use gpui_component::ActiveTheme;
 use gpui_component::{
@@ -29,7 +30,10 @@ use tgrs_app::{
         view_model::decode_base64,
     },
     settings::SharedSettings,
-    theme::watch::Change,
+    theme::{
+        panels::{Panel, Side},
+        watch::Change,
+    },
 };
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
@@ -38,7 +42,7 @@ use tgrs_gpui_ui::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use crate::design;
+use crate::{design, screens::across};
 
 /// The shortcut at this place in the session's list was pressed.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
@@ -413,6 +417,23 @@ impl TelegramApp {
         self.qr.as_ref().map(|(_, img)| img.clone())
     }
 
+    /// What tgrs is doing, or what went wrong.
+    fn render_status(&self) -> Option<Div> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_shown(panels)?;
+        let place = panels.get(Panel::Status);
+        let bar = across(place.size, place.side)
+            .px(px(12.))
+            .text_size(Size::small())
+            .text_color(if status.is_error {
+                NightPalette::danger()
+            } else {
+                NightPalette::text_secondary()
+            });
+        let words = div().overflow_hidden().whitespace_nowrap();
+        Some(bar.child(words.child(status.text.clone())))
+    }
+
     fn run_shortcut(&mut self, run: &RunShortcut, cx: &mut Context<Self>) {
         if let Some((_, action)) = shortcuts().into_iter().nth(run.0) {
             self.dispatch(action, cx);
@@ -436,20 +457,25 @@ impl Render for TelegramApp {
         }
 
         let main_body = if self.session.auth.is_ready() {
-            let sidebar = self.render_sidebar(cx);
+            let left = self.render_beside(Side::Left, window, cx);
+            let right = self.render_beside(Side::Right, window, cx);
             let chat = self.render_chat_pane(window, cx);
-            let drawer = self.render_overlay_drawer(window, cx);
             div()
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(sidebar)
+                .children(left)
                 .child(chat)
-                .children(drawer)
+                .children(right.into_iter().rev())
         } else {
             self.render_auth_screen(window, cx)
         };
         let ctx_menu = self.render_context_menu(cx);
+        let status = self.render_status();
+        let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
+            Side::Top => (status, None),
+            _ => (None, status),
+        };
         let font_family = cx.theme().font_family.clone();
 
         div()
@@ -460,24 +486,9 @@ impl Render for TelegramApp {
             .font(text_font(font_family))
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
+            .children(over)
             .child(main_body)
-            .when_some(self.session.status.clone(), |root, status| {
-                root.child(
-                    div()
-                        .px(px(12.))
-                        .py(px(4.))
-                        .bg(NightPalette::surface())
-                        .border_t_1()
-                        .border_color(NightPalette::border())
-                        .text_size(Size::small())
-                        .text_color(if status.is_error {
-                            NightPalette::danger()
-                        } else {
-                            NightPalette::text_secondary()
-                        })
-                        .child(status.text),
-                )
-            })
+            .children(under)
             .children(ctx_menu)
     }
 }

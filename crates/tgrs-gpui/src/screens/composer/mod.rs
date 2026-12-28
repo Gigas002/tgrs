@@ -8,10 +8,13 @@ use gpui_component::{
     popover::Popover,
     scroll::ScrollableElement,
 };
-use tgrs_app::session::{
-    Action, Input,
-    composer::PickerTab,
-    view_model::composer::{InlinePanelVm, PickerVm},
+use tgrs_app::{
+    session::{
+        Action, Input,
+        composer::PickerTab,
+        view_model::composer::{InlinePanelVm, PickerVm},
+    },
+    theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
@@ -22,6 +25,7 @@ use tgrs_gpui_ui::{
     tokens::{Control, NightPalette, Outlined, Size},
 };
 
+use super::edged;
 use crate::app::TelegramApp;
 
 impl TelegramApp {
@@ -57,7 +61,10 @@ impl TelegramApp {
         let picker_open = vm.picker.is_some();
         let app = cx.weak_entity();
         let picker = Popover::new("picker")
-            .anchor(Anchor::BottomRight)
+            .anchor(match self.settings.theme.panels.get(Panel::Composer).side {
+                Side::Top => Anchor::TopRight,
+                _ => Anchor::BottomRight,
+            })
             .trigger(icon_button(
                 "btn-stickers",
                 Icon::Emoji.path(),
@@ -82,6 +89,8 @@ impl TelegramApp {
                 .unwrap_or_else(div)
             });
 
+        let place = self.settings.theme.panels.get(Panel::Composer);
+        let (side, size) = (place.side, place.size);
         let silent = vm.silent;
         div()
             .flex()
@@ -89,12 +98,11 @@ impl TelegramApp {
             .children(inline_panel)
             .children(banner)
             .child(
-                div()
+                edged(div(), side)
+                    .min_h(px(size))
                     .px(px(10.))
-                    .py(px(8.))
+                    .py(px(4.))
                     .bg(NightPalette::surface())
-                    .border_t_1()
-                    .border_color(NightPalette::border())
                     .flex()
                     .items_center()
                     .gap(px(4.))
