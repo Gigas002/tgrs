@@ -1,5 +1,7 @@
 //! Signing in: the step TDLib asks for, what the user typed, and the last error.
 
+use tgrs_client::LoginDetails;
+
 use crate::bridge::{AuthAnswer, AuthPrompt};
 
 /// The sign-in screen's state.
@@ -13,6 +15,10 @@ pub struct AuthState {
     pub secondary: String,
     /// The last error, shown under the form.
     pub error: Option<String>,
+    /// What the backend knows for this step.
+    pub details: LoginDetails,
+    /// How often a step was asked for: the same one may be asked for again.
+    pub asked: u32,
 }
 
 impl Default for AuthState {
@@ -22,6 +28,8 @@ impl Default for AuthState {
             input: String::new(),
             secondary: String::new(),
             error: None,
+            details: LoginDetails::default(),
+            asked: 0,
         }
     }
 }
@@ -37,6 +45,7 @@ impl AuthState {
     /// visible.
     pub fn set_prompt(&mut self, prompt: AuthPrompt) {
         let changed = self.prompt != prompt;
+        self.asked = self.asked.wrapping_add(1);
         self.prompt = prompt;
         self.input.clear();
         self.secondary.clear();

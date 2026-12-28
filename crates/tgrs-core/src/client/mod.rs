@@ -220,6 +220,39 @@ pub enum Login {
     QrCode,
 }
 
+/// A code Telegram sent for signing in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CodeSent {
+    /// How many digits it has; 0 if it is something else, or not known.
+    pub length: usize,
+    /// It is in a message of the user's other apps, and not in an SMS or a call.
+    pub by_app: bool,
+    /// After this many seconds Telegram can be asked to call with a code.
+    pub call_after: Option<u32>,
+}
+
+/// What a backend knows for the screens that ask how to sign in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoginDetails {
+    /// The country the user seems to be in, as two capital letters.
+    pub country: Option<String>,
+    /// The code that was sent last.
+    pub code: Option<CodeSent>,
+    /// The hint for the two-step verification password.
+    pub password_hint: Option<String>,
+    /// [`Authenticator::detour`] is heard while a QR code is shown.
+    pub leaves_qr: bool,
+}
+
+/// Something else than the answer to what was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Detour {
+    /// Start over like this, with another phone number for instance.
+    Login(Login),
+    /// Send the code again, another way.
+    ResendCode,
+}
+
 /// Answers interactive login steps (phone number, codes, password, ...).
 ///
 /// The library has no terminal of its own; the binary decides how to ask.
@@ -246,6 +279,13 @@ pub trait Authenticator {
     fn confirm_link(&mut self, link: &str);
     /// Telegram rejected the last answer.
     fn report_error(&mut self, message: &str);
+    /// What the backend knows for the next step.
+    fn told(&mut self, _details: LoginDetails) {}
+    /// What the user wants instead of the step they were asked for: called after each answer,
+    /// which then doesn't count, and now and then while a QR code is shown.
+    fn detour(&mut self) -> Option<Detour> {
+        None
+    }
 }
 
 /// Answers nothing: signs in only when the database holds a session already.

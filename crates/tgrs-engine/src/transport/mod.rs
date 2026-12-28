@@ -11,6 +11,7 @@ use std::pin::Pin;
 
 use zeroize::Zeroizing;
 
+use tgrs_core::client::LoginDetails;
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
@@ -171,6 +172,21 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
 
     /// Polls QR code login status until confirmed, refreshed, or 2FA needed.
     fn poll_qr_login(&self) -> BoxFuture<'_, Result<AuthChallenge, ClientError>>;
+
+    /// Asks for the login code again, sent the next way Telegram has.
+    fn resend_login_code(&self) -> BoxFuture<'_, Result<AuthChallenge, ClientError>> {
+        Box::pin(async { Err(ClientError::new(501, "RESEND_CODE_UNSUPPORTED")) })
+    }
+
+    /// What is known of the code that was sent, and of the password that is asked for.
+    fn login_details(&self) -> LoginDetails {
+        LoginDetails::default()
+    }
+
+    /// The country the user seems to be in, as two capital letters.
+    fn login_country(&self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async { None })
+    }
 
     /// Signs out on Telegram's servers.
     fn log_out(&self) -> BoxFuture<'_, Result<(), ClientError>>;

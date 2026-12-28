@@ -266,6 +266,10 @@ pub enum Action {
     SubmitAuth,
     /// Sign in with a QR code instead of a phone number.
     UseQrLogin,
+    /// Sign in with this phone number, whatever step is asked for now.
+    SignInWithPhone(String),
+    /// Ask for the login code again, sent another way.
+    ResendCode,
 
     /// The chat list's search text changed.
     SetChatFilter(String),
@@ -654,6 +658,14 @@ impl Session {
                 }
             }
             Action::UseQrLogin => fx.send(BackendCommand::Auth(AuthAnswer::QrCode)),
+            Action::SignInWithPhone(phone) => {
+                self.auth.error = None;
+                fx.send(BackendCommand::Auth(AuthAnswer::Phone(phone)));
+            }
+            Action::ResendCode => {
+                self.auth.error = None;
+                fx.send(BackendCommand::Auth(AuthAnswer::ResendCode));
+            }
             Action::SetChatFilter(text) => {
                 self.sidebar.filter = text;
                 self.refresh_sidebar(&mut fx);
@@ -1106,6 +1118,7 @@ impl Session {
                 fx.focus = Some(Input::Auth);
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
+            BackendEvent::AuthDetails(details) => self.auth.details = details,
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);

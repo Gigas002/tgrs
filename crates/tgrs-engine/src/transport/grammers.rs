@@ -31,7 +31,7 @@ use tgrs_i18n::t;
 use tokio::sync::Mutex as AsyncMutex;
 use zeroize::Zeroizing;
 
-use tgrs_core::client::{ClientParams, Proxy, ProxyKind};
+use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
@@ -451,6 +451,32 @@ impl Drop for ActivePool {
 struct PendingLogin {
     phone: String,
     phone_code_hash: String,
+    sent: CodeSent,
+}
+
+/// What the screens tell of the code that was sent.
+fn code_sent(code: &tl::types::auth::SentCode) -> CodeSent {
+    use tl::enums::auth::{CodeType, SentCodeType as Type};
+    let length = match &code.r#type {
+        Type::App(sent) => sent.length,
+        Type::Sms(sent) => sent.length,
+        Type::Call(sent) => sent.length,
+        Type::MissedCall(sent) => sent.length,
+        Type::EmailCode(sent) => sent.length,
+        Type::FragmentSms(sent) => sent.length,
+        Type::FirebaseSms(sent) => sent.length,
+        // Not made of digits
+        _ => 0,
+    };
+    let calls = matches!(code.next_type, Some(CodeType::Call));
+    CodeSent {
+        length: usize::try_from(length).unwrap_or_default(),
+        by_app: matches!(code.r#type, Type::App(_)),
+        call_after: calls.then(|| {
+            let after = code.timeout.and_then(|after| u32::try_from(after).ok());
+            after.unwrap_or(60)
+        }),
+    }
 }
 
 /// Live MTProto transport implementing [`MtprotoTransport`] via our `grammers` fork.
@@ -504,6 +530,39 @@ impl GrammersTransport {
     fn set_my_user_id(&self, id: i64) {
         if id != 0 {
             self.my_user_id.store(id, Ordering::Release);
+        }
+    }
+
+    /// The step after Telegram sent a code to `phone`, or let the user in without one.
+    async fn code_requested(
+        &self,
+        client: &GrammersClient,
+        phone: String,
+        sent: tl::enums::auth::SentCode,
+    ) -> Result<AuthChallenge, ClientError> {
+        match sent {
+            tl::enums::auth::SentCode::Code(code) => {
+                *self.pending_login.lock().unwrap() = Some(PendingLogin {
+                    phone,
+                    sent: code_sent(&code),
+                    phone_code_hash: code.phone_code_hash,
+                });
+                Ok(AuthChallenge::NeedCode)
+            }
+            tl::enums::auth::SentCode::Success(success) => {
+                tracing::info!("auth.sendCode returned immediate authorization");
+                match success.authorization {
+                    tl::enums::auth::Authorization::Authorization(auth) => {
+                        self.finish_authorization(client, auth).await
+                    }
+                    tl::enums::auth::Authorization::SignUpRequired(_) => {
+                        Ok(AuthChallenge::NeedRegistration)
+                    }
+                }
+            }
+            tl::enums::auth::SentCode::PaymentRequired(_) => {
+                Err(ClientError::new(402, "AUTH_PAYMENT_REQUIRED"))
+            }
         }
     }
 
@@ -893,29 +952,45 @@ impl MtprotoTransport for GrammersTransport {
                 }
             };
 
-            match sent {
-                tl::enums::auth::SentCode::Code(code) => {
-                    *self.pending_login.lock().unwrap() = Some(PendingLogin {
-                        phone,
-                        phone_code_hash: code.phone_code_hash,
-                    });
-                    Ok(AuthChallenge::NeedCode)
-                }
-                tl::enums::auth::SentCode::Success(success) => {
-                    tracing::info!("auth.sendCode returned immediate authorization");
-                    match success.authorization {
-                        tl::enums::auth::Authorization::Authorization(auth) => {
-                            self.finish_authorization(&client, auth).await
-                        }
-                        tl::enums::auth::Authorization::SignUpRequired(_) => {
-                            Ok(AuthChallenge::NeedRegistration)
-                        }
-                    }
-                }
-                tl::enums::auth::SentCode::PaymentRequired(_) => {
-                    Err(ClientError::new(402, "AUTH_PAYMENT_REQUIRED"))
-                }
-            }
+            self.code_requested(&client, phone, sent).await
+        })
+    }
+
+    fn resend_login_code(&self) -> BoxFuture<'_, Result<AuthChallenge, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let pending = self.pending_login.lock().unwrap().clone();
+            let pending = pending.ok_or_else(|| ClientError::new(400, "LOGIN_TOKEN_MISSING"))?;
+            let request = tl::functions::auth::ResendCode {
+                phone_number: pending.phone.clone(),
+                phone_code_hash: pending.phone_code_hash,
+                reason: None,
+            };
+            let sent = client
+                .invoke(&request)
+                .await
+                .map_err(map_invocation_error)?;
+            self.code_requested(&client, pending.phone, sent).await
+        })
+    }
+
+    fn login_details(&self) -> LoginDetails {
+        let pending = self.pending_login.lock().unwrap();
+        let password = self.password_token.lock().unwrap();
+        let hint = password.as_ref().and_then(PasswordToken::hint);
+        LoginDetails {
+            code: pending.as_ref().map(|pending| pending.sent.clone()),
+            password_hint: hint.filter(|hint| !hint.is_empty()).map(str::to_owned),
+            ..LoginDetails::default()
+        }
+    }
+
+    fn login_country(&self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await.ok()?;
+            let nearest = client.invoke(&tl::functions::help::GetNearestDc {}).await;
+            let tl::enums::NearestDc::Dc(nearest) = nearest.ok()?;
+            Some(nearest.country)
         })
     }
 

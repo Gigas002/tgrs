@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use tgrs_core::client::{Authenticator, BackendKind, ClientParams, Login, Unattended};
+use tgrs_core::client::{
+    Authenticator, BackendKind, ClientParams, Detour, Login, LoginDetails, Unattended,
+};
 use tgrs_core::model::{
     Audience, ChatPeerKind, ChatPosition, ChatRecord, Destination, Media, MediaFile, MediaKind,
     MessageEntry, NotificationOption, NotificationScope, NotificationTarget, PrivacyRules,
@@ -42,6 +44,8 @@ struct ScriptedAuth {
     password: String,
     qr_links: Vec<String>,
     errors: Vec<String>,
+    detours: Vec<Detour>,
+    told: Vec<LoginDetails>,
 }
 
 impl ScriptedAuth {
@@ -54,6 +58,8 @@ impl ScriptedAuth {
             password: "2fa-password".into(),
             qr_links: Vec::new(),
             errors: Vec::new(),
+            detours: Vec::new(),
+            told: Vec::new(),
         }
     }
 
@@ -89,6 +95,12 @@ impl Authenticator for ScriptedAuth {
     }
     fn report_error(&mut self, message: &str) {
         self.errors.push(message.to_owned());
+    }
+    fn told(&mut self, details: LoginDetails) {
+        self.told.push(details);
+    }
+    fn detour(&mut self) -> Option<Detour> {
+        self.detours.pop()
     }
 }
 
@@ -200,6 +212,30 @@ async fn login_code_email_2fa_qr_and_encrypted_session_resume() {
     qr_client.authorize(&mut qr_auth).await;
     assert!(qr_client.is_authorized());
     assert_eq!(qr_auth.qr_links.len(), 2);
+}
+
+#[tokio::test]
+async fn a_phone_number_is_taken_while_a_qr_code_is_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let transport = Arc::new(FakeTransport::new());
+    // Nobody ever scans it
+    transport.state().auth_policy.qr_polls_before_confirm = u32::MAX;
+    let mut client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), "key"),
+        EngineDb::memory(),
+        transport,
+        RequestScheduler::new(),
+    );
+    let phone = |number: &str| Detour::Login(Login::PhoneNumber(number.into()));
+    let mut auth = ScriptedAuth::qr();
+    auth.code = "12345".into();
+    // The last first: a number Telegram refuses leaves the QR code where it is
+    auth.detours = vec![phone("+15551234567"), phone(" ")];
+    client.authorize(&mut auth).await;
+    assert!(client.is_authorized());
+    assert_eq!(auth.errors, ["PHONE_NUMBER_INVALID"]);
+    assert!(auth.told.iter().all(|details| details.leaves_qr));
 }
 
 #[tokio::test]
