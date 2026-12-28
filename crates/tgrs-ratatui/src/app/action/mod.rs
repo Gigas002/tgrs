@@ -1,7 +1,6 @@
 use std::str::FromStr;
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use ratatui::layout::Rect;
 use tgrs_app::session::{
     Action as SessionAction, Input, MessageOp, Open, timeline::TimelineScroll,
 };
@@ -205,8 +204,6 @@ pub enum Action {
     FocusGained,
     /// A key pressed, not bound to anything.
     Key(KeyCode, Modifiers),
-    /// The area of the whole screen, for the status bar.
-    UpdateArea(Rect),
 
     /// Something for the shared session.
     Session(SessionAction),

@@ -5,7 +5,7 @@ use crate::{
     app::event::Event,
     screens::{core_window::CoreWindow, status_bar::StatusBar, title_bar::TitleBar},
     ui::component_name::ComponentName,
-    ui::{SMALL_AREA_HEIGHT, SMALL_AREA_WIDTH, component_traits::Component},
+    ui::{SMALL_AREA_HEIGHT, component_traits::Component},
 };
 use ratatui::layout::{Constraint, Layout, Rect};
 use std::{collections::HashMap, sync::Arc};
@@ -111,8 +111,7 @@ impl Tui {
     ///
     /// * `action` - An action that may modify the state of the component.
     pub fn update(&mut self, action: Action) {
-        // We can not send the action only to the `CoreWindow` component because
-        // the `StatusBar` component needs to know the area to render the size.
+        // The status bar takes messages
         self.components
             .iter_mut()
             .for_each(|(_, component)| component.update(action.clone()));
@@ -126,14 +125,6 @@ impl Tui {
     /// # Returns
     /// * `Result<()>` - An Ok result or an error.
     pub fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> Result<(), AppError> {
-        self.components
-            .get_mut(&ComponentName::StatusBar)
-            .unwrap()
-            .update(Action::UpdateArea(area));
-
-        if let Some(core_window) = self.component::<CoreWindow>(ComponentName::CoreWindow) {
-            core_window.with_small_area(area.width < SMALL_AREA_WIDTH);
-        }
         let status_bar = self.component::<StatusBar>(ComponentName::StatusBar);
         let status_shown = status_bar.is_some_and(StatusBar::is_shown);
         let look = self.app_context.look();

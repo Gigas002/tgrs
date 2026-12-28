@@ -60,9 +60,6 @@ pub struct CoreWindow {
     action_tx: Option<UnboundedSender<Action>>,
     /// A map of components that are part of the `CoreWindow`.
     components: HashMap<ComponentName, Box<dyn Component>>,
-    /// A flag indicating whether the `CoreWindow` should be displayed as a
-    /// smaller version of itself.
-    small_area: bool,
     /// The size of the prompt component.
     size_prompt: u16,
     /// Rows added to the prompt by hand (Alt+Up/Down), on top of the rows
@@ -207,7 +204,6 @@ impl CoreWindow {
             components_iter.into_iter().collect();
         let size_message_reply = 3;
         let look = app_context.look();
-        let small_area = false;
         // Some pane always has the focus; the chat list to start with, if it is shown
         let component_focused = None;
         let focused = true;
@@ -226,7 +222,6 @@ impl CoreWindow {
             prompt_extra_rows: 0,
             focus_before_popup: None,
             size_message_reply,
-            small_area,
             component_focused,
             focused,
             active_popup: None,
@@ -246,14 +241,6 @@ impl CoreWindow {
     pub fn with_name(mut self, name: impl AsRef<str>) -> Self {
         self.name = name.as_ref().to_string();
         self
-    }
-
-    /// Set small area flag.
-    ///
-    /// # Arguments
-    /// * `small_area` - A flag indicating whether the `CoreWindow` should be displayed as a
-    pub fn with_small_area(&mut self, small_area: bool) {
-        self.small_area = small_area;
     }
 
     /// Lays the panes out anew if the theme says something else about them than before;
