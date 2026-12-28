@@ -17,16 +17,19 @@ use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face},
         button::{icon_button, pointing},
-        label::{line, styled},
         tag::{paint_badge, unread_colors},
         text_box::Look,
     },
     icons::icon,
-    molecules::row::{ChatRow, chat_row, chat_row_height},
+    molecules::{
+        row::{ChatRow, chat_row, chat_row_height},
+        title::title,
+    },
     tokens::{NightPalette as P, Size, Typeface, bold},
 };
 use tgrs_i18n::t;
 
+use super::title_lines;
 use crate::app::TelegramApp;
 
 /// Width of the folders rail.
@@ -154,18 +157,8 @@ impl TelegramApp {
                     if icon_button(ui, Icon::Back.path(), false).clicked() {
                         self.out.push(Action::CloseForumTopics);
                     }
-                    ui.vertical(|ui| {
-                        ui.add_space(10.0);
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        line(
-                            ui,
-                            styled(vm.title, Typeface::panel_title(), P::text_primary()),
-                        );
-                        line(
-                            ui,
-                            styled(vm.subtitle, Typeface::panel_subtitle(), P::text_secondary()),
-                        );
-                    });
+                    let lines = title_lines(vm.title, vm.subtitle, P::text_secondary());
+                    title(ui, 0.0, lines);
                 });
             });
         CentralPanel::default()

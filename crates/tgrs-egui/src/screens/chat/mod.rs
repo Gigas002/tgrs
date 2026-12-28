@@ -33,11 +33,15 @@ use tgrs_egui_ui::{
         tag::{date_pill, paint_badge, unread_colors},
     },
     icons::icon,
-    molecules::bubble::{Bubble, bubble, quote},
+    molecules::{
+        bubble::{Bubble, bubble, quote},
+        title::title,
+    },
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 use tgrs_i18n::t;
 
+use super::title_lines;
 use crate::app::{TelegramApp, minithumbnail_uri};
 
 /// Telegram Desktop's `st::msgMaxWidth`.
@@ -189,22 +193,12 @@ impl TelegramApp {
             if h.is_forum && icon_button(ui, Icon::Topics.path(), h.topics_open).clicked() {
                 self.out.push(Action::ToggleForumTopics(chat_id));
             }
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add_space(if h.subtitle.is_empty() { 18.0 } else { 10.0 });
-                line(
-                    ui,
-                    styled(h.title, Typeface::panel_title(), P::text_primary()),
-                );
-                if !h.subtitle.is_empty() {
-                    let color = if h.subtitle_active {
-                        P::accent_text()
-                    } else {
-                        P::text_secondary()
-                    };
-                    line(ui, styled(h.subtitle, Typeface::panel_subtitle(), color));
-                }
-            });
+            let color = if h.subtitle_active {
+                P::accent_text()
+            } else {
+                P::text_secondary()
+            };
+            title(ui, 0.0, title_lines(h.title, h.subtitle, color));
         });
     }
 
@@ -220,20 +214,13 @@ impl TelegramApp {
             if icon_button(ui, Icon::Menu.path(), false).clicked() {
                 self.out.push(Action::Open(Open::PinnedMessages));
             }
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                let bar = Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, 28.0));
-                ui.painter().rect_filled(bar, 2.0, P::accent_text());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.add_space(5.0);
-                let indent = Margin {
-                    left: 13,
-                    ..Margin::ZERO
-                };
-                Frame::new().inner_margin(indent).show(ui, |ui| {
-                    line(ui, strong(vm.label, Size::small(), P::accent_text()));
-                    line(ui, text(vm.snippet, Size::small(), P::text_secondary()));
-                });
-            });
+            let bar = vec2(3.0, (rect.height() - 16.0).max(8.0));
+            let at = rect.left_center() + vec2(bar.x / 2.0, 0.0);
+            let bar = Rect::from_center_size(at, bar);
+            ui.painter().rect_filled(bar, 2.0, P::accent_text());
+            let label = strong(vm.label, Size::small(), P::accent_text());
+            let snippet = text(vm.snippet, Size::small(), P::text_secondary());
+            title(ui, 13.0, [label, snippet]);
         });
         if pointing(ui, strip).clicked() {
             self.out.push(Action::CyclePinned);

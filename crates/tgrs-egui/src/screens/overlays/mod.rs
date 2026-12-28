@@ -11,13 +11,17 @@ use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, chip, icon_button, text_button},
-        label::{label, line, strong, styled, text},
+        label::{label, strong, text},
         text_box::Look,
     },
-    molecules::row::{person_row, two_line_row},
-    tokens::{NightPalette as P, Size, Typeface},
+    molecules::{
+        self,
+        row::{person_row, two_line_row},
+    },
+    tokens::{NightPalette as P, Size},
 };
 
+use super::title_lines;
 use crate::app::TelegramApp;
 
 /// Width of the drawer.
@@ -42,27 +46,10 @@ impl TelegramApp {
                             if icon_button(ui, Icon::Close.path(), false).clicked() {
                                 self.out.push(Action::CloseOverlay);
                             }
-                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                                ui.spacing_mut().item_spacing.y = 1.0;
-                                let one = vm.subtitle.is_empty();
-                                ui.add_space(if one { 18.0 } else { 10.0 });
-                                let title = std::mem::take(&mut vm.title);
-                                line(
-                                    ui,
-                                    styled(title, Typeface::panel_title(), P::text_primary()),
-                                );
-                                if !one {
-                                    let subtitle = std::mem::take(&mut vm.subtitle);
-                                    line(
-                                        ui,
-                                        styled(
-                                            subtitle,
-                                            Typeface::panel_subtitle(),
-                                            P::text_secondary(),
-                                        ),
-                                    );
-                                }
-                            });
+                            let title = std::mem::take(&mut vm.title);
+                            let subtitle = std::mem::take(&mut vm.subtitle);
+                            let color = P::text_secondary();
+                            molecules::title::title(ui, 0.0, title_lines(title, subtitle, color));
                         });
                     });
                 let margin = Margin::same(Size::md() as i8);

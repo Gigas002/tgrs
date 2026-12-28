@@ -1,4 +1,5 @@
-use egui::{Modifiers, PointerButton};
+use egui::{Modifiers, PointerButton, Role};
+use egui_kittest::kittest::Queryable;
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Input,
@@ -219,4 +220,24 @@ fn controls_look_as_the_theme_says() {
     assert_eq!(text(&app).left(), before.left() + 28.0);
     assert_eq!(small.width(), 34.0);
     assert_eq!(button(&app).width(), 44.0);
+}
+
+#[test]
+fn a_title_is_in_the_middle_of_its_panel() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    let middle = |app: &DemoApp| app.rect("info").center().y;
+    for size in [14, 20] {
+        app.theme_is(&format!(
+            "[fonts.panel_title]\nsize = {size}\n[fonts.panel_subtitle]\nsize = {size}"
+        ));
+        let nodes = app.harness.query_all_by_role(Role::Label);
+        let over = nodes.map(|node| node.rect());
+        let header = app.rect("info").y_range().expand(11.0);
+        let lines: Vec<_> = over
+            .filter(|rect| header.contains(rect.center().y))
+            .collect();
+        assert_eq!(lines.len(), 2);
+        let gap = (lines[0].top() + lines[1].bottom()) / 2.0 - middle(&app);
+        assert!(gap.abs() < 1.5, "{lines:?}");
+    }
 }
