@@ -383,7 +383,7 @@ customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-eg
       right-click Send menu, menu icons, avatar-only chat strip beside forum topics, 3rd-column
       profile / centered modal overlay layer, and categorized Settings.
 - [x] 24.2 `tgrs-egui-ui` and `tgrs-egui`: matching UX rework and tests.
-- [ ] 24.3 `tgrs-gpui-ui` and `tgrs-gpui`: matching UX rework and tests.
+- [x] 24.3 `tgrs-gpui-ui` and `tgrs-gpui`: matching UX rework and tests.
 - [ ] 24.4 `tgrs-xilem-ui` and `tgrs-xilem`: matching UX rework and tests.
 - [ ] 24.5 Docs, changelog commit, stress tests (`scripts/stress.sh 20`), release `--demo`
       verification, and full `scripts/gates.sh`.

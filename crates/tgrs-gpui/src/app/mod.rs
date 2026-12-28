@@ -442,6 +442,46 @@ impl TelegramApp {
         Some(bar.child(words.child(status.text.clone())))
     }
 
+    /// Floating transient status toast when `[panels.status] style = "toast"`.
+    fn render_status_toast(&self) -> Option<gpui::AnyElement> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_toast(panels)?;
+        let (bg, fg) = if status.is_error {
+            (NightPalette::danger(), NightPalette::on_accent())
+        } else {
+            (
+                NightPalette::surface_elevated(),
+                NightPalette::text_primary(),
+            )
+        };
+        Some(
+            gpui::deferred(
+                div()
+                    .absolute()
+                    .bottom(px(18.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .px(px(14.))
+                            .py(px(8.))
+                            .rounded(Size::pill())
+                            .bg(bg)
+                            .border_1()
+                            .border_color(NightPalette::popover_border())
+                            .shadow_md()
+                            .text_size(Size::small())
+                            .text_color(fg)
+                            .child(status.text.clone()),
+                    ),
+            )
+            .priority(2)
+            .into_any_element(),
+        )
+    }
+
     fn run_shortcut(&mut self, run: &RunShortcut, cx: &mut Context<Self>) {
         if let Some((_, action)) = shortcuts().into_iter().nth(run.0) {
             self.dispatch(action, cx);
@@ -478,6 +518,12 @@ impl Render for TelegramApp {
         } else {
             self.render_auth_screen(window, cx)
         };
+        let modal = if self.session.auth.is_ready() {
+            self.render_modal_overlay(window, cx)
+        } else {
+            None
+        };
+        let toast = self.render_status_toast();
         let ctx_menu = self.render_context_menu(cx);
         let status = self.render_status();
         let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
@@ -497,6 +543,8 @@ impl Render for TelegramApp {
             .children(over)
             .child(main_body)
             .children(under)
+            .children(modal)
+            .children(toast)
             .children(ctx_menu)
     }
 }

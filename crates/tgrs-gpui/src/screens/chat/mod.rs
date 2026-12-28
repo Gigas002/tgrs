@@ -413,14 +413,33 @@ impl TelegramApp {
         let big = style.radius.unwrap_or_else(Size::bubble_radius);
         let small = big.min(Size::bubble_tail());
 
+        let tails = self.settings.theme.chat.bubble_tails;
+        let (tl, tr, bl, br) = if outgoing {
+            let tr = if m.grouped { small } else { big };
+            let br = if !m.last_in_group || tails {
+                small
+            } else {
+                big
+            };
+            (big, tr, big, br)
+        } else {
+            let tl = if m.grouped { small } else { big };
+            let bl = if !m.last_in_group || tails {
+                small
+            } else {
+                big
+            };
+            (tl, big, bl, big)
+        };
         let mut bubble = div()
             .min_w_0()
             .max_w(Size::bubble_width())
             .px(pad_x)
             .py(pad_y)
-            .rounded_t(big)
-            .rounded_bl(if outgoing { big } else { small })
-            .rounded_br(if outgoing { small } else { big })
+            .rounded_tl(tl)
+            .rounded_tr(tr)
+            .rounded_bl(bl)
+            .rounded_br(br)
             .when(!bare, |b| b.outlined(&style))
             .bg(bubble_bg)
             .flex()
@@ -480,7 +499,10 @@ impl TelegramApp {
                                     div()
                                         .text_size(Size::small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(NightPalette::accent_text())
+                                        .text_color(r.sender_seed.map_or_else(
+                                            NightPalette::accent_text,
+                                            NightPalette::peer,
+                                        ))
                                         .child(r.sender),
                                 )
                                 .child(

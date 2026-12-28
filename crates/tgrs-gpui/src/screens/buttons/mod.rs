@@ -1,10 +1,13 @@
 //! The buttons the theme puts on a panel.
 
-use gpui::{Anchor, AnyElement, ClickEvent, Context, ElementId, div, prelude::*};
+use gpui::{
+    Anchor, AnyElement, ClickEvent, Context, ElementId, MouseButton, MouseDownEvent, div,
+    prelude::*,
+};
 use gpui_component::{button::Button, popover::Popover};
 use tgrs_app::{
     session::{
-        Action,
+        Action, Menu,
         view_model::button::{ButtonVm, Press},
     },
     theme::panels::{Panel, Side},
@@ -51,11 +54,26 @@ impl TelegramApp {
         };
         let button = panel_button(id.clone(), look, cx);
         match vm.press {
-            Press::Do(action) => button
-                .on_click(cx.listener(move |this, _, _, cx| {
+            Press::Do(action) => {
+                let is_send = matches!(action.as_ref(), Action::SendComposer);
+                let button = button.on_click(cx.listener(move |this, _, _, cx| {
                     this.dispatch(action.as_ref().clone(), cx);
-                }))
-                .into_any_element(),
+                }));
+                if is_send {
+                    div()
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.open_menu(Menu::Send, ev.position, window, cx);
+                            }),
+                        )
+                        .child(button)
+                        .into_any_element()
+                } else {
+                    button.into_any_element()
+                }
+            }
             Press::Menu(menu) => button
                 .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                     this.open_menu(menu, ev.position(), window, cx);

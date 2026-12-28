@@ -1,7 +1,10 @@
 //! The right-hand drawer: whatever overlay is open, drawn from the session's generic
 //! [`DrawerVm`](tgrs_app::session::view_model::drawer::DrawerVm).
 
-use gpui::{Context, Div, ObjectFit, SharedString, Window, div, img, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Div, MouseButton, ObjectFit, SharedString, Window, deferred, div, img,
+    prelude::*, px,
+};
 use gpui_component::{button::Button, scroll::ScrollableElement};
 use tgrs_app::session::{
     Action, Input,
@@ -293,6 +296,7 @@ impl TelegramApp {
             );
         }
 
+        let back = d.back;
         Some(
             place
                 .flex()
@@ -306,19 +310,40 @@ impl TelegramApp {
                         .flex()
                         .items_center()
                         .justify_between()
+                        .gap(px(6.))
                         .child(
                             div()
                                 .flex()
-                                .flex_col()
+                                .items_center()
+                                .gap(px(6.))
+                                .min_w_0()
+                                .flex_1()
+                                .when_some(back, |row, back_action| {
+                                    row.child(
+                                        icon_button("drawer-back", Icon::Back.path(), false, cx)
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.dispatch(back_action.clone(), cx);
+                                            })),
+                                    )
+                                })
                                 .child(
                                     div()
-                                        .face(Typeface::panel_title())
-                                        .text_color(NightPalette::text_primary())
-                                        .child(d.title),
-                                )
-                                .when(!d.subtitle.is_empty(), |c| {
-                                    c.child(secondary(d.subtitle).face(Typeface::panel_subtitle()))
-                                }),
+                                        .flex()
+                                        .flex_col()
+                                        .min_w_0()
+                                        .child(
+                                            div()
+                                                .face(Typeface::panel_title())
+                                                .text_color(NightPalette::text_primary())
+                                                .child(d.title),
+                                        )
+                                        .when(!d.subtitle.is_empty(), |c| {
+                                            c.child(
+                                                secondary(d.subtitle)
+                                                    .face(Typeface::panel_subtitle()),
+                                            )
+                                        }),
+                                ),
                         )
                         .child(
                             icon_button("drawer-close", Icon::Close.path(), false, cx).on_click(
@@ -336,6 +361,50 @@ impl TelegramApp {
                         .p(Size::md())
                         .child(body),
                 ),
+        )
+    }
+
+    /// Renders the active non-profile overlay in a centered dimmed modal layer when
+    /// `[panels.info] mode = "modal"`.
+    pub(crate) fn render_modal_overlay(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.session.modal_overlay(&self.settings.theme.panels) {
+            return None;
+        }
+        let card = div()
+            .w(px(440.))
+            .max_h(px(560.))
+            .rounded(px(12.))
+            .bg(NightPalette::surface())
+            .border_1()
+            .border_color(NightPalette::popover_border())
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let card = self.render_overlay_drawer(card, window, cx)?;
+        let mut backdrop = NightPalette::bg();
+        backdrop.a = 0.55;
+        Some(
+            deferred(
+                div()
+                    .id("modal-layer")
+                    .absolute()
+                    .inset_0()
+                    .bg(backdrop)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| this.dispatch(Action::CloseOverlay, cx)),
+                    )
+                    .child(card),
+            )
+            .priority(2)
+            .into_any_element(),
         )
     }
 }

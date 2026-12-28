@@ -207,6 +207,12 @@ impl TelegramApp {
     fn render_chats(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
         let vm = self.session.chat_list_vm();
         if let Some(topics) = vm.topics {
+            if self.settings.theme.panels.topics_avatar_strip && !vm.chats.is_empty() {
+                let strip = self.render_avatar_strip(&vm.chats, cx);
+                let topics_col =
+                    self.render_forum_topics_sidebar(div().flex_1().min_w_0().h_full(), topics, cx);
+                return place.flex().child(strip).child(topics_col);
+            }
             return self.render_forum_topics_sidebar(place, topics, cx);
         }
 
@@ -243,6 +249,56 @@ impl TelegramApp {
         .flex_1();
 
         place.flex().flex_col().child(top_bar).child(chat_list)
+    }
+
+    fn render_avatar_strip(
+        &self,
+        chats: &[ChatRowVm],
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        div()
+            .id("chat-avatar-strip")
+            .w(px(56.))
+            .h_full()
+            .flex_shrink_0()
+            .border_r_1()
+            .border_color(NightPalette::border())
+            .overflow_y_scroll()
+            .py(px(6.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(4.))
+            .children(chats.iter().enumerate().map(|(idx, c)| {
+                let cid = c.chat_id;
+                let avatar = match &c.avatar {
+                    Some(path) => div()
+                        .size(px(38.))
+                        .rounded_full()
+                        .overflow_hidden()
+                        .child(img(path.clone()).size(px(38.)).object_fit(ObjectFit::Cover)),
+                    None => avatar_circle(
+                        c.initials.clone(),
+                        NightPalette::peer(c.avatar_seed),
+                        px(38.0),
+                        c.online,
+                    ),
+                };
+                div()
+                    .id(("strip-chat", idx))
+                    .size(px(46.))
+                    .rounded(px(10.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .when(c.selected, |d| d.bg(NightPalette::surface_selected()))
+                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.dispatch(Action::OpenChat(cid), cx);
+                    }))
+                    .child(avatar)
+            }))
     }
 
     fn render_forum_topics_sidebar(

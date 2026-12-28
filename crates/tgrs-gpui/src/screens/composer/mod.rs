@@ -46,9 +46,27 @@ impl TelegramApp {
                 .justify_between()
                 .child(
                     div()
-                        .text_size(Size::small())
-                        .text_color(NightPalette::accent_text())
-                        .child(b.text),
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .text_size(Size::small())
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::accent_text())
+                                .child(b.title),
+                        )
+                        .when(!b.snippet.is_empty(), |col| {
+                            col.child(
+                                div()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_size(Size::small())
+                                    .text_color(NightPalette::text_secondary())
+                                    .child(b.snippet),
+                            )
+                        }),
                 )
                 .child(
                     icon_button("cancel-reply-edit", Icon::Close.path(), false, cx).on_click(
