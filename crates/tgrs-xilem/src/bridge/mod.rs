@@ -48,6 +48,7 @@ pub async fn run_backend(
                 let _ = commands.send(cmd);
             }
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
+            Outgoing::DecodeBackground(path) => decode_whole(path, proxy.clone()),
         }
     }
     for task in told {
@@ -83,6 +84,19 @@ fn decode_in_background(path: PathBuf, proxy: MessageProxy<XEvent>) {
 
 #[cfg(not(feature = "media-preview"))]
 fn decode_in_background(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
+
+#[cfg(feature = "media-preview")]
+fn decode_whole(path: PathBuf, proxy: MessageProxy<XEvent>) {
+    tokio::task::spawn_blocking(move || {
+        if let Ok(picture) = image::open(&path) {
+            let picture = rgba_to_brush(picture.to_rgba8());
+            let _ = proxy.message(XEvent::Background(path, picture));
+        }
+    });
+}
+
+#[cfg(not(feature = "media-preview"))]
+fn decode_whole(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
 
 /// The sign-in QR code of `link` as SVG markup.
 pub fn qr_svg(link: &str) -> String {

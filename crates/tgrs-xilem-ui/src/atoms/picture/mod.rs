@@ -1,0 +1,192 @@
+//! A picture behind other things.
+
+use std::{any::TypeId, marker::PhantomData};
+
+use xilem::{
+    ImageBrush, Pod, ViewCtx, WidgetView,
+    core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
+    masonry::{
+        accesskit::{Node, Role},
+        core::{
+            AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NoAction, PaintCtx, PropertiesRef,
+            RegisterCtx, UpdateCtx, Widget,
+        },
+        imaging::Painter,
+        kurbo::{Affine, Axis, Rect, Size, Vec2},
+        layout::{Dim, LenReq, Length},
+        properties::Dimensions,
+    },
+    peniko::Extend,
+    style::Style,
+};
+
+#[cfg(test)]
+mod tests;
+
+/// How a picture fills a space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fit {
+    /// All of the space, cutting off what is too much.
+    Cover,
+    /// All of the picture is seen.
+    Contain,
+    /// All of the space, distorted.
+    Stretch,
+    /// As big as it is, again and again.
+    Tile,
+    /// As big as it is, in the middle.
+    Center,
+}
+
+/// What part of `area` a picture of size `picture` fills, and how the picture is moved and
+/// scaled for it; `None` if there is nothing to see.
+fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affine)> {
+    if picture.is_zero_area() || area.is_zero_area() {
+        return None;
+    }
+    let (wide, high) = (area.width / picture.width, area.height / picture.height);
+    let space = area.to_rect();
+    let middle = |scale: f64| {
+        let size = picture * scale;
+        let corner = Vec2::new(area.width - size.width, area.height - size.height) / 2.0;
+        let seen = (size.to_rect() + corner).intersect(space);
+        (seen, Affine::scale(scale).then_translate(corner))
+    };
+    Some(match fit {
+        Fit::Cover => middle(wide.max(high)),
+        Fit::Contain => middle(wide.min(high)),
+        Fit::Center => middle(1.0),
+        Fit::Stretch => (space, Affine::scale_non_uniform(wide, high)),
+        Fit::Tile => (space, Affine::IDENTITY),
+    })
+}
+
+/// Widget of [`background`].
+pub struct BackgroundWidget {
+    picture: ImageBrush,
+    fit: Fit,
+}
+
+impl Widget for BackgroundWidget {
+    type Action = NoAction;
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
+
+    fn property_changed(&mut self, _ctx: &mut UpdateCtx<'_>, _property_type: TypeId) {}
+
+    fn measure(
+        &mut self,
+        _ctx: &mut MeasureCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        _axis: Axis,
+        _len_req: LenReq,
+        _cross_length: Option<Length>,
+    ) -> Length {
+        Length::ZERO
+    }
+
+    fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
+
+    fn paint(
+        &mut self,
+        ctx: &mut PaintCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        painter: &mut Painter<'_>,
+    ) {
+        let image = &self.picture.image;
+        let picture = Size::new(f64::from(image.width), f64::from(image.height));
+        if let Some((seen, placed)) = placed(picture, ctx.content_box().size(), self.fit) {
+            painter
+                .fill(seen, &self.picture)
+                .brush_transform(Some(placed))
+                .draw();
+        }
+    }
+
+    fn accessibility_role(&self) -> Role {
+        Role::GenericContainer
+    }
+
+    fn accessibility(
+        &mut self,
+        _ctx: &mut AccessCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        _node: &mut Node,
+    ) {
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::new()
+    }
+}
+
+/// View of [`background`].
+struct Background<State> {
+    picture: ImageBrush,
+    fit: Fit,
+    phantom: PhantomData<fn() -> State>,
+}
+
+/// `picture` in all of the space there is, `opacity` of it seen: the first child of a stack.
+pub fn background<State: 'static>(
+    picture: ImageBrush,
+    fit: Fit,
+    opacity: f32,
+) -> impl WidgetView<State> + use<State> {
+    let picture = match fit {
+        Fit::Tile => picture.with_extend(Extend::Repeat),
+        _ => picture,
+    };
+    Background {
+        picture: picture.multiply_alpha(opacity),
+        fit,
+        phantom: PhantomData,
+    }
+    .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
+}
+
+impl<State: 'static> ViewMarker for Background<State> {}
+
+impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Background<State> {
+    type Element = Pod<BackgroundWidget>;
+    type ViewState = ();
+
+    fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
+        let widget = BackgroundWidget {
+            picture: self.picture.clone(),
+            fit: self.fit,
+        };
+        (ctx.create_pod(widget), ())
+    }
+
+    fn rebuild(
+        &self,
+        prev: &Self,
+        (): &mut Self::ViewState,
+        _ctx: &mut ViewCtx,
+        mut element: Mut<'_, Self::Element>,
+        _: &mut State,
+    ) {
+        if (&self.picture, self.fit) != (&prev.picture, prev.fit) {
+            element.widget.picture = self.picture.clone();
+            element.widget.fit = self.fit;
+            element.ctx.request_render();
+        }
+    }
+
+    fn teardown(&self, (): &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {}
+
+    fn message(
+        &self,
+        (): &mut Self::ViewState,
+        _: &mut MessageCtx,
+        _: Mut<'_, Self::Element>,
+        _: &mut State,
+    ) -> MessageResult<Action> {
+        MessageResult::Stale
+    }
+}

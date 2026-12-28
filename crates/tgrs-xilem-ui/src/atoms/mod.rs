@@ -7,6 +7,7 @@ pub mod date_pill;
 pub mod divider;
 pub mod label;
 pub mod message_text;
+pub mod picture;
 pub mod status_banner;
 pub mod tab;
 pub mod text_box;

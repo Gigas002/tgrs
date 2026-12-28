@@ -49,6 +49,8 @@ pub enum Outgoing {
     Command(BackendCommand),
     /// Decode this picture into frames.
     Decode(PathBuf),
+    /// Decode this one as it is, for the background.
+    DecodeBackground(PathBuf),
 }
 
 /// What the backend task tells the app.
@@ -67,6 +69,12 @@ pub enum XEvent {
         /// Its frames.
         frames: Vec<ImageBrush>,
     },
+    /// The background's picture decoded.
+    #[cfg_attr(
+        not(feature = "media-preview"),
+        expect(dead_code, reason = "only media-preview decodes pictures")
+    )]
+    Background(PathBuf, ImageBrush),
     /// A keyboard shortcut was pressed.
     Shortcut(KeyPress),
     /// Time to show an animation's next frame.
@@ -125,6 +133,8 @@ pub struct AppState {
     preview_order: VecDeque<PathBuf>,
     preview_requested: HashSet<PathBuf>,
     minithumbnails: HashMap<i64, ImageBrush>,
+    /// The picture behind the messages, once it is decoded.
+    pub background: Option<ImageBrush>,
     qr: Option<(String, Arc<QrTree>)>,
 }
 
@@ -151,7 +161,7 @@ impl AppState {
         let _ = fonts.send(look.fonts);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
         let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
-        Self {
+        let state = Self {
             settings,
             theme: look.theme,
             properties: look.properties,
@@ -177,7 +187,16 @@ impl AppState {
             preview_order: VecDeque::new(),
             preview_requested: HashSet::new(),
             minithumbnails: HashMap::new(),
+            background: None,
             qr: None,
+        };
+        state.ask_for_background();
+        state
+    }
+
+    fn ask_for_background(&self) {
+        if let Some(path) = &self.settings.theme.background.image {
+            let _ = self.tx.send(Outgoing::DecodeBackground(path.clone()));
         }
     }
 
@@ -224,6 +243,11 @@ impl AppState {
             (self.theme, self.properties) = (tokens, properties);
             let _ = self.fonts.send(fonts);
             self.settings.theme = *theme;
+            // Decoded again even if it has the same name: the file may have changed too
+            if self.settings.theme.background.image.is_none() {
+                self.background = None;
+            }
+            self.ask_for_background();
         }
     }
 
@@ -269,6 +293,12 @@ impl AppState {
                 }
                 self.preview_order.push_back(path.clone());
                 self.previews.insert(path, frames);
+            }
+            // Not if the theme has another by now
+            XEvent::Background(path, picture) => {
+                if self.settings.theme.background.image.as_ref() == Some(&path) {
+                    self.background = Some(picture);
+                }
             }
             XEvent::Shortcut(KeyPress::Shortcut(action)) => self.dispatch(action),
             XEvent::Shortcut(KeyPress::Composer(key)) if self.composer_focused => {

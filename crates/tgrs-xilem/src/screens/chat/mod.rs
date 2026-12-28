@@ -11,6 +11,7 @@ use tgrs_app::{
             message::MessageVm,
         },
     },
+    theme,
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
@@ -22,6 +23,7 @@ use tgrs_xilem_ui::{
         divider::h_divider,
         label::{heading_label, label, muted_label, panel_subtitle, panel_title},
         message_text::{MessageText, StyledRun, TextEvent},
+        picture::{self, Fit},
         text_box::text_box,
     },
     classes::ClassExt,
@@ -38,7 +40,7 @@ use xilem::{
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{
-            Padding,
+            Dimensions, Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
@@ -59,14 +61,15 @@ fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
     let Some(vm) = state.session.chat_vm(state.at_bottom) else {
-        return flex_col((
+        let hint = flex_col((
             date_pill(no_chat().to_owned(), theme),
             muted_label(t!("gui-config-hint").to_owned(), theme),
         ))
         .main_axis_alignment(MainAxisAlignment::Center)
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(theme.spacing.sm))
-        .boxed();
+        .dims(Dimensions::new(Dim::Stretch, Dim::Stretch));
+        return zstack((background(state), hint)).boxed();
     };
     let ChatVm {
         header: h,
@@ -256,7 +259,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         header,
         h_divider(theme),
         pinned_strip,
-        zstack((timeline, mention_btn, down_btn))
+        zstack((background(state), timeline, mention_btn, down_btn))
             .alignment(UnitPoint::BOTTOM_RIGHT)
             .flex(1.0),
         h_divider(theme),
@@ -265,6 +268,20 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     .cross_axis_alignment(CrossAxisAlignment::Stretch)
     .gap(Length::px(0.0))
     .boxed()
+}
+
+/// The theme's picture behind the messages, once it is decoded.
+fn background(state: &AppState) -> Option<impl WidgetView<AppState> + use<>> {
+    let background = &state.settings.theme.background;
+    let fit = match background.fit {
+        theme::Fit::Cover => Fit::Cover,
+        theme::Fit::Contain => Fit::Contain,
+        theme::Fit::Stretch => Fit::Stretch,
+        theme::Fit::Tile => Fit::Tile,
+        theme::Fit::Center => Fit::Center,
+    };
+    let picture = state.background.clone()?;
+    Some(picture::background(picture, fit, background.opacity))
 }
 
 fn message_view(
