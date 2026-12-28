@@ -2,6 +2,7 @@ use egui::{Modifiers, PointerButton};
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Input,
+    theme::panels::Panel as Place,
 };
 
 use super::{test_support::DemoApp, *};
@@ -156,4 +157,35 @@ fn a_password_is_hidden_until_asked_for() {
     app.hides("secret");
     app.click("eye");
     app.shows(&["secret"]);
+}
+
+#[test]
+fn a_saved_theme_is_drawn_at_once() {
+    let mut app = DemoApp::in_chat("Alice");
+    let width = |app: &DemoApp| {
+        app.harness
+            .state()
+            .settings
+            .theme
+            .panels
+            .get(Place::Chats)
+            .size
+    };
+    let composer = |app: &DemoApp| app.rect("Write a message").left();
+    let before = composer(&app);
+    app.theme_is(
+        "[colors]\n'surface.window' = '#010203'\n[fonts]\nsize = 20\n[panels.chats]\nsize = 400",
+    );
+    app.shows(&["Theme applied", "Notice how short"]);
+    assert_eq!(width(&app), 400.0);
+    assert_eq!(composer(&app), before + 100.0);
+    assert_eq!(NightPalette::surface(), egui::Color32::from_rgb(1, 2, 3));
+    assert_eq!(Size::body(), 20.0);
+
+    // A file that breaks changes nothing, and says so
+    app.theme_is("[panels.chats");
+    app.shows(&["The theme stays as it was"]);
+    assert_eq!(composer(&app), before + 100.0);
+    app.theme_is("");
+    assert_eq!(composer(&app), before);
 }

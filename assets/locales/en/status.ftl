@@ -139,3 +139,13 @@ photo-the-file-is-cut-short = the file is cut short
 photo-no-image-in-the-file = no image in the file
 photo-the-image-is-too-wide = the image is too wide
 photo-the-image-is-too-tall = the image is too tall
+
+## theme
+
+theme-applied = Theme applied
+theme-skipped =
+    { $count ->
+        [one] Theme applied, but for one entry: { $first }
+       *[other] Theme applied, but for { $count } entries: { $first }
+    }
+theme-broken = The theme stays as it was: { $why }

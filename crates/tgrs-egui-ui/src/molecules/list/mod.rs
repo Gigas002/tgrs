@@ -81,6 +81,11 @@ impl ListState {
         }
     }
 
+    /// Forgets how high every row is: all look different now. What is in view stays there.
+    pub fn changed_all(&mut self) {
+        self.heights.fill(None);
+    }
+
     /// Brings `row` into view when the list is drawn next.
     pub fn reveal(&mut self, row: usize) {
         self.reveal = Some(row);

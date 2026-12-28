@@ -4,6 +4,7 @@
 mod app;
 mod cli;
 mod clipboard;
+mod design;
 mod keys;
 mod screens;
 
@@ -13,56 +14,16 @@ use clap::Parser;
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
     settings::SharedSettings,
-    theme::Theme,
-};
-use tgrs_assets::{
-    Icon,
-    fonts::{FontFile, Fonts},
+    theme::watch::Watch,
 };
 use tgrs_client::store::Store;
-use tgrs_egui_ui::{
-    icons::install_icons,
-    tokens::{self, NightPalette, Size, install_theme},
-};
+use tgrs_egui_ui::tokens::install_fonts;
 use tgrs_i18n::t;
 
 use crate::{
     app::TelegramApp,
     cli::{Cli, Command},
 };
-
-/// Fills the design system in with the shared tokens and icons.
-fn install_design(theme: &Theme) {
-    let tokens = &theme.tokens;
-    NightPalette::install(|name| tokens.color(name));
-    Size::install(|name| tokens.size(name));
-    install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
-}
-
-/// The fonts the theme asks for.
-fn fonts(theme: &Theme) -> tokens::Fonts {
-    let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
-    let (text, code) = (fonts.text(), fonts.code());
-    let rest: Vec<_> = fonts.families().into_iter().skip(1).collect();
-    let mut font = |family: &str, bold| fonts.font(family, bold).map(font_file);
-    tokens::Fonts {
-        text: text.as_deref().and_then(|family| font(family, false)),
-        bold: text.as_deref().and_then(|family| font(family, true)),
-        code: code.as_deref().and_then(|family| font(family, false)),
-        fallback: rest
-            .iter()
-            .filter_map(|family| font(family, false))
-            .collect(),
-    }
-}
-
-fn font_file(file: FontFile) -> tokens::FontFile {
-    tokens::FontFile {
-        data: file.data,
-        index: file.index,
-        axes: file.axes,
-    }
-}
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -118,8 +79,8 @@ fn main() -> ExitCode {
         "tgrs-egui",
         options,
         Box::new(move |cc| {
-            install_design(&settings.theme);
-            install_theme(&cc.egui_ctx, fonts(&settings.theme));
+            install_fonts(&cc.egui_ctx, design::fonts(&settings.theme));
+            design::install(&cc.egui_ctx, &settings.theme);
             cc.egui_ctx.add_plugin(clipboard::Copying);
             // egui draws only when something happens: the backend's events have to wake it
             let (sender, received) = std::sync::mpsc::channel();
@@ -134,8 +95,16 @@ fn main() -> ExitCode {
                         ctx.request_repaint();
                     }
                 })?;
+            let (sender, themes) = std::sync::mpsc::channel();
+            let ctx = cc.egui_ctx.clone();
+            let watch = Watch::new(settings.theme_file.clone(), settings.dirs.home.clone());
+            watch.start(move |change| {
+                let running = sender.send(change).is_ok();
+                ctx.request_repaint();
+                running
+            })?;
             Ok(Box::new(TelegramApp::new(
-                settings, store, commands, received,
+                settings, store, commands, received, themes,
             )))
         }),
     );

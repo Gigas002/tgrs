@@ -10105,6 +10105,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "tempfile",
  "tgrs-app",
  "tgrs-assets",
  "tgrs-client",

@@ -45,6 +45,7 @@ tracing.workspace = true
 winit.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 egui = { workspace = true, features = ["default_fonts"] }
 egui_kittest.workspace = true
 

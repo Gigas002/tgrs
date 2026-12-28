@@ -6,7 +6,7 @@ mod theme;
 
 pub use palette::NightPalette;
 pub use size::Size;
-pub use theme::{BOLD, FontFile, Fonts, install_theme};
+pub use theme::{BOLD, FontFile, Fonts, install_fonts, install_style};
 
 /// Fills in tokens for a test.
 #[cfg(test)]

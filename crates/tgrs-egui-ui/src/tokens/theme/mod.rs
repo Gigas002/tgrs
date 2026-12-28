@@ -81,12 +81,15 @@ fn definitions(fonts: Fonts) -> FontDefinitions {
     all
 }
 
-/// Makes egui's widgets use the palette, the sizes and the `fonts`, and lets it load the
-/// app's pictures. Has to run after [`NightPalette::install`](P::install) and
-/// [`Size::install`].
-pub fn install_theme(ctx: &Context, fonts: Fonts) {
+/// Draws text in `fonts` from the next pass on, and lets egui load the app's pictures.
+pub fn install_fonts(ctx: &Context, fonts: Fonts) {
     egui_extras::install_image_loaders(ctx);
     ctx.set_fonts(definitions(fonts));
+}
+
+/// Makes egui's widgets use the palette and the sizes. Has to run after each
+/// [`NightPalette::install`](P::install) and [`Size::install`].
+pub fn install_style(ctx: &Context) {
     ctx.set_theme(Theme::Dark);
     ctx.all_styles_mut(|style| {
         for (kind, size) in [

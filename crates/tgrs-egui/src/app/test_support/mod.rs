@@ -11,14 +11,15 @@ use std::{
     task::{Context, Waker},
 };
 
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
 use egui_kittest::{Harness, Node, kittest::Queryable};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
     settings::{SharedCliOverrides, SharedSettings},
+    theme::watch::{Change, Watch},
 };
 use tgrs_client::store::Store;
-use tgrs_egui_ui::tokens::{Fonts, install_theme};
+use tgrs_egui_ui::tokens::{Fonts, install_fonts};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::TelegramApp;
@@ -31,6 +32,7 @@ pub(crate) struct DemoApp {
     to_backend: UnboundedSender<BackendCommand>,
     answers: UnboundedReceiver<BackendEvent>,
     to_app: Sender<BackendEvent>,
+    themes: Sender<Change>,
     backend: Pin<Box<dyn Future<Output = ()>>>,
     sent: Vec<BackendCommand>,
 }
@@ -45,17 +47,21 @@ impl DemoApp {
         };
         let home = |name: &str| (name == "HOME").then(|| OsString::from(dir));
         let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
-        crate::install_design(&settings.theme);
         let store = Arc::new(Store::default());
         let (commands, asked) = unbounded_channel();
         let (to_app, received) = std::sync::mpsc::channel();
-        let app = TelegramApp::new(settings, Arc::clone(&store), commands, received);
+        let (themes, changes) = std::sync::mpsc::channel();
+        let theme = settings.theme.clone();
+        let app = TelegramApp::new(settings, Arc::clone(&store), commands, received, changes);
         let (to_backend, commands_rx) = unbounded_channel();
         let (events, answers) = unbounded_channel();
         let harness = Harness::builder()
             .with_size([1100.0, 800.0])
             .allow_missing_glyphs()
-            .with_context_setup(|ctx| install_theme(ctx, Fonts::default()))
+            .with_context_setup(move |ctx| {
+                install_fonts(ctx, Fonts::default());
+                crate::design::install(ctx, &theme);
+            })
             .build_ui_state(
                 |ui, app: &mut TelegramApp| {
                     app.listen(ui.ctx());
@@ -69,6 +75,7 @@ impl DemoApp {
             to_backend,
             answers,
             to_app,
+            themes,
             backend: Box::pin(run_demo_backend(store, commands_rx, events)),
             sent: Vec::new(),
         };
@@ -115,6 +122,17 @@ impl DemoApp {
         self.settle();
     }
 
+    /// `theme.toml` holds `file` now.
+    pub(crate) fn theme_is(&mut self, file: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("theme.toml");
+        let mut watch = Watch::new(path.clone(), dir.path().to_owned());
+        std::fs::write(path, file).unwrap();
+        let change = watch.look().expect("the file is new");
+        self.themes.send(change).unwrap();
+        self.settle();
+    }
+
     /// What was asked of the backend since the last time.
     pub(crate) fn sent(&mut self) -> Vec<BackendCommand> {
         std::mem::take(&mut self.sent)
@@ -146,12 +164,18 @@ impl DemoApp {
         assert!(!self.is_shown(text), "{text:?} is shown");
     }
 
+    /// The area of what says `text`.
+    #[track_caller]
+    pub(crate) fn rect(&self, text: &str) -> Rect {
+        let node = self.find(text);
+        let node = node.unwrap_or_else(|| panic!("{text:?} isn't shown"));
+        node.rect()
+    }
+
     /// Where `text` is.
     #[track_caller]
     pub(crate) fn place(&self, text: &str) -> Pos2 {
-        let node = self.find(text);
-        let node = node.unwrap_or_else(|| panic!("{text:?} isn't shown"));
-        node.rect().center()
+        self.rect(text).center()
     }
 
     /// Clicks on what says `text`.

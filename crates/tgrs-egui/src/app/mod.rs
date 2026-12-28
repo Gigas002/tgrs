@@ -15,6 +15,7 @@ use tgrs_app::{
         timeline::{TimelineChange, TimelineScroll},
     },
     settings::SharedSettings,
+    theme::{Theme, watch::Change},
 };
 use tgrs_client::store::Store;
 use tgrs_egui_ui::{
@@ -23,11 +24,14 @@ use tgrs_egui_ui::{
         text_box::{Look, select, selection, text_box},
     },
     molecules::list::ListState,
-    tokens::{NightPalette, Size},
+    tokens::{NightPalette, Size, install_fonts},
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::keys::{self, Pressed};
+use crate::{
+    design,
+    keys::{self, Pressed},
+};
 
 /// The menu open on a chat or a message.
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +61,10 @@ pub struct TelegramApp {
     /// The addresses of the pictures loaded from files.
     pub(crate) files: std::collections::HashSet<String>,
     window_title: String,
+    /// What `theme.toml` holds each time it changes.
+    themes: Receiver<Change>,
+    /// The theme to draw the next pass with, when its fonts are there.
+    next_theme: Option<Theme>,
 }
 
 /// What egui calls the text box of `input`.
@@ -65,12 +73,14 @@ pub(crate) fn input_id(input: Input) -> Id {
 }
 
 impl TelegramApp {
-    /// The app over the backend that takes `commands` and reports `events`.
+    /// The app over the backend that takes `commands` and reports `events`; `themes` tells
+    /// when the theme changed.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
         commands: UnboundedSender<BackendCommand>,
         events: Receiver<BackendEvent>,
+        themes: Receiver<Change>,
     ) -> Self {
         let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {
@@ -85,6 +95,8 @@ impl TelegramApp {
             minithumbnails: HashMap::new(),
             files: std::collections::HashSet::new(),
             window_title: String::new(),
+            themes,
+            next_theme: None,
         }
     }
 
@@ -138,6 +150,28 @@ impl TelegramApp {
     fn listen(&mut self, ctx: &Context) {
         while let Ok(event) = self.events.try_recv() {
             self.dispatch(Action::Backend(event), ctx);
+        }
+        self.follow_theme(ctx);
+    }
+
+    /// Draws with the theme the file has now.
+    fn follow_theme(&mut self, ctx: &Context) {
+        if let Some(theme) = self.next_theme.take() {
+            design::install(ctx, &theme);
+            self.settings.theme = theme;
+            self.timeline.changed_all();
+        }
+        while let Ok(change) = self.themes.try_recv() {
+            self.session.tell_theme(&change);
+            if let Change::Theme(theme, _) = change {
+                // egui has new fonts in the next pass, and panics without a text's font
+                let before = self.next_theme.as_ref().unwrap_or(&self.settings.theme);
+                if !design::same_fonts(before, &theme) {
+                    install_fonts(ctx, design::fonts(&theme));
+                }
+                self.next_theme = Some(*theme);
+            }
+            ctx.request_repaint();
         }
     }
 

@@ -43,6 +43,7 @@ use crate::{
     bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
     notifier::window_title,
     settings::{Media as MediaSettings, SharedSettings},
+    theme::watch::Change,
 };
 
 /// How many chats' avatars are fetched for the top of the list.
@@ -1381,6 +1382,30 @@ impl Session {
                 query,
                 message,
             } => self.composer.inline_failed(&bot_username, &query, message),
+        }
+    }
+
+    /// Says in the status bar what became of a changed `theme.toml`; the log has the whole
+    /// of it.
+    pub fn tell_theme(&mut self, change: &Change) {
+        match change {
+            Change::Theme(_, skipped) => {
+                for entry in skipped {
+                    tracing::warn!("theme.toml: {entry}");
+                }
+                match skipped.first() {
+                    None => self.set_status(t!("theme-applied"), false),
+                    Some(first) => {
+                        let count = skipped.len();
+                        self.set_status(t!("theme-skipped", count = count, first = first), true);
+                    }
+                }
+            }
+            Change::Broken(why) => {
+                tracing::warn!("{why}");
+                let why = why.lines().next().unwrap_or_default();
+                self.set_status(t!("theme-broken", why = why), true);
+            }
         }
     }
 
