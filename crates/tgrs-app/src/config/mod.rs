@@ -123,24 +123,24 @@ pub struct LoggerFile {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TelegramBackend {
-    /// TDLib (`tgrs-tdlib`, the default).
+    /// Native Rust MTProto engine (`tgrs-engine` on our `grammers`, the default).
     #[default]
-    Tdlib,
-    /// Native Rust MTProto engine (`tgrs-engine` on our `grammers`).
     Grammers,
+    /// TDLib (`tgrs-tdlib`), in builds with the feature `tdlib`.
+    Tdlib,
 }
 
 /// `[telegram]`: backend connection parameters.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct TelegramFile {
-    /// Which Telegram backend to run (`tdlib` or `grammers`).
+    /// Which Telegram backend to run (`grammers` or `tdlib`).
     pub backend: Option<TelegramBackend>,
     /// The Telegram API id, from my.telegram.org.
     pub api_id: Option<i32>,
     /// The Telegram API hash, from my.telegram.org.
     pub api_hash: Option<String>,
-    /// The TDLib database directory.
+    /// The database directory of the backend.
     pub database_dir: Option<PathBuf>,
     /// Keep information about downloaded and uploaded files between restarts.
     pub use_file_database: Option<bool>,
@@ -226,7 +226,7 @@ pub struct MediaFile {
     pub cache_max_age_days: Option<u64>,
 }
 
-/// Where the key of the encrypted TDLib database is kept.
+/// Where the key of the encrypted database is kept.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CredentialStore {

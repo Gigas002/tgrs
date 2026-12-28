@@ -1,11 +1,14 @@
 //! In-memory storage backend for tests and ephemeral sessions.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
 use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
 
-use super::{CachedFileRecord, DbError, HistoryGap, QueuedSend, SendQueueState};
+use super::{
+    CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
+};
 
 #[derive(Debug, Default)]
 struct Inner {
@@ -164,11 +167,72 @@ impl MemoryStorage {
         Ok(matched)
     }
 
+    pub(crate) fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(message_ids
+            .iter()
+            .filter_map(|&id| inner.messages.get(&(chat_id, id)))
+            .map(|(_, message)| message.clone())
+            .collect())
+    }
+
+    pub(crate) fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(inner
+            .messages
+            .range((MAX_CHANNEL_CHAT_ID + 1, i64::MIN)..)
+            .map(|(&key, _)| key)
+            .filter(|(_, id)| message_ids.contains(id))
+            .collect())
+    }
+
+    pub(crate) fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        // Not a range of the map: that panics when it ends before it starts
+        Ok(inner
+            .messages
+            .range((chat_id, i64::MIN)..=(chat_id, i64::MAX))
+            .filter(|((_, id), (topic, _))| {
+                range.contains(id) && topic_id.is_none_or(|want| *topic == want)
+            })
+            .map(|(&(_, id), _)| id)
+            .collect())
+    }
+
+    pub(crate) fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(inner
+            .messages
+            .iter()
+            .filter(|(_, (_, m))| m.expires_at().is_some_and(|at| i64::from(at) <= now))
+            .map(|(&key, _)| key)
+            .collect())
+    }
+
     pub(crate) fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {
         let mut inner = self.inner.lock().unwrap();
         for &mid in message_ids {
             inner.messages.remove(&(chat_id, mid));
         }
+        Ok(())
+    }
+
+    pub(crate) fn clear_messages(&self) -> Result<(), DbError> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.messages.clear();
+        inner.gaps.clear();
         Ok(())
     }
 

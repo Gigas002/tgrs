@@ -31,14 +31,23 @@ jobs:
       fail-fast: false
       matrix:
         package: ${{ fromJSON(needs.configure.outputs.binary) }}
+        system: [linux, windows]
 
-    name: build (${{ matrix.package }})
-    runs-on: ubuntu-latest
+    name: build (${{ matrix.package }}, ${{ matrix.system }})
+    runs-on: ${{ matrix.system == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
     steps:
+      # As on Linux: the assets are reached through links, and texts end their lines in LF
+      - name: Check out links and line ends as they are
+        if: matrix.system == 'windows'
+        run: |
+          git config --global core.symlinks true
+          git config --global core.autocrlf false
+
       - uses: actions/checkout@v7
 
-      - name: Setup TDLib
-        uses: ./.github/actions/setup-tdlib
+      - name: Setup Linux
+        if: matrix.system == 'linux'
+        uses: ./.github/actions/setup-linux
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -50,17 +59,28 @@ jobs:
       - name: Build release binary
         run: cargo build -p ${{ matrix.package }} --release
 
+      # A branch's name, when run by hand, can have slashes
       - name: Strip and package
+        if: matrix.system == 'linux'
         run: |
           strip "target/release/${{ matrix.package }}"
-          VERSION="${GITHUB_REF_NAME:-dev}"
+          VERSION="${GITHUB_REF_NAME//\//-}"
           tar -czf "${{ matrix.package }}-${VERSION}-x86_64-linux.tar.gz" -C target/release ${{ matrix.package }}
+
+      - name: Package
+        if: matrix.system == 'windows'
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '/', '-'
+          Compress-Archive -Path "target/release/${{ matrix.package }}.exe" -DestinationPath "${{ matrix.package }}-$version-x86_64-windows.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.package }}
-          path: ${{ matrix.package }}-*.tar.gz
+          name: ${{ matrix.package }}-${{ matrix.system }}
+          path: |
+            ${{ matrix.package }}-*.tar.gz
+            ${{ matrix.package }}-*.zip
+          if-no-files-found: error
 
   github-release:
     name: GitHub Release
@@ -76,7 +96,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          files: "*.tar.gz"
+          files: |
+            *.tar.gz
+            *.zip
           generate_release_notes: true
 
   # crates.io publishing is off for now (2026-12-21): a tag makes the GitHub release only.

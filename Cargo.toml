@@ -6,6 +6,29 @@ members = [
     "crates/tgrs-tdlib",
     "crates/tgrs-engine",
     "crates/tgrs-client",
+    "crates/tgrs-linux",
+    "crates/tgrs-windows",
+    "crates/tgrs-app",
+    "crates/tgrs-ratatui-ui",
+    "crates/tgrs-ratatui",
+    "crates/tgrs-xilem-ui",
+    "crates/tgrs-xilem",
+    "crates/tgrs-gpui-ui",
+    "crates/tgrs-gpui",
+    "crates/tgrs-egui-ui",
+    "crates/tgrs-egui",
+    "crates/tgrs-rune-ui",
+    "crates/tgrs-rune",
+]
+# All but `tgrs-tdlib`, so that a plain `cargo build` needs no TDLib
+default-members = [
+    "crates/tgrs-assets",
+    "crates/tgrs-i18n",
+    "crates/tgrs-core",
+    "crates/tgrs-engine",
+    "crates/tgrs-client",
+    "crates/tgrs-linux",
+    "crates/tgrs-windows",
     "crates/tgrs-app",
     "crates/tgrs-ratatui-ui",
     "crates/tgrs-ratatui",
@@ -40,9 +63,6 @@ chacha20poly1305 = { version = "0.11", default-features = false, features = [
     "alloc",
 ] }
 crossterm = { version = "0.29", features = ["event-stream"] }
-zbus-secret-service-keyring-store = { version = "2", features = [
-    "crypto-rust",
-] }
 # Without `clipboard`, which brings X11 in, `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants
 # another async runtime than Xilem's (docs/DECISIONS.md)
 eframe = { version = "0.38", default-features = false, features = [
@@ -94,7 +114,12 @@ jiff = { version = "1", default-features = false, features = [
     "tzdb-zoneinfo",
 ] }
 jxl = "0.8"
-keyring-core = "1"
+# 5.0.0-alpha.2, which takes each system's store by itself: 4 has an older one for Linux.
+# Back to crates.io with 5.0
+keyring = { git = "https://github.com/open-source-cooperative/keyring-rs", rev = "f797aa62c385079fe4915c9b39d8aab090e07c44", features = [
+    "windows",
+    "zsecret",
+] }
 notify-rust = "4"
 nucleo-matcher = "0.3"
 qrcode = { version = "0.15", default-features = false }
@@ -127,6 +152,12 @@ turso = { version = "0.8", default-features = false }
 unicode-width = "0.2"
 # The version Xilem's `view::svg` expects.
 usvg = "0.47"
+# Only for the test of `patches/zbus`: the version GPUI and Xilem have, on their async runtime
+zbus5 = { package = "zbus", version = "5", default-features = false, features = [
+    "async-io",
+    "blocking-api",
+    "p2p",
+] }
 zeroize = { version = "1", features = ["derive"] }
 # Without what draws nothing here: X11, `accessibility`, `dbus` and `desktop-shell`
 rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
@@ -159,10 +190,20 @@ xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48
 masonry_winit = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
 imaging_vello_gpu = "0.0.4"
 
+# Only for Windows: `tgrs-windows` alone uses these, behind its `cfg(windows)`. The check is
+# there because Cargo takes no `target` section in a workspace's manifest
+clipboard-win = { version = "5", features = ["std"] }
+# Asks Windows itself; without the feature it starts PowerShell for that
+open = { version = "5", features = ["shellexecute-on-windows"] }
+rfd = { version = "0.18", default-features = false }
+
 # Empty: only for the web, and its exact `unicode-properties` keeps egui out
 # (docs/DECISIONS.md). Remove once GPUI allows newer versions.
 [patch.crates-io]
 gpui_platform_web = { path = "patches/gpui_platform_web" }
+# 5.19.0 with the fix of RUSTSEC-2026-0724, which only zbus 6.9 has (docs/DECISIONS.md).
+# Remove once GPUI and Xilem are on zbus 6, or a zbus 5 has the fix
+zbus = { path = "patches/zbus" }
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]

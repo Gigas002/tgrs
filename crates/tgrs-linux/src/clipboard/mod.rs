@@ -19,7 +19,7 @@ fn read(mime: paste::MimeType<'_>) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// The types the clipboard offers, in its order; none when it is empty.
-pub(crate) fn offered() -> Result<Vec<String>, String> {
+pub fn offered() -> Result<Vec<String>, String> {
     use paste::{ClipboardType, Error, Seat};
     match paste::get_mime_types_ordered(ClipboardType::Regular, Seat::Unspecified) {
         Ok(offered) => Ok(offered),
@@ -29,7 +29,7 @@ pub(crate) fn offered() -> Result<Vec<String>, String> {
 }
 
 /// What is on the clipboard as the type `mime`.
-pub(crate) fn contents(mime: &str) -> Result<Option<Vec<u8>>, String> {
+pub fn contents(mime: &str) -> Result<Option<Vec<u8>>, String> {
     read(paste::MimeType::Specific(mime))
 }
 

@@ -1,9 +1,9 @@
 //! Backend-agnostic Telegram client facade for `tgrs`.
 //!
 //! Exposes a single [`Client`], [`Requests`], [`Files`], [`store::Store`], and
-//! [`BackendCapabilities`] surface across compiled Telegram backends (`tdlib` by
-//! default; `grammers` via `tgrs-engine`). No backend-specific types escape this
-//! crate.
+//! [`BackendCapabilities`] surface across compiled Telegram backends (`grammers` via
+//! `tgrs-engine` by default; `tdlib` via `tgrs-tdlib`). No backend-specific types
+//! escape this crate.
 
 use std::sync::Arc;
 
@@ -30,14 +30,14 @@ mod tests;
 /// Returns the list of Telegram backends compiled into this binary.
 pub fn compiled_backends() -> Vec<BackendKind> {
     vec![
-        #[cfg(feature = "tdlib")]
-        BackendKind::Tdlib,
         #[cfg(feature = "grammers")]
         BackendKind::Grammers,
+        #[cfg(feature = "tdlib")]
+        BackendKind::Tdlib,
     ]
 }
 
-/// Returns the default compiled backend, if any (`tdlib` takes priority when both are built).
+/// Returns the default compiled backend, if any (`grammers` takes priority when both are built).
 pub fn default_backend() -> Option<BackendKind> {
     compiled_backends().into_iter().next()
 }

@@ -1,5 +1,6 @@
 //! SQLite storage backend (`rusqlite`, linked against system `libsqlite3`).
 
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -7,8 +8,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
 
 use super::codec::{StoredChat, StoredMessage, StoredTopic, StoredUser, chat_list_orders};
-use super::schema::{DDL_STATEMENTS, SCHEMA_VERSION};
-use super::{CachedFileRecord, DbError, HistoryGap, QueuedSend, SendQueueState};
+use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION};
+use super::{
+    CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
+};
 
 /// Persistent SQLite storage backed by system `libsqlite3`.
 #[derive(Debug, Clone)]
@@ -280,6 +283,14 @@ impl SqliteStorage {
                     .map_err(|e| DbError::Codec(e.to_string()))?;
                 stmt.execute(params![chat_id, tid, msg.id(), msg.timestamp(), json])
                     .map_err(|e| DbError::Backend(e.to_string()))?;
+                if let Some(expires_at) = msg.expires_at() {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO message_expiry (chat_id, message_id, expires_at)
+                         VALUES (?1, ?2, ?3)",
+                        params![chat_id, msg.id(), expires_at],
+                    )
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                }
             }
         }
         tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
@@ -372,6 +383,88 @@ impl SqliteStorage {
         Ok(out)
     }
 
+    pub(crate) fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT record_json FROM messages WHERE chat_id = ?1 AND message_id = ?2",
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut out = Vec::new();
+        for id in message_ids {
+            let json = stmt
+                .query_row(params![chat_id, id], |r| r.get::<_, String>(0))
+                .optional()
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            if let Some(json) = json {
+                let stored: StoredMessage =
+                    serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
+                out.push(stored.into());
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached("SELECT chat_id FROM messages WHERE message_id = ?1 AND chat_id > ?2")
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut out = Vec::new();
+        for &id in message_ids {
+            let chats = stmt
+                .query_map(params![id, MAX_CHANNEL_CHAT_ID], |r| r.get::<_, i64>(0))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            for chat_id in chats {
+                out.push((chat_id.map_err(|e| DbError::Backend(e.to_string()))?, id));
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT message_id FROM messages WHERE chat_id = ?1
+                 AND message_id BETWEEN ?2 AND ?3 AND (?4 IS NULL OR topic_id = ?4)
+                 ORDER BY message_id",
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let rows = stmt
+            .query_map(
+                params![chat_id, range.start(), range.end(), topic_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        rows.collect::<Result<_, _>>()
+            .map_err(|e| DbError::Backend(e.to_string()))
+    }
+
+    pub(crate) fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare_cached("SELECT chat_id, message_id FROM message_expiry WHERE expires_at <= ?1")
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        rows.collect::<Result<_, _>>()
+            .map_err(|e| DbError::Backend(e.to_string()))
+    }
+
     pub(crate) fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {
         if message_ids.is_empty() {
             return Ok(());
@@ -384,13 +477,27 @@ impl SqliteStorage {
             let mut stmt = tx
                 .prepare_cached("DELETE FROM messages WHERE chat_id = ?1 AND message_id = ?2")
                 .map_err(|e| DbError::Backend(e.to_string()))?;
+            let mut expiry = tx
+                .prepare_cached("DELETE FROM message_expiry WHERE chat_id = ?1 AND message_id = ?2")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
             for &mid in message_ids {
                 stmt.execute(params![chat_id, mid])
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                expiry
+                    .execute(params![chat_id, mid])
                     .map_err(|e| DbError::Backend(e.to_string()))?;
             }
         }
         tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
         Ok(())
+    }
+
+    pub(crate) fn clear_messages(&self) -> Result<(), DbError> {
+        self.conn
+            .lock()
+            .unwrap()
+            .execute_batch(CLEAR_MESSAGES)
+            .map_err(|e| DbError::Backend(e.to_string()))
     }
 
     pub(crate) fn clear_chat_messages(&self, chat_id: i64) -> Result<(), DbError> {

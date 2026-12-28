@@ -34,11 +34,11 @@ impl From<CliLogLevel> for LogLevel {
 #[derive(Debug, Parser)]
 #[command(name = "tgrs-rune", version, about)]
 pub struct Cli {
-    /// Config file [default: $XDG_CONFIG_HOME/tgrs/config.toml].
+    /// Config file [default: $XDG_CONFIG_HOME/tgrs/config.toml, on Windows %APPDATA%\tgrs\config.toml].
     #[arg(long, global = true, value_name = "FILE")]
     pub config: Option<PathBuf>,
 
-    /// Directory for logs [default: $XDG_STATE_HOME/tgrs/logs].
+    /// Directory for logs [default: $XDG_STATE_HOME/tgrs/logs, on Windows %LOCALAPPDATA%\tgrs\logs].
     #[arg(long, global = true, value_name = "DIR")]
     pub log_dir: Option<PathBuf>,
 

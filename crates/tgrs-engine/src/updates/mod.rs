@@ -1,17 +1,19 @@
 //! Update state machine (`pts`/`qts`/`date`/`seq`) applying Telegram updates to
 //! both [`tgrs_core::store::Store`] and [`crate::db::EngineDb`].
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use tgrs_core::client::Notification;
 use tgrs_core::model::{
-    ActivityKind, ChatPosition, ChatRecord, MessageEntry, MessageTopicRef, Reaction, SignInAlert,
-    TdChatList, TdMessageSender, TopicInfoUpdate, TopicStateUpdate, UserRecord, UserStatusKind,
+    ActivityKind, ChatPosition, ChatRecord, MediaKind, MessageEntry, MessageTopicRef, Reaction,
+    SignInAlert, TdChatList, TdMessageSender, TopicInfoUpdate, TopicStateUpdate, UserRecord,
+    UserStatusKind,
 };
 use tgrs_core::store::Store;
 
-use crate::db::{DbError, EngineDb, HistoryGap, UpdateState};
+use crate::db::{DbError, EngineDb, HistoryGap, MAX_CHANNEL_CHAT_ID, UpdateState};
 
 #[cfg(test)]
 mod tests;
@@ -131,6 +133,11 @@ pub enum EngineUpdate {
         /// Number of `pts` events consumed.
         pts_count: i32,
     },
+    /// Messages of users or basic groups were deleted. Telegram doesn't name their chats.
+    AccountMessagesDeleted {
+        /// Deleted message ids.
+        message_ids: Vec<i64>,
+    },
     /// A message was pinned or unpinned.
     MessagePinned {
         /// Chat identifier.
@@ -168,6 +175,33 @@ pub enum EngineUpdate {
     NewSignIn(SignInAlert),
 }
 
+/// Groups `(chat_id, message_id)` pairs by chat, each message once.
+fn by_chat(found: Vec<(i64, i64)>) -> BTreeMap<i64, Vec<i64>> {
+    let mut chats: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for (chat_id, id) in found {
+        let ids = chats.entry(chat_id).or_default();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    chats
+}
+
+/// The files that are a message's own. Stickers and GIFs aren't: other messages show the same.
+fn own_files(message: &MessageEntry) -> Vec<i32> {
+    let Some(media) = message.media() else {
+        return Vec::new();
+    };
+    if matches!(media.kind, MediaKind::Sticker | MediaKind::Animation) {
+        return Vec::new();
+    }
+    let others = media.preview.iter().chain(&media.thumbnail);
+    std::iter::once(&media.file)
+        .chain(others)
+        .map(|file| file.id)
+        .collect()
+}
+
 /// Result of applying one [`EngineUpdate`].
 #[derive(Debug, Default)]
 pub struct UpdateOutcome {
@@ -176,6 +210,8 @@ pub struct UpdateOutcome {
     /// True if a `pts` gap was detected (`incoming_pts > local_pts + pts_count`),
     /// signalling the caller to invoke `updates.getDifference`.
     pub gap_detected: bool,
+    /// Files of deleted messages, for the caller to delete from the cache.
+    pub removed_files: Vec<i32>,
 }
 
 /// Applies [`EngineUpdate`] events into [`Store`] and [`EngineDb`] while tracking
@@ -255,6 +291,129 @@ impl UpdateApplier {
         Ok((already_applied, gap_detected))
     }
 
+    /// Which chats that aren't channels have the messages: by the database, the open chat and the
+    /// chat list.
+    async fn chats_of(&self, message_ids: &[i64]) -> Result<BTreeMap<i64, Vec<i64>>, DbError> {
+        let mut found = self.db.find_account_messages(message_ids).await?;
+        let open = self.store.open_chat_id_i64();
+        if open > MAX_CHANNEL_CHAT_ID {
+            let messages = self.store.open_chat_messages();
+            let known = message_ids
+                .iter()
+                .filter(|&&id| messages.get_message(id).is_some());
+            found.extend(known.map(|&id| (open, id)));
+        }
+        found.extend(self.store.chats().iter().filter_map(|(&chat_id, chat)| {
+            let id = chat.last_message.as_ref()?.id();
+            (chat_id > MAX_CHANNEL_CHAT_ID && message_ids.contains(&id)).then_some((chat_id, id))
+        }));
+        Ok(by_chat(found))
+    }
+
+    /// Forgets the messages whose auto-delete timer has run out at `now` (unix time), which
+    /// Telegram also reports as deleted, but only with a connection.
+    pub async fn forget_expired(&self, now: i64) -> Result<UpdateOutcome, DbError> {
+        let is_expired = |message: &MessageEntry| {
+            message
+                .expires_at()
+                .is_some_and(|expires_at| i64::from(expires_at) <= now)
+        };
+        let mut found = self.db.expired_messages(now).await?;
+        let open = self.store.open_chat_id_i64();
+        let messages = self.store.open_chat_messages().ordered_messages();
+        found.extend(
+            messages
+                .iter()
+                .filter(|m| is_expired(m))
+                .map(|m| (open, m.id())),
+        );
+        found.extend(self.store.chats().iter().filter_map(|(&chat_id, chat)| {
+            let last = chat.last_message.as_ref().filter(|m| is_expired(m))?;
+            Some((chat_id, last.id()))
+        }));
+        let mut outcome = UpdateOutcome::default();
+        for (chat_id, ids) in by_chat(found) {
+            self.forget_messages(chat_id, &ids, &mut outcome).await?;
+        }
+        Ok(outcome)
+    }
+
+    /// Removes messages from everything the engine keeps: the database, the open chat and its
+    /// pins, the chat list; and names their files for the caller to remove.
+    async fn forget_messages(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+        outcome: &mut UpdateOutcome,
+    ) -> Result<(), DbError> {
+        let mut gone = self.db.load_messages_by_id(chat_id, message_ids).await?;
+        self.db.delete_messages(chat_id, message_ids).await?;
+
+        if self.store.open_chat_id_i64() == chat_id {
+            {
+                let mut open = self.store.open_chat_messages();
+                for &id in message_ids {
+                    if let Some(message) = open.get_message(id)
+                        && gone.iter().all(|m| m.id() != id)
+                    {
+                        gone.push(message);
+                    }
+                    open.remove_message(id);
+                }
+            }
+            if let Some(&first) = message_ids.first() {
+                outcome
+                    .notifications
+                    .push(Notification::OpenChatMessageChanged(first));
+            }
+            let mut pins = self.store.open_chat_pinned_snapshot();
+            let before = pins.len();
+            pins.retain(|pin| !message_ids.contains(&pin.id()));
+            if pins.len() != before {
+                self.store.set_open_chat_pinned(pins);
+                outcome
+                    .notifications
+                    .push(Notification::OpenChatPinsChanged);
+            }
+        }
+
+        let newest = self.db.load_messages(chat_id, None, 0, 1).await?.pop();
+        let me = self.store.me();
+        let updated = self.store.chats().get_mut(&chat_id).and_then(|chat| {
+            let lost_last = chat
+                .last_message
+                .as_ref()
+                .is_some_and(|m| message_ids.contains(&m.id()));
+            let read_until = chat.last_read_inbox_message_id;
+            let unread = gone
+                .iter()
+                .filter(|m| m.id() > read_until && m.sender_id() != me)
+                .count();
+            let unread = i32::try_from(unread)
+                .unwrap_or(i32::MAX)
+                .min(chat.unread_count);
+            if lost_last {
+                gone.extend(std::mem::replace(&mut chat.last_message, newest));
+            }
+            chat.unread_count -= unread;
+            (lost_last || unread > 0).then(|| chat.clone())
+        });
+        if let Some(chat) = updated {
+            self.db.upsert_chat(&chat, 0).await?;
+            outcome.notifications.push(Notification::ChatListChanged);
+            self.maybe_emit_unread_total(&mut outcome.notifications);
+        }
+
+        let mut files: BTreeSet<i32> = gone.iter().flat_map(own_files).collect();
+        for message in self.store.open_chat_messages().ordered_messages() {
+            for id in own_files(&message) {
+                files.remove(&id);
+            }
+        }
+        outcome.removed_files.extend(files);
+        Ok(())
+    }
+
     /// Applies one update to `Store` and `EngineDb`.
     pub async fn apply(&self, update: EngineUpdate) -> Result<UpdateOutcome, DbError> {
         let mut outcome = UpdateOutcome::default();
@@ -262,6 +421,9 @@ impl UpdateApplier {
 
         match update {
             EngineUpdate::User(user) => {
+                if self.store.users().get(&user.id) == Some(&user) {
+                    return Ok(outcome);
+                }
                 self.db.upsert_user(&user, now_unix).await?;
                 let uid = user.id;
                 self.store.users().insert(uid, user.clone());
@@ -479,20 +641,29 @@ impl UpdateApplier {
                     return Ok(outcome);
                 }
 
+                let me = self.store.me();
+                let is_incoming = message.sender_id() != me;
+                let msg_id = message.id();
+                // The chat list, or a request of ours, may have brought it before
+                let is_known = !self
+                    .db
+                    .load_messages_by_id(chat_id, &[msg_id])
+                    .await?
+                    .is_empty();
                 self.db
                     .upsert_messages(chat_id, topic_id, std::slice::from_ref(&message))
                     .await?;
 
-                let me = self.store.me();
-                let is_incoming = message.sender_id() != me;
-                let msg_id = message.id();
-
-                let (updated_chat, is_muted) = {
+                let (updated_chat, is_quiet) = {
                     let mut chats = self.store.chats();
                     if let Some(chat) = chats.get_mut(&chat_id) {
-                        chat.last_message = Some(message.clone());
-                        if is_incoming && msg_id > chat.last_read_inbox_message_id {
-                            chat.unread_count += 1;
+                        let is_unread = msg_id > chat.last_read_inbox_message_id;
+                        let is_newest = chat.last_message.as_ref().is_none_or(|m| m.id() < msg_id);
+                        if is_newest {
+                            chat.last_message = Some(message.clone());
+                            if is_incoming && is_unread {
+                                chat.unread_count += 1;
+                            }
                         }
                         let next_order = chat_order.unwrap_or_else(|| {
                             (i64::from(message.timestamp()) << 32) | (msg_id & 0xFFFF_FFFF)
@@ -513,7 +684,7 @@ impl UpdateApplier {
                             });
                         }
                         self.store.set_chat_positions(chat, positions);
-                        (Some(chat.clone()), chat.is_muted)
+                        (Some(chat.clone()), chat.is_muted || !is_unread)
                     } else {
                         (None, false)
                     }
@@ -524,12 +695,15 @@ impl UpdateApplier {
 
                 if self.store.open_chat_id_i64() == chat_id {
                     if self.store.shows_message_topic(topic) {
-                        self.store
-                            .open_chat_messages()
-                            .insert_messages(std::iter::once(message.clone()));
-                        outcome
-                            .notifications
-                            .push(Notification::OpenChatMessageAdded(msg_id));
+                        let mut open = self.store.open_chat_messages();
+                        // A message of ours: from the request that sent it, and as an update
+                        let is_shown = open.get_message(msg_id).is_some();
+                        open.insert_messages(std::iter::once(message.clone()));
+                        outcome.notifications.push(if is_shown {
+                            Notification::OpenChatMessageChanged(msg_id)
+                        } else {
+                            Notification::OpenChatMessageAdded(msg_id)
+                        });
                     }
                     if self.store.open_chat_is_forum()
                         && self.store.add_open_chat_topic_message(topic, &message)
@@ -540,7 +714,7 @@ impl UpdateApplier {
                     }
                 }
 
-                if is_incoming && !is_muted {
+                if is_incoming && !is_quiet && !is_known {
                     let alert = self.store.message_alert(chat_id, &message, true, silent);
                     outcome.notifications.push(Notification::NewMessage(alert));
                 }
@@ -605,18 +779,12 @@ impl UpdateApplier {
                     return Ok(outcome);
                 }
 
-                self.db.delete_messages(chat_id, &message_ids).await?;
-                if self.store.open_chat_id_i64() == chat_id {
-                    let mut open = self.store.open_chat_messages();
-                    for &mid in &message_ids {
-                        open.remove_message(mid);
-                    }
-                    drop(open);
-                    if let Some(&first) = message_ids.first() {
-                        outcome
-                            .notifications
-                            .push(Notification::OpenChatMessageChanged(first));
-                    }
+                self.forget_messages(chat_id, &message_ids, &mut outcome)
+                    .await?;
+            }
+            EngineUpdate::AccountMessagesDeleted { message_ids } => {
+                for (chat_id, ids) in self.chats_of(&message_ids).await? {
+                    self.forget_messages(chat_id, &ids, &mut outcome).await?;
                 }
             }
             EngineUpdate::MessagePinned {

@@ -513,6 +513,8 @@ dependency until 0.6, and Vello's old renderer is still compiled in, for `xilem`
 
 ## 2026-12-25 Telegram API compliance, `tgrs-client` facade, and own `grammers` fork
 
+**Partly superseded** by "`grammers` is the default backend" (2026-12-27): `tdlib` is off by default.
+
 **Decision** (the user, `GRAMMERS_PLAN.md` + QA selector):
 - Remove `[privacy] appear_online` and `send_typing` to comply with Telegram API terms §1.4
   (server-side Telegram privacy settings stay; legacy config keys are ignored).
@@ -535,3 +537,215 @@ and avoids bundling native C libraries.
 `rusqlite`; pinning sponsored messages as a sticky bar above the composer.
 **Cost**: extra feature-gate matrix coverage (`minimal` has no live backend) and requiring
 system `libsqlite3` when building `grammers` / `tgrs-engine`.
+
+## 2026-12-27 `tgrs-rune` on Windows
+
+**Partly superseded** by "TDLib is the default backend on Windows too" (2026-12-27),
+"`keyring` for the system keychain" (2026-12-27), "Symbolic links in a Windows clone"
+(2026-12-27), "Every GUI on Windows" (2026-12-27) and "The TUI on Windows" (2026-12-27).
+
+**Decision** (the user asked for the Rune frontend to build on Windows): `tgrs-rune` and the
+crates below it build for `x86_64-pc-windows-msvc`; this narrows "Wayland only" (2026-12-23),
+which holds for every other frontend. Rune draws and opens windows there by itself. The backend
+is `grammers`, also by default, because our tdlib-rs refuses any system but Linux. What the
+desktop does for tgrs has a Windows side in the same modules of `tgrs-app`: `clipboard-win`
+(clipboard), `rfd` (file dialog), `open` (links and files), `windows-native-keyring-store`
+(Credential Manager, the sibling of the store used on Linux). They are dependencies for Windows only, and
+the Linux ones for the rest. All four are safe to call, for the workspace forbids `unsafe`.
+SQLite is built in (`rusqlite`'s `bundled`): Windows has no system `libsqlite3`. More file types
+are refused as programs, and names Windows reads as devices or paths are changed on saving. An image copied only as a bitmap, as PrintScreen does, is pasted as a PNG.
+`crates/tgrs-assets/assets` and `crates/tgrs-i18n/locales` stay symbolic links, and a build
+script in each follows them, because Git for Windows checks a link out as a text file.
+**Alternatives**: TDLib on Windows (a change to the fork, and a TDLib build to install);
+`turso` for storage (experimental); `core.symlinks` in every clone (a setting to know about);
+`arboard` for the clipboard (it gives images only decoded, not the files they were).
+**Cost**: `cargo build` with the default features fails on Windows, as `tdlib` is one of them;
+CI doesn't build for Windows, so a change can break it unseen. A click on a notification
+doesn't open its chat there.
+
+## 2026-12-27 `tgrs-windows`: Windows' side in a crate of its own
+
+**Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): where the code is, not what it does.
+**Partly superseded** by "Windows' library versions in the workspace's manifest" (2026-12-27),
+"Built-in SQLite is asked for in `tgrs-windows`" (2026-12-27), "`keyring` for the system
+keychain" (2026-12-27) and "Symbolic links in a Windows clone" (2026-12-27).
+
+**Decision** (the user): the clipboard, file dialog, opening of files, Credential Manager,
+directories and file name rules of Windows are the crate `tgrs-windows`, which only `tgrs-app`
+depends on, and only on Windows. The versions of its libraries are in its manifest, an
+exception to keeping them in the workspace's. **Why**: the code for Linux stays as it was, but
+for a few `cfg`s that call the crate. What can't move stays: the build scripts that find the
+linked assets, SQLite's `bundled` in `tgrs-engine`, and the default backend in the
+configuration. **Alternatives**: modules inside `tgrs-app` (as it was at first: a Windows side
+next to each Linux one). **Cost**: one crate more, and versions in two places.
+
+## 2026-12-27 Windows' library versions in the workspace's manifest
+
+**Partly supersedes** "`tgrs-windows`: Windows' side in a crate of its own" (2026-12-27): where
+the versions are.
+
+**Decision** (the user): the versions of `clipboard-win`, `open`, `rfd` and
+`windows-native-keyring-store` are in `[workspace.dependencies]` like all others, as a group of
+their own with a comment that they are only for Windows. **Why**: every version is in one place,
+without an exception to remember. **Alternatives**: the `cfg(windows)` check in the workspace's
+manifest too (Cargo takes no `target` section in a manifest without a package, so it stays in
+`tgrs-windows`); the versions in that crate, as they were.
+
+## 2026-12-27 TDLib is the default backend on Windows too
+
+**Superseded** by "`grammers` is the default backend" (2026-12-27).
+
+**Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): `grammers` is the only backend
+there, but not the default one.
+
+**Decision** (the user): `[telegram] backend` is `tdlib` by default on every system, and on
+Windows the configuration has to say `grammers`. **Why**: the shared configuration has no case
+for Windows. **Alternatives**: `grammers` by default there, as it was at first. **Cost**:
+without that line, tgrs can't connect on Windows; it says that `tdlib` isn't in the build.
+
+## 2026-12-27 Built-in SQLite is asked for in `tgrs-windows`
+
+**Partly supersedes** "`tgrs-windows`: Windows' side in a crate of its own" (2026-12-27): what
+can't move there.
+
+**Decision** (the user): `rusqlite`'s `bundled` is a feature `sqlite` of `tgrs-windows`, which
+`tgrs-app`'s `sqlite` turns on, and `tgrs-engine` says nothing of Windows. `tgrs-windows` doesn't
+use `rusqlite` itself: Cargo builds one `rusqlite` with the features all crates ask for.
+**Why**: `tgrs-engine` stays as it was before the port. **Alternatives**: `bundled` for Windows in
+`tgrs-engine`, as it was at first. **Cost**: `tgrs-engine` built or tested on Windows without
+`tgrs-app` doesn't link, unless the system has a `sqlite3.lib`.
+
+## 2026-12-27 `keyring` for the system keychain
+
+**Partly supersedes** "`tgrs-rune` on Windows" and "`tgrs-windows`: Windows' side in a crate of
+its own" (both 2026-12-27): Credential Manager is no longer in `tgrs-windows`.
+
+**Decision** (the user): `keyring`, at the revision of 5.0.0-alpha.2, replaces `keyring-core`,
+`zbus-secret-service-keyring-store` and `windows-native-keyring-store`. It re-exports the first
+and opens the other two, in the same versions and with the same settings, so saved keys are
+found. Only its features `zsecret` and `windows` are on: each system has one store to prefer.
+**Why**: one dependency, and no `cfg` of ours for the keychain. **Alternatives**: `keyring` 4 (an
+older store for Linux); waiting for the release of 5.0. **Cost**: an alpha from git until then;
+on Windows also `regex`, for a search we don't use.
+
+## 2026-12-27 Symbolic links in a Windows clone
+
+**Partly supersedes** "`tgrs-rune` on Windows" and "`tgrs-windows`: Windows' side in a crate of
+its own" (both 2026-12-27): no build script finds the linked assets.
+
+**Decision** (the user, as the review of the port asked): `tgrs-assets` and `tgrs-i18n` read
+their files through the links `assets` and `locales` by a plain path on every system, without
+build scripts or variables set by them. A clone on Windows needs `core.symlinks=true` and
+Developer Mode, as the README says. **Why**: the code has no case for Windows.
+**Alternatives**: a build script in each crate that follows a link checked out as a text file, as
+it was at first; paths out of the crate (a packaged crate wouldn't have the files). **Cost**: a
+Windows clone without the setting doesn't build.
+
+## 2026-12-27 Every GUI on Windows
+
+**Partly superseded** by "The TUI on Windows" (2026-12-27): the TUI builds there too.
+
+**Partly supersedes** "`tgrs-rune` on Windows" (2026-12-27): "Wayland only" (2026-12-23) no longer
+holds for the other GUIs there.
+
+**Decision** (the user): `tgrs-egui`, `tgrs-gpui` and `tgrs-xilem` are documented as building on
+Windows, like `tgrs-rune` and with the same features. The TUI is left out. **Why**: they build
+and start there with no change to their code, for what they need of Windows is in `tgrs-app` and
+their toolkits. **Alternatives**: the TUI too (its external editor and its suspending use Unix
+calls). **Cost**: three more programs that CI doesn't build for Windows; only their demos were
+tried there.
+
+## 2026-12-27 The TUI on Windows
+
+**Partly supersedes** "`tgrs-rune` on Windows" and "Every GUI on Windows" (both 2026-12-27):
+"Wayland only" (2026-12-23) no longer holds for the TUI there, and it is no longer left out.
+
+**Decision** (the user): `tgrs-ratatui` builds on Windows too. Suspending it, and the permissions of
+the editor's temporary file, are for Unix only. Windows reports the terminal's focus unasked, so
+the focus does nothing there. **Why**: these three places were all that kept it from building and
+working. **Alternatives**: calls of `tgrs-windows` for them (there is nothing to put in their
+place). **Cost**: crossterm gives no pastes on Windows, so a pasted text comes as keys, and dropped
+files as typed paths; the default editor stays `vi`, which is seldom there.
+
+## 2026-12-27 `tgrs-linux`: Linux' side in a crate of its own
+
+**Decision** (the user): what only Linux has moves from `tgrs-app` to the crate `tgrs-linux`,
+next to `tgrs-windows`, and `tgrs-app` is a layer above both. The two offer the same functions,
+and `tgrs-app` picks one of them in `lib.rs`. They have no common trait, for only one of them is
+ever in a build, and the compiler finds a function that is missing. What tgrs decides stays in
+`tgrs-app`: which links are opened, how files are named, when a notification is shown; so does
+the keychain, as `keyring` covers both systems. Types shared by the two are the standard
+library's, such as `io::Error`. `tgrs-linux` depends on `tgrs-i18n`, for the errors that name
+a portal. **Why**: one `cfg` in place of one in every function, and a
+third system is one more crate. **Alternatives**: the name `tgrs-wayland` (only the clipboard is
+Wayland's, and ARCHITECTURE.md §4.1 has the name for a crate that owns windows); moving only
+what uses `ashpd` and `wl-clipboard-rs`. **Cost**: one crate more, and a function for one system
+needs its counterpart for the other.
+
+## 2026-12-27 A patched zbus 5
+
+**Decision** (the user asked for a local patch): `[patch.crates-io]` replaces zbus 5.19.0 with a
+copy (`patches/zbus`) that ignores header fields and flags it doesn't know, as the D-Bus
+specification asks. **Why**: with either, zbus stopped reading its connection
+(RUSTSEC-2026-0724), which fails the `deny` gate. Only zbus 6.9 has the fix, and GPUI and Xilem
+want zbus 5 (`accesskit_unix`, `ashpd` 0.13, `atspi`). The fix for the fields follows zbus' own
+(z-galaxy/zbus#2251), written for the parser of 5; unknown flags are dropped. A test in
+`tgrs-linux` sends such messages to a zbus 5 connection. The version stays 5.19.0: `cargo-deny`
+matches advisories only against crates from a registry. Remove the copy once GPUI and Xilem are
+on zbus 6, or a zbus 5 has the fix. **Alternatives**: an `ignore` in `deny.toml`, which leaves the
+bug; a fork in git, one more repository to keep. **Cost**: 18,500 lines in the repository, and
+neither `cargo update` nor `cargo-deny` tells of later zbus 5 releases and advisories: they have
+to be looked up by hand.
+
+## 2026-12-27 `grammers` is the default backend
+
+**Supersedes** "TDLib is the default backend on Windows too" (2026-12-27), and the default in
+"Telegram API compliance, `tgrs-client` facade, and own `grammers` fork" (2026-12-25).
+
+**Decision** (the user): `[telegram] backend` is `grammers` by default, and so are the Cargo
+features; TDLib is the backup, in builds with `--features tdlib`. Whoever signed in through TDLib
+signs in again, or asks for `tdlib`: the default doesn't depend on which database is found. The
+published programs have no TDLib. `tgrs-tdlib` isn't in the workspace's `default-members`, so a
+plain `cargo build` needs no TDLib; the gates still cover it. **Why**: one default for every
+system, and building and publishing without TDLib. **Alternatives**: keeping TDLib where its
+database exists; publishing Linux programs with both, which don't start without the exact TDLib
+installed. **Cost**: a new sign-in; no secret chats; tgrs doesn't start without a connection, as
+the engine asks Telegram before it shows anything; and the switch comes before the live checks of
+[COMPLIANCE.md](COMPLIANCE.md) §3.
+
+## 2026-12-27 Windows in CI and in releases
+
+**Decision** (the user): every push builds the workspace in release mode on Windows, and runs
+clippy and the tests there, all with the default features and without `tgrs-tdlib`. A release has
+a `.zip` with each frontend for Windows next to the Linux archives. The programs link the C
+runtime statically (`.cargo/config.toml`). **Why**: the port was only ever checked by hand; and a
+program from a release has to start on a Windows without the Visual C++ redistributable.
+**Alternatives**: all three feature levels (three times the jobs for little code that depends on
+them); no programs until they are tried more. **Cost**: slower runs and more cache; the programs
+aren't signed, so Windows warns about them.
+
+## 2026-12-28 Self-destructing media isn't shown with `grammers`
+
+**Decision** (the user): a photo, video, voice message or file with a self-destruct timer is a
+text, "open it in Telegram on your phone"; `tgrs-engine` never learns of its file, so nothing can
+download, show or keep it. What versions up to 0.4.0 stored is deleted once, at the first start:
+it doesn't say which of it had a timer. **Why**: Telegram's API terms (§1.4) forbid keeping such
+content from disappearing, and Telegram Desktop treats media to view once the same way.
+**Alternatives**: showing it, starting its timer and deleting it afterwards: every copy in five
+frontends (cache, preview, external viewer) would have to go too. **Cost**: such media can't be
+seen in tgrs; messages and files are downloaded again after the update.
+
+## 2026-12-28 Telegram's updates in `tgrs-engine`
+
+**Decision** (the user, on receiving them; the rest follows from it): from the sign-in on, a task
+of the client asks its transport for updates and gives them to `UpdateApplier`. Order, gaps and
+lost connections are left to `grammers`' `UpdatesReceiver`; where it stopped is saved in
+`engine.db` after a batch is applied, so a crash repeats a batch and never loses one. The
+`access_hash` of channels is saved with it: without it, what was missed in a channel can't be
+asked for. Deleted messages go with their photos and files, but not stickers and GIFs, which other
+messages share. A page of history also removes the stored messages it no longer has, for Telegram
+doesn't list every deletion after a long absence. Notifications are only shown for messages of the
+last five minutes: what was missed counts as unread. **Why**: without updates, messages that were
+deleted or expired stayed, and new ones showed only after opening a chat again.
+**Alternatives**: asking `updates.getDifference` now and then, which is late, and needs the
+rules for gaps written once more. **Cost**: at a start, one request for each channel known.

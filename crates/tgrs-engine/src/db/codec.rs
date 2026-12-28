@@ -397,6 +397,8 @@ pub(crate) struct StoredMessage {
     pub is_pinned: bool,
     pub reactions: Vec<StoredReaction>,
     pub can_be_forwarded: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i32>,
 }
 
 impl From<&MessageEntry> for StoredMessage {
@@ -423,6 +425,7 @@ impl From<&MessageEntry> for StoredMessage {
             is_pinned: m.is_pinned(),
             reactions: m.reactions().iter().map(Into::into).collect(),
             can_be_forwarded: m.can_be_forwarded(),
+            expires_at: m.expires_at(),
         }
     }
 }
@@ -453,6 +456,7 @@ impl From<StoredMessage> for MessageEntry {
             m.can_be_forwarded,
         )
         .with_forward_origin(m.forward_origin.map(Into::into))
+        .with_expires_at(m.expires_at)
     }
 }
 

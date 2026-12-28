@@ -17,13 +17,17 @@ use base64::{
 };
 use grammers_client::client::PasswordToken;
 use grammers_client::{Client as GrammersClient, SignInError};
-use grammers_mtsender::{ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle};
+use grammers_mtsender::{
+    ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle, UpdatesReceiver,
+};
 use grammers_session::storages::{MemorySession, MemorySessionError};
 use grammers_session::types::{
-    DcOption, PeerAuth, PeerId, PeerInfo, UpdateState as SessionUpdateState, UpdatesState,
+    ChannelState, DcOption, PeerAuth, PeerId, PeerInfo, PeerKind,
+    UpdateState as SessionUpdateState, UpdatesState,
 };
 use grammers_session::{BoxFuture as SessionBoxFuture, Session};
 use grammers_tl_types as tl;
+use tgrs_i18n::t;
 use tokio::sync::Mutex as AsyncMutex;
 use zeroize::Zeroizing;
 
@@ -42,10 +46,12 @@ use tgrs_core::model::{
     UserKind, UserRecord, UserStatusKind,
 };
 
-use crate::db::{EngineDb, UpdateState};
+use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
 use crate::updates::EngineUpdate;
 
 use super::{AuthChallenge, BoxFuture, FileChunk, LoadedProfile, MtprotoTransport};
+
+mod updates;
 
 /// Error returned by [`EngineSessionAdapter`].
 #[derive(Debug)]
@@ -74,6 +80,8 @@ pub struct EngineSessionAdapter {
     memory: MemorySession,
     db: EngineDb,
     encryption_key: Zeroizing<String>,
+    /// `access_hash` of the channels seen, without which their missed updates can't be asked for.
+    channel_hashes: Mutex<HashMap<i64, i64>>,
 }
 
 impl fmt::Debug for EngineSessionAdapter {
@@ -114,13 +122,66 @@ impl EngineSessionAdapter {
                 memory: MemorySession::from(data),
                 db,
                 encryption_key,
+                channel_hashes: Mutex::default(),
             };
         }
         Self {
             memory,
             db,
             encryption_key,
+            channel_hashes: Mutex::default(),
         }
+    }
+
+    /// Takes up receiving updates where the last run stopped. False if there is no such place.
+    pub async fn restore_updates_state(&self) -> Result<bool, ClientError> {
+        let error = |err: MemorySessionError| ClientError::new(500, err.to_string());
+        if self.memory.updates_state().await.map_err(error)?.pts != 0 {
+            return Ok(true);
+        }
+        let saved = self.db.load_stream_state().await?;
+        // Signing out leaves an empty one
+        let Some(saved) = saved.filter(|saved| saved.pts != 0) else {
+            return Ok(false);
+        };
+        let channels = saved.channels.iter();
+        let hashes = channels
+            .clone()
+            .filter_map(|c| Some((c.id, c.access_hash?)));
+        self.channel_hashes.lock().unwrap().extend(hashes);
+        let state = UpdatesState {
+            pts: saved.pts,
+            qts: saved.qts,
+            date: saved.date,
+            seq: saved.seq,
+            channels: channels
+                .map(|c| ChannelState {
+                    id: c.id,
+                    pts: c.pts,
+                })
+                .collect(),
+        };
+        let state = SessionUpdateState::All(state);
+        self.memory.set_update_state(state).await.map_err(error)?;
+        Ok(true)
+    }
+
+    /// Remembers the `access_hash` of a channel or supergroup.
+    fn remember_channel(&self, id: i64, access_hash: i64) {
+        self.channel_hashes.lock().unwrap().insert(id, access_hash);
+    }
+
+    fn channel(&self, peer: PeerId) -> Option<PeerInfo> {
+        if peer.kind() != PeerKind::Channel {
+            return None;
+        }
+        let id = peer.bare_id()?;
+        let hash = *self.channel_hashes.lock().unwrap().get(&id)?;
+        Some(PeerInfo::Channel {
+            id,
+            auth: Some(PeerAuth::from_hash(hash)),
+            kind: None,
+        })
     }
 
     /// Seeds a decrypted 256-byte MTProto auth key into `dc_id`'s cached [`DcOption`].
@@ -203,7 +264,12 @@ impl Session for EngineSessionAdapter {
     }
 
     fn peer(&self, peer: PeerId) -> SessionBoxFuture<'_, Result<Option<PeerInfo>, Self::Error>> {
-        Box::pin(async move { Ok(self.memory.peer(peer).await?) })
+        Box::pin(async move {
+            match self.channel(peer) {
+                Some(channel) => Ok(Some(channel)),
+                None => Ok(self.memory.peer(peer).await?),
+            }
+        })
     }
 
     fn cache_peer(&self, peer: PeerInfo) -> SessionBoxFuture<'_, Result<(), Self::Error>> {
@@ -223,7 +289,26 @@ impl Session for EngineSessionAdapter {
     ) -> SessionBoxFuture<'_, Result<(), Self::Error>> {
         Box::pin(async move {
             self.memory.set_update_state(update).await?;
-            Ok(())
+            let state = self.memory.updates_state().await?;
+            let saved = {
+                let hashes = self.channel_hashes.lock().unwrap();
+                let channel = |c: &ChannelState| ChannelStreamState {
+                    id: c.id,
+                    pts: c.pts,
+                    access_hash: hashes.get(&c.id).copied(),
+                };
+                StreamState {
+                    pts: state.pts,
+                    qts: state.qts,
+                    date: state.date,
+                    seq: state.seq,
+                    channels: state.channels.iter().map(channel).collect(),
+                }
+            };
+            self.db
+                .save_stream_state(&saved)
+                .await
+                .map_err(|e| EngineSessionError(e.to_string()))
         })
     }
 }
@@ -377,6 +462,9 @@ pub struct GrammersTransport {
     password_token: Mutex<Option<PasswordToken>>,
     peers: Mutex<PeerCache>,
     my_user_id: AtomicI64,
+    /// The updates of a new pool, until they are listened to.
+    incoming: Mutex<Option<updates::Incoming>>,
+    receiver: AsyncMutex<Option<UpdatesReceiver>>,
 }
 
 impl fmt::Debug for GrammersTransport {
@@ -404,6 +492,8 @@ impl GrammersTransport {
             password_token: Mutex::new(None),
             peers: Mutex::new(PeerCache::default()),
             my_user_id: AtomicI64::new(0),
+            incoming: Mutex::new(None),
+            receiver: AsyncMutex::new(None),
         }
     }
 
@@ -439,8 +529,16 @@ impl GrammersTransport {
         }
         conn.proxy_url = self.params.proxy.as_ref().map(proxy_to_url);
 
-        let SenderPool { runner, handle, .. } =
-            SenderPool::with_configuration(Arc::clone(&self.session), self.params.api_id, conn);
+        let SenderPool {
+            runner,
+            handle,
+            updates,
+        } = SenderPool::with_configuration(Arc::clone(&self.session), self.params.api_id, conn);
+        *self.incoming.lock().unwrap() = Some(updates::Incoming {
+            handle: handle.thin.clone(),
+            session: Arc::clone(&handle.session),
+            updates,
+        });
         let client = GrammersClient::new(handle.clone());
         drop(tokio::spawn(runner.run()));
 
@@ -509,6 +607,11 @@ impl GrammersTransport {
                 if u.is_self {
                     self.set_my_user_id(u.id);
                 }
+                records.push(user_from_tl(u));
+                // The hash of a `min` user isn't valid everywhere
+                if u.min && cache.user_hashes.contains_key(&u.id) {
+                    continue;
+                }
                 let hash = u.access_hash.unwrap_or(0);
                 cache.user_hashes.insert(u.id, hash);
                 cache.input_peers.insert(
@@ -518,7 +621,6 @@ impl GrammersTransport {
                         access_hash: hash,
                     }),
                 );
-                records.push(user_from_tl(u));
             }
         }
         records
@@ -537,7 +639,13 @@ impl GrammersTransport {
                 }
                 tl::enums::Chat::Channel(ch) => {
                     let chat_id = channel_to_bot_api_id(ch.id);
+                    if ch.min && cache.input_channels.contains_key(&chat_id) {
+                        continue;
+                    }
                     let hash = ch.access_hash.unwrap_or(0);
+                    if !ch.min {
+                        self.session.remember_channel(ch.id, hash);
+                    }
                     cache.input_peers.insert(
                         chat_id,
                         tl::enums::InputPeer::Channel(tl::types::InputPeerChannel {
@@ -579,16 +687,7 @@ impl GrammersTransport {
         if let Ok(tl::enums::updates::State::State(state)) =
             client.invoke(&tl::functions::updates::GetState {}).await
         {
-            let _ = self
-                .session
-                .set_update_state(SessionUpdateState::All(UpdatesState {
-                    pts: state.pts,
-                    qts: state.qts,
-                    date: state.date,
-                    seq: state.seq,
-                    channels: Vec::new(),
-                }))
-                .await;
+            let _ = self.start_updates_at(&state).await;
         }
         let record = user_enum_from_tl(&user_enum);
         self.set_my_user_id(record.id);
@@ -976,7 +1075,14 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             client.sign_out().await.map_err(map_invocation_error)?;
-            Ok(())
+            // Another account may sign in, with updates of its own
+            *self.receiver.lock().await = None;
+            *self.pool.lock().await = None;
+            let nowhere = SessionUpdateState::All(UpdatesState::default());
+            self.session
+                .set_update_state(nowhere)
+                .await
+                .map_err(|err| ClientError::new(500, err.to_string()))
         })
     }
 
@@ -1160,9 +1266,7 @@ impl MtprotoTransport for GrammersTransport {
                             i64::from(m.timestamp()).max(1)
                         });
                     let is_muted = match d.notify_settings {
-                        tl::enums::PeerNotifySettings::Settings(ref s) => {
-                            s.silent.unwrap_or(false) || s.mute_until.unwrap_or(0) > 0
-                        }
+                        tl::enums::PeerNotifySettings::Settings(ref s) => is_muted(s),
                     };
                     let draft = match d.draft {
                         Some(tl::enums::DraftMessage::Message(dm)) => dm.message,
@@ -1324,6 +1428,14 @@ impl MtprotoTransport for GrammersTransport {
             }
             Ok((next, events))
         })
+    }
+
+    fn next_updates(&self) -> BoxFuture<'_, Result<Vec<EngineUpdate>, ClientError>> {
+        Box::pin(self.next_batch())
+    }
+
+    fn confirm_updates(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(self.confirm_batch())
     }
 
     fn mark_read(
@@ -1999,9 +2111,7 @@ impl MtprotoTransport for GrammersTransport {
                         is_closed: t.closed,
                         is_hidden: t.hidden,
                         is_muted: match t.notify_settings {
-                            tl::enums::PeerNotifySettings::Settings(s) => {
-                                s.silent.unwrap_or(false) || s.mute_until.unwrap_or(0) > 0
-                            }
+                            tl::enums::PeerNotifySettings::Settings(s) => is_muted(&s),
                         },
                         order: i64::from(t.date),
                         unread_count: t.unread_count,
@@ -2354,7 +2464,7 @@ impl MtprotoTransport for GrammersTransport {
                     .invoke(&tl::functions::account::GetNotifySettings { peer })
                     .await
                     .map_err(map_invocation_error)?;
-                let muted = s.silent.unwrap_or(false) || s.mute_until.unwrap_or(0) > 0;
+                let muted = is_muted(&s);
                 scopes.push(ScopeSettings {
                     scope,
                     alerts: !muted,
@@ -3022,6 +3132,23 @@ fn user_enum_from_tl(user: &tl::enums::User) -> UserRecord {
     }
 }
 
+fn is_muted(settings: &tl::types::PeerNotifySettings) -> bool {
+    settings.silent.unwrap_or(false) || settings.mute_until.unwrap_or(0) > 0
+}
+
+fn user_status_from_tl(status: Option<&tl::enums::UserStatus>) -> UserStatusKind {
+    match status {
+        Some(tl::enums::UserStatus::Online(o)) => UserStatusKind::Online { expires: o.expires },
+        Some(tl::enums::UserStatus::Offline(o)) => UserStatusKind::Offline {
+            was_online: o.was_online,
+        },
+        Some(tl::enums::UserStatus::Recently(_)) => UserStatusKind::Recently,
+        Some(tl::enums::UserStatus::LastWeek(_)) => UserStatusKind::LastWeek,
+        Some(tl::enums::UserStatus::LastMonth(_)) => UserStatusKind::LastMonth,
+        _ => UserStatusKind::Empty,
+    }
+}
+
 fn user_from_tl(u: &tl::types::User) -> UserRecord {
     let mut active_usernames = Vec::new();
     if let Some(ref primary) = u.username
@@ -3036,16 +3163,7 @@ fn user_from_tl(u: &tl::types::User) -> UserRecord {
             }
         }
     }
-    let status = match &u.status {
-        Some(tl::enums::UserStatus::Online(o)) => UserStatusKind::Online { expires: o.expires },
-        Some(tl::enums::UserStatus::Offline(o)) => UserStatusKind::Offline {
-            was_online: o.was_online,
-        },
-        Some(tl::enums::UserStatus::Recently(_)) => UserStatusKind::Recently,
-        Some(tl::enums::UserStatus::LastWeek(_)) => UserStatusKind::LastWeek,
-        Some(tl::enums::UserStatus::LastMonth(_)) => UserStatusKind::LastMonth,
-        _ => UserStatusKind::Empty,
-    };
+    let status = user_status_from_tl(u.status.as_ref());
     let kind = if u.deleted {
         UserKind::Deleted
     } else if u.bot {
@@ -3408,6 +3526,54 @@ fn text_lines(text: &str) -> Vec<TextLine> {
         .collect()
 }
 
+fn reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
+    let tl::enums::MessageReactions::Reactions(reactions) = reactions;
+    reactions
+        .results
+        .iter()
+        .filter_map(|tl::enums::ReactionCount::Count(rc)| match &rc.reaction {
+            tl::enums::Reaction::Emoji(e) => Some(Reaction {
+                emoji: e.emoticon.clone(),
+                count: rc.count,
+                chosen: rc.chosen_order.is_some(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What to show in place of media with a self-destruct timer (`ttl_seconds`), or `None` for
+/// media without one. Telegram's API terms (§1.4) forbid keeping it from disappearing.
+fn self_destructing_label(media: &tl::enums::MessageMedia) -> Option<&'static str> {
+    let (kind, is_there) = match media {
+        tl::enums::MessageMedia::Photo(photo) => {
+            photo.ttl_seconds?;
+            let is_there = matches!(photo.photo, Some(tl::enums::Photo::Photo(_)));
+            (MediaKind::Photo, is_there)
+        }
+        tl::enums::MessageMedia::Document(document) => {
+            document.ttl_seconds?;
+            let kind = if document.round {
+                MediaKind::VideoNote
+            } else if document.voice {
+                MediaKind::Voice
+            } else if document.video {
+                MediaKind::Video
+            } else {
+                MediaKind::Document
+            };
+            let is_there = matches!(document.document, Some(tl::enums::Document::Document(_)));
+            (kind, is_there)
+        }
+        _ => return None,
+    };
+    Some(if is_there {
+        kind.self_destructing_label()
+    } else {
+        t!("message-self-destructed")
+    })
+}
+
 fn message_from_tl(
     msg: &tl::enums::Message,
     fallback_chat_id: Option<i64>,
@@ -3431,8 +3597,11 @@ fn message_from_tl(
                 }
             };
 
+            let self_destructing = m.media.as_ref().and_then(self_destructing_label);
             let mut link_preview: Option<Box<LinkPreview>> = None;
             let parsed_media: Option<Media> = match &m.media {
+                // Never a file: what isn't known can't be downloaded, shown or kept.
+                _ if self_destructing.is_some() => None,
                 Some(tl::enums::MessageMedia::Photo(mp)) => match &mp.photo {
                     Some(tl::enums::Photo::Photo(p)) => {
                         media_from_photo(p, chat_id, m.id, transport)
@@ -3468,7 +3637,23 @@ fn message_from_tl(
                 _ => None,
             };
 
-            let mut entry = if let Some(media) = parsed_media {
+            let mut entry = if let Some(label) = self_destructing {
+                let mut lines = vec![vec![TextSpan::plain(label)]];
+                lines.extend(text_lines(&m.message));
+                MessageEntry::from_parts(
+                    i64::from(m.id),
+                    sender,
+                    lines,
+                    MessageContentType::Other,
+                    None,
+                    None,
+                    m.date,
+                    m.edit_date.is_some(),
+                    m.pinned,
+                    Vec::new(),
+                    false,
+                )
+            } else if let Some(media) = parsed_media {
                 let mut lines = vec![vec![TextSpan::plain(media.summary())]];
                 lines.extend(text_lines(&m.message));
                 MessageEntry::from_parts(
@@ -3531,22 +3716,11 @@ fn message_from_tl(
                 };
                 entry = entry.with_forward_origin(origin);
             }
-            if let Some(tl::enums::MessageReactions::Reactions(rx)) = &m.reactions {
-                let reactions = rx
-                    .results
-                    .iter()
-                    .filter_map(|tl::enums::ReactionCount::Count(rc)| match &rc.reaction {
-                        tl::enums::Reaction::Emoji(e) => Some(Reaction {
-                            emoji: e.emoticon.clone(),
-                            count: rc.count,
-                            chosen: rc.chosen_order.is_some(),
-                        }),
-                        _ => None,
-                    })
-                    .collect();
-                entry.set_reactions(reactions);
+            if let Some(reactions) = &m.reactions {
+                entry.set_reactions(reactions_from_tl(reactions));
             }
-            Some((chat_id, entry))
+            let expires_at = m.ttl_period.map(|period| m.date.saturating_add(period));
+            Some((chat_id, entry.with_expires_at(expires_at)))
         }
         tl::enums::Message::Service(s) => {
             let chat_id = fallback_chat_id.unwrap_or_else(|| peer_to_chat_id(&s.peer_id));
@@ -3721,62 +3895,7 @@ mod tests {
 
     #[test]
     fn tl_user_and_message_conversions_preserve_flags() {
-        let tl_user = tl::types::User {
-            is_self: true,
-            contact: false,
-            mutual_contact: false,
-            deleted: false,
-            bot: false,
-            bot_chat_history: false,
-            bot_nochats: false,
-            verified: false,
-            restricted: false,
-            min: false,
-            bot_inline_geo: false,
-            support: false,
-            scam: false,
-            apply_min_photo: false,
-            fake: false,
-            bot_attach_menu: false,
-            premium: false,
-            attach_menu_enabled: false,
-            bot_can_edit: false,
-            close_friend: false,
-            stories_hidden: false,
-            stories_unavailable: false,
-            contact_require_premium: false,
-            bot_business: false,
-            bot_has_main_app: false,
-            bot_forum_view: false,
-            bot_forum_can_manage_topics: false,
-            bot_can_manage_bots: false,
-            bot_guestchat: false,
-            bot_guard: false,
-            bot_forum_sidebar: false,
-            id: 42,
-            access_hash: Some(99),
-            first_name: Some("Alice".into()),
-            last_name: Some("Liddell".into()),
-            username: Some("alice".into()),
-            phone: Some("+15550001".into()),
-            photo: None,
-            status: Some(tl::enums::UserStatus::Online(tl::types::UserStatusOnline {
-                expires: 1700000000,
-            })),
-            bot_info_version: None,
-            restriction_reason: None,
-            bot_inline_placeholder: None,
-            lang_code: None,
-            emoji_status: None,
-            usernames: None,
-            stories_max_id: None,
-            color: None,
-            profile_color: None,
-            bot_active_users: None,
-            bot_verification_icon: None,
-            send_paid_messages_stars: None,
-            linked_community_id: None,
-        };
+        let tl_user = tl_user(42);
         let u = user_from_tl(&tl_user);
         assert_eq!(u.id, 42);
         assert_eq!(u.full_name(), "Alice Liddell");
@@ -3938,6 +4057,274 @@ mod tests {
                 .files
                 .contains_key(&thumb.id)
         );
+    }
+
+    pub(super) fn tl_user(id: i64) -> tl::types::User {
+        tl::types::User {
+            is_self: true,
+            contact: false,
+            mutual_contact: false,
+            deleted: false,
+            bot: false,
+            bot_chat_history: false,
+            bot_nochats: false,
+            verified: false,
+            restricted: false,
+            min: false,
+            bot_inline_geo: false,
+            support: false,
+            scam: false,
+            apply_min_photo: false,
+            fake: false,
+            bot_attach_menu: false,
+            premium: false,
+            attach_menu_enabled: false,
+            bot_can_edit: false,
+            close_friend: false,
+            stories_hidden: false,
+            stories_unavailable: false,
+            contact_require_premium: false,
+            bot_business: false,
+            bot_has_main_app: false,
+            bot_forum_view: false,
+            bot_forum_can_manage_topics: false,
+            bot_can_manage_bots: false,
+            bot_guestchat: false,
+            bot_guard: false,
+            bot_forum_sidebar: false,
+            id,
+            access_hash: Some(99),
+            first_name: Some("Alice".into()),
+            last_name: Some("Liddell".into()),
+            username: Some("alice".into()),
+            phone: Some("+15550001".into()),
+            photo: None,
+            status: Some(tl::enums::UserStatus::Online(tl::types::UserStatusOnline {
+                expires: 1700000000,
+            })),
+            bot_info_version: None,
+            restriction_reason: None,
+            bot_inline_placeholder: None,
+            lang_code: None,
+            emoji_status: None,
+            usernames: None,
+            stories_max_id: None,
+            color: None,
+            profile_color: None,
+            bot_active_users: None,
+            bot_verification_icon: None,
+            send_paid_messages_stars: None,
+            linked_community_id: None,
+        }
+    }
+
+    pub(super) fn offline_transport() -> GrammersTransport {
+        let params = ClientParams {
+            backend: tgrs_core::client::BackendKind::Grammers,
+            api_id: 1,
+            api_hash: "test-hash".into(),
+            database_dir: std::path::PathBuf::from("/tmp/tgrs-test-unused"),
+            database_encryption_key: String::new(),
+            use_file_database: true,
+            use_chat_info_database: true,
+            use_message_database: true,
+            use_test_dc: true,
+            system_language_code: "en".into(),
+            device_model: "Linux".into(),
+            system_version: "Linux".into(),
+            application_version: "0.3.0".into(),
+            proxy: None,
+        };
+        let transport = GrammersTransport::new(params, EngineDb::memory());
+        transport.set_my_user_id(777);
+        transport
+    }
+
+    /// A message with a text and nothing else, to change from.
+    pub(super) fn tl_message(id: i32, peer: tl::enums::Peer) -> tl::types::Message {
+        tl::types::Message {
+            out: false,
+            mentioned: false,
+            media_unread: false,
+            silent: false,
+            post: false,
+            from_scheduled: false,
+            legacy: false,
+            edit_hide: false,
+            pinned: false,
+            noforwards: false,
+            invert_media: false,
+            offline: false,
+            video_processing_pending: false,
+            paid_suggested_post_stars: false,
+            paid_suggested_post_ton: false,
+            id,
+            from_id: None,
+            from_boosts_applied: None,
+            from_rank: None,
+            peer_id: peer,
+            saved_peer_id: None,
+            fwd_from: None,
+            via_bot_id: None,
+            via_business_bot_id: None,
+            guestchat_via_from: None,
+            reply_to: None,
+            date: 1_700_000_000,
+            message: "hello".into(),
+            media: None,
+            reply_markup: None,
+            entities: None,
+            views: None,
+            forwards: None,
+            replies: None,
+            edit_date: None,
+            post_author: None,
+            grouped_id: None,
+            reactions: None,
+            restriction_reason: None,
+            ttl_period: None,
+            quick_reply_shortcut_id: None,
+            effect: None,
+            factcheck: None,
+            report_delivery_until_date: None,
+            paid_message_stars: None,
+            suggested_post: None,
+            schedule_repeat_period: None,
+            summary_from_language: None,
+            rich_message: None,
+        }
+    }
+
+    fn tl_photo() -> tl::enums::Photo {
+        tl::enums::Photo::Photo(tl::types::Photo {
+            has_stickers: false,
+            id: 5555,
+            access_hash: 1234,
+            file_reference: vec![1, 2, 3],
+            date: 1_700_000_000,
+            sizes: vec![
+                tl::enums::PhotoSize::PhotoStrippedSize(tl::types::PhotoStrippedSize {
+                    r#type: "i".into(),
+                    bytes: vec![0x01, 20, 30, 0xaa, 0xbb],
+                }),
+                tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                    r#type: "y".into(),
+                    w: 1280,
+                    h: 960,
+                    size: 95_000,
+                }),
+            ],
+            video_sizes: None,
+            dc_id: 2,
+        })
+    }
+
+    fn tl_document() -> tl::enums::Document {
+        tl::enums::Document::Document(tl::types::Document {
+            id: 6666,
+            access_hash: 1234,
+            file_reference: vec![1, 2, 3],
+            date: 1_700_000_000,
+            mime_type: "video/mp4".into(),
+            size: 95_000,
+            thumbs: None,
+            video_thumbs: None,
+            dc_id: 2,
+            attributes: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn self_destructing_media_is_a_text_and_never_a_file() {
+        // Regression: `ttl_seconds` was ignored, so tgrs showed, downloaded and kept such media.
+        const VIEW_ONCE: i32 = 0x7fff_ffff;
+        let photo = |photo, ttl_seconds| {
+            tl::enums::MessageMedia::Photo(tl::types::MessageMediaPhoto {
+                spoiler: false,
+                live_photo: false,
+                photo,
+                ttl_seconds,
+                video: None,
+            })
+        };
+        let document = |document, video, round, voice| {
+            tl::enums::MessageMedia::Document(tl::types::MessageMediaDocument {
+                nopremium: false,
+                spoiler: false,
+                video,
+                round,
+                voice,
+                document,
+                alt_documents: None,
+                video_cover: None,
+                video_timestamp: None,
+                ttl_seconds: Some(VIEW_ONCE),
+            })
+        };
+        let file = || Some(tl_document());
+        let cases = [
+            (photo(Some(tl_photo()), Some(10)), "Self-destructing photo:"),
+            (
+                document(file(), true, false, false),
+                "Self-destructing video:",
+            ),
+            (
+                document(file(), true, true, false),
+                "Self-destructing video message:",
+            ),
+            (
+                document(file(), false, false, true),
+                "Self-destructing voice message:",
+            ),
+            (
+                document(file(), false, false, false),
+                "Self-destructing file:",
+            ),
+            (photo(None, Some(10)), "Self-destructed media"),
+            (document(None, true, false, false), "Self-destructed media"),
+        ];
+        let transport = offline_transport();
+        let peer = || tl::enums::Peer::User(tl::types::PeerUser { user_id: 999 });
+        let convert = |media| {
+            let message = tl::types::Message {
+                media: Some(media),
+                ..tl_message(1, peer())
+            };
+            let message = tl::enums::Message::Message(message);
+            message_from_tl(&message, None, Some(&transport)).unwrap().1
+        };
+        for (media, label) in cases {
+            let entry = convert(media);
+            assert_eq!(entry.media(), None, "{label}");
+            assert_eq!(entry.content_type(), &MessageContentType::Other);
+            assert!(!entry.can_be_forwarded(), "{label}");
+            let text = entry.message_content_to_string();
+            assert!(text.starts_with(label), "{text}");
+            assert!(text.ends_with("\nhello"), "the caption stays: {text}");
+        }
+        assert!(transport.peers.lock().unwrap().files.is_empty());
+
+        assert!(convert(photo(Some(tl_photo()), None)).media().is_some());
+        assert!(!transport.peers.lock().unwrap().files.is_empty());
+    }
+
+    #[test]
+    fn an_auto_delete_timer_sets_when_a_message_expires() {
+        let peer = || tl::enums::Peer::User(tl::types::PeerUser { user_id: 999 });
+        let expires_at = |ttl_period| {
+            let message = tl::types::Message {
+                ttl_period,
+                ..tl_message(1, peer())
+            };
+            let message = tl::enums::Message::Message(message);
+            message_from_tl(&message, None, None)
+                .unwrap()
+                .1
+                .expires_at()
+        };
+        assert_eq!(expires_at(None), None);
+        assert_eq!(expires_at(Some(86_400)), Some(1_700_086_400));
+        assert_eq!(expires_at(Some(i32::MAX)), Some(i32::MAX));
     }
 
     #[test]

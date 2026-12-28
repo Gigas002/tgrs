@@ -14,7 +14,9 @@ onto this repository.
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` from the Fluent files of `assets/locales/` |
 | `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`); no IO, no TDLib |
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` |
-| `tgrs-app` | Application & services | Shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, XDG paths, keychain, portals, notifications, JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
+| `tgrs-linux` | Platform (Linux) | What Linux does for `tgrs-app`: clipboard, file dialog, opening files, XDG directories, notifications; empty on Windows |
+| `tgrs-windows` | Platform (Windows) | The same functions for Windows: clipboard, file dialog, opening files, directories, notifications; empty on other systems |
+| `tgrs-app` | Application & services | Shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, keychain, desktop services over the crate of the system (`tgrs-linux`, `tgrs-windows`), JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
 | `tgrs-ratatui-ui` | Design system (Ratatui) | Terminal `tokens/`, `atoms/`, `molecules/` from plain values; image previews and file explorer |
 | `tgrs-xilem-ui` | Design system (Xilem) | Xilem/Masonry `tokens/`, `icons/`, `atoms/`, `molecules/` from plain values |
 | `tgrs-gpui-ui` | Design system (GPUI) | GPUI `tokens/` (and gpui-component's theme made of them), `icons/`, `atoms/`, `molecules/` from plain values |
@@ -32,24 +34,28 @@ crate sits in `crates/<name>/` (§2).
 Data flow at runtime:
 
 ```text
-TDLib ──updates──▶ tgrs-tdlib::client ──writes──▶ tgrs-tdlib::store ◀──reads── frontends
-                          │                                                       │
-                          └──Notification──▶ tgrs-app::bridge / run loop ◀──Cmd───┘
+Telegram ──updates──▶ tgrs-client ──writes──▶ tgrs-core::store ◀──reads── frontends
+                          │                                                  │
+                          └──Notification──▶ tgrs-app::bridge / run loop ◀─Cmd┘
                                                   │
-                                                  └──requests──▶ tgrs-tdlib::client
+                                                  └──requests──▶ tgrs-client
 ```
 
+`tgrs-client` runs one of two backends: `tgrs-engine` (`grammers`, the default) or `tgrs-tdlib`
+(feature `tdlib`).
+
 Settings precedence is `CLI > config.toml > defaults`; no environment variables besides `HOME`, the XDG ones and `EDITOR`/`VISUAL` (the default for `app.editor`) are read.
-Files live in XDG directories: config in `$XDG_CONFIG_HOME/tgrs`, the TDLib database in
-`$XDG_DATA_HOME/tgrs/tdlib` (encrypted with a key from the keychain), logs in `$XDG_STATE_HOME/tgrs`.
+Files live in XDG directories: config in `$XDG_CONFIG_HOME/tgrs`, the database in
+`$XDG_DATA_HOME/tgrs/grammers` (`tgrs/tdlib` with TDLib; encrypted with a key from the keychain), logs in `$XDG_STATE_HOME/tgrs`.
 Settings are only changed by editing these files; the UI never writes them.
 
 Each screen's state, view model and view, and each widget, have their tests in a sibling
 `tests.rs` (§1.3, §7.8); the helpers they share are in `ui/tests/mod.rs`.
 
-Native libraries are linked from the system: TDLib (`tdjson`, found with `pkg-config`)
-and libdbus (`keychain`). Media is played by external programs through `xdg-open`. CI builds TDLib at
-the pinned commit with `.github/actions/setup-tdlib`. CI runs the tests in parallel, as
+Native libraries are linked from the system: SQLite (`sqlite`; built in on Windows), libdbus
+(`keychain`), and TDLib (`tdjson`, found with `pkg-config`) with the feature `tdlib`. Media is played by
+external programs through `xdg-open`. CI builds TDLib at the pinned commit with
+`.github/actions/setup-tdlib`, for `tgrs-tdlib` is tested too. CI runs the tests in parallel, as
 `scripts/gates.sh` and `scripts/stress.sh` do.
 
 ---
@@ -66,7 +72,7 @@ project is built in layers, each a crate (or several), and dependencies point do
 | **Domain** | `<name>-core` (or `lib<name>`) | rules, types, state, algorithms | IO of any kind, UI, file formats, a clock |
 | **Use cases** | `<name>-app` | what a frontend does with the domain: load, run a session, save; IO on paths and values it is given; the **ports** frontends inject (`Clock`, ...) | parse a command line, read a config file, draw |
 | **Design system** | `<name>-tui-ui`, `<name>-gui-ui` ... | one per UI toolkit: the look and reusable widgets, taking plain values | know the domain: it never depends on the core or the use cases |
-| **Platform** (GUI) | `<name>-wayland` ... | the connection to a display server: surfaces, buffers, outputs, input events, behind ports | know the domain or the look |
+| **Platform** | `<name>-linux`, `<name>-windows` ...; for a GUI without a toolkit `<name>-wayland` ... | what one system does for the use cases, behind the same functions for each (§0); or the connection to a display server: surfaces, buffers, outputs, input events, behind ports | know the domain or the look |
 | **Frontends** | `<name>` (CLI), `<name>-tui`, `<name>-gui` ... | the binaries: command line, config, settings, logging, screens, input | hold domain rules or use-case logic |
 
 - **Headless first**: everything the project does runs without a UI, through the use
@@ -538,7 +544,8 @@ features you use (`default-features = false` where the defaults are heavy).
 ## 11. Quality gates: quick before every commit, all before a push
 
 `scripts/gates.sh` runs them all locally; the lint, typos, deny, test and doc workflows
-run the same commands in CI. They are heavy (clippy and tests three times), so they run
+run the same commands in CI. On Windows, CI builds everything in release mode, and runs clippy
+and the tests, at the default level only and without `tgrs-tdlib`. The gates are heavy (clippy and tests three times), so they run
 once, before a push and before a job is reported done. Every commit passes
 `scripts/gates.sh quick` (formatting, clippy and tests at the default level), so each
 commit builds and passes its tests on its own.
@@ -602,7 +609,7 @@ Docs are part of the change that makes them true:
 | **Domain** | Types, rules, state, algorithms, protocols; no IO | `thiserror`, `tracing` (events), `serde` (derive only) if needed |
 | **Use cases** | What frontends do with the domain; IO on paths it's given; ports | the domain, `thiserror`, `tracing`, format and backend crates it owns |
 | **Design system** | The look and reusable widgets of one toolkit | the toolkit (`ratatui`) or a canvas library only |
-| **Platform** (GUI) | A display protocol: connection, surfaces, buffers, input as events | the protocol's crates (`wayland-client`, `smithay-client-toolkit`) only |
+| **Platform** | One system's services, behind the functions its siblings have too; or a display protocol: connection, surfaces, buffers, input as events | the system's or the protocol's crates (`ashpd`; `wayland-client`, `smithay-client-toolkit`) only |
 | **Frontend** | CLI, config, settings, logging, wiring; for a UI the loop, screens, widgets | the use cases, its design system, `clap`, `toml`, `dirs`, `tracing-subscriber` |
 
 [`crates/README.md`](../crates/README.md) is the rule: the

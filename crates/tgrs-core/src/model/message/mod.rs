@@ -223,6 +223,19 @@ impl MediaKind {
             Self::Document => t!("message-file"),
         }
     }
+
+    /// What stands in place of self-destructing media, which tgrs neither shows nor saves.
+    pub fn self_destructing_label(self) -> &'static str {
+        match self {
+            Self::Photo => t!("message-self-destructing-photo"),
+            Self::Video => t!("message-self-destructing-video"),
+            Self::VideoNote => t!("message-self-destructing-video-message"),
+            Self::Voice => t!("message-self-destructing-voice-message"),
+            Self::Animation | Self::Audio | Self::Sticker | Self::Document => {
+                t!("message-self-destructing-file")
+            }
+        }
+    }
 }
 
 /// A TDLib file: its id and, once downloaded, where it lives on disk.
@@ -580,6 +593,8 @@ pub struct MessageEntry {
     reactions: Vec<Reaction>,
     /// False for protected content, which can't be forwarded or saved.
     can_be_forwarded: bool,
+    /// When the chat's auto-delete timer deletes it, in unix time.
+    expires_at: Option<i32>,
 }
 
 impl MessageEntry {
@@ -598,6 +613,7 @@ impl MessageEntry {
             is_pinned: false,
             reactions: Vec::new(),
             can_be_forwarded: true,
+            expires_at: None,
         }
     }
 
@@ -629,6 +645,7 @@ impl MessageEntry {
             is_pinned: false,
             reactions: Vec::new(),
             can_be_forwarded: true,
+            expires_at: None,
         }
     }
 
@@ -641,6 +658,17 @@ impl MessageEntry {
     /// Forward origin if this message was forwarded.
     pub fn forward_origin(&self) -> Option<&ForwardOrigin> {
         self.forward_origin.as_ref()
+    }
+
+    /// Sets when the chat's auto-delete timer deletes the message, in unix time.
+    pub fn with_expires_at(mut self, expires_at: Option<i32>) -> Self {
+        self.expires_at = expires_at;
+        self
+    }
+
+    /// When the chat's auto-delete timer deletes the message, in unix time.
+    pub fn expires_at(&self) -> Option<i32> {
+        self.expires_at
     }
 
     /// The message's id.
@@ -831,6 +859,7 @@ impl MessageEntry {
             is_pinned,
             reactions,
             can_be_forwarded,
+            expires_at: None,
         }
     }
 

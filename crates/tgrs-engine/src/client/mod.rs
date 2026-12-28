@@ -1,8 +1,10 @@
 //! Native Rust Telegram client implementation (`EngineClient`, `EngineRequests`,
 //! `EngineFiles`) backing `tgrs-client` when `backend = "grammers"`.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tgrs_core::client::{
     Authenticator, BackendCapabilities, BackendKind, ClientParams, Login, Notification,
@@ -17,14 +19,17 @@ use tgrs_core::model::{
 };
 use tgrs_core::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::task::JoinHandle;
 use zeroize::Zeroizing;
 
-use crate::db::{EngineDb, QueuedSend, SendQueueState, UpdateState};
+use crate::db::{
+    EngineDb, QueuedSend, SCHEMA_VERSION, SCHEMA_VERSION_KEY, SendQueueState, UpdateState,
+};
 use crate::files::FileManager;
-use crate::scheduler::{RequestLane, RequestScheduler};
+use crate::scheduler::{RequestLane, RequestScheduler, RpcFailureKind, classify_error};
 use crate::transport::grammers::GrammersTransport;
 use crate::transport::{AuthChallenge, MtprotoTransport};
-use crate::updates::{EngineUpdate, UpdateApplier};
+use crate::updates::{EngineUpdate, UpdateApplier, UpdateOutcome};
 
 #[cfg(test)]
 mod tests;
@@ -80,8 +85,136 @@ impl EngineShared {
         }
     }
 
+    /// Carries out what an applied update leaves to do: files to delete, and what to tell the UI.
+    async fn settle(&self, outcome: UpdateOutcome) {
+        self.files.remove(&outcome.removed_files).await;
+        self.emit(outcome.notifications);
+    }
+
     fn encryption_key(&self) -> Zeroizing<String> {
         self.encryption_key.lock().unwrap().clone()
+    }
+}
+
+/// How long after a message arrived its notification is still news: what was missed while tgrs
+/// was closed only counts as unread.
+const MAX_ALERT_AGE_SECS: i64 = 5 * 60;
+/// How often messages with an auto-delete timer are looked at.
+const EXPIRY_INTERVAL: Duration = Duration::from_secs(30);
+/// Pauses between attempts to receive updates without a connection.
+const FIRST_RECONNECT_PAUSE: Duration = Duration::from_secs(1);
+const MAX_RECONNECT_PAUSE: Duration = Duration::from_secs(60);
+
+impl EngineShared {
+    /// Applies Telegram's updates as they come, until the session ends.
+    async fn follow_updates(self: &Arc<Self>) {
+        let mut pause = FIRST_RECONNECT_PAUSE;
+        // Chats we get updates of and that aren't in any list, as those the user left
+        let mut unlisted = HashSet::new();
+        loop {
+            let transport = self.transport.clone();
+            let updates = self
+                .scheduler
+                .execute("updates.getDifference", RequestLane::Background, || {
+                    let t = transport.clone();
+                    async move { t.next_updates().await }
+                })
+                .await;
+            match updates {
+                Ok(updates) => {
+                    pause = FIRST_RECONNECT_PAUSE;
+                    self.apply_live(updates, &mut unlisted).await;
+                    if let Err(err) = self.transport.confirm_updates().await {
+                        tracing::warn!(message = %err.message, "couldn't save the updates' state");
+                    }
+                }
+                Err(err) if classify_error(&err) == RpcFailureKind::AuthKeyInvalid => {
+                    tracing::warn!(message = %err.message, "signed out, no more updates");
+                    return;
+                }
+                Err(err) => {
+                    tracing::debug!(message = %err.message, ?pause, "no updates, trying again");
+                    self.scheduler.pause(pause).await;
+                    pause = (pause * 2).min(MAX_RECONNECT_PAUSE);
+                }
+            }
+        }
+    }
+
+    async fn apply_live(self: &Arc<Self>, updates: Vec<EngineUpdate>, unlisted: &mut HashSet<i64>) {
+        self.load_new_chats(&updates, unlisted).await;
+        let news_since = unix_now() - MAX_ALERT_AGE_SECS;
+        for update in updates {
+            let is_news = match &update {
+                EngineUpdate::NewMessage { message, .. } => {
+                    i64::from(message.timestamp()) >= news_since
+                }
+                _ => true,
+            };
+            match self.applier.apply(update).await {
+                Ok(mut outcome) => {
+                    if !is_news {
+                        outcome
+                            .notifications
+                            .retain(|n| !matches!(n, Notification::NewMessage(_)));
+                    }
+                    self.settle(outcome).await;
+                }
+                Err(err) => tracing::error!(%err, "couldn't store an update"),
+            }
+        }
+    }
+
+    /// Loads the chat list again for the first message of a chat that isn't in it.
+    async fn load_new_chats(
+        self: &Arc<Self>,
+        updates: &[EngineUpdate],
+        unlisted: &mut HashSet<i64>,
+    ) {
+        let unknown = |unlisted: &HashSet<i64>| -> Vec<i64> {
+            let chats = self.store.chats();
+            updates
+                .iter()
+                .filter_map(|update| match update {
+                    EngineUpdate::NewMessage { chat_id, .. } => Some(*chat_id),
+                    _ => None,
+                })
+                .filter(|id| !chats.contains_key(id) && !unlisted.contains(id))
+                .collect()
+        };
+        let requests = Requests {
+            shared: self.clone(),
+        };
+        for list in [TdChatList::Main, TdChatList::Archive] {
+            if unknown(unlisted).is_empty() {
+                return;
+            }
+            requests.load_chats(list, 100).await;
+        }
+        let left = unknown(unlisted);
+        unlisted.extend(left);
+    }
+
+    /// Deletes messages when their auto-delete timer runs out, with or without a connection.
+    async fn follow_timers(&self) {
+        let mut interval = tokio::time::interval(EXPIRY_INTERVAL);
+        loop {
+            interval.tick().await;
+            match self.applier.forget_expired(unix_now()).await {
+                Ok(outcome) => self.settle(outcome).await,
+                Err(err) => tracing::error!(%err, "couldn't delete expired messages"),
+            }
+        }
+    }
+}
+
+/// A task that ends with its owner.
+#[derive(Debug)]
+struct Background(JoinHandle<()>);
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -89,6 +222,7 @@ impl EngineShared {
 #[derive(Debug)]
 pub struct Client {
     shared: Arc<EngineShared>,
+    background: Option<Background>,
 }
 
 impl Client {
@@ -172,7 +306,25 @@ impl Client {
             encrypted: AtomicBool::new(encrypted),
             next_local_id: AtomicI64::new(-1),
         });
-        Self { shared }
+        Self {
+            shared,
+            background: None,
+        }
+    }
+
+    /// Follows Telegram's updates and the auto-delete timers from now on.
+    fn start_background(&mut self) {
+        let shared = self.shared.clone();
+        self.background = Some(Background(tokio::spawn(async move {
+            tokio::join!(shared.follow_updates(), shared.follow_timers());
+        })));
+    }
+
+    async fn stop_background(&mut self) {
+        if let Some(mut background) = self.background.take() {
+            background.0.abort();
+            let _ = (&mut background.0).await;
+        }
     }
 
     /// Capabilities of `tgrs-engine`.
@@ -216,6 +368,7 @@ impl Client {
     /// Hydrates [`Store`] from persisted local `engine.db` (chats, users, `me`, update state)
     /// so chats and cached messages are immediately readable even while offline.
     pub async fn hydrate_from_db(&self) -> Result<(), ClientError> {
+        self.drop_old_cache().await?;
         let me = self.shared.db.load_me_id().await?;
         if me != 0 {
             self.shared.store.set_me(me);
@@ -231,7 +384,23 @@ impl Client {
         if self.shared.db.has_encrypted_auth_keys().await? {
             self.shared.encrypted.store(true, Ordering::Release);
         }
+        let expired = self.shared.applier.forget_expired(unix_now()).await?;
+        self.shared.settle(expired).await;
         self.shared.emit(vec![Notification::ChatListChanged]);
+        Ok(())
+    }
+
+    /// Deletes the messages and files stored by versions up to 0.4.0, once: they may be
+    /// self-destructing media or messages deleted since, and don't say so. Telegram has the rest.
+    async fn drop_old_cache(&self) -> Result<(), ClientError> {
+        let db = &self.shared.db;
+        if db.get_meta(SCHEMA_VERSION_KEY).await?.as_deref() != Some("1") {
+            return Ok(());
+        }
+        self.shared.files.clear_cache(None).await?;
+        db.clear_messages().await?;
+        db.set_meta(SCHEMA_VERSION_KEY, &SCHEMA_VERSION.to_string())
+            .await?;
         Ok(())
     }
 
@@ -323,6 +492,7 @@ impl Client {
                         .encrypted
                         .store(!enc_key.is_empty(), Ordering::Release);
                     self.shared.authorized.store(true, Ordering::Release);
+                    self.start_background();
                     return;
                 }
                 AuthChallenge::NeedLogin => {
@@ -470,7 +640,7 @@ impl Client {
         let count = updates.len();
         for update in updates {
             let outcome = self.shared.applier.apply(update).await?;
-            self.shared.emit(outcome.notifications);
+            self.shared.settle(outcome).await;
         }
         self.shared.applier.set_state(next_state).await?;
         Ok(count)
@@ -480,8 +650,9 @@ impl Client {
     /// `pts` gap is detected.
     pub async fn apply_update(&self, update: EngineUpdate) -> Result<(), ClientError> {
         let outcome = self.shared.applier.apply(update).await?;
-        self.shared.emit(outcome.notifications);
-        if outcome.gap_detected {
+        let gap_detected = outcome.gap_detected;
+        self.shared.settle(outcome).await;
+        if gap_detected {
             let _ = self.sync_difference().await;
         }
         Ok(())
@@ -508,6 +679,7 @@ impl Client {
 
     /// Closes the client while preserving persisted session & message DB state.
     pub async fn close(&mut self) {
+        self.stop_background().await;
         self.requests().offline().await;
         *self.shared.notify.lock().unwrap() = None;
         self.shared.files.set_notifier(None);
@@ -518,6 +690,7 @@ impl Client {
 
     /// Signs out on Telegram and destroys locally stored auth keys.
     pub async fn log_out(&mut self) {
+        self.stop_background().await;
         let _ = self.shared.transport.log_out().await;
         let _ = self.shared.db.delete_all_auth_keys().await;
         self.shared.authorized.store(false, Ordering::Release);
@@ -1275,6 +1448,12 @@ impl Requests {
         limit: i32,
     ) -> (Vec<MessageEntry>, bool) {
         let transport = self.shared.transport.clone();
+        let cached = self
+            .shared
+            .db
+            .load_messages(chat_id, topic_id, from_message_id, limit.max(0) as usize)
+            .await
+            .unwrap_or_default();
         match self
             .shared
             .scheduler
@@ -1293,19 +1472,64 @@ impl Requests {
                     .db
                     .upsert_messages(chat_id, topic_id, &messages)
                     .await;
+                if offset == 0 {
+                    let newest_stored = cached.last().map_or(0, MessageEntry::id);
+                    self.forget_missing(
+                        chat_id,
+                        topic_id,
+                        from_message_id,
+                        newest_stored,
+                        &messages,
+                    )
+                    .await;
+                }
                 let has_more = messages.len() >= limit.max(1) as usize;
                 (messages, has_more)
             }
             Err(_) => {
-                let cached = self
-                    .shared
-                    .db
-                    .load_messages(chat_id, topic_id, from_message_id, limit.max(0) as usize)
-                    .await
-                    .unwrap_or_default();
                 let has_more = cached.len() >= limit.max(1) as usize;
                 (cached, has_more)
             }
+        }
+    }
+
+    /// Forgets the stored messages that a `page` of history before `before_id` (0: the newest)
+    /// spans and doesn't have, as they were deleted while tgrs wasn't running. `newest_stored` is
+    /// the newest message stored before the page was asked for: what came later isn't missing.
+    async fn forget_missing(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        before_id: i64,
+        newest_stored: i64,
+        page: &[MessageEntry],
+    ) {
+        let ids: HashSet<i64> = page.iter().map(MessageEntry::id).collect();
+        let oldest = ids.iter().copied().min().unwrap_or(1);
+        let newest = ids.iter().copied().max().unwrap_or(0).max(newest_stored);
+        let newest = if before_id > 0 {
+            newest.min(before_id - 1)
+        } else {
+            newest
+        };
+        let stored = self
+            .shared
+            .db
+            .message_ids(chat_id, topic_id, oldest..=newest);
+        let mut missing = stored.await.unwrap_or_default();
+        missing.retain(|id| !ids.contains(id));
+        if missing.is_empty() {
+            return;
+        }
+        let update = EngineUpdate::MessagesDeleted {
+            chat_id,
+            message_ids: missing,
+            pts: None,
+            pts_count: 0,
+        };
+        match self.shared.applier.apply(update).await {
+            Ok(outcome) => self.shared.settle(outcome).await,
+            Err(err) => tracing::warn!(chat_id, %err, "couldn't forget deleted messages"),
         }
     }
 
@@ -1723,7 +1947,7 @@ impl Requests {
                 })
                 .await
         {
-            self.shared.emit(outcome.notifications);
+            self.shared.settle(outcome).await;
         }
     }
 

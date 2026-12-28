@@ -11,6 +11,7 @@ fn files() -> (tempfile::TempDir, PathBuf, PathBuf) {
     (dir, a, spaced)
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_dropped_file_is_its_path() {
     let (_dir, a, _) = files();
@@ -20,6 +21,7 @@ fn a_dropped_file_is_its_path() {
     assert_eq!(dropped_files(&format!("{paste} \n")), Some(vec![a]));
 }
 
+#[cfg(not(windows))]
 #[test]
 fn spaces_are_quoted_or_escaped() {
     let (_dir, a, spaced) = files();
@@ -34,6 +36,7 @@ fn spaces_are_quoted_or_escaped() {
     );
 }
 
+#[cfg(not(windows))]
 #[test]
 fn file_uris_are_decoded() {
     let (_dir, a, spaced) = files();
@@ -119,6 +122,7 @@ fn text_or_unknown_images_paste_nothing() {
     assert!(clipboard_picks::<&str>(&[]).is_empty());
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_uri_list_of_files_is_those_files() {
     let (_dir, a, spaced) = files();
@@ -147,4 +151,15 @@ fn a_uri_list_with_a_link_or_a_missing_file_is_not_files() {
         uri_list_files(&format!("file://{}", dir.path().display())),
         None
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn files_copied_on_windows_are_those_files() {
+    let (dir, a, spaced) = files();
+    let odd = dir.path().join("100% фото #1.png");
+    fs::write(&odd, b"x").unwrap();
+    let copied = vec![a, spaced, odd];
+    let list = clipboard::uri_list(&copied);
+    assert_eq!(uri_list_files(&list), Some(copied));
 }

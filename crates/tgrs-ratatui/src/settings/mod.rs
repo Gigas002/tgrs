@@ -81,7 +81,7 @@ pub struct Settings {
     pub theme: Theme,
     /// Problems in `theme.toml` that were skipped, to report after logging starts.
     pub warnings: Vec<String>,
-    /// Where the key of the encrypted TDLib database is kept.
+    /// Where the key of the encrypted database is kept.
     pub credentials: CredentialStore,
     /// `[notifications]`.
     pub notifications: Notifications,
@@ -207,8 +207,13 @@ impl Settings {
     /// Defaults only: no config files or CLI values.
     #[cfg(test)]
     pub(crate) fn for_tests() -> Self {
+        let home = if cfg!(windows) {
+            "C:/nonexistent/tgrs-test-home"
+        } else {
+            "/nonexistent/tgrs-test-home"
+        };
         Self::resolve(CliOverrides::default(), |key| {
-            (key == "HOME").then(|| "/nonexistent/tgrs-test-home".into())
+            (key == "HOME").then(|| home.into())
         })
         .expect("default settings resolve")
     }

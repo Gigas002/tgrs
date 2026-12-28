@@ -13,6 +13,16 @@ use crate::{
     ui::component_name::ComponentName,
 };
 
+/// Where the configuration, the data and the state are in the home.
+#[cfg(not(windows))]
+const DIRS: [&str; 3] = [".config/tgrs", ".local/share/tgrs", ".local/state/tgrs"];
+#[cfg(windows)]
+const DIRS: [&str; 3] = [
+    "AppData/Roaming/tgrs",
+    "AppData/Local/tgrs",
+    "AppData/Local/tgrs",
+];
+
 /// An isolated home with `vars` as the environment.
 struct Env {
     home: tempfile::TempDir,
@@ -36,7 +46,7 @@ impl Env {
     }
 
     fn config_dir(&self) -> PathBuf {
-        self.home().join(".config/tgrs")
+        self.home().join(DIRS[0])
     }
 
     fn write_config(&self, name: &str, content: &str) {
@@ -55,18 +65,13 @@ fn defaults_follow_xdg() {
     let env = Env::new();
     let settings = env.resolve(CliOverrides::default()).unwrap();
     let home = env.home();
+    let [_, data, state] = DIRS.map(|dir| home.join(dir));
 
-    assert_eq!(settings.dirs.data, home.join(".local/share/tgrs"));
-    assert_eq!(settings.dirs.state, home.join(".local/state/tgrs"));
-    assert_eq!(settings.logging.dir, home.join(".local/state/tgrs/logs"));
-    assert_eq!(
-        settings.telegram.database_dir,
-        home.join(".local/share/tgrs/tdlib")
-    );
-    assert_eq!(
-        settings.tdlib_log.path,
-        home.join(".local/state/tgrs/tdlib.log")
-    );
+    assert_eq!(settings.dirs.data, data);
+    assert_eq!(settings.dirs.state, state);
+    assert_eq!(settings.logging.dir, state.join("logs"));
+    assert_eq!(settings.telegram.database_dir, data.join("grammers"));
+    assert_eq!(settings.tdlib_log.path, state.join("tdlib.log"));
     assert_eq!(settings.telegram.api_id, DEFAULT_API_ID);
     assert_eq!(settings.telegram.api_hash, DEFAULT_API_HASH);
     assert!(settings.telegram.use_message_database);
@@ -633,19 +638,19 @@ fn removed_privacy_keys_in_config_are_ignored() {
 }
 
 #[test]
-fn telegram_backend_defaults_to_tdlib_and_accepts_grammers() {
+fn telegram_backend_defaults_to_grammers_and_accepts_tdlib() {
     let defaults = Env::new().resolve(CliOverrides::default()).unwrap();
-    assert_eq!(defaults.telegram.backend, tgrs_client::BackendKind::Tdlib);
-    assert!(defaults.telegram.database_dir.ends_with("tdlib"));
-
-    let env = Env::new();
-    env.write_config("config.toml", "[telegram]\nbackend = \"grammers\"\n");
-    let resolved = env.resolve(CliOverrides::default()).unwrap();
     assert_eq!(
-        resolved.telegram.backend,
+        defaults.telegram.backend,
         tgrs_client::BackendKind::Grammers
     );
-    assert!(resolved.telegram.database_dir.ends_with("grammers"));
+    assert!(defaults.telegram.database_dir.ends_with("grammers"));
+
+    let env = Env::new();
+    env.write_config("config.toml", "[telegram]\nbackend = \"tdlib\"\n");
+    let resolved = env.resolve(CliOverrides::default()).unwrap();
+    assert_eq!(resolved.telegram.backend, tgrs_client::BackendKind::Tdlib);
+    assert!(resolved.telegram.database_dir.ends_with("tdlib"));
 }
 
 #[test]

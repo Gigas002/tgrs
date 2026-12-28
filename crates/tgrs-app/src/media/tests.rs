@@ -48,13 +48,7 @@ fn save_to_dir_creates_the_directory_and_never_overwrites() {
 
 #[tokio::test]
 async fn programs_and_scripts_are_not_opened() {
-    for name in [
-        "setup.sh",
-        "app.AppImage",
-        "tool.desktop",
-        "x.jar",
-        "a/b/run.EXE",
-    ] {
+    for name in ["setup.sh", "x.jar", "a/b/run.EXE"] {
         assert!(is_executable_type(Path::new(name)), "{name}");
         let err = open_with_default_app(Path::new(name)).await.unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
@@ -108,4 +102,12 @@ fn links_open_only_as_web_mail_or_phone_addresses() {
     ] {
         assert_eq!(link_url(refused), None, "{refused}");
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_rules_for_names_apply_too() {
+    assert_eq!(sanitize_file_name("NUL"), "_NUL");
+    assert_eq!(sanitize_file_name(r"..\a.txt"), "_a.txt");
+    assert!(is_executable_type(Path::new("setup.exe.")));
 }

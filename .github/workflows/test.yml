@@ -22,12 +22,26 @@ jobs:
             cargo_args: --workspace --all-features --verbose
           - name: no-default-features
             cargo_args: --workspace --no-default-features --verbose
+          # TDLib's binding is for Linux
+          - name: windows
+            os: windows-latest
+            cargo_args: --workspace --exclude tgrs-tdlib --verbose
 
     name: test (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     steps:
+      # As on Linux: the assets are reached through links, and texts end their lines in LF
+      - name: Check out links and line ends as they are
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.symlinks true
+          git config --global core.autocrlf false
+          # Less to link and to cache; a backtrace still names its lines
+          "CARGO_PROFILE_DEV_DEBUG=line-tables-only" >> $env:GITHUB_ENV
+
       - uses: actions/checkout@v7
       - name: Setup TDLib
+        if: runner.os == 'Linux'
         uses: ./.github/actions/setup-tdlib
 
       - uses: dtolnay/rust-toolchain@stable
@@ -39,14 +53,15 @@ jobs:
 
       - name: Run tests (${{ matrix.name }})
         run: cargo test ${{ matrix.cargo_args }}
-        timeout-minutes: 20
+        # Without a cache, Windows builds take far longer
+        timeout-minutes: ${{ matrix.os && 60 || 20 }}
 
   codecov:
     needs: test
     strategy:
       fail-fast: false
       matrix:
-        package: [tgrs-core, tgrs-tdlib, tgrs-app, tgrs-ratatui-ui, tgrs-ratatui, tgrs-xilem-ui, tgrs-xilem, tgrs-gpui-ui, tgrs-gpui, tgrs-egui-ui, tgrs-egui, tgrs-rune-ui, tgrs-rune]
+        package: [tgrs-core, tgrs-tdlib, tgrs-linux, tgrs-app, tgrs-ratatui-ui, tgrs-ratatui, tgrs-xilem-ui, tgrs-xilem, tgrs-gpui-ui, tgrs-gpui, tgrs-egui-ui, tgrs-egui, tgrs-rune-ui, tgrs-rune]
 
     name: codecov (${{ matrix.package }})
     runs-on: ubuntu-latest

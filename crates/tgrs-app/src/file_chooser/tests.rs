@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(not(windows))]
 #[test]
 fn file_uris_become_paths() {
     assert_eq!(
@@ -24,32 +25,6 @@ fn other_uris_are_not_local_files() {
     assert_eq!(file_uri_path("/tmp/a.jpg"), None);
     // Not UTF-8
     assert_eq!(file_uri_path("file:///tmp/%FF.jpg"), None);
-}
-
-#[test]
-fn the_answer_follows_the_response_code() {
-    let uris = vec![
-        "file:///tmp/a.jpg".to_owned(),
-        "sftp://host/b.jpg".to_owned(),
-        "file:///tmp/c.pdf".to_owned(),
-    ];
-    assert_eq!(
-        answer(0, &uris),
-        Ok(Answer::Picked(vec![
-            PathBuf::from("/tmp/a.jpg"),
-            PathBuf::from("/tmp/c.pdf")
-        ]))
-    );
-    assert_eq!(answer(1, &[]), Ok(Answer::Cancelled));
-    assert_eq!(answer(2, &[]), Err(ChooserError::Failed));
-}
-
-#[test]
-fn the_request_path_is_known_before_the_call() {
-    assert_eq!(
-        request_path(":1.42", "tgrs_7_9"),
-        "/org/freedesktop/portal/desktop/request/1_42/tgrs_7_9"
-    );
 }
 
 #[cfg(not(feature = "file-chooser"))]

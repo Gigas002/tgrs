@@ -4,6 +4,7 @@ use super::*;
 /// script rather than running it as a program: a file just written can't be executed
 /// while a process forked meanwhile by another test still holds it open for writing
 /// ("Text file busy").
+#[cfg(unix)]
 fn editor(dir: &Path, body: &str) -> Vec<String> {
     let path = dir.join("editor.sh");
     fs::write(&path, format!("{body}\n")).unwrap();
@@ -21,6 +22,7 @@ fn temp_files(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(unix)]
 #[test]
 fn the_edited_text_comes_back_without_trailing_newlines() {
     let dir = tempfile::tempdir().unwrap();
@@ -29,6 +31,7 @@ fn the_edited_text_comes_back_without_trailing_newlines() {
     assert_eq!(text, "hello\nworld");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_editor_gets_the_text_in_a_private_file_deleted_after() {
     let dir = tempfile::tempdir().unwrap();
@@ -46,6 +49,7 @@ fn the_editor_gets_the_text_in_a_private_file_deleted_after() {
     assert!(temp_files(dir.path()).is_empty());
 }
 
+#[cfg(unix)]
 #[test]
 fn arguments_come_before_the_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -56,6 +60,7 @@ fn arguments_come_before_the_file() {
     assert!(text.contains("tgrs-message-"), "{text}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_editor_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,4 +91,32 @@ fn a_missing_editor_is_reported() {
 fn an_unwritable_directory_is_reported() {
     let err = edit_text(&["true".to_owned()], "old", Path::new("/nonexistent")).unwrap_err();
     assert!(matches!(err, EditorError::TempFile(_)), "{err}");
+}
+
+/// A fake editor for Windows: `cmd` running a batch file of `body` with the file as `%1`.
+#[cfg(windows)]
+fn batch_editor(dir: &Path, body: &str) -> Vec<String> {
+    let path = dir.join("editor.cmd");
+    fs::write(&path, format!("@echo off\r\n{body}\r\n")).unwrap();
+    vec!["cmd".into(), "/C".into(), path.display().to_string()]
+}
+
+#[cfg(windows)]
+#[test]
+fn the_text_is_edited_on_windows_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let command = batch_editor(dir.path(), "echo  and more>>%1");
+    let text = edit_text(&command, "привет 👋", dir.path()).unwrap();
+    assert_eq!(text, "привет 👋 and more");
+    assert!(temp_files(dir.path()).is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_failed_editor_changes_nothing_on_windows_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let command = batch_editor(dir.path(), "echo changed>%1\r\nexit /b 3");
+    let err = edit_text(&command, "old", dir.path()).unwrap_err();
+    assert!(matches!(err, EditorError::Failed { .. }), "{err}");
+    assert!(temp_files(dir.path()).is_empty());
 }

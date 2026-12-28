@@ -4,11 +4,13 @@
 use std::{
     fs::{self, OpenOptions},
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 
 #[cfg(test)]
 mod tests;
@@ -79,11 +81,12 @@ impl TempFile {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         let path = dir.join(format!("tgrs-message-{}-{nanos}.txt", std::process::id()));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        // On Windows the directory for temporary files is the user's own
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&path)?;
         // Deleted again if it can't be written
         let temp = Self { path };
         file.write_all(text.as_bytes())?;

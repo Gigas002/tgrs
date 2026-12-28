@@ -23,6 +23,19 @@ async fn run_shared_storage_suite(db: EngineDb) {
     db.save_update_state(state).await.unwrap();
     assert_eq!(db.load_update_state().await.unwrap(), state);
 
+    assert_eq!(db.load_stream_state().await.unwrap(), None);
+    let stream = StreamState {
+        pts: 5,
+        channels: vec![ChannelStreamState {
+            id: 7,
+            pts: 9,
+            access_hash: Some(-3),
+        }],
+        ..StreamState::default()
+    };
+    db.save_stream_state(&stream).await.unwrap();
+    assert_eq!(db.load_stream_state().await.unwrap(), Some(stream));
+
     // 2. Encrypted auth keys + rotation + logout wipe
     let key_bytes = vec![0x5Au8; 256];
     db.save_auth_key(2, "keychain-v1", &key_bytes, 1_700_000_001)
@@ -176,7 +189,50 @@ async fn run_shared_storage_suite(db: EngineDb) {
     assert_eq!(cleared, vec![file]);
     assert!(db.load_file(77).await.unwrap().is_none());
 
-    // 7. Delete messages & chat & auth keys
+    db.upsert_messages(
+        101,
+        Some(5),
+        &[MessageEntry::plain(
+            25,
+            TdMessageSender::User(101),
+            "topic",
+            1015,
+        )],
+    )
+    .await
+    .unwrap();
+    let in_range = db.message_ids(101, None, 20..=30).await.unwrap();
+    assert_eq!(in_range, [20, 25, 30]);
+    let backwards = std::ops::RangeInclusive::new(30, 20);
+    let in_topic = db.message_ids(101, Some(5), 0..=99).await.unwrap();
+    assert_eq!(in_topic, [25]);
+    assert_eq!(db.message_ids(101, None, backwards).await.unwrap(), [0; 0]);
+    db.delete_messages(101, &[25]).await.unwrap();
+
+    // 7. Messages with an auto-delete timer
+    let timed = MessageEntry::plain(40, TdMessageSender::User(101), "timed", 1030)
+        .with_expires_at(Some(2000));
+    db.upsert_messages(101, None, std::slice::from_ref(&timed))
+        .await
+        .unwrap();
+    assert_eq!(db.load_messages_by_id(101, &[40]).await.unwrap(), [timed]);
+    assert_eq!(db.expired_messages(1999).await.unwrap(), []);
+    assert_eq!(db.expired_messages(2000).await.unwrap(), [(101, 40)]);
+    db.delete_messages(101, &[40]).await.unwrap();
+    assert_eq!(db.expired_messages(2000).await.unwrap(), []);
+
+    // 8. Delete messages & chat & auth keys
+    let channel_id = MAX_CHANNEL_CHAT_ID - 5;
+    db.upsert_messages(channel_id, None, &msgs[1..2])
+        .await
+        .unwrap();
+    assert_eq!(
+        db.find_account_messages(&[20, 30, 99]).await.unwrap(),
+        vec![(101, 20), (101, 30)],
+        "a channel's messages have ids of their own"
+    );
+    let by_id = db.load_messages_by_id(101, &[99, 20]).await.unwrap();
+    assert_eq!(by_id, msgs[1..2]);
     db.delete_messages(101, &[20]).await.unwrap();
     assert_eq!(
         db.load_messages(101, None, 0, 10)

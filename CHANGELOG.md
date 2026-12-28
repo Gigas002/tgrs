@@ -5,6 +5,27 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- All frontends build on Windows (MSVC), with SQLite built in, and a release has a `.zip` of each: Windows' file dialog, clipboard (screenshots too), notifications, and Credential Manager for the key of the session. See the README for the command.
+
+### Changed
+
+- **`grammers` is the default backend, in place of TDLib.** Whoever signed in through TDLib has to sign in again: each backend keeps its own database. Run `tgrs logout` before updating, or end the old session in the list of active sessions later. `grammers` has no secret chats, and tgrs doesn't start without a connection with it.
+- TDLib is a backup that has to be built in: `--features tdlib`, and `backend = "tdlib"` under `[telegram]`. The default build needs no TDLib, and the published programs don't have it.
+- The system keychain is opened with [`keyring`](https://github.com/open-source-cooperative/keyring-rs) (5.0 alpha, from git) in place of `keyring-core` and a store for each system. Saved keys stay valid.
+- What only Linux has (clipboard, file dialog, opening files, directories, notifications) is a crate of its own, `tgrs-linux`, next to `tgrs-windows`; `tgrs-app` is a layer above both.
+- A relative `XDG_CACHE_HOME` is ignored, as the other XDG directories are and the specification says.
+
+### Fixed
+
+- **With `grammers`, content that must disappear does.** Telegram's API terms (§1.4) ask for it:
+  - A photo, video, voice message or file with a self-destruct timer is no longer shown and kept like any other. The message says to open it in Telegram on your phone.
+  - Deleted messages, and those whose auto-delete timer ran out, go from the chat, the database and the file cache, also when that happened while tgrs was closed.
+  - The messages and files that 0.4.0 stored are deleted once, at the first start, for they may be such content. They are downloaded again as you open the chats.
+- With `grammers`, new, edited and deleted messages, reactions, typing and what you read on another device arrive while tgrs runs, and notifications are shown. Before, they appeared only after a chat was opened again. What was missed while tgrs was closed is caught up at the start, without a notification for each.
+- In `tgrs-gpui` and `tgrs-xilem`, a D-Bus message with a header field or a flag unknown to zbus 5 no longer ends that connection to the desktop's services (RUSTSEC-2026-0724).
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

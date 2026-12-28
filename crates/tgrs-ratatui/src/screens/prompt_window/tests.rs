@@ -210,6 +210,8 @@ fn arrows_pick_the_answer_of_an_inline_bot_and_enter_sends_it() {
     assert_eq!(text(&app), "");
 }
 
+// Terminals on Windows give a paste as keys (crossterm has no `Paste` there)
+#[cfg(not(windows))]
 #[test]
 fn pasting_the_path_of_a_file_sends_it() {
     let dir = tempfile::tempdir().unwrap();

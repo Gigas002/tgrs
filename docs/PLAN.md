@@ -152,6 +152,58 @@ frontends, union of capabilities.
       `zeroize`, proxies, CDN error handling) and wire live `MtprotoTransport` (pending
       network access + maintainer review).
 
+### M11. `tgrs-linux`: Linux' side in a crate of its own (`refactor/tgrs-linux`)
+
+`tgrs-app` becomes a wrapper over one crate per system: `tgrs-linux` and `tgrs-windows` offer
+the same functions, and one `cfg` in `tgrs-app` picks the crate. Nothing changes for the user.
+Decided with the user (QA selector, 2026-12-27): the name, everything of Linux moves but the
+keychain (`keyring` covers both systems), the branch starts at the Windows port (PR #19), and
+the Windows build is checked by its author.
+
+| Module, in both crates | What |
+| ---------------------- | ---- |
+| `clipboard` | `offered`, `contents`, `text`, `set_text` |
+| `dialog` (feature `file-chooser`) | `pick_files`: the paths, none if it was closed, or an `io::Error` |
+| `files` | `open_url`, `open_file`, `is_executable_type`, `allowed_name`, `uri_path` |
+| `dirs` | `BaseDirs::from_lookup`, `cache_home` |
+| `notifications` (feature `notifications`) | `show` |
+
+- [x] 11.1 Drop the portal helpers of `file_chooser` that only their tests use (`c100ddd`).
+- [x] 11.2 `tgrs-linux` with `clipboard`; `tgrs-app` picks the platform crate in `lib.rs` (`59899b6`).
+- [x] 11.3 `dialog`: the portal's file dialog (`64f3e0b`).
+- [x] 11.4 `files`: opening files and links, the types of programs, names and URIs (`a4d6e19`).
+- [x] 11.5 `dirs`: the XDG directories, and the cache's (`116611e`, `519fecd`).
+- [x] 11.6 `notifications`: markup, and the click that opens the chat (`f8d051b`).
+- [x] 11.7 Full gates, stress, the program in a scratch home; a type check for Windows.
+
+### M12. `grammers` by default, and Windows in CI (`refactor/tgrs-linux`)
+
+Decided with the user (QA selector, 2026-12-27): `grammers` replaces TDLib as the default
+backend and Cargo feature, and TDLib is a backup that has to be built in; whoever used TDLib
+signs in again. CI runs clippy, the tests and the release build on Windows too, with the default
+features, and a release has a `.zip` with each program for Windows.
+
+- [x] 12.1 `grammers` in the default features and the configuration; `tgrs-tdlib` out of
+  `default-members`; docs, and the API terms read again (`08fa485`).
+- [x] 12.2 `clippy (windows)`, `test (windows)` and `windows` (release build) in CI (`f8ffe09`).
+- [x] 12.3 `deploy.yml` builds without TDLib, and for Windows (`e188f82`).
+- [ ] 12.4 The Windows jobs pass on GitHub (they can't be run here).
+
+### M13. Content that disappears, and live updates, in `tgrs-engine` (`refactor/tgrs-linux`)
+
+`tgrs-engine` kept what Telegram's terms (§1.4) say must disappear: self-destructing media, and
+messages that were deleted or whose auto-delete timer ran out. The user decided on 2026-12-28 to
+connect Telegram's updates, which the engine never received, and not to show self-destructing
+media at all.
+
+- [x] 13.1 Self-destructing media is a text that sends the user to their phone; it's never a file.
+- [x] 13.2 A deleted message goes from the chat, its pins, the chat list, the database and the
+  file cache; also when Telegram names only the message, not the chat.
+- [x] 13.3 A message with an auto-delete timer goes when it runs out, without a connection too.
+- [x] 13.4 What the history no longer has goes from the database, and so does what older versions kept.
+- [x] 13.5 Updates arrive while tgrs runs, and those missed since the last run (`MtprotoTransport::next_updates`).
+- [ ] 13.6 Checked with a real account.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
@@ -178,3 +230,7 @@ frontends, union of capabilities.
 - 8.1: `tgrs-egui` draws every screen of the session with `tgrs-egui-ui`: styled and selectable message text, menus at the pointer, picker, drawer, topics, shortcuts. `tgrs_app::fonts` also gives font files, and there are two new icons, `eye` and `eye_off`.
 - 9.1: `tgrs-rune` draws every screen of the session with `tgrs-rune-ui`, on a pinned revision of Rune. Rune had every widget needed (text editor, virtual list, menus' focus, text selection), so the design system only gives them their look.
 - 10.1–10.5 (`b5e8672`..`912d706`): Telegram API terms compliance (`docs/COMPLIANCE.md`, removed online/typing toggles, unofficial notice + `recover@telegram.org`, default-on `sponsored-messages` feature across all 5 frontends); backend-neutral `tgrs-core::store::Store` and `tgrs-client` facade with zero `tdlib-rs` leakage; new `tgrs-engine` crate (keychain AEAD crypto, `rusqlite` + optional `turso` DB, flood-wait scheduler, file cache with expired-ref refresh, update applier, `MtprotoTransport`, `EngineClient`, sanitized TDLib-parity replay harness) wired behind optional `grammers` & `turso` features while keeping `tdlib` default; full audit recorded in `docs/AUDIT.md`.
+- 11.1–11.7: `tgrs-app` has one `cfg` for the system, in `lib.rs`. Checked: every gate but `deny` (zbus 5 of GPUI and Xilem has RUSTSEC-2026-0724 and no fixed version; `master` fails too); the services against a fake portal and notification server on a private bus; clippy for `x86_64-pc-windows-msvc` of `tgrs-rune` and the crates below it, without a storage feature. Not run on Windows. Found, and there before: `login_stops_when_input_ends` crashes in TDLib at exit in about one of eight runs under load, and quitting doesn't close the portal's file dialog, for `ashpd` waits for the answer in `send`.
+- After M11: the new commits of PR #19 (the TUI on Windows, every GUI documented there) are merged. `deny` passes: `patches/zbus` is zbus 5.19.0 with the fix of RUSTSEC-2026-0724 (`ad84367`), to be removed once GPUI and Xilem are on zbus 6.
+- 12.1–12.3: Checked: clippy for `x86_64-pc-windows-msvc` of the whole workspace and its tests, but `tgrs-tdlib`, as the CI job runs it; the workflows with `actionlint`; the default release build of `tgrs-ratatui` doesn't link TDLib. Not run yet: the tests, the linking and the programs on Windows. Found while reading the API terms again: `tgrs-engine` keeps received self-destructing media (docs/COMPLIANCE.md §1).
+- 13.1–13.5 (`ec7c393`..`c5d740a`): Checked: updates, deletions, timers, a lost connection and the next run's start against the fake server, and each of these tests without its fix; the storage tests with SQLite and Turso. Not run yet: anything against Telegram (13.6).

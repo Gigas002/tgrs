@@ -140,6 +140,15 @@ impl FileManager {
         Ok(())
     }
 
+    /// Deletes the files of deleted messages from the cache.
+    pub async fn remove(&self, file_ids: &[i32]) {
+        for &file_id in file_ids {
+            if let Err(err) = self.cancel(file_id).await {
+                tracing::warn!(file_id, message = %err.message, "couldn't delete a message's file");
+            }
+        }
+    }
+
     /// Downloads `file_id` (resuming from any `.part` file), automatically
     /// refreshing an expired `file_reference` once if Telegram returns
     /// `FILE_REFERENCE_EXPIRED`.

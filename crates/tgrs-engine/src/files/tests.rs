@@ -141,6 +141,7 @@ async fn rejects_download_exceeding_max_file_bytes_and_restricts_unix_permission
     assert!(!dir.path().join("files/file_50.part").exists());
 
     let ok_path = manager.download(51).await.unwrap();
+    assert!(std::path::Path::new(&ok_path).is_file());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

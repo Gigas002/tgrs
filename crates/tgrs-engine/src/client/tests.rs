@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use tgrs_core::client::{Authenticator, BackendKind, ClientParams, Login, Unattended};
 use tgrs_core::model::{
-    Audience, ChatPeerKind, ChatPosition, ChatRecord, Destination, MessageEntry,
-    NotificationOption, NotificationScope, NotificationTarget, PrivacyRules, PrivacySetting,
-    ProfileChange, StickerEntry, StickerSetEntry, TdChatList, TdMessageSender, TopicEntry,
+    Audience, ChatPeerKind, ChatPosition, ChatRecord, Destination, Media, MediaFile, MediaKind,
+    MessageEntry, NotificationOption, NotificationScope, NotificationTarget, PrivacyRules,
+    PrivacySetting, ProfileChange, StickerEntry, StickerSetEntry, TdChatList, TdMessageSender,
+    TopicEntry,
 };
 use tgrs_core::store::Store;
 
@@ -422,4 +423,323 @@ async fn refuses_forwarding_protected_messages() {
         .unwrap_err();
     assert_eq!(err.code, 400);
     assert_eq!(err.message, "CHAT_FORWARDS_RESTRICTED");
+}
+
+#[tokio::test]
+async fn the_file_of_a_deleted_message_leaves_the_cache() {
+    // Regression: a photo stayed on disk after its sender deleted it.
+    let dir = tempfile::tempdir().unwrap();
+    let transport = FakeTransport::new();
+    transport.state().files.insert(7, vec![1, 2, 3]);
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), ""),
+        EngineDb::memory(),
+        Arc::new(transport),
+        RequestScheduler::new(),
+    );
+    let photo = Media {
+        kind: MediaKind::Photo,
+        file: MediaFile {
+            id: 7,
+            ..MediaFile::default()
+        },
+        file_name: String::new(),
+        mime_type: String::new(),
+        duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+    };
+    let message = MessageEntry::with_media(5, TdMessageSender::User(10), photo, 1_700_000_000);
+    client
+        .db()
+        .upsert_messages(10, None, &[message])
+        .await
+        .unwrap();
+    let path = client.shared.files.download(7).await.unwrap();
+    assert!(std::path::Path::new(&path).exists());
+
+    let update = EngineUpdate::AccountMessagesDeleted {
+        message_ids: vec![5],
+    };
+    client.apply_update(update).await.unwrap();
+
+    assert!(!std::path::Path::new(&path).exists());
+    assert_eq!(client.db().load_file(7).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn messages_that_expired_while_tgrs_was_closed_are_gone_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EngineDb::memory();
+    let message = |id| MessageEntry::plain(id, TdMessageSender::User(10), "timed", 1_700_000_000);
+    let expired = message(5).with_expires_at(Some(1_700_000_060));
+    let chat = ChatRecord {
+        id: 10,
+        last_message: Some(expired.clone()),
+        ..ChatRecord::default()
+    };
+    db.upsert_chat(&chat, 0).await.unwrap();
+    db.upsert_messages(10, None, &[message(4), expired])
+        .await
+        .unwrap();
+    let store = Arc::new(Store::default());
+    let client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), ""),
+        db.clone(),
+        Arc::new(FakeTransport::new()),
+        RequestScheduler::new(),
+    );
+    client.hydrate_from_db().await.unwrap();
+
+    let left = db.load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(left, [message(4)]);
+    let last = store.chats().get(&10).unwrap().last_message.clone();
+    assert_eq!(last, Some(message(4)));
+}
+
+#[tokio::test]
+async fn history_forgets_what_was_deleted_meanwhile() {
+    // Regression: messages deleted while tgrs was closed stayed readable without a connection.
+    let dir = tempfile::tempdir().unwrap();
+    let message = |id| MessageEntry::plain(id, TdMessageSender::User(10), "text", 1_700_000_000);
+    let db = EngineDb::memory();
+    let stored: Vec<_> = (1..=6).map(message).collect();
+    db.upsert_messages(10, None, &stored).await.unwrap();
+    let transport = FakeTransport::new();
+    let on_server = vec![message(1), message(3), message(5)];
+    transport.state().messages.insert(10, on_server);
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), ""),
+        db.clone(),
+        Arc::new(transport.clone()),
+        RequestScheduler::new(),
+    );
+    let requests = client.requests();
+    let left = async || {
+        let left = db.load_messages(10, None, 0, 9).await.unwrap();
+        left.iter().map(MessageEntry::id).collect::<Vec<_>>()
+    };
+
+    // A page only tells about the messages it spans
+    requests.get_chat_history_batch(10, None, 0, 0, 2).await;
+    assert_eq!(left().await, [1, 2, 3, 5], "the page is 3 and 5");
+    requests.get_chat_history_batch(10, None, 3, 0, 2).await;
+    assert_eq!(left().await, [1, 3, 5]);
+
+    // Without a connection nothing is known to be gone
+    transport.state().offline = true;
+    let (messages, _) = requests.get_chat_history_batch(10, None, 0, 0, 9).await;
+    assert_eq!(messages.len(), 3);
+    assert_eq!(left().await, [1, 3, 5]);
+
+    transport.state().offline = false;
+    transport.state().messages.clear();
+    requests.get_chat_history_batch(10, None, 0, 0, 9).await;
+    assert_eq!(left().await, [0i64; 0]);
+}
+
+#[tokio::test]
+async fn what_older_versions_kept_is_deleted_once() {
+    // Regression: self-destructing media that 0.4.0 stored would stay for good.
+    let dir = tempfile::tempdir().unwrap();
+    let db = EngineDb::memory();
+    db.set_meta(SCHEMA_VERSION_KEY, "1").await.unwrap();
+    let message = MessageEntry::plain(5, TdMessageSender::User(10), "old", 1_700_000_000);
+    let chat = ChatRecord {
+        id: 10,
+        title: "Alice".into(),
+        last_message: Some(message.clone()),
+        ..ChatRecord::default()
+    };
+    db.upsert_chat(&chat, 0).await.unwrap();
+    let messages = [message];
+    db.upsert_messages(10, None, &messages).await.unwrap();
+    let transport = FakeTransport::new();
+    transport.state().files.insert(7, vec![1, 2, 3]);
+    let store = Arc::new(Store::default());
+    let client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), ""),
+        db.clone(),
+        Arc::new(transport),
+        RequestScheduler::new(),
+    );
+    let path = client.shared.files.download(7).await.unwrap();
+
+    client.hydrate_from_db().await.unwrap();
+    assert!(!std::path::Path::new(&path).exists());
+    assert_eq!(db.load_messages(10, None, 0, 9).await.unwrap(), []);
+    let chat = store.chats().get(&10).cloned().unwrap();
+    assert_eq!((chat.title.as_str(), chat.last_message), ("Alice", None));
+
+    db.upsert_messages(10, None, &messages).await.unwrap();
+    client.hydrate_from_db().await.unwrap();
+    let left = db.load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(left, messages, "only once");
+}
+
+fn live_client(dir: &std::path::Path, scheduler: RequestScheduler) -> (Client, FakeTransport) {
+    let transport = FakeTransport::new();
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir, ""),
+        EngineDb::memory(),
+        Arc::new(transport.clone()),
+        scheduler,
+    );
+    client.shared.store.set_me(1);
+    (client, transport)
+}
+
+fn chat_of(id: i64, title: &str) -> ChatRecord {
+    ChatRecord {
+        id,
+        title: title.into(),
+        peer: ChatPeerKind::Private { user_id: id },
+        positions: vec![ChatPosition {
+            list: TdChatList::Main,
+            order: 1,
+            is_pinned: false,
+        }],
+        ..ChatRecord::default()
+    }
+}
+
+fn new_message(chat_id: i64, id: i64, timestamp: i64) -> EngineUpdate {
+    let sender = TdMessageSender::User(chat_id);
+    EngineUpdate::NewMessage {
+        chat_id,
+        topic: None,
+        message: MessageEntry::plain(id, sender, "hi", i32::try_from(timestamp).unwrap()),
+        pts: None,
+        pts_count: 0,
+        silent: false,
+        chat_order: None,
+    }
+}
+
+fn signed_out() -> ClientError {
+    ClientError::new(401, "AUTH_KEY_UNREGISTERED")
+}
+
+fn alerts(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Notification>) -> Vec<(String, i64)> {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .filter_map(|n| match n {
+            Notification::NewMessage(alert) => Some((alert.chat_title, alert.message_id)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn updates_arrive_from_the_sign_in_until_the_client_closes() {
+    // Regression: nothing ever asked Telegram for updates, so new, edited and deleted messages
+    // showed only after a chat was opened again.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut client, transport) = live_client(dir.path(), RequestScheduler::new());
+    let key = transport.state().valid_auth_key.clone();
+    client.db().save_auth_key(2, "", &key, 0).await.unwrap();
+    client.authorize(&mut ScriptedAuth::qr()).await;
+    assert!(client.is_authorized());
+    assert!(client.background.is_some(), "nobody would ever get them");
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+
+    transport.push_updates(Ok(vec![new_message(10, 5, 1), new_message(10, 6, 1)]));
+    transport.wait_for_confirmed(1).await;
+    let stored = client.db().load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(stored.len(), 2);
+    assert_eq!(client.shared.store.chat_list()[0].unread_count, 2);
+
+    let deleted = EngineUpdate::AccountMessagesDeleted {
+        message_ids: vec![5, 6],
+    };
+    transport.push_updates(Ok(vec![deleted]));
+    transport.wait_for_confirmed(2).await;
+    let stored = client.db().load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(stored, []);
+
+    client.close().await;
+    assert_eq!(Arc::strong_count(&client.shared), 1, "nothing runs on");
+}
+
+#[tokio::test]
+async fn only_news_is_notified() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut client, transport) = live_client(dir.path(), RequestScheduler::new());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    client.start(tx);
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+    // A chat that isn't in the list yet: the list has its message too
+    let mut bob = chat_of(20, "Bob");
+    bob.last_message = Some(MessageEntry::plain(7, TdMessageSender::User(20), "hi", 1));
+    bob.unread_count = 1;
+    transport.state().chats.insert(20, bob);
+
+    let now = unix_now();
+    transport.push_updates(Ok(vec![
+        new_message(10, 5, now - 3600),
+        new_message(10, 6, now),
+        new_message(20, 7, now),
+        new_message(10, 6, now),
+    ]));
+    transport.push_updates(Err(signed_out()));
+    client.shared.follow_updates().await;
+
+    let expected = [("Alice".to_owned(), 6), ("Bob".to_owned(), 7)];
+    assert_eq!(alerts(&mut rx), expected);
+    let unread = |id| client.shared.store.chats().get(&id).unwrap().unread_count;
+    assert_eq!((unread(10), unread(20)), (2, 1));
+}
+
+#[derive(Debug, Default)]
+struct RecordingClock(Mutex<Vec<Duration>>);
+
+impl crate::scheduler::SchedulerClock for RecordingClock {
+    fn now(&self) -> std::time::Instant {
+        std::time::Instant::now()
+    }
+
+    fn sleep(&self, duration: Duration) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.0.lock().unwrap().push(duration);
+        Box::pin(async {})
+    }
+}
+
+#[tokio::test]
+async fn updates_go_on_after_a_lost_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(RecordingClock::default());
+    let policy = crate::scheduler::RetryPolicy {
+        max_retries: 0,
+        ..Default::default()
+    };
+    let scheduler = RequestScheduler::with_clock(clock.clone(), policy);
+    let (client, transport) = live_client(dir.path(), scheduler);
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+    for _ in 0..8 {
+        transport.push_updates(Err(ClientError::new(503, "connection reset")));
+    }
+    transport.push_updates(Ok(vec![new_message(10, 5, 1)]));
+    transport.push_updates(Err(ClientError::new(503, "connection reset")));
+    transport.push_updates(Err(signed_out()));
+
+    client.shared.follow_updates().await;
+
+    let stored = client.db().load_messages(10, None, 0, 9).await.unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(transport.state().confirmed_updates, 1);
+    let pauses: Vec<u64> = clock
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(Duration::as_secs)
+        .collect();
+    assert_eq!(pauses, [1, 2, 4, 8, 16, 32, 60, 60, 1]);
 }

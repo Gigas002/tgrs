@@ -1,0 +1,33 @@
+[package]
+name = "tgrs-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What Windows does for tgrs: clipboard, files and directories"
+keywords.workspace = true
+repository.workspace = true
+
+[features]
+# Pick files in Windows' own dialog.
+file-chooser = ["dep:rfd"]
+# Paste images that are on the clipboard only as a bitmap.
+images = ["dep:image"]
+# Show toasts.
+notifications = ["dep:notify-rust"]
+# Build SQLite in: Windows has none. Nothing here uses it; Cargo gives `bundled` to the
+# `rusqlite` of `tgrs-engine` too, as they are one library in a build.
+sqlite = ["dep:rusqlite"]
+
+# Empty on other systems
+[target.'cfg(windows)'.dependencies]
+clipboard-win.workspace = true
+image = { workspace = true, optional = true, features = ["bmp"] }
+notify-rust = { workspace = true, optional = true }
+open.workspace = true
+rfd = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true, features = ["bundled"] }
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -3,8 +3,11 @@
 //! Stored in `<database_dir>/engine.db` — strictly separate from TDLib's
 //! database files so switching backends never risks corrupting TDLib state.
 
-/// Current schema version recorded in `meta('schema_version')`.
-pub const SCHEMA_VERSION: u32 = 1;
+/// Current schema version recorded in `meta('schema_version')`. Version 1 (up to 0.4.0) may hold
+/// self-destructing media and deleted messages, which its records don't tell apart.
+pub const SCHEMA_VERSION: u32 = 2;
+/// The key of [`SCHEMA_VERSION`] in `meta`.
+pub const SCHEMA_VERSION_KEY: &str = "schema_version";
 
 /// Filename created inside `ClientParams::database_dir` for `tgrs-engine`.
 pub const ENGINE_DB_FILENAME: &str = "engine.db";
@@ -48,6 +51,15 @@ pub const DDL_STATEMENTS: &[&str] = &[
     )",
     "CREATE INDEX IF NOT EXISTS idx_messages_chat_topic_id
         ON messages (chat_id, topic_id, message_id DESC)",
+    // Telegram names a deleted message of a user or a basic group without its chat
+    "CREATE INDEX IF NOT EXISTS idx_messages_id ON messages (message_id)",
+    // Messages of chats with an auto-delete timer
+    "CREATE TABLE IF NOT EXISTS message_expiry (
+        chat_id INTEGER NOT NULL,
+        message_id INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (chat_id, message_id)
+    )",
     "CREATE TABLE IF NOT EXISTS history_gaps (
         chat_id INTEGER NOT NULL,
         topic_id INTEGER NOT NULL,
@@ -75,3 +87,7 @@ pub const DDL_STATEMENTS: &[&str] = &[
         last_accessed INTEGER NOT NULL
     )",
 ];
+
+/// Clears everything stored about messages.
+pub const CLEAR_MESSAGES: &str =
+    "DELETE FROM messages; DELETE FROM message_expiry; DELETE FROM history_gaps;";

@@ -1,4 +1,4 @@
-//! Secrets kept outside config files: the key of the encrypted TDLib database,
+//! Secrets kept outside config files: the key of the encrypted database,
 //! stored in the system keychain (Secret Service).
 //!
 //! TDLib keeps the login session in its database; encrypting it with a key
@@ -18,7 +18,7 @@ pub enum CredentialsError {
     /// The keychain failed.
     #[cfg(feature = "keychain")]
     #[error("keychain: {0}")]
-    Keychain(#[from] keyring_core::Error),
+    Keychain(#[from] keyring::Error),
 
     /// tgrs was built without the `keychain` feature.
     #[cfg(not(feature = "keychain"))]
@@ -31,10 +31,10 @@ pub enum CredentialsError {
     Random(getrandom::Error),
 }
 
-/// A credential store holding one database key per TDLib database directory.
+/// A credential store holding one key per database directory.
 pub struct Keychain {
     #[cfg(feature = "keychain")]
-    store: std::sync::Arc<keyring_core::CredentialStore>,
+    store: std::sync::Arc<keyring::CredentialStore>,
 }
 
 impl std::fmt::Debug for Keychain {
@@ -45,10 +45,11 @@ impl std::fmt::Debug for Keychain {
 
 #[cfg(feature = "keychain")]
 impl Keychain {
-    /// The system keychain, through the Secret Service D-Bus API.
+    /// The system keychain: the Secret Service, through its D-Bus API, or Credential Manager
+    /// on Windows. They are the only stores built in, so there is one to prefer on each.
     pub fn system() -> Result<Self, CredentialsError> {
         Ok(Self {
-            store: zbus_secret_service_keyring_store::Store::new()?,
+            store: keyring::load_known_store(keyring::get_preferred_store_name()?)?,
         })
     }
 
@@ -56,7 +57,7 @@ impl Keychain {
     #[cfg(test)]
     pub(crate) fn mock() -> Self {
         Self {
-            store: keyring_core::mock::Store::new().expect("mock store"),
+            store: keyring::mock::Store::new().expect("mock store"),
         }
     }
 
@@ -67,7 +68,7 @@ impl Keychain {
     ) -> Result<Option<String>, CredentialsError> {
         match self.entry(database_dir)?.get_password() {
             Ok(key) => Ok(Some(key)),
-            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(e.into()),
         }
     }
@@ -84,12 +85,12 @@ impl Keychain {
     /// Forgets the key; a missing entry is not an error.
     pub fn delete_database_key(&self, database_dir: &Path) -> Result<(), CredentialsError> {
         match self.entry(database_dir)?.delete_credential() {
-            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.into()),
         }
     }
 
-    fn entry(&self, database_dir: &Path) -> Result<keyring_core::Entry, CredentialsError> {
+    fn entry(&self, database_dir: &Path) -> Result<keyring::Entry, CredentialsError> {
         Ok(self.store.build(SERVICE, &account(database_dir), None)?)
     }
 }

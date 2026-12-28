@@ -6,4 +6,5 @@ ratatui = "ratatui"
 grammers = "grammers"
 GRAMMERS = "GRAMMERS"
 [files]
-extend-exclude = [ "target/", ]
+# `patches/zbus` keeps the spelling of its authors
+extend-exclude = [ "target/", "patches/zbus/", ]

@@ -226,7 +226,7 @@ Online and typing status follow Telegram's API terms (section 1.4) and cannot be
 
 ### Storage and cache
 
-Leader `S` shows how much disk space Telegram takes: downloaded and cached files, the database and TDLib's log, then the 10 chats with the most files, biggest first. `C` deletes every cached file and `D` (or `delete`) the highlighted chat's; each asks for a second press. Messages stay, and files are downloaded again when needed. Files saved to `app.download_dir` are copies and aren't touched.
+Leader `S` shows how much disk space Telegram takes: downloaded and cached files, the database and the log of TDLib, then the 10 chats with the most files, biggest first. `C` deletes every cached file and `D` (or `delete`) the highlighted chat's; each asks for a second press. Messages stay, and files are downloaded again when needed. Files saved to `app.download_dir` are copies and aren't touched.
 
 The `[media]` section of `config.toml` sets what's downloaded on its own:
 
@@ -247,10 +247,16 @@ Previews already downloaded always show. Files are only downloaded otherwise whe
 | What                                       | Location                                                                       |
 | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | `config.toml`, `keymap.toml`, `theme.toml` | `$XDG_CONFIG_HOME/tgrs` (`~/.config/tgrs`), or `--config` / `--keymap` / `--theme` |
-| TDLib database                             | `$XDG_DATA_HOME/tgrs/tdlib` (`~/.local/share/tgrs/tdlib`)                        |
-| Logs, TDLib log                            | `$XDG_STATE_HOME/tgrs` (`~/.local/state/tgrs`)                                   |
-| TDLib database key                         | the system keychain, service `tgrs` (see `[credentials]`)                       |
+| Database, files                            | `$XDG_DATA_HOME/tgrs/grammers` (`~/.local/share/tgrs/grammers`), or `tgrs/tdlib` with TDLib |
+| Logs, and TDLib's own                      | `$XDG_STATE_HOME/tgrs` (`~/.local/state/tgrs`)                                   |
+| Database key                               | the system keychain, service `tgrs` (see `[credentials]`)                       |
 | Downloads                                  | `app.download_dir`, default `$XDG_DOWNLOAD_DIR` or `~/Downloads`               |
+
+`tgrs` talks to Telegram through its own engine, `grammers`. TDLib is the backup: `backend = "tdlib"` under `[telegram]`, in a build with the feature `tdlib` ([README](../README.md#build-features)). Each keeps its own database, so changing the backend means signing in again. Run `tgrs logout` before changing it, or end the old session later in the list of active sessions.
+
+On Windows the XDG variables work too; without them, the configuration is in `%APPDATA%\tgrs`, the database and the logs in `%LOCALAPPDATA%\tgrs`, and downloads in `%USERPROFILE%\Downloads`.
+
+The TUI gets no pastes from the terminal on Windows, only keys: files dropped on the window are typed as their paths, and a line break in a pasted text counts as `enter`, which sends the message. `alt+v` still sends files and images from the clipboard. For `alt+e`, set `app.editor` (e.g. `notepad`), as `vi` is seldom there.
 
 Settings are resolved as `CLI > config.toml > defaults`; tgrs reads no environment variables of its own, besides `$EDITOR` and `$VISUAL` for the editor. They are only changed by editing the files: `tgrs` never writes to them and has no settings UI. A file passed with `--config`, `--keymap` or `--theme` must exist.
 

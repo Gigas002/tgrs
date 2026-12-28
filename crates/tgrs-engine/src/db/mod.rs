@@ -7,6 +7,7 @@
 //!
 //! Never reads or modifies TDLib's database files.
 
+use std::ops::RangeInclusive;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,7 @@ pub mod turso;
 mod tests;
 
 pub use memory::MemoryStorage;
-pub use schema::{ENGINE_DB_FILENAME, SCHEMA_VERSION};
+pub use schema::{ENGINE_DB_FILENAME, SCHEMA_VERSION, SCHEMA_VERSION_KEY};
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteStorage;
 #[cfg(feature = "turso")]
@@ -94,6 +95,34 @@ pub struct HistoryGap {
     /// Upper bound message id of the gap.
     pub max_id: i64,
 }
+
+/// Up to where Telegram's updates were applied, for the next run to continue from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamState {
+    /// Sequence number of the account's messages.
+    pub pts: i32,
+    /// Sequence number of secret chats and bots.
+    pub qts: i32,
+    /// Server time of the last update.
+    pub date: i32,
+    /// Sequence number of the packets.
+    pub seq: i32,
+    /// Channels and supergroups, which count for themselves.
+    pub channels: Vec<ChannelStreamState>,
+}
+
+/// A channel's or supergroup's part of [`StreamState`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelStreamState {
+    /// The channel, without the prefix of chat ids.
+    pub id: i64,
+    /// Sequence number of its messages.
+    pub pts: i32,
+    /// What Telegram wants to see to answer about it.
+    pub access_hash: Option<i64>,
+}
+
+const STREAM_STATE_KEY: &str = "stream_state";
 
 /// Lifecycle state of an outgoing message in the persistent send queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +189,9 @@ pub struct CachedFileRecord {
     /// Last access unix timestamp (seconds) for cache eviction.
     pub last_accessed: i64,
 }
+
+/// Ids of channels and supergroups are at most this; those of users and basic groups above it.
+pub(crate) const MAX_CHANNEL_CHAT_ID: i64 = -1_000_000_000_000;
 
 /// Unified async database facade over Memory, SQLite (`rusqlite`), and Turso.
 #[derive(Debug, Clone)]
@@ -255,6 +287,22 @@ impl EngineDb {
             #[cfg(feature = "turso")]
             Self::Turso(t) => t.set_meta(key, value).await,
         }
+    }
+
+    /// Loads where the last run stopped receiving updates; `None` before the first.
+    pub async fn load_stream_state(&self) -> Result<Option<StreamState>, DbError> {
+        match self.get_meta(STREAM_STATE_KEY).await? {
+            Some(json) => serde_json::from_str(&json)
+                .map(Some)
+                .map_err(|e| DbError::Codec(e.to_string())),
+            None => Ok(None),
+        }
+    }
+
+    /// Saves where receiving updates stopped.
+    pub async fn save_stream_state(&self, state: &StreamState) -> Result<(), DbError> {
+        let json = serde_json::to_string(state).map_err(|e| DbError::Codec(e.to_string()))?;
+        self.set_meta(STREAM_STATE_KEY, &json).await
     }
 
     /// Loads the persisted MTProto update state (`pts`/`qts`/`date`/`seq`).
@@ -517,6 +565,63 @@ impl EngineDb {
         }
     }
 
+    /// The persisted messages of `chat_id` among `message_ids`.
+    pub async fn load_messages_by_id(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+    ) -> Result<Vec<MessageEntry>, DbError> {
+        match self {
+            Self::Memory(m) => m.load_messages_by_id(chat_id, message_ids),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.load_messages_by_id(chat_id, message_ids),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.load_messages_by_id(chat_id, message_ids).await,
+        }
+    }
+
+    /// The chats of `message_ids` that aren't channels or supergroups, as `(chat_id, message_id)`:
+    /// only in those do message ids belong to the account, and name one message each.
+    pub async fn find_account_messages(
+        &self,
+        message_ids: &[i64],
+    ) -> Result<Vec<(i64, i64)>, DbError> {
+        match self {
+            Self::Memory(m) => m.find_account_messages(message_ids),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.find_account_messages(message_ids),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.find_account_messages(message_ids).await,
+        }
+    }
+
+    /// The ids of the persisted messages of `chat_id` (and optional `topic_id`) in `range`.
+    pub async fn message_ids(
+        &self,
+        chat_id: i64,
+        topic_id: Option<i32>,
+        range: RangeInclusive<i64>,
+    ) -> Result<Vec<i64>, DbError> {
+        match self {
+            Self::Memory(m) => m.message_ids(chat_id, topic_id, range),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.message_ids(chat_id, topic_id, range),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.message_ids(chat_id, topic_id, range).await,
+        }
+    }
+
+    /// The messages whose auto-delete timer has run out at `now`, as `(chat_id, message_id)`.
+    pub async fn expired_messages(&self, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        match self {
+            Self::Memory(m) => m.expired_messages(now),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.expired_messages(now),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.expired_messages(now).await,
+        }
+    }
+
     /// Deletes specific messages from `chat_id`.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: &[i64]) -> Result<(), DbError> {
         match self {
@@ -526,6 +631,23 @@ impl EngineDb {
             #[cfg(feature = "turso")]
             Self::Turso(t) => t.delete_messages(chat_id, message_ids).await,
         }
+    }
+
+    /// Clears the messages and gaps of every chat, and the chats' last messages.
+    pub async fn clear_messages(&self) -> Result<(), DbError> {
+        match self {
+            Self::Memory(m) => m.clear_messages(),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.clear_messages(),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.clear_messages().await,
+        }?;
+        for mut chat in self.load_chats().await? {
+            if chat.last_message.take().is_some() {
+                self.upsert_chat(&chat, 0).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Clears all messages and gaps for `chat_id`.

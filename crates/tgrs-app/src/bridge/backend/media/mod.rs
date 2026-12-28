@@ -286,13 +286,10 @@ async fn playable_animation(file_id: i32, src: PathBuf) -> Option<PathBuf> {
 }
 
 fn gif_cache_dir() -> PathBuf {
-    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(xdg).join("tgrs").join("gifs");
+    match crate::platform::dirs::cache_home(&|name: &str| std::env::var_os(name)) {
+        Some(cache) => cache.join("tgrs").join("gifs"),
+        None => std::env::temp_dir().join("tgrs-gifs"),
     }
-    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(home).join(".cache").join("tgrs").join("gifs");
-    }
-    std::env::temp_dir().join("tgrs-gifs")
 }
 
 /// Transcodes a Telegram MP4/WebM animation ("GIF") into a cached animated WebP
