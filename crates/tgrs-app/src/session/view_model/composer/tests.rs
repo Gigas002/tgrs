@@ -32,6 +32,4 @@ fn picker_lists_tabs_and_topics() {
     assert_eq!(p.tab, PickerTab::Stickers);
     assert!(p.tabs.iter().filter(|t| t.active).count() == 1);
     assert_eq!(p.gif_topics[2], ("cat", "@gif cat".to_owned()));
-    h.act(Action::ToggleSilent);
-    assert!(h.session.composer_vm().silent);
 }

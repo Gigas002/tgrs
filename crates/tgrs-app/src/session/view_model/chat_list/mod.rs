@@ -10,7 +10,7 @@ use tgrs_core::model::{
 use super::{ReadMark, initials};
 use tgrs_assets::Icon;
 
-use crate::session::{Overlay, Session};
+use crate::session::Session;
 
 /// Characters of the last message shown in a row.
 const SNIPPET: usize = 32;
@@ -104,8 +104,6 @@ pub struct TopicListVm {
 pub struct ChatListVm {
     /// The folder rail.
     pub folders: Vec<FolderVm>,
-    /// The main menu is open.
-    pub menu_open: bool,
     /// The chats.
     pub chats: Vec<ChatRowVm>,
     /// A forum's topics instead of the chats.
@@ -166,7 +164,6 @@ impl Session {
             .map(|id| self.topic_list_vm(id));
         ChatListVm {
             folders,
-            menu_open: matches!(self.overlay, Overlay::MainMenu),
             chats,
             topics,
         }

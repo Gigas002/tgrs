@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    bridge::demo::CHAT_ALICE,
     session::test_support::Harness,
     theme::{
         Theme,
@@ -24,11 +25,16 @@ fn a_button_with_nothing_to_do_is_left_out() {
 
     h.act(Action::Open(Open::SearchMessages));
     assert!(h.session.buttons_vm(header)[0].active);
+    h.act(Action::Open(Open::Profile(CHAT_ALICE)));
+    let active = h.session.buttons_vm(header).into_iter().map(|b| b.active);
+    assert_eq!(active.collect::<Vec<_>>(), [false, false, true, false]);
 
     h.backend_opens(0);
     assert_eq!(h.session.buttons_vm(header), []);
     let folders = &theme.panels.get(Panel::Folders).left;
     assert_eq!(icons(&h.session.buttons_vm(folders)), [Some(Icon::Menu)]);
+    h.act(Action::Open(Open::MainMenu));
+    assert!(h.session.buttons_vm(folders)[0].active);
     assert_eq!(theme.panels.get(Panel::Folders).side, Side::Left);
 }
 

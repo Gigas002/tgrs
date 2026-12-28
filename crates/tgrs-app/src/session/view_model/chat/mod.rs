@@ -5,7 +5,7 @@ use tgrs_core::model::ChatKind;
 use tgrs_i18n::t;
 
 use super::message::MessageVm;
-use crate::session::{Overlay, Session, timeline::TimelineRow};
+use crate::session::{Session, timeline::TimelineRow};
 
 /// Characters of a pinned message shown in the strip.
 const PINNED_SNIPPET: usize = 84;
@@ -21,16 +21,6 @@ pub struct ChatHeaderVm {
     pub subtitle: String,
     /// The subtitle shows activity or that the person is online (accent colour).
     pub subtitle_active: bool,
-    /// The chat is a forum (shows the topics button).
-    pub is_forum: bool,
-    /// The forum's topics are shown.
-    pub topics_open: bool,
-    /// The search overlay is open.
-    pub search_open: bool,
-    /// The pinned-messages overlay is open.
-    pub pins_open: bool,
-    /// This chat's profile is open.
-    pub profile_open: bool,
 }
 
 /// The bar replacing the header while messages are selected.
@@ -169,11 +159,6 @@ impl Session {
                 .unwrap_or_else(|| t!("chat-view-chat", id = chat_id)),
             subtitle,
             subtitle_active,
-            is_forum,
-            topics_open: self.sidebar.forum_chat_id == Some(chat_id),
-            search_open: matches!(self.overlay, Overlay::SearchMessages { .. }),
-            pins_open: matches!(self.overlay, Overlay::PinnedMessages { .. }),
-            profile_open: matches!(self.overlay, Overlay::Profile { chat_id: c, .. } if c == chat_id),
         };
         let count = self.timeline.selected.len();
         let selection = (count > 0).then(|| SelectionBarVm {
