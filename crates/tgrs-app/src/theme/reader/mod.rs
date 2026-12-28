@@ -114,6 +114,18 @@ impl Reader {
         text.map(str::to_owned)
     }
 
+    /// A list of texts.
+    pub fn texts(&mut self, entry: &str, value: &toml::Value) -> Option<Vec<String>> {
+        let texts = value.as_array().and_then(|items| {
+            let texts = items.iter().map(|item| item.as_str().map(str::to_owned));
+            texts.collect::<Option<Vec<_>>>()
+        });
+        if texts.is_none() {
+            self.skip(entry, "must be a list of texts");
+        }
+        texts
+    }
+
     /// One of `choices`, by its name.
     pub fn choice<T: Copy>(
         &mut self,

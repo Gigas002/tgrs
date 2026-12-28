@@ -1,6 +1,7 @@
 //! `theme.toml`: the look and the layout of every frontend, laid over the built-in Night
 //! theme. The TUI's own sections (`[ui]`, `[highlight]`) are read by the TUI.
 
+pub mod fonts;
 mod reader;
 
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use crate::{
     config::{ConfigError, read_toml},
     utils::expand_tilde,
 };
+use fonts::Fonts;
 use reader::Reader;
 
 #[cfg(test)]
@@ -23,7 +25,7 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 5] = ["palette", "colors", "sizes", "background", "chat"];
+const SECTIONS: [&str; 6] = ["palette", "colors", "sizes", "fonts", "background", "chat"];
 
 /// The size of a message's text, in logical pixels.
 const FONT_SIZE: f32 = 14.0;
@@ -36,6 +38,8 @@ const MAX_SIZE: f32 = 4096.0;
 pub struct Theme {
     /// The colors and sizes.
     pub tokens: Tokens,
+    /// The font of each element.
+    pub fonts: Fonts,
     /// Behind the messages.
     pub background: Background,
     /// What the chats show.
@@ -91,6 +95,7 @@ impl Default for Theme {
     fn default() -> Self {
         let tokens = Tokens::new(FONT_SIZE, false);
         Self {
+            fonts: Fonts::new(&tokens),
             background: Background {
                 image: None,
                 fit: Fit::Cover,
@@ -128,12 +133,18 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     if let Some(fields) = section(&mut reader, "chat") {
         theme.chat.read(&mut reader, fields);
     }
-    theme.tokens = Tokens::new(FONT_SIZE, theme.chat.compact);
+    let fonts = section(&mut reader, "fonts");
+    let size = fonts.and_then(|fields| Fonts::read_size(&mut reader, fields));
+    theme.tokens = Tokens::new(size.unwrap_or(FONT_SIZE), theme.chat.compact);
     if let Some(fields) = section(&mut reader, "colors") {
         read_colors(&mut reader, fields, &mut theme.tokens);
     }
     if let Some(fields) = section(&mut reader, "sizes") {
         read_sizes(&mut reader, fields, &mut theme.tokens);
+    }
+    theme.fonts = Fonts::new(&theme.tokens);
+    if let Some(fields) = fonts {
+        theme.fonts.read(&mut reader, fields);
     }
     if let Some(fields) = section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);

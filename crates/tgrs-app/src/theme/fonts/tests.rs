@@ -1,0 +1,44 @@
+use super::*;
+use crate::theme::tests;
+
+fn read(toml: &str) -> (Fonts, Vec<String>) {
+    let (theme, warnings) = tests::read(toml);
+    (theme.fonts, warnings)
+}
+
+#[test]
+fn an_element_has_a_font_of_its_own() {
+    let (fonts, warnings) = read(
+        "[fonts]\nfamily = 'Inter'\n[fonts.message]\nsize = 18\n\
+         [fonts.time]\nfamily = 'Iosevka'\nbold = true\n[fonts.code]\nfamily = 'Iosevka'",
+    );
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(fonts.family, "Inter");
+    assert_eq!(fonts.get(Element::Message).size, 18.0);
+    let time = Font {
+        family: Some("Iosevka".to_owned()),
+        size: 11.0,
+        bold: true,
+    };
+    assert_eq!(fonts.get(Element::Time), &time);
+    assert_eq!(fonts.get(Element::Folder).size, 11.0);
+    assert_eq!(fonts.families(), ["Iosevka"]);
+}
+
+#[test]
+fn every_text_follows_the_size_but_what_has_its_own() {
+    let (fonts, _) = read("[fonts]\nsize = 28\n[fonts.badge]\nsize = 9");
+    assert_eq!(fonts.get(Element::Message).size, 28.0);
+    assert_eq!(fonts.get(Element::Time).size, 22.0);
+    assert_eq!(fonts.get(Element::Badge).size, 9.0);
+}
+
+#[test]
+fn a_wrong_font_is_skipped() {
+    let (fonts, warnings) = read(
+        "[fonts]\nsize = 1000\nfallback = 'emoji'\nweight = 3\n\
+         [fonts.message]\nsize = 'big'\nbold = 1\nslant = 2",
+    );
+    assert_eq!(fonts, Fonts::new(&Tokens::new(14.0, false)));
+    assert_eq!(warnings.len(), 6, "{warnings:?}");
+}
