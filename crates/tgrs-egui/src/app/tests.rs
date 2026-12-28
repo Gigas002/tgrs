@@ -3,7 +3,7 @@ use egui_kittest::kittest::Queryable;
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Input,
-    theme::panels::Panel as Place,
+    theme::panels::Panel,
 };
 
 use super::{test_support::DemoApp, *};
@@ -169,7 +169,7 @@ fn a_saved_theme_is_drawn_at_once() {
             .settings
             .theme
             .panels
-            .get(Place::Chats)
+            .get(Panel::Chats)
             .size
     };
     let composer = |app: &DemoApp| app.rect("Write a message").left();
@@ -240,4 +240,50 @@ fn a_title_is_in_the_middle_of_its_panel() {
         let gap = (lines[0].top() + lines[1].bottom()) / 2.0 - middle(&app);
         assert!(gap.abs() < 1.5, "{lines:?}");
     }
+}
+
+#[test]
+fn panels_are_where_the_theme_puts_them() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    let left = |app: &DemoApp, text| app.rect(text).left();
+    let top = |app: &DemoApp, text| app.rect(text).top();
+    assert!(left(&app, "Search") < left(&app, "info"));
+    assert!(top(&app, "info") < top(&app, "Write a message"));
+    app.theme_is(
+        "[panels.chats]\nside = 'right'\n[panels.folders]\nside = 'right'\nsize = 200\n\
+         [panels.header]\nside = 'bottom'\norder = 9\n[panels.composer]\nside = 'top'\n\
+         [panels.status]\nside = 'top'",
+    );
+    assert!(left(&app, "Search") > left(&app, "info"));
+    assert!(
+        left(&app, "Unread") > left(&app, "Search"),
+        "the folders are at the edge"
+    );
+    assert!(top(&app, "info") > top(&app, "Write a message"));
+    assert!(top(&app, "Theme applied") < top(&app, "Search"));
+    // Beside the chat list now, and the chat is still between
+    app.click("info");
+    app.shows(&["Write a message"]);
+}
+
+#[test]
+fn a_hidden_panel_is_gone_until_it_is_needed() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[panels]\nfolders.visible = false\nchats.visible = false\nheader.visible = false\n\
+         pinned.visible = false\ncomposer.visible = false\nstatus.visible = false",
+    );
+    for text in [
+        "Search",
+        "Unread",
+        "info",
+        "Write a message",
+        "Theme applied",
+    ] {
+        app.hides(text);
+    }
+    app.shows(&["Notice how short"]);
+    let space = app.place("Notice how short") + egui::vec2(400.0, 0.0);
+    app.press_mouse(space, PointerButton::Primary, Modifiers::CTRL);
+    app.shows(&["Forward (1)", "Cancel"]);
 }

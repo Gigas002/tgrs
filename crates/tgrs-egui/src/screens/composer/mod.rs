@@ -6,10 +6,13 @@ use egui::{
     Align, Frame, Key, Layout, Margin, Panel, Popup, PopupCloseBehavior, Rect, RectAlign, Role,
     ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use tgrs_app::session::{
-    Action, Input,
-    composer::PickerTab,
-    view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+use tgrs_app::{
+    session::{
+        Action, Input,
+        composer::PickerTab,
+        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+    },
+    theme::panels::Side,
 };
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
@@ -26,32 +29,33 @@ use tgrs_egui_ui::{
     tokens::{NightPalette as P, Size},
 };
 
+use super::panel_at;
 use crate::app::{TelegramApp, input_id};
 
 /// Width and height of the picker.
 const PICKER: Vec2 = Vec2::new(336.0, 360.0);
 
-/// A strip over or around the composer.
-fn strip(id: &str, margin: Margin) -> Panel {
-    Panel::bottom(id)
-        .resizable(false)
-        .frame(Frame::new().fill(P::surface()).inner_margin(margin))
+/// The composer, or a strip between it and the messages, at `side` of them.
+fn strip(id: &str, side: Side, margin: Margin) -> Panel {
+    panel_at(side, id).frame(Frame::new().fill(P::surface()).inner_margin(margin))
 }
 
 impl TelegramApp {
-    pub(crate) fn composer(&mut self, ui: &mut Ui) {
+    pub(crate) fn composer(&mut self, ui: &mut Ui, side: Side, height: f32) {
         let vm = self.session.composer_vm();
-        strip("composer", Margin::symmetric(10, 8)).show(ui, |ui| {
+        strip("composer", side, Margin::symmetric(10, 8)).show(ui, |ui| {
             let (gap, icon) = (Size::xs(), icon_button_size());
             ui.spacing_mut().item_spacing.x = gap;
             // Two buttons before the box, three after it
             let (before, after) = (2.0 * (icon.x + gap), 3.0 * (icon.x + gap));
             let width = ui.available_width() - before - after;
             let text = composer_height(ui, &self.session.composer.text, width);
-            let size = vec2(ui.available_width(), text.max(icon.y));
+            // As high as the theme says, until the text needs more
+            let row = icon.y.max(height - 16.0);
+            let size = vec2(ui.available_width(), text.max(row));
             let (space, _) = ui.allocate_exact_size(size, Sense::hover());
             let part = |left: f32, width: f32, height: f32| {
-                let bottom = space.bottom() - (icon.y - height).max(0.0) / 2.0;
+                let bottom = space.bottom() - (row - height).max(0.0) / 2.0;
                 let rect = Rect::from_min_max(
                     pos2(space.left() + left, bottom - height),
                     pos2(space.left() + left + width, bottom),
@@ -82,7 +86,7 @@ impl TelegramApp {
             });
         });
         if let Some(banner) = vm.banner {
-            strip("banner", Margin::symmetric(14, 2)).show(ui, |ui| {
+            strip("banner", side, Margin::symmetric(14, 2)).show(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if icon_button(ui, Icon::Close.path(), false).clicked() {
                         self.out.push(Action::CancelReplyEdit);
@@ -94,7 +98,7 @@ impl TelegramApp {
             });
         }
         if let Some(inline) = vm.inline {
-            strip("inline", Margin::ZERO).show(ui, |ui| self.inline_panel(ui, inline));
+            strip("inline", side, Margin::ZERO).show(ui, |ui| self.inline_panel(ui, inline));
         }
     }
 

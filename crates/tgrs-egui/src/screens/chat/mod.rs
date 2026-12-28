@@ -18,7 +18,10 @@ use tgrs_app::{
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
-    theme,
+    theme::{
+        self,
+        panels::{self, Side},
+    },
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -41,7 +44,7 @@ use tgrs_egui_ui::{
 };
 use tgrs_i18n::t;
 
-use super::title_lines;
+use super::{panel_at, title_lines};
 use crate::app::{TelegramApp, minithumbnail_uri};
 
 /// Telegram Desktop's `st::msgMaxWidth`.
@@ -71,12 +74,12 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
     }
 }
 
-/// A bar over the timeline in the header's colors.
-fn bar(id: &str, height: f32) -> Panel {
+/// A bar at `side` of the timeline, in the header's colors.
+fn bar(id: &str, side: Side, height: f32) -> Panel {
     let frame = Frame::new()
         .fill(P::surface())
         .inner_margin(Margin::symmetric(14, 0));
-    Panel::top(id).exact_size(height).frame(frame)
+    panel_at(side, id).exact_size(height).frame(frame)
 }
 
 impl TelegramApp {
@@ -99,18 +102,34 @@ impl TelegramApp {
 
     fn open_chat(&mut self, ui: &mut Ui, vm: ChatVm) {
         let chat_id = vm.header.chat_id;
-        bar("chat-header", 56.0).show(ui, |ui| {
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                match vm.selection {
-                    Some(selection) => self.selection_bar(ui, selection),
-                    None => self.chat_header(ui, vm.header),
+        let mut header = Some(vm.header);
+        let (mut selection, mut pinned) = (vm.selection, vm.pinned);
+        for side in [Side::Top, Side::Bottom] {
+            for panel in self.session.panels_at(&self.settings.theme.panels, side) {
+                let size = self.settings.theme.panels.get(panel).size;
+                match panel {
+                    panels::Panel::Header => {
+                        bar("chat-header", side, size).show(ui, |ui| {
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                if let Some(selection) = selection.take() {
+                                    self.selection_bar(ui, selection);
+                                } else if let Some(header) = header.take() {
+                                    self.chat_header(ui, header);
+                                }
+                            });
+                        });
+                    }
+                    panels::Panel::Pinned => {
+                        if let Some(pinned) = pinned.take() {
+                            let strip = bar("pinned", side, size);
+                            strip.show(ui, |ui| self.pinned_strip(ui, pinned));
+                        }
+                    }
+                    panels::Panel::Composer => self.composer(ui, side, size),
+                    _ => {}
                 }
-            });
-        });
-        if let Some(pinned) = vm.pinned {
-            bar("pinned", 44.0).show(ui, |ui| self.pinned_strip(ui, pinned));
+            }
         }
-        self.composer(ui);
 
         let space = ui.available_rect_before_wrap();
         self.background(ui);

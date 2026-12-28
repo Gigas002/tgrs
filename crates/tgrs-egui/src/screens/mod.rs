@@ -7,7 +7,8 @@ mod context_menu;
 mod overlays;
 mod sidebar;
 
-use egui::{Color32, RichText};
+use egui::{Color32, Panel, RichText};
+use tgrs_app::theme::panels::Side;
 use tgrs_egui_ui::{
     atoms::label::styled,
     tokens::{NightPalette as P, Typeface},
@@ -23,4 +24,15 @@ fn title_lines(
     let subtitle = Some(subtitle.into()).filter(|subtitle| !subtitle.is_empty());
     let subtitle = subtitle.map(|words| styled(words, Typeface::panel_subtitle(), color));
     std::iter::once(title).chain(subtitle)
+}
+
+/// A panel at `side` of what is left of the space.
+pub(crate) fn panel_at(side: Side, id: &str) -> Panel {
+    let panel = match side {
+        Side::Left => Panel::left(id),
+        Side::Right => Panel::right(id),
+        Side::Top => Panel::top(id),
+        Side::Bottom => Panel::bottom(id),
+    };
+    panel.resizable(false)
 }

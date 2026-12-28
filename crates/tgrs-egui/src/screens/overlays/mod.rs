@@ -2,9 +2,12 @@
 //! [`DrawerVm`].
 
 use egui::{Align, CentralPanel, Frame, Layout, Margin, Panel, ScrollArea, Ui, Vec2};
-use tgrs_app::session::{
-    Action, Input,
-    view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+use tgrs_app::{
+    session::{
+        Action, Input,
+        view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+    },
+    theme::panels,
 };
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
@@ -24,41 +27,36 @@ use tgrs_egui_ui::{
 use super::title_lines;
 use crate::app::TelegramApp;
 
-/// Width of the drawer.
-const DRAWER: f32 = 340.0;
-
 impl TelegramApp {
-    pub(crate) fn drawer(&mut self, ui: &mut Ui) {
+    pub(crate) fn drawer(&mut self, ui: &mut Ui, panel: Panel) {
         let Some(mut vm) = self.session.drawer_vm() else {
             return;
         };
         let pane = |margin| Frame::new().fill(P::surface()).inner_margin(margin);
-        Panel::right("drawer")
-            .exact_size(DRAWER)
-            .resizable(false)
-            .frame(pane(Margin::ZERO))
-            .show(ui, |ui| {
-                Panel::top("drawer-title")
-                    .exact_size(56.0)
-                    .frame(pane(Margin::symmetric(14, 0)))
-                    .show(ui, |ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if icon_button(ui, Icon::Close.path(), false).clicked() {
-                                self.out.push(Action::CloseOverlay);
-                            }
-                            let title = std::mem::take(&mut vm.title);
-                            let subtitle = std::mem::take(&mut vm.subtitle);
-                            let color = P::text_secondary();
-                            molecules::title::title(ui, 0.0, title_lines(title, subtitle, color));
-                        });
+        // As high as the open chat's title beside it
+        let height = self.settings.theme.panels.get(panels::Panel::Header).size;
+        panel.frame(pane(Margin::ZERO)).show(ui, |ui| {
+            Panel::top("drawer-title")
+                .exact_size(height)
+                .frame(pane(Margin::symmetric(14, 0)))
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if icon_button(ui, Icon::Close.path(), false).clicked() {
+                            self.out.push(Action::CloseOverlay);
+                        }
+                        let title = std::mem::take(&mut vm.title);
+                        let subtitle = std::mem::take(&mut vm.subtitle);
+                        let color = P::text_secondary();
+                        molecules::title::title(ui, 0.0, title_lines(title, subtitle, color));
                     });
-                let margin = Margin::same(Size::md() as i8);
-                CentralPanel::default().frame(pane(margin)).show(ui, |ui| {
-                    ScrollArea::vertical()
-                        .auto_shrink(false)
-                        .show(ui, |ui| self.drawer_body(ui, vm));
                 });
+            let margin = Margin::same(Size::md() as i8);
+            CentralPanel::default().frame(pane(margin)).show(ui, |ui| {
+                ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| self.drawer_body(ui, vm));
             });
+        });
     }
 
     fn drawer_body(&mut self, ui: &mut Ui, vm: DrawerVm) {

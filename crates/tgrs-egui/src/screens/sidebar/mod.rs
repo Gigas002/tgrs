@@ -8,9 +8,9 @@ use egui::{
 use tgrs_app::{
     session::{
         Action, Input, Menu, Open,
-        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+        view_model::chat_list::{ChatListVm, ChatRowVm, FolderVm, TopicListVm},
     },
-    theme::panels::Panel as Place,
+    theme::panels::{self, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
@@ -29,11 +29,9 @@ use tgrs_egui_ui::{
 };
 use tgrs_i18n::t;
 
-use super::title_lines;
+use super::{panel_at, title_lines};
 use crate::app::TelegramApp;
 
-/// Width of the folders rail.
-const RAIL: f32 = 68.0;
 /// Height of a folder in the rail.
 const FOLDER: f32 = 50.0;
 
@@ -43,60 +41,64 @@ fn pane(margin: Margin) -> Frame {
 }
 
 impl TelegramApp {
-    pub(crate) fn sidebar(&mut self, ui: &mut Ui) {
+    /// The panels beside the open chat.
+    pub(crate) fn beside(&mut self, ui: &mut Ui) {
         let vm = self.session.chat_list_vm();
-        let width = self.settings.theme.panels.get(Place::Chats).size;
-        if let Some(topics) = vm.topics {
-            Panel::left("sidebar")
-                .exact_size(width)
-                .resizable(false)
-                .frame(pane(Margin::ZERO))
-                .show(ui, |ui| self.topics(ui, topics));
-            return;
+        for side in [Side::Left, Side::Right] {
+            let shown = self.session.panels_at(&self.settings.theme.panels, side);
+            for panel in shown {
+                let size = self.settings.theme.panels.get(panel).size;
+                let at = panel_at(side, panel.name()).exact_size(size);
+                match panel {
+                    panels::Panel::Folders => self.folders(ui, at, &vm),
+                    panels::Panel::Chats => self.chat_list(ui, at, &vm),
+                    panels::Panel::Info => self.drawer(ui, at),
+                    _ => {}
+                }
+            }
         }
+    }
 
-        Panel::left("folders")
-            .exact_size(RAIL)
-            .resizable(false)
-            .frame(
-                Frame::new()
-                    .fill(P::bg())
-                    .inner_margin(Margin::symmetric(5, 10)),
-            )
-            .show(ui, |ui| {
-                ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                    if icon_button(ui, Icon::Menu.path(), vm.menu_open).clicked() {
-                        self.out.push(Action::Open(Open::MainMenu));
-                    }
-                    ScrollArea::vertical().show(ui, |ui| {
-                        for folder in &vm.folders {
-                            if folder_tab(ui, folder).clicked() {
-                                self.out.push(Action::SetFolder(folder.folder));
-                            }
+    fn folders(&mut self, ui: &mut Ui, panel: Panel, vm: &ChatListVm) {
+        let frame = Frame::new()
+            .fill(P::bg())
+            .inner_margin(Margin::symmetric(5, 10));
+        panel.frame(frame).show(ui, |ui| {
+            ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                if icon_button(ui, Icon::Menu.path(), vm.menu_open).clicked() {
+                    self.out.push(Action::Open(Open::MainMenu));
+                }
+                ScrollArea::vertical().show(ui, |ui| {
+                    for folder in &vm.folders {
+                        if folder_tab(ui, folder).clicked() {
+                            self.out.push(Action::SetFolder(folder.folder));
                         }
-                    });
+                    }
                 });
             });
+        });
+    }
 
-        Panel::left("sidebar")
-            .exact_size(width)
-            .resizable(false)
-            .frame(pane(Margin::ZERO))
-            .show(ui, |ui| {
-                Panel::top("chat-filter")
-                    .exact_size(54.0)
-                    .frame(pane(Margin::symmetric(12, 0)))
-                    .show(ui, |ui| {
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            let filter = self.session.sidebar.filter.clone();
-                            let hint = t!("gui-search");
-                            self.text_box(ui, Input::ChatFilter, &filter, hint, Look::Search);
-                        });
+    fn chat_list(&mut self, ui: &mut Ui, panel: Panel, vm: &ChatListVm) {
+        panel.frame(pane(Margin::ZERO)).show(ui, |ui| {
+            if let Some(topics) = &vm.topics {
+                self.topics(ui, topics);
+                return;
+            }
+            Panel::top("chat-filter")
+                .exact_size(54.0)
+                .frame(pane(Margin::symmetric(12, 0)))
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        let filter = self.session.sidebar.filter.clone();
+                        let hint = t!("gui-search");
+                        self.text_box(ui, Input::ChatFilter, &filter, hint, Look::Search);
                     });
-                CentralPanel::default()
-                    .frame(pane(Margin::ZERO))
-                    .show(ui, |ui| self.chats(ui, &vm.chats));
-            });
+                });
+            CentralPanel::default()
+                .frame(pane(Margin::ZERO))
+                .show(ui, |ui| self.chats(ui, &vm.chats));
+        });
     }
 
     fn chats(&mut self, ui: &mut Ui, chats: &[ChatRowVm]) {
@@ -147,9 +149,10 @@ impl TelegramApp {
         }
     }
 
-    fn topics(&mut self, ui: &mut Ui, vm: TopicListVm) {
+    fn topics(&mut self, ui: &mut Ui, vm: &TopicListVm) {
+        let height = self.settings.theme.panels.get(panels::Panel::Header).size;
         Panel::top("forum")
-            .exact_size(56.0)
+            .exact_size(height)
             .frame(pane(Margin::symmetric(10, 0)))
             .show(ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -157,7 +160,7 @@ impl TelegramApp {
                     if icon_button(ui, Icon::Back.path(), false).clicked() {
                         self.out.push(Action::CloseForumTopics);
                     }
-                    let lines = title_lines(vm.title, vm.subtitle, P::text_secondary());
+                    let lines = title_lines(vm.title.clone(), &*vm.subtitle, P::text_secondary());
                     title(ui, 0.0, lines);
                 });
             });
@@ -206,7 +209,8 @@ impl TelegramApp {
 
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
 fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(RAIL - 10.0, FOLDER), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), FOLDER), Sense::click());
     let enabled = ui.is_enabled();
     response
         .widget_info(|| WidgetInfo::selected(Role::Button, enabled, folder.active, folder.label));

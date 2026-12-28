@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, sync::Arc, sync::mpsc::Receiver};
 
-use egui::{Context, Frame, Id, Panel, Pos2, Ui, ViewportCommand};
+use egui::{Align, Context, Frame, Id, Layout, Margin, Pos2, Ui, ViewportCommand};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     clipboard,
@@ -15,7 +15,7 @@ use tgrs_app::{
         timeline::{TimelineChange, TimelineScroll},
     },
     settings::SharedSettings,
-    theme::{Theme, watch::Change},
+    theme::{Theme, panels, watch::Change},
 };
 use tgrs_client::store::Store;
 use tgrs_egui_ui::{
@@ -32,6 +32,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     design,
     keys::{self, Pressed},
+    screens::panel_at,
 };
 
 /// The menu open on a chat or a message.
@@ -240,25 +241,33 @@ impl TelegramApp {
         }
     }
 
+    fn status(&self, ui: &mut Ui) {
+        let panels = &self.settings.theme.panels;
+        let Some(status) = self.session.status_shown(panels) else {
+            return;
+        };
+        let color = if status.is_error {
+            NightPalette::danger()
+        } else {
+            NightPalette::text_secondary()
+        };
+        let frame = Frame::new()
+            .fill(NightPalette::surface())
+            .inner_margin(Margin::symmetric(12, 0));
+        let place = panels.get(panels::Panel::Status);
+        let panel = panel_at(place.side, "status").exact_size(place.size);
+        panel.frame(frame).show(ui, |ui| {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                line(ui, text(&status.text, Size::small(), color));
+            });
+        });
+    }
+
     /// Draws the whole app and does what was asked for in it.
     pub fn show(&mut self, ui: &mut Ui) {
-        if let Some(status) = self.session.status.clone() {
-            let color = if status.is_error {
-                NightPalette::danger()
-            } else {
-                NightPalette::text_secondary()
-            };
-            Panel::bottom("status")
-                .frame(
-                    Frame::new()
-                        .fill(NightPalette::surface())
-                        .inner_margin(egui::Margin::symmetric(12, 4)),
-                )
-                .show(ui, |ui| line(ui, text(status.text, Size::small(), color)));
-        }
+        self.status(ui);
         if self.session.auth.is_ready() {
-            self.sidebar(ui);
-            self.drawer(ui);
+            self.beside(ui);
             self.chat(ui);
         } else {
             self.sign_in(ui);

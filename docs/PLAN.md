@@ -293,13 +293,14 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 15.4 The font of each element.
 - [x] 15.5 Controls.
 - [x] 15.6 The background.
-- [ ] 15.7 Panels and buttons.
-- [ ] 15.8 Every token is used by a frontend, or goes: 23 of them, such as `message.paddingX`,
+- [x] 15.7 Panels: side, size, order, hidden or not.
+- [ ] 15.8 The buttons on them.
+- [ ] 15.9 Every token is used by a frontend, or goes: 23 of them, such as `message.paddingX`,
   are read by none, and `theme.toml` must not offer what does nothing.
 
 ### M16. GPUI, M17. Xilem, M18. Rune
 
-- [ ] Each as 15.3 to 15.7, one commit a step.
+- [ ] Each as 15.3 to 15.8, one commit a step.
 
 ### M19. The TUI
 
