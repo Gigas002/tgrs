@@ -204,6 +204,102 @@ media at all.
 - [x] 13.5 Updates arrive while tgrs runs, and those missed since the last run (`MtprotoTransport::next_updates`).
 - [ ] 13.6 Checked with a real account.
 
+### M14. A theme that can change everything: the shared part (`feat/theming`)
+
+`theme.toml` reached only the TUI, and only its colours, borders and selection marker. Decided
+with the user (QA selector, 2026-12-28): one `theme.toml` for all five frontends; it is applied
+when it is saved; panels have a side, a size, an order and can be hidden, and their buttons are
+ordered lists, as in Waybar, ashell and abar; the user's own buttons run actions of tgrs, never
+programs; the look's keys leave `config.toml` without a fallback (breaking); the built-in theme
+is Night only. egui comes first and proves the format.
+
+The file; every key is optional, and what is left out is Night's:
+
+```toml
+[palette]                       # names for colours, used below
+blue = "#89b4fa"
+
+[colors]                        # the design tokens' names (assets/tokens)
+"surface.window" = "#1e1e2e"
+"accent.primary" = "blue"
+
+[sizes]                         # likewise, in logical pixels
+"message.maxWidth" = 520
+"radius.control" = 4
+
+[fonts]
+family = "Inter"
+fallback = ["sans-serif", "monospace", "emoji"]
+size = 14
+[fonts.message]                 # per element: family, size, bold
+size = 15                       # message, sender, time, chat_name, chat_preview,
+[fonts.code]                    # panel_title, panel_subtitle, folder, button, input,
+family = "JetBrains Mono"       # badge, code
+
+[background]                    # behind the messages
+image = "~/Pictures/wall.png"   # or relative to theme.toml
+fit = "cover"                   # cover, contain, stretch, tile, center
+opacity = 0.4
+
+[controls.button]               # button, icon_button, chip, tab, input, bubble_in,
+radius = 4                      # bubble_out, badge, chat_row, menu
+padding = [12, 6]
+background = "surface.elevated"
+foreground = "text.primary"
+hover = "surface.hover"
+border = "accent.primary"
+border_width = 1
+
+[chat]
+avatars = true
+compact = false
+media_max_width = 420
+
+[panels.folders]                # folders, chats, header, pinned, composer, info, status
+visible = true
+side = "left"                   # left or right; header, pinned, composer, status: top or bottom
+size = 68
+order = 0                       # among the panels of a side, the lowest at the window's edge
+
+[panels.header]
+right = ["topics", "search", "pins", "info", "menu"]   # what isn't listed isn't shown
+[panels.composer]
+left = ["attach", "paste"]
+right = ["picker", "silent", "archive", "send"]
+
+[buttons.archive]               # a button of the user's own, or another look for tgrs's
+icon = "folder_archive"         # an icon of assets/icons, or
+text = "Archive"
+action = "toggle_archive"
+```
+
+`[ui.*]` and `[highlight.*]` stay the TUI's. An entry that is wrong is skipped with a warning
+that names it, as before; a file that isn't TOML keeps the last good theme and says so in the
+status line. Sponsored messages can't be hidden (COMPLIANCE.md).
+
+- [ ] 14.1 `tgrs_app::theme`: `[palette]`, `[colors]` and `[sizes]` over the built-in tokens.
+- [ ] 14.2 `[fonts]`: the family, the size and the weight of each element.
+- [ ] 14.3 `[controls]`: each control's look.
+- [ ] 14.4 `[background]` and `[chat]`.
+- [ ] 14.5 `[panels]` and `[buttons]`; actions of the session by name.
+- [ ] 14.6 `theme::Watch`: tells a frontend when the file changed.
+
+### M15. egui follows the theme
+
+- [ ] 15.1 The design system's tokens can be replaced while it runs.
+- [ ] 15.2 `--theme`, colours, sizes and fonts from the theme, applied on save; the look's keys
+  leave `config.toml`.
+- [ ] 15.3 Controls. 15.4 The background. 15.5 Panels. 15.6 Buttons.
+
+### M16. GPUI, M17. Xilem, M18. Rune
+
+- [ ] Each as M15, one commit a step.
+
+### M19. The TUI
+
+- [ ] 19.1 Panels: sides, sizes, order and visibility; `[tui]` loses its two `show_` keys.
+- [ ] 19.2 The title bar's and status bar's content as lists. 19.3 Applied on save.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.

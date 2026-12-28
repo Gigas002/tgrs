@@ -749,3 +749,19 @@ last five minutes: what was missed counts as unread. **Why**: without updates, m
 deleted or expired stayed, and new ones showed only after opening a chat again.
 **Alternatives**: asking `updates.getDifference` now and then, which is late, and needs the
 rules for gaps written once more. **Cost**: at a start, one request for each channel known.
+
+## 2026-12-28 One `theme.toml` for every frontend
+
+**Decision** (the user, QA selector): the look and the layout of all five frontends are in one
+`theme.toml`, read by `tgrs_app::theme` and applied when it is saved. Panels have a side, a size,
+an order and a visibility, and ordered lists of buttons; the user's own buttons run actions of
+tgrs. The look's keys of `[gui]` and `[tui]` move there without a fallback (breaking). The only
+built-in theme is Night. **Why**: the GUIs couldn't be themed at all, and a theme that is one file
+can be shared. **Alternatives**: a second file for the layout, which keeps it when the theme
+changes; a tree of nested panels, which is hard to write and to build in five toolkits; buttons
+that run programs, which would let a downloaded theme do so.
+
+The file's changes are found by looking at it once a second, not with a file watching library.
+**Why**: it also works for a file that appears later, that an editor replaces, or that is a link
+into another directory (dotfile managers), each of which needs care with `inotify`, and it adds no
+dependency. **Cost**: up to a second until a change shows, and one `stat` a second.
