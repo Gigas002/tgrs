@@ -82,7 +82,7 @@ egui_kittest = "0.38"
 fluent-bundle = "0.16"
 # The version Xilem has. All of them have to find fontconfig the same way, and egui looks
 # for it when it runs
-fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
+fontique = { version = "0.14", features = ["fontconfig-dlopen"] }
 futures = { version = "0.3", default-features = false, features = [
     "std",
     "async-await",
@@ -152,7 +152,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
 turso = { version = "0.8", default-features = false }
 unicode-width = "0.2"
 # The version Xilem's `view::svg` expects.
-usvg = "0.47"
+usvg = "0.50"
 # Only for the test of `patches/zbus`: the version GPUI and Xilem have, on their async runtime
 zbus5 = { package = "zbus", version = "5", default-features = false, features = [
     "async-io",
