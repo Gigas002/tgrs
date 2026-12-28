@@ -241,6 +241,16 @@
 # [ui.title_bar]
 # visible = true
 # side = "top"
+# left = ["program", "account"]
+# right = []
+
+# The line with the keys; what tgrs has to say takes its place for a few seconds.
+# [ui.status_bar]
+# left = ["hints"]
+# right = []
+
+# Both list items, and buttons of [buttons] above that have a text; a click presses them.
+# Items: program, account, chat, folder, unread, hints.
 
 # Each [highlight.<Group>] may set:
 #   link          = "<Group>" to inherit unset fields, or "none" to stop inheriting

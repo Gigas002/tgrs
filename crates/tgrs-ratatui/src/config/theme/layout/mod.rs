@@ -1,4 +1,4 @@
-//! `[ui.panes]` and `[ui.title_bar]`: what only a terminal's layout has. Where the panes
+//! `[ui.panes]`, `[ui.title_bar]` and `[ui.status_bar]`: what only a terminal's layout has. Where the panes
 //! are, and whether they are shown, is in `[panels]`, which every frontend reads.
 
 use tgrs_app::theme::{panels::Side, reader::Reader};
@@ -82,13 +82,62 @@ impl Panes {
     }
 }
 
+/// The names of the items and buttons on a bar.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Listed {
+    /// `left`.
+    pub left: Vec<String>,
+    /// `right`.
+    pub right: Vec<String>,
+}
+
+impl Listed {
+    /// Those of the title bar, unless the theme lists others.
+    fn title() -> Self {
+        Self {
+            left: vec!["program".into(), "account".into()],
+            right: Vec::new(),
+        }
+    }
+
+    /// Those of the status bar, unless the theme lists others.
+    pub(super) fn status() -> Self {
+        Self {
+            left: vec!["hints".into()],
+            right: Vec::new(),
+        }
+    }
+
+    /// Reads the field `name` of `[ui.<bar>]`.
+    fn read_field(&mut self, reader: &mut Reader, bar: &str, name: &str, value: &toml::Value) {
+        let entry = format!("[ui.{bar}] {name}");
+        let list = match name {
+            "left" => &mut self.left,
+            "right" => &mut self.right,
+            _ => return reader.skip(&entry, "is unknown"),
+        };
+        if let Some(names) = reader.texts(&entry, value) {
+            *list = names;
+        }
+    }
+
+    /// Reads `[ui.status_bar]`.
+    pub(super) fn read_status(&mut self, reader: &mut Reader, fields: &toml::Table) {
+        for (name, value) in fields {
+            self.read_field(reader, "status_bar", name, value);
+        }
+    }
+}
+
 /// `[ui.title_bar]`: the line with the program and who is signed in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TitleBar {
     /// It is shown.
     pub visible: bool,
     /// The top or the bottom.
     pub side: Side,
+    /// What is on it.
+    pub listed: Listed,
 }
 
 impl Default for TitleBar {
@@ -96,6 +145,7 @@ impl Default for TitleBar {
         Self {
             visible: true,
             side: Side::Top,
+            listed: Listed::title(),
         }
     }
 }
@@ -108,7 +158,7 @@ impl TitleBar {
             match name.as_str() {
                 "visible" => self.visible = reader.flag(&entry, value).unwrap_or(self.visible),
                 "side" => self.side = reader.choice(&entry, value, &SIDES).unwrap_or(self.side),
-                _ => reader.skip(&entry, "is unknown"),
+                _ => self.listed.read_field(reader, "title_bar", name, value),
             }
         }
     }

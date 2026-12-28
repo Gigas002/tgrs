@@ -89,10 +89,21 @@ impl Tui {
     ///
     /// * `Result<Option<Action>>` - An action to be processed or none.
     pub fn handle_events(&mut self, event: Option<Event>) -> Result<Option<Action>, AppError> {
+        // A popup keeps the mouse
+        let focused = self.app_context.focused_component();
+        if let Some(Event::Mouse(mouse)) = event
+            && !focused.is_some_and(|focused| focused.is_popup())
+        {
+            for bar in [ComponentName::TitleBar, ComponentName::StatusBar] {
+                if let Some(bar) = self.components.get_mut(&bar) {
+                    bar.handle_mouse_events(mouse)?;
+                }
+            }
+        }
         self.components
             .get_mut(&ComponentName::CoreWindow)
             .unwrap()
-            .handle_events(event.clone())
+            .handle_events(event)
     }
     /// Update the state of the component based on a received action.
     ///
@@ -126,9 +137,8 @@ impl Tui {
         let status_bar = self.component::<StatusBar>(ComponentName::StatusBar);
         let status_shown = status_bar.is_some_and(StatusBar::is_shown);
         let look = self.app_context.look();
-        let title_bar = look.title_bar;
         let bars = Bars {
-            title: title_bar.visible.then_some(title_bar.side),
+            title: look.title_bar,
             status: status_shown.then(|| look.panels.get(Panel::Status).side),
         };
 

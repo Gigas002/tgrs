@@ -1,6 +1,7 @@
 //! The screens: the panes and popups, each its state, view model and view.
 
 pub mod archive_list_window;
+pub mod bar;
 /// The chat list pane.
 pub mod chat_list_window;
 /// The chat pane: the open chat's messages.

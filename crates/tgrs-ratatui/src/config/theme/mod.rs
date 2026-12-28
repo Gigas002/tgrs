@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, path::Path};
 use unicode_width::UnicodeWidthStr;
 
 use super::{ConfigError, read_toml};
-pub use layout::{Pane, Panes, TitleBar};
+pub use layout::{Listed, Pane, Panes, TitleBar};
 use tgrs_app::theme::reader::Reader;
 pub use tgrs_ratatui_ui::tokens::groups::{BorderSurface, HighlightGroup};
 
@@ -20,13 +20,27 @@ mod layout;
 pub const FILE_NAME: &str = "theme.toml";
 
 /// Validated contents of `theme.toml`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ThemeFile {
     highlights: BTreeMap<HighlightGroup, HighlightOptions>,
     border_shapes: BorderShapeOptions,
     selection_marker: Option<String>,
     panes: Panes,
     title_bar: TitleBar,
+    status_bar: Listed,
+}
+
+impl Default for ThemeFile {
+    fn default() -> Self {
+        Self {
+            highlights: BTreeMap::new(),
+            border_shapes: BorderShapeOptions::default(),
+            selection_marker: None,
+            panes: Panes::default(),
+            title_bar: TitleBar::default(),
+            status_bar: Listed::status(),
+        }
+    }
 }
 
 impl ThemeFile {
@@ -53,6 +67,11 @@ impl ThemeFile {
     /// `[ui.title_bar]`.
     pub const fn title_bar(&self) -> &TitleBar {
         &self.title_bar
+    }
+
+    /// `[ui.status_bar]`.
+    pub const fn status_bar(&self) -> &Listed {
+        &self.status_bar
     }
 
     fn highlight_mut(&mut self, group: HighlightGroup) -> &mut HighlightOptions {
@@ -200,6 +219,9 @@ impl Parser {
                 ("panes", Some(fields)) => self.theme.panes.read(&mut self.reader, fields),
                 ("title_bar", Some(fields)) => {
                     self.theme.title_bar.read(&mut self.reader, fields);
+                }
+                ("status_bar", Some(fields)) => {
+                    self.theme.status_bar.read_status(&mut self.reader, fields);
                 }
                 _ => self
                     .warnings

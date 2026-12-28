@@ -1,17 +1,11 @@
-//! What the status bar shows, from its state and the focus: the message, or the hints.
+//! The status bar's hints: the keys worth knowing where the focus is.
 
-use super::StatusBar;
-use crate::{app::action::Action, settings::is_plain_char, ui::component_name::ComponentName};
+use crate::{
+    app::{action::Action, context::AppContext},
+    settings::is_plain_char,
+    ui::component_name::ComponentName,
+};
 use tgrs_i18n::t;
-
-/// The status bar's line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StatusBarVm {
-    /// A message, for a few seconds.
-    Message(String),
-    /// The keys worth knowing, in order.
-    Hints(Vec<Hint>),
-}
 
 /// A key and what it does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,30 +16,22 @@ pub struct Hint {
     pub label: String,
 }
 
-/// What `bar` shows: its message, or the hints for the focused component whose action
-/// has a key.
-pub fn build(bar: &StatusBar) -> StatusBarVm {
-    if let Some(message) = &bar.status_message {
-        return StatusBarVm::Message(message.clone());
-    }
-    let (component, hints) = hints(bar.app_context.focused_component());
-    StatusBarVm::Hints(
-        hints
-            .into_iter()
-            .filter_map(|(action, label)| {
-                first_key(bar, component, action).map(|key| Hint {
-                    key,
-                    label: label.to_owned(),
-                })
-            })
-            .collect(),
-    )
+/// The hints for the focused component whose action has a key, in order.
+pub fn hints(app_context: &AppContext) -> Vec<Hint> {
+    let (component, hints) = worth_knowing(app_context.focused_component());
+    let hints = hints.into_iter().filter_map(|(action, label)| {
+        first_key(app_context, component, action).map(|key| Hint {
+            key,
+            label: label.to_owned(),
+        })
+    });
+    hints.collect()
 }
 
 /// The first key bound to `action` in `component` (or everywhere). In
 /// the prompt plain characters type text, so they don't count.
-fn first_key(bar: &StatusBar, component: ComponentName, action: Action) -> Option<String> {
-    let keymap = bar.app_context.keymap_config();
+fn first_key(app_context: &AppContext, component: ComponentName, action: Action) -> Option<String> {
+    let keymap = app_context.keymap_config();
     let mut keys = keymap.get_key_of_single_action(component, action);
     if component == ComponentName::Prompt {
         keys.retain(|key| !is_plain_char(key));
@@ -57,7 +43,7 @@ fn first_key(bar: &StatusBar, component: ComponentName, action: Action) -> Optio
 }
 
 /// The keys worth a hint where the focus is: what Enter does there first.
-fn hints(focused: Option<ComponentName>) -> (ComponentName, Vec<(Action, &'static str)>) {
+fn worth_knowing(focused: Option<ComponentName>) -> (ComponentName, Vec<(Action, &'static str)>) {
     let menu = (Action::ShowLeaderMenu, t!("tui-status-bar-menu"));
     let help = (Action::ShowCommandGuide, t!("tui-status-bar-help"));
     let quit = (Action::TryQuit, t!("tui-status-bar-quit"));

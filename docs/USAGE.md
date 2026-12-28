@@ -306,6 +306,18 @@ default = "rounded"
 
 A group inherits the fields it doesn't set from the group it links to, so changing `Muted` changes timestamps, hints and previews together.
 
+The title bar and the status bar show what `[ui.title_bar]` and `[ui.status_bar]` list, also buttons of your own:
+
+```toml
+[buttons.archive]
+text = "Archive"
+action = "toggle_archive"
+
+[ui.title_bar]
+left = ["chat"]
+right = ["unread", "archive"]
+```
+
 ## Resetting and uninstalling
 
 To reset or uninstall, remove the directories listed under [Configuration](#configuration) yourself, and the database key with `secret-tool clear service tgrs`.

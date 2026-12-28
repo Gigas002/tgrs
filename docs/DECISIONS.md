@@ -776,6 +776,11 @@ nothing in cells. A hidden pane is shown while it has the focus, for a key that 
 seem broken otherwise. **Alternatives**: dividing the pixels by a cell's assumed size, which gives
 odd widths; a layout of the terminal's own, which says the same thing twice.
 
+The buttons of `[buttons]` go on the title bar and the status bar, beside items such as the open
+chat or the number of unread messages, and only with a text. **Why**: those are the terminal's
+bars; the lists of `[panels.header]` and `[panels.composer]` are made of icons, for which a
+terminal has no room, and hold what the keys do there.
+
 ## 2026-12-28 tgrs-xilem leaves out fonts made of pictures
 
 **Decision**: fonts whose glyphs are pictures (`CBDT` or `sbix` tables and no `COLR`), such as Noto
