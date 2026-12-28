@@ -342,7 +342,7 @@ binary assets, zero new file formats, single `AGPL-3.0-or-later` license, full `
 customizability, and parity across all four GUI frontends (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`,
 `tgrs-xilem`).
 
-- [ ] 20.1 Windows system time zones (`jiff` `tzdb-bundle-platform`) and Rune debug-assertions
+- [x] 20.1 Windows system time zones (`jiff` `tzdb-bundle-platform`) and Rune debug-assertions
       workaround (`rune-runtime-paint`).
 - [ ] 20.2 Country dialing codes and phone-number formatting in `tgrs-core::countries`.
 - [ ] 20.3 Sign-in backend detours (go back, switch QR/phone while waiting, resend code via SMS)

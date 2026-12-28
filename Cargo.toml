@@ -234,6 +234,11 @@ opt-level = 2
 [profile.dev.package.usvg]
 opt-level = 2
 
+# Rune checks that what it copies from the last frame matches what it would draw now,
+# and panics ("clean span own mismatch") over unchanged virtual lists in debug builds.
+[profile.dev.package.rune-runtime-paint]
+debug-assertions = false
+
 [profile.release]
 strip = true
 
