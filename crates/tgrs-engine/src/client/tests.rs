@@ -462,6 +462,44 @@ async fn refuses_forwarding_protected_messages() {
 }
 
 #[tokio::test]
+async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
+    // Regression (#28): tgrs-engine previously returned forwarded_count instead of failed_count,
+    // causing tgrs-app::bridge::forward_status to report total failure on every forward.
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+
+    let msg = MessageEntry::plain(88, TdMessageSender::User(2), "forwardable", 200);
+    db.upsert_messages(10, None, std::slice::from_ref(&msg))
+        .await
+        .unwrap();
+    transport.state().messages.insert(10, vec![msg]);
+
+    let client = Client::with_components(
+        store,
+        test_params(dir.path(), ""),
+        db,
+        transport,
+        RequestScheduler::new(),
+    );
+    let failed = client
+        .requests()
+        .forward_messages(20, 10, vec![88], false)
+        .await
+        .unwrap();
+    assert_eq!(failed, 0);
+
+    // One existing + one missing message => 1 failed.
+    let partial_failed = client
+        .requests()
+        .forward_messages(20, 10, vec![88, 999], false)
+        .await
+        .unwrap();
+    assert_eq!(partial_failed, 1);
+}
+
+#[tokio::test]
 async fn the_file_of_a_deleted_message_leaves_the_cache() {
     // Regression: a photo stayed on disk after its sender deleted it.
     let dir = tempfile::tempdir().unwrap();

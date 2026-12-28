@@ -35,15 +35,15 @@ use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition, ChatRecord,
-    ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
+    Audience, BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition,
+    ChatRecord, ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
     InlineResultKind, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
     MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
-    NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
-    ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
-    StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo,
-    TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TopicEntry, UserFullRecord,
-    UserKind, UserRecord, UserStatusKind,
+    NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
+    TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan,
+    TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -447,11 +447,20 @@ impl Drop for ActivePool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EmailAuthKind {
+    /// `SentCodeType::SetUpEmailRequired`: verify new email via `account.sendVerifyEmailCode` + `account.verifyEmail`.
+    Setup,
+    /// `SentCodeType::EmailCode`: complete sign-in via `auth.signIn { email_verification: Some(..) }`.
+    LoginCode,
+}
+
 #[derive(Clone)]
 struct PendingLogin {
     phone: String,
     phone_code_hash: String,
     sent: CodeSent,
+    email_auth: Option<EmailAuthKind>,
 }
 
 /// What the screens tell of the code that was sent.
@@ -542,12 +551,14 @@ impl GrammersTransport {
     ) -> Result<AuthChallenge, ClientError> {
         match sent {
             tl::enums::auth::SentCode::Code(code) => {
+                let (challenge, email_auth) = auth_challenge_for_sent_code(&code.r#type);
                 *self.pending_login.lock().unwrap() = Some(PendingLogin {
                     phone,
                     sent: code_sent(&code),
                     phone_code_hash: code.phone_code_hash,
+                    email_auth,
                 });
-                Ok(AuthChallenge::NeedCode)
+                Ok(challenge)
             }
             tl::enums::auth::SentCode::Success(success) => {
                 tracing::info!("auth.sendCode returned immediate authorization");
@@ -644,6 +655,25 @@ impl GrammersTransport {
         } else {
             tl::enums::InputPeer::Chat(tl::types::InputPeerChat { chat_id: -chat_id })
         }
+    }
+
+    fn resolve_input_user(&self, user_id: i64) -> tl::enums::InputUser {
+        let me = self.my_user_id.load(Ordering::Relaxed);
+        if me != 0 && user_id == me {
+            return tl::enums::InputUser::UserSelf;
+        }
+        let access_hash = self
+            .peers
+            .lock()
+            .unwrap()
+            .user_hashes
+            .get(&user_id)
+            .copied()
+            .unwrap_or(0);
+        tl::enums::InputUser::User(tl::types::InputUser {
+            user_id,
+            access_hash,
+        })
     }
 
     fn resolve_input_channel(&self, chat_id: i64) -> Option<tl::enums::InputChannel> {
@@ -1047,25 +1077,106 @@ impl MtprotoTransport for GrammersTransport {
 
     fn submit_email_address<'a>(
         &'a self,
-        _email: &'a str,
+        email: &'a str,
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
-        Box::pin(async {
-            Err(ClientError::new(
-                501,
-                "EMAIL_LOGIN_NOT_REQUIRED_FOR_STANDARD_CODE_FLOW",
-            ))
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let pending = self
+                .pending_login
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or_else(|| ClientError::new(400, "LOGIN_TOKEN_MISSING"))?;
+            let purpose = tl::enums::EmailVerifyPurpose::LoginSetup(
+                tl::types::EmailVerifyPurposeLoginSetup {
+                    phone_number: pending.phone.clone(),
+                    phone_code_hash: pending.phone_code_hash.clone(),
+                },
+            );
+            let tl::enums::account::SentEmailCode::Code(sent) = client
+                .invoke(&tl::functions::account::SendVerifyEmailCode {
+                    purpose,
+                    email: email.trim().to_owned(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            if let Some(slot) = self.pending_login.lock().unwrap().as_mut() {
+                slot.email_auth = Some(EmailAuthKind::Setup);
+                slot.sent = CodeSent {
+                    length: usize::try_from(sent.length).unwrap_or(0),
+                    by_app: false,
+                    ..CodeSent::default()
+                };
+            }
+            Ok(AuthChallenge::NeedEmailCode)
         })
     }
 
     fn submit_email_code<'a>(
         &'a self,
-        _code: &'a str,
+        code: &'a str,
     ) -> BoxFuture<'a, Result<AuthChallenge, ClientError>> {
-        Box::pin(async {
-            Err(ClientError::new(
-                501,
-                "EMAIL_CODE_NOT_REQUIRED_FOR_STANDARD_CODE_FLOW",
-            ))
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let pending = self
+                .pending_login
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or_else(|| ClientError::new(400, "LOGIN_TOKEN_MISSING"))?;
+            let trimmed = code.trim().to_owned();
+            let verification =
+                tl::enums::EmailVerification::Code(tl::types::EmailVerificationCode {
+                    code: trimmed,
+                });
+
+            if pending.email_auth == Some(EmailAuthKind::LoginCode) {
+                let req = tl::functions::auth::SignIn {
+                    phone_number: pending.phone.clone(),
+                    phone_code_hash: pending.phone_code_hash.clone(),
+                    phone_code: None,
+                    email_verification: Some(verification),
+                };
+                return match client.invoke(&req).await {
+                    Ok(tl::enums::auth::Authorization::Authorization(auth)) => {
+                        *self.pending_login.lock().unwrap() = None;
+                        self.finish_authorization(&client, auth).await
+                    }
+                    Ok(tl::enums::auth::Authorization::SignUpRequired(_)) => {
+                        Ok(AuthChallenge::NeedRegistration)
+                    }
+                    Err(InvocationError::Rpc(ref rpc)) if rpc.name == "SESSION_PASSWORD_NEEDED" => {
+                        let tl::enums::account::Password::Password(pw) = client
+                            .invoke(&tl::functions::account::GetPassword {})
+                            .await
+                            .map_err(map_invocation_error)?;
+                        *self.password_token.lock().unwrap() = Some(PasswordToken::new(pw));
+                        Ok(AuthChallenge::NeedPassword)
+                    }
+                    Err(err) => Err(map_invocation_error(err)),
+                };
+            }
+
+            let purpose = tl::enums::EmailVerifyPurpose::LoginSetup(
+                tl::types::EmailVerifyPurposeLoginSetup {
+                    phone_number: pending.phone.clone(),
+                    phone_code_hash: pending.phone_code_hash.clone(),
+                },
+            );
+            let verified = client
+                .invoke(&tl::functions::account::VerifyEmail {
+                    purpose,
+                    verification,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            match verified {
+                tl::enums::account::EmailVerified::Login(login) => {
+                    self.code_requested(&client, pending.phone, login.sent_code)
+                        .await
+                }
+                tl::enums::account::EmailVerified::Verified(_) => Ok(AuthChallenge::NeedCode),
+            }
         })
     }
 
@@ -1800,7 +1911,8 @@ impl MtprotoTransport for GrammersTransport {
                 })
                 .await
                 .map_err(map_invocation_error)?;
-            Ok(count)
+            // Matches TDLib's contract: returns the number of messages that could not be forwarded.
+            Ok(0)
         })
     }
 
@@ -2044,16 +2156,25 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let peer = self.resolve_input_peer(chat_id);
             client
                 .invoke(&tl::functions::messages::MarkDialogUnread {
                     unread,
                     parent_peer: None,
                     peer: tl::enums::InputDialogPeer::Peer(tl::types::InputDialogPeer {
-                        peer: self.resolve_input_peer(chat_id),
+                        peer: peer.clone(),
                     }),
                 })
                 .await
                 .map_err(map_invocation_error)?;
+            if !unread {
+                let _ = client
+                    .invoke(&tl::functions::messages::ReadMentions {
+                        peer,
+                        top_msg_id: None,
+                    })
+                    .await;
+            }
             Ok(())
         })
     }
@@ -2061,30 +2182,87 @@ impl MtprotoTransport for GrammersTransport {
     fn leave_chat(&self, chat_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            if let Some(channel) = self.resolve_input_channel(chat_id) {
-                client
-                    .invoke(&tl::functions::channels::LeaveChannel { channel })
-                    .await
-                    .map_err(map_invocation_error)?;
-            } else {
-                client
-                    .invoke(&tl::functions::messages::DeleteHistory {
-                        just_clear: false,
-                        revoke: false,
-                        peer: self.resolve_input_peer(chat_id),
-                        max_id: 0,
-                        min_date: None,
-                        max_date: None,
-                    })
-                    .await
-                    .map_err(map_invocation_error)?;
+            match leave_target(chat_id, self.resolve_input_channel(chat_id)) {
+                LeaveTarget::Channel(channel) => {
+                    client
+                        .invoke(&tl::functions::channels::LeaveChannel { channel })
+                        .await
+                        .map_err(map_invocation_error)?;
+                }
+                LeaveTarget::BasicGroup(raw_chat_id) => {
+                    client
+                        .invoke(&tl::functions::messages::DeleteChatUser {
+                            revoke_history: false,
+                            chat_id: raw_chat_id,
+                            user_id: tl::enums::InputUser::UserSelf,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                }
+                LeaveTarget::PrivateChat => {
+                    client
+                        .invoke(&tl::functions::messages::DeleteHistory {
+                            just_clear: false,
+                            revoke: false,
+                            peer: self.resolve_input_peer(chat_id),
+                            max_id: 0,
+                            min_date: None,
+                            max_date: None,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                }
             }
             Ok(())
         })
     }
 
     fn delete_chat(&self, chat_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
-        self.leave_chat(chat_id)
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            match leave_target(chat_id, self.resolve_input_channel(chat_id)) {
+                LeaveTarget::Channel(channel) => {
+                    client
+                        .invoke(&tl::functions::channels::LeaveChannel { channel })
+                        .await
+                        .map_err(map_invocation_error)?;
+                }
+                LeaveTarget::BasicGroup(raw_chat_id) => {
+                    let _ = client
+                        .invoke(&tl::functions::messages::DeleteChatUser {
+                            revoke_history: false,
+                            chat_id: raw_chat_id,
+                            user_id: tl::enums::InputUser::UserSelf,
+                        })
+                        .await;
+                    client
+                        .invoke(&tl::functions::messages::DeleteHistory {
+                            just_clear: false,
+                            revoke: false,
+                            peer: self.resolve_input_peer(chat_id),
+                            max_id: 0,
+                            min_date: None,
+                            max_date: None,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                }
+                LeaveTarget::PrivateChat => {
+                    client
+                        .invoke(&tl::functions::messages::DeleteHistory {
+                            just_clear: false,
+                            revoke: false,
+                            peer: self.resolve_input_peer(chat_id),
+                            max_id: 0,
+                            min_date: None,
+                            max_date: None,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     fn clear_chat_history(
@@ -2272,22 +2450,14 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let resp = client
-                .invoke(&tl::functions::messages::Search {
+                .invoke(&tl::functions::messages::GetUnreadMentions {
                     peer: self.resolve_input_peer(chat_id),
-                    q: String::new(),
-                    from_id: None,
-                    saved_peer_id: None,
-                    saved_reaction: None,
                     top_msg_id: topic.map(topic_top_msg_id),
-                    filter: tl::enums::MessagesFilter::InputMessagesFilterEmpty,
-                    min_date: 0,
-                    max_date: 0,
                     offset_id: 0,
                     add_offset: 0,
                     limit: 1,
                     max_id: 0,
                     min_id: 0,
-                    hash: 0,
                 })
                 .await
                 .map_err(map_invocation_error)?;
@@ -2615,10 +2785,19 @@ impl MtprotoTransport for GrammersTransport {
                 .invoke(&tl::functions::account::GetGlobalPrivacySettings {})
                 .await
                 .map_err(map_invocation_error)?;
-            let rules = PrivacySetting::ALL
-                .iter()
-                .map(|&s| (s, PrivacyRules::default()))
-                .collect();
+            let mut rules = Vec::with_capacity(PrivacySetting::ALL.len());
+            for setting in PrivacySetting::ALL {
+                let tl::enums::account::PrivacyRules::Rules(resp) = client
+                    .invoke(&tl::functions::account::GetPrivacy {
+                        key: privacy_key_for_setting(setting),
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                // Remember exception peers so later `set_privacy_rules` calls have valid access hashes.
+                self.remember_users(&resp.users);
+                self.remember_chats(&resp.chats);
+                rules.push((setting, privacy_rules_from_tl(&resp.rules)));
+            }
             Ok(PrivacySettings {
                 rules,
                 show_read_date: !global.hide_read_marks,
@@ -2629,18 +2808,21 @@ impl MtprotoTransport for GrammersTransport {
     fn set_privacy_rules(
         &self,
         setting: PrivacySetting,
-        _rules: PrivacyRules,
+        rules: PrivacyRules,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let key = privacy_key_for_setting(setting);
-            client
+            let tl_rules = privacy_rules_to_tl(&rules, |uid| self.resolve_input_user(uid));
+            let tl::enums::account::PrivacyRules::Rules(resp) = client
                 .invoke(&tl::functions::account::SetPrivacy {
                     key,
-                    rules: vec![tl::enums::InputPrivacyRule::InputPrivacyValueAllowAll],
+                    rules: tl_rules,
                 })
                 .await
                 .map_err(map_invocation_error)?;
+            self.remember_users(&resp.users);
+            self.remember_chats(&resp.chats);
             Ok(())
         })
     }
@@ -2734,12 +2916,34 @@ impl MtprotoTransport for GrammersTransport {
 
     fn report_chat<'a>(
         &'a self,
-        _chat_id: i64,
-        _option_id: &'a str,
-        _message_ids: Vec<i64>,
-        _text: &'a str,
+        chat_id: i64,
+        option_id: &'a str,
+        message_ids: Vec<i64>,
+        text: &'a str,
     ) -> BoxFuture<'a, Result<ReportStep, ClientError>> {
-        Box::pin(async { Ok(ReportStep::Done) })
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let option = decode_report_option(option_id)?;
+            let has_messages = !message_ids.is_empty();
+            let id: Vec<i32> = message_ids.into_iter().map(|i| i as i32).collect();
+            let req = tl::functions::messages::Report {
+                peer: self.resolve_input_peer(chat_id),
+                id,
+                option,
+                message: text.to_owned(),
+            };
+            match client.invoke(&req).await {
+                Ok(res) => Ok(report_step_from_tl(res)),
+                Err(err) => {
+                    let mapped = map_invocation_error(err);
+                    if !has_messages && is_report_needs_messages_error(&mapped) {
+                        Ok(ReportStep::NeedsMessages)
+                    } else {
+                        Err(mapped)
+                    }
+                }
+            }
+        })
     }
 
     fn active_sessions(&self) -> BoxFuture<'_, Result<Vec<SessionEntry>, ClientError>> {
@@ -3876,6 +4080,71 @@ fn extract_sent_message_id(updates: &tl::enums::Updates) -> Option<i64> {
     }
 }
 
+fn auth_challenge_for_sent_code(
+    kind: &tl::enums::auth::SentCodeType,
+) -> (AuthChallenge, Option<EmailAuthKind>) {
+    match kind {
+        tl::enums::auth::SentCodeType::SetUpEmailRequired(_) => {
+            (AuthChallenge::NeedEmailAddress, Some(EmailAuthKind::Setup))
+        }
+        tl::enums::auth::SentCodeType::EmailCode(_) => {
+            (AuthChallenge::NeedEmailCode, Some(EmailAuthKind::LoginCode))
+        }
+        _ => (AuthChallenge::NeedCode, None),
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum LeaveTarget {
+    Channel(tl::enums::InputChannel),
+    BasicGroup(i64),
+    PrivateChat,
+}
+
+fn leave_target(chat_id: i64, channel: Option<tl::enums::InputChannel>) -> LeaveTarget {
+    if let Some(ch) = channel {
+        LeaveTarget::Channel(ch)
+    } else if chat_id < 0 {
+        LeaveTarget::BasicGroup(-chat_id)
+    } else {
+        LeaveTarget::PrivateChat
+    }
+}
+
+fn decode_report_option(option_id: &str) -> Result<Vec<u8>, ClientError> {
+    if option_id.is_empty() {
+        return Ok(Vec::new());
+    }
+    STANDARD
+        .decode(option_id)
+        .map_err(|_| ClientError::new(400, "REPORT_OPTION_INVALID"))
+}
+
+fn is_report_needs_messages_error(err: &ClientError) -> bool {
+    matches!(err.message.as_str(), "MESSAGE_IDS_EMPTY" | "MSG_ID_INVALID")
+}
+
+fn report_step_from_tl(result: tl::enums::ReportResult) -> ReportStep {
+    match result {
+        tl::enums::ReportResult::Reported => ReportStep::Done,
+        tl::enums::ReportResult::ChooseOption(c) => ReportStep::ChooseOption {
+            title: c.title,
+            options: c
+                .options
+                .into_iter()
+                .map(|tl::enums::MessageReportOption::Option(o)| ReportOption {
+                    id: STANDARD.encode(&o.option),
+                    text: o.text,
+                })
+                .collect(),
+        },
+        tl::enums::ReportResult::AddComment(c) => ReportStep::WriteText {
+            option_id: STANDARD.encode(&c.option),
+            optional: c.optional,
+        },
+    }
+}
+
 fn privacy_key_for_setting(setting: PrivacySetting) -> tl::enums::InputPrivacyKey {
     match setting {
         PrivacySetting::LastSeen => tl::enums::InputPrivacyKey::StatusTimestamp,
@@ -3888,6 +4157,138 @@ fn privacy_key_for_setting(setting: PrivacySetting) -> tl::enums::InputPrivacyKe
         PrivacySetting::Bio => tl::enums::InputPrivacyKey::About,
         PrivacySetting::Birthday => tl::enums::InputPrivacyKey::Birthday,
     }
+}
+
+fn privacy_rules_from_tl(tl_rules: &[tl::enums::PrivacyRule]) -> PrivacyRules {
+    let mut rules = PrivacyRules {
+        audience: Audience::Nobody,
+        ..PrivacyRules::default()
+    };
+    let mut everybody = false;
+    let mut contacts = false;
+    for rule in tl_rules {
+        match rule {
+            tl::enums::PrivacyRule::PrivacyValueAllowAll => everybody = true,
+            tl::enums::PrivacyRule::PrivacyValueAllowContacts => contacts = true,
+            tl::enums::PrivacyRule::PrivacyValueDisallowAll
+            | tl::enums::PrivacyRule::PrivacyValueAllowCloseFriends => {}
+            tl::enums::PrivacyRule::PrivacyValueAllowUsers(r) => {
+                rules.always_users.extend(&r.users);
+            }
+            tl::enums::PrivacyRule::PrivacyValueAllowChatParticipants(r) => {
+                rules.always_chats.extend(&r.chats);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowUsers(r) => {
+                rules.never_users.extend(&r.users);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowChatParticipants(r) => {
+                rules.never_chats.extend(&r.chats);
+            }
+            tl::enums::PrivacyRule::PrivacyValueAllowBots => {
+                rules.other.push(OtherPrivacyRule::AllowBots);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowBots => {
+                rules.other.push(OtherPrivacyRule::RestrictBots);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowContacts => {
+                rules.other.push(OtherPrivacyRule::RestrictContacts);
+            }
+            tl::enums::PrivacyRule::PrivacyValueAllowPremium => {
+                rules.other.push(OtherPrivacyRule::AllowPremiumUsers);
+            }
+        }
+    }
+    rules.audience = if everybody {
+        Audience::Everybody
+    } else if contacts {
+        Audience::Contacts
+    } else {
+        Audience::Nobody
+    };
+    rules
+}
+
+fn privacy_chat_id_to_raw(chat_id: i64) -> i64 {
+    bot_api_channel_id(chat_id).unwrap_or_else(|| chat_id.unsigned_abs() as i64)
+}
+
+fn privacy_rules_to_tl(
+    rules_in: &PrivacyRules,
+    resolve_user: impl Fn(i64) -> tl::enums::InputUser,
+) -> Vec<tl::enums::InputPrivacyRule> {
+    let mut rules = Vec::new();
+    if !rules_in.never_users.is_empty() {
+        rules.push(tl::enums::InputPrivacyRule::InputPrivacyValueDisallowUsers(
+            tl::types::InputPrivacyValueDisallowUsers {
+                users: rules_in
+                    .never_users
+                    .iter()
+                    .copied()
+                    .map(&resolve_user)
+                    .collect(),
+            },
+        ));
+    }
+    if !rules_in.never_chats.is_empty() {
+        rules.push(
+            tl::enums::InputPrivacyRule::InputPrivacyValueDisallowChatParticipants(
+                tl::types::InputPrivacyValueDisallowChatParticipants {
+                    chats: rules_in
+                        .never_chats
+                        .iter()
+                        .copied()
+                        .map(privacy_chat_id_to_raw)
+                        .collect(),
+                },
+            ),
+        );
+    }
+    if !rules_in.always_users.is_empty() {
+        rules.push(tl::enums::InputPrivacyRule::InputPrivacyValueAllowUsers(
+            tl::types::InputPrivacyValueAllowUsers {
+                users: rules_in
+                    .always_users
+                    .iter()
+                    .copied()
+                    .map(&resolve_user)
+                    .collect(),
+            },
+        ));
+    }
+    if !rules_in.always_chats.is_empty() {
+        rules.push(
+            tl::enums::InputPrivacyRule::InputPrivacyValueAllowChatParticipants(
+                tl::types::InputPrivacyValueAllowChatParticipants {
+                    chats: rules_in
+                        .always_chats
+                        .iter()
+                        .copied()
+                        .map(privacy_chat_id_to_raw)
+                        .collect(),
+                },
+            ),
+        );
+    }
+    for other in &rules_in.other {
+        rules.push(match other {
+            OtherPrivacyRule::AllowBots => tl::enums::InputPrivacyRule::InputPrivacyValueAllowBots,
+            OtherPrivacyRule::RestrictBots => {
+                tl::enums::InputPrivacyRule::InputPrivacyValueDisallowBots
+            }
+            OtherPrivacyRule::RestrictContacts => {
+                tl::enums::InputPrivacyRule::InputPrivacyValueDisallowContacts
+            }
+            OtherPrivacyRule::AllowPremiumUsers => {
+                tl::enums::InputPrivacyRule::InputPrivacyValueAllowPremium
+            }
+        });
+    }
+    rules.push(match rules_in.audience {
+        Audience::Everybody => tl::enums::InputPrivacyRule::InputPrivacyValueAllowAll,
+        Audience::Contacts => tl::enums::InputPrivacyRule::InputPrivacyValueAllowContacts,
+        Audience::Nobody => tl::enums::InputPrivacyRule::InputPrivacyValueDisallowAll,
+    });
+    rules
 }
 
 #[cfg(test)]
@@ -4501,6 +4902,204 @@ mod tests {
             "BENCH grammers ({N} msgs): avg_wire_bytes={} encode={encode_ms:.3}ms decode={decode_ms:.3}ms convert={convert_ms:.3}ms store={store_ms:.3}ms total={:.3}ms",
             total_bytes / N,
             encode_ms + decode_ms + convert_ms + store_ms
+        );
+    }
+
+    #[test]
+    fn privacy_rules_from_tl_parses_audience_exceptions_and_other_rules() {
+        let parsed = privacy_rules_from_tl(&[
+            tl::enums::PrivacyRule::PrivacyValueDisallowUsers(
+                tl::types::PrivacyValueDisallowUsers {
+                    users: vec![10, 20],
+                },
+            ),
+            tl::enums::PrivacyRule::PrivacyValueAllowUsers(tl::types::PrivacyValueAllowUsers {
+                users: vec![30],
+            }),
+            tl::enums::PrivacyRule::PrivacyValueAllowChatParticipants(
+                tl::types::PrivacyValueAllowChatParticipants { chats: vec![500] },
+            ),
+            tl::enums::PrivacyRule::PrivacyValueDisallowChatParticipants(
+                tl::types::PrivacyValueDisallowChatParticipants { chats: vec![600] },
+            ),
+            tl::enums::PrivacyRule::PrivacyValueAllowPremium,
+            tl::enums::PrivacyRule::PrivacyValueDisallowBots,
+            tl::enums::PrivacyRule::PrivacyValueAllowContacts,
+        ]);
+        assert_eq!(parsed.audience, Audience::Contacts);
+        assert_eq!(parsed.never_users, vec![10, 20]);
+        assert_eq!(parsed.always_users, vec![30]);
+        assert_eq!(parsed.always_chats, vec![500]);
+        assert_eq!(parsed.never_chats, vec![600]);
+        assert_eq!(
+            parsed.other,
+            vec![
+                OtherPrivacyRule::AllowPremiumUsers,
+                OtherPrivacyRule::RestrictBots,
+            ]
+        );
+
+        let nobody = privacy_rules_from_tl(&[tl::enums::PrivacyRule::PrivacyValueDisallowAll]);
+        assert_eq!(nobody.audience, Audience::Nobody);
+    }
+
+    #[test]
+    fn privacy_rules_to_tl_preserves_nobody_and_exceptions_with_cached_hashes() {
+        let transport = offline_transport();
+        let mut peer = tl_user(10);
+        peer.is_self = false;
+        transport.remember_users(&[tl::enums::User::User(peer)]);
+
+        let rules = PrivacyRules {
+            audience: Audience::Nobody,
+            always_users: vec![10],
+            always_chats: vec![-1_000_000_000_500],
+            never_users: vec![777],
+            never_chats: vec![-600],
+            other: vec![
+                OtherPrivacyRule::AllowBots,
+                OtherPrivacyRule::RestrictContacts,
+                OtherPrivacyRule::AllowPremiumUsers,
+            ],
+        };
+        let encoded = privacy_rules_to_tl(&rules, |uid| transport.resolve_input_user(uid));
+        assert!(
+            !encoded
+                .iter()
+                .any(|r| matches!(r, tl::enums::InputPrivacyRule::InputPrivacyValueAllowAll)),
+            "Nobody must never serialize as AllowAll: {encoded:?}"
+        );
+        assert!(matches!(
+            encoded.last(),
+            Some(tl::enums::InputPrivacyRule::InputPrivacyValueDisallowAll)
+        ));
+        // User 777 is `me` (from offline_transport), so it resolves to UserSelf.
+        assert!(matches!(
+            &encoded[0],
+            tl::enums::InputPrivacyRule::InputPrivacyValueDisallowUsers(u)
+                if u.users == vec![tl::enums::InputUser::UserSelf]
+        ));
+        // Chat -600 resolves to positive raw chat id 600.
+        assert!(matches!(
+            &encoded[1],
+            tl::enums::InputPrivacyRule::InputPrivacyValueDisallowChatParticipants(c)
+                if c.chats == vec![600]
+        ));
+        // User 10 has cached access_hash 99.
+        assert!(matches!(
+            &encoded[2],
+            tl::enums::InputPrivacyRule::InputPrivacyValueAllowUsers(u)
+                if u.users == vec![tl::enums::InputUser::User(tl::types::InputUser {
+                    user_id: 10,
+                    access_hash: 99,
+                })]
+        ));
+        // Channel -1000000000500 resolves to raw channel id 500.
+        assert!(matches!(
+            &encoded[3],
+            tl::enums::InputPrivacyRule::InputPrivacyValueAllowChatParticipants(c)
+                if c.chats == vec![500]
+        ));
+    }
+
+    #[test]
+    fn report_step_conversion_and_option_decoding_handle_all_steps() {
+        let choose = report_step_from_tl(tl::enums::ReportResult::ChooseOption(
+            tl::types::ReportResultChooseOption {
+                title: "Why report?".into(),
+                options: vec![tl::enums::MessageReportOption::Option(
+                    tl::types::MessageReportOption {
+                        text: "Spam".into(),
+                        option: vec![0x01, 0x02, 0x03],
+                    },
+                )],
+            },
+        ));
+        let encoded_id = match choose {
+            ReportStep::ChooseOption { title, options } => {
+                assert_eq!(title, "Why report?");
+                assert_eq!(options.len(), 1);
+                assert_eq!(options[0].text, "Spam");
+                options[0].id.clone()
+            }
+            other => panic!("expected ChooseOption, got {other:?}"),
+        };
+        assert_eq!(decode_report_option(&encoded_id).unwrap(), vec![1, 2, 3]);
+        assert!(decode_report_option("").unwrap().is_empty());
+        assert_eq!(
+            decode_report_option("!!!not-base64!!!").unwrap_err().code,
+            400
+        );
+
+        let comment = report_step_from_tl(tl::enums::ReportResult::AddComment(
+            tl::types::ReportResultAddComment {
+                optional: true,
+                option: vec![0xaa, 0xbb],
+            },
+        ));
+        assert_eq!(
+            comment,
+            ReportStep::WriteText {
+                option_id: STANDARD.encode([0xaa, 0xbb]),
+                optional: true,
+            }
+        );
+        assert_eq!(
+            report_step_from_tl(tl::enums::ReportResult::Reported),
+            ReportStep::Done
+        );
+        assert!(is_report_needs_messages_error(&ClientError::new(
+            400,
+            "MESSAGE_IDS_EMPTY"
+        )));
+    }
+
+    #[test]
+    fn leave_target_distinguishes_channels_basic_groups_and_private_chats() {
+        let ch = tl::enums::InputChannel::Channel(tl::types::InputChannel {
+            channel_id: 42,
+            access_hash: 7,
+        });
+        assert_eq!(
+            leave_target(-1_000_000_000_042, Some(ch.clone())),
+            LeaveTarget::Channel(ch)
+        );
+        assert_eq!(leave_target(-555, None), LeaveTarget::BasicGroup(555));
+        assert_eq!(leave_target(999, None), LeaveTarget::PrivateChat);
+    }
+
+    #[test]
+    fn sent_code_type_routes_email_setup_and_email_code_challenges() {
+        let setup = tl::enums::auth::SentCodeType::SetUpEmailRequired(
+            tl::types::auth::SentCodeTypeSetUpEmailRequired {
+                apple_signin_allowed: false,
+                google_signin_allowed: false,
+            },
+        );
+        assert_eq!(
+            auth_challenge_for_sent_code(&setup),
+            (AuthChallenge::NeedEmailAddress, Some(EmailAuthKind::Setup))
+        );
+
+        let email =
+            tl::enums::auth::SentCodeType::EmailCode(tl::types::auth::SentCodeTypeEmailCode {
+                apple_signin_allowed: false,
+                google_signin_allowed: false,
+                email_pattern: "a***@example.com".into(),
+                length: 6,
+                reset_available_period: None,
+                reset_pending_date: None,
+            });
+        assert_eq!(
+            auth_challenge_for_sent_code(&email),
+            (AuthChallenge::NeedEmailCode, Some(EmailAuthKind::LoginCode))
+        );
+
+        let app =
+            tl::enums::auth::SentCodeType::App(tl::types::auth::SentCodeTypeApp { length: 5 });
+        assert_eq!(
+            auth_challenge_for_sent_code(&app),
+            (AuthChallenge::NeedCode, None)
         );
     }
 }

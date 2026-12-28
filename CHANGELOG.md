@@ -45,6 +45,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
   - The messages and files that 0.4.0 stored are deleted once, at the first start, for they may be such content. They are downloaded again as you open the chats.
 - With `grammers`, new, edited and deleted messages, reactions, typing and what you read on another device arrive while tgrs runs, and notifications are shown. Before, they appeared only after a chat was opened again. What was missed while tgrs was closed is caught up at the start, without a notification for each.
 - In `tgrs-gpui` and `tgrs-xilem`, a D-Bus message with a header field or a flag unknown to zbus 5 no longer ends that connection to the desktop's services (RUSTSEC-2026-0724).
+- With `grammers`, privacy settings now fetch and save real server rules (`account.getPrivacy` / `account.setPrivacy`) for all nine categories with user/chat exceptions instead of silently sending `AllowAll`.
+- With `grammers`, fixed five backend stubs and mismatches: multi-step chat/message reporting (`messages.report`), MTProto email verification during sign-in (`account.sendVerifyEmailCode` / `account.verifyEmail`), jumping to and clearing unread mentions (`messages.getUnreadMentions` / `messages.readMentions`), accurate forwarded-message status counts, and leaving basic groups (`messages.deleteChatUser`).
+- `tgrs-tdlib` no longer advertises `secret_chats: true` while secret chats are disabled (`use_secret_chats = false`).
+
+### Security
+
+- With `grammers`, `engine.db` now encrypts all cached `chats`, `users`, `topics`, `messages`, and `send_queue` payloads at rest using per-row AAD `ChaCha20-Poly1305` (with key rotation + `VACUUM`, in-memory decrypted offline search, and automatic in-place migration of v2 plaintext caches) across both `rusqlite` and `turso` backends.
 
 ## [0.4.0] - 2026-12-27
 

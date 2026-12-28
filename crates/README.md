@@ -107,7 +107,7 @@ flowchart TD
 | `tgrs-i18n` |  |  | `fluent-bundle` |
 | `tgrs-core` | `tgrs-i18n` |  |  |
 | `tgrs-tdlib` | `tgrs-i18n`, `tgrs-core` |  | `serde_json`, `tdlib-rs` |
-| `tgrs-engine` | `tgrs-i18n`, `tgrs-core` |  | `grammers-client`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `rusqlite`, `serde_json`, `turso` |
+| `tgrs-engine` | `tgrs-i18n`, `tgrs-core` |  | `grammers-client`, `grammers-crypto`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `rusqlite`, `serde_json`, `turso` |
 | `tgrs-client` | `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-engine` |  |  |
 | `tgrs-linux` | `tgrs-i18n` |  | `ashpd`, `wl-clipboard-rs` |
 | `tgrs-windows` |  |  | `clipboard-win`, `image`, `open`, `rfd`, `rusqlite` |
@@ -132,7 +132,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `ashpd`, `clap`, `clipboard-win`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `grammers-client`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `open`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rfd`, `rune`, `rusqlite`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `turso`, `winit`, `wl-clipboard-rs`, `xilem`
+  `ashpd`, `clap`, `clipboard-win`, `crossterm`, `dirs`, `eframe`, `egui`, `egui_extras`, `egui_kittest`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `grammers-client`, `grammers-crypto`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `open`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rfd`, `rune`, `rusqlite`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `turso`, `winit`, `wl-clipboard-rs`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.

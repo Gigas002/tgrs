@@ -3,9 +3,12 @@
 //! Stored in `<database_dir>/engine.db` — strictly separate from TDLib's
 //! database files so switching backends never risks corrupting TDLib state.
 
-/// Current schema version recorded in `meta('schema_version')`. Version 1 (up to 0.4.0) may hold
-/// self-destructing media and deleted messages, which its records don't tell apart.
-pub const SCHEMA_VERSION: u32 = 2;
+/// Current schema version recorded in `meta('schema_version')`.
+/// - Version 1 (up to 0.4.0): may hold self-destructing media and deleted messages.
+/// - Version 2: plaintext `record_json` / `payload_json` rows.
+/// - Version 3: AEAD-sealed (`ChaCha20-Poly1305`) `record_json` / `payload_json` rows when an
+///   encryption key is configured.
+pub const SCHEMA_VERSION: u32 = 3;
 /// The key of [`SCHEMA_VERSION`] in `meta`.
 pub const SCHEMA_VERSION_KEY: &str = "schema_version";
 

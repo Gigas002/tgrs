@@ -33,7 +33,7 @@ fn compiled_backends_match_cargo_features() {
         }
         let caps = capabilities_for(BackendKind::Tdlib).unwrap();
         assert_eq!(caps.backend, BackendKind::Tdlib);
-        assert!(caps.secret_chats);
+        assert!(!caps.secret_chats);
         assert_eq!(
             caps.sponsored_messages,
             cfg!(feature = "sponsored-messages")

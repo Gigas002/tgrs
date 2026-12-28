@@ -656,7 +656,7 @@ impl MtprotoTransport for FakeTransport {
                         .collect()
                 })
                 .unwrap_or_default();
-            let count = sources.len();
+            let forwarded = sources.len();
             for src in sources {
                 state.next_message_id += 1;
                 let entry = MessageEntry::plain(
@@ -667,7 +667,8 @@ impl MtprotoTransport for FakeTransport {
                 );
                 state.messages.entry(chat_id).or_default().push(entry);
             }
-            count
+            // Matches TDLib's contract: returns how many requested messages could not be forwarded.
+            message_ids.len().saturating_sub(forwarded)
         });
         Box::pin(async move { res })
     }

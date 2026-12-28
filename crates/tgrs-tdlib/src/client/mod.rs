@@ -65,7 +65,8 @@ pub type TdError = ClientError;
 pub fn tdlib_capabilities() -> BackendCapabilities {
     BackendCapabilities {
         backend: BackendKind::Tdlib,
-        secret_chats: true,
+        // `use_secret_chats` is false in `set_tdlib_parameters` and no secret-chat RPCs exist.
+        secret_chats: false,
         sponsored_messages: cfg!(feature = "sponsored-messages"),
         tdlib_logging: true,
         qr_login: true,

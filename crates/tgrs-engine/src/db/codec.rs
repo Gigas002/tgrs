@@ -3,6 +3,7 @@
 //! Keeping serialization DTOs here decouples the on-disk schema from `tgrs-core`'s
 //! in-memory structs and allows future schema evolution without breaking callers.
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use tgrs_core::model::{
     ChatPeerKind, ChatPosition, ChatRecord, ForwardOrigin, LinkPreview, Media, MediaFile,
@@ -10,6 +11,76 @@ use tgrs_core::model::{
     TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender, TextLine, TextSpan, TextStyle,
     TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
+use zeroize::Zeroizing;
+
+use crate::keyring_crypto;
+
+use super::DbError;
+
+/// Prefix for AEAD-sealed JSON payloads stored in `TEXT` columns of `engine.db`.
+const SEALED_JSON_PREFIX: &str = "TGRSENC1:";
+
+pub(crate) fn chat_aad(chat_id: i64) -> Vec<u8> {
+    format!("tgrs-db:chat:v1:{chat_id}").into_bytes()
+}
+
+pub(crate) fn user_aad(user_id: i64) -> Vec<u8> {
+    format!("tgrs-db:user:v1:{user_id}").into_bytes()
+}
+
+pub(crate) fn topic_aad(chat_id: i64, topic_id: i32) -> Vec<u8> {
+    format!("tgrs-db:topic:v1:{chat_id}:{topic_id}").into_bytes()
+}
+
+pub(crate) fn message_aad(chat_id: i64, message_id: i64) -> Vec<u8> {
+    format!("tgrs-db:msg:v1:{chat_id}:{message_id}").into_bytes()
+}
+
+pub(crate) fn send_queue_aad(local_id: i64) -> Vec<u8> {
+    format!("tgrs-db:sendq:v1:{local_id}").into_bytes()
+}
+
+/// Seals a JSON payload with `ChaCha20-Poly1305` when `key` is non-empty.
+/// When `key` is empty (no-keychain / plaintext mode), stores raw JSON.
+pub(crate) fn seal_record_json(key: &str, aad: &[u8], json: &str) -> Result<String, DbError> {
+    if key.is_empty() {
+        return Ok(json.to_owned());
+    }
+    let blob = keyring_crypto::seal(key, aad, json.as_bytes())?;
+    let mut out = String::with_capacity(SEALED_JSON_PREFIX.len() + blob.len() * 4 / 3 + 4);
+    out.push_str(SEALED_JSON_PREFIX);
+    STANDARD.encode_string(&blob, &mut out);
+    Ok(out)
+}
+
+/// Opens a JSON payload sealed by [`seal_record_json`] (or returns legacy plaintext JSON as-is).
+pub(crate) fn open_record_json(
+    key: &str,
+    aad: &[u8],
+    stored: &str,
+) -> Result<Zeroizing<String>, DbError> {
+    let Some(b64) = stored.strip_prefix(SEALED_JSON_PREFIX) else {
+        return Ok(Zeroizing::new(stored.to_owned()));
+    };
+    let blob = STANDARD
+        .decode(b64)
+        .map_err(|_| DbError::Crypto(keyring_crypto::CryptoError::InvalidFormat))?;
+    let plain = keyring_crypto::open(key, aad, &blob)?;
+    let text = String::from_utf8(plain.to_vec())
+        .map_err(|e| DbError::Codec(format!("decrypted record is not valid UTF-8: {e}")))?;
+    Ok(Zeroizing::new(text))
+}
+
+/// Re-seals a stored JSON payload from `old_key` to `new_key` under `aad`.
+pub(crate) fn rotate_record_json(
+    old_key: &str,
+    new_key: &str,
+    aad: &[u8],
+    stored: &str,
+) -> Result<String, DbError> {
+    let plain = open_record_json(old_key, aad, stored)?;
+    seal_record_json(new_key, aad, &plain)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct StoredTextStyle {

@@ -4,8 +4,10 @@ Native Rust Telegram backend engine for `tgrs`.
 
 ## Ownership
 
-- **Keychain-backed auth-key encryption** (`keyring_crypto`): authenticated encryption
-  (`ChaCha20-Poly1305`) for MTProto auth keys and session secrets with `Zeroizing` key material.
+- **Keychain-backed encryption at rest** (`keyring_crypto`, `db::codec`): authenticated
+  encryption (`ChaCha20-Poly1305`, `Zeroizing` key material) for MTProto auth keys and all
+  cached `engine.db` tables (`chats`, `users`, `topics`, `messages`, `send_queue`) with
+  per-table/per-row AAD, key rotation + vacuum, and automatic v2 -> v3 migration.
 - **Persistent storage** (`db`): dedicated schema in `<database_dir>/engine.db` (never touches
   TDLib's database files). Default backend is `rusqlite` linked against system `libsqlite3`;
   experimental `turso` backend is available behind `--features turso`.

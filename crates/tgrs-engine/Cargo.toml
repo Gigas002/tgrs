@@ -17,16 +17,15 @@ sponsored-messages = []
 
 [dependencies]
 base64.workspace = true
-chacha20poly1305 = { workspace = true }
 getrandom = { workspace = true }
 grammers-client = { workspace = true }
+grammers-crypto = { workspace = true }
 grammers-mtsender = { workspace = true }
 grammers-session = { workspace = true }
 grammers-tl-types = { workspace = true }
 rusqlite = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 tgrs-core = { path = "../tgrs-core", version = "0.4" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
 thiserror = { workspace = true }
