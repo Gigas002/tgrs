@@ -16,7 +16,10 @@ use tgrs_app::{
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
-    theme,
+    theme::{
+        self,
+        panels::{Panel, Side},
+    },
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -35,6 +38,7 @@ use tgrs_rune_ui::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
+use super::across;
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
 
 /// Telegram Desktop's `st::msgMaxWidth`.
@@ -70,17 +74,6 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
     }
 }
 
-/// A bar over the timeline in the header's colors.
-fn bar(height: f32) -> El {
-    row()
-        .w_full()
-        .h(height)
-        .px(14.0)
-        .items_center()
-        .fill(P::surface())
-        .border_sides([0.0, 0.0, 1.0, 0.0], P::border())
-}
-
 impl TelegramApp {
     /// The chat in `width` of space.
     pub(crate) fn chat(&self, width: f32) -> El {
@@ -94,13 +87,28 @@ impl TelegramApp {
 
     fn open_chat(&self, pane: El, vm: ChatVm, width: f32) -> El {
         let chat_id = vm.header.chat_id;
-        let mut pane = pane.child(match vm.selection {
-            Some(selection) => selection_bar(selection),
-            None => chat_header(vm.header),
-        });
-        if let Some(pinned) = vm.pinned {
-            pane = pane.child(pinned_strip(pinned));
-        }
+        let mut header = Some((vm.selection, vm.header));
+        let mut pinned = vm.pinned;
+        let panels = &self.settings.theme.panels;
+        let mut bars = |side| -> Vec<El> {
+            let drawn = |panel: Panel| {
+                let place = across(panels.get(panel).size, side);
+                match panel {
+                    Panel::Header => header.take().map(|vm| match vm {
+                        (Some(selection), _) => selection_bar(place, selection),
+                        (None, header) => chat_header(place, header),
+                    }),
+                    Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
+                    Panel::Composer => Some(self.composer(side).key("composer")),
+                    Panel::Folders | Panel::Chats | Panel::Info | Panel::Status => None,
+                }
+            };
+            let shown = self.session.panels_at(panels, side);
+            shown.into_iter().filter_map(drawn).collect()
+        };
+        let over = bars(Side::Top);
+        let mut under = bars(Side::Bottom);
+        under.reverse();
 
         let is_group = vm.is_group;
         let rows = col()
@@ -130,7 +138,7 @@ impl TelegramApp {
             .children(self.background())
             .child(list)
             .children(corner(&vm.corner));
-        pane.child(space).child(self.composer().key("composer"))
+        pane.children(over).child(space).children(under)
     }
 
     /// The theme's picture behind the messages.
@@ -452,7 +460,7 @@ fn open_url(url: &str) -> Action {
     Action::Command(BackendCommand::OpenUrl(url.to_owned()))
 }
 
-fn selection_bar(vm: SelectionBarVm) -> El {
+fn selection_bar(place: El, vm: SelectionBarVm) -> El {
     let buttons = [
         (
             "forward",
@@ -472,15 +480,16 @@ fn selection_bar(vm: SelectionBarVm) -> El {
         .into_iter()
         .map(|(key, label, kind, action)| text_button(label, kind).key(key).on_press(run(action)));
     let cancel = text_button(vm.cancel, ButtonKind::Quiet).key("cancel");
-    bar(56.0)
+    place
         .key("selection")
+        .px(14.0)
         .gap(10.0)
         .children(buttons)
         .child(el().grow(1.0))
         .child(cancel.on_press(run(Action::ClearSelection)))
 }
 
-fn chat_header(h: ChatHeaderVm) -> El {
+fn chat_header(place: El, h: ChatHeaderVm) -> El {
     let chat_id = h.chat_id;
     let color = if h.subtitle_active {
         P::accent_text()
@@ -511,15 +520,16 @@ fn chat_header(h: ChatHeaderVm) -> El {
             let _ = app;
         },
     );
-    bar(56.0)
+    place
         .key("header")
+        .px(14.0)
         .gap(2.0)
         .child(title)
         .children(buttons)
         .child(more.key("chat-more"))
 }
 
-fn pinned_strip(vm: PinnedStripVm) -> El {
+fn pinned_strip(place: El, vm: PinnedStripVm) -> El {
     let mark = el().w(3.0).h(28.0).radius(2.0).fill(P::accent_text());
     let words = col()
         .grow(1.0)
@@ -527,8 +537,9 @@ fn pinned_strip(vm: PinnedStripVm) -> El {
         .child(strong_line(&*vm.label, Size::small(), P::accent_text()))
         .child(line(vm.snippet, Size::small(), P::text_secondary()));
     let all = icon_button(Icon::Menu.path(), false).key("all-pinned");
-    pressable(bar(44.0))
+    pressable(place)
         .key("pinned")
+        .px(14.0)
         .label(vm.label)
         .hover_fill(P::surface_hover())
         .gap(10.0)

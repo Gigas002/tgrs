@@ -4,11 +4,14 @@
 
 use std::path::Path;
 
-use rune::{Align, El, PointerButton, PointerEvent, ScrollSpec, Side, Tx, col, el, row};
-use tgrs_app::session::{
-    Action,
-    composer::PickerTab,
-    view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+use rune::{Align, El, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
+use tgrs_app::{
+    session::{
+        Action,
+        composer::PickerTab,
+        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+    },
+    theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
@@ -22,7 +25,7 @@ use tgrs_rune_ui::{
     tokens::{NightPalette as P, Size},
 };
 
-use super::context_menu::popup;
+use super::{context_menu::popup, edged};
 use crate::app::{TelegramApp, run};
 
 /// Width of the picker.
@@ -35,12 +38,13 @@ const PICKER: &str = "picker";
 const PICKER_BUTTON: &str = "picker-button";
 
 impl TelegramApp {
-    /// The composer and what is over it.
-    pub(crate) fn composer(&self) -> El {
+    /// The composer at `side` of the chat, and between it and the messages what is about
+    /// the message being written.
+    pub(super) fn composer(&self, side: Side) -> El {
         let vm = self.session.composer_vm();
-        let mut strips = col();
+        let mut strips = Vec::new();
         if let Some(inline) = vm.inline {
-            strips = strips.child(self.inline_panel(inline).key("inline-panel"));
+            strips.push(self.inline_panel(inline).key("inline-panel"));
         }
         if let Some(banner) = vm.banner {
             let close = icon_button(Icon::Close.path(), false);
@@ -53,7 +57,7 @@ impl TelegramApp {
                 .fill(P::surface())
                 .child(words)
                 .child(close.on_press(run(Action::CancelReplyEdit)));
-            strips = strips.child(banner);
+            strips.push(banner);
         }
 
         let attach = icon_button(Icon::Attach.path(), false);
@@ -61,20 +65,32 @@ impl TelegramApp {
         let bell = if vm.silent { Icon::BellOff } else { Icon::Bell };
         let bell = icon_button(bell.path(), vm.silent);
         let send = main_icon_button(Icon::Send.path());
+        // As high as the theme says, until the text needs more; the buttons stay in the
+        // last row
+        let height = self.settings.theme.panels.get(Panel::Composer).size;
+        let space = (height - 16.0).max(0.0);
+        let buttons = || row().min_h(space).gap(Size::xs()).items_center();
+        let before = buttons()
+            .child(attach.on_press(run(Action::PickFiles)))
+            .child(paste.on_press(run(Action::PasteAttachment)));
+        let after = buttons()
+            .child(self.picker(vm.picker))
+            .child(bell.on_press(run(Action::ToggleSilent)))
+            .child(send.on_press(run(Action::SendComposer)));
+        let text = self.message_box(vm.placeholder).w_full();
+        let text = col().grow(1.0).shrink().min_h(space).center().child(text);
         let line = row()
             .key("line")
             .px(10.0)
             .py(8.0)
             .gap(Size::xs())
-            .items_end()
-            .fill(P::surface())
-            .child(attach.on_press(run(Action::PickFiles)))
-            .child(paste.on_press(run(Action::PasteAttachment)))
-            .child(self.message_box(vm.placeholder).grow(1.0).shrink())
-            .child(self.picker(vm.picker))
-            .child(bell.on_press(run(Action::ToggleSilent)))
-            .child(send.on_press(run(Action::SendComposer)));
-        strips.child(line)
+            .items_end();
+        let line = edged(line, side).child(before).child(text).child(after);
+        strips.push(line);
+        if side == Side::Top {
+            strips.reverse();
+        }
+        col().shrink_by(0.0).children(strips)
     }
 
     /// The button of the picker, and the picker while it is open.
@@ -101,7 +117,7 @@ impl TelegramApp {
             .child(row().gap(4.0).children(tabs))
             .child(line)
             .child(content.h(PICKER_HEIGHT))
-            .anchored(PICKER_BUTTON, Side::Top, Align::End, 8.0)
+            .anchored(PICKER_BUTTON, rune::Side::Top, Align::End, 8.0)
             .on_any_press(close_picker);
         el().child(button).child(picker)
     }

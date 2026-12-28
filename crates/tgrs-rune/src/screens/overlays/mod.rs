@@ -1,10 +1,13 @@
-//! The right-hand drawer: whatever overlay is open, drawn from the session's generic
+//! The drawer beside the chat: whatever overlay is open, drawn from the session's generic
 //! [`DrawerVm`].
 
 use rune::{El, ScrollSpec, col, el, row};
-use tgrs_app::session::{
-    Action, Input,
-    view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+use tgrs_app::{
+    session::{
+        Action, Input,
+        view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+    },
+    theme::panels::Panel,
 };
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
@@ -20,18 +23,16 @@ use tgrs_rune_ui::{
 
 use crate::app::{TelegramApp, run};
 
-/// Width of the drawer.
-pub(crate) const DRAWER: f32 = 340.0;
-
 impl TelegramApp {
-    pub(crate) fn drawer(&self) -> Option<El> {
+    /// What is open, in `place`.
+    pub(super) fn drawer(&self, place: El) -> Option<El> {
         let mut vm = self.session.drawer_vm()?;
         let title = std::mem::take(&mut vm.title);
         let subtitle = std::mem::take(&mut vm.subtitle);
         let words = titles(&*title, subtitle, P::text_secondary());
         let close = icon_button(Icon::Close.path(), false);
         let head = row()
-            .h(56.0)
+            .h(self.settings.theme.panels.get(Panel::Header).size)
             .px(14.0)
             .items_center()
             .child(words)
@@ -42,15 +43,7 @@ impl TelegramApp {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .child(self.drawer_body(vm).key(title.clone()).padding(Size::md()));
-        Some(
-            col()
-                .key("drawer")
-                .w(DRAWER)
-                .fill(P::surface())
-                .border_sides([0.0, 0.0, 0.0, 1.0], P::border())
-                .child(head)
-                .child(body),
-        )
+        Some(place.child(head).child(body))
     }
 
     fn drawer_body(&self, vm: DrawerVm) -> El {

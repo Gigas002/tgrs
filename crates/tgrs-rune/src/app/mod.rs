@@ -13,7 +13,7 @@ use std::{
     },
 };
 
-use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, el, row};
+use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
@@ -24,6 +24,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::{
         Theme,
+        panels::{Panel, Side},
         watch::{Change, Watch},
     },
 };
@@ -39,7 +40,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::{
     design::{self, Families},
-    screens::DRAWER,
+    screens::across,
 };
 
 /// The key of the timeline's list.
@@ -317,6 +318,20 @@ impl TelegramApp {
         self.rows_shown();
     }
 
+    /// What tgrs is doing, or what went wrong.
+    fn status_bar(&self) -> Option<El> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_shown(panels)?;
+        let place = panels.get(Panel::Status);
+        let color = if status.is_error {
+            NightPalette::danger()
+        } else {
+            NightPalette::text_secondary()
+        };
+        let bar = across(place.size, place.side).key("status").px(12.0);
+        Some(bar.child(line(&status.text, Size::small(), color)))
+    }
+
     /// The key of row `row` of the timeline, which stays with what it shows.
     pub(crate) fn row_key(&self, row: usize) -> String {
         let timeline = &self.session.timeline;
@@ -433,20 +448,22 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
     let main = if app.session.auth.is_ready() {
-        let drawer = app.drawer();
-        let taken = if drawer.is_some() { DRAWER } else { 0.0 };
+        let (left, right) = (app.beside(Side::Left), app.beside(Side::Right));
+        let taken: f32 = left.iter().chain(&right).map(|(size, _)| size).sum();
         let (width, _) = cx.window_size();
-        let main = row()
-            .child(app.sidebar())
-            .child(app.chat(width - app.sidebar_width() - taken));
-        match drawer {
-            Some(drawer) => main.child(drawer),
-            None => main,
-        }
+        row()
+            .children(left.into_iter().map(|(_, panel)| panel))
+            .child(app.chat(width - taken))
+            .children(right.into_iter().rev().map(|(_, panel)| panel))
     } else {
         app.sign_in()
     };
-    let mut root = col()
+    let status = app.status_bar();
+    let (over, under) = match app.settings.theme.panels.get(Panel::Status).side {
+        Side::Top => (status, None),
+        _ => (None, status),
+    };
+    let root = col()
         .w_full()
         .h_full()
         .fill(NightPalette::bg())
@@ -454,21 +471,9 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             let files = files.iter().map(|file| file.display().to_string());
             app.dispatch(Action::DropFiles(files.collect()));
         })
-        .child(main.key("main").w_full().grow(1.0).min_h(0.0));
-    if let Some(status) = &app.session.status {
-        let color = if status.is_error {
-            NightPalette::danger()
-        } else {
-            NightPalette::text_secondary()
-        };
-        let bar = el()
-            .key("status")
-            .w_full()
-            .px(12.0)
-            .py(4.0)
-            .fill(NightPalette::surface());
-        root = root.child(bar.child(line(&status.text, Size::small(), color)));
-    }
+        .children(over)
+        .child(main.key("main").w_full().grow(1.0).min_h(0.0))
+        .children(under);
     match app.context_menu() {
         Some(menu) => root.child(menu),
         None => root,

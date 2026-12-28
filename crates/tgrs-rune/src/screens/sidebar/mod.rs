@@ -9,7 +9,7 @@ use tgrs_app::{
         Action, Input, Menu, Open,
         view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
     },
-    theme::panels::Panel,
+    theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
@@ -26,10 +26,8 @@ use tgrs_rune_ui::{
     tokens::{NightPalette as P, Size, Typeface},
 };
 
+use super::beside;
 use crate::app::{TelegramApp, run};
-
-/// Width of the folders rail.
-const RAIL: f32 = 68.0;
 
 /// A list that scrolls in what is left of a column.
 fn list(key: &'static str) -> El {
@@ -41,41 +39,50 @@ fn list(key: &'static str) -> El {
 }
 
 impl TelegramApp {
-    /// How wide [`Self::sidebar`] is.
-    pub(crate) fn sidebar_width(&self) -> f32 {
-        let list = self.settings.theme.panels.get(Panel::Chats).size;
-        match self.session.chat_list_vm().topics {
-            Some(_) => list,
-            None => list + RAIL,
-        }
+    /// The panels at the left or right `side` of the window with their widths, from the edge
+    /// inwards.
+    pub(crate) fn beside(&self, side: Side) -> Vec<(f32, El)> {
+        let panels = &self.settings.theme.panels;
+        let drawn = |panel: Panel| {
+            let size = panels.get(panel).size;
+            // Built anew at the other side: a virtual list that moves fails a check of Rune's
+            let key = format!("{} {side:?}", panel.name());
+            let place = beside(size, side).key(key);
+            let panel = match panel {
+                Panel::Folders => self.folders(place),
+                Panel::Chats => self.chat_list(place),
+                Panel::Info => self.drawer(place)?,
+                Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => return None,
+            };
+            Some((size, panel))
+        };
+        let panels = self.session.panels_at(panels, side);
+        panels.into_iter().filter_map(drawn).collect()
     }
 
-    pub(crate) fn sidebar(&self) -> El {
+    fn folders(&self, place: El) -> El {
         let vm = self.session.chat_list_vm();
-        let pane = col()
-            .w(self.settings.theme.panels.get(Panel::Chats).size)
-            .fill(P::surface())
-            .border_sides([0.0, 1.0, 0.0, 0.0], P::border());
-        if let Some(topics) = vm.topics {
-            return pane.key("topics").children(topics_pane(topics));
-        }
         let menu = icon_button(Icon::Menu.path(), vm.menu_open);
-        let rail = col()
-            .w(RAIL)
+        let folders = col().gap(4.0).children(vm.folders.iter().map(folder_tab));
+        place
+            .fill(P::bg())
             .px(5.0)
             .py(10.0)
             .gap(4.0)
             .items_center()
             .child(menu.on_press(run(Action::Open(Open::MainMenu))))
-            .child(
-                list("folders")
-                    .w_full()
-                    .child(col().gap(4.0).children(vm.folders.iter().map(folder_tab))),
-            );
+            .child(list("folder-list").w_full().child(folders))
+    }
+
+    fn chat_list(&self, place: El) -> El {
+        let vm = self.session.chat_list_vm();
+        if let Some(topics) = vm.topics {
+            let height = self.settings.theme.panels.get(Panel::Header).size;
+            return place.key("topics").children(topics_pane(topics, height));
+        }
         let filter = self.text_box(Input::ChatFilter, t!("gui-search"), Look::Search);
         let filter = row().h(54.0).px(12.0).items_center().child(filter);
-        let pane = pane.child(filter).child(chats(vm.chats));
-        row().key("sidebar").child(rail).child(pane)
+        place.child(filter).child(chats(vm.chats))
     }
 
     fn chat_row(&self, chat: &ChatRowVm) -> El {
@@ -130,11 +137,11 @@ fn chats(chats: Vec<ChatRowVm>) -> El {
     list("chats").child(rows)
 }
 
-fn topics_pane(vm: TopicListVm) -> [El; 2] {
+fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
     let back = icon_button(Icon::Back.path(), false);
     let title = titles(vm.title, vm.subtitle, P::text_secondary());
     let head = row()
-        .h(56.0)
+        .h(height)
         .px(10.0)
         .gap(Size::sm())
         .items_center()

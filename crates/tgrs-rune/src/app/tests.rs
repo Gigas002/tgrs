@@ -273,3 +273,46 @@ fn a_theme_has_its_own_background() {
     state.follow_theme(Theme::default());
     assert!(state.background.is_none());
 }
+
+#[test]
+fn panels_are_where_the_theme_puts_them() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    let left = |app: &DemoApp, text| app.rect(text)[0];
+    let top = |app: &DemoApp, text| app.rect(text)[1];
+    assert!(left(&app, "Search") < left(&app, "info"));
+    assert!(top(&app, "info") < top(&app, "Write a message"));
+    app.theme_is(
+        "[panels.chats]\nside = 'right'\n[panels.folders]\nside = 'right'\nsize = 200\n\
+         [panels.header]\nside = 'bottom'\norder = 9\n[panels.composer]\nside = 'top'\n\
+         [panels.status]\nside = 'top'",
+    );
+    assert!(left(&app, "Search") > left(&app, "info"));
+    assert!(
+        left(&app, "Unread") > left(&app, "Search"),
+        "the folders are at the edge"
+    );
+    assert!(top(&app, "info") > top(&app, "Write a message"));
+    assert!(top(&app, "Theme applied") < top(&app, "Search"));
+    // Beside the chat list now, and the chat is still between
+    app.click("info");
+    app.shows(&["Write a message"]);
+}
+
+#[test]
+fn a_hidden_panel_is_gone_until_it_is_needed() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[panels]\nfolders.visible = false\nchats.visible = false\nheader.visible = false\n\
+         pinned.visible = false\ncomposer.visible = false\nstatus.visible = false",
+    );
+    for text in [
+        "Search",
+        "Unread",
+        "info",
+        "Write a message",
+        "Theme applied",
+    ] {
+        app.hides(text);
+    }
+    app.shows(&["Notice how short"]);
+}
