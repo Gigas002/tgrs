@@ -803,3 +803,10 @@ notice-retention clause for remaining upstream `tgt` code. **Alternatives**: `AG
 (pins strictly to v3 without future FSF revisions); removing upstream notices altogether (risks
 dropping required MIT attribution for remaining forked code); adding per-file SPDX headers to
 every `.rs` file (churn across the whole codebase without matching Rust conventions).
+
+## 2026-12-28 The time zones are built in on Windows
+
+**Decision**: `jiff` enables the feature `tzdb-bundle-platform`. **Why**: Windows keeps no zone
+database that `jiff` can read, so every timestamp was shown in UTC. **Alternatives**:
+`tzdb-bundle-always` (Linux has its own system zones kept up to date by the OS). **Cost**: bundles
+`jiff-tzdb` in Windows builds, so new zone rules arrive with updates.

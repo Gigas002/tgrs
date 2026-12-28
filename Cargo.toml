@@ -111,6 +111,7 @@ image = { version = "0.25", default-features = false, features = [
 jiff = { version = "1", default-features = false, features = [
     "std",
     "tz-system",
+    "tzdb-bundle-platform",
     "tzdb-zoneinfo",
 ] }
 jxl = "0.8"
