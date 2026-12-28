@@ -189,3 +189,14 @@ fn a_saved_theme_is_drawn_at_once() {
     app.theme_is("");
     assert_eq!(composer(&app), before);
 }
+
+#[test]
+fn an_element_has_its_own_font() {
+    let mut app = DemoApp::in_chat("Alice");
+    let height = |app: &DemoApp| app.rect("Notice how short").height();
+    let before = height(&app);
+    // No system has this family: the text is drawn with the app's
+    app.theme_is("[fonts.message]\nfamily = 'No Such Font'\nsize = 40\nbold = true");
+    app.shows(&["Theme applied"]);
+    assert!(height(&app) > before * 1.5);
+}

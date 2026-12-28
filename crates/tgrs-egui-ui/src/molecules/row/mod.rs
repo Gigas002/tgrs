@@ -9,11 +9,11 @@ use crate::{
     atoms::{
         avatar::{Avatar, paint_avatar},
         button::pointing,
-        label::{bold_font, line, strong, text},
+        label::{line, strong, text},
         tag::unread_colors,
     },
     icons::icon,
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
 /// Width of an avatar in a [`chat_row`].
@@ -98,23 +98,17 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
         top.right_center(),
         Align2::RIGHT_CENTER,
         row.time,
-        FontId::proportional(Size::micro()),
+        Typeface::time(),
         meta,
     );
     top.set_right(time.left() - 6.0);
-    cut(
-        ui,
-        top,
-        row.title,
-        bold_font(Size::body()),
-        P::text_primary(),
-    );
+    cut(ui, top, row.title, Typeface::chat_name(), P::text_primary());
 
     let mut right = bottom.right();
     let mut badge = |label: &str, (bg, fg): (Color32, Color32)| {
         let galley = ui
             .painter()
-            .layout_no_wrap(label.to_owned(), bold_font(Size::micro()), fg);
+            .layout_no_wrap(label.to_owned(), Typeface::badge(), fg);
         let size = vec2((galley.size().x + 12.0).max(18.0), galley.size().y + 3.0);
         let at = Rect::from_center_size(pos2(right - size.x / 2.0, bottom.center().y), size);
         ui.painter().rect_filled(at, CornerRadius::same(9), bg);
@@ -142,13 +136,12 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
             bottom.left_center(),
             Align2::LEFT_CENTER,
             draft,
-            FontId::proportional(Size::small()),
+            Typeface::chat_preview(),
             P::danger(),
         );
         bottom.set_left(at.right() + 4.0);
     }
-    let font = FontId::proportional(Size::small());
-    cut(ui, bottom, row.snippet, font, snippet);
+    cut(ui, bottom, row.snippet, Typeface::chat_preview(), snippet);
     pointing(ui, response)
 }
 

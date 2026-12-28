@@ -21,8 +21,8 @@ fn text_around_the_runs_stays_plain() {
     assert_eq!(job.text, props.text);
     let fonts: Vec<_> = job.sections.iter().map(|s| &s.format.font_id).collect();
     assert_eq!(fonts.len(), 3);
-    assert_eq!(*fonts[1], bold_font(Size::body()));
-    assert_ne!(*fonts[2], bold_font(Size::body()));
+    assert_eq!(*fonts[1], crate::tokens::bold(Typeface::message()));
+    assert_ne!(*fonts[2], crate::tokens::bold(Typeface::message()));
 }
 
 #[test]

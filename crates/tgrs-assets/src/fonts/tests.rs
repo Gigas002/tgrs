@@ -109,3 +109,13 @@ fn every_text_can_show_the_ticks() {
         assert!(map.map(sign).is_some(), "{sign}");
     }
 }
+
+#[test]
+fn a_family_is_found_by_its_name_or_its_kind() {
+    let mut fonts = fonts("sans-serif", &[]);
+    assert_eq!(fonts.find("Some Kanji").unwrap(), "Some Kanji");
+    assert_eq!(fonts.find("monospace").unwrap(), "Some Mono");
+    assert_eq!(fonts.find("Missing"), None);
+    // What an element alone uses doesn't join the fonts of all text
+    assert_eq!(fonts.families(), ["Some Sans", "tgrs signs"]);
+}

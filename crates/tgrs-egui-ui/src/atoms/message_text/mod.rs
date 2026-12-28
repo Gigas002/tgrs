@@ -4,17 +4,16 @@
 use std::{ops::Range, sync::Arc};
 
 use egui::{
-    Color32, CursorIcon, FontId, Galley, Role, Sense, Stroke, TextFormat, Ui, WidgetInfo,
+    Color32, CursorIcon, Galley, Role, Sense, Stroke, TextFormat, Ui, WidgetInfo,
     text::{CCursor, CCursorRange, LayoutJob},
     text_selection::visuals::paint_text_selection,
 };
 
 use super::{
-    label::bold_font,
     press::presses,
     text_box::{byte_at, char_at},
 };
-use crate::tokens::{NightPalette as P, Size};
+use crate::tokens::{NightPalette as P, Typeface, bold};
 
 /// How a stretch of the text looks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -76,7 +75,12 @@ pub enum TextEvent {
 fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
     let plain = StyledRun::default();
     let run = run.unwrap_or(&plain);
-    let size = Size::body();
+    let font_id = match (run.code, run.bold) {
+        (true, _) => Typeface::code(),
+        (false, true) => bold(Typeface::message()),
+        (false, false) => Typeface::message(),
+    };
+    let size = font_id.size;
     let mut color = if run.link || run.mention {
         P::accent_text()
     } else {
@@ -90,11 +94,7 @@ fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
         false => Stroke::NONE,
     };
     let mut format = TextFormat {
-        font_id: match (run.code, run.bold) {
-            (true, _) => FontId::monospace(size),
-            (false, true) => bold_font(size),
-            (false, false) => FontId::proportional(size),
-        },
+        font_id,
         color,
         italics: run.italic,
         underline: line(run.underline || run.link),

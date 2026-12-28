@@ -25,7 +25,7 @@ use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, paint_avatar},
         button::{ButtonKind, chip, icon_button, pointing, text_button},
-        label::{bold_font, label, line, strong, text},
+        label::{bold_font, label, line, strong, styled, text},
         message_text::{MessageText, StyledRun, TextEvent, message_text},
         picture::{paint_contain, paint_cover},
         press::presses,
@@ -33,7 +33,7 @@ use tgrs_egui_ui::{
     },
     icons::icon,
     molecules::bubble::{Bubble, bubble, quote},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 use tgrs_i18n::t;
 
@@ -172,14 +172,17 @@ impl TelegramApp {
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add_space(if h.subtitle.is_empty() { 18.0 } else { 10.0 });
-                line(ui, strong(h.title, Size::body(), P::text_primary()));
+                line(
+                    ui,
+                    styled(h.title, Typeface::panel_title(), P::text_primary()),
+                );
                 if !h.subtitle.is_empty() {
                     let color = if h.subtitle_active {
                         P::accent_text()
                     } else {
                         P::text_secondary()
                     };
-                    line(ui, text(h.subtitle, Size::small(), color));
+                    line(ui, styled(h.subtitle, Typeface::panel_subtitle(), color));
                 }
             });
         });
@@ -411,7 +414,7 @@ impl TelegramApp {
         ui.spacing_mut().item_spacing = vec2(4.0, 3.0);
         if m.show_sender {
             let color = P::peer(m.sender_seed);
-            line(ui, strong(&m.sender, Size::small(), color));
+            line(ui, styled(&m.sender, Typeface::sender(), color));
         }
         if let Some(from) = &m.forwarded {
             line(ui, strong(from, Size::small(), P::accent_text()));
@@ -637,7 +640,7 @@ fn meta(ui: &mut Ui, m: &MessageVm) {
     } else {
         P::meta_in()
     };
-    let words = text(&m.meta, Size::micro(), color);
+    let words = styled(&m.meta, Typeface::time(), color);
     let draw = |ui: &mut Ui| {
         if m.bare {
             Frame::new()
@@ -674,7 +677,7 @@ fn corner_button(ui: &mut Ui, rect: Rect, name: &'static str, unread: i32) -> eg
     painter.circle(rect.center(), CORNER / 2.0, fill, border);
     if unread > 0 {
         let count = unread.to_string();
-        let galley = painter.layout_no_wrap(count, bold_font(Size::micro()), P::on_accent());
+        let galley = painter.layout_no_wrap(count, Typeface::badge(), P::on_accent());
         let size = vec2((galley.size().x + 10.0).max(18.0), galley.size().y + 2.0);
         let corner = pos2(rect.right() + 3.0 - size.x, rect.top() - 5.0);
         let badge = Rect::from_min_size(corner, size);

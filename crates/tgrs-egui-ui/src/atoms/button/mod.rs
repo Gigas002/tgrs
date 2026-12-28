@@ -1,11 +1,11 @@
 //! Buttons.
 
-use egui::{Button, Color32, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use egui::{Button, Color32, FontId, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
-use super::label::text;
+use super::label::styled;
 use crate::{
     icons::{icon, name},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
 /// Width and height of an [`icon_button`].
@@ -58,6 +58,11 @@ fn round_button(ui: &mut Ui, path: &'static str, color: Color32, active: bool) -
     pointing(ui, response)
 }
 
+/// The buttons' font, as small as the small text.
+fn small_button_font() -> FontId {
+    FontId::new(Size::small(), Typeface::button().family)
+}
+
 /// A button's look.
 struct Look {
     fg: Color32,
@@ -65,13 +70,13 @@ struct Look {
     hovered: Color32,
     padding: Vec2,
     radius: f32,
-    size: f32,
+    font: FontId,
 }
 
 /// Drawn here rather than with egui's button, whose colors can only be changed in a scope,
 /// and a scope doesn't go to the next line where it doesn't fit.
 fn labeled_button(ui: &mut Ui, label: String, look: &Look, active: bool) -> Response {
-    let font = egui::FontId::proportional(look.size);
+    let font = look.font.clone();
     let galley = ui.painter().layout_no_wrap(label.clone(), font, look.fg);
     let mut size = galley.size() + look.padding * 2.0;
     if ui.layout().horizontal_justify() {
@@ -113,7 +118,7 @@ pub fn text_button(ui: &mut Ui, label: impl Into<String>, kind: ButtonKind) -> R
         hovered,
         padding: Vec2::new(12.0, 6.0),
         radius: 8.0,
-        size: Size::body(),
+        font: Typeface::button(),
     };
     labeled_button(ui, label.into(), &look, false)
 }
@@ -132,7 +137,7 @@ pub fn chip(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         hovered,
         padding: Vec2::new(12.0, 4.0),
         radius: 13.0,
-        size: Size::small(),
+        font: small_button_font(),
     };
     labeled_button(ui, label.into(), &look, active)
 }
@@ -149,7 +154,7 @@ pub fn tab(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         hovered: Color32::TRANSPARENT,
         padding: Vec2::new(8.0, 5.0),
         radius: 0.0,
-        size: Size::small(),
+        font: small_button_font(),
     };
     let response = labeled_button(ui, label.into(), &look, active);
     if active {
@@ -170,7 +175,7 @@ pub fn pointing(ui: &Ui, response: Response) -> Response {
 
 /// How wide a menu of [`menu_item`]s with these `labels` has to be.
 pub fn menu_width<'a>(ui: &Ui, labels: impl Iterator<Item = &'a str>) -> f32 {
-    let font = egui::FontId::proportional(Size::body());
+    let font = Typeface::button();
     let widths = labels.map(|label| {
         let galley = ui
             .painter()
@@ -187,7 +192,7 @@ pub fn menu_item(ui: &mut Ui, label: impl Into<String>, danger: bool) -> Respons
     } else {
         P::text_primary()
     };
-    let label = text(label, Size::body(), color);
+    let label = styled(label, Typeface::button(), color);
     let wide = Vec2::new(ui.available_width(), 0.0);
     let response = ui
         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {

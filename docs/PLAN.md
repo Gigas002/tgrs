@@ -290,7 +290,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 15.2 Every frontend: `--theme`, colours, the font and the sizes from the theme; the look's
   keys leave `config.toml`.
 - [x] 15.3 egui applies the theme when it is saved.
-- [ ] 15.4 The font of each element.
+- [x] 15.4 The font of each element.
 - [ ] 15.5 Controls.
 - [ ] 15.6 The background.
 - [ ] 15.7 Panels and buttons.

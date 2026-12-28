@@ -151,6 +151,19 @@ impl Fonts {
             .cloned()
     }
 
+    /// What the system calls the family `name`, which may be a generic one; `None`, with a
+    /// warning in the log, if it has no such font.
+    pub fn find(&mut self, name: &str) -> Option<String> {
+        let id = match generic(name) {
+            Some(family) => self.collection.generic_families(family).next(),
+            None => self.collection.family_id(name.trim()),
+        };
+        if id.is_none() {
+            tracing::warn!("no font is called {name:?}");
+        }
+        self.name(id)
+    }
+
     /// The upright font of the family `name`, bold or not.
     pub fn font(&mut self, name: &str, bold: bool) -> Option<FontFile> {
         let id = self.collection.family_id(name)?;

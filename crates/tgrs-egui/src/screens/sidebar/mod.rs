@@ -17,12 +17,12 @@ use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face},
         button::{icon_button, pointing},
-        label::{bold_font, line, strong, text},
+        label::{line, styled},
         text_box::Look,
     },
     icons::icon,
     molecules::row::{ChatRow, chat_row},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface, bold},
 };
 use tgrs_i18n::t;
 
@@ -156,8 +156,14 @@ impl TelegramApp {
                     ui.vertical(|ui| {
                         ui.add_space(10.0);
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        line(ui, strong(vm.title, Size::body(), P::text_primary()));
-                        line(ui, text(vm.subtitle, Size::small(), P::text_secondary()));
+                        line(
+                            ui,
+                            styled(vm.title, Typeface::panel_title(), P::text_primary()),
+                        );
+                        line(
+                            ui,
+                            styled(vm.subtitle, Typeface::panel_subtitle(), P::text_secondary()),
+                        );
                     });
                 });
             });
@@ -229,9 +235,9 @@ fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
     let at = Rect::from_center_size(pos2(rect.center().x, rect.top() + 17.0), Vec2::splat(20.0));
     icon(folder.icon.path(), 20.0, fg).paint_at(ui, at);
     let font = if folder.active {
-        bold_font(Size::micro())
+        bold(Typeface::folder())
     } else {
-        egui::FontId::proportional(Size::micro())
+        Typeface::folder()
     };
     let label = pos2(rect.center().x, rect.bottom() - 11.0);
     painter.text(label, Align2::CENTER_CENTER, folder.label, font, fg);
@@ -242,7 +248,7 @@ fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
             P::badge_muted()
         };
         let count = folder.unread.to_string();
-        let galley = painter.layout_no_wrap(count, bold_font(Size::micro()), P::on_accent());
+        let galley = painter.layout_no_wrap(count, Typeface::badge(), P::on_accent());
         let size = vec2((galley.size().x + 10.0).max(17.0), galley.size().y + 2.0);
         let at = Rect::from_min_size(pos2(rect.right() - size.x - 3.0, rect.top() + 3.0), size);
         painter.rect_filled(at, CornerRadius::same(8), bg);

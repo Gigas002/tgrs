@@ -9,8 +9,8 @@ use egui::{
     widgets::text_edit::TextEditState,
 };
 
-use super::label::text;
-use crate::tokens::{NightPalette as P, Size};
+use super::label::styled;
+use crate::tokens::{NightPalette as P, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: f32 = 8.0;
@@ -46,7 +46,8 @@ pub fn text_box(
         .inner_margin(margin);
     TextEdit::singleline(value)
         .id(id)
-        .hint_text(text(placeholder, Size::body(), P::text_secondary()))
+        .font(Typeface::input())
+        .hint_text(styled(placeholder, Typeface::input(), P::text_secondary()))
         .password(look == Look::Secret)
         .frame(frame)
         .desired_width(f32::INFINITY)
@@ -57,8 +58,8 @@ pub fn text_box(
 
 /// How high a [`composer`] holding `value` is when `width` wide.
 pub fn composer_height(ui: &Ui, value: &str, width: f32) -> f32 {
-    let row = ui.text_style_height(&egui::TextStyle::Body);
-    let font = egui::FontId::proportional(Size::body());
+    let font = Typeface::input();
+    let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
     let galley = ui.painter().layout(
         value.to_owned(),
         font,
@@ -77,7 +78,8 @@ pub fn composer(ui: &mut Ui, id: Id, value: &mut String, placeholder: &str) -> R
         .show(ui, |ui| {
             TextEdit::multiline(value)
                 .id(id)
-                .hint_text(text(placeholder, Size::body(), P::text_secondary()))
+                .font(Typeface::input())
+                .hint_text(styled(placeholder, Typeface::input(), P::text_secondary()))
                 .frame(Frame::NONE)
                 .margin(Margin::symmetric(COMPOSER_MARGIN, 0))
                 .desired_rows(1)

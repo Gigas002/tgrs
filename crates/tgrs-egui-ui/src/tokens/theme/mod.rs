@@ -11,7 +11,7 @@ use egui::{
     vec2,
 };
 
-use super::{NightPalette as P, Size};
+use super::{NightPalette as P, Size, Typeface, typeface::family_name};
 
 /// The font family of bold text; egui has no font weights.
 pub const BOLD: &str = "bold";
@@ -40,8 +40,20 @@ pub struct Fonts {
     pub bold: Option<FontFile>,
     /// Of code.
     pub code: Option<FontFile>,
+    /// Of the elements that have a family of their own.
+    pub own: Vec<OwnFont>,
     /// For what the font of a text lacks, the first that has it first.
     pub fallback: Vec<FontFile>,
+}
+
+/// A family some elements have. One the system lacks is the app's.
+pub struct OwnFont {
+    /// What the elements call it.
+    pub family: String,
+    /// Its regular font.
+    pub regular: Option<FontFile>,
+    /// Its bold one.
+    pub bold: Option<FontFile>,
 }
 
 fn add(fonts: &mut FontDefinitions, name: &str, file: FontFile) {
@@ -71,6 +83,19 @@ fn definitions(fonts: Fonts) -> FontDefinitions {
     let regular = all.families[&FontFamily::Proportional].clone();
     all.families.insert(bold.clone(), regular);
     prefer(&mut all, bold, BOLD, fonts.bold);
+    for own in fonts.own {
+        for (is_bold, file) in [(false, own.regular), (true, own.bold)] {
+            let family = family_name(&own.family, is_bold);
+            let plain = if is_bold {
+                FontFamily::Name(BOLD.into())
+            } else {
+                FontFamily::Proportional
+            };
+            let others = all.families[&plain].clone();
+            all.families.insert(family.clone(), others);
+            prefer(&mut all, family.clone(), &family.to_string(), file);
+        }
+    }
     for (at, file) in fonts.fallback.into_iter().enumerate() {
         let name = format!("fallback {at}");
         add(&mut all, &name, file);
@@ -88,21 +113,23 @@ pub fn install_fonts(ctx: &Context, fonts: Fonts) {
 }
 
 /// Makes egui's widgets use the palette and the sizes. Has to run after each
-/// [`NightPalette::install`](P::install) and [`Size::install`].
+/// [`NightPalette::install`](P::install), [`Size::install`] and [`Typeface::install`].
 pub fn install_style(ctx: &Context) {
     ctx.set_theme(Theme::Dark);
     ctx.all_styles_mut(|style| {
         for (kind, size) in [
             (TextStyle::Small, Size::micro()),
             (TextStyle::Body, Size::body()),
-            (TextStyle::Button, Size::body()),
             (TextStyle::Heading, Size::heading()),
         ] {
             style.text_styles.insert(kind, FontId::proportional(size));
         }
-        style
-            .text_styles
-            .insert(TextStyle::Monospace, FontId::monospace(Size::body()));
+        for (kind, font) in [
+            (TextStyle::Button, Typeface::button()),
+            (TextStyle::Monospace, Typeface::code()),
+        ] {
+            style.text_styles.insert(kind, font);
+        }
 
         style.interaction.selectable_labels = false;
         style.spacing.item_spacing = vec2(Size::xs(), Size::xs());

@@ -11,11 +11,11 @@ use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, chip, icon_button, text_button},
-        label::{label, line, strong, text},
+        label::{label, line, strong, styled, text},
         text_box::Look,
     },
     molecules::row::{person_row, two_line_row},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
 use crate::app::TelegramApp;
@@ -47,10 +47,20 @@ impl TelegramApp {
                                 let one = vm.subtitle.is_empty();
                                 ui.add_space(if one { 18.0 } else { 10.0 });
                                 let title = std::mem::take(&mut vm.title);
-                                line(ui, strong(title, Size::body(), P::text_primary()));
+                                line(
+                                    ui,
+                                    styled(title, Typeface::panel_title(), P::text_primary()),
+                                );
                                 if !one {
                                     let subtitle = std::mem::take(&mut vm.subtitle);
-                                    line(ui, text(subtitle, Size::small(), P::text_secondary()));
+                                    line(
+                                        ui,
+                                        styled(
+                                            subtitle,
+                                            Typeface::panel_subtitle(),
+                                            P::text_secondary(),
+                                        ),
+                                    );
                                 }
                             });
                         });
