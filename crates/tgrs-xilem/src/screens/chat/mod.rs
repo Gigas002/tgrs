@@ -21,7 +21,7 @@ use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
-        button::{chip, svg_accent_button, svg_icon_button, text_button},
+        button::{chip, svg_icon_button, text_button},
         date_pill::date_pill,
         divider::h_divider,
         label::{heading_label, label, muted_label, panel_subtitle, panel_title},
@@ -53,7 +53,7 @@ use xilem::{
     },
 };
 
-use super::{Any, across};
+use super::{Any, across, buttons::buttons};
 use crate::state::AppState;
 
 /// Telegram Desktop's `st::msgMaxWidth`.
@@ -102,7 +102,9 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         .padding(sides([16.0, 0.0]))
         .boxed()
     } else {
+        let (left, right) = buttons(state, Panel::Header, theme);
         flex_row((
+            left,
             flex_col((
                 panel_title(h.title, theme),
                 (!h.subtitle.is_empty())
@@ -112,38 +114,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             .cross_axis_alignment(CrossAxisAlignment::Start)
             .gap(Length::px(1.0))
             .flex(1.0),
-            h.is_forum.then(|| {
-                svg_icon_button(
-                    Icon::Topics.svg(),
-                    h.topics_open,
-                    theme,
-                    act(Action::ToggleForumTopics(chat_id)),
-                )
-            }),
-            svg_icon_button(
-                Icon::Search.svg(),
-                h.search_open,
-                theme,
-                act(Action::Open(Open::SearchMessages)),
-            ),
-            svg_icon_button(
-                Icon::Pin.svg(),
-                h.pins_open,
-                theme,
-                act(Action::Open(Open::PinnedMessages)),
-            ),
-            svg_icon_button(
-                Icon::Info.svg(),
-                h.profile_open,
-                theme,
-                act(Action::Open(Open::Profile(chat_id))),
-            ),
-            svg_icon_button(
-                Icon::More.svg(),
-                false,
-                theme,
-                act(Action::OpenMenu(Menu::Chat { chat_id })),
-            ),
+            right,
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(4.0))
@@ -532,14 +503,9 @@ fn composer_view(
 
     let text = state.session.composer.text.clone();
     let focus = state.focus_request(Input::Composer);
+    let (left, right) = buttons(state, Panel::Composer, theme);
     let row = flex_row((
-        svg_icon_button(Icon::Attach.svg(), false, theme, act(Action::PickFiles)),
-        svg_icon_button(
-            Icon::Paste.svg(),
-            false,
-            theme,
-            act(Action::PasteAttachment),
-        ),
+        left,
         focus_on(
             focus,
             text_box(text, vm.placeholder, theme, |s: &mut AppState, val| {
@@ -553,19 +519,7 @@ fn composer_view(
             |s: &mut AppState, focused| s.composer_focused = focused,
         )
         .flex(1.0),
-        svg_icon_button(
-            Icon::Emoji.svg(),
-            vm.picker.is_some(),
-            theme,
-            act(Action::TogglePicker),
-        ),
-        svg_icon_button(
-            (if vm.silent { Icon::BellOff } else { Icon::Bell }).svg(),
-            vm.silent,
-            theme,
-            act(Action::ToggleSilent),
-        ),
-        svg_accent_button(Icon::Send.svg(), theme, act(Action::SendComposer)),
+        right,
     ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(4.0))

@@ -1,7 +1,15 @@
 //! Buttons, which look as [`default_properties`](crate::tokens::default_properties) says.
 
 use crate::atoms::label::lettered;
-use xilem::{Color, WidgetView, style::Style, view::button};
+use xilem::{
+    Color, WidgetView,
+    masonry::{
+        layout::{Dim, Length},
+        properties::{Dimensions, types::CrossAxisAlignment},
+    },
+    style::Style,
+    view::{button, flex_row},
+};
 
 use crate::{
     classes::ClassExt,
@@ -9,34 +17,64 @@ use crate::{
     tokens::{Control, Theme},
 };
 
-/// Borderless circular/rounded SVG icon button with native Masonry hover feedback.
+/// The size of an icon on a button.
+const ICON: f64 = 20.0;
+
+/// What a [`panel_button`] shows.
+#[derive(Debug, Clone, Default)]
+pub struct PanelButton {
+    /// Its SVG.
+    pub icon: Option<&'static str>,
+    /// Its text.
+    pub text: Option<String>,
+    /// What it opens is open, or what it turns on is on.
+    pub active: bool,
+    /// It is the main thing to do.
+    pub main: bool,
+}
+
+/// `look` with round ends, filled only under the pointer or while it is active.
+pub fn panel_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    look: PanelButton,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let color = if look.active || look.main {
+        theme.palette.accent_text
+    } else {
+        let own = theme.controls.get(Control::IconButton).foreground;
+        own.unwrap_or(theme.palette.text_secondary)
+    };
+    let class = if look.active {
+        "icon-btn-active"
+    } else {
+        "icon-btn"
+    };
+    let text = look.text;
+    let inside = flex_row((
+        look.icon.map(|icon| svg_icon(icon, color, ICON)),
+        text.map(|text| lettered(text, theme.faces.button).color(color)),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(6.0))
+    // Else it takes all of a panel's width
+    .dims(Dimensions::new(Dim::MaxContent, Length::px(ICON).into()));
+    button(inside, on_click).with_class(class)
+}
+
+/// A round button with the SVG `icon`; `active` while what it opens is open.
 pub fn svg_icon_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     icon: &'static str,
     active: bool,
     theme: Theme,
     on_click: F,
 ) -> impl WidgetView<State> + use<State, F> {
-    let color = if active {
-        theme.palette.accent_text
-    } else {
-        let own = theme.controls.get(Control::IconButton).foreground;
-        own.unwrap_or(theme.palette.text_secondary)
+    let look = PanelButton {
+        icon: Some(icon),
+        active,
+        ..PanelButton::default()
     };
-    let class = if active {
-        "icon-btn-active"
-    } else {
-        "icon-btn"
-    };
-    button(svg_icon(icon, color, 20.0), on_click).with_class(class)
-}
-
-/// Accent-tinted transparent SVG icon button (used for Telegram's blue Send plane).
-pub fn svg_accent_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
-    icon: &'static str,
-    theme: Theme,
-    on_click: F,
-) -> impl WidgetView<State> + use<State, F> {
-    button(svg_icon(icon, theme.palette.accent_text, 20.0), on_click).with_class("icon-btn")
+    panel_button(look, theme, on_click)
 }
 
 fn lettered_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(

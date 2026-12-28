@@ -2,6 +2,7 @@
 //! side panel (the open menu, the picker or the drawer), each drawing a session view model.
 
 pub mod auth;
+mod buttons;
 pub mod chat;
 pub mod overlays;
 pub mod sidebar;

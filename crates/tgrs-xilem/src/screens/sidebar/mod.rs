@@ -2,7 +2,7 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use tgrs_app::{
-    session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm},
+    session::{Action, Input, Menu, view_model::chat_list::TopicListVm},
     theme::panels::Panel,
 };
 use tgrs_assets::Icon;
@@ -33,12 +33,12 @@ use xilem::{
     },
 };
 
+use super::buttons::buttons;
 use crate::state::AppState;
 
-/// The folders rail: the menu button and the folders with their unread counts.
+/// The folders with their unread counts, between the panel's buttons.
 pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let vm = state.chat_list.as_ref();
-    let menu_open = vm.is_some_and(|v| v.menu_open);
     let items: Vec<_> = vm
         .map(|v| v.folders.clone())
         .unwrap_or_default()
@@ -84,14 +84,14 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
     let items = flex_col(items)
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(4.0));
+    let (above, below) = buttons(state, Panel::Folders, theme);
     flex_col((
-        svg_icon_button(Icon::Menu.svg(), menu_open, theme, |s: &mut AppState| {
-            s.dispatch(Action::Open(Open::MainMenu));
-        }),
+        above,
         portal(items)
             .constrain_horizontal(true)
             .dims(Dim::Stretch)
             .flex(1.0),
+        below,
     ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(10.0))
@@ -152,18 +152,23 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         xilem::core::MessageResult::Nop
     });
 
-    let top_bar = flex_row((focus_on(
-        state.focus_request(Input::ChatFilter),
-        text_box(
-            state.session.sidebar.filter.clone(),
-            t!("gui-search"),
-            theme,
-            |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+    let (left, right) = buttons(state, Panel::Chats, theme);
+    let top_bar = flex_row((
+        left,
+        focus_on(
+            state.focus_request(Input::ChatFilter),
+            text_box(
+                state.session.sidebar.filter.clone(),
+                t!("gui-search"),
+                theme,
+                |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+            )
+            .with_class("search"),
+            |_: &mut AppState, _| (),
         )
-        .with_class("search"),
-        |_: &mut AppState, _| (),
-    )
-    .flex(1.0),))
+        .flex(1.0),
+        right,
+    ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(8.0))
     .padding(Padding::from_vh(Length::px(10.0), Length::px(12.0)));
