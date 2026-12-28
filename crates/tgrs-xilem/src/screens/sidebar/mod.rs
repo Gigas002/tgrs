@@ -1,37 +1,44 @@
 //! The folders rail, the chat list and a forum's topics, drawn from the session's
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
-use tgrs_app::session::{Action, Input, Menu, Open, view_model::chat_list::TopicListVm};
+use tgrs_app::{
+    session::{Action, Input, Menu, view_model::chat_list::TopicListVm},
+    theme::panels::Panel,
+};
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
-use tgrs_xilem_ui::atoms::label::label;
 use tgrs_xilem_ui::{
-    atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
+    atoms::{
+        badge::{badge, unread_colors},
+        button::svg_icon_button,
+        divider::{h_divider, separator},
+        label::{label, lettered, panel_subtitle, panel_title},
+        text_box::text_box,
+    },
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,
     molecules::chat_row::{ChatRowProps, chat_row},
-    tokens::{Theme, font::font_family},
+    tokens::Theme,
 };
 use xilem::{
-    FontWeight, WidgetView,
+    WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, button, flex_col, flex_row, portal, sized_box, text_input,
-        virtual_scroll,
+        FlexExt, ScrollDirection, button, flex_col, flex_row, portal, sized_box, virtual_scroll,
     },
 };
 
+use super::buttons::buttons;
 use crate::state::AppState;
 
-/// The 68 px folders rail: the menu button and the folders with their unread counts.
+/// The folders with their unread counts, between the panel's buttons.
 pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let vm = state.chat_list.as_ref();
-    let menu_open = vm.is_some_and(|v| v.menu_open);
     let items: Vec<_> = vm
         .map(|v| v.folders.clone())
         .unwrap_or_default()
@@ -40,32 +47,28 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             let active = f.active;
             let folder = f.folder;
             let fg = if active {
-                theme.palette.accent_text
+                theme.palette.folder_active
             } else {
-                theme.palette.text_secondary
+                theme.palette.folder
             };
             let count_pill = (f.unread > 0).then(|| {
                 badge(
                     f.unread.to_string(),
-                    if active {
-                        theme.palette.badge_unread
-                    } else {
-                        theme.palette.badge_muted
-                    },
-                    theme.palette.accent_fg,
+                    unread_colors(false, !active, theme),
                     theme,
                 )
             });
             let inner = flex_col((
                 svg_icon(f.icon.svg(), fg, 20.0),
-                label(f.label)
-                    .text_size(10.0)
-                    .weight(if active {
-                        FontWeight::SEMI_BOLD
+                lettered(
+                    f.label,
+                    if active {
+                        theme.faces.folder.bold()
                     } else {
-                        FontWeight::NORMAL
-                    })
-                    .color(fg),
+                        theme.faces.folder
+                    },
+                )
+                .color(fg),
                 count_pill,
             ))
             .cross_axis_alignment(CrossAxisAlignment::Center)
@@ -73,24 +76,22 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             button(inner, move |s: &mut AppState| {
                 s.dispatch(Action::SetFolder(folder))
             })
-            .with_class(if active {
-                "icon-btn-active"
-            } else {
-                "folder-tab"
-            })
-            .corner_radius(Length::px(10.0))
-            .padding(Padding::from_vh(Length::px(6.0), Length::px(4.0)))
+            .with_class(if active { "folder-active" } else { "folder" })
             .width(Dim::Stretch)
         })
         .collect();
 
+    let items = flex_col(items)
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(theme.spacing.xs));
+    let (above, below) = buttons(state, Panel::Folders, theme);
     flex_col((
-        svg_icon_button(Icon::Menu.svg(), menu_open, theme, |s: &mut AppState| {
-            s.dispatch(Action::Open(Open::MainMenu));
-        }),
-        flex_col(items)
-            .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::px(4.0)),
+        above,
+        portal(items)
+            .constrain_horizontal(true)
+            .dims(Dim::Stretch)
+            .flex(1.0),
+        below,
     ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(10.0))
@@ -101,9 +102,14 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
 /// The chat list with its filter box, or the open forum's topics.
 pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
     if let Some(topics) = state.chat_list.as_ref().and_then(|v| v.topics.clone()) {
-        return topics_view(topics, state.settings.gui.sidebar_width, theme).boxed();
+        return topics_view(
+            topics,
+            f64::from(state.settings.theme.panels.get(Panel::Chats).size),
+            theme,
+        )
+        .boxed();
     }
-    let sidebar_width = state.settings.gui.sidebar_width;
+    let sidebar_width = f64::from(state.settings.theme.panels.get(Panel::Chats).size);
     let chat_count = state.chat_list.as_ref().map_or(0, |v| v.chats.len());
     let chat_list = virtual_scroll(chat_count, move |s: &mut AppState, idx: usize| {
         let Some(c) = s.chat_list.as_ref().and_then(|v| v.chats.get(idx)) else {
@@ -146,20 +152,23 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
         xilem::core::MessageResult::Nop
     });
 
-    let top_bar = flex_row((focus_on(
-        state.focus_request(Input::ChatFilter),
-        text_input(
-            state.session.sidebar.filter.clone(),
-            |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+    let (left, right) = buttons(state, Panel::Chats, theme);
+    let top_bar = flex_row((
+        left,
+        focus_on(
+            state.focus_request(Input::ChatFilter),
+            text_box(
+                state.session.sidebar.filter.clone(),
+                t!("gui-search"),
+                theme,
+                |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
+            )
+            .with_class("search"),
+            |_: &mut AppState, _| (),
         )
-        .font(font_family())
-        .placeholder(t!("gui-search"))
-        .background_color(theme.palette.surface_elevated)
-        .corner_radius(Length::px(18.0))
-        .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0))),
-        |_: &mut AppState, _| (),
-    )
-    .flex(1.0),))
+        .flex(1.0),
+        right,
+    ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(8.0))
     .padding(Padding::from_vh(Length::px(10.0), Length::px(12.0)));
@@ -177,10 +186,8 @@ fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<App
             s.dispatch(Action::CloseForumTopics);
         }),
         flex_col((
-            heading_label(vm.title, theme),
-            label(vm.subtitle)
-                .text_size(theme.typography.small)
-                .color(theme.palette.text_secondary),
+            panel_title(vm.title, theme),
+            panel_subtitle(vm.subtitle, false, theme),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .flex(1.0),
@@ -231,7 +238,7 @@ fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<App
 
     flex_col((
         header,
-        h_divider(theme),
+        separator(theme),
         portal(
             flex_col(rows)
                 .cross_axis_alignment(CrossAxisAlignment::Stretch)

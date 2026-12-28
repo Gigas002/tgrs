@@ -2,7 +2,7 @@ use tgrs_core::model::ChatFolderFilter;
 
 use crate::{
     bridge::demo::{CHAT_ALICE, CHAT_RUST},
-    session::{Action, Open, test_support::Harness},
+    session::test_support::Harness,
 };
 
 #[test]
@@ -27,13 +27,4 @@ fn rows_show_the_open_chat_and_last_message() {
     assert!(alice.snippet.contains("日本語"));
     assert_eq!(vm.chats[1].chat_id, CHAT_RUST);
     assert!(!vm.chats[1].selected);
-}
-
-#[test]
-fn main_menu_flag_follows_the_overlay() {
-    let mut h = Harness::new();
-    h.act(Action::Open(Open::MainMenu));
-    assert!(h.session.chat_list_vm().menu_open);
-    h.act(Action::Open(Open::MainMenu));
-    assert!(!h.session.chat_list_vm().menu_open);
 }

@@ -1,12 +1,13 @@
-//! Masonry `DefaultProperties` stylesheet for Telegram Desktop Night.
+//! The stylesheet of Masonry's widgets: what the classes of
+//! [`with_class`](crate::classes::ClassExt::with_class) look like.
 
 use xilem::{
     Color,
     masonry::{
-        core::{DefaultProperties, PropertyStack, Selector},
+        core::{DefaultProperties, PropertySet, PropertyStack, Selector},
         layout::Length,
         properties::{
-            Background, BorderColor, BorderWidth, CaretColor, ContentColor, CornerRadius, Padding,
+            Background, BorderColor, BorderWidth, CaretColor, ContentColor, CornerRadius,
             PlaceholderColor, SelectionColor,
         },
         theme::default_property_set,
@@ -14,198 +15,249 @@ use xilem::{
     },
 };
 
-use super::theme::Theme;
+use super::{
+    control::{Control, Style, sides},
+    theme::Theme,
+};
 
-/// Builds a Masonry [`DefaultProperties`] stylesheet matching Telegram Desktop Night,
-/// including native hover and active states for all widget classes without triggering
-/// Xilem view rebuilds on pointer movement.
+/// The look of a button.
+#[derive(Debug, Clone, Copy)]
+struct Look {
+    /// Behind it, behind it under the pointer, and while it is pressed.
+    fills: [Color; 3],
+    padding: [f64; 2],
+    radius: f64,
+    style: Style,
+}
+
+impl Look {
+    /// With `padding` and `radius`, and no background.
+    const fn new(padding: [f64; 2], radius: f64) -> Self {
+        Self {
+            fills: [Color::TRANSPARENT; 3],
+            padding,
+            radius,
+            style: Style {
+                radius: None,
+                padding: None,
+                background: None,
+                foreground: None,
+                hover: None,
+                border: None,
+                border_width: None,
+            },
+        }
+    }
+
+    const fn filled(self, fills: [Color; 3]) -> Self {
+        Self { fills, ..self }
+    }
+
+    /// With what the theme sets instead.
+    fn themed(self, style: Style) -> Self {
+        let [fill, hovered, pressed] = self.fills;
+        Self {
+            fills: [
+                style.background.unwrap_or(fill),
+                style.hover.unwrap_or(hovered),
+                style.hover.unwrap_or(pressed),
+            ],
+            padding: style.padding.unwrap_or(self.padding),
+            radius: style.radius.unwrap_or(self.radius),
+            style,
+        }
+    }
+
+    /// The same while what it stands for is shown.
+    const fn active(self) -> Self {
+        let [_, hovered, pressed] = self.fills;
+        self.filled([hovered, pressed, pressed])
+    }
+}
+
+/// The looks of the buttons, by class. A class with others in it goes after them.
+fn looks(theme: &Theme) -> [(&'static str, Look); 16] {
+    let p = &theme.palette;
+    let style = |control| theme.controls.get(control);
+    let raised = [
+        p.surface_elevated,
+        p.surface_elevated_hover,
+        p.surface_elevated_hover,
+    ];
+    let blue = [p.accent, p.accent_hover, p.accent_hover];
+    let row = [p.surface, p.surface_hover, p.surface_elevated];
+    let clear = Color::TRANSPARENT;
+    let white = |alpha| Color::from_rgba8(0xFF, 0xFF, 0xFF, alpha);
+
+    let chat = Look::new([12.0, 9.0], 0.0);
+    let icon = Look::new([7.0; 2], 18.0)
+        .filled([clear, p.surface_elevated, p.surface_elevated_hover])
+        .themed(style(Control::IconButton));
+    let round = theme.spacing.radius;
+    let button = Look::new([14.0, 6.0], round);
+    let chip = Look::new([14.0, 6.0], theme.spacing.pill);
+    let tab = Look::new([10.0, 6.0], 6.0);
+    let folder = Look::new([4.0, 6.0], 10.0).filled([clear, p.surface_hover, p.surface_hover]);
+    [
+        ("chat-row", chat.filled(row).themed(style(Control::ChatRow))),
+        (
+            "chat-row-selected",
+            chat.filled([
+                p.surface_selected,
+                p.surface_selected_hover,
+                p.surface_selected,
+            ])
+            .themed(style(Control::ChatRow).shape()),
+        ),
+        ("icon-btn", icon),
+        ("icon-btn-active", icon.active()),
+        (
+            "button",
+            button.filled(raised).themed(style(Control::Button)),
+        ),
+        (
+            "button-primary",
+            button
+                .filled([p.button, p.accent, p.accent])
+                .themed(style(Control::Button).shape()),
+        ),
+        ("chip", chip.filled(raised).themed(style(Control::Chip))),
+        (
+            "chip-active",
+            chip.filled(blue).themed(style(Control::Chip).shape()),
+        ),
+        ("tab", tab.themed(style(Control::Tab))),
+        ("tab-active", tab.themed(style(Control::Tab).shape())),
+        (
+            "menu-item",
+            Look {
+                // The rest is the menu's own
+                style: Style::default(),
+                ..Look::new([12.0, 7.0], round)
+                    .filled([clear, p.surface_hover, p.surface_elevated])
+                    .themed(Style {
+                        background: None,
+                        radius: None,
+                        ..style(Control::Menu)
+                    })
+            },
+        ),
+        ("action-row", Look::new([12.0, 9.0], round).filled(row)),
+        (
+            "to-down",
+            Look::new([12.0, 6.0], theme.spacing.pill)
+                .filled([p.to_down, p.surface_hover, p.surface_hover])
+                .themed(Style {
+                    border: Some(p.border),
+                    ..Style::default()
+                }),
+        ),
+        ("folder", folder),
+        (
+            "folder-active",
+            folder.filled([p.surface_elevated, p.surface_hover, p.surface_hover]),
+        ),
+        (
+            "bubble-action",
+            Look::new([0.0; 2], 6.0).filled([clear, white(0x18), white(0x26)]),
+        ),
+    ]
+}
+
+/// What Masonry's widgets look like with `theme`. It knows by itself what is under the
+/// pointer, so the views needn't be built again when that changes.
 pub fn default_properties(theme: Theme) -> DefaultProperties {
     let p = theme.palette;
     let mut properties = default_property_set();
 
-    // Button defaults: flat, borderless, Telegram Night hover/active states via classes.
-    properties.insert::<Button, _>(Padding::from_vh(Length::px(6.0), Length::px(12.0)));
+    properties.insert::<Button, _>(sides([12.0, 6.0]));
     properties.insert::<Button, _>(CornerRadius {
-        radius: Length::px(8.0),
+        radius: Length::px(theme.spacing.radius),
     });
     properties.insert::<Button, _>(BorderWidth {
-        width: Length::px(0.0),
-    });
-    properties.insert::<Button, _>(BorderColor {
-        color: Color::TRANSPARENT,
+        width: Length::ZERO,
     });
     properties.insert::<Button, _>(Background::Color(Color::TRANSPARENT));
+    let mut buttons = PropertyStack::new();
+    let hovered = |selector: Selector| selector.with_hovered(true);
+    let active = |selector: Selector| selector.with_active(true);
+    let fill = Background::Color;
+    buttons.push_layer(hovered(Selector::new()), fill(p.surface_hover));
+    buttons.push_layer(active(Selector::new()), fill(p.surface_elevated));
+    for (class, look) in looks(&theme) {
+        let (width, color) = look.style.line(&p);
+        let [rest, under_pointer, pressed] = look.fills;
+        let of = || Selector::classes(&[class]);
+        let shape = PropertySet::one(fill(rest))
+            .with(sides(look.padding))
+            .with(CornerRadius {
+                radius: Length::px(look.radius),
+            })
+            .with(BorderWidth {
+                width: Length::px(width),
+            })
+            .with(BorderColor { color });
+        buttons.push_layer(of(), shape);
+        buttons.push_layer(hovered(of()), fill(under_pointer));
+        buttons.push_layer(active(of()), fill(pressed));
+    }
+    properties.insert_stack::<Button>(buttons);
 
-    let mut btn_stack = PropertyStack::new();
-    // Base generic button hover/active fallback.
-    btn_stack.push_layer(
-        Selector::new().with_hovered(true),
-        Background::Color(p.surface_hover),
-    );
-    btn_stack.push_layer(
-        Selector::new().with_active(true),
-        Background::Color(p.surface_elevated),
-    );
-
-    // Sidebar chat row (unselected).
-    btn_stack.push_layer(
-        Selector::classes(&["chat-row"]),
-        Background::Color(p.surface),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["chat-row"]).with_hovered(true),
-        Background::Color(p.surface_hover),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["chat-row"]).with_active(true),
-        Background::Color(p.surface_elevated),
-    );
-
-    // Sidebar chat row (selected).
-    btn_stack.push_layer(
-        Selector::classes(&["chat-row-selected"]),
-        Background::Color(p.surface_selected),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["chat-row-selected"]).with_hovered(true),
-        Background::Color(p.surface_selected_hover),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["chat-row-selected"]).with_active(true),
-        Background::Color(p.surface_selected),
-    );
-
-    // Flat icon button (toolbar, composer, modal close).
-    btn_stack.push_layer(
-        Selector::classes(&["icon-btn"]),
-        Background::Color(Color::TRANSPARENT),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["icon-btn"]).with_hovered(true),
-        Background::Color(p.surface_elevated),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["icon-btn"]).with_active(true),
-        Background::Color(p.surface_elevated_hover),
-    );
-
-    // Active icon button.
-    btn_stack.push_layer(
-        Selector::classes(&["icon-btn-active"]),
-        Background::Color(p.surface_elevated),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["icon-btn-active"]).with_hovered(true),
-        Background::Color(p.surface_elevated_hover),
-    );
-
-    // Secondary pill / chip button.
-    btn_stack.push_layer(
-        Selector::classes(&["chip-btn"]),
-        Background::Color(p.surface_elevated),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["chip-btn"]).with_hovered(true),
-        Background::Color(p.surface_elevated_hover),
-    );
-
-    // Primary accent pill / chip button.
-    btn_stack.push_layer(
-        Selector::classes(&["chip-btn-primary"]),
-        Background::Color(p.accent),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["chip-btn-primary"]).with_hovered(true),
-        Background::Color(p.accent_hover),
-    );
-
-    // Menu / drawer action row.
-    btn_stack.push_layer(
-        Selector::classes(&["action-row"]),
-        Background::Color(p.surface),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["action-row"]).with_hovered(true),
-        Background::Color(p.surface_hover),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["action-row"]).with_active(true),
-        Background::Color(p.surface_elevated),
-    );
-
-    // Folder tab button.
-    btn_stack.push_layer(
-        Selector::classes(&["folder-tab"]),
-        Background::Color(Color::TRANSPARENT),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["folder-tab"]).with_hovered(true),
-        Background::Color(p.surface_hover),
-    );
-
-    // Subtle action button inside message bubbles.
-    btn_stack.push_layer(
-        Selector::classes(&["bubble-action"]),
-        Background::Color(Color::TRANSPARENT),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["bubble-action"]).with_hovered(true),
-        Background::Color(Color::from_rgba8(0xFF, 0xFF, 0xFF, 0x18)),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["bubble-action"]).with_active(true),
-        Background::Color(Color::from_rgba8(0xFF, 0xFF, 0xFF, 0x26)),
-    );
-
-    // Transparent hit target for right-click context menus on message bubbles.
-    btn_stack.push_layer(
-        Selector::classes(&["bubble-hit"]),
-        Background::Color(Color::TRANSPARENT),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["bubble-hit"]).with_hovered(true),
-        Background::Color(Color::TRANSPARENT),
-    );
-    btn_stack.push_layer(
-        Selector::classes(&["bubble-hit"]).with_active(true),
-        Background::Color(Color::TRANSPARENT),
-    );
-
-    properties.insert_stack::<Button>(btn_stack);
-
-    // TextInput defaults: borderless Telegram Night input (no harsh focus outline).
-    properties.insert::<TextInput, _>(Padding::from_vh(Length::px(7.0), Length::px(12.0)));
+    let input = theme.controls.get(Control::Input);
+    let (width, color) = input.line(&p);
+    properties.insert::<TextInput, _>(sides(input.padding.unwrap_or([12.0, 7.0])));
     properties.insert::<TextInput, _>(CornerRadius {
-        radius: Length::px(18.0),
+        radius: Length::px(input.radius.unwrap_or(theme.spacing.radius)),
     });
     properties.insert::<TextInput, _>(BorderWidth {
-        width: Length::px(0.0),
+        width: Length::px(width),
     });
-    properties.insert::<TextInput, _>(BorderColor {
-        color: Color::TRANSPARENT,
-    });
-    properties.insert::<TextInput, _>(Background::Color(p.surface_elevated));
+    properties.insert::<TextInput, _>(BorderColor { color });
+    let behind = input.background.unwrap_or(p.surface_elevated);
+    properties.insert::<TextInput, _>(fill(behind));
     properties.insert::<TextInput, _>(PlaceholderColor::new(p.text_secondary));
     properties.insert::<TextInput, _>(CaretColor {
         color: p.accent_text,
     });
-    properties.insert::<TextInput, _>(SelectionColor { color: p.accent });
-    properties.insert_stack::<TextInput>(PropertyStack::new());
+    properties.insert::<TextInput, _>(SelectionColor {
+        color: p.text_selection,
+    });
+    let mut inputs = PropertyStack::new();
+    if let Some(color) = input.hover {
+        inputs.push_layer(hovered(Selector::new()), fill(color));
+    }
+    let round = CornerRadius {
+        radius: Length::px(input.radius.unwrap_or(theme.spacing.pill)),
+    };
+    inputs.push_layer(Selector::classes(&["search"]), round);
+    if input.background.is_none() && width == 0.0 {
+        let bare = PropertySet::one(fill(Color::TRANSPARENT)).with(sides([6.0, 8.0]));
+        inputs.push_layer(Selector::classes(&["composer"]), bare);
+    }
+    properties.insert_stack::<TextInput>(inputs);
 
-    // TextArea & Prose & Label defaults.
     properties.insert::<Label, _>(ContentColor::new(p.text_primary));
     properties.insert::<Prose, _>(ContentColor::new(p.text_primary));
     properties.insert::<Prose, _>(CaretColor {
         color: p.accent_text,
     });
-    properties.insert::<Prose, _>(SelectionColor { color: p.accent });
+    properties.insert::<Prose, _>(SelectionColor {
+        color: p.text_selection,
+    });
     properties.insert::<TextArea<true>, _>(ContentColor::new(p.text_primary));
     properties.insert::<TextArea<true>, _>(CaretColor {
         color: p.accent_text,
     });
-    properties.insert::<TextArea<true>, _>(SelectionColor { color: p.accent });
+    properties.insert::<TextArea<true>, _>(SelectionColor {
+        color: p.text_selection,
+    });
     properties.insert::<TextArea<false>, _>(ContentColor::new(p.text_primary));
-    properties.insert::<TextArea<false>, _>(SelectionColor { color: p.accent });
+    properties.insert::<TextArea<false>, _>(SelectionColor {
+        color: p.text_selection,
+    });
 
     properties
 }
+
+#[cfg(test)]
+mod tests;

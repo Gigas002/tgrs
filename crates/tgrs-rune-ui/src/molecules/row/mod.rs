@@ -10,7 +10,7 @@ use crate::{
         tag::{badge, unread_colors},
     },
     icons::icon,
-    tokens::{NightPalette as P, Size},
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
 /// Width of an avatar in a [`chat_row`].
@@ -18,7 +18,8 @@ const AVATAR: f32 = 44.0;
 
 /// Height of a [`chat_row`].
 pub fn chat_row_height() -> f32 {
-    46.0 + Size::sm() * 2.0
+    let padding = Control::ChatRow.style().padding;
+    46.0 + 2.0 * padding.map_or_else(Size::sm, |[_, y]| y)
 }
 
 /// A chat or a forum's topic in a list.
@@ -58,13 +59,16 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     } else {
         (P::text_secondary(), P::text_secondary())
     };
-    let title = strong_line(chat.title, Size::body(), P::text_primary()).grow(1.0);
-    let time = text(chat.time, Size::micro(), meta);
+    let style = Control::ChatRow.style_unless(chat.selected);
+    let name = style.foreground.unwrap_or_else(P::text_primary);
+    let title = line(chat.title, Typeface::chat_name(), name).grow(1.0);
+    let date = if chat.selected { meta } else { P::text_date() };
+    let time = text(chat.time, Typeface::time(), date);
     let mut under = row().items_center().gap(6.0).h(20.0);
     if let Some(draft) = chat.draft {
-        under = under.child(text(draft, Size::small(), P::danger()));
+        under = under.child(text(draft, Typeface::chat_preview(), P::draft()));
     }
-    under = under.child(line(chat.snippet, Size::small(), snippet).grow(1.0));
+    under = under.child(line(chat.snippet, Typeface::chat_preview(), snippet).grow(1.0));
     if chat.mentioned {
         under = under.child(badge("@", P::badge_unread(), P::on_accent()));
     }
@@ -97,12 +101,12 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
         Some(face) => line.child(avatar(face, AVATAR)),
         None => line,
     };
-    pressable(line)
+    let line = pressable(line)
         .label(chat.title)
         .a11y_selected(chat.selected)
         .fill(bg)
-        .hover_fill(hovered)
-        .child(words)
+        .hover_fill(hovered);
+    style.on(line).child(words)
 }
 
 /// `primary` over `secondary` (left out when empty), after the SVG at `path`; `clickable`
@@ -123,7 +127,7 @@ pub fn two_line_row(
         .px(12.0)
         .py(8.0)
         .gap(2.0)
-        .radius(8.0)
+        .radius(Size::radius())
         .child(first);
     if !secondary.is_empty() {
         lines = lines.child(line(secondary, Size::small(), P::text_secondary()));

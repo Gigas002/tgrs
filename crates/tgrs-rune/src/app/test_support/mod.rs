@@ -8,7 +8,10 @@ use std::{
     future::Future,
     path::PathBuf,
     pin::Pin,
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Sender, channel},
+    },
     task::{Context, Waker},
 };
 
@@ -16,6 +19,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
     settings::{SharedCliOverrides, SharedSettings},
+    theme::watch::{Change, Watch},
 };
 use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -41,6 +45,7 @@ pub(crate) struct DemoApp {
     to_backend: UnboundedSender<BackendCommand>,
     answers: UnboundedReceiver<BackendEvent>,
     to_app: UnboundedSender<BackendEvent>,
+    themes: Sender<Change>,
     backend: Pin<Box<dyn Future<Output = ()>>>,
     sent: Vec<BackendCommand>,
 }
@@ -55,11 +60,13 @@ impl DemoApp {
         };
         let home = |name: &str| (name == "HOME").then(|| OsString::from(dir));
         let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
-        crate::install_design(&settings.gui);
+        crate::design::install(&settings.theme, None);
         let store = Arc::new(Store::default());
         let (commands, asked) = unbounded_channel();
         let (to_app, received) = unbounded_channel();
-        let app = TelegramApp::new(settings, Arc::clone(&store), commands, received, None);
+        let mut app = TelegramApp::new(settings, Arc::clone(&store), commands, received, None);
+        let (theme_changed, themes) = channel();
+        app.themes = themes;
         let (to_backend, commands_rx) = unbounded_channel();
         let (events, answers) = unbounded_channel();
         let env = Env::new(true, 1.0);
@@ -69,6 +76,7 @@ impl DemoApp {
             to_backend,
             answers,
             to_app,
+            themes: theme_changed,
             backend: Box::pin(run_demo_backend(store, commands_rx, events)),
             sent: Vec::new(),
         };
@@ -118,6 +126,17 @@ impl DemoApp {
         self.settle();
     }
 
+    /// `theme.toml` holds `file` now.
+    pub(crate) fn theme_is(&mut self, file: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("theme.toml");
+        let mut watch = Watch::new(path.clone(), dir.path().to_owned());
+        std::fs::write(path, file).unwrap();
+        let change = watch.look().expect("the file is new");
+        self.themes.send(change).unwrap();
+        self.settle();
+    }
+
     /// What was asked of the backend since the last time.
     pub(crate) fn sent(&mut self) -> Vec<BackendCommand> {
         std::mem::take(&mut self.sent)
@@ -149,11 +168,17 @@ impl DemoApp {
         assert!(self.find(text).is_none(), "{text:?} is shown");
     }
 
+    /// The left, the top, the width and the height of what says `text`.
+    #[track_caller]
+    pub(crate) fn rect(&self, text: &str) -> [f32; 4] {
+        let found = self.find(text);
+        found.unwrap_or_else(|| panic!("{text:?} isn't shown"))
+    }
+
     /// Where `text` is.
     #[track_caller]
     pub(crate) fn place(&self, text: &str) -> Place {
-        let found = self.find(text);
-        let [x, y, w, h] = found.unwrap_or_else(|| panic!("{text:?} isn't shown"));
+        let [x, y, w, h] = self.rect(text);
         (x + w / 2.0, y + h / 2.0)
     }
 

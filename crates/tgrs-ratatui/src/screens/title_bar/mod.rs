@@ -1,4 +1,5 @@
-//! The title bar: the program and its version, then who is signed in.
+//! The title bar: the program and its version, then who is signed in, unless the theme lists
+//! something else.
 //!
 //! ```text
 //!  tgrs - v0.2.0  Connected as Ferris
@@ -8,8 +9,10 @@ use {
     crate::{
         app::action::Action,
         app::context::AppContext,
+        screens::bar::Bar,
         ui::component_traits::{Component, HandleFocus},
     },
+    crossterm::event::MouseEvent,
     ratatui::layout::Rect,
     std::{io, sync::Arc},
     tokio::sync::mpsc,
@@ -26,6 +29,8 @@ pub struct TitleBar {
     command_tx: Option<mpsc::UnboundedSender<Action>>,
     /// Indicates whether the `TitleBar` is focused or not.
     focused: bool,
+    /// What it shows.
+    bar: Bar,
 }
 /// Implementation of `TitleBar` struct.
 impl TitleBar {
@@ -40,6 +45,7 @@ impl TitleBar {
             command_tx,
             name,
             focused,
+            bar: Bar::default(),
         }
     }
     /// Set the name of the `TitleBar`.
@@ -75,14 +81,15 @@ impl Component for TitleBar {
         Ok(())
     }
 
+    fn handle_mouse_events(&mut self, mouse: MouseEvent) -> io::Result<Option<Action>> {
+        self.bar.click(&self.app_context, mouse);
+        Ok(None)
+    }
+
     /// One line like concord's header: ` tgrs - v1.2.3 ` and who is logged in.
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> io::Result<()> {
-        let my_name = self.app_context.store().my_name();
-        let vm = view_model::build(env!("CARGO_PKG_VERSION"), my_name.as_deref());
-        view::draw(frame, area, self.app_context.theme(), &vm);
+        let items = &self.app_context.look().title_items;
+        self.bar.draw(frame, area, &self.app_context, items);
         Ok(())
     }
 }
-
-pub mod view;
-pub mod view_model;

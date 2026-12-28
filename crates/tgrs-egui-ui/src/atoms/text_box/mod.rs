@@ -3,19 +3,38 @@
 use std::ops::Range;
 
 use egui::{
-    Context, CornerRadius, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, Response,
-    ScrollArea, TextEdit, Ui,
+    Color32, Context, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, Response, ScrollArea,
+    TextEdit, Ui,
     text::{CCursor, CCursorRange},
+    vec2,
     widgets::text_edit::TextEditState,
 };
 
-use super::label::text;
-use crate::tokens::{NightPalette as P, Size};
+use super::label::styled;
+use crate::tokens::{Control, NightPalette as P, Size, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: f32 = 8.0;
-/// Space beside the composer's text.
-const COMPOSER_MARGIN: i8 = 4;
+
+/// Around the composer: nothing to see, unless the theme gives text boxes a background or a
+/// border.
+fn composer_frame() -> Frame {
+    let style = Control::Input.style();
+    if style.background.is_none() && style.stroke().is_empty() {
+        return Frame::new().inner_margin(Margin::symmetric(4, 0));
+    }
+    Frame::new()
+        .fill(style.background.unwrap_or(Color32::TRANSPARENT))
+        .stroke(style.stroke())
+        .corner_radius(style.radius.unwrap_or_else(Size::radius))
+        .inner_margin(style.padding.unwrap_or(vec2(10.0, 7.0)))
+}
+
+/// The color of what is typed.
+fn typed_color() -> Color32 {
+    let own = Control::Input.style().foreground;
+    own.unwrap_or_else(P::text_primary)
+}
 
 /// How a [`text_box`] looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,16 +56,22 @@ pub fn text_box(
     look: Look,
 ) -> Response {
     let (radius, margin) = match look {
-        Look::Search => (18, Margin::symmetric(14, 7)),
-        Look::Field | Look::Secret => (8, Margin::symmetric(10, 8)),
+        Look::Search => (Size::pill(), vec2(14.0, 7.0)),
+        Look::Field | Look::Secret => (Size::radius(), vec2(10.0, 8.0)),
     };
+    let style = Control::Input.style();
+    let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
+    let fill = style.background.unwrap_or_else(P::surface_elevated);
     let frame = Frame::new()
-        .fill(P::surface_elevated())
-        .corner_radius(CornerRadius::same(radius))
-        .inner_margin(margin);
+        .fill(style.hover.filter(|_| hovered).unwrap_or(fill))
+        .stroke(style.stroke())
+        .corner_radius(style.radius.unwrap_or(radius))
+        .inner_margin(style.padding.unwrap_or(margin));
     TextEdit::singleline(value)
         .id(id)
-        .hint_text(text(placeholder, Size::body(), P::text_secondary()))
+        .font(Typeface::input())
+        .text_color(typed_color())
+        .hint_text(styled(placeholder, Typeface::input(), P::text_secondary()))
         .password(look == Look::Secret)
         .frame(frame)
         .desired_width(f32::INFINITY)
@@ -57,29 +82,30 @@ pub fn text_box(
 
 /// How high a [`composer`] holding `value` is when `width` wide.
 pub fn composer_height(ui: &Ui, value: &str, width: f32) -> f32 {
-    let row = ui.text_style_height(&egui::TextStyle::Body);
-    let font = egui::FontId::proportional(Size::body());
-    let galley = ui.painter().layout(
-        value.to_owned(),
-        font,
-        P::text_primary(),
-        width - 2.0 * f32::from(COMPOSER_MARGIN),
-    );
-    galley.size().y.clamp(row, row * COMPOSER_ROWS)
+    let around = composer_frame().total_margin().sum();
+    let font = Typeface::input();
+    let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
+    let galley = ui
+        .painter()
+        .layout(value.to_owned(), font, P::text_primary(), width - around.x);
+    galley.size().y.clamp(row, row * COMPOSER_ROWS) + around.y
 }
 
 /// Where a message is written, in all the space there is ([`composer_height`]); a new line
 /// starts with `Shift+Enter` only.
 pub fn composer(ui: &mut Ui, id: Id, value: &mut String, placeholder: &str) -> Response {
-    ScrollArea::vertical()
+    let area = ScrollArea::vertical()
         .id_salt((id, "scroll"))
-        .min_scrolled_height(0.0)
-        .show(ui, |ui| {
+        .min_scrolled_height(0.0);
+    let framed = composer_frame().show(ui, |ui| {
+        area.show(ui, |ui| {
             TextEdit::multiline(value)
                 .id(id)
-                .hint_text(text(placeholder, Size::body(), P::text_secondary()))
+                .font(Typeface::input())
+                .hint_text(styled(placeholder, Typeface::input(), P::text_secondary()))
                 .frame(Frame::NONE)
-                .margin(Margin::symmetric(COMPOSER_MARGIN, 0))
+                .margin(Margin::ZERO)
+                .text_color(typed_color())
                 .desired_rows(1)
                 .desired_width(f32::INFINITY)
                 .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
@@ -88,6 +114,8 @@ pub fn composer(ui: &mut Ui, id: Id, value: &mut String, placeholder: &str) -> R
                 .response
         })
         .inner
+    });
+    framed.inner
 }
 
 /// The selected bytes of `value` in the text box `id`; its end when it was never used.

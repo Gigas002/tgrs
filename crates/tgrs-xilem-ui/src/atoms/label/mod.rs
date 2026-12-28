@@ -2,19 +2,52 @@
 
 use xilem::{
     FontWeight, WidgetView,
-    masonry::core::ArcStr,
+    masonry::{core::ArcStr, properties::LineBreaking},
     style::Style,
     view::{self, Label},
 };
 
-use crate::tokens::{Theme, font::font_family};
+use crate::tokens::{Face, Theme, font::font_family};
 
 /// Text in the app's font: what every text is made with.
 pub fn label(text: impl Into<ArcStr>) -> Label {
     view::label(text).font(font_family())
 }
 
-/// Secondary muted label (timestamps, snippets, subtitles).
+/// Text in `face`.
+pub fn lettered(text: impl Into<ArcStr>, face: Face) -> Label {
+    view::label(text)
+        .font(face.family())
+        .text_size(face.size)
+        .weight(face.weight)
+}
+
+/// The title of a panel.
+pub fn panel_title<State: 'static>(
+    text: String,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    lettered(text, theme.faces.panel_title)
+        .color(theme.palette.text_primary)
+        .line_break_mode(LineBreaking::Clip)
+}
+
+/// The line under a panel's title; `active` if it says that something happens now.
+pub fn panel_subtitle<State: 'static>(
+    text: String,
+    active: bool,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    lettered(text, theme.faces.panel_subtitle)
+        .color(if active {
+            theme.palette.accent_text
+        } else {
+            theme.palette.text_secondary
+        })
+        .line_break_mode(LineBreaking::Clip)
+}
+
+/// Secondary muted label.
 pub fn muted_label<State: 'static>(
     text: String,
     theme: Theme,
@@ -22,10 +55,10 @@ pub fn muted_label<State: 'static>(
     label(text)
         .text_size(theme.typography.small)
         .color(theme.palette.text_secondary)
-        .line_break_mode(xilem::masonry::properties::LineBreaking::Clip)
+        .line_break_mode(LineBreaking::Clip)
 }
 
-/// Heading label for headers and modals.
+/// Heading inside of a panel.
 pub fn heading_label<State: 'static>(
     text: String,
     theme: Theme,
@@ -34,5 +67,5 @@ pub fn heading_label<State: 'static>(
         .text_size(theme.typography.heading)
         .weight(FontWeight::SEMI_BOLD)
         .color(theme.palette.text_primary)
-        .line_break_mode(xilem::masonry::properties::LineBreaking::Clip)
+        .line_break_mode(LineBreaking::Clip)
 }

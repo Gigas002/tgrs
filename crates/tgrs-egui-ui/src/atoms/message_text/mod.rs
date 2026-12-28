@@ -4,17 +4,16 @@
 use std::{ops::Range, sync::Arc};
 
 use egui::{
-    Color32, CursorIcon, FontId, Galley, Role, Sense, Stroke, TextFormat, Ui, WidgetInfo,
+    Color32, CursorIcon, Galley, Role, Sense, Stroke, TextFormat, Ui, WidgetInfo,
     text::{CCursor, CCursorRange, LayoutJob},
     text_selection::visuals::paint_text_selection,
 };
 
 use super::{
-    label::bold_font,
     press::presses,
     text_box::{byte_at, char_at},
 };
-use crate::tokens::{NightPalette as P, Size};
+use crate::tokens::{NightPalette as P, Typeface, bold};
 
 /// How a stretch of the text looks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -54,6 +53,8 @@ pub struct MessageText<'a> {
     pub selection: Option<Range<usize>>,
     /// The mouse button is down since a press on it.
     pub dragging: bool,
+    /// Its color, if not the usual one.
+    pub color: Option<Color32>,
 }
 
 /// What the mouse did, at a byte of the text.
@@ -73,14 +74,19 @@ pub enum TextEvent {
 }
 
 /// The look of the text outside of the styled runs, or of `run`.
-fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
+fn format(run: Option<&StyledRun>, props: &MessageText<'_>) -> TextFormat {
     let plain = StyledRun::default();
     let run = run.unwrap_or(&plain);
-    let size = Size::body();
+    let font_id = match (run.code, run.bold) {
+        (true, _) => Typeface::code(),
+        (false, true) => bold(Typeface::message()),
+        (false, false) => Typeface::message(),
+    };
+    let size = font_id.size;
     let mut color = if run.link || run.mention {
         P::accent_text()
     } else {
-        P::text_primary()
+        props.color.unwrap_or_else(P::text_primary)
     };
     if run.dim {
         color = color.gamma_multiply(0.72);
@@ -90,11 +96,7 @@ fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
         false => Stroke::NONE,
     };
     let mut format = TextFormat {
-        font_id: match (run.code, run.bold) {
-            (true, _) => FontId::monospace(size),
-            (false, true) => bold_font(size),
-            (false, false) => FontId::proportional(size),
-        },
+        font_id,
         color,
         italics: run.italic,
         underline: line(run.underline || run.link),
@@ -107,7 +109,7 @@ fn format(run: Option<&StyledRun>, spoilers: bool) -> TextFormat {
         line_height: Some((size * 1.43).round()),
         ..Default::default()
     };
-    if run.spoiler && !spoilers {
+    if run.spoiler && !props.spoilers {
         format.color = P::spoiler();
         format.background = P::spoiler();
         format.underline = Stroke::NONE;
@@ -129,12 +131,12 @@ fn job(props: &MessageText<'_>, width: f32) -> LayoutJob {
             continue;
         };
         if !before.is_empty() {
-            job.append(before, 0.0, format(None, props.spoilers));
+            job.append(before, 0.0, format(None, props));
         }
-        job.append(styled, 0.0, format(Some(run), props.spoilers));
+        job.append(styled, 0.0, format(Some(run), props));
         done = run.range.end;
     }
-    job.append(&props.text[done..], 0.0, format(None, props.spoilers));
+    job.append(&props.text[done..], 0.0, format(None, props));
     job
 }
 

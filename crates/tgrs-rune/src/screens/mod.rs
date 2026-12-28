@@ -1,10 +1,34 @@
 //! The screens, each drawing one view model of the session.
 
 mod auth;
+mod buttons;
 mod chat;
 mod composer;
 mod context_menu;
 mod overlays;
 mod sidebar;
 
-pub(crate) use overlays::DRAWER;
+use rune::{El, col, row};
+use tgrs_app::theme::panels::Side;
+use tgrs_rune_ui::tokens::NightPalette as P;
+
+/// `panel` with a line at its edge to the rest of the window, of which it is at `side`.
+fn edged(panel: El, side: Side) -> El {
+    let widths = match side {
+        Side::Left => [0.0, 1.0, 0.0, 0.0],
+        Side::Right => [0.0, 0.0, 0.0, 1.0],
+        Side::Top => [0.0, 0.0, 1.0, 0.0],
+        Side::Bottom => [1.0, 0.0, 0.0, 0.0],
+    };
+    panel.fill(P::surface()).border_sides(widths, P::border())
+}
+
+/// A panel `size` wide at the left or right `side` of the window.
+fn beside(size: f32, side: Side) -> El {
+    edged(col().w(size).h_full().shrink_by(0.0), side)
+}
+
+/// A bar `size` high at the top or bottom `side` of what it is on.
+pub(crate) fn across(size: f32, side: Side) -> El {
+    edged(row().w_full().h(size).shrink_by(0.0).items_center(), side)
+}

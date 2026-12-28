@@ -5,12 +5,13 @@ use tgrs_app::session::{Action, Input};
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
-        button::chip_button,
+        button::text_button,
         label::{heading_label, label, muted_label},
+        text_box::text_box,
     },
     focus::focus_on,
     icons::qr_code_card,
-    tokens::{Theme, font::font_family},
+    tokens::Theme,
 };
 use xilem::{
     WidgetView,
@@ -19,7 +20,7 @@ use xilem::{
         properties::types::{CrossAxisAlignment, MainAxisAlignment},
     },
     style::Style,
-    view::{flex_col, flex_row, sized_box, text_input},
+    view::{flex_col, flex_row, sized_box},
 };
 
 use crate::state::AppState;
@@ -58,30 +59,29 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         vm.show_input.then(|| {
             focus_on(
                 focus,
-                text_input(input, |s: &mut AppState, val| {
+                text_box(input, vm.placeholder, theme, |s: &mut AppState, val| {
                     s.dispatch(Action::SetAuthInput(val));
                 })
-                .font(font_family())
-                .placeholder(vm.placeholder)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth)),
                 |_: &mut AppState, _| (),
             )
         }),
         vm.show_secondary.then(|| {
-            text_input(secondary, |s: &mut AppState, val| {
-                s.dispatch(Action::SetAuthSecondary(val));
-            })
-            .font(font_family())
-            .placeholder(vm.secondary_placeholder)
+            text_box(
+                secondary,
+                vm.secondary_placeholder,
+                theme,
+                |s: &mut AppState, val| s.dispatch(Action::SetAuthSecondary(val)),
+            )
             .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth))
         }),
         vm.show_input.then(|| {
             flex_row((
-                chip_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
+                text_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
                     s.dispatch(Action::SubmitAuth);
                 }),
                 vm.qr_button.map(|text| {
-                    chip_button(text.to_owned(), false, theme, |s: &mut AppState| {
+                    text_button(text.to_owned(), false, theme, |s: &mut AppState| {
                         s.dispatch(Action::UseQrLogin);
                     })
                 }),

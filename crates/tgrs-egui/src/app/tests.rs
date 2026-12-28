@@ -1,7 +1,9 @@
-use egui::{Modifiers, PointerButton};
+use egui::{Modifiers, PointerButton, Role};
+use egui_kittest::kittest::Queryable;
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Input,
+    theme::panels::Panel,
 };
 
 use super::{test_support::DemoApp, *};
@@ -156,4 +158,178 @@ fn a_password_is_hidden_until_asked_for() {
     app.hides("secret");
     app.click("eye");
     app.shows(&["secret"]);
+}
+
+#[test]
+fn a_saved_theme_is_drawn_at_once() {
+    let mut app = DemoApp::in_chat("Alice");
+    let width = |app: &DemoApp| {
+        app.harness
+            .state()
+            .settings
+            .theme
+            .panels
+            .get(Panel::Chats)
+            .size
+    };
+    let composer = |app: &DemoApp| app.rect("Write a message").left();
+    let before = composer(&app);
+    app.theme_is(
+        "[colors]\n'surface.window' = '#010203'\n[fonts]\nsize = 20\n[panels.chats]\nsize = 400",
+    );
+    app.shows(&["Theme applied", "Notice how short"]);
+    assert_eq!(width(&app), 400.0);
+    assert_eq!(composer(&app), before + 100.0);
+    assert_eq!(NightPalette::surface(), egui::Color32::from_rgb(1, 2, 3));
+    assert_eq!(Size::body(), 20.0);
+
+    // A file that breaks changes nothing, and says so
+    app.theme_is("[panels.chats");
+    app.shows(&["The theme stays as it was"]);
+    assert_eq!(composer(&app), before + 100.0);
+    app.theme_is("");
+    assert_eq!(composer(&app), before);
+}
+
+#[test]
+fn an_element_has_its_own_font() {
+    let mut app = DemoApp::in_chat("Alice");
+    let height = |app: &DemoApp| app.rect("Notice how short").height();
+    let before = height(&app);
+    // No system has this family: the text is drawn with the app's
+    app.theme_is("[fonts.message]\nfamily = 'No Such Font'\nsize = 40\nbold = true");
+    app.shows(&["Theme applied"]);
+    assert!(height(&app) > before * 1.5);
+}
+
+#[test]
+fn controls_look_as_the_theme_says() {
+    let mut app = DemoApp::in_chat("Alice");
+    let text = |app: &DemoApp| app.rect("Notice how short");
+    let button = |app: &DemoApp| app.rect("send");
+    let (before, small) = (text(&app), button(&app));
+    app.theme_is(
+        "[controls.bubble_in]\npadding = [40, 30]\nradius = 0\nforeground = '#ff0000'\n\
+         [controls.icon_button]\npadding = 12\nbackground = 'accent.primary'\n\
+         [controls.input]\nbackground = '#000000'\npadding = [20, 10]\n\
+         [controls.badge]\nbackground = '#00ff00'\n\
+         [controls.chat_row]\npadding = [4, 20]\nborder = '#ffffff'\n\
+         [controls.menu]\nradius = 0\nhover = '#0000ff'",
+    );
+    app.shows(&["Theme applied"]);
+    assert_eq!(text(&app).left(), before.left() + 29.0);
+    assert_eq!(small.width(), 34.0);
+    assert_eq!(button(&app).width(), 44.0);
+}
+
+#[test]
+fn a_title_is_in_the_middle_of_its_panel() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    let middle = |app: &DemoApp| app.rect("info").center().y;
+    for size in [14, 20] {
+        app.theme_is(&format!(
+            "[fonts.panel_title]\nsize = {size}\n[fonts.panel_subtitle]\nsize = {size}"
+        ));
+        let nodes = app.harness.query_all_by_role(Role::Label);
+        let over = nodes.map(|node| node.rect());
+        let header = app.rect("info").y_range().expand(11.0);
+        let lines: Vec<_> = over
+            .filter(|rect| header.contains(rect.center().y))
+            .collect();
+        assert_eq!(lines.len(), 2);
+        let gap = (lines[0].top() + lines[1].bottom()) / 2.0 - middle(&app);
+        assert!(gap.abs() < 1.5, "{lines:?}");
+    }
+}
+
+#[test]
+fn panels_are_where_the_theme_puts_them() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    let left = |app: &DemoApp, text| app.rect(text).left();
+    let top = |app: &DemoApp, text| app.rect(text).top();
+    assert!(left(&app, "Search") < left(&app, "info"));
+    assert!(top(&app, "info") < top(&app, "Write a message"));
+    app.theme_is(
+        "[panels.chats]\nside = 'right'\n[panels.folders]\nside = 'right'\nsize = 200\n\
+         [panels.header]\nside = 'bottom'\norder = 9\n[panels.composer]\nside = 'top'\n\
+         [panels.status]\nside = 'top'",
+    );
+    assert!(left(&app, "Search") > left(&app, "info"));
+    assert!(
+        left(&app, "Unread") > left(&app, "Search"),
+        "the folders are at the edge"
+    );
+    assert!(top(&app, "info") > top(&app, "Write a message"));
+    assert!(top(&app, "Theme applied") < top(&app, "Search"));
+    // Beside the chat list now, and the chat is still between
+    app.click("info");
+    app.shows(&["Write a message"]);
+}
+
+#[test]
+fn a_hidden_panel_is_gone_until_it_is_needed() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[panels]\nfolders.visible = false\nchats.visible = false\nheader.visible = false\n\
+         pinned.visible = false\ncomposer.visible = false\nstatus.visible = false",
+    );
+    for text in [
+        "Search",
+        "Unread",
+        "info",
+        "Write a message",
+        "Theme applied",
+    ] {
+        app.hides(text);
+    }
+    app.shows(&["Notice how short"]);
+    let space = app.place("Notice how short") + egui::vec2(400.0, 0.0);
+    app.press_mouse(space, PointerButton::Primary, Modifiers::CTRL);
+    app.shows(&["Forward (1)", "Cancel"]);
+}
+
+#[test]
+fn a_panel_has_the_buttons_the_theme_lists() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[buttons.next]\ntext = 'Next chat'\naction = 'next_chat'\n\
+         [buttons.keys]\nicon = 'info'\ntext = 'Keys'\naction = 'shortcuts'\n\
+         [buttons.send]\ntext = 'Send it'\n\
+         [panels.header]\nleft = ['next']\nright = ['menu']\n\
+         [panels.folders]\nright = ['main_menu']\nleft = []\n\
+         [panels.chats]\nright = ['keys']\n[panels.composer]\nleft = []\nright = ['send']",
+    );
+    for gone in ["attach", "paste", "emoji", "bell"] {
+        app.hides(gone);
+    }
+    assert!(app.rect("Keys").left() > app.rect("Search").left());
+    assert!(app.rect("menu").top() > app.rect("Unread").bottom());
+    app.click("Write a message");
+    app.type_text("hello");
+    app.click("Send it");
+    assert_eq!(sent_texts(&mut app), ["hello"]);
+    app.click("Keys");
+    app.shows(&["Shortcuts"]);
+    app.click("Next chat");
+    assert!(
+        !app.harness
+            .state()
+            .session
+            .chat_vm(true)
+            .unwrap()
+            .header
+            .title
+            .contains("Alice")
+    );
+}
+
+#[test]
+fn the_picker_opens_without_its_button() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is("[panels.composer]\nright = []");
+    app.harness.state_mut().out.push(Action::TogglePicker);
+    app.settle();
+    app.shows(&["Emoji", "Stickers"]);
+    app.press("Escape");
+    app.hides("Stickers");
 }

@@ -153,7 +153,7 @@ impl Component for CommandGuide {
         let inner_height = view::draw(
             frame,
             area,
-            self.app_context.theme(),
+            &self.app_context.look().theme,
             &vm,
             self.scroll_offset,
         );

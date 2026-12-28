@@ -16,6 +16,7 @@ use crate::{
     app::context::AppContext,
     app::error::AppError,
     app::event::Event,
+    config::theme::Pane,
     screens::{
         archive_list_window::ArchiveListWindow,
         chat_list_window::ChatListWindow,
@@ -28,7 +29,7 @@ use crate::{
         sticker_picker::StickerPicker,
         topic_list_window::TopicListWindow,
     },
-    settings::ActionBinding,
+    settings::{ActionBinding, Look},
     ui::component_name::ComponentName,
     ui::component_traits::{Component, HandleFocus},
     ui::{
@@ -42,13 +43,11 @@ use std::{collections::HashMap, io, sync::Arc};
 use tgrs_app::session::{
     Action as SessionAction, ChatOp, Input, Menu, MessageOp, Open, Session, overlay::Overlay,
 };
+use tgrs_app::theme::panels::{Panel, Side};
 use tgrs_i18n::t;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::reply_message::ReplyMessage;
-
-/// Width of the chat list, the archived chats and the topic list when shown, in percent.
-const DEFAULT_SIDE_PANE_SIZE: u16 = 20;
 
 /// `CoreWindow` is a struct that represents the core window of the application.
 /// It is responsible for managing the layout and rendering of the core window.
@@ -61,9 +60,6 @@ pub struct CoreWindow {
     action_tx: Option<UnboundedSender<Action>>,
     /// A map of components that are part of the `CoreWindow`.
     components: HashMap<ComponentName, Box<dyn Component>>,
-    /// A flag indicating whether the `CoreWindow` should be displayed as a
-    /// smaller version of itself.
-    small_area: bool,
     /// The size of the prompt component.
     size_prompt: u16,
     /// Rows added to the prompt by hand (Alt+Up/Down), on top of the rows
@@ -91,6 +87,8 @@ pub struct CoreWindow {
     active_popup: Option<ComponentName>,
     /// Last known screen areas for focusable sections (chat list, chat, prompt) for click-to-focus.
     last_focusable_areas: HashMap<ComponentName, Rect>,
+    /// The look the panes were last laid out for.
+    look: Arc<Look>,
 }
 
 /// Does what `action` asks for `chat_id`: a command, its menu, its profile or its place among
@@ -110,6 +108,15 @@ pub(super) fn act_on_chat(app_context: &AppContext, chat_id: i64, action: &Actio
             app_context.act(SessionAction::Chat(ChatOp::MovePin(*up), chat_id));
         }
         _ => app_context.act(menu),
+    }
+}
+
+/// The chat list's width at first, in percent; 0 where the theme hides it.
+fn chat_list_size(look: &Look) -> u16 {
+    if look.panels.get(Panel::Chats).visible {
+        look.panes.chats
+    } else {
+        0
     }
 }
 
@@ -195,12 +202,10 @@ impl CoreWindow {
         let action_tx = None;
         let components: HashMap<ComponentName, Box<dyn Component>> =
             components_iter.into_iter().collect();
-        let size_prompt = 3;
         let size_message_reply = 3;
-        let size_chat_list = DEFAULT_SIDE_PANE_SIZE;
-        let small_area = false;
-        // Some pane always has the focus; the chat list to start with
-        let component_focused = Some(ComponentName::ChatList);
+        let look = app_context.look();
+        // Some pane always has the focus; the chat list to start with, if it is shown
+        let component_focused = None;
         let focused = true;
         let last_focusable_areas = HashMap::new();
 
@@ -209,19 +214,19 @@ impl CoreWindow {
             name,
             action_tx,
             components,
-            size_chat_list,
-            size_topic_list: DEFAULT_SIDE_PANE_SIZE,
-            size_archive_list: DEFAULT_SIDE_PANE_SIZE,
+            size_chat_list: chat_list_size(&look),
+            size_topic_list: look.panes.topics,
+            size_archive_list: look.panes.archive,
             archive_list_shown: false,
-            size_prompt,
+            size_prompt: look.panes.composer,
             prompt_extra_rows: 0,
             focus_before_popup: None,
             size_message_reply,
-            small_area,
             component_focused,
             focused,
             active_popup: None,
             last_focusable_areas,
+            look,
         };
         window.focus_only(component_focused);
         window
@@ -238,18 +243,39 @@ impl CoreWindow {
         self
     }
 
-    /// Set small area flag.
-    ///
-    /// # Arguments
-    /// * `small_area` - A flag indicating whether the `CoreWindow` should be displayed as a
-    pub fn with_small_area(&mut self, small_area: bool) {
-        self.small_area = small_area;
+    /// Lays the panes out anew if the theme says something else about them than before;
+    /// otherwise they stay as they were resized.
+    fn follow_look(&mut self) {
+        let look = self.app_context.look();
+        let before = std::mem::replace(&mut self.look, Arc::clone(&look));
+        let chats = chat_list_size(&look);
+        if before.panes == look.panes && chat_list_size(&before) == chats {
+            return;
+        }
+        self.size_chat_list = chats;
+        self.size_topic_list = look.panes.topics;
+        self.size_archive_list = look.panes.archive;
+        self.size_prompt = look.panes.composer;
+        self.prompt_extra_rows = 0;
+        if chats == 0 {
+            let list = Some(ComponentName::ChatList);
+            if self.focus_before_popup == list {
+                self.focus_before_popup = Some(ComponentName::Chat);
+            }
+            if self.component_focused == list {
+                self.focus_only(Some(ComponentName::Chat));
+            }
+        }
     }
 
     /// Toggle the chat list component.
     pub fn toggle_chat_list(&mut self) {
         self.size_chat_list = if self.size_chat_list == 0 {
-            DEFAULT_SIDE_PANE_SIZE.min(MAX_SIDE_PANES_SIZE.saturating_sub(self.side_panes_size()))
+            self.app_context
+                .look()
+                .panes
+                .chats
+                .min(MAX_SIDE_PANES_SIZE.saturating_sub(self.side_panes_size()))
         } else {
             0
         };
@@ -273,7 +299,11 @@ impl CoreWindow {
     /// Hides or shows the topic list.
     pub fn toggle_topic_list(&mut self) {
         self.size_topic_list = if self.size_topic_list == 0 {
-            DEFAULT_SIDE_PANE_SIZE.min(MAX_SIDE_PANES_SIZE.saturating_sub(self.side_panes_size()))
+            self.app_context
+                .look()
+                .panes
+                .topics
+                .min(MAX_SIDE_PANES_SIZE.saturating_sub(self.side_panes_size()))
         } else {
             0
         };
@@ -303,19 +333,28 @@ impl CoreWindow {
         }
     }
 
-    /// The side panes shown left of the chat, from the left.
+    /// The side panes shown beside the chat, from the terminal's edge.
     fn side_panes(&self) -> Vec<ComponentName> {
-        let mut panes = Vec::new();
-        if self.size_chat_list > 0 {
-            panes.push(ComponentName::ChatList);
-        }
-        if self.archive_list_shown {
-            panes.push(ComponentName::ArchiveList);
-        }
-        if self.topic_list_shown() {
-            panes.push(ComponentName::TopicList);
-        }
-        panes
+        let shown = |pane: Pane| match pane {
+            Pane::Chats => (self.size_chat_list > 0).then_some(ComponentName::ChatList),
+            Pane::Archive => self
+                .archive_list_shown
+                .then_some(ComponentName::ArchiveList),
+            Pane::Topics => self.topic_list_shown().then_some(ComponentName::TopicList),
+        };
+        let order = self.app_context.look().panes.order;
+        order.into_iter().filter_map(shown).collect()
+    }
+
+    /// The edge the theme has `panel` at.
+    fn side(&self, panel: Panel) -> Side {
+        self.app_context.look().panels.get(panel).side
+    }
+
+    /// Whether the composer is on the screen: one the theme hides is while it has the focus.
+    fn composer_shown(&self) -> bool {
+        let look = self.app_context.look();
+        look.panels.get(Panel::Composer).visible || self.pane() == ComponentName::Prompt
     }
 
     /// The width a side pane takes, 0 while it isn't shown.
@@ -397,7 +436,13 @@ impl CoreWindow {
     /// Panes in the order Left/Right move through; hidden lists are skipped.
     fn panes(&self) -> Vec<ComponentName> {
         let mut panes = self.side_panes();
-        panes.extend([ComponentName::Chat, ComponentName::Prompt]);
+        let chat = [ComponentName::Chat, ComponentName::Prompt];
+        if self.side(Panel::Chats) == Side::Right {
+            panes.reverse();
+            panes.splice(0..0, chat);
+        } else {
+            panes.extend(chat);
+        }
         panes
     }
 
@@ -754,6 +799,9 @@ impl Component for CoreWindow {
                 if component_name == ComponentName::TopicList && self.size_topic_list == 0 {
                     self.toggle_topic_list();
                 }
+                if component_name == ComponentName::ChatList && self.size_chat_list == 0 {
+                    self.toggle_chat_list();
+                }
                 if component_name == ComponentName::ArchiveList {
                     self.show_archive_list();
                 }
@@ -792,6 +840,7 @@ impl Component for CoreWindow {
                 }
             }
             // An open popup keeps the focus: the pane has it once it closes
+            Action::Restyle(_) => self.follow_look(),
             Action::FocusUnderPopup(pane) => {
                 if self.active_popup.is_some() {
                     self.focus_before_popup = Some(pane);
@@ -968,17 +1017,19 @@ impl Component for CoreWindow {
             self.last_focusable_areas.insert(pane, pane_area);
         }
         self.draw_child(ComponentName::ChatList, frame, areas.chat_list)?;
-        if vm.archive_list > 0 {
+        if areas.archive_list.width > 0 {
             self.draw_child(ComponentName::ArchiveList, frame, areas.archive_list)?;
         }
-        if vm.topic_list > 0 {
+        if areas.topic_list.width > 0 {
             self.draw_child(ComponentName::TopicList, frame, areas.topic_list)?;
         }
         self.draw_child(ComponentName::Chat, frame, areas.chat)?;
         if vm.reply_rows.is_some() {
             self.draw_child(ComponentName::ReplyMessage, frame, areas.reply)?;
         }
-        self.draw_child(ComponentName::Prompt, frame, areas.prompt)?;
+        if vm.prompt_rows > 0 {
+            self.draw_child(ComponentName::Prompt, frame, areas.prompt)?;
+        }
         // The popup over everything
         if let Some(popup) = self.active_popup {
             self.draw_child(popup, frame, area)?;

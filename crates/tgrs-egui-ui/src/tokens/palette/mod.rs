@@ -1,16 +1,19 @@
 //! The colors, from the shared design tokens.
 
-use std::sync::OnceLock;
+use std::cell::Cell;
 
 use egui::Color32;
 
 /// `0xRRGGBBAA` as egui's color.
-fn rgba(color: u32) -> Color32 {
+pub fn rgba(color: u32) -> Color32 {
     let [r, g, b, a] = color.to_be_bytes();
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 
-static PALETTE: OnceLock<Palette> = OnceLock::new();
+thread_local! {
+    /// egui draws on one thread.
+    static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };
+}
 
 /// Tokens of the colors of people, by their ID.
 const PEERS: [&str; 8] = [
@@ -19,6 +22,7 @@ const PEERS: [&str; 8] = [
 
 macro_rules! palette {
     ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        #[derive(Clone, Copy)]
         struct Palette {
             $($role: Color32,)*
             peers: [Color32; PEERS.len()],
@@ -29,12 +33,13 @@ macro_rules! palette {
 
         impl NightPalette {
             /// Takes every color from `color`, which knows them by token name as
-            /// `0xRRGGBBAA`. Has to run before anything is drawn; only the first call counts.
+            /// `0xRRGGBBAA`. Has to run before anything is drawn, on the same thread; what is
+            /// drawn after another call has its colors.
             pub fn install(color: impl Fn(&str) -> u32) {
-                PALETTE.get_or_init(|| Palette {
+                PALETTE.set(Some(Palette {
                     $($role: rgba(color($token)),)*
                     peers: PEERS.map(|token| rgba(color(token))),
-                });
+                }));
             }
 
             $($(#[$doc])* pub fn $role() -> Color32 {
@@ -53,18 +58,28 @@ palette! {
     surface_hover = "surface.hover",
     /// Inputs, panels and hovered icon buttons.
     surface_elevated = "surface.elevated",
+    /// Hovered, what is drawn on that.
+    surface_elevated_hover = "surface.elevatedHover",
     /// The open chat.
     surface_selected = "surface.active",
     /// The open chat, hovered.
     surface_selected_hover = "surface.activeHover",
     /// Hairline between panes.
     border = "surface.border",
+    /// Lines inside a panel or a menu.
+    separator = "surface.separator",
     /// Border of menus and popovers.
     popover_border = "surface.popoverBorder",
     /// Text.
     text_primary = "text.primary",
     /// Less important text, and icons.
     text_secondary = "text.secondary",
+    /// Times in the chat list.
+    text_date = "text.date",
+    /// A folder's icon and name.
+    folder = "text.sidebar",
+    /// Those of the open folder.
+    folder_active = "text.sidebarActive",
     /// Text on an accent or a picture.
     on_accent = "text.onAccent",
     /// Time in an incoming bubble.
@@ -75,6 +90,8 @@ palette! {
     accent = "accent.primary",
     /// The blue, hovered.
     accent_hover = "accent.primaryHover",
+    /// The button for the main thing to do.
+    button = "accent.button",
     /// Links, active tabs and the send icon.
     accent_text = "text.accent",
     /// Incoming bubble.
@@ -89,6 +106,10 @@ palette! {
     badge_muted = "accent.unreadMuted",
     /// Behind dates between messages.
     date_pill = "message.serviceBg",
+    /// Beside a quote in an incoming bubble.
+    reply_bar_in = "message.inReplyBar",
+    /// Beside a quote in an outgoing bubble.
+    reply_bar_out = "message.outReplyBar",
     /// Behind a quote in a bubble.
     reply_bg = "message.replyBg",
     /// Behind code in a bubble.
@@ -97,6 +118,10 @@ palette! {
     spoiler = "message.spoiler",
     /// What destroys something, and errors.
     danger = "accent.danger",
+    /// The word before a draft.
+    draft = "accent.draft",
+    /// The round buttons over the messages.
+    to_down = "surface.toDown",
     /// Someone online.
     online = "accent.online",
     /// Selected text.
@@ -110,8 +135,11 @@ impl NightPalette {
     }
 }
 
-fn palette() -> &'static Palette {
+fn palette() -> Palette {
     PALETTE
         .get()
         .expect("NightPalette::install runs before anything is drawn")
 }
+
+#[cfg(test)]
+mod tests;

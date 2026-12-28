@@ -2,18 +2,26 @@
 //! side panel (the open menu, the picker or the drawer), each drawing a session view model.
 
 pub mod auth;
+mod buttons;
 pub mod chat;
 pub mod overlays;
 pub mod sidebar;
 
+use tgrs_app::theme::panels::{Panel, Side};
 use tgrs_xilem_ui::{
-    atoms::{divider::v_divider, status_banner::status_banner},
+    atoms::{
+        divider::{h_divider, v_divider},
+        status_banner::status_banner,
+    },
     focus::focus_scope,
     tokens::Theme,
 };
 use xilem::{
     WidgetView,
-    masonry::{layout::Length, properties::types::CrossAxisAlignment},
+    masonry::{
+        layout::{Dim, Length},
+        properties::types::CrossAxisAlignment,
+    },
     style::Style,
     view::{FlexExt, flex_col, flex_row, sized_box, task},
 };
@@ -23,8 +31,41 @@ use crate::{
     state::{AppState, XEvent},
 };
 
-/// Width of the side panel.
-const PANEL_WIDTH: f64 = 340.0;
+/// A view of any kind.
+type Any = Box<xilem::AnyWidgetView<AppState>>;
+
+/// `view` as a panel `size` wide at the left or right `side` of the window, with a line to
+/// the rest of it.
+fn beside(
+    view: impl WidgetView<AppState>,
+    size: f32,
+    side: Side,
+    theme: Theme,
+) -> impl WidgetView<AppState> {
+    let line = |shown: bool| shown.then(|| v_divider(theme));
+    let view = sized_box(view).width(Length::px(f64::from(size)));
+    flex_row((line(side == Side::Right), view, line(side != Side::Right)))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO)
+}
+
+/// `view` as a bar at the top or bottom `side`, with a line to the rest; `size` high if it
+/// has one.
+fn across(
+    view: impl WidgetView<AppState>,
+    size: Option<f32>,
+    side: Side,
+    theme: Theme,
+) -> impl WidgetView<AppState> {
+    let line = |shown: bool| shown.then(|| h_divider(theme));
+    let high = size.map_or(Dim::Auto, |size| Length::px(f64::from(size)).into());
+    let view = sized_box(view)
+        .height(high)
+        .background_color(theme.palette.surface);
+    flex_col((line(side == Side::Bottom), view, line(side != Side::Bottom)))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO)
+}
 
 /// The root view.
 pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
@@ -47,16 +88,21 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     } else {
         auth::auth_screen(state, theme).boxed()
     };
-    let status = state
-        .session
-        .status
-        .as_ref()
-        .map(|s| status_banner(s.text.clone(), s.is_error, theme));
+    let panels = &state.settings.theme.panels;
+    let place = panels.get(Panel::Status);
+    let status = state.session.status_shown(panels).map(|status| {
+        let status = status_banner(status.text.clone(), status.is_error, theme);
+        across(status, Some(place.size), place.side, theme)
+    });
+    let (over, under) = match place.side {
+        Side::Top => (status, None),
+        _ => (None, status),
+    };
 
     let ui = focus_scope(
-        flex_col((body.flex(1.0), status))
+        flex_col((over, body.flex(1.0), under))
             .cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .gap(Length::px(0.0))
+            .gap(Length::ZERO)
             .background_color(theme.palette.bg),
     );
     xilem::core::fork(ui, backend_task)
@@ -64,26 +110,33 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
 
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
     state.chat_list = Some(state.session.chat_list_vm());
-    let folders_rail = sidebar::folders_rail_view(state, theme);
-    let sidebar = sidebar::sidebar_view(state, theme);
+    let left = panels_beside(state, Side::Left, theme);
+    let mut right = panels_beside(state, Side::Right, theme);
+    right.reverse();
     let chat = chat::chat_pane_view(state, theme);
-    let panel = overlays::side_panel(state).map(|o| {
-        flex_row((
-            v_divider(theme),
-            sized_box(o).width(Length::px(PANEL_WIDTH)),
-        ))
+    flex_row((left, chat.flex(1.0), right))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::px(0.0))
-    });
+        .gap(Length::ZERO)
+}
 
-    flex_row((
-        sized_box(folders_rail).width(Length::px(68.0)),
-        v_divider(theme),
-        sized_box(sidebar).width(Length::px(state.settings.gui.sidebar_width)),
-        v_divider(theme),
-        chat.flex(1.0),
-        panel,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-    .gap(Length::px(0.0))
+/// The panels at the left or right `side` of the window, from its edge inwards.
+fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Any> {
+    let places = state.settings.theme.panels.clone();
+    let panels = state.session.panels_at(&places, side);
+    // Xilem draws no popovers: menus and the picker have the place of the info panel
+    let popover = overlays::is_popover_open(state);
+    let shown = |panel| panels.contains(&panel) || (panel == Panel::Info && popover);
+    let panels = places.at(side, shown);
+    let mut drawn = Vec::new();
+    for panel in panels {
+        let size = places.get(panel).size;
+        let view = match panel {
+            Panel::Folders => Some(sidebar::folders_rail_view(state, theme).boxed()),
+            Panel::Chats => Some(sidebar::sidebar_view(state, theme)),
+            Panel::Info => overlays::side_panel(state),
+            Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => None,
+        };
+        drawn.extend(view.map(|view| beside(view, size, side, theme).boxed()));
+    }
+    drawn
 }

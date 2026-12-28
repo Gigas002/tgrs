@@ -13,6 +13,7 @@ fn a_bold_font_comes_before_the_regular_one() {
         text: file(),
         bold: file(),
         code: None,
+        own: Vec::new(),
         fallback: file().into_iter().chain(file()).collect(),
     });
     let bold = &all.families[&FontFamily::Name(BOLD.into())];
@@ -29,4 +30,29 @@ fn a_bold_font_comes_before_the_regular_one() {
 fn bold_text_has_a_font_without_any_of_the_system() {
     let all = definitions(Fonts::default());
     assert!(!all.families[&FontFamily::Name(BOLD.into())].is_empty());
+}
+
+#[test]
+fn a_family_of_an_element_is_there_even_without_its_font() {
+    let own = |family: &str, file: Option<FontFile>| OwnFont {
+        family: family.to_owned(),
+        regular: file,
+        bold: None,
+    };
+    let file = FontFile {
+        data: Arc::new(Vec::new()),
+        index: 0,
+        axes: Vec::new(),
+    };
+    let all = definitions(Fonts {
+        own: vec![own("Inter", Some(file)), own("Missing", None)],
+        ..Fonts::default()
+    });
+    let plain = &all.families[&FontFamily::Proportional];
+    let inter = &all.families[&family_name("Inter", false)];
+    assert_eq!(&inter[1..], &plain[..]);
+    assert_eq!(&all.families[&family_name("Missing", false)], plain);
+    for family in ["Inter", "Missing"] {
+        assert!(!all.families[&family_name(family, true)].is_empty());
+    }
 }

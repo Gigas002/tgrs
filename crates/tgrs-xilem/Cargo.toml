@@ -43,5 +43,8 @@ xilem.workspace = true
 imaging_vello_gpu.workspace = true
 masonry_winit.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

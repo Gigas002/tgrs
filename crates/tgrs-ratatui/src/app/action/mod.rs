@@ -1,13 +1,12 @@
 use std::str::FromStr;
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use ratatui::layout::Rect;
 use tgrs_app::session::{
     Action as SessionAction, Input, MessageOp, Open, timeline::TimelineScroll,
 };
 use tgrs_core::model::ChatCommand;
 
-use crate::{app::error::AppError, ui::component_name::ComponentName};
+use crate::{app::error::AppError, settings::look::Restyled, ui::component_name::ComponentName};
 
 /// Something to do with one chat message, from a chat key or the message actions menu.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
@@ -205,13 +204,13 @@ pub enum Action {
     FocusGained,
     /// A key pressed, not bound to anything.
     Key(KeyCode, Modifiers),
-    /// The area of the whole screen, for the status bar.
-    UpdateArea(Rect),
 
     /// Something for the shared session.
     Session(SessionAction),
     /// The session changed.
     SessionChanged,
+    /// `theme.toml` was saved.
+    Restyle(Box<Restyled>),
     /// The session set a text box's text.
     SetInput(Input, String),
     /// The session moved in the chat.
@@ -350,6 +349,8 @@ pub enum Action {
 
     /// A short message to show in the status bar.
     StatusMessage(String),
+    /// The same for what went wrong: a hidden status bar shows it too.
+    ErrorMessage(String),
     /// Send what the prompt holds.
     PromptSendMessage,
     /// Copy the selected text of the prompt.

@@ -212,7 +212,7 @@ impl Component for LeaderMenu {
 
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
         if let Some(vm) = view_model::build(self) {
-            self.last_layout = Some(view::draw(frame, area, self.app_context.theme(), &vm));
+            self.last_layout = Some(view::draw(frame, area, &self.app_context.look().theme, &vm));
         }
         Ok(())
     }

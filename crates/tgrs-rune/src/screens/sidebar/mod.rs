@@ -4,9 +4,12 @@
 use std::{borrow::Cow, rc::Rc};
 
 use rune::{El, GrowthSpec, PointerPress, ScrollSpec, Tx, col, el, row};
-use tgrs_app::session::{
-    Action, Input, Menu, Open,
-    view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+use tgrs_app::{
+    session::{
+        Action, Input, Menu,
+        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+    },
+    theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
@@ -14,19 +17,17 @@ use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face},
         button::{icon_button, pressable},
-        label::{line, strong, strong_line, text},
+        label::{strong, text, titles},
         tag::badge,
         text_box::Look,
     },
     icons::icon,
     molecules::row::{ChatRow, chat_row, chat_row_height},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
+use super::beside;
 use crate::app::{TelegramApp, run};
-
-/// Width of the folders rail.
-const RAIL: f32 = 68.0;
 
 /// A list that scrolls in what is left of a column.
 fn list(key: &'static str) -> El {
@@ -38,45 +39,63 @@ fn list(key: &'static str) -> El {
 }
 
 impl TelegramApp {
-    /// How wide [`Self::sidebar`] is.
-    pub(crate) fn sidebar_width(&self) -> f32 {
-        let list = self.settings.gui.sidebar_width as f32;
-        match self.session.chat_list_vm().topics {
-            Some(_) => list,
-            None => list + RAIL,
-        }
+    /// The panels at the left or right `side` of the window with their widths, from the edge
+    /// inwards.
+    pub(crate) fn beside(&self, side: Side) -> Vec<(f32, El)> {
+        let panels = &self.settings.theme.panels;
+        let drawn = |panel: Panel| {
+            let size = panels.get(panel).size;
+            // Built anew at the other side: a virtual list that moves fails a check of Rune's
+            let key = format!("{} {side:?}", panel.name());
+            let place = beside(size, side).key(key);
+            let panel = match panel {
+                Panel::Folders => self.folders(place),
+                Panel::Chats => self.chat_list(place),
+                Panel::Info => self.drawer(place)?,
+                Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => return None,
+            };
+            Some((size, panel))
+        };
+        let panels = self.session.panels_at(panels, side);
+        panels.into_iter().filter_map(drawn).collect()
     }
 
-    pub(crate) fn sidebar(&self) -> El {
+    fn folders(&self, place: El) -> El {
         let vm = self.session.chat_list_vm();
-        let pane = col()
-            .w(self.settings.gui.sidebar_width as f32)
-            .fill(P::surface())
-            .border_sides([0.0, 1.0, 0.0, 0.0], P::border());
-        if let Some(topics) = vm.topics {
-            return pane.key("topics").children(topics_pane(topics));
-        }
-        let menu = icon_button(Icon::Menu.path(), vm.menu_open);
-        let rail = col()
-            .w(RAIL)
+        let [above, below] = self.buttons(Panel::Folders);
+        let folders = col().gap(4.0).children(vm.folders.iter().map(folder_tab));
+        place
+            .fill(P::bg())
             .px(5.0)
             .py(10.0)
             .gap(4.0)
             .items_center()
-            .child(menu.on_press(run(Action::Open(Open::MainMenu))))
-            .child(
-                list("folders")
-                    .w_full()
-                    .child(col().gap(4.0).children(vm.folders.iter().map(folder_tab))),
-            );
+            .children(above)
+            .child(list("folder-list").w_full().child(folders))
+            .children(below)
+    }
+
+    fn chat_list(&self, place: El) -> El {
+        let vm = self.session.chat_list_vm();
+        if let Some(topics) = vm.topics {
+            let height = self.settings.theme.panels.get(Panel::Header).size;
+            return place.key("topics").children(topics_pane(topics, height));
+        }
         let filter = self.text_box(Input::ChatFilter, t!("gui-search"), Look::Search);
-        let filter = row().h(54.0).px(12.0).items_center().child(filter);
-        let pane = pane.child(filter).child(chats(vm.chats));
-        row().key("sidebar").child(rail).child(pane)
+        let [before, after] = self.buttons(Panel::Chats);
+        let filter = row()
+            .h(54.0)
+            .px(12.0)
+            .gap(2.0)
+            .items_center()
+            .children(before)
+            .child(filter.grow(1.0).shrink())
+            .children(after);
+        place.child(filter).child(chats(vm.chats))
     }
 
     fn chat_row(&self, chat: &ChatRowVm) -> El {
-        let show = self.settings.gui.show_avatars;
+        let show = self.settings.theme.chat.avatars;
         let picture = chat.avatar.as_deref().filter(|_| show);
         let picture = picture.and_then(|path| self.picture(path, 44.0));
         let avatar = show.then(|| Avatar {
@@ -102,7 +121,7 @@ impl TelegramApp {
         })
         .on_press(run(Action::OpenChat(chat_id)))
         .on_secondary_press(move |app: &mut Self, at: PointerPress, _: &mut Tx| {
-            app.open_menu(Menu::Chat { chat_id }, at.x, at.y);
+            app.open_menu(Menu::Chat { chat_id }, [at.x, at.y, 0.0, 0.0]);
         })
     }
 }
@@ -127,16 +146,11 @@ fn chats(chats: Vec<ChatRowVm>) -> El {
     list("chats").child(rows)
 }
 
-fn topics_pane(vm: TopicListVm) -> [El; 2] {
+fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
     let back = icon_button(Icon::Back.path(), false);
-    let title = col()
-        .grow(1.0)
-        .shrink()
-        .gap(1.0)
-        .child(strong_line(vm.title, Size::body(), P::text_primary()))
-        .child(line(vm.subtitle, Size::small(), P::text_secondary()));
+    let title = titles(vm.title, vm.subtitle, P::text_secondary());
     let head = row()
-        .h(56.0)
+        .h(height)
         .px(10.0)
         .gap(Size::sm())
         .items_center()
@@ -181,14 +195,14 @@ fn topics_pane(vm: TopicListVm) -> [El; 2] {
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
 fn folder_tab(folder: &FolderVm) -> El {
     let (fg, bg) = if folder.active {
-        (P::accent_text(), P::surface_elevated())
+        (P::folder_active(), P::surface_elevated())
     } else {
-        (P::text_secondary(), P::bg())
+        (P::folder(), P::bg())
     };
     let label = if folder.active {
-        strong(folder.label, Size::micro(), fg)
+        strong(folder.label, Typeface::folder(), fg)
     } else {
-        text(folder.label, Size::micro(), fg)
+        text(folder.label, Typeface::folder(), fg)
     };
     let mut tab = pressable(col().w_full().h(50.0).gap(3.0).center())
         .key(folder.label.to_string())

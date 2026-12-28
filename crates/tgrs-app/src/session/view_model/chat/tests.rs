@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     bridge::demo::CHAT_ALICE,
-    session::{Action, Open, test_support::Harness},
+    session::{Action, test_support::Harness},
 };
 
 #[test]
@@ -12,7 +12,7 @@ fn header_names_the_open_chat() {
         (vm.header.chat_id, vm.header.title.as_str()),
         (CHAT_ALICE, "Alice")
     );
-    assert!(!vm.header.is_forum && !vm.is_group);
+    assert!(!vm.is_group);
     assert!(vm.selection.is_none());
     assert!(!vm.corner.down);
     assert!(h.session.chat_vm(false).unwrap().corner.down);
@@ -26,14 +26,6 @@ fn selection_replaces_the_header_actions() {
     let bar = h.session.chat_vm(true).unwrap().selection.unwrap();
     assert_eq!(bar.forward, "Forward (2)");
     assert_eq!(bar.delete, "Delete (2)");
-}
-
-#[test]
-fn header_flags_follow_open_overlays() {
-    let mut h = Harness::new();
-    h.act(Action::Open(Open::Profile(CHAT_ALICE)));
-    let vm = h.session.chat_vm(true).unwrap();
-    assert!(vm.header.profile_open && !vm.header.search_open);
 }
 
 #[test]

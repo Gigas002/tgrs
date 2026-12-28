@@ -720,3 +720,38 @@ fn ctrl_clicks_and_drags_select_messages() {
     h.act(Action::MessageDrag(4));
     assert_eq!(h.session.timeline.selected_ids(), [2, 3, 4]);
 }
+
+#[test]
+fn the_status_bar_tells_what_became_of_the_theme() {
+    let mut h = Harness::new();
+    let mut told = |change| {
+        h.session.tell_theme(&change);
+        h.session.status.clone().unwrap()
+    };
+    let theme = |skipped: &[&str]| {
+        let skipped = skipped.iter().map(|entry| (*entry).to_owned());
+        Change::Theme(Box::default(), skipped.collect())
+    };
+    let status = told(theme(&[]));
+    assert_eq!(
+        (status.text.as_str(), status.is_error),
+        ("Theme applied", false)
+    );
+    let status = told(theme(&["[chat] foo is unknown", "[x] is unknown"]));
+    assert!(status.is_error);
+    assert!(
+        status.text.contains("2 entries: [chat] foo"),
+        "{}",
+        status.text
+    );
+    let status = told(Change::Broken("no TOML\n  |\n1 | [x".to_owned()));
+    assert!(
+        status.is_error && status.text.ends_with("no TOML"),
+        "{}",
+        status.text
+    );
+    let mut wide = crate::theme::Theme::default();
+    wide.chat.media_max_width = 500.0;
+    told(Change::Theme(Box::new(wide), Vec::new()));
+    assert_eq!(h.session.config.media_max_width, 500.0);
+}

@@ -137,8 +137,6 @@ pub struct ComposerVm {
     pub inline: Option<InlinePanelVm>,
     /// The picker, when open.
     pub picker: Option<PickerVm>,
-    /// Silent sending is on.
-    pub silent: bool,
 }
 
 impl Session {
@@ -267,7 +265,6 @@ impl Session {
             banner,
             inline,
             picker,
-            silent: c.silent,
         }
     }
 }

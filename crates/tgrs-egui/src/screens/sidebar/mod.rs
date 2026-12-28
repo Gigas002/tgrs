@@ -1,32 +1,37 @@
 //! The folders rail, the chat list and a forum's topic list, drawn from the session's
-//! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
+//! [`ChatListVm`].
 
 use egui::{
-    Align, Align2, CentralPanel, CornerRadius, Frame, Layout, Margin, Panel, Rect, Role,
-    ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, CentralPanel, Frame, Layout, Margin, Panel, Rect, Role, ScrollArea, Sense, Ui,
+    Vec2, WidgetInfo, pos2, vec2,
 };
-use tgrs_app::session::{
-    Action, Input, Menu, Open,
-    view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+use tgrs_app::{
+    session::{
+        Action, Input, Menu,
+        view_model::chat_list::{ChatListVm, ChatRowVm, FolderVm, TopicListVm},
+    },
+    theme::panels::{self, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face},
         button::{icon_button, pointing},
-        label::{bold_font, line, strong, text},
+        tag::{paint_badge, unread_colors},
         text_box::Look,
     },
     icons::icon,
-    molecules::row::{ChatRow, chat_row},
-    tokens::{NightPalette as P, Size},
+    molecules::{
+        row::{ChatRow, chat_row, chat_row_height},
+        title::title,
+    },
+    tokens::{NightPalette as P, Size, Typeface, bold},
 };
 use tgrs_i18n::t;
 
+use super::{panel_at, title_lines};
 use crate::app::TelegramApp;
 
-/// Width of the folders rail.
-const RAIL: f32 = 68.0;
 /// Height of a folder in the rail.
 const FOLDER: f32 = 50.0;
 
@@ -36,31 +41,35 @@ fn pane(margin: Margin) -> Frame {
 }
 
 impl TelegramApp {
-    pub(crate) fn sidebar(&mut self, ui: &mut Ui) {
+    /// The panels beside the open chat.
+    pub(crate) fn beside(&mut self, ui: &mut Ui) {
         let vm = self.session.chat_list_vm();
-        let width = self.settings.gui.sidebar_width as f32;
-        if let Some(topics) = vm.topics {
-            Panel::left("sidebar")
-                .exact_size(width)
-                .resizable(false)
-                .frame(pane(Margin::ZERO))
-                .show(ui, |ui| self.topics(ui, topics));
-            return;
+        for side in [Side::Left, Side::Right] {
+            let shown = self.session.panels_at(&self.settings.theme.panels, side);
+            for panel in shown {
+                let size = self.settings.theme.panels.get(panel).size;
+                let at = panel_at(side, panel.name()).exact_size(size);
+                match panel {
+                    panels::Panel::Folders => self.folders(ui, at, &vm),
+                    panels::Panel::Chats => self.chat_list(ui, at, &vm),
+                    panels::Panel::Info => self.drawer(ui, at),
+                    _ => {}
+                }
+            }
         }
+    }
 
-        Panel::left("folders")
-            .exact_size(RAIL)
-            .resizable(false)
-            .frame(
-                Frame::new()
-                    .fill(P::bg())
-                    .inner_margin(Margin::symmetric(5, 10)),
-            )
-            .show(ui, |ui| {
+    fn folders(&mut self, ui: &mut Ui, panel: Panel, vm: &ChatListVm) {
+        let frame = Frame::new()
+            .fill(P::bg())
+            .inner_margin(Margin::symmetric(5, 10));
+        let above = self.buttons_of(panels::Panel::Folders, |place| &place.left);
+        let below = self.buttons_of(panels::Panel::Folders, |place| &place.right);
+        panel.frame(frame).show(ui, |ui| {
+            ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
+                self.buttons(ui, below.iter().rev());
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                    if icon_button(ui, Icon::Menu.path(), vm.menu_open).clicked() {
-                        self.out.push(Action::Open(Open::MainMenu));
-                    }
+                    self.buttons(ui, &above);
                     ScrollArea::vertical().show(ui, |ui| {
                         for folder in &vm.folders {
                             if folder_tab(ui, folder).clicked() {
@@ -70,31 +79,40 @@ impl TelegramApp {
                     });
                 });
             });
+        });
+    }
 
-        Panel::left("sidebar")
-            .exact_size(width)
-            .resizable(false)
-            .frame(pane(Margin::ZERO))
-            .show(ui, |ui| {
-                Panel::top("chat-filter")
-                    .exact_size(54.0)
-                    .frame(pane(Margin::symmetric(12, 0)))
-                    .show(ui, |ui| {
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+    fn chat_list(&mut self, ui: &mut Ui, panel: Panel, vm: &ChatListVm) {
+        panel.frame(pane(Margin::ZERO)).show(ui, |ui| {
+            if let Some(topics) = &vm.topics {
+                self.topics(ui, topics);
+                return;
+            }
+            let before = self.buttons_of(panels::Panel::Chats, |place| &place.left);
+            let after = self.buttons_of(panels::Panel::Chats, |place| &place.right);
+            Panel::top("chat-filter")
+                .exact_size(54.0)
+                .frame(pane(Margin::symmetric(12, 0)))
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        self.buttons(ui, &before);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            self.buttons(ui, after.iter().rev());
                             let filter = self.session.sidebar.filter.clone();
                             let hint = t!("gui-search");
                             self.text_box(ui, Input::ChatFilter, &filter, hint, Look::Search);
                         });
                     });
-                CentralPanel::default()
-                    .frame(pane(Margin::ZERO))
-                    .show(ui, |ui| self.chats(ui, &vm.chats));
-            });
+                });
+            CentralPanel::default()
+                .frame(pane(Margin::ZERO))
+                .show(ui, |ui| self.chats(ui, &vm.chats));
+        });
     }
 
     fn chats(&mut self, ui: &mut Ui, chats: &[ChatRowVm]) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let height = 46.0 + Size::sm() * 2.0;
+        let height = chat_row_height();
         let area = ScrollArea::vertical().auto_shrink(false);
         area.show_rows(ui, height, chats.len(), |ui, range| {
             self.out.extend(self.session.chat_shown(range.end));
@@ -109,7 +127,7 @@ impl TelegramApp {
             // Remembered, to be forgotten with the others
             let _ = self.picture(path);
         }
-        let avatar = self.settings.gui.show_avatars.then(|| Avatar {
+        let avatar = self.settings.theme.chat.avatars.then(|| Avatar {
             face: match &chat.avatar {
                 Some(path) => Face::File(path),
                 None => Face::Text(&chat.initials),
@@ -140,9 +158,10 @@ impl TelegramApp {
         }
     }
 
-    fn topics(&mut self, ui: &mut Ui, vm: TopicListVm) {
+    fn topics(&mut self, ui: &mut Ui, vm: &TopicListVm) {
+        let height = self.settings.theme.panels.get(panels::Panel::Header).size;
         Panel::top("forum")
-            .exact_size(56.0)
+            .exact_size(height)
             .frame(pane(Margin::symmetric(10, 0)))
             .show(ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -150,12 +169,8 @@ impl TelegramApp {
                     if icon_button(ui, Icon::Back.path(), false).clicked() {
                         self.out.push(Action::CloseForumTopics);
                     }
-                    ui.vertical(|ui| {
-                        ui.add_space(10.0);
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        line(ui, strong(vm.title, Size::body(), P::text_primary()));
-                        line(ui, text(vm.subtitle, Size::small(), P::text_secondary()));
-                    });
+                    let lines = title_lines(vm.title.clone(), &*vm.subtitle, P::text_secondary());
+                    title(ui, 0.0, lines);
                 });
             });
         CentralPanel::default()
@@ -203,15 +218,16 @@ impl TelegramApp {
 
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
 fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(RAIL - 10.0, FOLDER), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), FOLDER), Sense::click());
     let enabled = ui.is_enabled();
     response
         .widget_info(|| WidgetInfo::selected(Role::Button, enabled, folder.active, folder.label));
     let painter = ui.painter();
     let fg = if folder.active {
-        P::accent_text()
+        P::folder_active()
     } else {
-        P::text_secondary()
+        P::folder()
     };
     let bg = match (folder.active, response.hovered() || response.has_focus()) {
         (_, true) => P::surface_hover(),
@@ -221,29 +237,27 @@ fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
     painter.rect_filled(rect, 10.0, bg);
     if folder.active {
         let bar = Rect::from_center_size(rect.left_center() - vec2(3.5, 0.0), vec2(3.0, 28.0));
-        painter.rect_filled(bar, 2.0, P::accent_text());
+        painter.rect_filled(bar, 2.0, fg);
     }
     let at = Rect::from_center_size(pos2(rect.center().x, rect.top() + 17.0), Vec2::splat(20.0));
     icon(folder.icon.path(), 20.0, fg).paint_at(ui, at);
     let font = if folder.active {
-        bold_font(Size::micro())
+        bold(Typeface::folder())
     } else {
-        egui::FontId::proportional(Size::micro())
+        Typeface::folder()
     };
     let label = pos2(rect.center().x, rect.bottom() - 11.0);
     painter.text(label, Align2::CENTER_CENTER, folder.label, font, fg);
     if folder.unread > 0 {
-        let bg = if folder.active {
-            P::badge_unread()
-        } else {
-            P::badge_muted()
-        };
-        let count = folder.unread.to_string();
-        let galley = painter.layout_no_wrap(count, bold_font(Size::micro()), P::on_accent());
-        let size = vec2((galley.size().x + 10.0).max(17.0), galley.size().y + 2.0);
-        let at = Rect::from_min_size(pos2(rect.right() - size.x - 3.0, rect.top() + 3.0), size);
-        painter.rect_filled(at, CornerRadius::same(8), bg);
-        painter.galley(at.center() - galley.size() / 2.0, galley, P::on_accent());
+        let corner = pos2(rect.right() - 3.0, rect.top() + 3.0);
+        let colors = unread_colors(false, !folder.active);
+        paint_badge(
+            ui,
+            Align2::RIGHT_TOP,
+            corner,
+            &folder.unread.to_string(),
+            colors,
+        );
     }
     pointing(ui, response)
 }

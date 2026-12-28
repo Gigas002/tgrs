@@ -11,61 +11,66 @@ use tgrs_app::{
             message::MessageVm,
         },
     },
+    theme::{
+        self,
+        panels::{Panel, Side},
+    },
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
-        button::{chip_button, svg_accent_button, svg_icon_button},
+        button::{corner_button, svg_icon_button, text_button},
         date_pill::date_pill,
-        divider::h_divider,
-        label::{heading_label, label, muted_label},
+        divider::separator,
+        label::{heading_label, label, muted_label, panel_subtitle, panel_title},
         message_text::{MessageText, StyledRun, TextEvent},
+        picture::{self, Fit},
+        text_box::text_box,
     },
+    classes::ClassExt,
     focus::focus_on,
     molecules::{
         action_row::action_row,
         message_card::{LinkCardProps, MessageCardProps, message_card},
     },
     pointer_area::AreaEvent,
-    tokens::{Theme, font::font_family},
+    tokens::{Theme, sides},
 };
 use xilem::{
-    Color, InsertNewline, WidgetView,
+    InsertNewline, WidgetView,
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{
-            Padding,
+            Dimensions, Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, flex_col, flex_row, portal, sized_box, text_input,
-        virtual_scroll, zstack,
+        FlexExt, ScrollDirection, flex_col, flex_row, portal, sized_box, virtual_scroll, zstack,
     },
 };
 
+use super::{Any, across, buttons::buttons};
 use crate::state::AppState;
-
-/// Telegram Desktop's `st::msgMaxWidth`.
-const MSG_MAX_WIDTH: f64 = 430.0;
 
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
     move |s: &mut AppState| s.dispatch(action.clone())
 }
 
-pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidgetView<AppState>> {
+pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let Some(vm) = state.session.chat_vm(state.at_bottom) else {
-        return flex_col((
+        let hint = flex_col((
             date_pill(no_chat().to_owned(), theme),
             muted_label(t!("gui-config-hint").to_owned(), theme),
         ))
         .main_axis_alignment(MainAxisAlignment::Center)
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(theme.spacing.sm))
-        .boxed();
+        .dims(Dimensions::new(Dim::Stretch, Dim::Stretch));
+        return zstack((background(state), hint)).boxed();
     };
     let ChatVm {
         header: h,
@@ -76,13 +81,13 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     } = vm;
     let chat_id = h.chat_id;
 
-    let header: Box<xilem::AnyWidgetView<AppState>> = if let Some(sel) = selection {
+    let header: Any = if let Some(sel) = selection {
         flex_row((
-            chip_button(sel.forward, true, theme, act(Action::ForwardSelected)),
-            chip_button(sel.copy, false, theme, act(Action::CopySelected)),
-            chip_button(sel.delete, false, theme, act(Action::DeleteSelected(true))),
+            text_button(sel.forward, true, theme, act(Action::ForwardSelected)),
+            text_button(sel.copy, false, theme, act(Action::CopySelected)),
+            text_button(sel.delete, false, theme, act(Action::DeleteSelected(true))),
             sized_box(label("")).flex(1.0),
-            chip_button(
+            text_button(
                 sel.cancel.to_owned(),
                 false,
                 theme,
@@ -91,64 +96,26 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(6.0))
-        .padding(Padding::from_vh(Length::px(9.0), Length::px(16.0)))
-        .background_color(theme.palette.surface)
+        .padding(sides([16.0, 0.0]))
         .boxed()
     } else {
+        let (left, right) = buttons(state, Panel::Header, theme);
         flex_row((
+            left,
             flex_col((
-                heading_label(h.title, theme),
-                (!h.subtitle.is_empty()).then(|| {
-                    label(h.subtitle).text_size(theme.typography.small).color(
-                        if h.subtitle_active {
-                            theme.palette.accent_text
-                        } else {
-                            theme.palette.text_secondary
-                        },
-                    )
-                }),
+                panel_title(h.title, theme),
+                (!h.subtitle.is_empty())
+                    .then(|| panel_subtitle(h.subtitle, h.subtitle_active, theme)),
             ))
             .main_axis_alignment(MainAxisAlignment::Center)
             .cross_axis_alignment(CrossAxisAlignment::Start)
             .gap(Length::px(1.0))
             .flex(1.0),
-            h.is_forum.then(|| {
-                svg_icon_button(
-                    Icon::Topics.svg(),
-                    h.topics_open,
-                    theme,
-                    act(Action::ToggleForumTopics(chat_id)),
-                )
-            }),
-            svg_icon_button(
-                Icon::Search.svg(),
-                h.search_open,
-                theme,
-                act(Action::Open(Open::SearchMessages)),
-            ),
-            svg_icon_button(
-                Icon::Pin.svg(),
-                h.pins_open,
-                theme,
-                act(Action::Open(Open::PinnedMessages)),
-            ),
-            svg_icon_button(
-                Icon::Info.svg(),
-                h.profile_open,
-                theme,
-                act(Action::Open(Open::Profile(chat_id))),
-            ),
-            svg_icon_button(
-                Icon::More.svg(),
-                false,
-                theme,
-                act(Action::OpenMenu(Menu::Chat { chat_id })),
-            ),
+            right,
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(4.0))
-        .padding(Padding::from_vh(Length::px(9.0), Length::px(16.0)))
-        .background_color(theme.palette.surface)
+        .padding(sides([16.0, 0.0]))
         .boxed()
     };
 
@@ -176,8 +143,8 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(8.0))
-        .padding(Padding::from_vh(Length::px(4.0), Length::px(14.0)))
-        .background_color(theme.palette.surface)
+        .padding(sides([14.0, 0.0]))
+        .boxed()
     });
 
     let row_count = state.session.timeline.rows.len();
@@ -224,27 +191,17 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     });
 
     let mention_btn = (corner.mentions > 0).then(|| {
-        chip_button(
-            format!("@ {}", corner.mentions),
-            true,
-            theme,
-            act(Action::JumpNextMention),
-        )
+        let next = act(Action::JumpNextMention);
+        corner_button("@".to_owned(), corner.mentions, theme, next)
     });
     let down_btn = corner.down.then(|| {
         let text = if corner.can_return {
-            t!("gui-back").to_owned()
-        } else if corner.unread > 0 {
-            format!("↓ {}", corner.unread)
+            t!("gui-back")
         } else {
-            "↓".to_owned()
+            "↓"
         };
-        chip_button(
-            text,
-            corner.can_return || corner.unread > 0,
-            theme,
-            act(Action::ScrollDownOrReturn(false)),
-        )
+        let down = act(Action::ScrollDownOrReturn(false));
+        corner_button(text.to_owned(), corner.unread, theme, down)
     });
     // Each by itself: a column of them would lie over the messages, and take their clicks
     let above = |bottom: f64| Padding {
@@ -256,21 +213,47 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         .map(|button| sized_box(button).padding(above(if corner.down { 48.0 } else { 12.0 })));
     let down_btn = down_btn.map(|button| sized_box(button).padding(above(12.0)));
 
-    let composer = composer_view(state, theme);
+    let (mut header, mut pinned) = (Some(header), pinned_strip);
+    let places = state.settings.theme.panels.clone();
+    let mut bars = |state: &mut AppState, side| -> Vec<Any> {
+        let panels = state.session.panels_at(&places, side).into_iter();
+        let drawn = panels.filter_map(|panel| {
+            let size = places.get(panel).size;
+            // The composer grows with its text
+            let (view, high) = match panel {
+                Panel::Header => (header.take()?, Some(size)),
+                Panel::Pinned => (pinned.take()?, Some(size)),
+                Panel::Composer => (composer_view(state, size, theme).boxed(), None),
+                _ => return None,
+            };
+            Some(across(view, high, side, theme).boxed())
+        });
+        drawn.collect()
+    };
+    let over = bars(state, Side::Top);
+    let mut under = bars(state, Side::Bottom);
+    under.reverse();
+    let messages = zstack((background(state), timeline, mention_btn, down_btn))
+        .alignment(UnitPoint::BOTTOM_RIGHT);
 
-    flex_col((
-        header,
-        h_divider(theme),
-        pinned_strip,
-        zstack((timeline, mention_btn, down_btn))
-            .alignment(UnitPoint::BOTTOM_RIGHT)
-            .flex(1.0),
-        h_divider(theme),
-        composer,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-    .gap(Length::px(0.0))
-    .boxed()
+    flex_col((over, messages.flex(1.0), under))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO)
+        .boxed()
+}
+
+/// The theme's picture behind the messages, once it is decoded.
+fn background(state: &AppState) -> Option<impl WidgetView<AppState> + use<>> {
+    let background = &state.settings.theme.background;
+    let fit = match background.fit {
+        theme::Fit::Cover => Fit::Cover,
+        theme::Fit::Contain => Fit::Contain,
+        theme::Fit::Stretch => Fit::Stretch,
+        theme::Fit::Tile => Fit::Tile,
+        theme::Fit::Center => Fit::Center,
+    };
+    let picture = state.background.clone()?;
+    Some(picture::background(picture, fit, background.opacity))
 }
 
 fn message_view(
@@ -334,7 +317,6 @@ fn message_view(
             .then(|| t!("gui-open").to_owned()),
         link_card,
         first_link: m.bare_link.as_ref().map(|(_, label)| label.clone()),
-        max_bubble_width: MSG_MAX_WIDTH,
     };
     message_card(
         props,
@@ -419,7 +401,12 @@ fn body_text(m: &MessageVm) -> MessageText {
     }
 }
 
-fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
+/// The composer, at least `size` high.
+fn composer_view(
+    state: &mut AppState,
+    size: f32,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
     let vm = state.session.composer_vm();
 
     let banner = vm.banner.map(|b| {
@@ -440,8 +427,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
         let header = flex_row((
             badge(
                 p.badge.to_owned(),
-                theme.palette.surface_elevated,
-                theme.palette.accent_text,
+                (theme.palette.surface_elevated, theme.palette.accent_text),
                 theme,
             ),
             label(p.title)
@@ -495,7 +481,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
             .constrain_horizontal(true),
         )
         .height(Length::px(180.0));
-        flex_col((h_divider(theme), header, h_divider(theme), body))
+        flex_col((separator(theme), header, separator(theme), body))
             .cross_axis_alignment(CrossAxisAlignment::Stretch)
             .gap(Length::px(0.0))
             .background_color(theme.palette.surface)
@@ -503,53 +489,37 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
 
     let text = state.session.composer.text.clone();
     let focus = state.focus_request(Input::Composer);
-    flex_col((
-        inline_panel,
-        banner,
-        flex_row((
-            svg_icon_button(Icon::Attach.svg(), false, theme, act(Action::PickFiles)),
-            svg_icon_button(
-                Icon::Paste.svg(),
-                false,
-                theme,
-                act(Action::PasteAttachment),
-            ),
-            focus_on(
-                focus,
-                text_input(text, |s: &mut AppState, val| {
-                    s.dispatch(Action::SetComposerText(val));
-                })
-                .font(font_family())
-                .placeholder(vm.placeholder)
-                .insert_newline(InsertNewline::OnShiftEnter)
-                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
-                .background_color(Color::TRANSPARENT)
-                .corner_radius(Length::px(0.0))
-                .padding(Padding::from_vh(Length::px(8.0), Length::px(6.0))),
-                |s: &mut AppState, focused| s.composer_focused = focused,
-            )
-            .flex(1.0),
-            svg_icon_button(
-                Icon::Emoji.svg(),
-                vm.picker.is_some(),
-                theme,
-                act(Action::TogglePicker),
-            ),
-            svg_icon_button(
-                (if vm.silent { Icon::BellOff } else { Icon::Bell }).svg(),
-                vm.silent,
-                theme,
-                act(Action::ToggleSilent),
-            ),
-            svg_accent_button(Icon::Send.svg(), theme, act(Action::SendComposer)),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(4.0))
-        .padding(Padding::from_vh(Length::px(6.0), Length::px(10.0))),
+    let (left, right) = buttons(state, Panel::Composer, theme);
+    let row = flex_row((
+        left,
+        focus_on(
+            focus,
+            text_box(text, vm.placeholder, theme, |s: &mut AppState, val| {
+                s.dispatch(Action::SetComposerText(val));
+            })
+            .insert_newline(InsertNewline::OnShiftEnter)
+            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
+            .with_class("composer")
+            // Only as high as its text, to be in the middle
+            .height(Dim::MaxContent),
+            |s: &mut AppState, focused| s.composer_focused = focused,
+        )
+        .flex(1.0),
+        right,
     ))
-    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-    .gap(Length::px(0.0))
-    .background_color(theme.palette.surface)
+    .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(4.0))
+    .padding(sides([10.0, 0.0]));
+    // As high as the panel, or as its text
+    let least = sized_box(label(""))
+        .width(Length::ZERO)
+        .height(Length::px(f64::from(size)));
+    let row = flex_row((least, row.flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::ZERO);
+    flex_col((inline_panel, banner, row))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(0.0))
 }
 
 fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
@@ -560,7 +530,7 @@ fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + 
             label(s.badge)
                 .text_size(theme.typography.small)
                 .color(theme.palette.accent_text),
-            chip_button(
+            text_button(
                 s.about_label.to_owned(),
                 false,
                 theme,
@@ -578,7 +548,7 @@ fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + 
         (!s.title.is_empty()).then(|| heading_label(s.title.clone(), theme)),
         (!s.body.is_empty()).then(|| muted_label(s.body.clone(), theme)),
         s.has_action.then(|| {
-            chip_button(
+            text_button(
                 s.button_text.clone(),
                 true,
                 theme,

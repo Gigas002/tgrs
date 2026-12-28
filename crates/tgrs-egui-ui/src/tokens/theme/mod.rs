@@ -11,13 +11,11 @@ use egui::{
     vec2,
 };
 
-use super::{NightPalette as P, Size};
+use super::{Control, NightPalette as P, Size, Typeface, typeface::family_name};
 
 /// The font family of bold text; egui has no font weights.
 pub const BOLD: &str = "bold";
 
-/// Corners of buttons and menu items.
-const RADIUS: u8 = 8;
 /// Corners of menus and popovers.
 const RADIUS_LARGE: u8 = 10;
 
@@ -40,8 +38,20 @@ pub struct Fonts {
     pub bold: Option<FontFile>,
     /// Of code.
     pub code: Option<FontFile>,
+    /// Of the elements that have a family of their own.
+    pub own: Vec<OwnFont>,
     /// For what the font of a text lacks, the first that has it first.
     pub fallback: Vec<FontFile>,
+}
+
+/// A family some elements have. One the system lacks is the app's.
+pub struct OwnFont {
+    /// What the elements call it.
+    pub family: String,
+    /// Its regular font.
+    pub regular: Option<FontFile>,
+    /// Its bold one.
+    pub bold: Option<FontFile>,
 }
 
 fn add(fonts: &mut FontDefinitions, name: &str, file: FontFile) {
@@ -71,6 +81,19 @@ fn definitions(fonts: Fonts) -> FontDefinitions {
     let regular = all.families[&FontFamily::Proportional].clone();
     all.families.insert(bold.clone(), regular);
     prefer(&mut all, bold, BOLD, fonts.bold);
+    for own in fonts.own {
+        for (is_bold, file) in [(false, own.regular), (true, own.bold)] {
+            let family = family_name(&own.family, is_bold);
+            let plain = if is_bold {
+                FontFamily::Name(BOLD.into())
+            } else {
+                FontFamily::Proportional
+            };
+            let others = all.families[&plain].clone();
+            all.families.insert(family.clone(), others);
+            prefer(&mut all, family.clone(), &family.to_string(), file);
+        }
+    }
     for (at, file) in fonts.fallback.into_iter().enumerate() {
         let name = format!("fallback {at}");
         add(&mut all, &name, file);
@@ -81,38 +104,54 @@ fn definitions(fonts: Fonts) -> FontDefinitions {
     all
 }
 
-/// Makes egui's widgets use the palette, the sizes and the `fonts`, and lets it load the
-/// app's pictures. Has to run after [`NightPalette::install`](P::install) and
-/// [`Size::install`].
-pub fn install_theme(ctx: &Context, fonts: Fonts) {
+/// Draws text in `fonts` from the next pass on, and lets egui load the app's pictures.
+pub fn install_fonts(ctx: &Context, fonts: Fonts) {
     egui_extras::install_image_loaders(ctx);
     ctx.set_fonts(definitions(fonts));
+}
+
+/// Makes egui's widgets use the palette and the sizes. Has to run after each
+/// [`NightPalette::install`](P::install), [`Size::install`], [`Typeface::install`] and
+/// [`Control::install`].
+pub fn install_style(ctx: &Context) {
+    let menu = Control::Menu.style();
     ctx.set_theme(Theme::Dark);
     ctx.all_styles_mut(|style| {
         for (kind, size) in [
             (TextStyle::Small, Size::micro()),
             (TextStyle::Body, Size::body()),
-            (TextStyle::Button, Size::body()),
             (TextStyle::Heading, Size::heading()),
         ] {
             style.text_styles.insert(kind, FontId::proportional(size));
         }
-        style
-            .text_styles
-            .insert(TextStyle::Monospace, FontId::monospace(Size::body()));
+        for (kind, font) in [
+            (TextStyle::Button, Typeface::button()),
+            (TextStyle::Monospace, Typeface::code()),
+        ] {
+            style.text_styles.insert(kind, font);
+        }
 
         style.interaction.selectable_labels = false;
         style.spacing.item_spacing = vec2(Size::xs(), Size::xs());
         style.spacing.button_padding = vec2(12.0, 6.0);
         style.spacing.scroll = ScrollStyle::floating();
+        if let Some(padding) = menu.padding {
+            style.spacing.menu_margin = padding.into();
+        }
 
         let v = &mut style.visuals;
         v.override_text_color = Some(P::text_primary());
         v.panel_fill = P::bg();
-        v.window_fill = P::surface();
-        v.window_stroke = Stroke::new(1.0, P::popover_border());
-        v.window_corner_radius = CornerRadius::same(RADIUS_LARGE);
-        v.menu_corner_radius = CornerRadius::same(RADIUS_LARGE);
+        v.window_fill = menu.background.unwrap_or_else(P::surface);
+        v.window_stroke = match menu.stroke() {
+            Stroke::NONE => Stroke::new(1.0, P::popover_border()),
+            border => border,
+        };
+        let radius = menu
+            .radius
+            .map_or(CornerRadius::same(RADIUS_LARGE), Into::into);
+        v.window_corner_radius = radius;
+        v.menu_corner_radius = radius;
         v.popup_shadow = Shadow {
             offset: [0, 6],
             blur: 18,
@@ -131,12 +170,12 @@ pub fn install_theme(ctx: &Context, fonts: Fonts) {
             bg_fill: bg,
             weak_bg_fill: bg,
             bg_stroke: border,
-            corner_radius: CornerRadius::same(RADIUS),
+            corner_radius: Size::radius().into(),
             fg_stroke: Stroke::new(1.0, P::text_primary()),
             expansion: 0.0,
         };
         let focus = Stroke::new(1.0, P::accent());
-        v.widgets.noninteractive = widget(P::surface(), Stroke::new(1.0, P::popover_border()));
+        v.widgets.noninteractive = widget(P::surface(), Stroke::new(1.0, P::separator()));
         v.widgets.inactive = widget(P::surface_elevated(), Stroke::NONE);
         v.widgets.hovered = widget(P::surface_hover(), Stroke::NONE);
         v.widgets.active = widget(P::surface_hover(), focus);

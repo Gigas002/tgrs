@@ -1,0 +1,285 @@
+//! `theme.toml`: the look and the layout of every frontend, laid over the built-in Night
+//! theme. The TUI's own sections (`[ui]`, `[highlight]`) are read by the TUI.
+
+pub mod buttons;
+pub mod controls;
+pub mod fonts;
+pub mod panels;
+pub mod reader;
+pub mod watch;
+
+use std::path::{Path, PathBuf};
+
+use tgrs_assets::Tokens;
+
+use crate::{
+    config::{ConfigError, read_toml},
+    utils::expand_tilde,
+};
+use buttons::Buttons;
+use controls::Controls;
+use fonts::Fonts;
+use panels::Panels;
+use reader::Reader;
+
+#[cfg(test)]
+mod tests;
+
+/// The theme file's name, in tgrs's config directory.
+pub const FILE_NAME: &str = "theme.toml";
+
+/// Sections that only the TUI reads.
+const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
+
+/// The sections every frontend reads, or the graphical ones.
+const SECTIONS: [&str; 9] = [
+    "palette",
+    "colors",
+    "sizes",
+    "fonts",
+    "controls",
+    "background",
+    "chat",
+    "buttons",
+    "panels",
+];
+
+/// The size of a message's text, in logical pixels.
+const FONT_SIZE: f32 = 14.0;
+
+/// The largest size a token can have, in logical pixels.
+const MAX_SIZE: f32 = 4096.0;
+
+/// The widest and the highest a picture can be: what every graphics card takes.
+#[cfg(feature = "media-preview")]
+const MAX_PICTURE: u32 = 8192;
+
+/// How tgrs looks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Theme {
+    /// The colors and sizes.
+    pub tokens: Tokens,
+    /// The font of each element.
+    pub fonts: Fonts,
+    /// The look of each kind of control.
+    pub controls: Controls,
+    /// Behind the messages.
+    pub background: Background,
+    /// What the chats show.
+    pub chat: Chat,
+    /// The buttons a panel can have.
+    pub buttons: Buttons,
+    /// Where the panels are, and what is on them.
+    pub panels: Panels,
+}
+
+/// `[background]`: the picture behind the messages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Background {
+    /// The picture; `None` for only the color `surface.bg`.
+    pub image: Option<PathBuf>,
+    /// How it fills the space.
+    pub fit: Fit,
+    /// How much of it is seen over the color, from 0 to 1.
+    pub opacity: f32,
+}
+
+/// How a picture fills a space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fit {
+    /// All of the space, cutting off what is too much.
+    Cover,
+    /// All of the picture is seen.
+    Contain,
+    /// All of the space, distorted.
+    Stretch,
+    /// As big as it is, again and again.
+    Tile,
+    /// As big as it is, in the middle.
+    Center,
+}
+
+const FITS: [(&str, Fit); 5] = [
+    ("cover", Fit::Cover),
+    ("contain", Fit::Contain),
+    ("stretch", Fit::Stretch),
+    ("tile", Fit::Tile),
+    ("center", Fit::Center),
+];
+
+/// `[chat]`: what the chats show.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Chat {
+    /// Pictures of people and chats.
+    pub avatars: bool,
+    /// Less space around things.
+    pub compact: bool,
+    /// The widest a picture in a message gets, in logical pixels.
+    pub media_max_width: f32,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        let tokens = Tokens::new(FONT_SIZE, false);
+        let buttons = Buttons::default();
+        Self {
+            fonts: Fonts::new(&tokens),
+            controls: Controls::default(),
+            background: Background {
+                image: None,
+                fit: Fit::Cover,
+                opacity: 1.0,
+            },
+            chat: Chat {
+                avatars: true,
+                compact: false,
+                media_max_width: 340.0,
+            },
+            panels: Panels::new(&buttons),
+            buttons,
+            tokens,
+        }
+    }
+}
+
+/// Loads the theme at `path` with the warnings about skipped entries; a missing file is
+/// `Ok(None)`. `~` in the file is `home`.
+pub fn load(path: &Path, home: &Path) -> Result<Option<(Theme, Vec<String>)>, ConfigError> {
+    let table: Option<toml::Table> = read_toml(path)?;
+    let dir = path.parent().unwrap_or(Path::new(""));
+    Ok(table.map(|table| parse(&table, dir, home)))
+}
+
+/// The theme of a `theme.toml`'s contents, with a warning for each entry skipped. Paths in
+/// it are relative to `dir`, and `~` is `home`.
+pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>) {
+    let mut reader = Reader::default();
+    let mut theme = Theme::default();
+    let section = |reader: &mut Reader, name: &str| {
+        file.get(name).and_then(|value| reader.table(name, value))
+    };
+    if let Some(fields) = section(&mut reader, "palette") {
+        reader.read_palette(fields);
+    }
+    if let Some(fields) = section(&mut reader, "chat") {
+        theme.chat.read(&mut reader, fields);
+    }
+    let fonts = section(&mut reader, "fonts");
+    let size = fonts.and_then(|fields| Fonts::read_size(&mut reader, fields));
+    theme.tokens = Tokens::new(size.unwrap_or(FONT_SIZE), theme.chat.compact);
+    if let Some(fields) = section(&mut reader, "colors") {
+        read_colors(&mut reader, fields, &mut theme.tokens);
+    }
+    if let Some(fields) = section(&mut reader, "sizes") {
+        read_sizes(&mut reader, fields, &mut theme.tokens);
+    }
+    theme.fonts = Fonts::new(&theme.tokens);
+    if let Some(fields) = fonts {
+        theme.fonts.read(&mut reader, fields);
+    }
+    if let Some(fields) = section(&mut reader, "controls") {
+        theme.controls.read(&mut reader, fields, &theme.tokens);
+    }
+    if let Some(fields) = section(&mut reader, "background") {
+        theme.background.read(&mut reader, fields, dir, home);
+    }
+    if let Some(fields) = section(&mut reader, "buttons") {
+        theme.buttons.read(&mut reader, fields);
+    }
+    theme.panels = Panels::new(&theme.buttons);
+    if let Some(fields) = section(&mut reader, "panels") {
+        theme.panels.read(&mut reader, fields, &theme.buttons);
+    }
+    for name in file.keys().map(String::as_str) {
+        if !SECTIONS.contains(&name) && !TUI_SECTIONS.contains(&name) {
+            reader.skip(&format!("[{name}]"), "is unknown");
+        }
+    }
+    (theme, reader.warnings)
+}
+
+impl Chat {
+    fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
+        for (name, value) in fields {
+            let entry = format!("[chat] {name}");
+            match name.as_str() {
+                "avatars" => self.avatars = reader.flag(&entry, value).unwrap_or(self.avatars),
+                "compact" => self.compact = reader.flag(&entry, value).unwrap_or(self.compact),
+                "media_max_width" => {
+                    let width = reader.number(&entry, value, 120.0, MAX_SIZE);
+                    self.media_max_width = width.unwrap_or(self.media_max_width);
+                }
+                _ => reader.skip(&entry, "is unknown"),
+            }
+        }
+    }
+}
+
+/// Why the picture at `path` can't be drawn, if so.
+#[cfg(feature = "media-preview")]
+fn unusable(path: &Path) -> Option<String> {
+    let size = image::ImageReader::open(path)
+        .and_then(image::ImageReader::with_guessed_format)
+        .map_err(image::ImageError::IoError)
+        .and_then(image::ImageReader::into_dimensions);
+    match size {
+        Err(error) => Some(format!("can't be read from {}: {error}", path.display())),
+        Ok((width, height)) if width.max(height) > MAX_PICTURE => Some(format!(
+            "has {width}x{height} pixels, more than {MAX_PICTURE}x{MAX_PICTURE}"
+        )),
+        Ok(_) => None,
+    }
+}
+
+#[cfg(not(feature = "media-preview"))]
+fn unusable(_: &Path) -> Option<String> {
+    Some("needs tgrs built with its media-preview feature".to_owned())
+}
+
+impl Background {
+    fn read(&mut self, reader: &mut Reader, fields: &toml::Table, dir: &Path, home: &Path) {
+        for (name, value) in fields {
+            let entry = format!("[background] {name}");
+            match name.as_str() {
+                "image" => {
+                    let Some(path) = reader.text(&entry, value) else {
+                        continue;
+                    };
+                    let path = dir.join(expand_tilde(Path::new(&path), home));
+                    match unusable(&path) {
+                        None => self.image = Some(path),
+                        Some(why) => reader.skip(&entry, &why),
+                    }
+                }
+                "fit" => self.fit = reader.choice(&entry, value, &FITS).unwrap_or(self.fit),
+                "opacity" => {
+                    let opacity = reader.number(&entry, value, 0.0, 1.0);
+                    self.opacity = opacity.unwrap_or(self.opacity);
+                }
+                _ => reader.skip(&entry, "is unknown"),
+            }
+        }
+    }
+}
+
+fn read_colors(reader: &mut Reader, fields: &toml::Table, tokens: &mut Tokens) {
+    for (name, value) in fields {
+        let entry = format!("[colors] {name}");
+        if tokens.find_color(name).is_none() {
+            reader.skip(&entry, "is unknown");
+        } else if let Some(color) = reader.color(&entry, value, None) {
+            tokens.set_color(name, color);
+        }
+    }
+}
+
+fn read_sizes(reader: &mut Reader, fields: &toml::Table, tokens: &mut Tokens) {
+    for (name, value) in fields {
+        let entry = format!("[sizes] {name}");
+        if tokens.find_size(name).is_none() {
+            reader.skip(&entry, "is unknown");
+        } else if let Some(size) = reader.number(&entry, value, 0.0, MAX_SIZE) {
+            tokens.set_size(name, size);
+        }
+    }
+}

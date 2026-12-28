@@ -42,6 +42,7 @@ impl Harness {
             no_pictures: false,
             low_memory: false,
             unread_in_title: true,
+            media_max_width: 340.0,
             media: MediaSettings {
                 auto_download_previews: true,
                 ..MediaSettings::default()

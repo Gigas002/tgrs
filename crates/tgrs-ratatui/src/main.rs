@@ -25,8 +25,8 @@ fn main() -> ExitCode {
     };
 
     for warning in &settings.warnings {
-        tracing::warn!("theme.toml: {warning}");
-        eprintln!("tgrs: theme.toml: {warning}");
+        tracing::warn!("{warning}");
+        eprintln!("tgrs: {warning}");
     }
 
     // Restore the terminal before the panic message is printed.

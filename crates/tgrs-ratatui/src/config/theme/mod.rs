@@ -10,17 +10,37 @@ use std::{collections::BTreeMap, path::Path};
 use unicode_width::UnicodeWidthStr;
 
 use super::{ConfigError, read_toml};
+pub use layout::{Listed, Pane, Panes, TitleBar};
+use tgrs_app::theme::reader::Reader;
 pub use tgrs_ratatui_ui::tokens::groups::{BorderSurface, HighlightGroup};
+
+mod layout;
 
 /// The theme file's name, in tgrs's config directory.
 pub const FILE_NAME: &str = "theme.toml";
 
 /// Validated contents of `theme.toml`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ThemeFile {
     highlights: BTreeMap<HighlightGroup, HighlightOptions>,
     border_shapes: BorderShapeOptions,
     selection_marker: Option<String>,
+    panes: Panes,
+    title_bar: TitleBar,
+    status_bar: Listed,
+}
+
+impl Default for ThemeFile {
+    fn default() -> Self {
+        Self {
+            highlights: BTreeMap::new(),
+            border_shapes: BorderShapeOptions::default(),
+            selection_marker: None,
+            panes: Panes::default(),
+            title_bar: TitleBar::default(),
+            status_bar: Listed::status(),
+        }
+    }
 }
 
 impl ThemeFile {
@@ -39,6 +59,21 @@ impl ThemeFile {
         self.selection_marker.as_deref()
     }
 
+    /// `[ui.panes]`.
+    pub const fn panes(&self) -> &Panes {
+        &self.panes
+    }
+
+    /// `[ui.title_bar]`.
+    pub const fn title_bar(&self) -> &TitleBar {
+        &self.title_bar
+    }
+
+    /// `[ui.status_bar]`.
+    pub const fn status_bar(&self) -> &Listed {
+        &self.status_bar
+    }
+
     fn highlight_mut(&mut self, group: HighlightGroup) -> &mut HighlightOptions {
         self.highlights.entry(group).or_default()
     }
@@ -54,15 +89,23 @@ pub fn load(path: &Path) -> Result<Option<(ThemeFile, Vec<String>)>, ConfigError
 /// Parses `theme.toml` contents, collecting a warning per skipped entry.
 pub fn parse(table: &toml::Table) -> (ThemeFile, Vec<String>) {
     let mut parser = Parser::default();
+    if let Some(palette) = table.get("palette").and_then(toml::Value::as_table) {
+        parser.reader.read_palette(palette);
+        // `tgrs_app::theme` tells what is wrong in it
+        parser.reader.warnings.clear();
+    }
     for (section, value) in table {
         match (section.as_str(), value.as_table()) {
             ("highlight", Some(groups)) => parser.parse_highlights(groups),
             ("ui", Some(ui)) => parser.parse_ui(ui),
-            _ => parser
+            ("highlight" | "ui", None) => parser
                 .warnings
-                .push(format!("[{section}] is unknown and was ignored")),
+                .push(format!("[{section}] must be a table and was ignored")),
+            // `tgrs_app::theme` reads the others, and tells which are unknown
+            _ => {}
         }
     }
+    parser.warnings.append(&mut parser.reader.warnings);
     (parser.theme, parser.warnings)
 }
 
@@ -140,7 +183,8 @@ impl BorderShape {
 pub struct HighlightOptions {
     /// `link`: the group this one inherits from.
     pub link: Option<HighlightLink>,
-    /// Text colour: `terminal_default`, an ANSI colour name or `#RRGGBB`.
+    /// Text colour: `terminal_default`, an ANSI colour name or `#RRGGBB`, also for a name
+    /// of `[palette]`.
     pub foreground: Option<String>,
     /// Background colour, as `foreground`.
     pub background: Option<String>,
@@ -169,6 +213,7 @@ pub enum HighlightLink {
 struct Parser {
     theme: ThemeFile,
     warnings: Vec<String>,
+    reader: Reader,
 }
 
 impl Parser {
@@ -177,6 +222,13 @@ impl Parser {
             match (section.as_str(), value.as_table()) {
                 ("border", Some(fields)) => self.parse_border_shapes(fields),
                 ("indicator", Some(fields)) => self.parse_indicators(fields),
+                ("panes", Some(fields)) => self.theme.panes.read(&mut self.reader, fields),
+                ("title_bar", Some(fields)) => {
+                    self.theme.title_bar.read(&mut self.reader, fields);
+                }
+                ("status_bar", Some(fields)) => {
+                    self.theme.status_bar.read_status(&mut self.reader, fields);
+                }
                 _ => self
                     .warnings
                     .push(format!("[ui.{section}] is unknown and was ignored")),
@@ -284,13 +336,17 @@ impl Parser {
                 },
                 "foreground" | "background" => match value.as_str() {
                     Some(raw) => {
+                        let named = self.reader.named(raw);
+                        // A terminal's colors have no opacity
+                        let raw = named
+                            .map_or_else(|| raw.to_owned(), |color| format!("#{:06x}", color >> 8));
                         let options = self.theme.highlight_mut(group);
                         let channel = if field == "foreground" {
                             &mut options.foreground
                         } else {
                             &mut options.background
                         };
-                        *channel = Some(raw.to_owned());
+                        *channel = Some(raw);
                     }
                     None => self.type_warning(group, field, "a string"),
                 },

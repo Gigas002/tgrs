@@ -19,15 +19,17 @@ use crate::{
 
 /// The key bindings, resolved from `keymap.toml` over the bundled ones.
 pub mod keymap;
+pub mod look;
 pub mod theme;
 
 #[cfg(test)]
 mod tests;
 
 pub use keymap::{ActionBinding, KeyMap, Keymap, KeymapError, is_plain_char};
+pub use look::Look;
 pub use tgrs_app::settings::{
     App, DEFAULT_API_HASH, DEFAULT_API_ID, DEFAULT_LOG_KEEP, DEFAULT_PROXY_PORT,
-    DEFAULT_TDLIB_VERBOSITY, Dirs, Gui, Logging, Media, Notifications, QuietHours, resolve_editor,
+    DEFAULT_TDLIB_VERBOSITY, Dirs, Logging, Media, Notifications, QuietHours, resolve_editor,
 };
 pub use theme::{BorderSurface, HighlightGroup, Theme};
 
@@ -67,8 +69,6 @@ pub struct Settings {
     pub dirs: Dirs,
     /// `[app]` + `[tui]`.
     pub app: App,
-    /// `[gui]`.
-    pub gui: Gui,
     /// `[logger]`.
     pub logging: Logging,
     /// `[telegram]`: what TDLib starts with.
@@ -77,9 +77,11 @@ pub struct Settings {
     pub tdlib_log: TdLogging,
     /// The key bindings.
     pub keymap: Keymap,
-    /// The theme.
-    pub theme: Theme,
-    /// Problems in `theme.toml` that were skipped, to report after logging starts.
+    /// `theme.toml`.
+    pub look: Look,
+    /// The file it is from, whether or not there is one.
+    pub theme_file: PathBuf,
+    /// What was skipped in the files, each naming its file, to report after logging starts.
     pub warnings: Vec<String>,
     /// Where the key of the encrypted database is kept.
     pub credentials: CredentialStore,
@@ -164,6 +166,7 @@ impl Settings {
         let shared = SharedSettings::resolve(
             SharedCliOverrides {
                 config: cli.config,
+                theme: cli.theme.clone(),
                 log_dir: cli.log_dir,
                 log_level: cli.log_level,
             },
@@ -185,17 +188,19 @@ impl Settings {
             config::theme::load,
         )?
         .unwrap_or_default();
-        let theme = theme::resolve(&theme_file, &mut warnings);
+        let look = Look::resolve(&theme_file, &shared.theme, &mut warnings);
+        let own = warnings.iter().map(|entry| format!("theme.toml: {entry}"));
+        let warnings = shared.warnings.into_iter().chain(own).collect();
 
         Ok(Self {
             dirs: shared.dirs,
             app: shared.app,
-            gui: shared.gui,
             logging: shared.logging,
             telegram: shared.telegram,
             tdlib_log: shared.tdlib_log,
             keymap,
-            theme,
+            look,
+            theme_file: shared.theme_file,
             warnings,
             credentials: shared.credentials,
             notifications: shared.notifications,
@@ -216,5 +221,20 @@ impl Settings {
             (key == "HOME").then(|| home.into())
         })
         .expect("default settings resolve")
+    }
+
+    /// Defaults with the `theme.toml` `toml`, which must be right.
+    #[cfg(test)]
+    pub(crate) fn with_theme(toml: &str) -> Self {
+        let table = toml::from_str(toml).unwrap();
+        let (file, mut warnings) = config::theme::parse(&table);
+        let nowhere = std::path::Path::new("");
+        let (shared, skipped) = tgrs_app::theme::parse(&table, nowhere, nowhere);
+        let look = Look::resolve(&file, &shared, &mut warnings);
+        assert_eq!((warnings, skipped), (Vec::new(), Vec::new()));
+        Self {
+            look,
+            ..Self::for_tests()
+        }
     }
 }

@@ -13,4 +13,5 @@ libraries: `clap`, `gpui`, `gpui-component`, `gpui_platform`, `tracing-subscribe
 | ------ | ---- |
 | `cli` | The `clap` arguments |
 | `app` | `TelegramApp`: key bindings, dispatching actions, applying effects; keeps only GPUI's own state (focus, text boxes, list scroll, the mouse text selection, the open menu, decoded images) |
+| `design` | Fills the design system in with the theme and the system's fonts, again when the theme is saved |
 | `screens` | The screens, one module each, each drawing one view model |

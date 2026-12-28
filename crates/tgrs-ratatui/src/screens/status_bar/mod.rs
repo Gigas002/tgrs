@@ -1,5 +1,5 @@
 //! The status bar: a short message for a few seconds, otherwise the keys worth knowing
-//! where the focus is.
+//! where the focus is, or what the theme lists.
 //!
 //! ```text
 //!  Enter message actions · i write · Space menu · ? help · q quit
@@ -9,11 +9,15 @@ use {
     crate::{
         app::action::Action,
         app::context::AppContext,
+        screens::bar::{Bar, view_model::Piece},
+        settings::HighlightGroup,
         ui::component_traits::{Component, HandleFocus},
     },
+    crossterm::event::MouseEvent,
     ratatui::layout::Rect,
     std::sync::Arc,
     std::time::Instant,
+    tgrs_app::theme::panels::Panel,
     tokio::sync::mpsc::UnboundedSender,
 };
 
@@ -32,6 +36,10 @@ pub struct StatusBar {
     status_message: Option<String>,
     /// When the status message was set (for 5s auto-clear).
     status_message_set_at: Option<Instant>,
+    /// The message says what went wrong.
+    failed: bool,
+    /// What it shows.
+    bar: Bar,
 }
 
 /// How long a status message is shown before the hints come back.
@@ -59,8 +67,19 @@ impl StatusBar {
             focused,
             status_message,
             status_message_set_at,
+            failed: false,
+            bar: Bar::default(),
         }
     }
+
+    /// Whether it is drawn now: always unless the theme hides it, else only while it says
+    /// what went wrong.
+    pub fn is_shown(&mut self) -> bool {
+        self.expire_message();
+        let visible = self.app_context.look().panels.get(Panel::Status).visible;
+        visible || (self.failed && self.status_message.is_some())
+    }
+
     /// Set the name of the `StatusBar`.
     ///
     /// # Arguments
@@ -112,25 +131,37 @@ impl Component for StatusBar {
                 self.status_message = None;
                 self.status_message_set_at = None;
             }
-            Action::StatusMessage(msg) => {
-                self.status_message = Some(msg);
+            Action::StatusMessage(ref msg) | Action::ErrorMessage(ref msg) => {
+                self.failed = matches!(action, Action::ErrorMessage(_));
+                self.status_message = Some(msg.clone());
                 self.status_message_set_at = Some(self.app_context.now());
             }
             _ => {}
         }
     }
 
-    /// One line: the latest status message for a few seconds, otherwise
-    /// hints for the help and quit keys.
+    fn handle_mouse_events(&mut self, mouse: MouseEvent) -> std::io::Result<Option<Action>> {
+        self.bar.click(&self.app_context, mouse);
+        Ok(None)
+    }
+
+    /// One line: the latest status message for a few seconds, otherwise what the theme
+    /// lists, by default hints for the help and quit keys.
     fn draw(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) -> std::io::Result<()> {
         self.expire_message();
-        let vm = view_model::build(self);
-        view::draw(frame, area, self.app_context.theme(), &vm);
+        let app_context = &self.app_context;
+        if let Some(message) = &self.status_message {
+            let message = Piece::text(vec![(format!(" {message}"), HighlightGroup::Info)]);
+            let alone = [vec![message], Vec::new()];
+            self.bar.draw_pieces(frame, area, app_context, alone);
+        } else {
+            let items = &app_context.look().status_items;
+            self.bar.draw(frame, area, app_context, items);
+        }
         Ok(())
     }
 }
 
-pub mod view;
 pub mod view_model;
 
 #[cfg(test)]

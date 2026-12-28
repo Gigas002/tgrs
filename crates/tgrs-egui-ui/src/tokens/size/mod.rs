@@ -1,11 +1,15 @@
 //! The gaps and text sizes, from the shared design tokens.
 
-use std::sync::OnceLock;
+use std::cell::Cell;
 
-static SIZES: OnceLock<Sizes> = OnceLock::new();
+thread_local! {
+    /// egui draws on one thread.
+    static SIZES: Cell<Option<Sizes>> = const { Cell::new(None) };
+}
 
 macro_rules! sizes {
     ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        #[derive(Clone, Copy)]
         struct Sizes {
             $($role: f32,)*
         }
@@ -15,9 +19,10 @@ macro_rules! sizes {
 
         impl Size {
             /// Takes every size from `size`, which knows them by token name. Has to run
-            /// before anything is drawn; only the first call counts.
+            /// before anything is drawn, on the same thread; what is drawn after another call
+            /// has its sizes.
             pub fn install(size: impl Fn(&str) -> f32) {
-                SIZES.get_or_init(|| Sizes { $($role: size($token),)* });
+                SIZES.set(Some(Sizes { $($role: size($token),)* }));
             }
 
             $($(#[$doc])* pub fn $role() -> f32 {
@@ -34,6 +39,24 @@ sizes! {
     sm = "space.sm",
     /// Padding of a panel.
     md = "space.md",
+    /// Between sections, and at the sides of the messages.
+    lg = "space.lg",
+    /// Corners of buttons and text boxes.
+    radius = "radius.control",
+    /// Corners of chips and the search box.
+    pill = "radius.pill",
+    /// The widest a bubble gets.
+    bubble_width = "message.maxWidth",
+    /// At the sides of what is in a bubble.
+    bubble_x = "message.paddingX",
+    /// Over and under what is in a bubble.
+    bubble_y = "message.paddingY",
+    /// Corners of a bubble.
+    bubble_radius = "message.radiusLarge",
+    /// The corner of a bubble at who wrote it.
+    bubble_tail = "message.radiusSmall",
+    /// Width of the picture beside a message.
+    message_avatar = "message.avatarSize",
     /// Text of times and badges.
     micro = "text.micro",
     /// Text of subtitles and snippets.
@@ -46,7 +69,7 @@ sizes! {
     title = "text.title",
 }
 
-fn sizes() -> &'static Sizes {
+fn sizes() -> Sizes {
     SIZES
         .get()
         .expect("Size::install runs before anything is drawn")

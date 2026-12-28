@@ -1,0 +1,219 @@
+//! `[panels]`: where each panel is, how big, and the buttons on it.
+
+use super::{
+    buttons::{Button, Buttons},
+    reader::Reader,
+};
+
+#[cfg(test)]
+mod tests;
+
+/// An edge of the window, or of the open chat for its own panels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// At the left.
+    Left,
+    /// At the right.
+    Right,
+    /// At the top.
+    Top,
+    /// At the bottom.
+    Bottom,
+}
+
+/// The sides of a panel as high as the window.
+const BESIDE: &[(&str, Side)] = &[("left", Side::Left), ("right", Side::Right)];
+/// The sides of a panel as wide as the chat.
+const ACROSS: &[(&str, Side)] = &[("top", Side::Top), ("bottom", Side::Bottom)];
+
+macro_rules! panels {
+    ($($(#[$doc:meta])* $panel:ident = $name:literal, $side:ident, $sizes:expr;)*) => {
+        /// A part of the window with a place of its own.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Panel {
+            $($(#[$doc])* $panel,)*
+        }
+
+        impl Panel {
+            /// Every panel; those of a side in their order from the edge.
+            pub const ALL: &[Self] = &[$(Self::$panel,)*];
+
+            /// Its name in `theme.toml`.
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$panel => $name,)* }
+            }
+
+            const fn side(self) -> Side {
+                match self { $(Self::$panel => Side::$side,)* }
+            }
+
+            /// The smallest, the usual and the largest size.
+            const fn sizes(self) -> [f32; 3] {
+                match self { $(Self::$panel => $sizes,)* }
+            }
+        }
+    };
+}
+
+panels! {
+    /// The folders.
+    Folders = "folders", Left, [40.0, 68.0, 400.0];
+    /// The chat list, or a forum's topics.
+    Chats = "chats", Left, [160.0, 300.0, 1200.0];
+    /// A profile, a search and what else opens beside the chat.
+    Info = "info", Right, [200.0, 340.0, 1200.0];
+    /// The open chat's name and buttons.
+    Header = "header", Top, [28.0, 56.0, 200.0];
+    /// The open chat's pinned message.
+    Pinned = "pinned", Top, [24.0, 44.0, 200.0];
+    /// Where messages are written; it grows with the text.
+    Composer = "composer", Bottom, [28.0, 50.0, 400.0];
+    /// What tgrs is doing, and what went wrong.
+    Status = "status", Bottom, [16.0, 24.0, 100.0];
+}
+
+/// Where a panel is and what is on it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    /// It is shown; always true for [`Panel::Info`].
+    pub visible: bool,
+    /// The edge it is at.
+    pub side: Side,
+    /// Its width at the left or right, or its height at the top or bottom, in logical
+    /// pixels.
+    pub size: f32,
+    /// Among the panels of its side, the lowest at the edge.
+    pub order: i32,
+    /// The buttons at its left (at the top of [`Panel::Folders`]).
+    pub left: Vec<Button>,
+    /// The buttons at its right (at the bottom of [`Panel::Folders`]).
+    pub right: Vec<Button>,
+}
+
+/// The place of every panel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Panels {
+    places: Vec<Place>,
+}
+
+/// The names of the buttons a panel has unless the theme lists others.
+const fn usual_buttons(panel: Panel) -> (&'static [&'static str], &'static [&'static str]) {
+    match panel {
+        Panel::Folders => (&["main_menu"], &[]),
+        Panel::Header => (&[], &["topics", "search", "pins", "info", "menu"]),
+        Panel::Composer => (&["attach", "paste"], &["picker", "silent", "send"]),
+        _ => (&[], &[]),
+    }
+}
+
+/// Whether `panel` can have buttons.
+const fn has_buttons(panel: Panel) -> bool {
+    matches!(
+        panel,
+        Panel::Folders | Panel::Chats | Panel::Header | Panel::Composer
+    )
+}
+
+impl Panels {
+    /// The built-in places, with `buttons` as the theme has them.
+    pub(super) fn new(buttons: &Buttons) -> Self {
+        let list = |names: &[&str]| -> Vec<Button> {
+            let buttons = names.iter().filter_map(|name| buttons.get(name));
+            buttons.cloned().collect()
+        };
+        let place = |(order, panel): (usize, &Panel)| {
+            let (left, right) = usual_buttons(*panel);
+            Place {
+                visible: true,
+                side: panel.side(),
+                size: panel.sizes()[1],
+                order: order as i32,
+                left: list(left),
+                right: list(right),
+            }
+        };
+        Self {
+            places: Panel::ALL.iter().enumerate().map(place).collect(),
+        }
+    }
+
+    /// Where `panel` is.
+    pub fn get(&self, panel: Panel) -> &Place {
+        &self.places[panel as usize]
+    }
+
+    /// The panels at `side` that are `shown`, from the edge inwards.
+    pub fn at(&self, side: Side, shown: impl Fn(Panel) -> bool) -> Vec<Panel> {
+        let place = |panel: &Panel| self.get(*panel);
+        let here = |panel: &Panel| place(panel).side == side && shown(*panel);
+        let mut panels: Vec<Panel> = Panel::ALL.iter().copied().filter(here).collect();
+        panels.sort_by_key(|panel| place(panel).order);
+        panels
+    }
+
+    /// Lays `[panels]` over these.
+    pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table, buttons: &Buttons) {
+        for (name, value) in fields {
+            let Some(panel) = Panel::ALL.iter().find(|p| p.name() == name) else {
+                reader.skip(&format!("[panels.{name}]"), "is unknown");
+                continue;
+            };
+            if let Some(fields) = reader.table(&format!("panels.{name}"), value) {
+                self.places[*panel as usize].read(reader, *panel, fields, buttons);
+            }
+        }
+    }
+}
+
+impl Place {
+    fn read(&mut self, reader: &mut Reader, panel: Panel, fields: &toml::Table, all: &Buttons) {
+        for (name, value) in fields {
+            let entry = format!("[panels.{}] {name}", panel.name());
+            match name.as_str() {
+                // It is there only while something was opened in it
+                "visible" if panel == Panel::Info => {
+                    reader.skip(&entry, "does nothing: it is hidden until it is needed");
+                }
+                "order" if panel == Panel::Status => {
+                    reader.skip(&entry, "does nothing: it is always at the window's edge");
+                }
+                "visible" => {
+                    self.visible = reader.flag(&entry, value).unwrap_or(self.visible);
+                }
+                "side" => {
+                    let sides = match panel.side() {
+                        Side::Left | Side::Right => BESIDE,
+                        Side::Top | Side::Bottom => ACROSS,
+                    };
+                    self.side = reader.choice(&entry, value, sides).unwrap_or(self.side);
+                }
+                "size" => {
+                    let [min, _, max] = panel.sizes();
+                    self.size = reader.number(&entry, value, min, max).unwrap_or(self.size);
+                }
+                "order" => match value.as_integer().and_then(|n| i32::try_from(n).ok()) {
+                    Some(order) => self.order = order,
+                    None => reader.skip(&entry, "must be a whole number"),
+                },
+                "left" | "right" if has_buttons(panel) => {
+                    let Some(names) = reader.texts(&entry, value) else {
+                        continue;
+                    };
+                    let mut listed = Vec::new();
+                    for name in names {
+                        match all.get(&name) {
+                            Some(button) => listed.push(button.clone()),
+                            None => reader.skip(&format!("{entry}: button {name:?}"), "is unknown"),
+                        }
+                    }
+                    if name == "left" {
+                        self.left = listed;
+                    } else {
+                        self.right = listed;
+                    }
+                }
+                _ => reader.skip(&entry, "is unknown"),
+            }
+        }
+    }
+}

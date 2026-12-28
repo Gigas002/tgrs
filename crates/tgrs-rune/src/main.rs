@@ -3,6 +3,7 @@
 
 mod app;
 mod cli;
+mod design;
 mod keys;
 mod screens;
 
@@ -12,46 +13,16 @@ use clap::Parser;
 use rune::{App, AppSpec, Waker};
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
-    settings::{Gui, SharedSettings},
+    settings::SharedSettings,
 };
-use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_client::store::Store;
 use tgrs_i18n::t;
-use tgrs_rune_ui::{
-    icons::install_icons,
-    tokens::{NightPalette, Size},
-};
 
 use crate::{
-    app::{Families, TelegramApp, poll, setup, view},
+    app::{TelegramApp, poll, setup, view},
     cli::{Cli, Command},
+    design::Families,
 };
-
-/// Fills the design system in with the shared tokens and icons.
-fn install_design(gui: &Gui) {
-    let tokens = gui.tokens();
-    NightPalette::install(|name| tokens.color(name));
-    Size::install(|name| tokens.size(name));
-    install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
-}
-
-/// The fonts the settings ask for, and their families; Rune looks for no others. They are
-/// used until the program ends, and stay mapped into memory as long.
-fn fonts(gui: &Gui) -> (&'static [&'static [u8]], Families) {
-    rune::text::set_system_fonts(false);
-    let mut fonts = Fonts::load(&gui.font_family, &gui.fonts_fallback);
-    let files: Vec<&[u8]> = fonts
-        .files()
-        .into_iter()
-        .map(|file| (**Box::leak(Box::new(file))).as_ref())
-        .collect();
-    let families = Families {
-        text: fonts.families(),
-        code: fonts.code().unwrap_or_default(),
-        emoji: fonts.emoji(),
-    };
-    (files.leak(), families)
-}
 
 /// The window over `app`, with text in `fonts`, which `setup` makes ready.
 fn window(
@@ -90,6 +61,8 @@ fn main() -> ExitCode {
         }
     };
 
+    settings.log_warnings();
+
     if cli.command == Some(Command::Logout) {
         return match run_logout(&settings) {
             Ok(()) => {
@@ -103,14 +76,16 @@ fn main() -> ExitCode {
         };
     }
 
-    install_design(&settings.gui);
     let store = Arc::new(Store::default());
     let RunningBackend {
         commands,
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
-    let (files, families) = fonts(&settings.gui);
+    rune::text::set_system_fonts(false);
+    let families = Families::new(&settings.theme, &Families::default());
+    design::install(&settings.theme, Some(&families));
+    let files = families.files.clone().leak();
     let app = TelegramApp::new(settings, store, commands, events, Some(families));
     // The arguments are this program's, not Rune's
     let run = window(app, files, Some(setup))

@@ -749,3 +749,43 @@ last five minutes: what was missed counts as unread. **Why**: without updates, m
 deleted or expired stayed, and new ones showed only after opening a chat again.
 **Alternatives**: asking `updates.getDifference` now and then, which is late, and needs the
 rules for gaps written once more. **Cost**: at a start, one request for each channel known.
+
+## 2026-12-28 One `theme.toml` for every frontend
+
+**Decision** (the user, QA selector): the look and the layout of all five frontends are in one
+`theme.toml`, read by `tgrs_app::theme` and applied when it is saved. Panels have a side, a size,
+an order and a visibility, and ordered lists of buttons; the user's own buttons run actions of
+tgrs. The look's keys of `[gui]` and `[tui]` move there without a fallback (breaking). The only
+built-in theme is Night. **Why**: the GUIs couldn't be themed at all, and a theme that is one file
+can be shared. **Alternatives**: a second file for the layout, which keeps it when the theme
+changes; a tree of nested panels, which is hard to write and to build in five toolkits; buttons
+that run programs, which would let a downloaded theme do so.
+
+The file's changes are found by looking at it once a second, not with a file watching library.
+**Why**: it also works for a file that appears later, that an editor replaces, or that is a link
+into another directory (dotfile managers), each of which needs care with `inotify`, and it adds no
+dependency. **Cost**: up to a second until a change shows, and one `stat` a second.
+
+## 2026-12-28 The terminal's layout is `[panels]` and `[ui]`
+
+**Decision**: `tgrs-ratatui` takes from `[panels]` whether the chat list, the composer and the
+status bar are shown and at which side; the other panels it has not, or shows as popups. Sizes are
+in `[ui.panes]`, the title bar, which no other frontend has, in `[ui.title_bar]`. **Why**: a theme
+that moves the chat list to the right does so everywhere, but a size in logical pixels says
+nothing in cells. A hidden pane is shown while it has the focus, for a key that goes to it would
+seem broken otherwise. **Alternatives**: dividing the pixels by a cell's assumed size, which gives
+odd widths; a layout of the terminal's own, which says the same thing twice.
+
+The buttons of `[buttons]` go on the title bar and the status bar, beside items such as the open
+chat or the number of unread messages, and only with a text. **Why**: those are the terminal's
+bars; the lists of `[panels.header]` and `[panels.composer]` are made of icons, for which a
+terminal has no room, and hold what the keys do there.
+
+## 2026-12-28 tgrs-xilem leaves out fonts made of pictures
+
+**Decision**: fonts whose glyphs are pictures (`CBDT` or `sbix` tables and no `COLR`), such as Noto
+Color Emoji, are not given to Masonry; an emoji only they have is an empty box. **Why**:
+`vello_gpu` 0.5 draws such glyphs only from its glyph atlas, which `imaging_vello_gpu` 0.0.4 never
+turns on, and panics otherwise: one emoji on the screen closed the app. **Alternatives**: classic
+Vello, which draws them (it is slower: see "`tgrs-xilem` draws with `imaging_vello_gpu`"); a fork
+of `imaging_vello_gpu`. **To go** when a version of it turns the atlas on.

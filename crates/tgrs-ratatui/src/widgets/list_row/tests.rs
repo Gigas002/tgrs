@@ -16,7 +16,7 @@ fn chat_row(
 ) -> Text<'static> {
     render(
         &chat_props(entry, app_context.store(), app_context.today()),
-        app_context.theme(),
+        &app_context.look().theme,
         width,
         selected,
     )
@@ -32,7 +32,7 @@ fn topic_row(
 ) -> Text<'static> {
     render(
         &topic_props(topic, app_context.store(), app_context.today(), open),
-        app_context.theme(),
+        &app_context.look().theme,
         width,
         selected,
     )
@@ -109,7 +109,7 @@ fn rows_show_the_icon_time_preview_and_badges() {
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[2], "", "a blank spacer separates chats");
     // Selected lines are highlighted, the spacer isn't
-    let selected = app_context.theme().style(HighlightGroup::SelectedRow);
+    let selected = app_context.look().theme.style(HighlightGroup::SelectedRow);
     assert_eq!(text.lines[0].style, selected);
     assert_eq!(text.lines[2].style, Style::default());
     // Every row fills the width so the badges and time line up at the right
@@ -162,7 +162,10 @@ fn a_chat_marked_as_unread_has_an_empty_badge() {
     let badge = text.lines[1].spans.last().unwrap();
     assert_eq!(
         badge.style,
-        app_context.theme().style(HighlightGroup::NotificationBadge)
+        app_context
+            .look()
+            .theme
+            .style(HighlightGroup::NotificationBadge)
     );
 }
 
@@ -224,7 +227,7 @@ fn the_preview_keeps_the_colon_after_the_author_or_drops_the_author() {
     let message = create_mock_message(1, "hello there");
     let text = |width| -> String {
         preview_spans(
-            app_context.theme(),
+            &app_context.look().theme,
             &message_preview(Some(&message), true, app_context.store()),
             width,
         )
@@ -322,7 +325,8 @@ fn a_pane_lays_its_rows_out_at_its_width_and_scrolls() {
     use ratatui::{Terminal, backend::TestBackend, widgets::ListState};
 
     let app_context = create_test_app_context();
-    let theme = app_context.theme();
+    let look = app_context.look();
+    let theme = &look.theme;
     let rows: Vec<Props> = (1..=3)
         .map(|id| {
             chat_props(

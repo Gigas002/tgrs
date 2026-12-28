@@ -4,6 +4,7 @@
 //! Every field is optional; precedence and defaults are applied in [`crate::settings`].
 
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
 };
@@ -37,9 +38,8 @@ pub struct FileConfig {
 
 /// `[app]`: shared application behavior.
 ///
-/// TUI-specific keys (`mouse_support`, `paste_support`, `show_status_bar`,
-/// `show_title_bar`, `editor`) are also accepted here as fallbacks when unset
-/// in `[tui]`.
+/// TUI-specific keys (`mouse_support`, `paste_support`, `editor`) are also accepted here
+/// as fallbacks when unset in `[tui]`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct AppFile {
@@ -47,10 +47,6 @@ pub struct AppFile {
     pub mouse_support: Option<bool>,
     /// Bracketed paste support in the terminal (prefer `[tui].paste_support`).
     pub paste_support: Option<bool>,
-    /// Show the status bar at the bottom (prefer `[tui].show_status_bar`).
-    pub show_status_bar: Option<bool>,
-    /// Show the title bar at the top (prefer `[tui].show_title_bar`).
-    pub show_title_bar: Option<bool>,
     /// Emoji for a message's status (edited, reply, sent, seen) instead of ASCII.
     pub use_emoji_icons: Option<bool>,
     /// Where downloaded media is saved.
@@ -63,6 +59,9 @@ pub struct AppFile {
     /// database & auto preview downloads unless explicitly enabled, and tightens
     /// in-memory preview/animation caches.
     pub low_memory: Option<bool>,
+    /// Everything else, to tell what moved to `theme.toml`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[tui]`: terminal UI behavior.
@@ -73,36 +72,24 @@ pub struct TuiFile {
     pub mouse_support: Option<bool>,
     /// Bracketed paste support in the terminal.
     pub paste_support: Option<bool>,
-    /// Show the status bar at the bottom.
-    pub show_status_bar: Option<bool>,
-    /// Show the title bar at the top.
-    pub show_title_bar: Option<bool>,
     /// The command messages are written in, e.g. `nvim` or `code --wait`.
     pub editor: Option<String>,
+    /// Everything else, to tell what moved to `theme.toml`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[gui]`: graphical UI behavior (`tgrs-gui`).
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct GuiFile {
-    /// Font family name (fontconfig / CSS family list).
-    pub font_family: Option<String>,
-    /// The fonts for what `font_family` has no character for.
-    pub fonts_fallback: Option<Vec<String>>,
-    /// Base font size in logical pixels.
-    pub font_size: Option<f32>,
     /// Initial window width in logical pixels.
     pub window_width: Option<f64>,
     /// Initial window height in logical pixels.
     pub window_height: Option<f64>,
-    /// Chat list sidebar width in logical pixels.
-    pub sidebar_width: Option<f64>,
-    /// Show circular avatars next to chats and messages.
-    pub show_avatars: Option<bool>,
-    /// Denser spacing for chat list and messages.
-    pub compact_mode: Option<bool>,
-    /// Maximum width (logical pixels) for inline photo/sticker previews.
-    pub inline_media_max_width: Option<f64>,
+    /// Everything else, to tell what moved to `theme.toml`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[logger]`: tgrs's own log.

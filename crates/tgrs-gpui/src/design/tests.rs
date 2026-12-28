@@ -1,0 +1,27 @@
+use tgrs_app::theme::{FILE_NAME, load};
+
+use super::*;
+
+#[test]
+fn another_theme_replaces_the_tokens_and_the_text_size() {
+    let night = Theme::default();
+    let mut fonts = Fonts::load(&night.fonts.family, &night.fonts.fallback);
+    install_tokens(&night, &mut fonts);
+    assert_eq!(Typeface::sender().size, px(12.5));
+    let before = NightPalette::bg();
+    assert_ne!(NightPalette::peer(1), NightPalette::peer(2));
+    assert_eq!(rem_size(&night), px(16.0));
+
+    let text = "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21\n[fonts.sender]\nsize = 9\nbold = false";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE_NAME);
+    std::fs::write(&path, text).unwrap();
+    let (theme, warnings) = load(&path, dir.path()).unwrap().unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    install_tokens(&theme, &mut fonts);
+    assert_ne!(NightPalette::bg(), before);
+    assert_eq!(Size::md(), px(30.0));
+    assert_eq!(rem_size(&theme), px(24.0));
+    assert_eq!(Typeface::sender(), Face::new(None, 9.0, false));
+    assert_eq!(Typeface::message().size, px(21.0));
+}

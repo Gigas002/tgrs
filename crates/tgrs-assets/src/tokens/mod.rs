@@ -66,11 +66,13 @@ impl Values {
     }
 }
 
-/// The tokens in the user's font size and density.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The tokens in the user's font size and density, with the user's own values.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Tokens {
     text_scale: f32,
     compact: bool,
+    own_colors: HashMap<String, u32>,
+    own_sizes: HashMap<String, f32>,
 }
 
 impl Tokens {
@@ -80,7 +82,42 @@ impl Tokens {
         Self {
             text_scale: font_size.clamp(10.0, 28.0) / BODY_SIZE,
             compact,
+            own_colors: HashMap::new(),
+            own_sizes: HashMap::new(),
         }
+    }
+
+    /// Makes `color` (`0xRRGGBBAA`) the color called `name`.
+    pub fn set_color(&mut self, name: &str, color: u32) {
+        self.own_colors.insert(name.to_owned(), color);
+    }
+
+    /// Makes `size` the size called `name`, whatever the font size and the density are.
+    pub fn set_size(&mut self, name: &str, size: f32) {
+        self.own_sizes.insert(name.to_owned(), size);
+    }
+
+    /// The color called `name`, if there is one.
+    pub fn find_color(&self, name: &str) -> Option<u32> {
+        let own = self.own_colors.get(name);
+        own.or_else(|| NIGHT.colors.get(name)).copied()
+    }
+
+    /// The size called `name`, if there is one.
+    pub fn find_size(&self, name: &str) -> Option<f32> {
+        if let Some(size) = self.own_sizes.get(name) {
+            return Some(*size);
+        }
+        let compact = self.compact.then(|| name.strip_prefix("space.")).flatten();
+        let size = match compact {
+            Some(step) => NIGHT.sizes.get(&format!("spaceCompact.{step}")),
+            None => NIGHT.sizes.get(name),
+        }?;
+        Some(if name.starts_with("text.") {
+            size * self.text_scale
+        } else {
+            *size
+        })
     }
 
     /// The color called `name`, as `0xRRGGBBAA`.
@@ -88,10 +125,8 @@ impl Tokens {
     /// # Panics
     /// If there is none: a frontend's tests ask for every color it uses.
     pub fn color(&self, name: &str) -> u32 {
-        match NIGHT.colors.get(name) {
-            Some(color) => *color,
-            None => panic!("no color token {name}"),
-        }
+        self.find_color(name)
+            .unwrap_or_else(|| panic!("no color token {name}"))
     }
 
     /// The size called `name`, in logical pixels: `text` follows the font size, `space`
@@ -100,16 +135,8 @@ impl Tokens {
     /// # Panics
     /// If there is none, as [`Self::color`].
     pub fn size(&self, name: &str) -> f32 {
-        let compact = self.compact.then(|| name.strip_prefix("space.")).flatten();
-        let size = match compact {
-            Some(step) => NIGHT.sizes.get(&format!("spaceCompact.{step}")),
-            None => NIGHT.sizes.get(name),
-        };
-        match size {
-            Some(size) if name.starts_with("text.") => size * self.text_scale,
-            Some(size) => *size,
-            None => panic!("no size token {name}"),
-        }
+        self.find_size(name)
+            .unwrap_or_else(|| panic!("no size token {name}"))
     }
 
     /// The color of a person's name and picture, by their ID.

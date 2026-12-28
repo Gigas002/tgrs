@@ -2,7 +2,7 @@
 //! drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
 use egui::{
-    Align, Align2, CentralPanel, CornerRadius, Frame, Id, Layout, Margin, Panel, Rect, Role, Sense,
+    Align, Align2, CentralPanel, Color32, Frame, Id, Layout, Margin, Panel, Rect, Role, Sense,
     Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use tgrs_app::{
@@ -18,6 +18,10 @@ use tgrs_app::{
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
+    theme::{
+        self,
+        panels::{self, Side},
+    },
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -25,24 +29,24 @@ use tgrs_egui_ui::{
     atoms::{
         avatar::{Avatar, Face, paint_avatar},
         button::{ButtonKind, chip, icon_button, pointing, text_button},
-        label::{bold_font, label, line, strong, text},
+        label::{bold_font, label, line, strong, styled, text},
         message_text::{MessageText, StyledRun, TextEvent, message_text},
-        picture::{paint_contain, paint_cover},
+        picture::{self, Fit, paint_background, paint_contain, paint_cover},
         press::presses,
-        tag::date_pill,
+        tag::{date_pill, paint_badge, unread_colors},
     },
     icons::icon,
-    molecules::bubble::{Bubble, bubble, quote},
-    tokens::{NightPalette as P, Size},
+    molecules::{
+        bubble::{Bubble, bubble, quote},
+        title::title,
+    },
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 use tgrs_i18n::t;
 
+use super::{panel_at, title_lines};
 use crate::app::{TelegramApp, minithumbnail_uri};
 
-/// Telegram Desktop's `st::msgMaxWidth`.
-const MESSAGE_WIDTH: f32 = 430.0;
-/// Width of the avatar beside a message.
-const AVATAR: f32 = 33.0;
 /// Width of a corner button.
 const CORNER: f32 = 38.0;
 /// Highest thumbnail of a link preview.
@@ -66,12 +70,12 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
     }
 }
 
-/// A bar over the timeline in the header's colors.
-fn bar(id: &str, height: f32) -> Panel {
+/// A bar at `side` of the timeline, in the header's colors.
+fn bar(id: &str, side: Side, height: f32) -> Panel {
     let frame = Frame::new()
         .fill(P::surface())
         .inner_margin(Margin::symmetric(14, 0));
-    Panel::top(id).exact_size(height).frame(frame)
+    panel_at(side, id).exact_size(height).frame(frame)
 }
 
 impl TelegramApp {
@@ -79,6 +83,7 @@ impl TelegramApp {
         let central = CentralPanel::default().frame(Frame::new().fill(P::bg()));
         let Some(vm) = self.session.chat_vm(self.timeline.is_at_end()) else {
             central.show(ui, |ui| {
+                self.background(ui);
                 ui.centered_and_justified(|ui| {
                     ui.with_layout(Layout::top_down(Align::Center), |ui| {
                         ui.add_space(ui.available_height() / 2.0);
@@ -93,20 +98,37 @@ impl TelegramApp {
 
     fn open_chat(&mut self, ui: &mut Ui, vm: ChatVm) {
         let chat_id = vm.header.chat_id;
-        bar("chat-header", 56.0).show(ui, |ui| {
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                match vm.selection {
-                    Some(selection) => self.selection_bar(ui, selection),
-                    None => self.chat_header(ui, vm.header),
+        let mut header = Some(vm.header);
+        let (mut selection, mut pinned) = (vm.selection, vm.pinned);
+        for side in [Side::Top, Side::Bottom] {
+            for panel in self.session.panels_at(&self.settings.theme.panels, side) {
+                let size = self.settings.theme.panels.get(panel).size;
+                match panel {
+                    panels::Panel::Header => {
+                        bar("chat-header", side, size).show(ui, |ui| {
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                if let Some(selection) = selection.take() {
+                                    self.selection_bar(ui, selection);
+                                } else if let Some(header) = header.take() {
+                                    self.chat_header(ui, header);
+                                }
+                            });
+                        });
+                    }
+                    panels::Panel::Pinned => {
+                        if let Some(pinned) = pinned.take() {
+                            let strip = bar("pinned", side, size);
+                            strip.show(ui, |ui| self.pinned_strip(ui, pinned));
+                        }
+                    }
+                    panels::Panel::Composer => self.composer(ui, side, size),
+                    _ => {}
                 }
-            });
-        });
-        if let Some(pinned) = vm.pinned {
-            bar("pinned", 44.0).show(ui, |ui| self.pinned_strip(ui, pinned));
+            }
         }
-        self.composer(ui);
 
         let space = ui.available_rect_before_wrap();
+        self.background(ui);
         let mut timeline = std::mem::take(&mut self.timeline);
         timeline.show(ui, Id::unique(("timeline", chat_id)), &mut |ui, row| {
             self.timeline_row(ui, chat_id, row, vm.is_group);
@@ -121,6 +143,23 @@ impl TelegramApp {
         if released && self.session.timeline.pressed.is_some() {
             self.out.push(Action::MessageRelease);
         }
+    }
+
+    /// The theme's picture in the space that is left.
+    fn background(&self, ui: &mut Ui) {
+        let background = &self.settings.theme.background;
+        let Some(path) = &background.image else {
+            return;
+        };
+        let fit = match background.fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        let area = ui.available_rect_before_wrap();
+        paint_background(ui, area, picture::file(path), fit, background.opacity);
     }
 
     fn selection_bar(&mut self, ui: &mut Ui, vm: SelectionBarVm) {
@@ -142,46 +181,21 @@ impl TelegramApp {
     }
 
     fn chat_header(&mut self, ui: &mut Ui, h: ChatHeaderVm) {
-        let chat_id = h.chat_id;
+        let before = self.buttons_of(panels::Panel::Header, |place| &place.left);
+        let after = self.buttons_of(panels::Panel::Header, |place| &place.right);
+        ui.spacing_mut().item_spacing.x = 2.0;
+        self.buttons(ui, &before);
+        if !before.is_empty() {
+            ui.add_space(8.0);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let more = icon_button(ui, Icon::More.path(), false);
-            if more.clicked() {
-                self.open_menu(ui, Menu::Chat { chat_id });
-            }
-            for (icon, active, action) in [
-                (
-                    Icon::Info,
-                    h.profile_open,
-                    Action::Open(Open::Profile(chat_id)),
-                ),
-                (Icon::Pin, h.pins_open, Action::Open(Open::PinnedMessages)),
-                (
-                    Icon::Search,
-                    h.search_open,
-                    Action::Open(Open::SearchMessages),
-                ),
-            ] {
-                if icon_button(ui, icon.path(), active).clicked() {
-                    self.out.push(action);
-                }
-            }
-            if h.is_forum && icon_button(ui, Icon::Topics.path(), h.topics_open).clicked() {
-                self.out.push(Action::ToggleForumTopics(chat_id));
-            }
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add_space(if h.subtitle.is_empty() { 18.0 } else { 10.0 });
-                line(ui, strong(h.title, Size::body(), P::text_primary()));
-                if !h.subtitle.is_empty() {
-                    let color = if h.subtitle_active {
-                        P::accent_text()
-                    } else {
-                        P::text_secondary()
-                    };
-                    line(ui, text(h.subtitle, Size::small(), color));
-                }
-            });
+            self.buttons(ui, after.iter().rev());
+            let color = if h.subtitle_active {
+                P::accent_text()
+            } else {
+                P::text_secondary()
+            };
+            title(ui, 0.0, title_lines(h.title, h.subtitle, color));
         });
     }
 
@@ -197,20 +211,13 @@ impl TelegramApp {
             if icon_button(ui, Icon::Menu.path(), false).clicked() {
                 self.out.push(Action::Open(Open::PinnedMessages));
             }
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                let bar = Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, 28.0));
-                ui.painter().rect_filled(bar, 2.0, P::accent_text());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.add_space(5.0);
-                let indent = Margin {
-                    left: 13,
-                    ..Margin::ZERO
-                };
-                Frame::new().inner_margin(indent).show(ui, |ui| {
-                    line(ui, strong(vm.label, Size::small(), P::accent_text()));
-                    line(ui, text(vm.snippet, Size::small(), P::text_secondary()));
-                });
-            });
+            let bar = vec2(3.0, (rect.height() - 16.0).max(8.0));
+            let at = rect.left_center() + vec2(bar.x / 2.0, 0.0);
+            let bar = Rect::from_center_size(at, bar);
+            ui.painter().rect_filled(bar, 2.0, P::accent_text());
+            let label = strong(vm.label, Size::small(), P::accent_text());
+            let snippet = text(vm.snippet, Size::small(), P::text_secondary());
+            title(ui, 13.0, [label, snippet]);
         });
         if pointing(ui, strip).clicked() {
             self.out.push(Action::CyclePinned);
@@ -290,14 +297,14 @@ impl TelegramApp {
     fn sponsored_row(&mut self, ui: &mut Ui, s: &SponsoredVm) {
         ui.add_space(Size::sm());
         ui.horizontal(|ui| {
-            ui.add_space(16.0);
+            ui.add_space(Size::lg());
             Frame::new()
                 .fill(P::surface())
                 .stroke(Stroke::new(1.0, P::accent()))
                 .corner_radius(10.0)
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
-                    ui.set_max_width(MESSAGE_WIDTH);
+                    ui.set_max_width(Size::bubble_width());
                     ui.spacing_mut().item_spacing.y = 6.0;
                     ui.horizontal(|ui| {
                         label(ui, strong(s.badge, Size::small(), P::accent_text()));
@@ -335,10 +342,15 @@ impl TelegramApp {
             self.message_mouse(ui, chat_id, m, row);
         }
         let above = if m.grouped { 2.0 } else { Size::sm() };
-        let column = if m.avatar_column { AVATAR + 8.0 } else { 0.0 };
+        let (side, avatar_size) = (Size::lg(), Size::message_avatar());
+        let column = if m.avatar_column {
+            avatar_size + 8.0
+        } else {
+            0.0
+        };
         let space = Rect::from_min_max(
-            row.min + vec2(16.0 + column, above),
-            pos2(row.right() - 16.0, row.bottom()),
+            row.min + vec2(side + column, above),
+            pos2(row.right() - side, row.bottom()),
         );
         let mut inner = ui.new_child(
             UiBuilder::new()
@@ -348,18 +360,21 @@ impl TelegramApp {
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
-            max_width: MESSAGE_WIDTH,
         };
         bubble(&mut inner, look, &mut |ui| self.message(ui, m));
         let bottom = inner.min_rect().bottom();
         if m.show_avatar {
-            let corner = pos2(row.left() + 16.0, bottom - AVATAR);
+            let corner = pos2(row.left() + side, bottom - avatar_size);
             let avatar = Avatar {
                 face: Face::Text(&m.initials),
                 color: P::peer(m.sender_seed),
                 online: false,
             };
-            paint_avatar(ui, Rect::from_min_size(corner, Vec2::splat(AVATAR)), avatar);
+            paint_avatar(
+                ui,
+                Rect::from_min_size(corner, Vec2::splat(avatar_size)),
+                avatar,
+            );
         }
         ui.allocate_space(vec2(row.width(), bottom - row.top() + 1.0));
     }
@@ -411,13 +426,13 @@ impl TelegramApp {
         ui.spacing_mut().item_spacing = vec2(4.0, 3.0);
         if m.show_sender {
             let color = P::peer(m.sender_seed);
-            line(ui, strong(&m.sender, Size::small(), color));
+            line(ui, styled(&m.sender, Typeface::sender(), color));
         }
         if let Some(from) = &m.forwarded {
             line(ui, strong(from, Size::small(), P::accent_text()));
         }
         if let Some(reply) = &m.reply {
-            self.reply(ui, m.id, reply);
+            self.reply(ui, m, reply);
         }
         if let Some(media) = &m.media {
             self.media(ui, m.id, media);
@@ -426,7 +441,7 @@ impl TelegramApp {
             self.message_text(ui, m);
         }
         if let Some(card) = &m.link_card {
-            self.link_card(ui, card);
+            self.link_card(ui, m, card);
         }
         if let Some((url, shown)) = &m.bare_link {
             let link = ui
@@ -457,8 +472,8 @@ impl TelegramApp {
         self.out.push(Action::Command(open));
     }
 
-    fn reply(&mut self, ui: &mut Ui, message_id: i64, reply: &ReplyVm) {
-        let quoted = quote(ui, reply.target.is_some(), |ui| {
+    fn reply(&mut self, ui: &mut Ui, m: &MessageVm, reply: &ReplyVm) {
+        let quoted = quote(ui, reply.target.is_some(), reply_bar(m), |ui| {
             line(ui, strong(&reply.sender, Size::small(), P::accent_text()));
             line(ui, text(&reply.text, Size::small(), P::text_secondary()));
         });
@@ -467,7 +482,7 @@ impl TelegramApp {
         {
             self.out.push(Action::JumpTo {
                 message_id: target,
-                from: Some(message_id),
+                from: Some(m.id),
             });
         }
     }
@@ -499,7 +514,7 @@ impl TelegramApp {
         if let Some(label) = &media.file_label {
             let file = Frame::new()
                 .fill(P::surface_elevated())
-                .corner_radius(8.0)
+                .corner_radius(Size::radius())
                 .inner_margin(Margin::symmetric(8, 5))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -551,6 +566,7 @@ impl TelegramApp {
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
             dragging: m.text_dragging,
+            color: Control::bubble(m.outgoing).style().foreground,
         };
         let action = match message_text(ui, shown) {
             None => return,
@@ -576,7 +592,7 @@ impl TelegramApp {
         self.out.push(action);
     }
 
-    fn link_card(&mut self, ui: &mut Ui, card: &LinkCardVm) {
+    fn link_card(&mut self, ui: &mut Ui, m: &MessageVm, card: &LinkCardVm) {
         let thumbnail = card.thumbnail.as_deref().map(|path| self.picture(path));
         let words = |ui: &mut Ui| {
             for (words, color, bold) in [
@@ -595,7 +611,7 @@ impl TelegramApp {
                 }
             }
         };
-        let shown = quote(ui, true, |ui| match thumbnail {
+        let shown = quote(ui, true, reply_bar(m), |ui| match thumbnail {
             None => words(ui),
             Some(source) if card.large => {
                 words(ui);
@@ -628,6 +644,15 @@ impl TelegramApp {
     }
 }
 
+/// The color of the bar beside what `m` quotes.
+fn reply_bar(m: &MessageVm) -> Color32 {
+    if m.outgoing {
+        P::reply_bar_out()
+    } else {
+        P::reply_bar_in()
+    }
+}
+
 /// The time and what happened to the message, at the bubble's right.
 fn meta(ui: &mut Ui, m: &MessageVm) {
     let color = if m.bare {
@@ -637,7 +662,7 @@ fn meta(ui: &mut Ui, m: &MessageVm) {
     } else {
         P::meta_in()
     };
-    let words = text(&m.meta, Size::micro(), color);
+    let words = styled(&m.meta, Typeface::time(), color);
     let draw = |ui: &mut Ui| {
         if m.bare {
             Frame::new()
@@ -667,19 +692,15 @@ fn corner_button(ui: &mut Ui, rect: Rect, name: &'static str, unread: i32) -> eg
     let fill = if response.hovered() || response.has_focus() {
         P::surface_hover()
     } else {
-        P::surface_elevated()
+        P::to_down()
     };
     let painter = ui.painter();
     let border = Stroke::new(1.0, P::border());
     painter.circle(rect.center(), CORNER / 2.0, fill, border);
     if unread > 0 {
-        let count = unread.to_string();
-        let galley = painter.layout_no_wrap(count, bold_font(Size::micro()), P::on_accent());
-        let size = vec2((galley.size().x + 10.0).max(18.0), galley.size().y + 2.0);
-        let corner = pos2(rect.right() + 3.0 - size.x, rect.top() - 5.0);
-        let badge = Rect::from_min_size(corner, size);
-        painter.rect_filled(badge, CornerRadius::same(9), P::badge_unread());
-        painter.galley(badge.center() - galley.size() / 2.0, galley, P::on_accent());
+        let corner = pos2(rect.right() + 3.0, rect.top() - 5.0);
+        let colors = unread_colors(false, false);
+        paint_badge(ui, Align2::RIGHT_TOP, corner, &unread.to_string(), colors);
     }
     pointing(ui, response)
 }

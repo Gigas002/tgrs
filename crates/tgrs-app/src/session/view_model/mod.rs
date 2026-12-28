@@ -3,10 +3,12 @@
 //! and its toolkit; nothing else.
 
 pub mod auth;
+pub mod button;
 pub mod chat;
 pub mod chat_list;
 pub mod composer;
 pub mod drawer;
+mod layout;
 pub mod menu;
 pub mod message;
 

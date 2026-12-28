@@ -1,5 +1,3 @@
-/// Below this width the layout drops the side panes' details.
-pub const SMALL_AREA_WIDTH: u16 = 100;
 /// The least height the panes get.
 pub const SMALL_AREA_HEIGHT: u16 = 20;
 /// The chat list's widest, in percent.

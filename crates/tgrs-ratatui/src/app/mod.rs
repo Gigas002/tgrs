@@ -23,6 +23,7 @@ mod tests;
 use std::{
     collections::HashMap,
     io,
+    path::Path,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
@@ -32,6 +33,7 @@ use ratatui::layout::Rect;
 use tgrs_app::bridge::{
     BackendCommand, BackendConfig, BackendEvent, Connection, run_demo_backend, serve,
 };
+use tgrs_app::theme::watch::Watch;
 use tgrs_client::store::Store;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -43,7 +45,7 @@ use crate::{
     config::FileChooser,
     editor,
     screens::leader_menu::LeaderMenu,
-    settings::{ActionBinding, Command, Settings, is_plain_char},
+    settings::{ActionBinding, Command, Settings, is_plain_char, look::Restyled},
     ui::component_name::ComponentName,
     ui::{
         Tui,
@@ -72,7 +74,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     let (events_tx, events) = tokio::sync::mpsc::unbounded_channel();
     if settings.command == Command::Demo {
         tokio::spawn(run_demo_backend(store, commands_rx, events_tx));
-        return run_tui(app_context, commands, events).await;
+        return run_tui(app_context, &settings.theme_file, commands, events).await;
     }
 
     let mut auth = StdinAuthenticator::default();
@@ -109,7 +111,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         .await;
         connection
     });
-    let result = run_tui(app_context, commands, events).await;
+    let result = run_tui(app_context, &settings.theme_file, commands, events).await;
     let _ = quit.send(());
     match serving.await {
         Ok(connection) => connection.close(&mut auth).await,
@@ -124,6 +126,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
 #[allow(clippy::await_holding_lock)]
 async fn run_tui(
     app_context: Arc<AppContext>,
+    theme_file: &Path,
     commands: UnboundedSender<BackendCommand>,
     mut answers: UnboundedReceiver<BackendEvent>,
 ) -> Result<(), AppError> {
@@ -139,6 +142,9 @@ async fn run_tui(
     }
     tui.register_action_handler(app_context.action_tx().clone())?;
     app_context.mark_dirty();
+    if let Err(error) = watch_theme(&app_context, theme_file) {
+        tracing::warn!("theme.toml is only read at the start: {error}");
+    }
 
     // Only for what changes with time alone: status messages and typing
     // notices expiring. Everything else redraws when it changes.
@@ -215,6 +221,17 @@ async fn run_tui(
     // Clear the terminal and move the cursor to the top left corner.
     let _ = io::Write::write_all(&mut io::stdout().lock(), b"\x1b[2J\x1b[1;1H");
     result
+}
+
+/// Sends the look of the theme's file whenever it is saved.
+fn watch_theme(app_context: &AppContext, file: &Path) -> io::Result<()> {
+    let watch = Watch::new(file.to_owned(), app_context.dirs().home.clone());
+    let action_tx = app_context.action_tx().clone();
+    let file = file.to_owned();
+    watch.start(move |change| {
+        let restyled = Restyled::new(change, &file);
+        action_tx.send(Action::Restyle(Box::new(restyled))).is_ok()
+    })
 }
 
 #[allow(clippy::await_holding_lock)]
@@ -364,6 +381,7 @@ fn perform(
             }
         }
         Action::Session(action) => app_context.act(action.clone()),
+        Action::Restyle(restyled) => app_context.restyle(restyled),
         _ => {}
     }
     tui.update(action);

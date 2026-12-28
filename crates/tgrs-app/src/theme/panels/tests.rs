@@ -1,0 +1,77 @@
+use super::*;
+use crate::theme::{
+    buttons::{BuiltIn, Kind},
+    tests,
+};
+
+fn read(toml: &str) -> (Panels, Vec<String>) {
+    let (theme, warnings) = tests::read(toml);
+    (theme.panels, warnings)
+}
+
+fn all(_: Panel) -> bool {
+    true
+}
+
+fn built_in(buttons: &[Button]) -> Vec<BuiltIn> {
+    let kind = |button: &Button| match button.kind {
+        Kind::BuiltIn(button) => Some(button),
+        Kind::Action(_) => None,
+    };
+    buttons.iter().filter_map(kind).collect()
+}
+
+#[test]
+fn panels_are_where_telegram_has_them() {
+    let (panels, _) = read("");
+    assert_eq!(panels.at(Side::Left, all), [Panel::Folders, Panel::Chats]);
+    assert_eq!(panels.at(Side::Right, all), [Panel::Info]);
+    assert_eq!(panels.at(Side::Top, all), [Panel::Header, Panel::Pinned]);
+    assert_eq!(
+        panels.at(Side::Bottom, all),
+        [Panel::Composer, Panel::Status]
+    );
+}
+
+#[test]
+fn a_panel_can_be_moved_resized_and_hidden() {
+    let (panels, warnings) = read(
+        "[panels.folders]\nside = 'right'\norder = 9\n[panels.chats]\nsize = 420\n\
+         [panels.pinned]\nvisible = false\n[panels.header]\nside = 'bottom'\norder = 99",
+    );
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(panels.at(Side::Left, all), [Panel::Chats]);
+    assert_eq!(panels.at(Side::Right, all), [Panel::Info, Panel::Folders]);
+    assert_eq!(panels.at(Side::Top, all), [Panel::Pinned]);
+    let shown = |panel: Panel| panels.get(panel).visible;
+    assert_eq!(panels.at(Side::Top, shown), []);
+    assert_eq!(panels.at(Side::Bottom, all).last(), Some(&Panel::Header));
+    assert_eq!(panels.get(Panel::Chats).size, 420.0);
+}
+
+#[test]
+fn a_panel_shows_the_buttons_it_lists() {
+    let (panels, warnings) = read(
+        "[buttons.next]\ntext = '>'\naction = 'next_chat'\n\
+         [panels.header]\nright = ['info', 'next']\n[panels.composer]\nleft = []",
+    );
+    assert_eq!(warnings, [""; 0]);
+    let header = panels.get(Panel::Header);
+    assert_eq!(built_in(&header.right), [BuiltIn::Info]);
+    assert_eq!(header.right[1].text.as_deref(), Some(">"));
+    let composer = panels.get(Panel::Composer);
+    assert_eq!(composer.left, []);
+    let usual = [BuiltIn::Picker, BuiltIn::Silent, BuiltIn::Send];
+    assert_eq!(built_in(&composer.right), usual);
+}
+
+#[test]
+fn a_wrong_place_is_skipped() {
+    let (panels, warnings) = read(
+        "[panels.dock]\n[panels.chats]\nside = 'top'\nsize = 3\norder = 1.5\n\
+         [panels.pinned]\nleft = ['send']\n[panels.header]\nleft = ['no_such']\n\
+         [panels.info]\nvisible = false\n[panels.status]\norder = 1",
+    );
+    assert_eq!(panels, read("").0);
+    assert_eq!(warnings.len(), 8, "{warnings:?}");
+}

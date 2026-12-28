@@ -3,3 +3,4 @@
 pub mod bubble;
 pub mod list;
 pub mod row;
+pub mod title;

@@ -14,4 +14,5 @@ libraries: `clap`, `image`, `masonry`, `tracing-subscriber`, `xilem`
 | `cli` | The `clap` arguments |
 | `bridge` | The backend task over `tgrs_app::bridge`, and decoding pictures off the UI thread |
 | `state` | `AppState`: the shared session plus Xilem's own state (theme, decoded pictures, animation frame, where to scroll) |
+| `theme` | What the theme makes of the design system, Masonry's widgets and the fonts, again when it is saved |
 | `screens` | The screens: sign-in, the workspace, the sidebar, the chat pane, the side panel |

@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
+use rune::{Color, Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     bridge::BackendCommand,
     session::{
@@ -16,6 +16,10 @@ use tgrs_app::{
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
+    theme::{
+        self,
+        panels::{Panel, Side},
+    },
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -24,30 +28,25 @@ use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, chip, icon_button, pressable, text_button},
-        label::{line, paragraph, strong, strong_line, strong_paragraph, text},
+        label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
         message_text::{MessageText, StyledRun, message_text},
-        picture::{contain, cover},
+        picture::{Fit, background, contain, cover},
         tag::{badge, date_pill},
     },
     icons::icon,
     molecules::bubble::{Bubble, bubble, quote},
-    tokens::{NightPalette as P, Size},
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
+use super::across;
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
 
-/// Telegram Desktop's `st::msgMaxWidth`.
-const MESSAGE_WIDTH: f32 = 430.0;
-/// Width of the avatar beside a message.
-const AVATAR: f32 = 33.0;
 /// Width of a corner button.
 const CORNER: f32 = 38.0;
 /// Highest thumbnail of a link preview.
 const LARGE_THUMBNAIL: f32 = 190.0;
 /// Width of the square one.
 const SMALL_THUMBNAIL: f32 = 54.0;
-/// Space beside what is in a bubble, together.
-const BUBBLE_PADDING: f32 = 24.0;
 /// How far from its end the timeline still counts as being there.
 const NEAR_BOTTOM: f32 = 24.0;
 
@@ -71,22 +70,12 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
     }
 }
 
-/// A bar over the timeline in the header's colors.
-fn bar(height: f32) -> El {
-    row()
-        .w_full()
-        .h(height)
-        .px(14.0)
-        .items_center()
-        .fill(P::surface())
-        .border_sides([0.0, 0.0, 1.0, 0.0], P::border())
-}
-
 impl TelegramApp {
     /// The chat in `width` of space.
     pub(crate) fn chat(&self, width: f32) -> El {
         let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
         let Some(vm) = self.session.chat_vm(self.at_bottom) else {
+            let pane = pane.children(self.background());
             return pane.center().child(date_pill(no_chat()));
         };
         self.open_chat(pane, vm, width)
@@ -94,13 +83,28 @@ impl TelegramApp {
 
     fn open_chat(&self, pane: El, vm: ChatVm, width: f32) -> El {
         let chat_id = vm.header.chat_id;
-        let mut pane = pane.child(match vm.selection {
-            Some(selection) => selection_bar(selection),
-            None => chat_header(vm.header),
-        });
-        if let Some(pinned) = vm.pinned {
-            pane = pane.child(pinned_strip(pinned));
-        }
+        let mut header = Some((vm.selection, vm.header));
+        let mut pinned = vm.pinned;
+        let panels = &self.settings.theme.panels;
+        let mut bars = |side| -> Vec<El> {
+            let drawn = |panel: Panel| {
+                let place = across(panels.get(panel).size, side);
+                match panel {
+                    Panel::Header => header.take().map(|vm| match vm {
+                        (Some(selection), _) => selection_bar(place, selection),
+                        (None, header) => chat_header(place, header, self.buttons(panel)),
+                    }),
+                    Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
+                    Panel::Composer => Some(self.composer(side).key("composer")),
+                    Panel::Folders | Panel::Chats | Panel::Info | Panel::Status => None,
+                }
+            };
+            let shown = self.session.panels_at(panels, side);
+            shown.into_iter().filter_map(drawn).collect()
+        };
+        let over = bars(Side::Top);
+        let mut under = bars(Side::Bottom);
+        under.reverse();
 
         let is_group = vm.is_group;
         let rows = col()
@@ -126,8 +130,25 @@ impl TelegramApp {
             .child(rows.pb(6.0));
         // Another chat's list isn't this one scrolled
         let space = col().key(chat_id.to_string()).w_full().grow(1.0).min_h(0.0);
-        let space = space.child(list).children(corner(&vm.corner));
-        pane.child(space).child(self.composer().key("composer"))
+        let space = space
+            .children(self.background())
+            .child(list)
+            .children(corner(&vm.corner));
+        pane.children(over).child(space).children(under)
+    }
+
+    /// The theme's picture behind the messages.
+    fn background(&self) -> Option<El> {
+        let theme::Background { fit, opacity, .. } = &self.settings.theme.background;
+        let fit = match fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        let image = self.background.as_ref()?;
+        Some(background(image, fit, *opacity).key("background"))
     }
 
     fn timeline_row(&self, chat_id: i64, row: usize, is_group: bool, width: f32) -> El {
@@ -147,7 +168,7 @@ impl TelegramApp {
     fn sponsored_row(&self, s: &SponsoredVm, width: f32) -> El {
         let chat_id = s.chat_id;
         let message_id = s.message_id;
-        let max_w = (width - 32.0).clamp(80.0, MESSAGE_WIDTH);
+        let max_w = (width - 2.0 * Size::lg()).clamp(80.0, Size::bubble_width());
         let header = row()
             .w_full()
             .items_center()
@@ -188,13 +209,17 @@ impl TelegramApp {
                 )),
             );
         }
-        row().w_full().px(16.0).py(Size::sm()).child(card)
+        row().w_full().px(Size::lg()).py(Size::sm()).child(card)
     }
 
     fn message_row(&self, chat_id: i64, m: &MessageVm, width: f32) -> El {
         let above = if m.grouped { 2.0 } else { Size::sm() };
-        let column = if m.avatar_column { AVATAR + 8.0 } else { 0.0 };
-        let max_width = (width - 32.0 - column).clamp(80.0, MESSAGE_WIDTH);
+        let column = if m.avatar_column {
+            Size::message_avatar() + 8.0
+        } else {
+            0.0
+        };
+        let max_width = (width - 2.0 * Size::lg() - column).clamp(80.0, Size::bubble_width());
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
@@ -203,7 +228,7 @@ impl TelegramApp {
         let message_id = m.id;
         let mut line = row()
             .w_full()
-            .px(16.0)
+            .px(Size::lg())
             .pt(above)
             .pb(1.0)
             .items_end()
@@ -214,7 +239,7 @@ impl TelegramApp {
                     chat_id,
                     message_id,
                 };
-                app.open_menu(menu, at.x, at.y);
+                app.open_menu(menu, [at.x, at.y, 0.0, 0.0]);
             });
         if m.selected || m.highlighted {
             line = line.fill(P::selection_overlay());
@@ -228,10 +253,10 @@ impl TelegramApp {
                 color: P::peer(m.sender_seed),
                 online: false,
             };
-            let shown = m.show_avatar.then(|| avatar(face, AVATAR));
+            let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));
             line = line.child(el().w(column).children(shown));
         }
-        line.child(bubble(look, self.message(m, max_width - BUBBLE_PADDING)))
+        line.child(bubble(look, self.message(m, look.content_width())))
     }
 
     /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
@@ -297,14 +322,14 @@ impl TelegramApp {
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
-            parts.push(strong_line(&*m.sender, Size::small(), color).key("sender"));
+            parts.push(line(&*m.sender, Typeface::sender(), color).key("sender"));
         }
         if let Some(from) = &m.forwarded {
             let from = strong_line(&**from, Size::small(), P::accent_text());
             parts.push(from.key("forwarded"));
         }
         if let Some(reply) = &m.reply {
-            parts.push(reply_quote(m.id, reply));
+            parts.push(reply_quote(m, reply));
         }
         if let Some(media) = &m.media {
             self.media(m.id, media, width, &mut parts);
@@ -313,7 +338,7 @@ impl TelegramApp {
             parts.push(self.message_text(m));
         }
         if let Some(card) = &m.link_card {
-            parts.push(self.link_card(card, width));
+            parts.push(self.link_card(card, reply_bar(m), width));
         }
         if let Some((url, shown)) = &m.bare_link {
             let link = row()
@@ -364,7 +389,7 @@ impl TelegramApp {
                 .gap(Size::sm())
                 .px(8.0)
                 .py(5.0)
-                .radius(8.0)
+                .radius(Size::radius())
                 .child(line(&**label, Size::small(), P::text_primary()).grow(1.0))
                 .child(strong(t!("gui-open"), Size::small(), P::accent_text()));
             parts.push(
@@ -390,12 +415,13 @@ impl TelegramApp {
             runs: &runs,
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
+            color: Control::bubble(m.outgoing).style().foreground,
         })
         .key("text")
         .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
     }
 
-    fn link_card(&self, card: &LinkCardVm, width: f32) -> El {
+    fn link_card(&self, card: &LinkCardVm, bar: Color, width: f32) -> El {
         let words = [
             (&card.site_name, P::accent_text(), true),
             (&card.title, P::text_primary(), true),
@@ -424,7 +450,7 @@ impl TelegramApp {
                 row().gap(8.0).child(words.grow(1.0)).child(picture)
             }
         };
-        quote(true, content)
+        quote(true, bar, content)
             .key("card")
             .on_press(run(open_url(&card.url)))
     }
@@ -434,7 +460,7 @@ fn open_url(url: &str) -> Action {
     Action::Command(BackendCommand::OpenUrl(url.to_owned()))
 }
 
-fn selection_bar(vm: SelectionBarVm) -> El {
+fn selection_bar(place: El, vm: SelectionBarVm) -> El {
     let buttons = [
         (
             "forward",
@@ -454,61 +480,33 @@ fn selection_bar(vm: SelectionBarVm) -> El {
         .into_iter()
         .map(|(key, label, kind, action)| text_button(label, kind).key(key).on_press(run(action)));
     let cancel = text_button(vm.cancel, ButtonKind::Quiet).key("cancel");
-    bar(56.0)
+    place
         .key("selection")
+        .px(14.0)
         .gap(10.0)
         .children(buttons)
         .child(el().grow(1.0))
         .child(cancel.on_press(run(Action::ClearSelection)))
 }
 
-fn chat_header(h: ChatHeaderVm) -> El {
-    let chat_id = h.chat_id;
-    let mut title = col().grow(1.0).shrink().gap(1.0).child(strong_line(
-        h.title,
-        Size::body(),
-        P::text_primary(),
-    ));
-    if !h.subtitle.is_empty() {
-        let color = if h.subtitle_active {
-            P::accent_text()
-        } else {
-            P::text_secondary()
-        };
-        title = title.child(line(h.subtitle, Size::small(), color));
-    }
-    let topics = h.is_forum.then(|| {
-        let toggle = Action::ToggleForumTopics(chat_id);
-        (Icon::Topics, h.topics_open, toggle)
-    });
-    let search = Action::Open(Open::SearchMessages);
-    let pins = Action::Open(Open::PinnedMessages);
-    let info = Action::Open(Open::Profile(chat_id));
-    let buttons = topics.into_iter().chain([
-        (Icon::Search, h.search_open, search),
-        (Icon::Pin, h.pins_open, pins),
-        (Icon::Info, h.profile_open, info),
-    ]);
-    let buttons = buttons
-        .map(|(icon, active, action)| icon_button(icon.path(), active).on_press(run(action)));
-    let more = icon_button(Icon::More.path(), false).on_press(
-        move |app: &mut TelegramApp, tx: &mut Tx| {
-            tx.read_layout("chat-more", move |app: &mut TelegramApp, rect, _| {
-                let [x, y, _, height] = rect.unwrap_or_default();
-                app.open_menu(Menu::Chat { chat_id }, x, y + height);
-            });
-            let _ = app;
-        },
-    );
-    bar(56.0)
+fn chat_header(place: El, h: ChatHeaderVm, [before, after]: [Vec<El>; 2]) -> El {
+    let color = if h.subtitle_active {
+        P::accent_text()
+    } else {
+        P::text_secondary()
+    };
+    let gap = if before.is_empty() { 0.0 } else { 8.0 };
+    let title = titles(h.title, h.subtitle, color).ml(gap);
+    place
         .key("header")
+        .px(14.0)
         .gap(2.0)
+        .children(before)
         .child(title)
-        .children(buttons)
-        .child(more.key("chat-more"))
+        .children(after)
 }
 
-fn pinned_strip(vm: PinnedStripVm) -> El {
+fn pinned_strip(place: El, vm: PinnedStripVm) -> El {
     let mark = el().w(3.0).h(28.0).radius(2.0).fill(P::accent_text());
     let words = col()
         .grow(1.0)
@@ -516,8 +514,9 @@ fn pinned_strip(vm: PinnedStripVm) -> El {
         .child(strong_line(&*vm.label, Size::small(), P::accent_text()))
         .child(line(vm.snippet, Size::small(), P::text_secondary()));
     let all = icon_button(Icon::Menu.path(), false).key("all-pinned");
-    pressable(bar(44.0))
+    pressable(place)
         .key("pinned")
+        .px(14.0)
         .label(vm.label)
         .hover_fill(P::surface_hover())
         .gap(10.0)
@@ -560,7 +559,7 @@ fn corner_button(name: &'static str, face: El, unread: i32) -> El {
         .key(name)
         .label(name)
         .radius(CORNER / 2.0)
-        .fill(P::surface_elevated())
+        .fill(P::to_down())
         .hover_fill(P::surface_hover())
         .border(1.0, P::border())
         .child(face);
@@ -571,16 +570,25 @@ fn corner_button(name: &'static str, face: El, unread: i32) -> El {
     button.child(count.pin(None, Some(-5.0), Some(-3.0), None))
 }
 
-fn reply_quote(message_id: i64, reply: &ReplyVm) -> El {
+/// The color of the bar beside something quoted in the message.
+fn reply_bar(m: &MessageVm) -> Color {
+    if m.outgoing {
+        P::reply_bar_out()
+    } else {
+        P::reply_bar_in()
+    }
+}
+
+fn reply_quote(m: &MessageVm, reply: &ReplyVm) -> El {
     let words = col()
         .gap(1.0)
         .child(strong_line(&*reply.sender, Size::small(), P::accent_text()))
         .child(line(&*reply.text, Size::small(), P::text_secondary()));
-    let quoted = quote(reply.target.is_some(), words).key("reply");
+    let quoted = quote(reply.target.is_some(), reply_bar(m), words).key("reply");
     match reply.target {
         Some(target) => quoted.on_press(run(Action::JumpTo {
             message_id: target,
-            from: Some(message_id),
+            from: Some(m.id),
         })),
         None => quoted,
     }
@@ -595,7 +603,7 @@ fn meta(m: &MessageVm) -> El {
     } else {
         P::meta_in()
     };
-    let words = text(&*m.meta, Size::micro(), color);
+    let words = text(&*m.meta, Typeface::time(), color);
     if m.bare {
         let pill = el().px(7.0).py(1.0).radius(10.0).fill(P::date_pill());
         pill.child(words).self_end()

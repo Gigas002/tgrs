@@ -18,7 +18,7 @@ fn a_run_keeps_its_styles() {
         link: true,
         ..run(2..5)
     };
-    let span = span(&styled, true);
+    let span = span(&styled, true, P::text_primary());
     assert_eq!((span.start, span.end), (2, 5));
     assert_eq!(span.weight, Some(600.0));
     assert!(span.italic && span.mono && span.bg.is_some());
@@ -33,9 +33,9 @@ fn a_hidden_spoiler_has_the_color_of_what_is_behind_it() {
         link: true,
         ..run(0..3)
     };
-    let shown = span(&hidden, true);
+    let shown = span(&hidden, true, P::text_primary());
     assert_eq!((shown.bg, shown.color), (None, Some(P::accent_text())));
-    let hidden = span(&hidden, false);
+    let hidden = span(&hidden, false, P::text_primary());
     assert_eq!(hidden.bg, hidden.color);
     assert_eq!(hidden.underline, None);
 }

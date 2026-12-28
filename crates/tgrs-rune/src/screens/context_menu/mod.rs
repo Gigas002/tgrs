@@ -5,7 +5,7 @@ use rune::{Align, El, Side, col, el, row};
 use tgrs_app::session::Action;
 use tgrs_rune_ui::{
     atoms::button::{emoji_button, menu_item},
-    tokens::NightPalette as P,
+    tokens::{Control, NightPalette as P, Style},
 };
 
 use crate::app::{TelegramApp, run};
@@ -16,14 +16,13 @@ const MIN_WIDTH: f32 = 200.0;
 impl TelegramApp {
     pub(crate) fn context_menu(&self) -> Option<El> {
         let vm = self.session.menu_vm()?;
-        let [x, y] = self.menu_at;
         let mut menu = popup("menu").role("menu").min_w(MIN_WIDTH);
         if !vm.reactions.is_empty() {
             let reactions = vm
                 .reactions
                 .into_iter()
                 .map(|(emoji, action)| emoji_button(emoji, 30.0).key(emoji).on_press(run(action)));
-            let line = el().w_full().h(1.0).my(4.0).fill(P::popover_border());
+            let line = el().w_full().h(1.0).my(4.0).fill(P::separator());
             menu = menu.child(row().gap(4.0).children(reactions)).child(line);
         }
         let items = vm.items.into_iter().enumerate().map(|(i, item)| {
@@ -34,7 +33,7 @@ impl TelegramApp {
         });
         let menu = menu
             .child(col().focus_group().children(items))
-            .anchored_rect([x, y, 0.0, 0.0], Side::Bottom, Align::Start, 2.0)
+            .anchored_rect(self.menu_at, Side::Bottom, Align::Start, 2.0)
             .modal(true, |app: &mut Self| app.dispatch(Action::CloseMenu));
         Some(menu)
     }
@@ -42,11 +41,17 @@ impl TelegramApp {
 
 /// A panel over the rest of the window.
 pub(crate) fn popup(key: &'static str) -> El {
-    col()
+    let popup = col()
         .key(key)
         .padding(6.0)
         .radius(10.0)
         .fill(P::surface())
-        .border(1.0, P::popover_border())
-        .shadow(4.0, 16.0, P::bg().alpha(0.5))
+        .border(1.0, P::popover_border());
+    // Its padding and `hover` are those of the menu's entries
+    let style = Style {
+        padding: None,
+        hover: None,
+        ..Control::Menu.style()
+    };
+    style.on(popup).shadow(4.0, 16.0, P::bg().alpha(0.5))
 }

@@ -1,15 +1,71 @@
 //! Buttons.
 
-use egui::{Button, Color32, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use std::sync::Arc;
 
-use super::label::text;
-use crate::{
-    icons::{icon, name},
-    tokens::{NightPalette as P, Size},
+use egui::{
+    Button, Color32, FontId, Galley, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
-/// Width and height of an [`icon_button`].
-pub const ICON_BUTTON: f32 = 34.0;
+use super::label::styled;
+use crate::{
+    icons::{icon, name},
+    tokens::{Control, NightPalette as P, Size, Style, Typeface},
+};
+
+/// Width and height of the icon in an [`icon_button`].
+const ICON: f32 = 20.0;
+/// Between the icon and the text of a [`PanelButton`].
+const ICON_GAP: f32 = 6.0;
+
+/// Around the icon in an [`icon_button`].
+fn icon_padding() -> Vec2 {
+    let padding = Control::IconButton.style().padding;
+    padding.unwrap_or(Vec2::splat(7.0))
+}
+
+/// A button of a panel, with an icon, a text or both.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PanelButton<'a> {
+    /// The SVG's path.
+    pub icon: Option<&'static str>,
+    /// Its text.
+    pub text: Option<&'a str>,
+    /// What it opens is open, or what it turns on is on.
+    pub active: bool,
+    /// It is the main thing to do.
+    pub main: bool,
+}
+
+impl PanelButton<'_> {
+    fn color(&self) -> Color32 {
+        if self.active || self.main {
+            P::accent_text()
+        } else {
+            let own = Control::IconButton.style().foreground;
+            own.unwrap_or_else(P::text_secondary)
+        }
+    }
+
+    fn label(&self, ui: &Ui) -> Option<Arc<Galley>> {
+        let text = self.text?.to_owned();
+        let painter = ui.painter();
+        Some(painter.layout_no_wrap(text, Typeface::button(), self.color()))
+    }
+
+    /// How big it is.
+    pub fn size(&self, ui: &Ui) -> Vec2 {
+        let mut inner = vec2(0.0, ICON);
+        if let Some(label) = self.label(ui) {
+            inner = inner.max(label.size());
+        }
+        if self.icon.is_some() {
+            let gap = if self.text.is_some() { ICON_GAP } else { 0.0 };
+            inner.x += ICON + gap;
+        }
+        inner + 2.0 * icon_padding()
+    }
+}
 
 /// What a [`text_button`] is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,36 +82,54 @@ pub enum ButtonKind {
 
 /// A round button with the SVG at `path`; `active` while what it opens is open.
 pub fn icon_button(ui: &mut Ui, path: &'static str, active: bool) -> Response {
-    let color = if active {
-        P::accent_text()
-    } else {
-        P::text_secondary()
+    let button = PanelButton {
+        icon: Some(path),
+        active,
+        ..PanelButton::default()
     };
-    round_button(ui, path, color, active)
+    panel_button(ui, &button)
 }
 
-/// An [`icon_button`] for the main thing to do.
-pub fn main_icon_button(ui: &mut Ui, path: &'static str) -> Response {
-    round_button(ui, path, P::accent_text(), false)
-}
-
-fn round_button(ui: &mut Ui, path: &'static str, color: Color32, active: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(ICON_BUTTON), Sense::click());
+/// Draws `button`, with round ends.
+pub fn panel_button(ui: &mut Ui, button: &PanelButton<'_>) -> Response {
+    let (rect, response) = ui.allocate_exact_size(button.size(ui), Sense::click());
     let enabled = ui.is_enabled();
-    response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, name(path)));
+    let called = button.text.or(button.icon.map(name)).unwrap_or_default();
+    response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, button.active, called));
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let radius = ICON_BUTTON / 2.0;
-        if active || response.hovered() || response.has_focus() {
-            painter.circle_filled(rect.center(), radius, P::surface_elevated());
+        let style = Control::IconButton.style();
+        let raised = button.active || response.hovered() || response.has_focus();
+        let fill = if raised {
+            style.hover.unwrap_or_else(P::surface_elevated)
+        } else {
+            style.background.unwrap_or(Color32::TRANSPARENT)
+        };
+        let border = if response.has_focus() {
+            Stroke::new(1.0, P::accent())
+        } else {
+            style.stroke()
+        };
+        let radius = style.radius.unwrap_or(rect.size().min_elem() / 2.0);
+        ui.painter()
+            .rect(rect, radius, fill, border, StrokeKind::Inside);
+        let mut inner = rect.shrink2(icon_padding());
+        if let Some(path) = button.icon {
+            let at = inner.left_center() + vec2(ICON / 2.0, 0.0);
+            let area = Rect::from_center_size(at, Vec2::splat(ICON));
+            icon(path, ICON, button.color()).paint_at(ui, area);
+            inner.min.x += ICON + ICON_GAP;
         }
-        if response.has_focus() {
-            painter.circle_stroke(rect.center(), radius, Stroke::new(1.0, P::accent()));
+        if let Some(label) = button.label(ui) {
+            let at = pos2(inner.left(), inner.center().y - label.size().y / 2.0);
+            ui.painter().galley(at, label, button.color());
         }
-        let area = egui::Rect::from_center_size(rect.center(), Vec2::splat(20.0));
-        icon(path, 20.0, color).paint_at(ui, area);
     }
     pointing(ui, response)
+}
+
+/// The buttons' font, as small as the small text.
+fn small_button_font() -> FontId {
+    FontId::new(Size::small(), Typeface::button().family)
 }
 
 /// A button's look.
@@ -65,13 +139,29 @@ struct Look {
     hovered: Color32,
     padding: Vec2,
     radius: f32,
-    size: f32,
+    border: Stroke,
+    font: FontId,
+}
+
+impl Look {
+    /// This look with what `style` sets.
+    fn themed(self, style: Style) -> Self {
+        Self {
+            fg: style.foreground.unwrap_or(self.fg),
+            fill: style.background.unwrap_or(self.fill),
+            hovered: style.hover.unwrap_or(self.hovered),
+            padding: style.padding.unwrap_or(self.padding),
+            radius: style.radius.unwrap_or(self.radius),
+            border: style.stroke(),
+            font: self.font,
+        }
+    }
 }
 
 /// Drawn here rather than with egui's button, whose colors can only be changed in a scope,
 /// and a scope doesn't go to the next line where it doesn't fit.
 fn labeled_button(ui: &mut Ui, label: String, look: &Look, active: bool) -> Response {
-    let font = egui::FontId::proportional(look.size);
+    let font = look.font.clone();
     let galley = ui.painter().layout_no_wrap(label.clone(), font, look.fg);
     let mut size = galley.size() + look.padding * 2.0;
     if ui.layout().horizontal_justify() {
@@ -86,23 +176,29 @@ fn labeled_button(ui: &mut Ui, label: String, look: &Look, active: bool) -> Resp
         } else {
             look.fill
         };
-        ui.painter().rect_filled(rect, look.radius, fill);
-        if response.has_focus() {
-            let border = Stroke::new(1.0, P::accent_text());
-            let inside = egui::StrokeKind::Inside;
-            ui.painter().rect_stroke(rect, look.radius, border, inside);
-        }
+        let border = if response.has_focus() {
+            Stroke::new(1.0, P::accent_text())
+        } else {
+            look.border
+        };
+        ui.painter()
+            .rect(rect, look.radius, fill, border, StrokeKind::Inside);
         let at = rect.center() - galley.size() / 2.0;
         ui.painter().galley(at, galley, look.fg);
     }
     pointing(ui, response)
 }
 
+/// `style`, without its colors if the control's own ones are `telling`.
+fn unless(telling: bool, style: Style) -> Style {
+    if telling { style.shape() } else { style }
+}
+
 /// A button saying `label`.
 pub fn text_button(ui: &mut Ui, label: impl Into<String>, kind: ButtonKind) -> Response {
-    let raised = (P::surface_elevated(), P::surface_hover());
+    let raised = (P::surface_elevated(), P::surface_elevated_hover());
     let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::accent(), P::accent_hover())),
+        ButtonKind::Primary => (P::on_accent(), (P::button(), P::accent())),
         ButtonKind::Plain => (P::text_primary(), raised),
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (Color32::TRANSPARENT, raised.0)),
@@ -112,9 +208,12 @@ pub fn text_button(ui: &mut Ui, label: impl Into<String>, kind: ButtonKind) -> R
         fill,
         hovered,
         padding: Vec2::new(12.0, 6.0),
-        radius: 8.0,
-        size: Size::body(),
+        radius: Size::radius(),
+        border: Stroke::NONE,
+        font: Typeface::button(),
     };
+    let style = Control::Button.style();
+    let look = look.themed(unless(kind != ButtonKind::Plain, style));
     labeled_button(ui, label.into(), &look, false)
 }
 
@@ -123,7 +222,7 @@ pub fn chip(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
     let (fg, fill, hovered) = if active {
         (P::on_accent(), P::accent(), P::accent_hover())
     } else {
-        let hovered = P::surface_selected_hover();
+        let hovered = P::surface_elevated_hover();
         (P::text_primary(), P::surface_elevated(), hovered)
     };
     let look = Look {
@@ -131,9 +230,11 @@ pub fn chip(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         fill,
         hovered,
         padding: Vec2::new(12.0, 4.0),
-        radius: 13.0,
-        size: Size::small(),
+        radius: Size::pill(),
+        border: Stroke::NONE,
+        font: small_button_font(),
     };
+    let look = look.themed(unless(active, Control::Chip.style()));
     labeled_button(ui, label.into(), &look, active)
 }
 
@@ -149,8 +250,10 @@ pub fn tab(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         hovered: Color32::TRANSPARENT,
         padding: Vec2::new(8.0, 5.0),
         radius: 0.0,
-        size: Size::small(),
+        border: Stroke::NONE,
+        font: small_button_font(),
     };
+    let look = look.themed(unless(active, Control::Tab.style()));
     let response = labeled_button(ui, label.into(), &look, active);
     if active {
         let line = Stroke::new(2.0, P::accent_text());
@@ -170,7 +273,7 @@ pub fn pointing(ui: &Ui, response: Response) -> Response {
 
 /// How wide a menu of [`menu_item`]s with these `labels` has to be.
 pub fn menu_width<'a>(ui: &Ui, labels: impl Iterator<Item = &'a str>) -> f32 {
-    let font = egui::FontId::proportional(Size::body());
+    let font = Typeface::button();
     let widths = labels.map(|label| {
         let galley = ui
             .painter()
@@ -185,14 +288,19 @@ pub fn menu_item(ui: &mut Ui, label: impl Into<String>, danger: bool) -> Respons
     let color = if danger {
         P::danger()
     } else {
-        P::text_primary()
+        let own = Control::Menu.style().foreground;
+        own.unwrap_or_else(P::text_primary)
     };
-    let label = text(label, Size::body(), color);
+    let label = styled(label, Typeface::button(), color);
     let wide = Vec2::new(ui.available_width(), 0.0);
     let response = ui
         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+            if let Some(hover) = Control::Menu.style().hover {
+                widgets.hovered.weak_bg_fill = hover;
+                widgets.active.weak_bg_fill = hover;
+            }
             ui.add(Button::new(label).min_size(wide))
         })
         .inner;
@@ -206,7 +314,8 @@ pub fn emoji_button(ui: &mut Ui, emoji: &str, size: f32) -> Response {
     response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, emoji));
     if ui.is_rect_visible(rect) {
         if response.hovered() || response.has_focus() {
-            ui.painter().rect_filled(rect, 8.0, P::surface_elevated());
+            ui.painter()
+                .rect_filled(rect, Size::radius(), P::surface_elevated());
         }
         ui.painter().text(
             rect.center(),

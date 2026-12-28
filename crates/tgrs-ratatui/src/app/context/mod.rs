@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc, Mutex, MutexGuard,
+    Arc, Mutex, MutexGuard, RwLock,
     atomic::{AtomicBool, AtomicU8, AtomicU16, Ordering},
 };
 
@@ -13,7 +13,9 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
     app::action::Action,
-    settings::{App, Dirs, HighlightGroup, Keymap, Media, Notifications, Settings, Theme},
+    settings::{
+        App, Dirs, HighlightGroup, Keymap, Look, Media, Notifications, Settings, look::Restyled,
+    },
     ui::{
         clock::{Clock, SystemClock},
         component_name::ComponentName,
@@ -26,7 +28,11 @@ macro_rules! theme_style_generate {
         #[doc = concat!("The `", stringify!($group), "` highlight group's style.")]
         #[inline]
         pub fn $fn_name(&self) -> Style {
-            self.theme.style(HighlightGroup::$group)
+            self.look
+                .read()
+                .unwrap()
+                .theme
+                .style(HighlightGroup::$group)
         }
     };
 }
@@ -53,7 +59,8 @@ pub struct AppContext {
     notifications: Notifications,
     media: Media,
     dirs: Dirs,
-    theme: Theme,
+    /// `theme.toml`, as it was last saved.
+    look: RwLock<Arc<Look>>,
     /// Actions from components and background tasks to the run loop.
     action_tx: UnboundedSender<Action>,
     action_rx: Mutex<UnboundedReceiver<Action>>,
@@ -98,6 +105,8 @@ impl AppContext {
             unread_in_title: settings.notifications.unread_in_title,
             // The chat asks for the ones it draws
             no_pictures: true,
+            // The terminal's are as wide as its cells allow
+            media_max_width: f32::INFINITY,
         };
         let session_clock = Arc::new(SessionClock(Arc::clone(&clock)));
         let mut session = Session::new(Arc::clone(&store), config, session_clock);
@@ -111,7 +120,7 @@ impl AppContext {
             notifications: settings.notifications.clone(),
             media: settings.media,
             dirs: settings.dirs.clone(),
-            theme: settings.theme.clone(),
+            look: RwLock::new(Arc::new(settings.look.clone())),
             action_tx,
             action_rx: Mutex::new(action_rx),
             quit: AtomicBool::new(false),
@@ -164,9 +173,21 @@ impl AppContext {
         &self.dirs
     }
 
-    /// The theme.
-    pub fn theme(&self) -> &Theme {
-        &self.theme
+    /// Everything `theme.toml` says.
+    pub fn look(&self) -> Arc<Look> {
+        Arc::clone(&self.look.read().unwrap())
+    }
+
+    /// Takes the look of a changed `theme.toml`, if it can be used, and says what became of
+    /// it in the status bar.
+    pub fn restyle(&self, restyled: &Restyled) {
+        if let Some(look) = &restyled.look {
+            *self.look.write().unwrap() = Arc::clone(look);
+        }
+        self.session().tell_theme(&restyled.change);
+        // For the status to be shown
+        self.effects.lock().unwrap().push(Effects::default());
+        self.mark_dirty();
     }
 
     /// Get the action receiver.
@@ -310,7 +331,7 @@ impl AppContext {
 
     /// The style of `group` in the theme.
     pub fn style(&self, group: HighlightGroup) -> Style {
-        self.theme.style(group)
+        self.look.read().unwrap().theme.style(group)
     }
 
     // Component styles, by the Highlight Group each one uses

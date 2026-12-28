@@ -3,18 +3,21 @@
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
 use egui::{
-    Align, Frame, Key, Layout, Margin, Panel, Popup, PopupCloseBehavior, Rect, RectAlign, Role,
-    ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Frame, Key, Layout, Margin, Panel, Popup, PopupCloseBehavior, Rect, RectAlign, Response,
+    Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use tgrs_app::session::{
-    Action, Input,
-    composer::PickerTab,
-    view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+use tgrs_app::{
+    session::{
+        Action, Input,
+        composer::PickerTab,
+        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+    },
+    theme::panels::{self, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
-        button::{ICON_BUTTON, chip, emoji_button, icon_button, main_icon_button, pointing, tab},
+        button::{chip, emoji_button, icon_button, pointing, tab},
         label::{label, line, strong, text},
         picture::{paint_contain, paint_cover},
         tag::badge,
@@ -24,63 +27,60 @@ use tgrs_egui_ui::{
     tokens::{NightPalette as P, Size},
 };
 
+use super::{buttons::buttons_size, panel_at};
 use crate::app::{TelegramApp, input_id};
 
 /// Width and height of the picker.
 const PICKER: Vec2 = Vec2::new(336.0, 360.0);
 
-/// A strip over or around the composer.
-fn strip(id: &str, margin: Margin) -> Panel {
-    Panel::bottom(id)
-        .resizable(false)
-        .frame(Frame::new().fill(P::surface()).inner_margin(margin))
+/// The composer, or a strip between it and the messages, at `side` of them.
+fn strip(id: &str, side: Side, margin: Margin) -> Panel {
+    panel_at(side, id).frame(Frame::new().fill(P::surface()).inner_margin(margin))
 }
 
 impl TelegramApp {
-    pub(crate) fn composer(&mut self, ui: &mut Ui) {
+    pub(crate) fn composer(&mut self, ui: &mut Ui, side: Side, height: f32) {
         let vm = self.session.composer_vm();
-        strip("composer", Margin::symmetric(10, 8)).show(ui, |ui| {
+        strip("composer", side, Margin::symmetric(10, 8)).show(ui, |ui| {
             let gap = Size::xs();
             ui.spacing_mut().item_spacing.x = gap;
-            // Two buttons before the box, three after it
-            let (before, after) = (2.0 * (ICON_BUTTON + gap), 3.0 * (ICON_BUTTON + gap));
-            let width = ui.available_width() - before - after;
+            let left = self.buttons_of(panels::Panel::Composer, |place| &place.left);
+            let right = self.buttons_of(panels::Panel::Composer, |place| &place.right);
+            let (before, after) = (buttons_size(ui, &left), buttons_size(ui, &right));
+            let width = (ui.available_width() - before.x - after.x).max(0.0);
             let text = composer_height(ui, &self.session.composer.text, width);
-            let size = vec2(ui.available_width(), text.max(ICON_BUTTON));
-            let (space, _) = ui.allocate_exact_size(size, Sense::hover());
+            // As high as the theme says, until the text needs more
+            let row = (height - 16.0).max(before.y).max(after.y);
+            let (before, after) = (before.x, after.x);
+            let size = vec2(ui.available_width(), text.max(row));
+            let (space, strip) = ui.allocate_exact_size(size, Sense::hover());
+            // The buttons stay in the last row
             let part = |left: f32, width: f32, height: f32| {
-                let bottom = space.bottom() - (ICON_BUTTON - height).max(0.0) / 2.0;
                 let rect = Rect::from_min_max(
-                    pos2(space.left() + left, bottom - height),
-                    pos2(space.left() + left + width, bottom),
+                    pos2(space.left() + left, space.bottom() - height),
+                    pos2(space.left() + left + width, space.bottom()),
                 );
-                let layout = Layout::left_to_right(Align::Min);
+                let layout = Layout::left_to_right(Align::Center);
                 UiBuilder::new().max_rect(rect).layout(layout)
             };
-            ui.scope_builder(part(0.0, before, ICON_BUTTON), |ui| {
-                if icon_button(ui, Icon::Attach.path(), false).clicked() {
-                    self.out.push(Action::PickFiles);
-                }
-                if icon_button(ui, Icon::Paste.path(), false).clicked() {
-                    self.out.push(Action::PasteAttachment);
-                }
+            let mut picker = None;
+            ui.scope_builder(part(0.0, before, row), |ui| {
+                picker = self.buttons(ui, &left);
             });
-            ui.scope_builder(part(before, width, text), |ui| {
+            let under = (row - text).max(0.0) / 2.0;
+            let writing = part(before, width, text + 2.0 * under);
+            ui.scope_builder(writing.layout(Layout::top_down(Align::Min)), |ui| {
+                ui.add_space(under);
                 self.message_box(ui, vm.placeholder);
             });
-            ui.scope_builder(part(before + width + gap, after, ICON_BUTTON), |ui| {
-                self.picker(ui, vm.picker);
-                let bell = if vm.silent { Icon::BellOff } else { Icon::Bell };
-                if icon_button(ui, bell.path(), vm.silent).clicked() {
-                    self.out.push(Action::ToggleSilent);
-                }
-                if main_icon_button(ui, Icon::Send.path()).clicked() {
-                    self.out.push(Action::SendComposer);
-                }
+            ui.scope_builder(part(before + width + gap, after, row), |ui| {
+                picker = self.buttons(ui, &right).or(picker.take());
             });
+            // A shortcut opens it too, with or without its button
+            self.picker(&picker.unwrap_or(strip), vm.picker);
         });
         if let Some(banner) = vm.banner {
-            strip("banner", Margin::symmetric(14, 2)).show(ui, |ui| {
+            strip("banner", side, Margin::symmetric(14, 2)).show(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if icon_button(ui, Icon::Close.path(), false).clicked() {
                         self.out.push(Action::CancelReplyEdit);
@@ -92,7 +92,7 @@ impl TelegramApp {
             });
         }
         if let Some(inline) = vm.inline {
-            strip("inline", Margin::ZERO).show(ui, |ui| self.inline_panel(ui, inline));
+            strip("inline", side, Margin::ZERO).show(ui, |ui| self.inline_panel(ui, inline));
         }
     }
 
@@ -111,11 +111,11 @@ impl TelegramApp {
         }
     }
 
-    fn picker(&mut self, ui: &mut Ui, vm: Option<PickerVm>) {
-        let button = icon_button(ui, Icon::Emoji.path(), vm.is_some());
+    /// The picker at `button`, which opens and closes it.
+    fn picker(&mut self, button: &Response, vm: Option<PickerVm>) {
         let mut open = vm.is_some();
         if let Some(vm) = vm {
-            Popup::from_response(&button)
+            Popup::from_response(button)
                 .align(RectAlign::TOP_END)
                 .open_bool(&mut open)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
@@ -194,7 +194,8 @@ impl TelegramApp {
                             let size = Vec2::splat(68.0);
                             let (rect, response) = ui.allocate_exact_size(size, Sense::click());
                             if response.hovered() {
-                                ui.painter().rect_filled(rect, 8.0, P::surface_hover());
+                                ui.painter()
+                                    .rect_filled(rect, Size::radius(), P::surface_hover());
                             }
                             let source = self.picture(path);
                             paint_contain(ui, rect.shrink(4.0), source, 0.0);

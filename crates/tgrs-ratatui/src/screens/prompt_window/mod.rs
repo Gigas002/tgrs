@@ -810,7 +810,7 @@ impl Component for PromptWindow {
                 }
                 Err(message) => {
                     if let Some(tx) = self.action_tx.as_ref() {
-                        let _ = tx.send(Action::StatusMessage(message));
+                        let _ = tx.send(Action::ErrorMessage(message));
                     }
                 }
             },
@@ -825,9 +825,9 @@ impl Component for PromptWindow {
         if self.app_context.set_prompt_extra_rows(vm.extra_rows) {
             self.app_context.mark_dirty();
         }
-        view::draw(frame, area, self.app_context.theme(), &vm);
+        view::draw(frame, area, &self.app_context.look().theme, &vm);
         if let Some(inline) = view_model::inline(self) {
-            view::draw_inline(frame, area, self.app_context.theme(), &inline);
+            view::draw_inline(frame, area, &self.app_context.look().theme, &inline);
         }
         Ok(())
     }

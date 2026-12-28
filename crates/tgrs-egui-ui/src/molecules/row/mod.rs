@@ -1,19 +1,19 @@
 //! Rows of a list.
 
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Rect, Response, Role, Sense, TextWrapMode, Ui,
-    WidgetInfo, WidgetText, pos2, vec2,
+    Align2, Color32, FontId, Rect, Response, Role, Sense, StrokeKind, TextWrapMode, Ui, WidgetInfo,
+    WidgetText, pos2, vec2,
 };
 
 use crate::{
     atoms::{
         avatar::{Avatar, paint_avatar},
         button::pointing,
-        label::{bold_font, line, strong, text},
-        tag::unread_colors,
+        label::{line, strong, text},
+        tag::{paint_badge, unread_colors},
     },
     icons::icon,
-    tokens::{NightPalette as P, Size},
+    tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
 /// Width of an avatar in a [`chat_row`].
@@ -57,9 +57,16 @@ fn cut(ui: &Ui, area: Rect, text: &str, font: FontId, color: Color32) {
         .galley_with_override_text_color(at, galley, color);
 }
 
+/// How high a [`chat_row`] is.
+pub fn chat_row_height() -> f32 {
+    let padding = Control::ChatRow.style().padding;
+    46.0 + 2.0 * padding.map_or_else(Size::sm, |padding| padding.y)
+}
+
 /// A row for `row`, as wide as there is space.
 pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
-    let size = vec2(ui.available_width(), 46.0 + Size::sm() * 2.0);
+    let style = Control::ChatRow.style();
+    let size = vec2(ui.available_width(), chat_row_height());
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| {
         WidgetInfo::selected(Role::Button, ui.is_enabled(), row.selected, row.title)
@@ -71,12 +78,15 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
     let bg = match (row.selected, hovered) {
         (true, false) => P::surface_selected(),
         (true, true) => P::surface_selected_hover(),
-        (false, true) => P::surface_hover(),
-        (false, false) => P::surface(),
+        (false, true) => style.hover.unwrap_or_else(P::surface_hover),
+        (false, false) => style.background.unwrap_or_else(P::surface),
     };
-    ui.painter().rect_filled(rect, 0.0, bg);
+    let radius = style.radius.unwrap_or_default();
+    ui.painter()
+        .rect(rect, radius, bg, style.stroke(), StrokeKind::Inside);
 
-    let mut inner = rect.shrink2(vec2(10.0, 0.0));
+    let side = style.padding.map_or(10.0, |padding| padding.x);
+    let mut inner = rect.shrink2(vec2(side, 0.0));
     if let Some(avatar) = row.avatar {
         let at = Rect::from_center_size(
             pos2(inner.left() + AVATAR / 2.0, inner.center().y),
@@ -91,6 +101,11 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
         (P::text_secondary(), P::text_secondary())
     };
 
+    let title = match style.foreground {
+        Some(color) if !row.selected => color,
+        _ => P::text_primary(),
+    };
+
     let middle = inner.center().y;
     let mut top = Rect::from_x_y_ranges(inner.x_range(), middle - 21.0..=middle - 1.0);
     let mut bottom = Rect::from_x_y_ranges(inner.x_range(), middle + 1.0..=middle + 21.0);
@@ -98,29 +113,17 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
         top.right_center(),
         Align2::RIGHT_CENTER,
         row.time,
-        FontId::proportional(Size::micro()),
-        meta,
+        Typeface::time(),
+        if row.selected { meta } else { P::text_date() },
     );
     top.set_right(time.left() - 6.0);
-    cut(
-        ui,
-        top,
-        row.title,
-        bold_font(Size::body()),
-        P::text_primary(),
-    );
+    cut(ui, top, row.title, Typeface::chat_name(), title);
 
     let mut right = bottom.right();
-    let mut badge = |label: &str, (bg, fg): (Color32, Color32)| {
-        let galley = ui
-            .painter()
-            .layout_no_wrap(label.to_owned(), bold_font(Size::micro()), fg);
-        let size = vec2((galley.size().x + 12.0).max(18.0), galley.size().y + 3.0);
-        let at = Rect::from_center_size(pos2(right - size.x / 2.0, bottom.center().y), size);
-        ui.painter().rect_filled(at, CornerRadius::same(9), bg);
-        ui.painter()
-            .galley(at.center() - galley.size() / 2.0, galley, fg);
-        right -= size.x + 6.0;
+    let mut badge = |label: &str, colors| {
+        let at = pos2(right, bottom.center().y);
+        let badge = paint_badge(ui, Align2::RIGHT_CENTER, at, label, colors);
+        right = badge.left() - 6.0;
     };
     if row.unread > 0 {
         badge(
@@ -129,7 +132,7 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
         );
     }
     if row.mentioned {
-        badge("@", (P::badge_unread(), P::on_accent()));
+        badge("@", unread_colors(false, false));
     }
     if let Some(path) = row.icon.filter(|_| row.unread == 0) {
         let at = Rect::from_center_size(pos2(right - 7.0, bottom.center().y), vec2(14.0, 14.0));
@@ -142,13 +145,12 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
             bottom.left_center(),
             Align2::LEFT_CENTER,
             draft,
-            FontId::proportional(Size::small()),
-            P::danger(),
+            Typeface::chat_preview(),
+            P::draft(),
         );
         bottom.set_left(at.right() + 4.0);
     }
-    let font = FontId::proportional(Size::small());
-    cut(ui, bottom, row.snippet, font, snippet);
+    cut(ui, bottom, row.snippet, Typeface::chat_preview(), snippet);
     pointing(ui, response)
 }
 
@@ -195,7 +197,7 @@ pub fn two_line_row(
         return response;
     }
     if response.hovered() || response.has_focus() {
-        let back = egui::Shape::rect_filled(rect, 8.0, P::surface_hover());
+        let back = egui::Shape::rect_filled(rect, Size::radius(), P::surface_hover());
         ui.painter().set(behind, back);
     }
     pointing(ui, response)

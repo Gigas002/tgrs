@@ -38,6 +38,10 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "FILE")]
     pub config: Option<PathBuf>,
 
+    /// Theme file [default: $XDG_CONFIG_HOME/tgrs/theme.toml].
+    #[arg(long, global = true, value_name = "FILE")]
+    pub theme: Option<PathBuf>,
+
     /// Directory for logs [default: $XDG_STATE_HOME/tgrs/logs, on Windows %LOCALAPPDATA%\tgrs\logs].
     #[arg(long, global = true, value_name = "DIR")]
     pub log_dir: Option<PathBuf>,
@@ -83,6 +87,7 @@ impl Cli {
         };
         SharedCliOverrides {
             config: self.config.clone(),
+            theme: self.theme.clone(),
             log_dir: self.log_dir.clone(),
             log_level,
         }

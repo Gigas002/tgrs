@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 /// the user interface. Implementors of this trait can be registered with the
 /// main application loop and will be able to receive events, update state, and
 /// be rendered on the screen.
-pub trait Component: HandleFocus {
+pub trait Component: HandleFocus + std::any::Any {
     /// Register an action handler that can send actions for processing if
     /// necessary.
     ///

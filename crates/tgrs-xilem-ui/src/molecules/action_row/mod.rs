@@ -5,7 +5,7 @@ use xilem::{
     WidgetView,
     masonry::{
         layout::{Dim, Length},
-        properties::{LineBreaking, Padding, types::CrossAxisAlignment},
+        properties::{LineBreaking, types::CrossAxisAlignment},
     },
     style::Style,
     view::{button, flex_col, flex_row},
@@ -42,7 +42,5 @@ pub fn action_row<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
 
     button(content, on_click)
         .with_class("action-row")
-        .corner_radius(Length::px(8.0))
-        .padding(Padding::from_vh(Length::px(9.0), Length::px(12.0)))
         .width(Dim::Stretch)
 }

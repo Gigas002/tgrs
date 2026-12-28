@@ -194,10 +194,11 @@ This matrix evaluates the `tgrs` application, not TDLib or the Telegram API. `tg
 - [x] Configure keys, theme, directories, notifications, and keychain through TOML; configuration changes are made manually.
 - [x] Customize key bindings, view command help, use the leader menu, and resize panes.
 - [x] Use the terminal theme and custom highlight groups.
+- [x] Theme every frontend with one `theme.toml`, applied when it is saved: colors, sizes, panels and buttons, and in the graphical ones also fonts, controls and a picture behind the messages.
 - [x] Encrypt the local TDLib database with the system keychain when the `keychain` feature is enabled.
 - **MAYBE** [~] Use proxies through TDLib/client parameters; no interactive proxy management in the UI was found.
 - **MAYBE** [ ] Use a settings screen, change the interface language, and manage localization.
-- **MAYBE** [ ] Change the theme in the UI or configure fonts, scaling, colors, animation, and layout.
+- **MAYBE** [ ] Change the theme in the UI, or configure animation.
 - **MAYBE** [ ] Lock the client locally with a password/biometrics and configure auto-lock.
 - **TODO / PARTIAL** [ ] Mouse-driven UI and adaptive GUI layout. Keyboard shortcuts, command search, and custom menus are available for some navigation; a mouse-based GUI is outside the TUI scope.
 - **NOT PLANNED** [ ] Sync contacts with the system address book.

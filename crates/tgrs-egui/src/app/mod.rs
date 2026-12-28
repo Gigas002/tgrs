@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, sync::Arc, sync::mpsc::Receiver};
 
-use egui::{Context, Frame, Id, Panel, Pos2, Ui, ViewportCommand};
+use egui::{Align, Context, Frame, Id, Layout, Margin, Pos2, Ui, ViewportCommand};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     clipboard,
@@ -15,19 +15,25 @@ use tgrs_app::{
         timeline::{TimelineChange, TimelineScroll},
     },
     settings::SharedSettings,
+    theme::{Theme, panels, watch::Change},
 };
 use tgrs_client::store::Store;
 use tgrs_egui_ui::{
     atoms::{
         label::{line, text},
+        picture,
         text_box::{Look, select, selection, text_box},
     },
     molecules::list::ListState,
-    tokens::{NightPalette, Size},
+    tokens::{NightPalette, Size, install_fonts},
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::keys::{self, Pressed};
+use crate::{
+    design,
+    keys::{self, Pressed},
+    screens::panel_at,
+};
 
 /// The menu open on a chat or a message.
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +63,10 @@ pub struct TelegramApp {
     /// The addresses of the pictures loaded from files.
     pub(crate) files: std::collections::HashSet<String>,
     window_title: String,
+    /// What `theme.toml` holds each time it changes.
+    themes: Receiver<Change>,
+    /// The theme to draw the next pass with, when its fonts are there.
+    next_theme: Option<Theme>,
 }
 
 /// What egui calls the text box of `input`.
@@ -65,12 +75,14 @@ pub(crate) fn input_id(input: Input) -> Id {
 }
 
 impl TelegramApp {
-    /// The app over the backend that takes `commands` and reports `events`.
+    /// The app over the backend that takes `commands` and reports `events`; `themes` tells
+    /// when the theme changed.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
         commands: UnboundedSender<BackendCommand>,
         events: Receiver<BackendEvent>,
+        themes: Receiver<Change>,
     ) -> Self {
         let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
         Self {
@@ -85,6 +97,8 @@ impl TelegramApp {
             minithumbnails: HashMap::new(),
             files: std::collections::HashSet::new(),
             window_title: String::new(),
+            themes,
+            next_theme: None,
         }
     }
 
@@ -139,6 +153,32 @@ impl TelegramApp {
         while let Ok(event) = self.events.try_recv() {
             self.dispatch(Action::Backend(event), ctx);
         }
+        self.follow_theme(ctx);
+    }
+
+    /// Draws with the theme the file has now.
+    fn follow_theme(&mut self, ctx: &Context) {
+        if let Some(theme) = self.next_theme.take() {
+            design::install(ctx, &theme);
+            // Drawn again from the file, which may have changed too
+            if let Some(path) = &self.settings.theme.background.image {
+                ctx.forget_image(&picture::uri(path));
+            }
+            self.settings.theme = theme;
+            self.timeline.changed_all();
+        }
+        while let Ok(change) = self.themes.try_recv() {
+            self.session.tell_theme(&change);
+            if let Change::Theme(theme, _) = change {
+                // egui has new fonts in the next pass, and panics without a text's font
+                let before = self.next_theme.as_ref().unwrap_or(&self.settings.theme);
+                if !before.fonts.same_files(&theme.fonts) {
+                    install_fonts(ctx, design::fonts(&theme));
+                }
+                self.next_theme = Some(*theme);
+            }
+            ctx.request_repaint();
+        }
     }
 
     /// Takes the session's keys out of `input` and does what they are for.
@@ -167,7 +207,6 @@ impl TelegramApp {
 
     /// Asks for a picture in a file to be drawn, and remembers to forget it later.
     pub(crate) fn picture(&mut self, path: &std::path::Path) -> egui::ImageSource<'static> {
-        use tgrs_egui_ui::atoms::picture;
         self.files.insert(picture::uri(path));
         picture::file(path)
     }
@@ -202,25 +241,33 @@ impl TelegramApp {
         }
     }
 
+    fn status(&self, ui: &mut Ui) {
+        let panels = &self.settings.theme.panels;
+        let Some(status) = self.session.status_shown(panels) else {
+            return;
+        };
+        let color = if status.is_error {
+            NightPalette::danger()
+        } else {
+            NightPalette::text_secondary()
+        };
+        let frame = Frame::new()
+            .fill(NightPalette::surface())
+            .inner_margin(Margin::symmetric(12, 0));
+        let place = panels.get(panels::Panel::Status);
+        let panel = panel_at(place.side, "status").exact_size(place.size);
+        panel.frame(frame).show(ui, |ui| {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                line(ui, text(&status.text, Size::small(), color));
+            });
+        });
+    }
+
     /// Draws the whole app and does what was asked for in it.
     pub fn show(&mut self, ui: &mut Ui) {
-        if let Some(status) = self.session.status.clone() {
-            let color = if status.is_error {
-                NightPalette::danger()
-            } else {
-                NightPalette::text_secondary()
-            };
-            Panel::bottom("status")
-                .frame(
-                    Frame::new()
-                        .fill(NightPalette::surface())
-                        .inner_margin(egui::Margin::symmetric(12, 4)),
-                )
-                .show(ui, |ui| line(ui, text(status.text, Size::small(), color)));
-        }
+        self.status(ui);
         if self.session.auth.is_ready() {
-            self.sidebar(ui);
-            self.drawer(ui);
+            self.beside(ui);
             self.chat(ui);
         } else {
             self.sign_in(ui);

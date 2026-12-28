@@ -48,7 +48,7 @@ impl FileUploadExplorer {
         let home_dir = app_context.dirs().home.clone();
         // Like ratatui-explorer, which tgrs used directly: a working directory that can't
         // be read either is a bug of the start-up, not an input
-        let explorer = Explorer::new(home_dir, app_context.theme(), |count| {
+        let explorer = Explorer::new(home_dir, &app_context.look().theme, |count| {
             t!("tui-explorer-entries", count = count)
         })
         .expect("the working directory can be read");
@@ -95,7 +95,7 @@ impl Component for FileUploadExplorer {
                 self.focused = true;
                 self.attached.clear();
 
-                self.explorer.set_theme(self.app_context.theme());
+                self.explorer.set_theme(&self.app_context.look().theme);
 
                 // Reset browsing location when the popup is opened.
                 let home_dir = self.app_context.dirs().home.clone();
@@ -200,11 +200,11 @@ impl Component for FileUploadExplorer {
             return Ok(());
         };
         // The theme can change while the app runs; the explorer keeps a copy of its styles
-        self.explorer.set_theme(self.app_context.theme());
+        self.explorer.set_theme(&self.app_context.look().theme);
         self.last_popup = Some(view::draw(
             frame,
             area,
-            self.app_context.theme(),
+            &self.app_context.look().theme,
             &vm,
             &self.explorer,
         ));

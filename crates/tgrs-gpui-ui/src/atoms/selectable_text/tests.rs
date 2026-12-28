@@ -43,3 +43,28 @@ fn slice_runs_for_line_fills_gaps_and_clips_to_line_bounds() {
     assert!(second[2].1.as_ref().is_some_and(|r| r.code));
     assert_eq!(second[3], (2, None));
 }
+
+#[test]
+fn only_a_line_of_code_has_the_size_of_code() {
+    NightPalette::install(|_| 0);
+    let size = |name: &str| if name == "code" { 10.0 } else { 20.0 };
+    Typeface::install(|name| Face::new(None, size(name), false));
+    let code = |range| StyledRun {
+        range,
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        dim: false,
+        code: true,
+        link: false,
+        mention: false,
+        spoiler: false,
+    };
+    let color = Hsla::default();
+    let text = SelectableText::new("text", "run ls\nls -l\n", color, color)
+        .styled_runs(vec![code(4..6), code(7..12)]);
+    assert_eq!(text.line_size(0..6), px(20.0));
+    assert_eq!(text.line_size(7..12), px(10.0));
+    assert_eq!(text.line_size(13..13), px(20.0));
+}

@@ -1,7 +1,12 @@
+use std::sync::Arc;
+
+use rune::ImageCache;
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
-    session::Input,
+    session::{Action, Input},
+    theme::Theme,
 };
+use tgrs_rune_ui::tokens::{NightPalette, Size};
 
 use super::{input_key, test_support::DemoApp};
 
@@ -211,4 +216,140 @@ fn a_long_chat_scrolls_and_the_button_goes_back_down() {
     app.click("down");
     app.hides("Hey! Testing");
     app.hides("down");
+}
+
+#[test]
+fn a_saved_theme_is_drawn_at_once() {
+    let mut app = DemoApp::in_chat("Alice");
+    let composer = |app: &DemoApp| app.rect("Write a message")[0];
+    let before = composer(&app);
+    app.theme_is(
+        "[colors]\n'surface.window' = '#010203'\n[fonts]\nsize = 20\n[panels.chats]\nsize = 400",
+    );
+    app.shows(&["Theme applied", "Notice how short"]);
+    assert_eq!(composer(&app), before + 100.0);
+    assert_eq!(NightPalette::surface(), rune::Color::srgba(0x0102_03ff));
+    assert_eq!(Size::body(), 20.0);
+
+    // A file that breaks changes nothing, and says so
+    app.theme_is("[panels.chats");
+    app.shows(&["The theme stays as it was"]);
+    assert_eq!(composer(&app), before + 100.0);
+    app.theme_is("");
+    assert_eq!(composer(&app), before);
+}
+
+#[test]
+fn an_element_has_its_own_font() {
+    let mut app = DemoApp::in_chat("Alice");
+    let height = |app: &DemoApp| app.rect("Notice how short")[3];
+    let before = height(&app);
+    let name = app.rect("Alice")[3];
+    app.theme_is("[fonts.message]\nsize = 28");
+    assert!(height(&app) > before * 1.5);
+    assert_eq!(app.rect("Alice")[3], name);
+}
+
+#[test]
+fn a_theme_styles_the_controls() {
+    let mut app = DemoApp::in_chat("Alice");
+    let text = |app: &DemoApp| app.rect("Notice how short");
+    let send = |app: &DemoApp| app.rect("send")[2];
+    let (before, small) = (text(&app)[0], send(&app));
+    app.theme_is("[controls.bubble_in]\npadding = [40, 30]\n[controls.icon_button]\npadding = 12");
+    assert_eq!(text(&app)[0], before + 40.0 - Size::bubble_x());
+    assert_eq!((small, send(&app)), (34.0, 44.0));
+}
+
+#[test]
+fn a_theme_has_its_own_background() {
+    let mut app = DemoApp::in_chat("Alice");
+    let state = &mut app.runtime.state;
+    state.images = Some(ImageCache::new(Arc::new(|| {})));
+    let mut theme = Theme::default();
+    theme.background.image = Some("wall.png".into());
+    state.follow_theme(theme);
+    assert!(state.background.is_some());
+    state.follow_theme(Theme::default());
+    assert!(state.background.is_none());
+}
+
+#[test]
+fn panels_are_where_the_theme_puts_them() {
+    let mut app = DemoApp::in_chat("UI Design Notes");
+    let left = |app: &DemoApp, text| app.rect(text)[0];
+    let top = |app: &DemoApp, text| app.rect(text)[1];
+    assert!(left(&app, "Search") < left(&app, "info"));
+    assert!(top(&app, "info") < top(&app, "Write a message"));
+    app.theme_is(
+        "[panels.chats]\nside = 'right'\n[panels.folders]\nside = 'right'\nsize = 200\n\
+         [panels.header]\nside = 'bottom'\norder = 9\n[panels.composer]\nside = 'top'\n\
+         [panels.status]\nside = 'top'",
+    );
+    assert!(left(&app, "Search") > left(&app, "info"));
+    assert!(
+        left(&app, "Unread") > left(&app, "Search"),
+        "the folders are at the edge"
+    );
+    assert!(top(&app, "info") > top(&app, "Write a message"));
+    assert!(top(&app, "Theme applied") < top(&app, "Search"));
+    // Beside the chat list now, and the chat is still between
+    app.click("info");
+    app.shows(&["Write a message"]);
+}
+
+#[test]
+fn a_hidden_panel_is_gone_until_it_is_needed() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[panels]\nfolders.visible = false\nchats.visible = false\nheader.visible = false\n\
+         pinned.visible = false\ncomposer.visible = false\nstatus.visible = false",
+    );
+    for text in [
+        "Search",
+        "Unread",
+        "info",
+        "Write a message",
+        "Theme applied",
+    ] {
+        app.hides(text);
+    }
+    app.shows(&["Notice how short"]);
+}
+
+#[test]
+fn a_panel_has_the_buttons_the_theme_lists() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is(
+        "[buttons.next]\ntext = 'Next chat'\naction = 'next_chat'\n\
+         [buttons.keys]\nicon = 'info'\ntext = 'Keys'\naction = 'shortcuts'\n\
+         [buttons.send]\ntext = 'Send it'\n\
+         [panels.header]\nleft = ['next']\nright = ['menu']\n\
+         [panels.folders]\nright = ['main_menu']\nleft = []\n\
+         [panels.chats]\nright = ['keys']\n[panels.composer]\nleft = []\nright = ['send']",
+    );
+    for gone in ["attach", "paste", "emoji", "bell"] {
+        app.hides(gone);
+    }
+    assert!(app.rect("Keys")[0] > app.rect("Search")[0]);
+    assert!(app.rect("menu")[1] > app.rect("Unread")[1]);
+    app.click("Write a message");
+    app.type_text("hello");
+    app.click("Send it");
+    assert_eq!(sent_texts(&mut app), ["hello"]);
+    app.click("Keys");
+    app.shows(&["Shortcuts"]);
+    app.click("close");
+    app.click("Next chat");
+    let chat = app.runtime.state.session.chat_vm(true).unwrap();
+    assert!(!chat.header.title.contains("Alice"));
+}
+
+#[test]
+fn the_picker_opens_without_its_button() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.theme_is("[panels.composer]\nright = []");
+    app.runtime.state.dispatch_later([Action::TogglePicker]);
+    app.settle();
+    app.shows(&["Emoji", "Stickers"]);
 }

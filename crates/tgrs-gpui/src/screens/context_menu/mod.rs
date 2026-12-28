@@ -5,9 +5,12 @@ use gpui::{
     Context, DismissEvent, Div, Focusable, MouseButton, Pixels, Point, Window, anchored, deferred,
     div, prelude::*, px,
 };
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_component::menu::PopupMenu;
 use tgrs_app::session::{Action, Menu};
-use tgrs_gpui_ui::tokens::NightPalette;
+use tgrs_gpui_ui::{
+    atoms::button::menu_item,
+    tokens::{Control, NightPalette, Outlined},
+};
 
 use crate::app::TelegramApp;
 
@@ -37,10 +40,10 @@ impl TelegramApp {
             for item in vm.items {
                 let app = app.clone();
                 let action = item.action;
-                let entry = PopupMenuItem::new(item.label).on_click(move |_, _, cx| {
+                let entry = menu_item(item.label, item.danger).on_click(move |_, _, cx| {
                     let _ = app.update(cx, |this, cx| this.dispatch(action.clone(), cx));
                 });
-                popup = popup.item(if item.danger { entry.danger() } else { entry });
+                popup = popup.item(entry);
             }
             popup
         });
@@ -60,6 +63,7 @@ impl TelegramApp {
         let (popup, position, _) = self.menu.as_ref()?;
         let (popup, position) = (popup.clone(), *position);
         let vm = self.session.menu_vm()?;
+        let style = Control::Menu.style();
         let reactions = (!vm.reactions.is_empty()).then(|| reaction_strip(vm.reactions, cx));
 
         Some(
@@ -74,7 +78,12 @@ impl TelegramApp {
                             .items_start()
                             .gap(px(6.))
                             .children(reactions)
-                            .child(popup),
+                            .child(
+                                div()
+                                    .rounded(style.radius.unwrap_or_default())
+                                    .outlined(&style)
+                                    .child(popup),
+                            ),
                     ),
             )
             .priority(3)

@@ -54,6 +54,8 @@ pub struct Fonts {
     emoji: Option<FamilyId>,
     /// The family of [`SIGNS`], after all others.
     signs: Option<FamilyId>,
+    /// The families of single elements.
+    found: Vec<FamilyId>,
 }
 
 impl Fonts {
@@ -109,6 +111,7 @@ impl Fonts {
             code,
             emoji,
             signs: signs.first().map(|(id, _)| *id),
+            found: Vec::new(),
         }
     }
 
@@ -151,6 +154,20 @@ impl Fonts {
             .cloned()
     }
 
+    /// What the system calls the family `name`, which may be a generic one; `None`, with a
+    /// warning in the log, if it has no such font.
+    pub fn find(&mut self, name: &str) -> Option<String> {
+        let id = match generic(name) {
+            Some(family) => self.collection.generic_families(family).next(),
+            None => self.collection.family_id(name.trim()),
+        };
+        match id {
+            Some(id) => self.found.push(id),
+            None => tracing::warn!("no font is called {name:?}"),
+        }
+        self.name(id)
+    }
+
     /// The upright font of the family `name`, bold or not.
     pub fn font(&mut self, name: &str, bold: bool) -> Option<FontFile> {
         let id = self.collection.family_id(name)?;
@@ -173,12 +190,12 @@ impl Fonts {
         })
     }
 
-    /// The files of every family, in each weight and slant text is drawn in, for toolkits
-    /// that sort them out themselves.
+    /// The files of every family, those [`find`](Self::find) found too, in each weight and
+    /// slant text is drawn in, for toolkits that sort them out themselves.
     pub fn files(&mut self) -> Vec<FontData> {
         let mut seen: Vec<SourceId> = Vec::new();
         let mut files = Vec::new();
-        for id in self.all() {
+        for id in self.all().into_iter().chain(self.found.clone()) {
             for style in [FontStyle::Normal, FontStyle::Italic] {
                 for weight in WEIGHTS {
                     let Some(info) = self.matching(id, style, weight) else {

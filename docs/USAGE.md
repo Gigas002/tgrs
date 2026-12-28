@@ -268,7 +268,30 @@ User keybindings in `keymap.toml` are merged over the defaults: binding a comman
 
 ### Theme
 
-`tgrs` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, add a `theme.toml` with Highlight Groups, like Vim's:
+`theme.toml` is the look and the layout of every frontend. [`examples/theme.toml`](../examples/theme.toml) lists every entry with its default; an invalid one is skipped with a warning in the log. Copy a whole theme to `theme.toml`, or name its file with `--theme`. Every frontend applies the file within a second of saving it and says so in the status bar; one that isn't valid TOML changes nothing.
+
+The graphical frontends look like Telegram Desktop's Night theme until it says otherwise:
+
+```toml
+[palette]
+mauve = "#cba6f7"
+
+[colors]
+"accent.primary" = "mauve"
+"surface.window" = "#1e1e2e"
+
+[fonts]
+family = "Inter"
+size = 15
+
+[chat]
+compact = true
+
+[panels.chats]
+size = 340
+```
+
+The terminal's sections are `[ui]` (borders, sizes and bars) and `[highlight]` (colors); `[panels]` moves and hides its chat list, composer and status bar too. Without a theme, `tgrs-ratatui` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, set a Highlight Group, like Vim's:
 
 ```toml
 [highlight.FocusBorder]
@@ -281,7 +304,19 @@ background = "#303030"
 default = "rounded"
 ```
 
-A group inherits the fields it doesn't set from the group it links to, so changing `Muted` changes timestamps, hints and previews together. [`examples/theme.toml`](../examples/theme.toml) lists every group with its default. Invalid entries are skipped with a warning.
+A group inherits the fields it doesn't set from the group it links to, so changing `Muted` changes timestamps, hints and previews together.
+
+The title bar and the status bar show what `[ui.title_bar]` and `[ui.status_bar]` list, also buttons of your own:
+
+```toml
+[buttons.archive]
+text = "Archive"
+action = "toggle_archive"
+
+[ui.title_bar]
+left = ["chat"]
+right = ["unread", "archive"]
+```
 
 ## Resetting and uninstalling
 

@@ -93,6 +93,10 @@ fn every_family_gives_its_file_once() {
     let font = fonts.font("Some Sans", false).unwrap();
     assert_eq!((*font.data).as_ref().len(), FONT.len());
     assert!(fonts.font("No Font", true).is_none());
+    // That of a single element too
+    assert_eq!(fonts.find("Some Kanji").unwrap(), "Some Kanji");
+    assert_eq!(fonts.files().len(), 4);
+    assert_eq!(fonts.families(), ["Some Sans", "Some Mono", "tgrs signs"]);
 }
 
 #[test]
@@ -108,4 +112,14 @@ fn every_text_can_show_the_ticks() {
     for sign in ['✓', '✦'] {
         assert!(map.map(sign).is_some(), "{sign}");
     }
+}
+
+#[test]
+fn a_family_is_found_by_its_name_or_its_kind() {
+    let mut fonts = fonts("sans-serif", &[]);
+    assert_eq!(fonts.find("Some Kanji").unwrap(), "Some Kanji");
+    assert_eq!(fonts.find("monospace").unwrap(), "Some Mono");
+    assert_eq!(fonts.find("Missing"), None);
+    // What an element alone uses doesn't join the fonts of all text
+    assert_eq!(fonts.families(), ["Some Sans", "tgrs signs"]);
 }

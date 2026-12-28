@@ -2,16 +2,21 @@
 //! message rows, drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
 use gpui::{
-    Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    Window, div, img, list, prelude::*, px,
+    AnyElement, Context, Div, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ObjectFit, Window, div, img, list, prelude::*, px,
 };
-use gpui_component::ActiveTheme;
 use gpui_component::scroll::ScrollableElement;
-use tgrs_app::session::{
-    Action, Menu, MessageOp, Open,
-    view_model::{
-        chat::{ChatVm, RowVm, SponsoredVm, no_chat},
-        message::MessageVm,
+use tgrs_app::{
+    session::{
+        Action, Menu, MessageOp, Open,
+        view_model::{
+            chat::{ChatVm, RowVm, SponsoredVm, no_chat},
+            message::MessageVm,
+        },
+    },
+    theme::{
+        self,
+        panels::{Panel, Side},
     },
 };
 use tgrs_assets::Icon;
@@ -20,28 +25,22 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
         button::{ButtonKind, icon, icon_button, text_button},
+        picture::{self, Fit},
         selectable_text::{SelectableText, StyledRun},
-        tag::date_pill,
+        tag::{date_pill, unread_badge},
     },
-    tokens::{NightPalette, Space},
+    tokens::{Control, Lettered, NightPalette, Outlined, Size, Typeface, clear},
 };
 use tgrs_i18n::t;
 
-use crate::app::{MSG_MAX_WIDTH, TelegramApp};
+use super::across;
+use crate::app::TelegramApp;
 
 fn corner_badge(count: i32) -> Div {
-    div()
+    unread_badge(count, false, false)
         .absolute()
         .top(px(-5.))
         .right(px(-3.))
-        .px(px(5.))
-        .py(px(1.))
-        .rounded(px(9.))
-        .bg(NightPalette::badge_unread())
-        .text_xs()
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(NightPalette::on_accent())
-        .child(count.to_string())
 }
 
 fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
@@ -49,10 +48,10 @@ fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
         .id(id)
         .absolute()
         .bottom(px(bottom))
-        .right(px(16.))
+        .right(Size::lg())
         .size(px(38.))
         .rounded_full()
-        .bg(NightPalette::surface_elevated())
+        .bg(NightPalette::to_down())
         .border_1()
         .border_color(NightPalette::border())
         .shadow_md()
@@ -61,8 +60,17 @@ fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        .text_sm()
+        .text_size(Size::body())
         .font_weight(gpui::FontWeight::BOLD)
+}
+
+/// Beside a quote in a bubble.
+fn reply_bar(outgoing: bool) -> gpui::Rgba {
+    if outgoing {
+        NightPalette::reply_bar_out()
+    } else {
+        NightPalette::reply_bar_in()
+    }
 }
 
 /// A [`TextStyle`] as the selectable text's run.
@@ -86,12 +94,14 @@ impl TelegramApp {
         let at_bottom = self.timeline_list.is_scrolled_to_end().unwrap_or(true);
         let Some(vm) = self.session.chat_vm(at_bottom) else {
             return div()
+                .relative()
                 .flex_1()
                 .h_full()
                 .bg(NightPalette::bg())
                 .flex()
                 .items_center()
                 .justify_center()
+                .children(self.background())
                 .child(date_pill(no_chat()));
         };
         let ChatVm {
@@ -102,146 +112,91 @@ impl TelegramApp {
             is_group,
         } = vm;
         let chat_id = h.chat_id;
+        let places = self.settings.theme.panels.clone();
+        let place = |panel: Panel| {
+            let place = places.get(panel);
+            across(place.size, place.side)
+        };
 
-        let header = if let Some(sel) = selection {
-            div()
-                .h(px(56.))
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .bg(NightPalette::surface())
-                .border_b_1()
-                .border_color(NightPalette::border())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            text_button("sel-fwd", sel.forward, ButtonKind::Primary).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::ForwardSelected, cx)
-                                }),
+        let (left, right) = self.buttons(Panel::Header, cx);
+        let header = place(Panel::Header).px(Size::lg()).justify_between();
+        let header =
+            if let Some(sel) = selection {
+                header
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(
+                                text_button("sel-fwd", sel.forward, ButtonKind::Primary, cx)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.dispatch(Action::ForwardSelected, cx)
+                                    })),
+                            )
+                            .child(
+                                text_button("sel-copy", sel.copy, ButtonKind::Plain, cx).on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.dispatch(Action::CopySelected, cx)
+                                    }),
+                                ),
+                            )
+                            .child(
+                                text_button("sel-del", sel.delete, ButtonKind::Danger, cx)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.dispatch(Action::DeleteSelected(true), cx);
+                                    })),
                             ),
-                        )
-                        .child(
-                            text_button("sel-copy", sel.copy, ButtonKind::Plain).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::CopySelected, cx)
-                                }),
-                            ),
-                        )
-                        .child(
-                            text_button("sel-del", sel.delete, ButtonKind::Danger).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::DeleteSelected(true), cx);
-                                }),
-                            ),
+                    )
+                    .child(
+                        text_button("sel-clear", sel.cancel, ButtonKind::Quiet, cx).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.dispatch(Action::ClearSelection, cx);
+                            }),
                         ),
-                )
-                .child(
-                    text_button("sel-clear", sel.cancel, ButtonKind::Quiet).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.dispatch(Action::ClearSelection, cx);
-                        },
-                    )),
-                )
-        } else {
-            div()
-                .h(px(56.))
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(8.))
-                .bg(NightPalette::surface())
-                .border_b_1()
-                .border_color(NightPalette::border())
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(NightPalette::text_primary())
-                                .child(h.title),
-                        )
-                        .when(!h.subtitle.is_empty(), |col| {
-                            col.child(
+                    )
+            } else {
+                header
+                    .gap(px(8.))
+                    .children(left)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
                                 div()
                                     .overflow_hidden()
                                     .whitespace_nowrap()
-                                    .text_xs()
-                                    .text_color(if h.subtitle_active {
-                                        NightPalette::accent_text()
-                                    } else {
-                                        NightPalette::text_secondary()
-                                    })
-                                    .child(h.subtitle),
+                                    .face(Typeface::panel_title())
+                                    .text_color(NightPalette::text_primary())
+                                    .child(h.title),
                             )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(2.))
-                        .when(h.is_forum, |row| {
-                            row.child(
-                                icon_button("btn-topics", Icon::Topics.path(), h.topics_open)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.dispatch(Action::ToggleForumTopics(chat_id), cx);
-                                    })),
-                            )
-                        })
-                        .child(
-                            icon_button("btn-search", Icon::Search.path(), h.search_open).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::Open(Open::SearchMessages), cx);
-                                }),
-                            ),
-                        )
-                        .child(
-                            icon_button("btn-pins", Icon::Pin.path(), h.pins_open).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::Open(Open::PinnedMessages), cx);
-                                }),
-                            ),
-                        )
-                        .child(
-                            icon_button("btn-info", Icon::Info.path(), h.profile_open).on_click(
-                                cx.listener(move |this, _, _, cx| {
-                                    this.dispatch(Action::Open(Open::Profile(chat_id)), cx);
-                                }),
-                            ),
-                        )
-                        .child(icon_button("btn-more", Icon::More.path(), false).on_click(
-                            cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
-                                this.open_menu(Menu::Chat { chat_id }, ev.position(), window, cx);
+                            .when(!h.subtitle.is_empty(), |col| {
+                                col.child(
+                                    div()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .face(Typeface::panel_subtitle())
+                                        .text_color(if h.subtitle_active {
+                                            NightPalette::accent_text()
+                                        } else {
+                                            NightPalette::text_secondary()
+                                        })
+                                        .child(h.subtitle),
+                                )
                             }),
-                        )),
-                )
-        };
+                    )
+                    .child(div().flex().items_center().gap(px(2.)).children(right))
+            };
 
         let pinned_bar = pinned.map(|p| {
-            div()
+            place(Panel::Pinned)
                 .id("pinned-strip")
-                .h(px(44.))
                 .px(px(14.))
-                .bg(NightPalette::surface())
-                .border_b_1()
-                .border_color(NightPalette::border())
                 .hover(|s| s.bg(NightPalette::surface_hover()))
                 .cursor_pointer()
-                .flex()
-                .items_center()
                 .justify_between()
                 .gap(px(10.))
                 .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::CyclePinned, cx)))
@@ -268,7 +223,7 @@ impl TelegramApp {
                                 .flex_col()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(NightPalette::accent_text())
                                         .child(p.label),
@@ -277,14 +232,14 @@ impl TelegramApp {
                                     div()
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .text_color(NightPalette::text_secondary())
                                         .child(p.snippet),
                                 ),
                         ),
                 )
                 .child(
-                    icon_button("btn-pin-strip-all", Icon::Menu.path(), false).on_click(
+                    icon_button("btn-pin-strip-all", Icon::Menu.path(), false, cx).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.dispatch(Action::Open(Open::PinnedMessages), cx);
                         }),
@@ -317,7 +272,7 @@ impl TelegramApp {
                         .justify_center()
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
                                 .child(label),
@@ -335,7 +290,19 @@ impl TelegramApp {
         .flex_1()
         .w_full();
 
-        let composer_area = self.render_composer(window, cx);
+        let (mut header, mut pinned_bar) = (Some(header), pinned_bar);
+        let mut bars = |this: &mut Self, side, cx: &mut Context<Self>| -> Vec<AnyElement> {
+            let panels = this.session.panels_at(&this.settings.theme.panels, side);
+            let drawn = panels.into_iter().filter_map(|panel| match panel {
+                Panel::Header => header.take().map(IntoElement::into_any_element),
+                Panel::Pinned => pinned_bar.take().map(IntoElement::into_any_element),
+                Panel::Composer => Some(this.render_composer(window, cx).into_any_element()),
+                _ => None,
+            });
+            drawn.collect()
+        };
+        let over = bars(self, Side::Top, cx);
+        let under = bars(self, Side::Bottom, cx);
 
         let timeline_wrap = div()
             .relative()
@@ -343,6 +310,7 @@ impl TelegramApp {
             .min_h_0()
             .flex()
             .flex_col()
+            .children(self.background())
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
             .when(corner.mentions > 0, |w| {
@@ -397,10 +365,23 @@ impl TelegramApp {
                     .collect();
                 this.dispatch(Action::DropFiles(paths), cx);
             }))
-            .child(header)
-            .children(pinned_bar)
+            .children(over)
             .child(timeline_wrap)
-            .child(composer_area)
+            .children(under.into_iter().rev())
+    }
+
+    /// The theme's picture behind the messages.
+    fn background(&self) -> Option<Div> {
+        let background = &self.settings.theme.background;
+        let fit = match background.fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        let path = background.image.as_ref()?;
+        Some(picture::background(path, fit, background.opacity))
     }
 
     fn render_message_row(&mut self, chat_id: i64, m: &MessageVm, cx: &mut Context<Self>) -> Div {
@@ -413,23 +394,34 @@ impl TelegramApp {
             .filter(|md| md.image.is_none())
             .and_then(|md| md.minithumbnail.as_deref())
             .and_then(|b64| self.minithumbnail(mid, b64));
+        let style = Control::bubble(outgoing).style();
         let bubble_bg = if bare {
-            gpui::rgba(0x00000000)
+            clear()
         } else if outgoing {
-            NightPalette::bubble_out()
+            style.background.unwrap_or_else(NightPalette::bubble_out)
         } else {
-            NightPalette::bubble_in()
+            style.background.unwrap_or_else(NightPalette::bubble_in)
         };
+        let [pad_x, pad_y] = if bare {
+            [px(2.); 2]
+        } else {
+            style
+                .padding
+                .unwrap_or([Size::bubble_x(), Size::bubble_y()])
+        };
+        // One corner points to who wrote it
+        let big = style.radius.unwrap_or_else(Size::bubble_radius);
+        let small = big.min(Size::bubble_tail());
 
         let mut bubble = div()
             .min_w_0()
-            .max_w(px(MSG_MAX_WIDTH))
-            .px(if bare { px(2.) } else { px(12.) })
-            .py(if bare { px(2.) } else { px(7.) })
-            .rounded_tl(px(12.))
-            .rounded_tr(px(12.))
-            .rounded_bl(if outgoing { px(12.) } else { px(4.) })
-            .rounded_br(if outgoing { px(4.) } else { px(12.) })
+            .max_w(Size::bubble_width())
+            .px(pad_x)
+            .py(pad_y)
+            .rounded_t(big)
+            .rounded_bl(if outgoing { big } else { small })
+            .rounded_br(if outgoing { small } else { big })
+            .when(!bare, |b| b.outlined(&style))
             .bg(bubble_bg)
             .flex()
             .flex_col()
@@ -437,8 +429,7 @@ impl TelegramApp {
             .when(m.show_sender, |b| {
                 b.child(
                     div()
-                        .text_xs()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .face(Typeface::sender())
                         .text_color(NightPalette::peer(m.sender_seed))
                         .child(m.sender.clone()),
                 )
@@ -446,7 +437,7 @@ impl TelegramApp {
             .when_some(m.forwarded.clone(), |b, label| {
                 b.child(
                     div()
-                        .text_xs()
+                        .text_size(Size::small())
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(NightPalette::accent_text())
                         .child(label),
@@ -464,7 +455,7 @@ impl TelegramApp {
                         .rounded(px(6.))
                         .bg(NightPalette::reply_bg())
                         .border_l_2()
-                        .border_color(NightPalette::accent_text())
+                        .border_color(reply_bar(outgoing))
                         .when(target.is_some(), |el| {
                             el.cursor_pointer()
                                 .hover(|s| s.bg(NightPalette::surface_elevated()))
@@ -487,14 +478,14 @@ impl TelegramApp {
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(NightPalette::accent_text())
                                         .child(r.sender),
                                 )
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(Size::small())
                                         .overflow_hidden()
                                         .whitespace_nowrap()
                                         .text_color(NightPalette::text_secondary())
@@ -517,7 +508,11 @@ impl TelegramApp {
                     .w(px(pw))
                     .h(px(ph))
                     .object_fit(ObjectFit::Contain)
-                    .rounded(px(if md.is_sticker { 0. } else { 8. }));
+                    .rounded(if md.is_sticker {
+                        px(0.)
+                    } else {
+                        Size::radius()
+                    });
                 bubble = if open {
                     bubble.child(
                         div()
@@ -538,7 +533,7 @@ impl TelegramApp {
                         .id(("open-media", mid as usize))
                         .px(px(8.))
                         .py(px(5.))
-                        .rounded(px(8.))
+                        .rounded(Size::radius())
                         .bg(NightPalette::surface_elevated())
                         .hover(|s| s.bg(NightPalette::surface_hover()))
                         .cursor_pointer()
@@ -551,13 +546,13 @@ impl TelegramApp {
                         }))
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .text_color(NightPalette::text_primary())
                                 .child(label),
                         )
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
                                 .child(t!("gui-open")),
@@ -581,11 +576,13 @@ impl TelegramApp {
                 SelectableText::new(
                     ("msg-text", mid as usize),
                     text,
-                    NightPalette::text_primary().into(),
+                    style
+                        .foreground
+                        .unwrap_or_else(NightPalette::text_primary)
+                        .into(),
                     NightPalette::text_selection().into(),
                 )
                 .styled_runs(runs)
-                .code_family(cx.theme().mono_font_family.clone())
                 .accent_color(NightPalette::accent_text().into())
                 .spoiler_revealed(!m.has_spoiler || m.spoiler_revealed)
                 .selection(m.text_selection.clone())
@@ -624,7 +621,7 @@ impl TelegramApp {
                 .when(!card.site_name.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::accent_text())
                             .child(card.site_name.clone()),
@@ -633,7 +630,7 @@ impl TelegramApp {
                 .when(!card.title.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
                             .child(card.title.clone()),
@@ -642,7 +639,7 @@ impl TelegramApp {
                 .when(!card.description.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_xs()
+                            .text_size(Size::small())
                             .text_color(NightPalette::text_secondary())
                             .child(card.description.clone()),
                     )
@@ -655,7 +652,7 @@ impl TelegramApp {
                 .rounded(px(6.))
                 .bg(NightPalette::reply_bg())
                 .border_l_2()
-                .border_color(NightPalette::accent_text())
+                .border_color(reply_bar(outgoing))
                 .cursor_pointer()
                 .flex()
                 .flex_col()
@@ -705,7 +702,7 @@ impl TelegramApp {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .text_xs()
+                    .text_size(Size::small())
                     .text_color(NightPalette::accent_text())
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -738,7 +735,7 @@ impl TelegramApp {
                         })
                         .hover(|s| s.bg(NightPalette::surface_selected_hover()))
                         .cursor_pointer()
-                        .text_xs()
+                        .text_size(Size::small())
                         .text_color(NightPalette::text_primary())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.dispatch(
@@ -760,7 +757,7 @@ impl TelegramApp {
                             .rounded(px(10.))
                             .bg(NightPalette::date_pill())
                     })
-                    .text_xs()
+                    .face(Typeface::time())
                     .text_color(if bare {
                         NightPalette::text_primary()
                     } else if outgoing {
@@ -774,8 +771,8 @@ impl TelegramApp {
 
         div()
             .w_full()
-            .px(px(16.))
-            .pt(if m.grouped { px(2.) } else { Space::sm() })
+            .px(Size::lg())
+            .pt(if m.grouped { px(2.) } else { Size::sm() })
             .pb(px(1.))
             .when(m.selected || m.highlighted, |row| {
                 row.bg(NightPalette::selection_overlay())
@@ -828,11 +825,11 @@ impl TelegramApp {
                             d.child(avatar_circle(
                                 m.initials.clone(),
                                 NightPalette::peer(m.sender_seed),
-                                33.0,
+                                Size::message_avatar(),
                                 false,
                             ))
                         } else {
-                            d.child(div().w(px(33.)).flex_shrink_0())
+                            d.child(div().w(Size::message_avatar()).flex_shrink_0())
                         }
                     })
                     .child(bubble),
@@ -842,9 +839,9 @@ impl TelegramApp {
     fn render_sponsored_row(&self, s: &SponsoredVm, cx: &mut Context<Self>) -> Div {
         let chat_id = s.chat_id;
         let message_id = s.message_id;
-        div().w_full().px(px(16.)).py(px(6.)).child(
+        div().w_full().px(Size::lg()).py(px(6.)).child(
             div()
-                .max_w(px(MSG_MAX_WIDTH))
+                .max_w(Size::bubble_width())
                 .p(px(12.))
                 .rounded(px(10.))
                 .bg(NightPalette::surface())
@@ -860,7 +857,7 @@ impl TelegramApp {
                         .justify_between()
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(Size::small())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(NightPalette::accent_text())
                                 .child(s.badge),
@@ -870,6 +867,7 @@ impl TelegramApp {
                                 ("sponsored-about", message_id as u64),
                                 s.about_label,
                                 ButtonKind::Plain,
+                                cx,
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
@@ -887,7 +885,7 @@ impl TelegramApp {
                 .when(!s.title.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_sm()
+                            .text_size(Size::body())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(NightPalette::text_primary())
                             .child(s.title.clone()),
@@ -896,7 +894,7 @@ impl TelegramApp {
                 .when(!s.body.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_sm()
+                            .text_size(Size::body())
                             .text_color(NightPalette::text_secondary())
                             .child(s.body.clone()),
                     )
@@ -908,6 +906,7 @@ impl TelegramApp {
                                 ("sponsored-open", message_id as u64),
                                 s.button_text.clone(),
                                 ButtonKind::Primary,
+                                cx,
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {

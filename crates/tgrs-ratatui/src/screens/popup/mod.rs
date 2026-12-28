@@ -320,7 +320,8 @@ impl Component for Popup {
     fn draw(&mut self, frame: &mut Frame<'_>, area: Rect) -> io::Result<()> {
         self.drawn = self.view_model().map(|vm| {
             let selected = self.selected_in(&vm);
-            let theme = self.app_context.theme();
+            let look = self.app_context.look();
+            let theme = &look.theme;
             view::draw(frame, area, theme, &vm, selected, &self.input)
         });
         Ok(())

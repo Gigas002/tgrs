@@ -3,9 +3,17 @@
 //! Rune then calls [`poll`], which does what the session asked of the window. What only Rune
 //! needs stays here: the text boxes' editors, where the menu is, and the pictures.
 
-use std::{collections::HashMap, ops::Range, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    path::Path,
+    sync::{
+        Arc,
+        mpsc::{Receiver, channel},
+    },
+};
 
-use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, el, row};
+use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
@@ -14,6 +22,11 @@ use tgrs_app::{
         view_model::decode_base64,
     },
     settings::SharedSettings,
+    theme::{
+        Theme,
+        panels::{Panel, Side},
+        watch::{Change, Watch},
+    },
 };
 use tgrs_client::store::Store;
 use tgrs_rune_ui::{
@@ -25,10 +38,15 @@ use tgrs_rune_ui::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::screens::DRAWER;
+use crate::{
+    design::{self, Families},
+    screens::across,
+};
 
 /// The key of the timeline's list.
 pub(crate) const TIMELINE: &str = "timeline";
+/// How wide a drawing (SVG) behind the messages is made.
+const BACKGROUND: f32 = 1920.0;
 /// Every text box, in the order of [`Input`].
 const INPUTS: [Input; 5] = [
     Input::Auth,
@@ -37,17 +55,6 @@ const INPUTS: [Input; 5] = [
     Input::Composer,
     Input::Overlay,
 ];
-
-/// The font families that are used, of the fonts Rune is given.
-#[derive(Debug, Clone, Default)]
-pub struct Families {
-    /// For text, and for what the first lacks.
-    pub text: Vec<String>,
-    /// For code.
-    pub code: String,
-    /// For emoji.
-    pub emoji: Option<String>,
-}
 
 /// What the session asked of the window, until the next [`poll`].
 #[derive(Debug, Default)]
@@ -62,7 +69,12 @@ pub struct TelegramApp {
     pub(crate) session: Session,
     commands: UnboundedSender<BackendCommand>,
     events: UnboundedReceiver<BackendEvent>,
+    /// The fonts text has; `None` for Rune's own.
     families: Option<Families>,
+    /// The window has these fonts.
+    families_shown: bool,
+    /// What `theme.toml` holds each time it changes.
+    themes: Receiver<Change>,
     asked: Asked,
     /// Actions of what can't run them, such as rows coming into view.
     later: Vec<Action>,
@@ -71,12 +83,16 @@ pub struct TelegramApp {
     images: Option<ImageCache>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
     minithumbnails: HashMap<i64, Arc<[u8]>>,
+    /// The theme's picture behind the messages.
+    pub(crate) background: Option<Image>,
+    /// It is decoded and drawn.
+    background_shown: bool,
     /// The timeline shows its last message.
     pub(crate) at_bottom: bool,
     /// The rows of the timeline in view.
     pub(crate) rows: Range<usize>,
-    /// Where the open menu is.
-    pub(crate) menu_at: [f32; 2],
+    /// What the open menu is at: the pointer or a button.
+    pub(crate) menu_at: [f32; 4],
     /// The password is shown.
     pub(crate) show_secret: bool,
     window_title: String,
@@ -120,15 +136,20 @@ impl TelegramApp {
             commands,
             events,
             families,
+            families_shown: false,
+            // Of nobody until `setup`
+            themes: channel().1,
             asked: Asked::default(),
             later: Vec::new(),
             edits: INPUTS.map(|_| TextEdit::new("")),
             waker: None,
             images: None,
             minithumbnails: HashMap::new(),
+            background: None,
+            background_shown: false,
             at_bottom: true,
             rows: 0..0,
-            menu_at: [0.0; 2],
+            menu_at: [0.0; 4],
             show_secret: false,
             window_title: String::new(),
         }
@@ -249,10 +270,39 @@ impl TelegramApp {
         }
     }
 
-    /// Opens the menu of a chat or a message at a point of the window.
-    pub(crate) fn open_menu(&mut self, menu: Menu, x: f32, y: f32) {
-        self.menu_at = [x, y];
+    /// Opens the menu of a chat or a message at a place in the window.
+    pub(crate) fn open_menu(&mut self, menu: Menu, at: [f32; 4]) {
+        self.menu_at = at;
         self.dispatch(Action::OpenMenu(menu));
+    }
+
+    /// Draws with `theme` from now on.
+    fn follow_theme(&mut self, theme: Theme) {
+        if let Some(families) = &mut self.families
+            && !self.settings.theme.fonts.same_files(&theme.fonts)
+        {
+            *families = Families::new(&theme, families);
+            self.families_shown = false;
+        }
+        design::install(&theme, self.families.as_ref());
+        self.settings.theme = theme;
+        self.load_background();
+    }
+
+    /// Reads the theme's picture behind the messages, again if it was read before: another
+    /// one may be in the same file.
+    fn load_background(&mut self) {
+        let before = self.background.take();
+        let (Some(images), Some(path)) = (&self.images, &self.settings.theme.background.image)
+        else {
+            return;
+        };
+        if let Some(before) = before {
+            images.evict(before.id());
+        }
+        // Only a drawing is made to a size
+        self.background = Some(images.file(path, BACKGROUND, 1.0));
+        self.background_shown = false;
     }
 
     /// Loads more when what is in view is near an end of the loaded messages.
@@ -266,6 +316,20 @@ impl TelegramApp {
     pub(crate) fn see_rows(&mut self, rows: Range<usize>) {
         self.rows = rows;
         self.rows_shown();
+    }
+
+    /// What tgrs is doing, or what went wrong.
+    fn status_bar(&self) -> Option<El> {
+        let panels = &self.settings.theme.panels;
+        let status = self.session.status_shown(panels)?;
+        let place = panels.get(Panel::Status);
+        let color = if status.is_error {
+            NightPalette::danger()
+        } else {
+            NightPalette::text_secondary()
+        };
+        let bar = across(place.size, place.side).key("status").px(12.0);
+        Some(bar.child(line(&status.text, Size::small(), color)))
     }
 
     /// The key of row `row` of the timeline, which stays with what it shows.
@@ -285,10 +349,23 @@ impl TelegramApp {
     }
 }
 
-/// Lets the backend's events wake the window.
+/// Lets the backend's events and the theme's changes wake the window.
 pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     app.images = Some(ImageCache::new(Arc::clone(&waker)));
+    app.load_background();
     app.waker = Some(Arc::clone(&waker));
+    let (sender, themes) = channel();
+    app.themes = themes;
+    let watch = Watch::new(
+        app.settings.theme_file.clone(),
+        app.settings.dirs.home.clone(),
+    );
+    let wake = Arc::clone(&waker);
+    let started = watch.start(move |change| {
+        let running = sender.send(change).is_ok();
+        wake();
+        running
+    });
     let (sender, received) = unbounded_channel();
     let mut events = std::mem::replace(&mut app.events, received);
     let forward = move || {
@@ -300,7 +377,7 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
         }
     };
     let thread = std::thread::Builder::new().name("tgrs-events".into());
-    if let Err(e) = thread.spawn(forward) {
+    if let Err(e) = started.and(thread.spawn(forward)) {
         eprintln!("tgrs-rune: {e}");
     }
 }
@@ -309,10 +386,17 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
 /// Rune calls it at the start of a frame and after every handler.
 pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    if let Some(families) = app.families.take() {
-        let text = families.text.join(", ");
-        tx.set_font_families(&text, format!("{}, {text}", families.code));
-        tx.set_emoji_family(families.emoji.as_deref());
+    while let Ok(change) = app.themes.try_recv() {
+        app.session.tell_theme(&change);
+        if let Change::Theme(theme, _) = change {
+            app.follow_theme(*theme);
+        }
+        changed = true;
+    }
+    if !std::mem::replace(&mut app.families_shown, true)
+        && let Some(families) = &app.families
+    {
+        families.show(tx);
         changed = true;
     }
     while let Ok(event) = app.events.try_recv() {
@@ -321,6 +405,11 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     }
     if changed {
         app.rows_shown();
+    }
+    // How big it is, is known only now
+    let decoded = app.background.as_ref().is_some_and(|b| b.size().is_some());
+    if decoded && !std::mem::replace(&mut app.background_shown, true) {
+        changed = true;
     }
     for action in std::mem::take(&mut app.later) {
         app.dispatch(action);
@@ -359,20 +448,22 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
     let main = if app.session.auth.is_ready() {
-        let drawer = app.drawer();
-        let taken = if drawer.is_some() { DRAWER } else { 0.0 };
+        let (left, right) = (app.beside(Side::Left), app.beside(Side::Right));
+        let taken: f32 = left.iter().chain(&right).map(|(size, _)| size).sum();
         let (width, _) = cx.window_size();
-        let main = row()
-            .child(app.sidebar())
-            .child(app.chat(width - app.sidebar_width() - taken));
-        match drawer {
-            Some(drawer) => main.child(drawer),
-            None => main,
-        }
+        row()
+            .children(left.into_iter().map(|(_, panel)| panel))
+            .child(app.chat(width - taken))
+            .children(right.into_iter().rev().map(|(_, panel)| panel))
     } else {
         app.sign_in()
     };
-    let mut root = col()
+    let status = app.status_bar();
+    let (over, under) = match app.settings.theme.panels.get(Panel::Status).side {
+        Side::Top => (status, None),
+        _ => (None, status),
+    };
+    let root = col()
         .w_full()
         .h_full()
         .fill(NightPalette::bg())
@@ -380,25 +471,10 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             let files = files.iter().map(|file| file.display().to_string());
             app.dispatch(Action::DropFiles(files.collect()));
         })
-        .child(main.key("main").w_full().grow(1.0).min_h(0.0));
-    if let Some(status) = &app.session.status {
-        let color = if status.is_error {
-            NightPalette::danger()
-        } else {
-            NightPalette::text_secondary()
-        };
-        let bar = el()
-            .key("status")
-            .w_full()
-            .px(12.0)
-            .py(4.0)
-            .fill(NightPalette::surface());
-        root = root.child(bar.child(line(&status.text, Size::small(), color)));
-    }
-    match app.context_menu() {
-        Some(menu) => root.child(menu),
-        None => root,
-    }
+        .children(over)
+        .child(main.key("main").w_full().grow(1.0).min_h(0.0))
+        .children(under);
+    root.children(app.picker()).children(app.context_menu())
 }
 
 #[cfg(test)]

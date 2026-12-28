@@ -22,40 +22,21 @@
 # low_memory = false
 
 [tui]
+# The bars, the panes and the colors are in theme.toml.
 # Mouse support in the terminal.
 # mouse_support = true
 # Bracketed paste support in the terminal.
 # paste_support = true
-# Show the status bar at the bottom of the terminal.
-# show_status_bar = true
-# Show the title bar at the top of the terminal.
-# show_title_bar = true
 # The editor messages are written in (alt+e in the prompt, E on a message),
 # with its arguments; it must wait until you close the file, e.g.
 # "code --wait". Default: $EDITOR, else $VISUAL, else vi.
 # editor = "nvim"
 
 [gui]
-# Font family name (fontconfig / CSS family list).
-# font_family = "sans-serif"
-# The fonts for what font_family has no character for, in this order. No other font of the
-# system is looked at: a character none of these has is an empty box. "monospace" is what
-# code is written in, without it code looks like the rest of the text. Add a family for each
-# script you read, e.g. "Noto Sans CJK JP".
-# fonts_fallback = ["sans-serif", "monospace", "emoji"]
-# Base font size in logical pixels.
-# font_size = 14.0
+# Fonts, sizes, colors and the layout are in theme.toml.
 # Initial window dimensions in logical pixels.
 # window_width = 1120
 # window_height = 760
-# Chat list sidebar width in logical pixels.
-# sidebar_width = 300
-# Show circular avatars next to chats and messages.
-# show_avatars = true
-# Denser spacing for chat list and messages.
-# compact_mode = false
-# Maximum width (logical pixels) for inline photo/sticker previews.
-# inline_media_max_width = 420
 
 [logger]
 # off, error, warn, info, debug or trace. Overridden by `--log-level`, `-v`, `-q`.

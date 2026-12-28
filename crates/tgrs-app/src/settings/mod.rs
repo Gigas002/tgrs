@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tgrs_assets::Tokens;
 use tgrs_client::{BackendKind, ClientParams as TdParams, Proxy, ProxyKind, TdLogging};
 
 use crate::{
@@ -13,6 +12,7 @@ use crate::{
         self, ConfigError, CredentialStore, FileChooser, FileConfig, GuiFile, LogLevel, ProxyFile,
         ProxyType, Rotation, TelegramBackend,
     },
+    theme::{self, Theme},
     utils::{self, AppDirs, BaseDirs, PathsError},
 };
 
@@ -37,6 +37,8 @@ pub const DEFAULT_PROXY_PORT: i32 = 1080;
 pub struct SharedCliOverrides {
     /// `--config` path; `None` for the default in `$XDG_CONFIG_HOME/tgrs`.
     pub config: Option<PathBuf>,
+    /// `--theme` path; `None` for the default in `$XDG_CONFIG_HOME/tgrs`.
+    pub theme: Option<PathBuf>,
     /// `--log-dir`.
     pub log_dir: Option<PathBuf>,
     /// `--log-level`, `-v` or `-q`.
@@ -54,6 +56,12 @@ pub struct SharedSettings {
     pub app: App,
     /// `[gui]` resolved.
     pub gui: Gui,
+    /// The look and the layout, from `theme.toml`.
+    pub theme: Theme,
+    /// The theme's file, whether it exists or not.
+    pub theme_file: PathBuf,
+    /// What was skipped in the files, to tell once there is a log.
+    pub warnings: Vec<String>,
     /// `[logger]`.
     pub logging: Logging,
     /// `[telegram]`: what TDLib starts with.
@@ -86,10 +94,6 @@ pub struct App {
     pub mouse_support: bool,
     /// Bracketed paste support in the terminal.
     pub paste_support: bool,
-    /// Show the status bar.
-    pub show_status_bar: bool,
-    /// Show the title bar.
-    pub show_title_bar: bool,
     /// Emoji for a message's status instead of ASCII.
     pub use_emoji_icons: bool,
     /// Where downloaded media is saved.
@@ -106,64 +110,55 @@ pub struct App {
 /// `[gui]`, resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gui {
-    /// Font family name.
-    pub font_family: String,
-    /// The fonts for what `font_family` has no character for; no others are used.
-    pub fonts_fallback: Vec<String>,
-    /// Base font size in logical pixels.
-    pub font_size: f32,
     /// Initial window width in logical pixels.
     pub window_width: f64,
     /// Initial window height in logical pixels.
     pub window_height: f64,
-    /// Chat list sidebar width in logical pixels.
-    pub sidebar_width: f64,
-    /// Show circular avatars.
-    pub show_avatars: bool,
-    /// Compact spacing mode.
-    pub compact_mode: bool,
-    /// Maximum width (logical pixels) for inline media previews.
-    pub inline_media_max_width: f64,
 }
 
 impl Default for Gui {
     fn default() -> Self {
         Self {
-            font_family: "sans-serif".to_owned(),
-            fonts_fallback: ["sans-serif", "monospace", "emoji"]
-                .map(str::to_owned)
-                .to_vec(),
-            font_size: 14.0,
             window_width: 1120.0,
             window_height: 760.0,
-            sidebar_width: 300.0,
-            show_avatars: true,
-            compact_mode: false,
-            inline_media_max_width: 420.0,
         }
     }
 }
 
-impl Gui {
-    /// The design tokens in this font size and density.
-    pub fn tokens(&self) -> Tokens {
-        Tokens::new(self.font_size, self.compact_mode)
-    }
+/// The keys that are in `theme.toml` now: their section, and what they are called there.
+const MOVED: [(&str, &str, &str); 11] = [
+    ("gui", "font_family", "[fonts] family"),
+    ("gui", "fonts_fallback", "[fonts] fallback"),
+    ("gui", "font_size", "[fonts] size"),
+    ("gui", "sidebar_width", "[panels.chats] size"),
+    ("gui", "show_avatars", "[chat] avatars"),
+    ("gui", "compact_mode", "[chat] compact"),
+    ("gui", "inline_media_max_width", "[chat] media_max_width"),
+    ("tui", "show_status_bar", "[panels.status] visible"),
+    ("tui", "show_title_bar", "[ui.title_bar] visible"),
+    ("app", "show_status_bar", "[panels.status] visible"),
+    ("app", "show_title_bar", "[ui.title_bar] visible"),
+];
 
+/// A line for each key of `file` that is in `theme.toml` now.
+fn moved_keys(file: &FileConfig) -> Vec<String> {
+    let set = |section: &str, key: &str| match section {
+        "gui" => file.gui.others.contains_key(key),
+        "tui" => file.tui.others.contains_key(key),
+        _ => file.app.others.contains_key(key),
+    };
+    let moved = MOVED.iter().filter(|(section, key, _)| set(section, key));
+    moved
+        .map(|(section, key, moved)| {
+            format!("config.toml: `{section}.{key}` was ignored, it is `{moved}` in theme.toml now")
+        })
+        .collect()
+}
+
+impl Gui {
     fn resolve(file: &GuiFile) -> Self {
         let d = Self::default();
         Self {
-            font_family: file
-                .font_family
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map_or(d.font_family, str::to_owned),
-            fonts_fallback: file.fonts_fallback.clone().unwrap_or(d.fonts_fallback),
-            font_size: file
-                .font_size
-                .filter(|v| v.is_finite() && *v >= 6.0)
-                .unwrap_or(d.font_size),
             window_width: file
                 .window_width
                 .filter(|v| v.is_finite() && *v >= 320.0)
@@ -172,16 +167,6 @@ impl Gui {
                 .window_height
                 .filter(|v| v.is_finite() && *v >= 240.0)
                 .unwrap_or(d.window_height),
-            sidebar_width: file
-                .sidebar_width
-                .filter(|v| v.is_finite() && *v >= 160.0)
-                .unwrap_or(d.sidebar_width),
-            show_avatars: file.show_avatars.unwrap_or(d.show_avatars),
-            compact_mode: file.compact_mode.unwrap_or(d.compact_mode),
-            inline_media_max_width: file
-                .inline_media_max_width
-                .filter(|v| v.is_finite() && *v >= 120.0)
-                .unwrap_or(d.inline_media_max_width),
         }
     }
 }
@@ -382,7 +367,17 @@ impl SharedSettings {
         let editor_cfg = file.tui.editor.as_deref().or(file.app.editor.as_deref());
         let editor = resolve_editor(editor_cfg, lookup);
         let app = resolve_app(&file, download_dir, editor);
+        let mut warnings = moved_keys(&file);
         let gui = Gui::resolve(&file.gui);
+        let theme_file = match cli.theme.clone() {
+            Some(path) => absolute(path)?,
+            None => defaults.config.join(theme::FILE_NAME),
+        };
+        let theme = load_file(cli.theme, &defaults.config, theme::FILE_NAME, |path| {
+            theme::load(path, &base.home)
+        })?;
+        let (theme, skipped) = theme.unwrap_or_default();
+        warnings.extend(skipped.iter().map(|entry| format!("theme.toml: {entry}")));
         let telegram = resolve_telegram(&file, &dirs, app.low_memory, &from_config)?;
         let tdlib_log = TdLogging {
             verbosity_level: file
@@ -403,6 +398,9 @@ impl SharedSettings {
             config_dir: defaults.config,
             app,
             gui,
+            theme,
+            theme_file,
+            warnings,
             logging,
             telegram,
             tdlib_log,
@@ -410,6 +408,15 @@ impl SharedSettings {
             notifications: resolve_notifications(&file.notifications)?,
             media,
         })
+    }
+}
+
+impl SharedSettings {
+    /// Writes what was skipped in the files to the log, once there is one.
+    pub fn log_warnings(&self) {
+        for warning in &self.warnings {
+            tracing::warn!("{warning}");
+        }
     }
 }
 
@@ -461,8 +468,6 @@ fn resolve_app(file: &FileConfig, download_dir: PathBuf, editor: Vec<String>) ->
     App {
         mouse_support: tui.mouse_support.or(app.mouse_support).unwrap_or(true),
         paste_support: tui.paste_support.or(app.paste_support).unwrap_or(true),
-        show_status_bar: tui.show_status_bar.or(app.show_status_bar).unwrap_or(true),
-        show_title_bar: tui.show_title_bar.or(app.show_title_bar).unwrap_or(true),
         use_emoji_icons: app.use_emoji_icons.unwrap_or(false),
         download_dir,
         file_chooser: app.file_chooser.unwrap_or_default(),
@@ -553,7 +558,7 @@ pub fn load_file<T>(
     cli_path: Option<PathBuf>,
     default_dir: &Path,
     default_name: &str,
-    loader: fn(&Path) -> Result<Option<T>, ConfigError>,
+    loader: impl Fn(&Path) -> Result<Option<T>, ConfigError>,
 ) -> Result<Option<T>, SharedSettingsError> {
     match cli_path {
         Some(path) => {
@@ -721,6 +726,7 @@ mod tests {
             r#"
 [app]
 mouse_support = false
+show_status_bar = false
 editor = "nano"
 
 [tui]
@@ -753,18 +759,59 @@ inline_media_max_width = 500
 
         // [tui] takes precedence over [app]
         assert!(shared.app.mouse_support);
-        assert!(!shared.app.show_title_bar);
         assert_eq!(shared.app.editor, vec!["hx"]);
 
         // [gui] resolves all fields
-        assert_eq!(shared.gui.font_family, "Noto Sans");
-        assert!((shared.gui.font_size - 15.5).abs() < f32::EPSILON);
         assert!((shared.gui.window_width - 1280.0).abs() < f64::EPSILON);
         assert!((shared.gui.window_height - 800.0).abs() < f64::EPSILON);
-        assert!((shared.gui.sidebar_width - 320.0).abs() < f64::EPSILON);
-        assert!(!shared.gui.show_avatars);
-        assert!(shared.gui.compact_mode);
-        assert!((shared.gui.inline_media_max_width - 500.0).abs() < f64::EPSILON);
+
+        // The look is the theme's: each old key is told, and changes nothing
+        assert_eq!(shared.theme, Theme::default());
+        assert_eq!(shared.warnings.len(), MOVED.len() - 3);
+        for (section, key, moved) in MOVED {
+            let told = |w: &String| w.contains(&format!("{section}.{key}")) && w.contains(moved);
+            let unset = [
+                ("gui", "fonts_fallback"),
+                ("tui", "show_status_bar"),
+                ("app", "show_title_bar"),
+            ];
+            let set = !unset.contains(&(section, key));
+            assert_eq!(shared.warnings.iter().any(told), set, "{key}");
+        }
+    }
+
+    #[test]
+    fn the_theme_is_beside_the_config_or_where_the_command_line_says() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let resolve = |theme: Option<PathBuf>| {
+            let cli = SharedCliOverrides {
+                theme,
+                ..Default::default()
+            };
+            SharedSettings::resolve(cli, &|k| {
+                (k == "HOME" || k == "XDG_CONFIG_HOME").then(|| home.as_os_str().to_owned())
+            })
+        };
+        let beside = home.join("tgrs").join(theme::FILE_NAME);
+        let shared = resolve(None).unwrap();
+        assert_eq!(shared.theme, Theme::default());
+        assert_eq!(shared.theme_file, beside);
+
+        std::fs::create_dir(home.join("tgrs")).unwrap();
+        std::fs::write(&beside, "[chat]\navatars = false\nfoo = 1").unwrap();
+        let shared = resolve(None).unwrap();
+        assert!(!shared.theme.chat.avatars);
+        let skipped = ["theme.toml: [chat] foo is unknown and was ignored"];
+        assert_eq!(shared.warnings, skipped);
+
+        let other = home.join("other.toml");
+        let missing = resolve(Some(other.clone())).unwrap_err();
+        assert!(missing.to_string().contains("other.toml"), "{missing}");
+        std::fs::write(&other, "[chat]\ncompact = true").unwrap();
+        let shared = resolve(Some(other.clone())).unwrap();
+        assert!(shared.theme.chat.compact && shared.theme.chat.avatars);
+        assert_eq!(shared.theme_file, other);
     }
 
     #[test]

@@ -50,7 +50,7 @@ Asked (the user, 2026-12-17, QA selector):
       fixture into `tgrs-app` (`bridge/` and `demo/`), removing duplicates from
       `tgrs-xilem` and `tgrs-gpui` (`231c67c`, `488963f`).
 - [x] 2.2 Modularize `tgrs-xilem-ui` into per-component directory modules (`tokens/<x>/`,
-      `atoms/<x>/`, `molecules/<x>/`, `icons/`, `max_width/`, `classes/`) with sibling
+      `atoms/<x>/`, `molecules/<x>/`, `icons/`, `bubble/`, `classes/`) with sibling
       `tests.rs` (`7f99490`).
 - [x] 2.3 Modularize `tgrs-xilem` into `cli/`, `state/`, `screens/<name>/`
       (breaking up `views/mod.rs` and `views/overlays.rs`) (`d9fe7c8`).
@@ -204,6 +204,137 @@ media at all.
 - [x] 13.5 Updates arrive while tgrs runs, and those missed since the last run (`MtprotoTransport::next_updates`).
 - [ ] 13.6 Checked with a real account.
 
+### M14. A theme that can change everything: the shared part (`feat/theming`)
+
+`theme.toml` reached only the TUI, and only its colours, borders and selection marker. Decided
+with the user (QA selector, 2026-12-28): one `theme.toml` for all five frontends; it is applied
+when it is saved; panels have a side, a size, an order and can be hidden, and their buttons are
+ordered lists, as in Waybar, ashell and abar; the user's own buttons run actions of tgrs, never
+programs; the look's keys leave `config.toml` without a fallback (breaking); the built-in theme
+is Night only. egui comes first and proves the format.
+
+The file; every key is optional, and what is left out is Night's:
+
+```toml
+[palette]                       # names for colours, used below
+blue = "#89b4fa"
+
+[colors]                        # the design tokens' names (assets/tokens)
+"surface.window" = "#1e1e2e"
+"accent.primary" = "blue"
+
+[sizes]                         # likewise, in logical pixels
+"message.maxWidth" = 520
+"radius.control" = 4
+
+[fonts]
+family = "Inter"
+fallback = ["sans-serif", "monospace", "emoji"]
+size = 14
+[fonts.message]                 # per element: family, size, bold
+size = 15                       # message, sender, time, chat_name, chat_preview,
+[fonts.code]                    # panel_title, panel_subtitle, folder, button, input,
+family = "JetBrains Mono"       # badge, code
+
+[background]                    # behind the messages
+image = "~/Pictures/wall.png"   # or relative to theme.toml
+fit = "cover"                   # cover, contain, stretch, tile, center
+opacity = 0.4
+
+[controls.button]               # button, icon_button, chip, tab, input, bubble_in,
+radius = 4                      # bubble_out, badge, chat_row, menu
+padding = [12, 6]
+background = "surface.elevated"
+foreground = "text.primary"
+hover = "surface.hover"
+border = "accent.primary"
+border_width = 1
+
+[chat]
+avatars = true
+compact = false
+media_max_width = 340
+
+[panels.folders]                # folders, chats, header, pinned, composer, info, status
+visible = true
+side = "left"                   # left or right; header, pinned, composer, status: top or bottom
+size = 68
+order = 0                       # among the panels of a side, the lowest at the window's edge
+
+[panels.header]
+right = ["topics", "search", "pins", "info", "menu"]   # what isn't listed isn't shown
+[panels.composer]
+left = ["attach", "paste"]
+right = ["picker", "silent", "archive", "send"]
+
+[buttons.archive]               # a button of the user's own, or another look for tgrs's
+icon = "folder_archive"         # an icon of assets/icons, or
+text = "Archive"
+action = "toggle_archive"
+```
+
+`[ui.*]` and `[highlight.*]` stay the TUI's. An entry that is wrong is skipped with a warning
+that names it, as before; a file that isn't TOML keeps the last good theme and says so in the
+status line. Sponsored messages can't be hidden (COMPLIANCE.md).
+
+- [x] 14.1 `tgrs_app::theme`: `[palette]`, `[colors]` and `[sizes]` over the built-in tokens.
+- [x] 14.2 `[fonts]`: the family, the size and the weight of each element.
+- [x] 14.3 `[controls]`: each control's look.
+- [x] 14.4 `[background]` and `[chat]`.
+- [x] 14.5 `[panels]` and `[buttons]`; actions of the session by name.
+- [x] 14.6 `theme::Watch`: tells a frontend when the file changed.
+
+### M15. egui follows the theme
+
+- [x] 15.1 The design system's tokens can be replaced while it runs.
+- [x] 15.2 Every frontend: `--theme`, colours, the font and the sizes from the theme; the look's
+  keys leave `config.toml`.
+- [x] 15.3 egui applies the theme when it is saved.
+- [x] 15.4 The font of each element.
+- [x] 15.5 Controls.
+- [x] 15.6 The background.
+- [x] 15.7 Panels: side, size, order, hidden or not.
+- [x] 15.8 The buttons on them.
+- [x] 15.9 Every token does something in egui; those of the panels' sizes and three others that
+  no frontend read are gone. A test keeps it so.
+
+### M16. GPUI follows the theme
+
+- [x] 16.1 Applied when it is saved.
+- [x] 16.2 The font of each element.
+- [x] 16.3 Controls.
+- [x] 16.4 The background.
+- [x] 16.5 Panels.
+- [x] 16.6 The buttons on them.
+- [x] 16.7 Every token does something.
+
+### M17. Xilem follows the theme
+
+- [x] 17.1 Applied when it is saved.
+- [x] 17.2 The font of each element.
+- [x] 17.3 Controls.
+- [x] 17.4 The background.
+- [x] 17.5 Panels.
+- [x] 17.6 The buttons on them.
+- [x] 17.7 Every token does something.
+
+### M18. Rune follows the theme
+
+- [x] 18.1 Applied when it is saved.
+- [x] 18.2 The font of each element.
+- [x] 18.3 Controls.
+- [x] 18.4 The background.
+- [x] 18.5 Panels.
+- [x] 18.6 The buttons on them.
+- [x] 18.7 Every token does something.
+
+### M19. The TUI
+
+- [x] 19.1 Panels: sides, sizes, order and visibility; `[tui]` loses its two `show_` keys.
+- [x] 19.2 The title bar's and status bar's content as lists.
+- [x] 19.3 Applied when it is saved.
+- [x] 19.4 `[palette]` names in `[highlight]`.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
@@ -234,3 +365,4 @@ media at all.
 - After M11: the new commits of PR #19 (the TUI on Windows, every GUI documented there) are merged. `deny` passes: `patches/zbus` is zbus 5.19.0 with the fix of RUSTSEC-2026-0724 (`ad84367`), to be removed once GPUI and Xilem are on zbus 6.
 - 12.1–12.3: Checked: clippy for `x86_64-pc-windows-msvc` of the whole workspace and its tests, but `tgrs-tdlib`, as the CI job runs it; the workflows with `actionlint`; the default release build of `tgrs-ratatui` doesn't link TDLib. Not run yet: the tests, the linking and the programs on Windows. Found while reading the API terms again: `tgrs-engine` keeps received self-destructing media (docs/COMPLIANCE.md §1).
 - 13.1–13.5 (`ec7c393`..`c5d740a`): Checked: updates, deletions, timers, a lost connection and the next run's start against the fake server, and each of these tests without its fix; the storage tests with SQLite and Turso. Not run yet: anything against Telegram (13.6).
+- 14.1–19.4 (`b5025cd`..`adfe4f1`): One `theme.toml` for all five frontends, applied when it is saved. Checked: the release binaries over the demo in a scratch home, the GUIs in a headless compositor and the TUI in a terminal emulator, with a theme saved while they ran that moves, resizes and hides panels, lists buttons and changes colors, fonts and the background; themes with mistakes and one that is no TOML; the tests of each frontend over its whole app. Not run: anything against Telegram, and Windows.

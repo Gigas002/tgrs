@@ -17,7 +17,6 @@
     "text": {
       "primary": { "$type": "color", "$value": "#f5f5f5", "$description": "windowFg / dialogsNameFg" },
       "secondary": { "$type": "color", "$value": "#7f91a4", "$description": "dialogsTextFg" },
-      "muted": { "$type": "color", "$value": "#708499", "$description": "windowSubTextFg" },
       "date": { "$type": "color", "$value": "#8696a8", "$description": "dialogsDateFg" },
       "accent": { "$type": "color", "$value": "#6ab3f3", "$description": "windowActiveTextFg" },
       "sidebar": { "$type": "color", "$value": "#768c9e", "$description": "sideBarTextFg" },
@@ -32,13 +31,11 @@
       "online": { "$type": "color", "$value": "#63b6ff", "$description": "dialogsOnlineBadgeFg" },
       "draft": { "$type": "color", "$value": "#ff525d", "$description": "dialogsDraftFg" },
       "danger": { "$type": "color", "$value": "#ec3942", "$description": "attentionButtonFg" },
-      "primaryHover": { "$type": "color", "$value": "#5e94ce", "$description": "hover of accent.primary" },
-      "warning": { "$type": "color", "$value": "#e5b567", "$description": "what needs attention but is not an error" }
+      "primaryHover": { "$type": "color", "$value": "#5e94ce", "$description": "hover of accent.primary" }
     },
     "message": {
       "inBg": { "$type": "color", "$value": "#182533", "$description": "msgInBg" },
       "outBg": { "$type": "color", "$value": "#2b5278", "$description": "msgOutBg" },
-      "selectedBg": { "$type": "color", "$value": "#2e70a5", "$description": "msgInBgSelected / msgOutBgSelected" },
       "inDate": { "$type": "color", "$value": "#6d7f8f", "$description": "msgInDateFg" },
       "outDate": { "$type": "color", "$value": "#7da8d3", "$description": "msgOutDateFg" },
       "inReplyBar": { "$type": "color", "$value": "#429bdb", "$description": "msgInReplyBarColor" },
@@ -62,17 +59,8 @@
     }
   },
   "dimension": {
-    "layout": {
-      "topBarHeight": { "$type": "dimension", "$value": "54px", "$description": "st::topBarHeight (info.style)" },
-      "dialogsRowHeight": { "$type": "dimension", "$value": "62px", "$description": "st::dialogsRowHeight (dialogs.style)" },
-      "columnMaxLeft": { "$type": "dimension", "$value": "540px", "$description": "st::columnMaximalWidthLeft (window.style)" },
-      "columnMinMain": { "$type": "dimension", "$value": "380px", "$description": "st::columnMinimalWidthMain (window.style)" },
-      "columnMinThird": { "$type": "dimension", "$value": "292px", "$description": "st::columnMinimalWidthThird (window.style)" },
-      "infoMinWidth": { "$type": "dimension", "$value": "324px", "$description": "st::infoMinimalWidth (info.style)" }
-    },
     "message": {
       "maxWidth": { "$type": "dimension", "$value": "430px", "$description": "st::msgMaxWidth (chat.style)" },
-      "minWidth": { "$type": "dimension", "$value": "160px", "$description": "st::msgMinWidth (chat.style)" },
       "avatarSize": { "$type": "dimension", "$value": "33px", "$description": "st::msgPhotoSize (chat.style)" },
       "paddingX": { "$type": "dimension", "$value": "11px", "$description": "st::msgPadding horizontal (chat.style)" },
       "paddingY": { "$type": "dimension", "$value": "8px", "$description": "st::msgPadding vertical (chat.style)" },
@@ -86,10 +74,10 @@
       "lg": { "$type": "dimension", "$value": "16px", "$description": "between sections" }
     },
     "spaceCompact": {
-      "xs": { "$type": "dimension", "$value": "2px", "$description": "space.xs with gui.compact_mode" },
-      "sm": { "$type": "dimension", "$value": "4px", "$description": "space.sm with gui.compact_mode" },
-      "md": { "$type": "dimension", "$value": "8px", "$description": "space.md with gui.compact_mode" },
-      "lg": { "$type": "dimension", "$value": "12px", "$description": "space.lg with gui.compact_mode" }
+      "xs": { "$type": "dimension", "$value": "2px", "$description": "space.xs with [chat] compact of theme.toml" },
+      "sm": { "$type": "dimension", "$value": "4px", "$description": "space.sm with [chat] compact of theme.toml" },
+      "md": { "$type": "dimension", "$value": "8px", "$description": "space.md with [chat] compact of theme.toml" },
+      "lg": { "$type": "dimension", "$value": "12px", "$description": "space.lg with [chat] compact of theme.toml" }
     },
     "radius": {
       "control": { "$type": "dimension", "$value": "8px", "$description": "buttons and inputs" },
@@ -98,7 +86,7 @@
     "text": {
       "micro": { "$type": "dimension", "$value": "11px", "$description": "times and badges" },
       "small": { "$type": "dimension", "$value": "12.5px", "$description": "subtitles and snippets" },
-      "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; gui.font_size sets it and scales the others" },
+      "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; [fonts] size of theme.toml sets it and scales the others" },
       "heading": { "$type": "dimension", "$value": "16px", "$description": "titles of panes and panels" },
       "title": { "$type": "dimension", "$value": "22px", "$description": "the sign-in screen" }
     }

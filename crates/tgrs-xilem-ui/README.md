@@ -14,7 +14,7 @@ May depend on: no workspace crate; restricted libraries: `image`, `masonry`, `xi
 | | `icons` | Monochrome outline SVG icons |
 | | `classes` | CSS-like class helpers for Masonry |
 | atoms | `atoms` | One view per module, from plain values |
-| | `max_width` | A shrink-wrap container with a maximum width, for message bubbles |
+| | `bubble` | What a message is in: as wide as its content up to a width, with a corner of its own |
 | | `pointer_area` | What the mouse does on an area with buttons in it, a message's row |
 | | `focus` | Giving a text box the focus, and hearing of it |
 | molecules | `molecules` | Views built from atoms, one per module |
