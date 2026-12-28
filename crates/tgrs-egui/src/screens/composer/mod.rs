@@ -194,7 +194,8 @@ impl TelegramApp {
                             let size = Vec2::splat(68.0);
                             let (rect, response) = ui.allocate_exact_size(size, Sense::click());
                             if response.hovered() {
-                                ui.painter().rect_filled(rect, 8.0, P::surface_hover());
+                                ui.painter()
+                                    .rect_filled(rect, Size::radius(), P::surface_hover());
                             }
                             let source = self.picture(path);
                             paint_contain(ui, rect.shrink(4.0), source, 0.0);

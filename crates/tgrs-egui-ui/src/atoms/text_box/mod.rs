@@ -11,7 +11,7 @@ use egui::{
 };
 
 use super::label::styled;
-use crate::tokens::{Control, NightPalette as P, Typeface};
+use crate::tokens::{Control, NightPalette as P, Size, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: f32 = 8.0;
@@ -26,7 +26,7 @@ fn composer_frame() -> Frame {
     Frame::new()
         .fill(style.background.unwrap_or(Color32::TRANSPARENT))
         .stroke(style.stroke())
-        .corner_radius(style.radius.unwrap_or(8.0))
+        .corner_radius(style.radius.unwrap_or_else(Size::radius))
         .inner_margin(style.padding.unwrap_or(vec2(10.0, 7.0)))
 }
 
@@ -56,8 +56,8 @@ pub fn text_box(
     look: Look,
 ) -> Response {
     let (radius, margin) = match look {
-        Look::Search => (18.0, vec2(14.0, 7.0)),
-        Look::Field | Look::Secret => (8.0, vec2(10.0, 8.0)),
+        Look::Search => (Size::pill(), vec2(14.0, 7.0)),
+        Look::Field | Look::Secret => (Size::radius(), vec2(10.0, 8.0)),
     };
     let style = Control::Input.style();
     let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());

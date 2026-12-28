@@ -25,7 +25,6 @@
 # "surface.popoverBorder" = "#2b3948"       # border of menus and popovers
 # "text.primary" = "#f5f5f5"                # windowFg / dialogsNameFg
 # "text.secondary" = "#7f91a4"              # dialogsTextFg
-# "text.muted" = "#708499"                  # windowSubTextFg
 # "text.date" = "#8696a8"                   # dialogsDateFg
 # "text.accent" = "#6ab3f3"                 # windowActiveTextFg
 # "text.sidebar" = "#768c9e"                # sideBarTextFg
@@ -39,7 +38,6 @@
 # "accent.draft" = "#ff525d"                # dialogsDraftFg
 # "accent.danger" = "#ec3942"               # attentionButtonFg
 # "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
-# "accent.warning" = "#e5b567"              # what needs attention but is not an error
 # "message.inBg" = "#182533"                # msgInBg
 # "message.outBg" = "#2b5278"               # msgOutBg
 # "message.selectedBg" = "#2e70a5"          # msgInBgSelected / msgOutBgSelected
@@ -64,14 +62,7 @@
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
-# "layout.topBarHeight" = 54      # st::topBarHeight (info.style)
-# "layout.dialogsRowHeight" = 62  # st::dialogsRowHeight (dialogs.style)
-# "layout.columnMaxLeft" = 540    # st::columnMaximalWidthLeft (window.style)
-# "layout.columnMinMain" = 380    # st::columnMinimalWidthMain (window.style)
-# "layout.columnMinThird" = 292   # st::columnMinimalWidthThird (window.style)
-# "layout.infoMinWidth" = 324     # st::infoMinimalWidth (info.style)
 # "message.maxWidth" = 430        # st::msgMaxWidth (chat.style)
-# "message.minWidth" = 160        # st::msgMinWidth (chat.style)
 # "message.avatarSize" = 33       # st::msgPhotoSize (chat.style)
 # "message.paddingX" = 11         # st::msgPadding horizontal (chat.style)
 # "message.paddingY" = 8          # st::msgPadding vertical (chat.style)

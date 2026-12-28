@@ -46,3 +46,36 @@ fn an_own_value_replaces_the_token() {
     assert_eq!(tokens.find_color("no.such"), None);
     assert_eq!(tokens.find_size("no.such"), None);
 }
+
+/// Everything in the `src` folders of the crates called `names`.
+fn sources(names: &[&str]) -> String {
+    fn read(dir: &std::path::Path, all: &mut String) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                read(&path, all);
+            } else {
+                all.push_str(&std::fs::read_to_string(path).unwrap());
+            }
+        }
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut all = String::new();
+    for name in names {
+        read(&crates.with_file_name(name).join("src"), &mut all);
+    }
+    all
+}
+
+#[test]
+fn a_theme_offers_nothing_that_does_nothing() {
+    // To go when Xilem marks messages as the others do (docs/PLAN.md, M17)
+    let later = "message.selectedBg";
+    let used = sources(&["tgrs-egui-ui"]);
+    for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
+        // The compact mode's are chosen by `Tokens::size`
+        if name != later && !name.starts_with("spaceCompact.") {
+            assert!(used.contains(&format!("\"{name}\"")), "{name} isn't used");
+        }
+    }
+}

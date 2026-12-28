@@ -217,7 +217,7 @@ fn controls_look_as_the_theme_says() {
          [controls.menu]\nradius = 0\nhover = '#0000ff'",
     );
     app.shows(&["Theme applied"]);
-    assert_eq!(text(&app).left(), before.left() + 28.0);
+    assert_eq!(text(&app).left(), before.left() + 29.0);
     assert_eq!(small.width(), 34.0);
     assert_eq!(button(&app).width(), 44.0);
 }

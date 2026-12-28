@@ -16,8 +16,6 @@ use super::{Control, NightPalette as P, Size, Typeface, typeface::family_name};
 /// The font family of bold text; egui has no font weights.
 pub const BOLD: &str = "bold";
 
-/// Corners of buttons and menu items.
-const RADIUS: u8 = 8;
 /// Corners of menus and popovers.
 const RADIUS_LARGE: u8 = 10;
 
@@ -172,12 +170,12 @@ pub fn install_style(ctx: &Context) {
             bg_fill: bg,
             weak_bg_fill: bg,
             bg_stroke: border,
-            corner_radius: CornerRadius::same(RADIUS),
+            corner_radius: Size::radius().into(),
             fg_stroke: Stroke::new(1.0, P::text_primary()),
             expansion: 0.0,
         };
         let focus = Stroke::new(1.0, P::accent());
-        v.widgets.noninteractive = widget(P::surface(), Stroke::new(1.0, P::popover_border()));
+        v.widgets.noninteractive = widget(P::surface(), Stroke::new(1.0, P::separator()));
         v.widgets.inactive = widget(P::surface_elevated(), Stroke::NONE);
         v.widgets.hovered = widget(P::surface_hover(), Stroke::NONE);
         v.widgets.active = widget(P::surface_hover(), focus);

@@ -196,9 +196,9 @@ fn unless(telling: bool, style: Style) -> Style {
 
 /// A button saying `label`.
 pub fn text_button(ui: &mut Ui, label: impl Into<String>, kind: ButtonKind) -> Response {
-    let raised = (P::surface_elevated(), P::surface_hover());
+    let raised = (P::surface_elevated(), P::surface_elevated_hover());
     let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::accent(), P::accent_hover())),
+        ButtonKind::Primary => (P::on_accent(), (P::button(), P::accent())),
         ButtonKind::Plain => (P::text_primary(), raised),
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (Color32::TRANSPARENT, raised.0)),
@@ -208,7 +208,7 @@ pub fn text_button(ui: &mut Ui, label: impl Into<String>, kind: ButtonKind) -> R
         fill,
         hovered,
         padding: Vec2::new(12.0, 6.0),
-        radius: 8.0,
+        radius: Size::radius(),
         border: Stroke::NONE,
         font: Typeface::button(),
     };
@@ -222,7 +222,7 @@ pub fn chip(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
     let (fg, fill, hovered) = if active {
         (P::on_accent(), P::accent(), P::accent_hover())
     } else {
-        let hovered = P::surface_selected_hover();
+        let hovered = P::surface_elevated_hover();
         (P::text_primary(), P::surface_elevated(), hovered)
     };
     let look = Look {
@@ -230,7 +230,7 @@ pub fn chip(ui: &mut Ui, label: impl Into<String>, active: bool) -> Response {
         fill,
         hovered,
         padding: Vec2::new(12.0, 4.0),
-        radius: 13.0,
+        radius: Size::pill(),
         border: Stroke::NONE,
         font: small_button_font(),
     };
@@ -314,7 +314,8 @@ pub fn emoji_button(ui: &mut Ui, emoji: &str, size: f32) -> Response {
     response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, emoji));
     if ui.is_rect_visible(rect) {
         if response.hovered() || response.has_focus() {
-            ui.painter().rect_filled(rect, 8.0, P::surface_elevated());
+            ui.painter()
+                .rect_filled(rect, Size::radius(), P::surface_elevated());
         }
         ui.painter().text(
             rect.center(),

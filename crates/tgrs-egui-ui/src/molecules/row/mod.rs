@@ -114,7 +114,7 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
         Align2::RIGHT_CENTER,
         row.time,
         Typeface::time(),
-        meta,
+        if row.selected { meta } else { P::text_date() },
     );
     top.set_right(time.left() - 6.0);
     cut(ui, top, row.title, Typeface::chat_name(), title);
@@ -146,7 +146,7 @@ pub fn chat_row(ui: &mut Ui, row: &ChatRow<'_>) -> Response {
             Align2::LEFT_CENTER,
             draft,
             Typeface::chat_preview(),
-            P::danger(),
+            P::draft(),
         );
         bottom.set_left(at.right() + 4.0);
     }
@@ -197,7 +197,7 @@ pub fn two_line_row(
         return response;
     }
     if response.hovered() || response.has_focus() {
-        let back = egui::Shape::rect_filled(rect, 8.0, P::surface_hover());
+        let back = egui::Shape::rect_filled(rect, Size::radius(), P::surface_hover());
         ui.painter().set(behind, back);
     }
     pointing(ui, response)

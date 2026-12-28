@@ -1,8 +1,8 @@
 //! Small labels: counts, dates.
 
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Pos2, Rect, Response, Role, Sense, StrokeKind, Ui, Vec2,
-    WidgetInfo, vec2,
+    Align2, Color32, FontId, Pos2, Rect, Response, Role, Sense, StrokeKind, Ui, Vec2, WidgetInfo,
+    vec2,
 };
 
 use super::label::bold_font;
@@ -19,7 +19,7 @@ fn pill(
     let galley = ui.painter().layout_no_wrap(label.clone(), font, fg);
     let (rect, response) = ui.allocate_exact_size(galley.size() + margin * 2.0, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &label));
-    ui.painter().rect_filled(rect, CornerRadius::same(12), bg);
+    ui.painter().rect_filled(rect, Size::pill(), bg);
     ui.painter()
         .galley(rect.center() - galley.size() / 2.0, galley, fg);
     response

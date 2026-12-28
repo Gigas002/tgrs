@@ -225,9 +225,9 @@ fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
         .widget_info(|| WidgetInfo::selected(Role::Button, enabled, folder.active, folder.label));
     let painter = ui.painter();
     let fg = if folder.active {
-        P::accent_text()
+        P::folder_active()
     } else {
-        P::text_secondary()
+        P::folder()
     };
     let bg = match (folder.active, response.hovered() || response.has_focus()) {
         (_, true) => P::surface_hover(),
@@ -237,7 +237,7 @@ fn folder_tab(ui: &mut Ui, folder: &FolderVm) -> egui::Response {
     painter.rect_filled(rect, 10.0, bg);
     if folder.active {
         let bar = Rect::from_center_size(rect.left_center() - vec2(3.5, 0.0), vec2(3.0, 28.0));
-        painter.rect_filled(bar, 2.0, P::accent_text());
+        painter.rect_filled(bar, 2.0, fg);
     }
     let at = Rect::from_center_size(pos2(rect.center().x, rect.top() + 17.0), Vec2::splat(20.0));
     icon(folder.icon.path(), 20.0, fg).paint_at(ui, at);

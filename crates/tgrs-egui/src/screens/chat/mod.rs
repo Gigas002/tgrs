@@ -2,8 +2,8 @@
 //! drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
 use egui::{
-    Align, Align2, CentralPanel, Frame, Id, Layout, Margin, Panel, Rect, Role, Sense, Stroke, Ui,
-    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, CentralPanel, Color32, Frame, Id, Layout, Margin, Panel, Rect, Role, Sense,
+    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use tgrs_app::{
     bridge::BackendCommand,
@@ -47,10 +47,6 @@ use tgrs_i18n::t;
 use super::{panel_at, title_lines};
 use crate::app::{TelegramApp, minithumbnail_uri};
 
-/// Telegram Desktop's `st::msgMaxWidth`.
-const MESSAGE_WIDTH: f32 = 430.0;
-/// Width of the avatar beside a message.
-const AVATAR: f32 = 33.0;
 /// Width of a corner button.
 const CORNER: f32 = 38.0;
 /// Highest thumbnail of a link preview.
@@ -301,14 +297,14 @@ impl TelegramApp {
     fn sponsored_row(&mut self, ui: &mut Ui, s: &SponsoredVm) {
         ui.add_space(Size::sm());
         ui.horizontal(|ui| {
-            ui.add_space(16.0);
+            ui.add_space(Size::lg());
             Frame::new()
                 .fill(P::surface())
                 .stroke(Stroke::new(1.0, P::accent()))
                 .corner_radius(10.0)
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
-                    ui.set_max_width(MESSAGE_WIDTH);
+                    ui.set_max_width(Size::bubble_width());
                     ui.spacing_mut().item_spacing.y = 6.0;
                     ui.horizontal(|ui| {
                         label(ui, strong(s.badge, Size::small(), P::accent_text()));
@@ -346,10 +342,15 @@ impl TelegramApp {
             self.message_mouse(ui, chat_id, m, row);
         }
         let above = if m.grouped { 2.0 } else { Size::sm() };
-        let column = if m.avatar_column { AVATAR + 8.0 } else { 0.0 };
+        let (side, avatar_size) = (Size::lg(), Size::message_avatar());
+        let column = if m.avatar_column {
+            avatar_size + 8.0
+        } else {
+            0.0
+        };
         let space = Rect::from_min_max(
-            row.min + vec2(16.0 + column, above),
-            pos2(row.right() - 16.0, row.bottom()),
+            row.min + vec2(side + column, above),
+            pos2(row.right() - side, row.bottom()),
         );
         let mut inner = ui.new_child(
             UiBuilder::new()
@@ -359,18 +360,21 @@ impl TelegramApp {
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
-            max_width: MESSAGE_WIDTH,
         };
         bubble(&mut inner, look, &mut |ui| self.message(ui, m));
         let bottom = inner.min_rect().bottom();
         if m.show_avatar {
-            let corner = pos2(row.left() + 16.0, bottom - AVATAR);
+            let corner = pos2(row.left() + side, bottom - avatar_size);
             let avatar = Avatar {
                 face: Face::Text(&m.initials),
                 color: P::peer(m.sender_seed),
                 online: false,
             };
-            paint_avatar(ui, Rect::from_min_size(corner, Vec2::splat(AVATAR)), avatar);
+            paint_avatar(
+                ui,
+                Rect::from_min_size(corner, Vec2::splat(avatar_size)),
+                avatar,
+            );
         }
         ui.allocate_space(vec2(row.width(), bottom - row.top() + 1.0));
     }
@@ -428,7 +432,7 @@ impl TelegramApp {
             line(ui, strong(from, Size::small(), P::accent_text()));
         }
         if let Some(reply) = &m.reply {
-            self.reply(ui, m.id, reply);
+            self.reply(ui, m, reply);
         }
         if let Some(media) = &m.media {
             self.media(ui, m.id, media);
@@ -437,7 +441,7 @@ impl TelegramApp {
             self.message_text(ui, m);
         }
         if let Some(card) = &m.link_card {
-            self.link_card(ui, card);
+            self.link_card(ui, m, card);
         }
         if let Some((url, shown)) = &m.bare_link {
             let link = ui
@@ -468,8 +472,8 @@ impl TelegramApp {
         self.out.push(Action::Command(open));
     }
 
-    fn reply(&mut self, ui: &mut Ui, message_id: i64, reply: &ReplyVm) {
-        let quoted = quote(ui, reply.target.is_some(), |ui| {
+    fn reply(&mut self, ui: &mut Ui, m: &MessageVm, reply: &ReplyVm) {
+        let quoted = quote(ui, reply.target.is_some(), reply_bar(m), |ui| {
             line(ui, strong(&reply.sender, Size::small(), P::accent_text()));
             line(ui, text(&reply.text, Size::small(), P::text_secondary()));
         });
@@ -478,7 +482,7 @@ impl TelegramApp {
         {
             self.out.push(Action::JumpTo {
                 message_id: target,
-                from: Some(message_id),
+                from: Some(m.id),
             });
         }
     }
@@ -510,7 +514,7 @@ impl TelegramApp {
         if let Some(label) = &media.file_label {
             let file = Frame::new()
                 .fill(P::surface_elevated())
-                .corner_radius(8.0)
+                .corner_radius(Size::radius())
                 .inner_margin(Margin::symmetric(8, 5))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -588,7 +592,7 @@ impl TelegramApp {
         self.out.push(action);
     }
 
-    fn link_card(&mut self, ui: &mut Ui, card: &LinkCardVm) {
+    fn link_card(&mut self, ui: &mut Ui, m: &MessageVm, card: &LinkCardVm) {
         let thumbnail = card.thumbnail.as_deref().map(|path| self.picture(path));
         let words = |ui: &mut Ui| {
             for (words, color, bold) in [
@@ -607,7 +611,7 @@ impl TelegramApp {
                 }
             }
         };
-        let shown = quote(ui, true, |ui| match thumbnail {
+        let shown = quote(ui, true, reply_bar(m), |ui| match thumbnail {
             None => words(ui),
             Some(source) if card.large => {
                 words(ui);
@@ -637,6 +641,15 @@ impl TelegramApp {
         if shown.clicked() {
             self.open_url(&card.url);
         }
+    }
+}
+
+/// The color of the bar beside what `m` quotes.
+fn reply_bar(m: &MessageVm) -> Color32 {
+    if m.outgoing {
+        P::reply_bar_out()
+    } else {
+        P::reply_bar_in()
     }
 }
 
@@ -679,7 +692,7 @@ fn corner_button(ui: &mut Ui, rect: Rect, name: &'static str, unread: i32) -> eg
     let fill = if response.hovered() || response.has_focus() {
         P::surface_hover()
     } else {
-        P::surface_elevated()
+        P::to_down()
     };
     let painter = ui.painter();
     let border = Stroke::new(1.0, P::border());
