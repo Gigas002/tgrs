@@ -35,15 +35,15 @@ use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition, ChatRecord,
-    ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
+    Audience, BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition,
+    ChatRecord, ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
     InlineResultKind, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
     MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
-    NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
-    ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
-    StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo,
-    TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TopicEntry, UserFullRecord,
-    UserKind, UserRecord, UserStatusKind,
+    NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, Reaction, ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter,
+    StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList,
+    TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TopicEntry,
+    UserFullRecord, UserKind, UserRecord, UserStatusKind,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -644,6 +644,25 @@ impl GrammersTransport {
         } else {
             tl::enums::InputPeer::Chat(tl::types::InputPeerChat { chat_id: -chat_id })
         }
+    }
+
+    fn resolve_input_user(&self, user_id: i64) -> tl::enums::InputUser {
+        let me = self.my_user_id.load(Ordering::Relaxed);
+        if me != 0 && user_id == me {
+            return tl::enums::InputUser::UserSelf;
+        }
+        let access_hash = self
+            .peers
+            .lock()
+            .unwrap()
+            .user_hashes
+            .get(&user_id)
+            .copied()
+            .unwrap_or(0);
+        tl::enums::InputUser::User(tl::types::InputUser {
+            user_id,
+            access_hash,
+        })
     }
 
     fn resolve_input_channel(&self, chat_id: i64) -> Option<tl::enums::InputChannel> {
@@ -2615,10 +2634,19 @@ impl MtprotoTransport for GrammersTransport {
                 .invoke(&tl::functions::account::GetGlobalPrivacySettings {})
                 .await
                 .map_err(map_invocation_error)?;
-            let rules = PrivacySetting::ALL
-                .iter()
-                .map(|&s| (s, PrivacyRules::default()))
-                .collect();
+            let mut rules = Vec::with_capacity(PrivacySetting::ALL.len());
+            for setting in PrivacySetting::ALL {
+                let tl::enums::account::PrivacyRules::Rules(resp) = client
+                    .invoke(&tl::functions::account::GetPrivacy {
+                        key: privacy_key_for_setting(setting),
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                // Remember exception peers so later `set_privacy_rules` calls have valid access hashes.
+                self.remember_users(&resp.users);
+                self.remember_chats(&resp.chats);
+                rules.push((setting, privacy_rules_from_tl(&resp.rules)));
+            }
             Ok(PrivacySettings {
                 rules,
                 show_read_date: !global.hide_read_marks,
@@ -2629,18 +2657,21 @@ impl MtprotoTransport for GrammersTransport {
     fn set_privacy_rules(
         &self,
         setting: PrivacySetting,
-        _rules: PrivacyRules,
+        rules: PrivacyRules,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let key = privacy_key_for_setting(setting);
-            client
+            let tl_rules = privacy_rules_to_tl(&rules, |uid| self.resolve_input_user(uid));
+            let tl::enums::account::PrivacyRules::Rules(resp) = client
                 .invoke(&tl::functions::account::SetPrivacy {
                     key,
-                    rules: vec![tl::enums::InputPrivacyRule::InputPrivacyValueAllowAll],
+                    rules: tl_rules,
                 })
                 .await
                 .map_err(map_invocation_error)?;
+            self.remember_users(&resp.users);
+            self.remember_chats(&resp.chats);
             Ok(())
         })
     }
@@ -3890,6 +3921,138 @@ fn privacy_key_for_setting(setting: PrivacySetting) -> tl::enums::InputPrivacyKe
     }
 }
 
+fn privacy_rules_from_tl(tl_rules: &[tl::enums::PrivacyRule]) -> PrivacyRules {
+    let mut rules = PrivacyRules {
+        audience: Audience::Nobody,
+        ..PrivacyRules::default()
+    };
+    let mut everybody = false;
+    let mut contacts = false;
+    for rule in tl_rules {
+        match rule {
+            tl::enums::PrivacyRule::PrivacyValueAllowAll => everybody = true,
+            tl::enums::PrivacyRule::PrivacyValueAllowContacts => contacts = true,
+            tl::enums::PrivacyRule::PrivacyValueDisallowAll
+            | tl::enums::PrivacyRule::PrivacyValueAllowCloseFriends => {}
+            tl::enums::PrivacyRule::PrivacyValueAllowUsers(r) => {
+                rules.always_users.extend(&r.users);
+            }
+            tl::enums::PrivacyRule::PrivacyValueAllowChatParticipants(r) => {
+                rules.always_chats.extend(&r.chats);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowUsers(r) => {
+                rules.never_users.extend(&r.users);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowChatParticipants(r) => {
+                rules.never_chats.extend(&r.chats);
+            }
+            tl::enums::PrivacyRule::PrivacyValueAllowBots => {
+                rules.other.push(OtherPrivacyRule::AllowBots);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowBots => {
+                rules.other.push(OtherPrivacyRule::RestrictBots);
+            }
+            tl::enums::PrivacyRule::PrivacyValueDisallowContacts => {
+                rules.other.push(OtherPrivacyRule::RestrictContacts);
+            }
+            tl::enums::PrivacyRule::PrivacyValueAllowPremium => {
+                rules.other.push(OtherPrivacyRule::AllowPremiumUsers);
+            }
+        }
+    }
+    rules.audience = if everybody {
+        Audience::Everybody
+    } else if contacts {
+        Audience::Contacts
+    } else {
+        Audience::Nobody
+    };
+    rules
+}
+
+fn privacy_chat_id_to_raw(chat_id: i64) -> i64 {
+    bot_api_channel_id(chat_id).unwrap_or_else(|| chat_id.unsigned_abs() as i64)
+}
+
+fn privacy_rules_to_tl(
+    rules_in: &PrivacyRules,
+    resolve_user: impl Fn(i64) -> tl::enums::InputUser,
+) -> Vec<tl::enums::InputPrivacyRule> {
+    let mut rules = Vec::new();
+    if !rules_in.never_users.is_empty() {
+        rules.push(tl::enums::InputPrivacyRule::InputPrivacyValueDisallowUsers(
+            tl::types::InputPrivacyValueDisallowUsers {
+                users: rules_in
+                    .never_users
+                    .iter()
+                    .copied()
+                    .map(&resolve_user)
+                    .collect(),
+            },
+        ));
+    }
+    if !rules_in.never_chats.is_empty() {
+        rules.push(
+            tl::enums::InputPrivacyRule::InputPrivacyValueDisallowChatParticipants(
+                tl::types::InputPrivacyValueDisallowChatParticipants {
+                    chats: rules_in
+                        .never_chats
+                        .iter()
+                        .copied()
+                        .map(privacy_chat_id_to_raw)
+                        .collect(),
+                },
+            ),
+        );
+    }
+    if !rules_in.always_users.is_empty() {
+        rules.push(tl::enums::InputPrivacyRule::InputPrivacyValueAllowUsers(
+            tl::types::InputPrivacyValueAllowUsers {
+                users: rules_in
+                    .always_users
+                    .iter()
+                    .copied()
+                    .map(&resolve_user)
+                    .collect(),
+            },
+        ));
+    }
+    if !rules_in.always_chats.is_empty() {
+        rules.push(
+            tl::enums::InputPrivacyRule::InputPrivacyValueAllowChatParticipants(
+                tl::types::InputPrivacyValueAllowChatParticipants {
+                    chats: rules_in
+                        .always_chats
+                        .iter()
+                        .copied()
+                        .map(privacy_chat_id_to_raw)
+                        .collect(),
+                },
+            ),
+        );
+    }
+    for other in &rules_in.other {
+        rules.push(match other {
+            OtherPrivacyRule::AllowBots => tl::enums::InputPrivacyRule::InputPrivacyValueAllowBots,
+            OtherPrivacyRule::RestrictBots => {
+                tl::enums::InputPrivacyRule::InputPrivacyValueDisallowBots
+            }
+            OtherPrivacyRule::RestrictContacts => {
+                tl::enums::InputPrivacyRule::InputPrivacyValueDisallowContacts
+            }
+            OtherPrivacyRule::AllowPremiumUsers => {
+                tl::enums::InputPrivacyRule::InputPrivacyValueAllowPremium
+            }
+        });
+    }
+    rules.push(match rules_in.audience {
+        Audience::Everybody => tl::enums::InputPrivacyRule::InputPrivacyValueAllowAll,
+        Audience::Contacts => tl::enums::InputPrivacyRule::InputPrivacyValueAllowContacts,
+        Audience::Nobody => tl::enums::InputPrivacyRule::InputPrivacyValueDisallowAll,
+    });
+    rules
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4502,5 +4665,102 @@ mod tests {
             total_bytes / N,
             encode_ms + decode_ms + convert_ms + store_ms
         );
+    }
+
+    #[test]
+    fn privacy_rules_from_tl_parses_audience_exceptions_and_other_rules() {
+        let parsed = privacy_rules_from_tl(&[
+            tl::enums::PrivacyRule::PrivacyValueDisallowUsers(
+                tl::types::PrivacyValueDisallowUsers {
+                    users: vec![10, 20],
+                },
+            ),
+            tl::enums::PrivacyRule::PrivacyValueAllowUsers(tl::types::PrivacyValueAllowUsers {
+                users: vec![30],
+            }),
+            tl::enums::PrivacyRule::PrivacyValueAllowChatParticipants(
+                tl::types::PrivacyValueAllowChatParticipants { chats: vec![500] },
+            ),
+            tl::enums::PrivacyRule::PrivacyValueDisallowChatParticipants(
+                tl::types::PrivacyValueDisallowChatParticipants { chats: vec![600] },
+            ),
+            tl::enums::PrivacyRule::PrivacyValueAllowPremium,
+            tl::enums::PrivacyRule::PrivacyValueDisallowBots,
+            tl::enums::PrivacyRule::PrivacyValueAllowContacts,
+        ]);
+        assert_eq!(parsed.audience, Audience::Contacts);
+        assert_eq!(parsed.never_users, vec![10, 20]);
+        assert_eq!(parsed.always_users, vec![30]);
+        assert_eq!(parsed.always_chats, vec![500]);
+        assert_eq!(parsed.never_chats, vec![600]);
+        assert_eq!(
+            parsed.other,
+            vec![
+                OtherPrivacyRule::AllowPremiumUsers,
+                OtherPrivacyRule::RestrictBots,
+            ]
+        );
+
+        let nobody = privacy_rules_from_tl(&[tl::enums::PrivacyRule::PrivacyValueDisallowAll]);
+        assert_eq!(nobody.audience, Audience::Nobody);
+    }
+
+    #[test]
+    fn privacy_rules_to_tl_preserves_nobody_and_exceptions_with_cached_hashes() {
+        let transport = offline_transport();
+        let mut peer = tl_user(10);
+        peer.is_self = false;
+        transport.remember_users(&[tl::enums::User::User(peer)]);
+
+        let rules = PrivacyRules {
+            audience: Audience::Nobody,
+            always_users: vec![10],
+            always_chats: vec![-1_000_000_000_500],
+            never_users: vec![777],
+            never_chats: vec![-600],
+            other: vec![
+                OtherPrivacyRule::AllowBots,
+                OtherPrivacyRule::RestrictContacts,
+                OtherPrivacyRule::AllowPremiumUsers,
+            ],
+        };
+        let encoded = privacy_rules_to_tl(&rules, |uid| transport.resolve_input_user(uid));
+        assert!(
+            !encoded
+                .iter()
+                .any(|r| matches!(r, tl::enums::InputPrivacyRule::InputPrivacyValueAllowAll)),
+            "Nobody must never serialize as AllowAll: {encoded:?}"
+        );
+        assert!(matches!(
+            encoded.last(),
+            Some(tl::enums::InputPrivacyRule::InputPrivacyValueDisallowAll)
+        ));
+        // User 777 is `me` (from offline_transport), so it resolves to UserSelf.
+        assert!(matches!(
+            &encoded[0],
+            tl::enums::InputPrivacyRule::InputPrivacyValueDisallowUsers(u)
+                if u.users == vec![tl::enums::InputUser::UserSelf]
+        ));
+        // Chat -600 resolves to positive raw chat id 600.
+        assert!(matches!(
+            &encoded[1],
+            tl::enums::InputPrivacyRule::InputPrivacyValueDisallowChatParticipants(c)
+                if c.chats == vec![600]
+        ));
+        // User 10 has cached access_hash 99.
+        assert!(matches!(
+            &encoded[2],
+            tl::enums::InputPrivacyRule::InputPrivacyValueAllowUsers(u)
+                if u.users == vec![tl::enums::InputUser::User(tl::types::InputUser {
+                    user_id: 10,
+                    access_hash: 99,
+                })]
+        ));
+        // Channel -1000000000500 resolves to raw channel id 500.
+        assert!(matches!(
+            &encoded[3],
+            tl::enums::InputPrivacyRule::InputPrivacyValueAllowChatParticipants(c)
+                if c.chats == vec![500]
+        ));
     }
 }
