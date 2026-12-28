@@ -75,7 +75,7 @@ panels! {
 /// Where a panel is and what is on it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
-    /// It is shown.
+    /// It is shown; always true for [`Panel::Info`].
     pub visible: bool,
     /// The edge it is at.
     pub side: Side,
@@ -142,11 +142,11 @@ impl Panels {
         &self.places[panel as usize]
     }
 
-    /// The panels shown at `side`, from the edge inwards.
-    pub fn at(&self, side: Side) -> Vec<Panel> {
+    /// The panels at `side` that are `shown`, from the edge inwards.
+    pub fn at(&self, side: Side, shown: impl Fn(Panel) -> bool) -> Vec<Panel> {
         let place = |panel: &Panel| self.get(*panel);
-        let shown = |panel: &Panel| place(panel).visible && place(panel).side == side;
-        let mut panels: Vec<Panel> = Panel::ALL.iter().copied().filter(shown).collect();
+        let here = |panel: &Panel| place(panel).side == side && shown(*panel);
+        let mut panels: Vec<Panel> = Panel::ALL.iter().copied().filter(here).collect();
         panels.sort_by_key(|panel| place(panel).order);
         panels
     }
@@ -170,6 +170,13 @@ impl Place {
         for (name, value) in fields {
             let entry = format!("[panels.{}] {name}", panel.name());
             match name.as_str() {
+                // It is there only while something was opened in it
+                "visible" if panel == Panel::Info => {
+                    reader.skip(&entry, "does nothing: it is hidden until it is needed");
+                }
+                "order" if panel == Panel::Status => {
+                    reader.skip(&entry, "does nothing: it is always at the window's edge");
+                }
                 "visible" => {
                     self.visible = reader.flag(&entry, value).unwrap_or(self.visible);
                 }

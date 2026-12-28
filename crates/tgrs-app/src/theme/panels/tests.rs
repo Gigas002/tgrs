@@ -9,6 +9,10 @@ fn read(toml: &str) -> (Panels, Vec<String>) {
     (theme.panels, warnings)
 }
 
+fn all(_: Panel) -> bool {
+    true
+}
+
 fn built_in(buttons: &[Button]) -> Vec<BuiltIn> {
     let kind = |button: &Button| match button.kind {
         Kind::BuiltIn(button) => Some(button),
@@ -20,10 +24,13 @@ fn built_in(buttons: &[Button]) -> Vec<BuiltIn> {
 #[test]
 fn panels_are_where_telegram_has_them() {
     let (panels, _) = read("");
-    assert_eq!(panels.at(Side::Left), [Panel::Folders, Panel::Chats]);
-    assert_eq!(panels.at(Side::Right), [Panel::Info]);
-    assert_eq!(panels.at(Side::Top), [Panel::Header, Panel::Pinned]);
-    assert_eq!(panels.at(Side::Bottom), [Panel::Composer, Panel::Status]);
+    assert_eq!(panels.at(Side::Left, all), [Panel::Folders, Panel::Chats]);
+    assert_eq!(panels.at(Side::Right, all), [Panel::Info]);
+    assert_eq!(panels.at(Side::Top, all), [Panel::Header, Panel::Pinned]);
+    assert_eq!(
+        panels.at(Side::Bottom, all),
+        [Panel::Composer, Panel::Status]
+    );
 }
 
 #[test]
@@ -33,10 +40,12 @@ fn a_panel_can_be_moved_resized_and_hidden() {
          [panels.pinned]\nvisible = false\n[panels.header]\nside = 'bottom'\norder = 99",
     );
     assert_eq!(warnings, [""; 0]);
-    assert_eq!(panels.at(Side::Left), [Panel::Chats]);
-    assert_eq!(panels.at(Side::Right), [Panel::Info, Panel::Folders]);
-    assert_eq!(panels.at(Side::Top), []);
-    assert_eq!(panels.at(Side::Bottom).last(), Some(&Panel::Header));
+    assert_eq!(panels.at(Side::Left, all), [Panel::Chats]);
+    assert_eq!(panels.at(Side::Right, all), [Panel::Info, Panel::Folders]);
+    assert_eq!(panels.at(Side::Top, all), [Panel::Pinned]);
+    let shown = |panel: Panel| panels.get(panel).visible;
+    assert_eq!(panels.at(Side::Top, shown), []);
+    assert_eq!(panels.at(Side::Bottom, all).last(), Some(&Panel::Header));
     assert_eq!(panels.get(Panel::Chats).size, 420.0);
 }
 
@@ -60,8 +69,9 @@ fn a_panel_shows_the_buttons_it_lists() {
 fn a_wrong_place_is_skipped() {
     let (panels, warnings) = read(
         "[panels.dock]\n[panels.chats]\nside = 'top'\nsize = 3\norder = 1.5\n\
-         [panels.pinned]\nleft = ['send']\n[panels.header]\nleft = ['no_such']",
+         [panels.pinned]\nleft = ['send']\n[panels.header]\nleft = ['no_such']\n\
+         [panels.info]\nvisible = false\n[panels.status]\norder = 1",
     );
     assert_eq!(panels, read("").0);
-    assert_eq!(warnings.len(), 6, "{warnings:?}");
+    assert_eq!(warnings.len(), 8, "{warnings:?}");
 }

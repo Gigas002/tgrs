@@ -169,8 +169,8 @@
 #   border_width = 1
 
 # The panels. side is left or right for folders, chats and info, and top or bottom for the
-# others, which are over or under the messages; status is under everything. Of the panels at
-# a side, the one with the lowest order is at the edge. size is the width or the height.
+# others, which are over or under the messages; status is over or under everything. Of the
+# panels at a side, the one with the lowest order is at the edge. size is the width or the height.
 # left and right list the panel's buttons in order: one that isn't listed isn't shown.
 # [panels.folders]  # left is above the folders, right below them
 # visible = true
@@ -186,8 +186,7 @@
 # order = 1
 # left = []
 # right = []
-# [panels.info]  # profiles, searches and what else opens beside the chat
-# visible = true
+# [panels.info]  # profiles, searches and what else opens beside the chat; hidden until then
 # side = "right"
 # size = 340
 # order = 2
@@ -210,11 +209,10 @@
 # order = 5
 # left = ["attach", "paste"]
 # right = ["picker", "silent", "send"]
-# [panels.status]  # what tgrs is doing
+# [panels.status]  # what tgrs is doing; hidden, it still shows what went wrong
 # visible = true
 # side = "bottom"
 # size = 24
-# order = 6
 
 # Buttons of your own for the lists above, and another icon or text for tgrs's. icon is the
 # name of a file of assets/icons, without .svg. action is one of: focus_search,
