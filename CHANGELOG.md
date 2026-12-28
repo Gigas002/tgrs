@@ -7,10 +7,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
+- **One `theme.toml` for the look and the layout of all five frontends, applied within a second of saving it.** [`examples/theme.toml`](examples/theme.toml) lists every entry with its default; an entry that is wrong is skipped, and a file that isn't TOML changes nothing. The status bar says so either way.
+  - In the graphical frontends: every color and size (`[palette]`, `[colors]`, `[sizes]`), the font family, size and weight of each element (`[fonts]`), the shape and colors of buttons, inputs, bubbles and other controls (`[controls]`), and a picture behind the messages (`[background]`, needs the `media-preview` feature).
+  - The panels (`[panels]`) can be moved to another side, resized, put in another order and hidden, and list their buttons in order. `[buttons]` gives tgrs's buttons another icon or text, and adds your own, which run an action of tgrs, never a program.
+  - `tgrs-ratatui` follows `[panels]` for its chat list, composer and status bar. `[ui.panes]` has its sizes, `[ui.title_bar]` and `[ui.status_bar]` list what is on the bars, clickable buttons included, and `[highlight]` takes the names of `[palette]`.
+  - `--theme` names another file in every frontend.
 - All frontends build on Windows (MSVC), with SQLite built in, and a release has a `.zip` of each: Windows' file dialog, clipboard (screenshots too), notifications, and Credential Manager for the key of the session. See the README for the command.
 
 ### Changed
 
+- **Breaking: the look's keys of `config.toml` are in `theme.toml` now.** The old ones are ignored, with a warning in the log that names the new one. `[gui]`: `font_family`, `fonts_fallback` and `font_size` are `family`, `fallback` and `size` of `[fonts]`; `sidebar_width` is `[panels.chats] size`; `show_avatars`, `compact_mode` and `inline_media_max_width` are `avatars`, `compact` and `media_max_width` of `[chat]`. `[tui]` and `[app]`: `show_status_bar` is `[panels.status] visible`, `show_title_bar` is `[ui.title_bar] visible`.
 - **`grammers` is the default backend, in place of TDLib.** Whoever signed in through TDLib has to sign in again: each backend keeps its own database. Run `tgrs logout` before updating, or end the old session in the list of active sessions later. `grammers` has no secret chats, and tgrs doesn't start without a connection with it.
 - TDLib is a backup that has to be built in: `--features tdlib`, and `backend = "tdlib"` under `[telegram]`. The default build needs no TDLib, and the published programs don't have it.
 - The system keychain is opened with [`keyring`](https://github.com/open-source-cooperative/keyring-rs) (5.0 alpha, from git) in place of `keyring-core` and a store for each system. Saved keys stay valid.
@@ -19,6 +25,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- The largest width of pictures in messages (`inline_media_max_width`, now `media_max_width`) works; it was read and ignored.
+- `tgrs-xilem` no longer closes when it has to draw an emoji of a font made of pictures, such as Noto Color Emoji. Those emoji are empty boxes for now.
+- Warnings are no longer printed over the screen of `tgrs-ratatui --demo`.
 - **With `grammers`, content that must disappear does.** Telegram's API terms (§1.4) ask for it:
   - A photo, video, voice message or file with a self-destruct timer is no longer shown and kept like any other. The message says to open it in Telegram on your phone.
   - Deleted messages, and those whose auto-delete timer ran out, go from the chat, the database and the file cache, also when that happened while tgrs was closed.
