@@ -284,7 +284,7 @@ fn panels_are_where_the_theme_puts_them() {
     app.theme_is(
         "[panels.chats]\nside = 'right'\n[panels.folders]\nside = 'right'\nsize = 200\n\
          [panels.header]\nside = 'bottom'\norder = 9\n[panels.composer]\nside = 'top'\n\
-         [panels.status]\nside = 'top'",
+         [panels.status]\nside = 'top'\nstyle = 'bar'",
     );
     assert!(left(&app, "Search") > left(&app, "info"));
     assert!(
@@ -352,4 +352,46 @@ fn the_picker_opens_without_its_button() {
     app.runtime.state.dispatch_later([Action::TogglePicker]);
     app.settle();
     app.shows(&["Emoji", "Stickers"]);
+}
+
+#[test]
+fn settings_opens_in_modal_with_categories_and_back_navigation() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.runtime
+        .state
+        .dispatch_later([Action::Open(tgrs_app::session::Open::Settings(
+            tgrs_app::session::overlay::SettingsPage::Root,
+        ))]);
+    app.settle();
+    app.shows(&[
+        "Settings",
+        "Privacy & security",
+        "Advanced",
+        "Shortcuts & guide",
+    ]);
+    app.click("Advanced");
+    app.shows(&["Storage & cache", "Downloads"]);
+    app.click("back");
+    app.shows(&["Privacy & security", "Notifications"]);
+    app.press("Escape");
+    app.hides("Privacy & security");
+}
+
+#[test]
+fn right_clicking_send_offers_send_without_sound() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("Write a message");
+    app.type_text("quiet");
+    app.right_click("send");
+    app.shows(&["Send without sound"]);
+    app.click("Send without sound");
+    let sent: Vec<_> = app
+        .sent()
+        .into_iter()
+        .filter_map(|cmd| match cmd {
+            BackendCommand::SendMessage { text, silent, .. } => Some((text, silent)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [("quiet".to_owned(), true)]);
 }

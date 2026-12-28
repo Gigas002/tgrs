@@ -110,7 +110,15 @@ impl TelegramApp {
                 !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, Key::Enter)
             });
         let mut written = self.session.composer.text.clone();
-        if composer(ui, id, &mut written, placeholder).changed() {
+        let response = composer(ui, id, &mut written, placeholder);
+        if self
+            .pending_focus
+            .take_if(|i| *i == Input::Composer)
+            .is_some()
+        {
+            response.request_focus();
+        }
+        if response.changed() {
             self.out.push(Action::SetComposerText(written));
         }
         if send {

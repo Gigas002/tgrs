@@ -1,10 +1,7 @@
 //! The right-hand drawer: whatever overlay is open, drawn from the session's generic
 //! [`DrawerVm`].
 
-use egui::{
-    Align, CentralPanel, Frame, Id, Layout, Margin, Order, Panel, Rect, ScrollArea, Sense, Stroke,
-    Ui, Vec2,
-};
+use egui::{Align, Frame, Id, Layout, Margin, Modal, Panel, ScrollArea, Stroke, Ui, Vec2};
 use tgrs_app::{
     session::{
         Action, Input,
@@ -51,48 +48,35 @@ impl TelegramApp {
             return;
         };
         let screen = ui.ctx().content_rect();
-        let backdrop = egui::Area::new(Id::unique("tgrs-modal-backdrop"))
-            .order(Order::Middle)
-            .fixed_pos(screen.min)
-            .show(ui.ctx(), |ui| {
-                let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
-                ui.painter()
-                    .rect_filled(rect, 0.0, P::bg().gamma_multiply(0.6));
-                resp
-            })
-            .inner;
-        if backdrop.clicked() {
-            self.out.push(Action::CloseOverlay);
-        }
         let max_w = 440.0_f32.min(screen.width() - 32.0).max(260.0);
         let max_h = (screen.height() * 0.8).clamp(240.0, 560.0);
-        let card_rect = Rect::from_center_size(screen.center(), Vec2::new(max_w, max_h));
-        egui::Area::new(Id::unique("tgrs-modal-card"))
-            .order(Order::Foreground)
-            .fixed_pos(card_rect.min)
-            .show(ui.ctx(), |ui| {
-                ui.set_min_size(card_rect.size());
-                ui.set_max_size(card_rect.size());
+        let modal = Modal::new(Id::unique("tgrs-modal"))
+            .backdrop_color(P::bg().gamma_multiply(0.6))
+            .frame(
                 Frame::new()
                     .fill(P::surface())
                     .stroke(Stroke::new(1.0, P::popover_border()))
-                    .corner_radius(12.0)
-                    .show(ui, |ui| {
-                        ui.set_min_size(card_rect.size());
-                        ui.set_max_size(card_rect.size());
-                        self.drawer_contents(ui, vm);
-                    });
+                    .corner_radius(12.0),
+            )
+            .show(ui.ctx(), |ui| {
+                ui.set_min_size(Vec2::new(max_w, max_h));
+                ui.set_max_size(Vec2::new(max_w, max_h));
+                self.drawer_contents(ui, vm);
             });
+        if modal.backdrop_response.clicked() {
+            self.out.push(Action::CloseOverlay);
+        }
     }
 
     fn drawer_contents(&mut self, ui: &mut Ui, mut vm: DrawerVm) {
-        let pane = |margin| Frame::new().fill(P::surface()).inner_margin(margin);
         let height = self.settings.theme.panels.get(panels::Panel::Header).size;
         let back = vm.back.take();
-        Panel::top("drawer-title")
-            .exact_size(height)
-            .frame(pane(Margin::symmetric(14, 0)))
+        Frame::new()
+            .fill(P::surface())
+            .inner_margin(Margin::symmetric(14, 0))
             .show(ui, |ui| {
+                ui.set_min_height(height);
+                ui.set_max_height(height);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     if let Some(back_action) = back
                         && icon_button(ui, Icon::Back.path(), false).clicked()
@@ -110,12 +94,16 @@ impl TelegramApp {
                     });
                 });
             });
+        ui.separator();
         let margin = Margin::same(Size::md() as i8);
-        CentralPanel::default().frame(pane(margin)).show(ui, |ui| {
-            ScrollArea::vertical()
-                .auto_shrink(false)
-                .show(ui, |ui| self.drawer_body(ui, vm));
-        });
+        Frame::new()
+            .fill(P::surface())
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| self.drawer_body(ui, vm));
+            });
     }
 
     fn drawer_body(&mut self, ui: &mut Ui, vm: DrawerVm) {

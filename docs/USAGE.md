@@ -286,10 +286,24 @@ size = 15
 
 [chat]
 compact = true
+bubble_tails = true
+group_window_secs = 600
 
 [panels.chats]
 size = 340
+topics_avatar_strip = true
+
+[panels.info]
+mode = "modal"     # or "panel" to open every overlay in the side column
+
+[panels.status]
+style = "toast"    # or "bar" for a full-width status bar
 ```
+
+In the graphical frontends, signing in walks through Welcome, QR code or phone number (with a
+searchable country picker and formatting), verification code (with SMS resend), and two-step
+password; Settings is grouped into categories with back navigation; and right-clicking the Send
+button offers **Send without sound**.
 
 The terminal's sections are `[ui]` (borders, sizes and bars) and `[highlight]` (colors); `[panels]` moves and hides its chat list, composer and status bar too. Without a theme, `tgrs-ratatui` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, set a Highlight Group, like Vim's:
 

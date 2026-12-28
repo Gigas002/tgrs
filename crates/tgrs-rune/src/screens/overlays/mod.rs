@@ -65,20 +65,21 @@ impl TelegramApp {
         let card = col()
             .key("modal-card")
             .w(440.0)
-            .max_h(560.0)
+            .h(520.0)
             .radius(12.0)
             .fill(P::surface())
             .border(1.0, P::popover_border())
             .shadow(4.0, 24.0, P::bg().alpha(0.6));
-        let card = self.drawer(card)?;
+        let card = self
+            .drawer(card)?
+            .modal(true, |app: &mut Self| app.dispatch(Action::CloseOverlay));
         Some(
             col()
                 .key("modal-layer")
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .center()
                 .fill(P::bg().alpha(0.55))
-                .child(card)
-                .modal(true, |app: &mut Self| app.dispatch(Action::CloseOverlay)),
+                .child(card),
         )
     }
 

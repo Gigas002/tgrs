@@ -67,6 +67,8 @@ pub struct TelegramApp {
     themes: Receiver<Change>,
     /// The theme to draw the next pass with, when its fonts are there.
     next_theme: Option<Theme>,
+    /// Input waiting to be focused once its widget is drawn (e.g. on a newly opened modal).
+    pub(crate) pending_focus: Option<Input>,
 }
 
 /// What egui calls the text box of `input`.
@@ -99,6 +101,7 @@ impl TelegramApp {
             window_title: String::new(),
             themes,
             next_theme: None,
+            pending_focus: None,
         }
     }
 
@@ -132,6 +135,7 @@ impl TelegramApp {
             select(ctx, input_id(input), &value, value.len()..value.len());
         }
         if let Some(input) = fx.focus {
+            self.pending_focus = Some(input);
             ctx.memory_mut(|memory| memory.request_focus(input_id(input)));
         }
         if fx.media_evicted {
@@ -232,6 +236,9 @@ impl TelegramApp {
         };
         let mut value = value.to_owned();
         let response = text_box(ui, input_id(input), &mut value, placeholder, look);
+        if self.pending_focus.take_if(|i| *i == input).is_some() {
+            response.request_focus();
+        }
         if response.changed() {
             self.out.push(typed(value));
         }

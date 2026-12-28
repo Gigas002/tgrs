@@ -162,8 +162,8 @@ impl Panels {
         };
         Self {
             places: Panel::ALL.iter().enumerate().map(place).collect(),
-            status_style: StatusStyle::Bar,
-            info_mode: InfoMode::Panel,
+            status_style: StatusStyle::Toast,
+            info_mode: InfoMode::Modal,
             topics_avatar_strip: true,
         }
     }

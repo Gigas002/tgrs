@@ -376,6 +376,7 @@ impl TelegramApp {
         }
         let card = div()
             .w(px(440.))
+            .h(px(540.))
             .max_h(px(560.))
             .rounded(px(12.))
             .bg(NightPalette::surface())

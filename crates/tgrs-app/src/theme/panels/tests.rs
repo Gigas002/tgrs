@@ -78,12 +78,18 @@ fn a_wrong_place_is_skipped() {
 
 #[test]
 fn ux_panel_modes_can_be_configured() {
+    let (defaults, warnings) = read("");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(defaults.status_style, StatusStyle::Toast);
+    assert_eq!(defaults.info_mode, InfoMode::Modal);
+    assert!(defaults.topics_avatar_strip);
+
     let (panels, warnings) = read(
-        "[panels.status]\nstyle = 'toast'\n[panels.info]\nmode = 'modal'\n\
+        "[panels.status]\nstyle = 'bar'\n[panels.info]\nmode = 'panel'\n\
          [panels.chats]\ntopics_avatar_strip = false",
     );
     assert_eq!(warnings, [""; 0]);
-    assert_eq!(panels.status_style, StatusStyle::Toast);
-    assert_eq!(panels.info_mode, InfoMode::Modal);
+    assert_eq!(panels.status_style, StatusStyle::Bar);
+    assert_eq!(panels.info_mode, InfoMode::Panel);
     assert!(!panels.topics_avatar_strip);
 }

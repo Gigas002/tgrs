@@ -827,3 +827,30 @@ pipeline across all four GUI frontends (`tgrs-egui`, `tgrs-gpui`, `tgrs-rune`, `
 eliminates the last binary font asset from `assets/`, renders crisply at any DPI, and removes
 custom font registration code. **Alternatives**: relying on system fallback fonts (shows empty
 boxes on Noto Sans).
+
+## 2026-12-28 Reworked GUI UX defaults and reversible `theme.toml` knobs
+
+**Decision** (the user, QA selector): the reworked Telegram Desktop-style UX backported from
+`selpats/tgrs` is enabled by default across all four GUI frontends (`tgrs-egui`, `tgrs-gpui`,
+`tgrs-rune`, `tgrs-xilem`), with every behavior reversible through `theme.toml` and without
+introducing any new theme/wallpaper file formats (no `.tdesktop-theme`, `.style`, or `.tgv`):
+
+- `[chat]`: `bubble_tails = true` (directional corners on grouped and last-in-group bubbles) and
+  `group_window_secs = 600` (10-minute message grouping window).
+- `[panels.status]`: `style = "toast"` (floating transient status notices; `"bar"` restores the
+  classic full-width bar).
+- `[panels.info]`: `mode = "modal"` (profiles stay in the 3rd column while Settings, Menus, Search,
+  and pickers open in a centered dimmed modal; `"panel"` restores all overlays in the side column).
+- `[panels.chats]`: `topics_avatar_strip = true` (keeps a compact avatar-only chat strip beside
+  forum topics; `false` restores full-width topics).
+- Shared multi-step sign-in (Welcome, QR code, phone entry with searchable country picker backed
+  by `tgrs-core::countries`, login code with SMS resend, 2FA password keeping the show-password
+  toggle, registration, and back navigation) lives in `tgrs-app::session::auth`.
+- Categorized Settings (`Privacy & security`, `Advanced`, plus quick links to profile,
+  notifications, and shortcuts) with back navigation, icons in pointer menus, and right-clicking
+  the Send button for "Send without sound" live in `tgrs-app::session`.
+
+**Why**: keeps one source of truth for state, view models, and theming across all four GUIs while
+giving users the updated layout out of the box and full opt-out via `theme.toml`. **Alternatives**:
+hard-coding the new layout in one frontend or adding external `.tdesktop-theme`/`.style` parsers
+(diverges frontends and adds format maintenance).
