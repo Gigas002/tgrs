@@ -94,10 +94,6 @@ pub struct App {
     pub mouse_support: bool,
     /// Bracketed paste support in the terminal.
     pub paste_support: bool,
-    /// Show the status bar.
-    pub show_status_bar: bool,
-    /// Show the title bar.
-    pub show_title_bar: bool,
     /// Emoji for a message's status instead of ASCII.
     pub use_emoji_icons: bool,
     /// Where downloaded media is saved.
@@ -129,26 +125,38 @@ impl Default for Gui {
     }
 }
 
-/// The keys of `[gui]` that are in `theme.toml` now, and what they are called there.
-const MOVED: [(&str, &str); 7] = [
-    ("font_family", "[fonts] family"),
-    ("fonts_fallback", "[fonts] fallback"),
-    ("font_size", "[fonts] size"),
-    ("sidebar_width", "[panels.chats] size"),
-    ("show_avatars", "[chat] avatars"),
-    ("compact_mode", "[chat] compact"),
-    ("inline_media_max_width", "[chat] media_max_width"),
+/// The keys that are in `theme.toml` now: their section, and what they are called there.
+const MOVED: [(&str, &str, &str); 11] = [
+    ("gui", "font_family", "[fonts] family"),
+    ("gui", "fonts_fallback", "[fonts] fallback"),
+    ("gui", "font_size", "[fonts] size"),
+    ("gui", "sidebar_width", "[panels.chats] size"),
+    ("gui", "show_avatars", "[chat] avatars"),
+    ("gui", "compact_mode", "[chat] compact"),
+    ("gui", "inline_media_max_width", "[chat] media_max_width"),
+    ("tui", "show_status_bar", "[panels.status] visible"),
+    ("tui", "show_title_bar", "[ui.title_bar] visible"),
+    ("app", "show_status_bar", "[panels.status] visible"),
+    ("app", "show_title_bar", "[ui.title_bar] visible"),
 ];
 
+/// A line for each key of `file` that is in `theme.toml` now.
+fn moved_keys(file: &FileConfig) -> Vec<String> {
+    let set = |section: &str, key: &str| match section {
+        "gui" => file.gui.others.contains_key(key),
+        "tui" => file.tui.others.contains_key(key),
+        _ => file.app.others.contains_key(key),
+    };
+    let moved = MOVED.iter().filter(|(section, key, _)| set(section, key));
+    moved
+        .map(|(section, key, moved)| {
+            format!("config.toml: `{section}.{key}` was ignored, it is `{moved}` in theme.toml now")
+        })
+        .collect()
+}
+
 impl Gui {
-    fn resolve(file: &GuiFile, warnings: &mut Vec<String>) -> Self {
-        for (key, moved) in MOVED {
-            if file.others.contains_key(key) {
-                warnings.push(format!(
-                    "config.toml: `gui.{key}` was ignored, it is `{moved}` in theme.toml now"
-                ));
-            }
-        }
+    fn resolve(file: &GuiFile) -> Self {
         let d = Self::default();
         Self {
             window_width: file
@@ -359,8 +367,8 @@ impl SharedSettings {
         let editor_cfg = file.tui.editor.as_deref().or(file.app.editor.as_deref());
         let editor = resolve_editor(editor_cfg, lookup);
         let app = resolve_app(&file, download_dir, editor);
-        let mut warnings = Vec::new();
-        let gui = Gui::resolve(&file.gui, &mut warnings);
+        let mut warnings = moved_keys(&file);
+        let gui = Gui::resolve(&file.gui);
         let theme_file = match cli.theme.clone() {
             Some(path) => absolute(path)?,
             None => defaults.config.join(theme::FILE_NAME),
@@ -460,8 +468,6 @@ fn resolve_app(file: &FileConfig, download_dir: PathBuf, editor: Vec<String>) ->
     App {
         mouse_support: tui.mouse_support.or(app.mouse_support).unwrap_or(true),
         paste_support: tui.paste_support.or(app.paste_support).unwrap_or(true),
-        show_status_bar: tui.show_status_bar.or(app.show_status_bar).unwrap_or(true),
-        show_title_bar: tui.show_title_bar.or(app.show_title_bar).unwrap_or(true),
         use_emoji_icons: app.use_emoji_icons.unwrap_or(false),
         download_dir,
         file_chooser: app.file_chooser.unwrap_or_default(),
@@ -720,6 +726,7 @@ mod tests {
             r#"
 [app]
 mouse_support = false
+show_status_bar = false
 editor = "nano"
 
 [tui]
@@ -752,7 +759,6 @@ inline_media_max_width = 500
 
         // [tui] takes precedence over [app]
         assert!(shared.app.mouse_support);
-        assert!(!shared.app.show_title_bar);
         assert_eq!(shared.app.editor, vec!["hx"]);
 
         // [gui] resolves all fields
@@ -761,10 +767,15 @@ inline_media_max_width = 500
 
         // The look is the theme's: each old key is told, and changes nothing
         assert_eq!(shared.theme, Theme::default());
-        assert_eq!(shared.warnings.len(), MOVED.len() - 1);
-        for (key, moved) in MOVED {
-            let told = |w: &String| w.contains(key) && w.contains(moved);
-            let set = key != "fonts_fallback";
+        assert_eq!(shared.warnings.len(), MOVED.len() - 3);
+        for (section, key, moved) in MOVED {
+            let told = |w: &String| w.contains(&format!("{section}.{key}")) && w.contains(moved);
+            let unset = [
+                ("gui", "fonts_fallback"),
+                ("tui", "show_status_bar"),
+                ("app", "show_title_bar"),
+            ];
+            let set = !unset.contains(&(section, key));
             assert_eq!(shared.warnings.iter().any(told), set, "{key}");
         }
     }

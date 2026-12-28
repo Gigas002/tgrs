@@ -13,7 +13,7 @@ libraries: `clap`, `crossterm`, `image`, `ratatui`, `toml`, `tracing-subscriber`
 | ------ | ---- |
 | `cli` | The command line (clap), turned into `settings::CliOverrides` |
 | `config` | `keymap.toml` and `theme.toml` as read; `config.toml` comes from `tgrs-app` |
-| `settings` | The resolved settings over `tgrs-app`'s, plus the keymap and the theme |
+| `settings` | The resolved settings over `tgrs-app`'s, plus the keymap and the look: the theme and the layout |
 | `logger` | The log file, through `tgrs-app`'s logger |
 | `app` | The run loop: actions, events, the shared context, logging in, the keychain, media |
 | `ui` | The loop's plumbing: the terminal, its events and the clock as ports, mouse input on lists, the component traits, the text input, image previews' cache |

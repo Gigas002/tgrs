@@ -291,7 +291,7 @@ compact = true
 size = 340
 ```
 
-The terminal's sections are `[ui]` and `[highlight]`. Without them, `tgrs-ratatui` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, set a Highlight Group, like Vim's:
+The terminal's sections are `[ui]` (borders, sizes and bars) and `[highlight]` (colors); `[panels]` moves and hides its chat list, composer and status bar too. Without a theme, `tgrs-ratatui` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, set a Highlight Group, like Vim's:
 
 ```toml
 [highlight.FocusBorder]

@@ -2,7 +2,8 @@
 # with --theme, and uncomment what you want to change. What a line holds is the default.
 #
 # The first part is for the graphical frontends, the last ([ui] and [highlight]) for the
-# terminal's. Invalid entries are skipped with a warning in the log.
+# terminal's, which also puts its chat list, composer and status bar where [panels] says.
+# Invalid entries are skipped with a warning in the log.
 #
 # A color is "#RRGGBB", "#RRGGBBAA" or a name of [palette]; sizes are in logical pixels.
 
@@ -222,6 +223,25 @@
 #
 # Without these sections tgrs follows your terminal's colors.
 #
+# [panels] above says whether the chat list, the composer and the status bar are shown and at
+# which side; the archive and the topics are beside the chat list. Hidden, the chat list and
+# the composer are there once you go to them. The sizes and the order are here.
+
+# [ui.panes]
+# Widths in percent of the terminal's, from 10 to 50, and at most 70 together.
+# chats = 20
+# archive = 20
+# topics = 20
+# The composer's rows with its borders, from 3 to 20; it grows with the text.
+# composer = 3
+# From the terminal's edge to the chat.
+# order = ["chats", "archive", "topics"]
+
+# The line with tgrs's version and your name.
+# [ui.title_bar]
+# visible = true
+# side = "top"
+
 # Each [highlight.<Group>] may set:
 #   link          = "<Group>" to inherit unset fields, or "none" to stop inheriting
 #   foreground    = color

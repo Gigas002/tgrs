@@ -7,8 +7,9 @@ use crate::{
     ui::component_name::ComponentName,
     ui::{SMALL_AREA_HEIGHT, SMALL_AREA_WIDTH, component_traits::Component},
 };
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use std::{collections::HashMap, sync::Arc};
+use tgrs_app::theme::panels::{Panel, Side};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// `Tui` is a struct that represents the main user interface for the
@@ -119,46 +120,69 @@ impl Tui {
             .unwrap()
             .update(Action::UpdateArea(area));
 
-        let core_window: &mut dyn std::any::Any =
-            self.components.get_mut(&ComponentName::CoreWindow).unwrap();
-        if let Some(core_window) = core_window.downcast_mut::<CoreWindow>() {
+        if let Some(core_window) = self.component::<CoreWindow>(ComponentName::CoreWindow) {
             core_window.with_small_area(area.width < SMALL_AREA_WIDTH);
         }
+        let status_bar = self.component::<StatusBar>(ComponentName::StatusBar);
+        let status_shown = status_bar.is_some_and(StatusBar::is_shown);
+        let look = self.app_context.look();
+        let title_bar = look.title_bar;
+        let bars = Bars {
+            title: title_bar.visible.then_some(title_bar.side),
+            status: status_shown.then(|| look.panels.get(Panel::Status).side),
+        };
 
-        let main_layout = Layout::new(
-            Direction::Vertical,
-            [
-                Constraint::Length(u16::from(self.app_context.app_config().show_title_bar)),
-                Constraint::Min(SMALL_AREA_HEIGHT),
-                Constraint::Length(u16::from(self.app_context.app_config().show_status_bar)),
-            ],
-        )
-        .split(area);
-
-        self.components
-            .get_mut(&ComponentName::TitleBar)
-            .unwrap_or_else(|| {
-                tracing::error!("Failed to get component: {}", ComponentName::TitleBar);
-                panic!("Failed to get component: {}", ComponentName::TitleBar)
-            })
-            .draw(frame, main_layout[0])?;
-
-        self.components
-            .get_mut(&ComponentName::CoreWindow)
-            .unwrap_or_else(|| {
-                tracing::error!("Failed to get component: {}", ComponentName::CoreWindow);
-                panic!("Failed to get component: {}", ComponentName::CoreWindow)
-            })
-            .draw(frame, main_layout[1])?;
-
-        self.components
-            .get_mut(&ComponentName::StatusBar)
-            .unwrap_or_else(|| {
-                tracing::error!("Failed to get component: {}", ComponentName::StatusBar);
-                panic!("Failed to get component: {}", ComponentName::StatusBar)
-            })
-            .draw(frame, main_layout[2])?;
-
+        let (title, core, status) = bars.layout(area);
+        for (name, area) in [
+            (ComponentName::TitleBar, title),
+            (ComponentName::CoreWindow, core),
+            (ComponentName::StatusBar, status),
+        ] {
+            self.components
+                .get_mut(&name)
+                .unwrap_or_else(|| {
+                    tracing::error!("Failed to get component: {name}");
+                    panic!("Failed to get component: {name}")
+                })
+                .draw(frame, area)?;
+        }
         Ok(())
     }
+
+    /// The component called `name`, as the `T` it is.
+    fn component<T: Component + 'static>(&mut self, name: ComponentName) -> Option<&mut T> {
+        let component: &mut dyn std::any::Any = self.components.get_mut(&name)?.as_mut();
+        component.downcast_mut()
+    }
 }
+
+/// The side each bar is at, `None` while hidden.
+struct Bars {
+    title: Option<Side>,
+    status: Option<Side>,
+}
+
+impl Bars {
+    /// The areas of the title bar, of what is between the bars, and of the status bar, which
+    /// is at the very edge when both are at one side.
+    fn layout(&self, area: Rect) -> (Rect, Rect, Rect) {
+        let row = |bar: Option<Side>, side| Constraint::Length(u16::from(bar == Some(side)));
+        let rows = Layout::vertical([
+            row(self.status, Side::Top),
+            row(self.title, Side::Top),
+            Constraint::Min(SMALL_AREA_HEIGHT),
+            row(self.title, Side::Bottom),
+            row(self.status, Side::Bottom),
+        ])
+        .split(area);
+        let at = |bar: Option<Side>, top: usize, bottom: usize| match bar {
+            Some(Side::Top) => rows[top],
+            Some(_) => rows[bottom],
+            None => Rect::ZERO,
+        };
+        (at(self.title, 1, 3), rows[2], at(self.status, 0, 4))
+    }
+}
+
+#[cfg(test)]
+mod tests;

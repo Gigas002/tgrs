@@ -119,7 +119,11 @@ fn apply(
     }
     let status = app_context.session().status.take();
     if let Some(status) = status {
-        update(Action::StatusMessage(status.text));
+        update(if status.is_error {
+            Action::ErrorMessage(status.text)
+        } else {
+            Action::StatusMessage(status.text)
+        });
     }
     Ok(())
 }

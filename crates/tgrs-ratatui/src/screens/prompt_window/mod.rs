@@ -810,7 +810,7 @@ impl Component for PromptWindow {
                 }
                 Err(message) => {
                     if let Some(tx) = self.action_tx.as_ref() {
-                        let _ = tx.send(Action::StatusMessage(message));
+                        let _ = tx.send(Action::ErrorMessage(message));
                     }
                 }
             },

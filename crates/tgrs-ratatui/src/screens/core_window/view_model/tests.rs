@@ -7,7 +7,8 @@ fn the_composer_grows_with_its_text_up_to_its_most() {
     let window = CoreWindow::new(app_context.clone());
     let vm = build(&window);
     assert_eq!(vm.reply_rows, None);
-    assert_eq!(vm.archive_list, 0);
+    let width = window.size_chat_list;
+    assert_eq!(vm.side_panes, [(ComponentName::ChatList, width)]);
     let rows = vm.prompt_rows;
     app_context.set_prompt_extra_rows(2);
     assert_eq!(build(&window).prompt_rows, rows + 2);

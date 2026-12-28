@@ -350,6 +350,8 @@ pub enum Action {
 
     /// A short message to show in the status bar.
     StatusMessage(String),
+    /// The same for what went wrong: a hidden status bar shows it too.
+    ErrorMessage(String),
     /// Send what the prompt holds.
     PromptSendMessage,
     /// Copy the selected text of the prompt.

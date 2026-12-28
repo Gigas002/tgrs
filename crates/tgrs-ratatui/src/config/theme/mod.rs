@@ -10,7 +10,11 @@ use std::{collections::BTreeMap, path::Path};
 use unicode_width::UnicodeWidthStr;
 
 use super::{ConfigError, read_toml};
+pub use layout::{Pane, Panes, TitleBar};
+use tgrs_app::theme::reader::Reader;
 pub use tgrs_ratatui_ui::tokens::groups::{BorderSurface, HighlightGroup};
+
+mod layout;
 
 /// The theme file's name, in tgrs's config directory.
 pub const FILE_NAME: &str = "theme.toml";
@@ -21,6 +25,8 @@ pub struct ThemeFile {
     highlights: BTreeMap<HighlightGroup, HighlightOptions>,
     border_shapes: BorderShapeOptions,
     selection_marker: Option<String>,
+    panes: Panes,
+    title_bar: TitleBar,
 }
 
 impl ThemeFile {
@@ -37,6 +43,16 @@ impl ThemeFile {
     /// `[ui].selection_marker`: what marks the selected row.
     pub fn selection_marker(&self) -> Option<&str> {
         self.selection_marker.as_deref()
+    }
+
+    /// `[ui.panes]`.
+    pub const fn panes(&self) -> &Panes {
+        &self.panes
+    }
+
+    /// `[ui.title_bar]`.
+    pub const fn title_bar(&self) -> &TitleBar {
+        &self.title_bar
     }
 
     fn highlight_mut(&mut self, group: HighlightGroup) -> &mut HighlightOptions {
@@ -65,6 +81,7 @@ pub fn parse(table: &toml::Table) -> (ThemeFile, Vec<String>) {
             _ => {}
         }
     }
+    parser.warnings.append(&mut parser.reader.warnings);
     (parser.theme, parser.warnings)
 }
 
@@ -171,6 +188,7 @@ pub enum HighlightLink {
 struct Parser {
     theme: ThemeFile,
     warnings: Vec<String>,
+    reader: Reader,
 }
 
 impl Parser {
@@ -179,6 +197,10 @@ impl Parser {
             match (section.as_str(), value.as_table()) {
                 ("border", Some(fields)) => self.parse_border_shapes(fields),
                 ("indicator", Some(fields)) => self.parse_indicators(fields),
+                ("panes", Some(fields)) => self.theme.panes.read(&mut self.reader, fields),
+                ("title_bar", Some(fields)) => {
+                    self.theme.title_bar.read(&mut self.reader, fields);
+                }
                 _ => self
                     .warnings
                     .push(format!("[ui.{section}] is unknown and was ignored")),

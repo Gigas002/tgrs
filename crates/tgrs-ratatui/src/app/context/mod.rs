@@ -13,7 +13,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
     app::action::Action,
-    settings::{App, Dirs, HighlightGroup, Keymap, Media, Notifications, Settings, Theme},
+    settings::{App, Dirs, HighlightGroup, Keymap, Look, Media, Notifications, Settings, Theme},
     ui::{
         clock::{Clock, SystemClock},
         component_name::ComponentName,
@@ -26,7 +26,7 @@ macro_rules! theme_style_generate {
         #[doc = concat!("The `", stringify!($group), "` highlight group's style.")]
         #[inline]
         pub fn $fn_name(&self) -> Style {
-            self.theme.style(HighlightGroup::$group)
+            self.look.theme.style(HighlightGroup::$group)
         }
     };
 }
@@ -53,7 +53,7 @@ pub struct AppContext {
     notifications: Notifications,
     media: Media,
     dirs: Dirs,
-    theme: Theme,
+    look: Look,
     /// Actions from components and background tasks to the run loop.
     action_tx: UnboundedSender<Action>,
     action_rx: Mutex<UnboundedReceiver<Action>>,
@@ -113,7 +113,7 @@ impl AppContext {
             notifications: settings.notifications.clone(),
             media: settings.media,
             dirs: settings.dirs.clone(),
-            theme: settings.theme.clone(),
+            look: settings.look.clone(),
             action_tx,
             action_rx: Mutex::new(action_rx),
             quit: AtomicBool::new(false),
@@ -168,7 +168,12 @@ impl AppContext {
 
     /// The theme.
     pub fn theme(&self) -> &Theme {
-        &self.theme
+        &self.look.theme
+    }
+
+    /// Everything `theme.toml` says.
+    pub fn look(&self) -> &Look {
+        &self.look
     }
 
     /// Get the action receiver.
@@ -312,7 +317,7 @@ impl AppContext {
 
     /// The style of `group` in the theme.
     pub fn style(&self, group: HighlightGroup) -> Style {
-        self.theme.style(group)
+        self.look.theme.style(group)
     }
 
     // Component styles, by the Highlight Group each one uses

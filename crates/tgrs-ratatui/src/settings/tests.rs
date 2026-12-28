@@ -76,7 +76,7 @@ fn defaults_follow_xdg() {
     assert_eq!(settings.telegram.api_hash, DEFAULT_API_HASH);
     assert!(settings.telegram.use_message_database);
     assert_eq!(settings.logging.level, LogLevel::Info);
-    assert_eq!(settings.theme, Theme::default());
+    assert_eq!(settings.look.theme, Theme::default());
     assert!(settings.warnings.is_empty());
     assert_eq!(settings.app.download_dir, home.join("Downloads"));
     assert_eq!(settings.app.file_chooser, FileChooser::System);
@@ -211,7 +211,7 @@ fn config_files_from_cli_replace_the_config_dir() {
 
     let dir = env.home().join("elsewhere");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("c.toml"), "[app]\nshow_status_bar = false\n").unwrap();
+    std::fs::write(dir.join("c.toml"), "[app]\nmouse_support = false\n").unwrap();
     std::fs::write(dir.join("k.toml"), "").unwrap();
     std::fs::write(
         dir.join("t.toml"),
@@ -227,9 +227,9 @@ fn config_files_from_cli_replace_the_config_dir() {
     let settings = env.resolve(cli).unwrap();
 
     assert!(!settings.app.use_emoji_icons);
-    assert!(!settings.app.show_status_bar);
+    assert!(!settings.app.mouse_support);
     assert_eq!(
-        settings.theme.style(HighlightGroup::Error).fg,
+        settings.look.theme.style(HighlightGroup::Error).fg,
         Some(Color::Green)
     );
 }
@@ -486,7 +486,7 @@ pane = "thick"
 "##,
     );
     let settings = env.resolve(CliOverrides::default()).unwrap();
-    let theme = &settings.theme;
+    let theme = &settings.look.theme;
     let timestamp = theme.style(HighlightGroup::Timestamp);
     assert_eq!(
         timestamp.fg,

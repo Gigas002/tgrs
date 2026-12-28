@@ -22,14 +22,11 @@
 # low_memory = false
 
 [tui]
+# The bars, the panes and the colors are in theme.toml.
 # Mouse support in the terminal.
 # mouse_support = true
 # Bracketed paste support in the terminal.
 # paste_support = true
-# Show the status bar at the bottom of the terminal.
-# show_status_bar = true
-# Show the title bar at the top of the terminal.
-# show_title_bar = true
 # The editor messages are written in (alt+e in the prompt, E on a message),
 # with its arguments; it must wait until you close the file, e.g.
 # "code --wait". Default: $EDITOR, else $VISUAL, else vi.

@@ -330,8 +330,10 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 
 ### M19. The TUI
 
-- [ ] 19.1 Panels: sides, sizes, order and visibility; `[tui]` loses its two `show_` keys.
-- [ ] 19.2 The title bar's and status bar's content as lists. 19.3 Applied on save.
+- [x] 19.1 Panels: sides, sizes, order and visibility; `[tui]` loses its two `show_` keys.
+- [ ] 19.2 The title bar's and status bar's content as lists.
+- [ ] 19.3 Applied when it is saved.
+- [ ] 19.4 `[palette]` names in `[highlight]`.
 
 ## Progress
 

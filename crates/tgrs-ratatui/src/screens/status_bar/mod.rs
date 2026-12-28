@@ -14,6 +14,7 @@ use {
     ratatui::layout::Rect,
     std::sync::Arc,
     std::time::Instant,
+    tgrs_app::theme::panels::Panel,
     tokio::sync::mpsc::UnboundedSender,
 };
 
@@ -32,6 +33,8 @@ pub struct StatusBar {
     status_message: Option<String>,
     /// When the status message was set (for 5s auto-clear).
     status_message_set_at: Option<Instant>,
+    /// The message says what went wrong.
+    failed: bool,
 }
 
 /// How long a status message is shown before the hints come back.
@@ -59,8 +62,18 @@ impl StatusBar {
             focused,
             status_message,
             status_message_set_at,
+            failed: false,
         }
     }
+
+    /// Whether it is drawn now: always unless the theme hides it, else only while it says
+    /// what went wrong.
+    pub fn is_shown(&mut self) -> bool {
+        self.expire_message();
+        let visible = self.app_context.look().panels.get(Panel::Status).visible;
+        visible || (self.failed && self.status_message.is_some())
+    }
+
     /// Set the name of the `StatusBar`.
     ///
     /// # Arguments
@@ -112,8 +125,9 @@ impl Component for StatusBar {
                 self.status_message = None;
                 self.status_message_set_at = None;
             }
-            Action::StatusMessage(msg) => {
-                self.status_message = Some(msg);
+            Action::StatusMessage(ref msg) | Action::ErrorMessage(ref msg) => {
+                self.failed = matches!(action, Action::ErrorMessage(_));
+                self.status_message = Some(msg.clone());
                 self.status_message_set_at = Some(self.app_context.now());
             }
             _ => {}

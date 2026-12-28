@@ -5,7 +5,7 @@ pub mod buttons;
 pub mod controls;
 pub mod fonts;
 pub mod panels;
-mod reader;
+pub mod reader;
 pub mod watch;
 
 use std::path::{Path, PathBuf};

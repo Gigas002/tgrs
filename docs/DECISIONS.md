@@ -766,6 +766,16 @@ The file's changes are found by looking at it once a second, not with a file wat
 into another directory (dotfile managers), each of which needs care with `inotify`, and it adds no
 dependency. **Cost**: up to a second until a change shows, and one `stat` a second.
 
+## 2026-12-28 The terminal's layout is `[panels]` and `[ui]`
+
+**Decision**: `tgrs-ratatui` takes from `[panels]` whether the chat list, the composer and the
+status bar are shown and at which side; the other panels it has not, or shows as popups. Sizes are
+in `[ui.panes]`, the title bar, which no other frontend has, in `[ui.title_bar]`. **Why**: a theme
+that moves the chat list to the right does so everywhere, but a size in logical pixels says
+nothing in cells. A hidden pane is shown while it has the focus, for a key that goes to it would
+seem broken otherwise. **Alternatives**: dividing the pixels by a cell's assumed size, which gives
+odd widths; a layout of the terminal's own, which says the same thing twice.
+
 ## 2026-12-28 tgrs-xilem leaves out fonts made of pictures
 
 **Decision**: fonts whose glyphs are pictures (`CBDT` or `sbix` tables and no `COLR`), such as Noto
