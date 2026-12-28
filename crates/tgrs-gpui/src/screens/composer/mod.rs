@@ -7,7 +7,6 @@ use gpui_component::{
     input::{MoveUp, Paste},
     popover::Popover,
     scroll::ScrollableElement,
-    tab::{Tab, TabBar},
 };
 use tgrs_app::session::{
     Action, Input,
@@ -17,10 +16,10 @@ use tgrs_app::session::{
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
-        button::{chip, icon_button, main_icon_button},
+        button::{chip, icon_button, main_icon_button, tab},
         text_box::composer,
     },
-    tokens::{NightPalette, Size},
+    tokens::{Control, NightPalette, Outlined, Size},
 };
 
 use crate::app::TelegramApp;
@@ -49,7 +48,7 @@ impl TelegramApp {
                         .child(b.text),
                 )
                 .child(
-                    icon_button("cancel-reply-edit", Icon::Close.path(), false).on_click(
+                    icon_button("cancel-reply-edit", Icon::Close.path(), false, cx).on_click(
                         cx.listener(|this, _, _, cx| this.dispatch(Action::CancelReplyEdit, cx)),
                     ),
                 )
@@ -59,7 +58,12 @@ impl TelegramApp {
         let app = cx.weak_entity();
         let picker = Popover::new("picker")
             .anchor(Anchor::BottomRight)
-            .trigger(icon_button("btn-stickers", Icon::Emoji.path(), picker_open))
+            .trigger(icon_button(
+                "btn-stickers",
+                Icon::Emoji.path(),
+                picker_open,
+                cx,
+            ))
             .open(picker_open)
             .on_open_change(cx.listener(|this, open: &bool, _, cx| {
                 if this.session.composer.picker.open != *open {
@@ -67,6 +71,7 @@ impl TelegramApp {
                 }
             }))
             .p_0()
+            .outlined(&Control::Menu.style())
             .content(move |_, _, cx| {
                 app.update(cx, |this, cx| {
                     let picker = this.session.composer_vm().picker;
@@ -94,12 +99,12 @@ impl TelegramApp {
                     .items_center()
                     .gap(px(4.))
                     .child(
-                        icon_button("btn-attach", Icon::Attach.path(), false).on_click(
+                        icon_button("btn-attach", Icon::Attach.path(), false, cx).on_click(
                             cx.listener(|this, _, _, cx| this.dispatch(Action::PickFiles, cx)),
                         ),
                     )
                     .child(
-                        icon_button("btn-paste", Icon::Paste.path(), false).on_click(
+                        icon_button("btn-paste", Icon::Paste.path(), false, cx).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.dispatch(Action::PasteAttachment, cx)
                             }),
@@ -127,13 +132,14 @@ impl TelegramApp {
                             "btn-silent",
                             (if silent { Icon::BellOff } else { Icon::Bell }).path(),
                             silent,
+                            cx,
                         )
                         .on_click(
                             cx.listener(|this, _, _, cx| this.dispatch(Action::ToggleSilent, cx)),
                         ),
                     )
                     .child(
-                        main_icon_button("btn-send", Icon::Send.path()).on_click(cx.listener(
+                        main_icon_button("btn-send", Icon::Send.path(), cx).on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.dispatch(Action::SendComposer, cx);
                             },
@@ -263,7 +269,7 @@ impl TelegramApp {
                             }),
                     )
                     .child(
-                        icon_button("inline-close", Icon::Close.path(), false).on_click(
+                        icon_button("inline-close", Icon::Close.path(), false, cx).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.dispatch(Action::CloseInlineResults, cx)
                             }),
@@ -300,19 +306,20 @@ impl TelegramApp {
     }
 
     fn render_picker(&mut self, p: PickerVm, cx: &mut Context<Self>) -> Div {
-        let selected = p.tabs.iter().position(|t| t.active).unwrap_or_default();
-        let kinds: Vec<PickerTab> = p.tabs.iter().map(|t| t.tab).collect();
-        let tabs = TabBar::new("picker-tabs")
-            .underline()
-            .w_full()
-            .px(px(10.))
-            .selected_index(selected)
-            .on_click(cx.listener(move |this, at: &usize, _, cx| {
-                if let Some(tab) = kinds.get(*at) {
-                    this.dispatch(Action::SetPickerTab(*tab), cx);
-                }
-            }))
-            .children(p.tabs.into_iter().map(|t| Tab::new().label(t.label)));
+        let tabs = p.tabs.into_iter().enumerate().map(|(at, t)| {
+            let kind = t.tab;
+            tab(("picker-tab", at), t.label, t.active, cx).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.dispatch(Action::SetPickerTab(kind), cx);
+                },
+            ))
+        });
+        let tabs = div()
+            .flex()
+            .px(px(6.))
+            .border_b_1()
+            .border_color(NightPalette::border())
+            .children(tabs);
 
         let body = match p.tab {
             PickerTab::Emoji => div()
@@ -358,7 +365,7 @@ impl TelegramApp {
                             .into_iter()
                             .enumerate()
                             .map(|(i, (topic, label))| {
-                                chip(("gif-q", i), label, false).on_click(cx.listener(
+                                chip(("gif-q", i), label, false, cx).on_click(cx.listener(
                                     move |this, _, _, cx| {
                                         this.dispatch(Action::StartGifQuery(topic.to_owned()), cx);
                                     },
@@ -384,11 +391,11 @@ impl TelegramApp {
                         .overflow_x_scroll()
                         .children(p.sets.into_iter().map(|s| {
                             let sid = s.id;
-                            chip(("sset", sid as usize), s.title, s.active).on_click(cx.listener(
-                                move |this, _, _, cx| {
+                            chip(("sset", sid as usize), s.title, s.active, cx).on_click(
+                                cx.listener(move |this, _, _, cx| {
                                     this.dispatch(Action::OpenStickerSet(sid), cx);
-                                },
-                            ))
+                                }),
+                            )
                         })),
                 )
                 .child(

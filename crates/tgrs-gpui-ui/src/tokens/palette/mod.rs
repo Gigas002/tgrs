@@ -4,6 +4,11 @@ use std::cell::Cell;
 
 use gpui::{Rgba, rgba};
 
+/// No color.
+pub fn clear() -> Rgba {
+    rgba(0)
+}
+
 thread_local! {
     /// GPUI draws on one thread.
     static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };

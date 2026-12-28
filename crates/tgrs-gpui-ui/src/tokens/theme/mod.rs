@@ -6,10 +6,8 @@ use std::cell::RefCell;
 use gpui::{App, Font, FontFallbacks, Hsla, SharedString, font, px};
 use gpui_component::{Theme, ThemeMode, scroll::ScrollbarMode};
 
-use super::NightPalette as P;
+use super::{Control, NightPalette as P};
 
-/// Corners of buttons and menu items.
-const RADIUS: f32 = 8.0;
 /// Corners of menus and popovers.
 const RADIUS_LARGE: f32 = 10.0;
 
@@ -33,8 +31,8 @@ pub fn text_font(family: SharedString) -> Font {
 }
 
 /// Makes gpui-component's widgets use the palette, the font families and `font_size`. Has to
-/// run after `gpui_component::init` and [`NightPalette::install`](P::install), and again
-/// after that one.
+/// run after `gpui_component::init`, and after each [`NightPalette::install`](P::install) and
+/// [`Control::install`].
 pub fn install_theme(
     font_family: impl Into<SharedString>,
     code_family: impl Into<SharedString>,
@@ -42,13 +40,15 @@ pub fn install_theme(
     cx: &mut App,
 ) {
     Theme::change(ThemeMode::Dark, None, cx);
+    let menu = Control::Menu.style();
     let (font_family, code_family) = (font_family.into(), code_family.into());
     Theme::update(cx, |theme| {
         theme.font_family = font_family;
         theme.mono_font_family = code_family;
         theme.font_size = px(font_size);
-        theme.radius = px(RADIUS);
-        theme.radius_lg = px(RADIUS_LARGE);
+        // Of menus and popovers; the atoms set their own
+        theme.radius = menu.radius.unwrap_or(px(RADIUS_LARGE));
+        theme.radius_lg = theme.radius;
         theme.scrollbar_mode = ScrollbarMode::Scrolling;
 
         let c = &mut theme.colors;
@@ -62,9 +62,9 @@ pub fn install_theme(
             (&mut c.selection, P::text_selection()),
             (&mut c.muted, P::surface_elevated()),
             (&mut c.muted_foreground, P::text_secondary()),
-            (&mut c.accent, P::surface_hover()),
+            (&mut c.accent, menu.hover.unwrap_or_else(P::surface_hover)),
             (&mut c.accent_foreground, P::text_primary()),
-            (&mut c.popover, P::surface()),
+            (&mut c.popover, menu.background.unwrap_or_else(P::surface)),
             (&mut c.popover_foreground, P::text_primary()),
             (&mut c.primary, P::accent()),
             (&mut c.primary_hover, P::accent_hover()),

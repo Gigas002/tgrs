@@ -2,31 +2,43 @@
 
 use gpui::{Div, Rgba, SharedString, div, prelude::*, px};
 
-use crate::tokens::{Lettered, NightPalette, Size, Typeface};
+use crate::tokens::{Control, Lettered, NightPalette as P, Outlined, Size, Typeface};
 
 /// A count or a sign in a colored pill.
-pub fn badge(text: impl Into<SharedString>, bg: Rgba, fg: Rgba) -> Div {
+pub fn badge(text: impl Into<SharedString>, (bg, fg): (Rgba, Rgba)) -> Div {
+    let style = Control::Badge.style();
+    let [x, y] = style.padding.unwrap_or([px(6.), px(1.)]);
     div()
         .flex_shrink_0()
-        .px(px(6.))
-        .py(px(1.))
-        .rounded(px(10.))
+        .px(x)
+        .py(y)
+        .rounded(style.radius.unwrap_or(px(10.)))
+        .outlined(&style)
         .bg(bg)
         .face(Typeface::badge())
         .text_color(fg)
         .child(text.into())
 }
 
-/// How many messages are unread: blue, gray when muted, inverted on the open chat's row.
-pub fn unread_badge(count: i32, selected: bool, muted: bool) -> Div {
-    let (bg, fg) = if selected {
-        (NightPalette::on_accent(), NightPalette::surface_selected())
+/// The colors behind and of a count of unread messages: blue, gray when muted, inverted on
+/// the open chat's row.
+pub fn unread_colors(selected: bool, muted: bool) -> (Rgba, Rgba) {
+    if selected {
+        (P::on_accent(), P::surface_selected())
     } else if muted {
-        (NightPalette::badge_muted(), NightPalette::on_accent())
+        (P::badge_muted(), P::on_accent())
     } else {
-        (NightPalette::badge_unread(), NightPalette::on_accent())
-    };
-    badge(count.to_string(), bg, fg)
+        let style = Control::Badge.style();
+        (
+            style.background.unwrap_or_else(P::badge_unread),
+            style.foreground.unwrap_or_else(P::on_accent),
+        )
+    }
+}
+
+/// How many messages are unread, in the [`unread_colors`].
+pub fn unread_badge(count: i32, selected: bool, muted: bool) -> Div {
+    badge(count.to_string(), unread_colors(selected, muted))
 }
 
 /// A day between messages, or a notice over the chat's background.
@@ -34,10 +46,10 @@ pub fn date_pill(text: impl Into<SharedString>) -> Div {
     div()
         .px(px(12.))
         .py(px(3.))
-        .rounded(px(12.))
-        .bg(NightPalette::date_pill())
+        .rounded(Size::pill())
+        .bg(P::date_pill())
         .text_size(Size::small())
         .font_weight(gpui::FontWeight::MEDIUM)
-        .text_color(NightPalette::text_primary())
+        .text_color(P::text_primary())
         .child(text.into())
 }

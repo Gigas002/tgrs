@@ -7,7 +7,7 @@ popovers, tabs and scrollbars.
 - **Layer**: Design system (`crates/README.md`).
 - **Depends on**: `gpui` and `gpui-component` only — never any workspace crate or domain type.
 - **Structure**:
-  - `tokens/`: `palette/`, `size/`, `typeface/`, and `theme/`, gpui-component's theme made of them
+  - `tokens/`: `palette/`, `size/`, `typeface/`, `control/`, and `theme/`, gpui-component's theme made of them
   - `icons/`: SVG icon `AssetSource`
   - `atoms/`: `avatar/`, `button/`, `selectable_text/`, `tag/`, `text_box/`
   - `molecules/`: `row/`

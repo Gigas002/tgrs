@@ -20,23 +20,56 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
         button::{icon, icon_button},
-        tag::{badge, unread_badge},
+        tag::{badge, unread_badge, unread_colors},
         text_box::search_box,
     },
-    tokens::{Lettered, NightPalette, Size, Typeface},
+    tokens::{Control, Lettered, NightPalette, Outlined, Size, Typeface},
 };
 
 use crate::app::TelegramApp;
 
+/// Behind a row, and that under the pointer.
 fn row_colors(selected: bool) -> (gpui::Rgba, gpui::Rgba) {
+    let style = Control::ChatRow.style();
     if selected {
         (
             NightPalette::surface_selected(),
             NightPalette::surface_selected_hover(),
         )
     } else {
-        (NightPalette::surface(), NightPalette::surface_hover())
+        (
+            style.background.unwrap_or_else(NightPalette::surface),
+            style.hover.unwrap_or_else(NightPalette::surface_hover),
+        )
     }
+}
+
+/// The color of a chat's name.
+fn name_color(selected: bool) -> gpui::Rgba {
+    let own = Control::ChatRow.style().foreground;
+    own.filter(|_| !selected)
+        .unwrap_or_else(NightPalette::text_primary)
+}
+
+/// A row of a chat or a topic, with what the theme sets for one.
+fn row(id: impl Into<gpui::ElementId>, selected: bool) -> gpui::Stateful<Div> {
+    let style = Control::ChatRow.style();
+    let [x, y] = style.padding.unwrap_or([px(10.), Size::sm()]);
+    let (bg, hover_bg) = row_colors(selected);
+    div()
+        .id(id)
+        .h(px(46.) + y * 2.)
+        .w_full()
+        .flex_shrink_0()
+        .px(x)
+        .rounded(style.radius.unwrap_or_default())
+        .outlined(&style)
+        .flex()
+        .items_center()
+        .gap(px(11.))
+        .bg(bg)
+        .hover(move |s| s.bg(hover_bg))
+        .cursor_pointer()
 }
 
 fn meta_color(selected: bool) -> gpui::Rgba {
@@ -68,7 +101,7 @@ impl TelegramApp {
             .py(px(10.))
             .gap(px(4.))
             .child(
-                icon_button("btn-menu", Icon::Menu.path(), vm.menu_open).on_click(
+                icon_button("btn-menu", Icon::Menu.path(), vm.menu_open, cx).on_click(
                     cx.listener(|this, _, _, cx| this.dispatch(Action::Open(Open::MainMenu), cx)),
                 ),
             )
@@ -126,21 +159,10 @@ impl TelegramApp {
                     )
                     .when(f.unread > 0, |el| {
                         el.child(
-                            div()
+                            unread_badge(f.unread as i32, false, !active)
                                 .absolute()
                                 .top(px(3.))
-                                .right(px(3.))
-                                .px(px(5.))
-                                .py(px(1.))
-                                .rounded(px(8.))
-                                .bg(if active {
-                                    NightPalette::badge_unread()
-                                } else {
-                                    NightPalette::badge_muted()
-                                })
-                                .face(Typeface::badge())
-                                .text_color(NightPalette::on_accent())
-                                .child(f.unread.to_string()),
+                                .right(px(3.)),
                         )
                     })
             }));
@@ -209,7 +231,7 @@ impl TelegramApp {
             .items_center()
             .gap(px(8.))
             .child(
-                icon_button("forum-back", Icon::Back.path(), false).on_click(cx.listener(
+                icon_button("forum-back", Icon::Back.path(), false, cx).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.dispatch(Action::CloseForumTopics, cx);
                     },
@@ -237,18 +259,7 @@ impl TelegramApp {
                     ),
             );
 
-        let (bg, hover_bg) = row_colors(vm.all_selected);
-        let all_row = div()
-            .id("topic-all")
-            .h(px(54.))
-            .w_full()
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(11.))
-            .bg(bg)
-            .hover(move |s| s.bg(hover_bg))
-            .cursor_pointer()
+        let all_row = row("topic-all", vm.all_selected)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.dispatch(Action::SelectTopic(None), cx);
             }))
@@ -275,7 +286,7 @@ impl TelegramApp {
                     .child(
                         div()
                             .face(Typeface::chat_name())
-                            .text_color(NightPalette::text_primary())
+                            .text_color(name_color(vm.all_selected))
                             .child(t!("gui-all-messages")),
                     )
                     .child(
@@ -289,18 +300,7 @@ impl TelegramApp {
         let topic_rows = vm.topics.into_iter().map(|t| {
             let tid = t.topic_id;
             let selected = t.selected;
-            let (bg, hover_bg) = row_colors(selected);
-            div()
-                .id(("topic-row", tid as usize))
-                .h(px(60.))
-                .w_full()
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(11.))
-                .bg(bg)
-                .hover(move |s| s.bg(hover_bg))
-                .cursor_pointer()
+            row(("topic-row", tid as usize), selected)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.dispatch(Action::SelectTopic(Some(tid)), cx);
                 }))
@@ -338,7 +338,7 @@ impl TelegramApp {
                                         .overflow_hidden()
                                         .whitespace_nowrap()
                                         .face(Typeface::chat_name())
-                                        .text_color(NightPalette::text_primary())
+                                        .text_color(name_color(selected))
                                         .child(t.name),
                                 )
                                 .child(
@@ -404,7 +404,6 @@ fn chat_row(
 ) -> gpui::Stateful<Div> {
     let cid = c.chat_id;
     let selected = c.selected;
-    let (bg, hover_bg) = row_colors(selected);
     let avatar = avatars.then(|| match &c.avatar {
         Some(path) => div()
             .size(px(44.))
@@ -424,17 +423,7 @@ fn chat_row(
             c.online,
         ),
     });
-    div()
-        .id(("chat-row", idx))
-        .h(px(46.) + Size::sm() * 2.)
-        .w_full()
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(11.))
-        .bg(bg)
-        .hover(move |s| s.bg(hover_bg))
-        .cursor_pointer()
+    row(("chat-row", idx), selected)
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _, _, cx| this.dispatch(Action::OpenChat(cid), cx)),
@@ -466,7 +455,7 @@ fn chat_row(
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .face(Typeface::chat_name())
-                                .text_color(NightPalette::text_primary())
+                                .text_color(name_color(selected))
                                 .child(c.name.clone()),
                         )
                         .child(
@@ -516,11 +505,7 @@ fn chat_row(
                                 ),
                         )
                         .when(c.unread_mentions > 0, |row| {
-                            row.child(badge(
-                                "@",
-                                NightPalette::badge_unread(),
-                                NightPalette::on_accent(),
-                            ))
+                            row.child(badge("@", unread_colors(false, false)))
                         })
                         .when(c.unread > 0, |row| {
                             row.child(unread_badge(c.unread, selected, c.muted))

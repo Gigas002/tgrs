@@ -2,10 +2,12 @@
 
 use std::collections::HashMap;
 
-use gpui::{App, Pixels, Window, px};
-use tgrs_app::theme::{Theme, fonts::Element};
+use gpui::{App, Pixels, Window, px, rgba};
+use tgrs_app::theme::{self, Theme, fonts::Element};
 use tgrs_assets::fonts::Fonts;
-use tgrs_gpui_ui::tokens::{Face, NightPalette, Size, Typeface, install_fallback, install_theme};
+use tgrs_gpui_ui::tokens::{
+    Control, Face, NightPalette, Size, Style, Typeface, install_fallback, install_theme,
+};
 
 #[cfg(test)]
 mod tests;
@@ -13,7 +15,7 @@ mod tests;
 /// The size of a message's text in rems (`text_sm`).
 const BODY_REMS: f32 = 0.875;
 
-/// The colors, sizes and fonts of `theme` from now on.
+/// The colors, sizes, fonts and control styles of `theme` from now on.
 fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
@@ -31,6 +33,22 @@ fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
         })
         .collect();
     Typeface::install(|name| faces[name].clone());
+    Control::install(|name| {
+        let control = theme::controls::Control::ALL.iter();
+        let control = control.copied().find(|control| control.name() == name);
+        let style = theme
+            .controls
+            .get(control.expect("the controls have the same names"));
+        Style {
+            radius: style.radius.map(px),
+            padding: style.padding.map(|sides| sides.map(px)),
+            background: style.background.map(rgba),
+            foreground: style.foreground.map(rgba),
+            hover: style.hover.map(rgba),
+            border: style.border.map(rgba),
+            border_width: style.border_width.map(px),
+        }
+    });
 }
 
 /// Draws with `theme` from now on. Has to run after `gpui_component::init`.

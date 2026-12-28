@@ -77,7 +77,7 @@ impl TelegramApp {
 
     fn chip(&self, id: (&'static str, usize), tab: DrawerTab, cx: &mut Context<Self>) -> Button {
         let action = tab.action;
-        chip(id, tab.label, tab.active)
+        chip(id, tab.label, tab.active, cx)
             .on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
     }
 
@@ -212,7 +212,7 @@ impl TelegramApp {
         if let Some(footer) = d.footer {
             let action = footer.action;
             body = body.child(
-                text_button("drawer-footer", footer.title, ButtonKind::Quiet)
+                text_button("drawer-footer", footer.title, ButtonKind::Quiet, cx)
                     .mt(px(8.))
                     .w_full()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -325,7 +325,7 @@ impl TelegramApp {
                                 }),
                         )
                         .child(
-                            icon_button("drawer-close", Icon::Close.path(), false).on_click(
+                            icon_button("drawer-close", Icon::Close.path(), false, cx).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.dispatch(Action::CloseOverlay, cx)
                                 }),

@@ -89,13 +89,20 @@ impl TelegramApp {
                                 .flex()
                                 .gap(px(8.))
                                 .child(
-                                    text_button("auth-continue", vm.submit, ButtonKind::Primary)
-                                        .on_click(cx.listener(|this, _, _, cx| {
+                                    text_button(
+                                        "auth-continue",
+                                        vm.submit,
+                                        ButtonKind::Primary,
+                                        cx,
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| {
                                             this.dispatch(Action::SubmitAuth, cx);
-                                        })),
+                                        },
+                                    )),
                                 )
                                 .children(vm.qr_button.map(|label| {
-                                    text_button("auth-qr", label, ButtonKind::Plain).on_click(
+                                    text_button("auth-qr", label, ButtonKind::Plain, cx).on_click(
                                         cx.listener(|this, _, _, cx| {
                                             this.dispatch(Action::UseQrLogin, cx);
                                         }),
