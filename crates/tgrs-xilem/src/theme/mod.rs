@@ -69,7 +69,6 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             circle: Icon::Circle.svg(),
         },
         show_avatars: theme.chat.avatars,
-        inline_media_max_width: f64::from(theme.chat.media_max_width),
     }
 }
 

@@ -77,19 +77,21 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {
-    // To go when Xilem marks messages as the others do (docs/PLAN.md, M17)
-    let later = "message.selectedBg";
     // The elements of `[fonts]` have these
     let fonts = sources(&["tgrs-app/src/theme/fonts"]);
-    for (design, frontend) in [("tgrs-egui-ui", "tgrs-egui"), ("tgrs-gpui-ui", "tgrs-gpui")] {
+    // How the design systems name the groups of roles
+    let functions = ["P::", "NightPalette::", "Size::"].as_slice();
+    let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
+    for (design, frontend, groups) in [
+        ("tgrs-egui-ui", "tgrs-egui", functions),
+        ("tgrs-gpui-ui", "tgrs-gpui", functions),
+        ("tgrs-xilem-ui", "tgrs-xilem", fields),
+    ] {
         let roles = sources(&[&format!("{design}/src/tokens")]);
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
             // The compact mode's are chosen by `Tokens::size`
-            if name == later
-                || name.starts_with("spaceCompact.")
-                || fonts.contains(&format!("\"{name}\""))
-            {
+            if name.starts_with("spaceCompact.") || fonts.contains(&format!("\"{name}\"")) {
                 continue;
             }
             if name.starts_with("peer.") {
@@ -98,15 +100,14 @@ fn a_theme_offers_nothing_that_does_nothing() {
             }
             let role = role(&roles, name);
             let role = role.unwrap_or_else(|| panic!("{design} has no role for {name}"));
-            let used = uses.match_indices(&format!("::{role}")).any(|(at, found)| {
-                let palette = ["P", "NightPalette"]
-                    .iter()
-                    .any(|p| uses[..at].ends_with(p));
-                if !palette && !uses[..at].ends_with("Size") {
-                    return false;
-                }
-                let next = uses[at + found.len()..].chars().next();
-                next.is_none_or(|c| !c.is_alphanumeric() && c != '_')
+            let part_of_a_name =
+                |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+            let used = groups.iter().any(|group| {
+                let call = format!("{group}{role}");
+                uses.match_indices(&call).any(|(at, _)| {
+                    !part_of_a_name(uses[..at].chars().next_back())
+                        && !part_of_a_name(uses[at + call.len()..].chars().next())
+                })
             });
             assert!(used, "{frontend} draws nothing with {name}");
         }

@@ -16,7 +16,7 @@ use xilem::{
 use crate::{
     atoms::{
         button::svg_icon_button,
-        divider::h_divider,
+        divider::separator,
         label::{panel_subtitle, panel_title},
     },
     tokens::{Style, Theme},
@@ -57,7 +57,7 @@ pub fn modal_shell<
 
     let panel = flex_col((
         header,
-        h_divider(theme),
+        separator(theme),
         portal(
             flex_col((body,))
                 .cross_axis_alignment(CrossAxisAlignment::Stretch)

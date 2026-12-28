@@ -36,7 +36,6 @@
     "message": {
       "inBg": { "$type": "color", "$value": "#182533", "$description": "msgInBg" },
       "outBg": { "$type": "color", "$value": "#2b5278", "$description": "msgOutBg" },
-      "selectedBg": { "$type": "color", "$value": "#2e70a5", "$description": "msgInBgSelected / msgOutBgSelected" },
       "inDate": { "$type": "color", "$value": "#6d7f8f", "$description": "msgInDateFg" },
       "outDate": { "$type": "color", "$value": "#7da8d3", "$description": "msgOutDateFg" },
       "inReplyBar": { "$type": "color", "$value": "#429bdb", "$description": "msgInReplyBarColor" },

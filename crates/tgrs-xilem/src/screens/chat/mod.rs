@@ -21,9 +21,9 @@ use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
-        button::{chip, svg_icon_button, text_button},
+        button::{corner_button, svg_icon_button, text_button},
         date_pill::date_pill,
-        divider::h_divider,
+        divider::separator,
         label::{heading_label, label, muted_label, panel_subtitle, panel_title},
         message_text::{MessageText, StyledRun, TextEvent},
         picture::{self, Fit},
@@ -55,9 +55,6 @@ use xilem::{
 
 use super::{Any, across, buttons::buttons};
 use crate::state::AppState;
-
-/// Telegram Desktop's `st::msgMaxWidth`.
-const MSG_MAX_WIDTH: f64 = 430.0;
 
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
     move |s: &mut AppState| s.dispatch(action.clone())
@@ -194,27 +191,17 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     });
 
     let mention_btn = (corner.mentions > 0).then(|| {
-        chip(
-            format!("@ {}", corner.mentions),
-            true,
-            theme,
-            act(Action::JumpNextMention),
-        )
+        let next = act(Action::JumpNextMention);
+        corner_button("@".to_owned(), corner.mentions, theme, next)
     });
     let down_btn = corner.down.then(|| {
         let text = if corner.can_return {
-            t!("gui-back").to_owned()
-        } else if corner.unread > 0 {
-            format!("↓ {}", corner.unread)
+            t!("gui-back")
         } else {
-            "↓".to_owned()
+            "↓"
         };
-        chip(
-            text,
-            corner.can_return || corner.unread > 0,
-            theme,
-            act(Action::ScrollDownOrReturn(false)),
-        )
+        let down = act(Action::ScrollDownOrReturn(false));
+        corner_button(text.to_owned(), corner.unread, theme, down)
     });
     // Each by itself: a column of them would lie over the messages, and take their clicks
     let above = |bottom: f64| Padding {
@@ -330,7 +317,6 @@ fn message_view(
             .then(|| t!("gui-open").to_owned()),
         link_card,
         first_link: m.bare_link.as_ref().map(|(_, label)| label.clone()),
-        max_bubble_width: MSG_MAX_WIDTH,
     };
     message_card(
         props,
@@ -495,7 +481,7 @@ fn composer_view(
             .constrain_horizontal(true),
         )
         .height(Length::px(180.0));
-        flex_col((h_divider(theme), header, h_divider(theme), body))
+        flex_col((separator(theme), header, separator(theme), body))
             .cross_axis_alignment(CrossAxisAlignment::Stretch)
             .gap(Length::px(0.0))
             .background_color(theme.palette.surface)

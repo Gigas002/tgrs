@@ -1,11 +1,11 @@
-//! Shrink-wrap container with a maximum width (`max_width(430.0, child)`),
-//! matching official `tdesktop`'s `st::msgMaxWidth` message bubble sizing.
+//! What a message is in: as wide as what is in it, up to a width, and with a corner of its
+//! own at who wrote it, which no property of Masonry can say.
 
 use std::any::TypeId;
 use std::marker::PhantomData;
 
 use xilem::{
-    Pod, ViewCtx, WidgetView,
+    Color, Pod, ViewCtx, WidgetView,
     core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
     masonry::{
         accesskit::{Node, Role},
@@ -14,42 +14,54 @@ use xilem::{
             RegisterCtx, UpdateCtx, Widget, WidgetMut, WidgetPod,
         },
         imaging::Painter,
-        kurbo::{Axis, Point, Size},
+        kurbo::{Axis, Point, RoundedRectRadii, Size, Stroke},
         layout::{LayoutSize, LenReq, Length, SizeDef},
     },
 };
 
-/// Masonry widget that lets its child shrink-wrap to content width up to `max_width`.
-pub struct MaxWidthWidget {
-    child: WidgetPod<dyn Widget>,
-    max_width: f64,
+/// What a bubble looks like.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    /// The widest it gets.
+    pub max_width: f64,
+    /// Its corners, from the top left one clockwise.
+    pub corners: [f64; 4],
+    /// Behind what is in it.
+    pub background: Color,
+    /// The width and the color of its border.
+    pub border: (f64, Color),
 }
 
-impl MaxWidthWidget {
-    /// Creates a new `MaxWidthWidget` wrapping `child`.
-    pub fn new(child: NewWidget<impl Widget + ?Sized>, max_width: f64) -> Self {
+/// Widget of [`bubble`].
+pub struct BubbleWidget {
+    child: WidgetPod<dyn Widget>,
+    shape: Shape,
+}
+
+impl BubbleWidget {
+    fn new(child: NewWidget<impl Widget + ?Sized>, shape: Shape) -> Self {
         Self {
             child: child.erased().to_pod(),
-            max_width: max_width.max(1.0),
+            shape,
         }
     }
 
-    /// Updates the maximum width in logical pixels.
-    pub fn set_max_width(this: &mut WidgetMut<'_, Self>, max_width: f64) {
-        let clamped = max_width.max(1.0);
-        if (this.widget.max_width - clamped).abs() > f64::EPSILON {
-            this.widget.max_width = clamped;
-            this.ctx.request_layout();
-        }
+    fn max_width(&self) -> f64 {
+        self.shape.max_width.max(1.0)
     }
 
-    /// Mutable access to the wrapped child widget.
-    pub fn child_mut<'t>(this: &'t mut WidgetMut<'_, Self>) -> WidgetMut<'t, dyn Widget> {
+    fn set_shape(this: &mut WidgetMut<'_, Self>, shape: Shape) {
+        this.widget.shape = shape;
+        this.ctx.request_layout();
+        this.ctx.request_render();
+    }
+
+    fn child_mut<'t>(this: &'t mut WidgetMut<'_, Self>) -> WidgetMut<'t, dyn Widget> {
         this.ctx.get_mut(&mut this.widget.child)
     }
 }
 
-impl Widget for MaxWidthWidget {
+impl Widget for BubbleWidget {
     type Action = xilem::masonry::core::NoAction;
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
@@ -66,7 +78,7 @@ impl Widget for MaxWidthWidget {
         len_req: LenReq,
         cross_length: Option<Length>,
     ) -> Length {
-        let max_cap = Length::px(self.max_width);
+        let max_cap = Length::px(self.max_width());
         match axis {
             Axis::Horizontal => {
                 let (bounded_req, limit) = match len_req {
@@ -102,7 +114,7 @@ impl Widget for MaxWidthWidget {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
-        let bounded = Size::new(size.width.min(self.max_width), size.height);
+        let bounded = Size::new(size.width.min(self.max_width()), size.height);
         let child_size = ctx.compute_size(&mut self.child, SizeDef::fit(bounded), bounded.into());
         ctx.run_layout(&mut self.child, child_size);
         ctx.place_child(&mut self.child, Point::ZERO);
@@ -111,10 +123,26 @@ impl Widget for MaxWidthWidget {
 
     fn paint(
         &mut self,
-        _ctx: &mut PaintCtx<'_>,
+        ctx: &mut PaintCtx<'_>,
         _props: &PropertiesRef<'_>,
-        _painter: &mut Painter<'_>,
+        painter: &mut Painter<'_>,
     ) {
+        let [top_left, top_right, bottom_right, bottom_left] = self.shape.corners;
+        let (width, color) = self.shape.border;
+        // A border is all inside
+        let half = width / 2.0;
+        let corner = |radius: f64| (radius - half).max(0.0);
+        let radii = RoundedRectRadii::new(
+            corner(top_left),
+            corner(top_right),
+            corner(bottom_right),
+            corner(bottom_left),
+        );
+        let area = ctx.border_box().inset(-half).to_rounded_rect(radii);
+        painter.fill(area, self.shape.background).draw();
+        if width > 0.0 {
+            painter.stroke(area, &Stroke::new(width), color).draw();
+        }
     }
 
     fn accessibility_role(&self) -> Role {
@@ -134,42 +162,42 @@ impl Widget for MaxWidthWidget {
     }
 }
 
-/// Xilem view wrapping `child` in a [`MaxWidthWidget`].
+/// View of [`bubble`].
 #[must_use = "View values do nothing unless provided to Xilem."]
-pub struct MaxWidth<V, State, Action> {
-    max_width: f64,
+pub struct Bubble<V, State, Action> {
+    shape: Shape,
     child: V,
     phantom: PhantomData<fn() -> (State, Action)>,
 }
 
-/// Constrains `child` to at most `max_width` logical pixels while letting it shrink-wrap.
-pub fn max_width<V, State, Action>(max_width: f64, child: V) -> MaxWidth<V, State, Action>
+/// `child` in a bubble of this `shape`.
+pub fn bubble<V, State, Action>(shape: Shape, child: V) -> Bubble<V, State, Action>
 where
     State: 'static,
     Action: 'static,
     V: WidgetView<State, Action>,
 {
-    MaxWidth {
-        max_width,
+    Bubble {
+        shape,
         child,
         phantom: PhantomData,
     }
 }
 
-impl<V, State: 'static, Action> ViewMarker for MaxWidth<V, State, Action> {}
+impl<V, State: 'static, Action> ViewMarker for Bubble<V, State, Action> {}
 
-impl<Child, State, Action> View<State, Action, ViewCtx> for MaxWidth<Child, State, Action>
+impl<Child, State, Action> View<State, Action, ViewCtx> for Bubble<Child, State, Action>
 where
     Child: WidgetView<State, Action>,
     State: 'static,
     Action: 'static,
 {
-    type Element = Pod<MaxWidthWidget>;
+    type Element = Pod<BubbleWidget>;
     type ViewState = Child::ViewState;
 
     fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
         let (child_pod, child_state) = self.child.build(ctx, app_state);
-        let pod = ctx.create_pod(MaxWidthWidget::new(child_pod.new_widget, self.max_width));
+        let pod = ctx.create_pod(BubbleWidget::new(child_pod.new_widget, self.shape));
         (pod, child_state)
     }
 
@@ -181,10 +209,10 @@ where
         mut element: Mut<'_, Self::Element>,
         app_state: &mut State,
     ) {
-        if (self.max_width - prev.max_width).abs() > f64::EPSILON {
-            MaxWidthWidget::set_max_width(&mut element, self.max_width);
+        if self.shape != prev.shape {
+            BubbleWidget::set_shape(&mut element, self.shape);
         }
-        let mut child_mut = MaxWidthWidget::child_mut(&mut element);
+        let mut child_mut = BubbleWidget::child_mut(&mut element);
         let child_downcast = child_mut.downcast::<Child::Widget>();
         self.child
             .rebuild(&prev.child, view_state, ctx, child_downcast, app_state);
@@ -196,7 +224,7 @@ where
         ctx: &mut ViewCtx,
         mut element: Mut<'_, Self::Element>,
     ) {
-        let mut child_mut = MaxWidthWidget::child_mut(&mut element);
+        let mut child_mut = BubbleWidget::child_mut(&mut element);
         let child_downcast = child_mut.downcast::<Child::Widget>();
         self.child.teardown(view_state, ctx, child_downcast);
     }
@@ -208,7 +236,7 @@ where
         mut element: Mut<'_, Self::Element>,
         app_state: &mut State,
     ) -> MessageResult<Action> {
-        let mut child_mut = MaxWidthWidget::child_mut(&mut element);
+        let mut child_mut = BubbleWidget::child_mut(&mut element);
         let child_downcast = child_mut.downcast::<Child::Widget>();
         self.child
             .message(view_state, message, child_downcast, app_state)

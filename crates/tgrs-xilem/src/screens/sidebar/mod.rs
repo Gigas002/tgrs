@@ -11,7 +11,7 @@ use tgrs_xilem_ui::{
     atoms::{
         badge::{badge, unread_colors},
         button::svg_icon_button,
-        divider::h_divider,
+        divider::{h_divider, separator},
         label::{label, lettered, panel_subtitle, panel_title},
         text_box::text_box,
     },
@@ -47,9 +47,9 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             let active = f.active;
             let folder = f.folder;
             let fg = if active {
-                theme.palette.accent_text
+                theme.palette.folder_active
             } else {
-                theme.palette.text_secondary
+                theme.palette.folder
             };
             let count_pill = (f.unread > 0).then(|| {
                 badge(
@@ -83,7 +83,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
 
     let items = flex_col(items)
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::px(4.0));
+        .gap(Length::px(theme.spacing.xs));
     let (above, below) = buttons(state, Panel::Folders, theme);
     flex_col((
         above,
@@ -238,7 +238,7 @@ fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<App
 
     flex_col((
         header,
-        h_divider(theme),
+        separator(theme),
         portal(
             flex_col(rows)
                 .cross_axis_alignment(CrossAxisAlignment::Stretch)

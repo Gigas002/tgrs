@@ -20,11 +20,11 @@ use crate::{
         label::{label, lettered, muted_label},
         message_text::{MessageText, TextEvent, message_text},
     },
+    bubble::{Shape, bubble},
     classes::ClassExt,
     icons::svg_icon,
-    max_width::max_width,
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
-    tokens::{Style, Theme},
+    tokens::{Style, Theme, sides},
 };
 
 /// Plain display data for one message bubble in the chat timeline.
@@ -72,8 +72,6 @@ pub struct MessageCardProps {
     pub link_card: Option<LinkCardProps>,
     /// What to call the link in the message, when there is no preview.
     pub first_link: Option<String>,
-    /// Maximum bubble width in logical pixels (official `tdesktop` `st::msgMaxWidth = 430.0`).
-    pub max_bubble_width: f64,
 }
 
 /// A link preview.
@@ -127,18 +125,20 @@ pub fn message_card<
     if let Some(color) = style.foreground {
         inside.palette.text_primary = color;
     }
-    let bubble_bg = if props.is_selected {
-        theme.palette.bubble_selected
-    } else if transparent_sticker {
+    let bubble_bg = if transparent_sticker {
         xilem::Color::TRANSPARENT
     } else if props.is_outgoing {
         style.background.unwrap_or(theme.palette.bubble_out)
     } else {
         style.background.unwrap_or(theme.palette.bubble_in)
     };
-    let meta_color = if props.is_selected {
-        theme.palette.text_primary
-    } else if props.is_outgoing {
+    let (gaps, palette) = (theme.spacing, theme.palette);
+    let reply_bar = if props.is_outgoing {
+        palette.reply_bar_out
+    } else {
+        palette.reply_bar_in
+    };
+    let meta_color = if props.is_outgoing {
         theme.palette.meta_out
     } else {
         theme.palette.meta_in
@@ -164,7 +164,7 @@ pub fn message_card<
                 sized_box(label(""))
                     .width(Length::px(2.0))
                     .height(Dim::Stretch)
-                    .background_color(theme.palette.accent_text)
+                    .background_color(reply_bar)
                     .corner_radius(Length::px(1.0)),
                 flex_col((
                     label(reply_sender)
@@ -214,7 +214,8 @@ pub fn message_card<
 
     let link: Option<Box<xilem::AnyWidgetView<State>>> = match (props.link_card, props.first_link) {
         (Some(card), _) => {
-            let frame = button(link_card(card, inside), on_open_link).with_class("bubble-action");
+            let frame = button(link_card(card, reply_bar, inside), on_open_link)
+                .with_class("bubble-action");
             Some(keep_clicks(frame).boxed())
         }
         (None, Some(text)) => {
@@ -296,15 +297,28 @@ pub fn message_card<
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(4.0));
 
-    let look = Style {
-        background: Some(bubble_bg),
-        radius: style.radius.or(Some(theme.spacing.radius)),
-        ..style
-    };
-    let pad = if transparent_sticker {
-        [2.0; 2]
+    let (pad, radius) = if transparent_sticker {
+        ([2.0; 2], 0.0)
     } else {
-        [12.0, 7.0]
+        let radius = style.radius.unwrap_or(gaps.bubble_radius);
+        (
+            style.padding.unwrap_or([gaps.bubble_x, gaps.bubble_y]),
+            radius,
+        )
+    };
+    // One corner points to who wrote it
+    let tail = radius.min(gaps.bubble_tail);
+    let (left, right) = if props.is_outgoing {
+        (radius, tail)
+    } else {
+        (tail, radius)
+    };
+    let border = style.line(&palette);
+    let shape = Shape {
+        max_width: gaps.bubble_width,
+        corners: [radius, radius, right, left],
+        background: bubble_bg,
+        border,
     };
 
     let content = flex_col((
@@ -320,10 +334,7 @@ pub fn message_card<
     ))
     .cross_axis_alignment(CrossAxisAlignment::Start)
     .gap(Length::px(3.0));
-    let bubble = max_width(
-        props.max_bubble_width,
-        look.frame(content, pad, &theme.palette),
-    );
+    let bubble = bubble(shape, content.padding(sides(pad.map(|pad| pad + border.0))));
 
     let align = if props.is_outgoing {
         CrossAxisAlignment::End
@@ -338,12 +349,14 @@ pub fn message_card<
                 avatar_sized(
                     sender_initials,
                     theme.palette.peer(props.sender_id),
-                    33.0,
+                    gaps.message_avatar,
                     theme,
                 )
                 .boxed()
             } else {
-                sized_box(label("")).width(Length::px(33.0)).boxed()
+                sized_box(label(""))
+                    .width(Length::px(gaps.message_avatar))
+                    .boxed()
             }
         });
 
@@ -353,10 +366,15 @@ pub fn message_card<
         .cross_axis_alignment(CrossAxisAlignment::End)
         .gap(Length::px(8.0))
         .padding(Padding {
-            left: Length::px(16.0),
-            right: Length::px(16.0),
+            left: Length::px(gaps.lg),
+            right: Length::px(gaps.lg),
             top: Length::px(top_pad),
             bottom: Length::px(1.0),
+        })
+        .background_color(if props.is_selected {
+            palette.selection_overlay
+        } else {
+            Color::TRANSPARENT
         })
         .width(Dim::Stretch);
     pointer_area(row, on_area)
@@ -365,6 +383,7 @@ pub fn message_card<
 /// The preview of a link: a colored bar, what the page is, and its picture.
 fn link_card<State: 'static>(
     card: LinkCardProps,
+    bar: Color,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
     let line = |text: String, weight: FontWeight, color: Color| {
@@ -407,7 +426,7 @@ fn link_card<State: 'static>(
         sized_box(label(""))
             .width(Length::px(2.0))
             .height(Dim::Stretch)
-            .background_color(palette.accent_text),
+            .background_color(bar),
         content.flex(1.0),
     ))
     .gap(Length::px(8.0))

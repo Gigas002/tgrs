@@ -40,7 +40,6 @@
 # "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
 # "message.inBg" = "#182533"                # msgInBg
 # "message.outBg" = "#2b5278"               # msgOutBg
-# "message.selectedBg" = "#2e70a5"          # msgInBgSelected / msgOutBgSelected
 # "message.inDate" = "#6d7f8f"              # msgInDateFg
 # "message.outDate" = "#7da8d3"             # msgOutDateFg
 # "message.inReplyBar" = "#429bdb"          # msgInReplyBarColor

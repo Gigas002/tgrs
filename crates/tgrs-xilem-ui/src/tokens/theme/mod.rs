@@ -22,6 +22,4 @@ pub struct Theme {
     pub icons: Icons,
     /// Whether circular avatars are shown.
     pub show_avatars: bool,
-    /// Maximum width for inline media previews.
-    pub inline_media_max_width: f64,
 }

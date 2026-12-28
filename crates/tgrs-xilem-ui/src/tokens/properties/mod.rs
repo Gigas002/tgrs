@@ -76,7 +76,7 @@ impl Look {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 15] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 16] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -93,8 +93,9 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 15] {
     let icon = Look::new([7.0; 2], 18.0)
         .filled([clear, p.surface_elevated, p.surface_elevated_hover])
         .themed(style(Control::IconButton));
-    let button = Look::new([14.0, 6.0], 8.0);
-    let chip = Look::new([14.0, 6.0], theme.spacing.pill_radius);
+    let round = theme.spacing.radius;
+    let button = Look::new([14.0, 6.0], round);
+    let chip = Look::new([14.0, 6.0], theme.spacing.pill);
     let tab = Look::new([10.0, 6.0], 6.0);
     let folder = Look::new([4.0, 6.0], 10.0).filled([clear, p.surface_hover, p.surface_hover]);
     [
@@ -116,7 +117,9 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 15] {
         ),
         (
             "button-primary",
-            button.filled(blue).themed(style(Control::Button).shape()),
+            button
+                .filled([p.button, p.accent, p.accent])
+                .themed(style(Control::Button).shape()),
         ),
         ("chip", chip.filled(raised).themed(style(Control::Chip))),
         (
@@ -130,7 +133,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 15] {
             Look {
                 // The rest is the menu's own
                 style: Style::default(),
-                ..Look::new([12.0, 7.0], 8.0)
+                ..Look::new([12.0, 7.0], round)
                     .filled([clear, p.surface_hover, p.surface_elevated])
                     .themed(Style {
                         background: None,
@@ -139,7 +142,16 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 15] {
                     })
             },
         ),
-        ("action-row", Look::new([12.0, 9.0], 8.0).filled(row)),
+        ("action-row", Look::new([12.0, 9.0], round).filled(row)),
+        (
+            "to-down",
+            Look::new([12.0, 6.0], theme.spacing.pill)
+                .filled([p.to_down, p.surface_hover, p.surface_hover])
+                .themed(Style {
+                    border: Some(p.border),
+                    ..Style::default()
+                }),
+        ),
         ("folder", folder),
         (
             "folder-active",
@@ -160,7 +172,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
 
     properties.insert::<Button, _>(sides([12.0, 6.0]));
     properties.insert::<Button, _>(CornerRadius {
-        radius: Length::px(8.0),
+        radius: Length::px(theme.spacing.radius),
     });
     properties.insert::<Button, _>(BorderWidth {
         width: Length::ZERO,
@@ -195,7 +207,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     let (width, color) = input.line(&p);
     properties.insert::<TextInput, _>(sides(input.padding.unwrap_or([12.0, 7.0])));
     properties.insert::<TextInput, _>(CornerRadius {
-        radius: Length::px(input.radius.unwrap_or(8.0)),
+        radius: Length::px(input.radius.unwrap_or(theme.spacing.radius)),
     });
     properties.insert::<TextInput, _>(BorderWidth {
         width: Length::px(width),
@@ -207,13 +219,15 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     properties.insert::<TextInput, _>(CaretColor {
         color: p.accent_text,
     });
-    properties.insert::<TextInput, _>(SelectionColor { color: p.accent });
+    properties.insert::<TextInput, _>(SelectionColor {
+        color: p.text_selection,
+    });
     let mut inputs = PropertyStack::new();
     if let Some(color) = input.hover {
         inputs.push_layer(hovered(Selector::new()), fill(color));
     }
     let round = CornerRadius {
-        radius: Length::px(input.radius.unwrap_or(theme.spacing.pill_radius)),
+        radius: Length::px(input.radius.unwrap_or(theme.spacing.pill)),
     };
     inputs.push_layer(Selector::classes(&["search"]), round);
     if input.background.is_none() && width == 0.0 {
@@ -227,14 +241,20 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     properties.insert::<Prose, _>(CaretColor {
         color: p.accent_text,
     });
-    properties.insert::<Prose, _>(SelectionColor { color: p.accent });
+    properties.insert::<Prose, _>(SelectionColor {
+        color: p.text_selection,
+    });
     properties.insert::<TextArea<true>, _>(ContentColor::new(p.text_primary));
     properties.insert::<TextArea<true>, _>(CaretColor {
         color: p.accent_text,
     });
-    properties.insert::<TextArea<true>, _>(SelectionColor { color: p.accent });
+    properties.insert::<TextArea<true>, _>(SelectionColor {
+        color: p.text_selection,
+    });
     properties.insert::<TextArea<false>, _>(ContentColor::new(p.text_primary));
-    properties.insert::<TextArea<false>, _>(SelectionColor { color: p.accent });
+    properties.insert::<TextArea<false>, _>(SelectionColor {
+        color: p.text_selection,
+    });
 
     properties
 }

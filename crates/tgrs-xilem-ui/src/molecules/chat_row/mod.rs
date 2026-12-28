@@ -78,7 +78,7 @@ pub fn chat_row<
     let time_color = if props.is_selected {
         theme.palette.meta_out
     } else {
-        theme.palette.text_secondary
+        theme.palette.text_date
     };
     let snippet_color = if props.is_selected {
         theme.palette.text_primary
@@ -112,7 +112,7 @@ pub fn chat_row<
 
     let draft_prefix = props
         .draft_label
-        .map(|draft| lettered(draft, theme.faces.chat_preview).color(theme.palette.danger));
+        .map(|draft| lettered(draft, theme.faces.chat_preview).color(theme.palette.draft));
 
     let mention_badge = (props.unread_mention_count > 0)
         .then(|| badge("@".to_owned(), unread_colors(false, false, theme), theme));

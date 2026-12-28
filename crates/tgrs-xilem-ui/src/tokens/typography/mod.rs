@@ -1,26 +1,29 @@
 //! Font sizes, from the shared design tokens.
 
-/// Font sizes in logical pixels.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Typography {
-    /// Subtitles and snippets.
-    pub small: f32,
-    /// Messages and names.
-    pub body: f32,
-    /// Titles of panes and panels.
-    pub heading: f32,
-    /// The sign-in screen.
-    pub title: f32,
+macro_rules! typography {
+    ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        /// Font sizes in logical pixels.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Typography {
+            $($(#[$doc])* pub $role: f32,)*
+        }
+
+        impl Typography {
+            /// Takes every size from `size`, which knows them by token name.
+            pub fn new(size: impl Fn(&str) -> f32) -> Self {
+                Self { $($role: size($token),)* }
+            }
+        }
+    };
 }
 
-impl Typography {
-    /// Takes every size from `size`, which knows them by token name.
-    pub fn new(size: impl Fn(&str) -> f32) -> Self {
-        Self {
-            small: size("text.small"),
-            body: size("text.body"),
-            heading: size("text.heading"),
-            title: size("text.title"),
-        }
-    }
+typography! {
+    /// Subtitles and snippets.
+    small = "text.small",
+    /// Messages and names.
+    body = "text.body",
+    /// Titles of panes and panels.
+    heading = "text.heading",
+    /// The sign-in screen.
+    title = "text.title",
 }

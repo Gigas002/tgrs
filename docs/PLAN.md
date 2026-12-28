@@ -50,7 +50,7 @@ Asked (the user, 2026-12-17, QA selector):
       fixture into `tgrs-app` (`bridge/` and `demo/`), removing duplicates from
       `tgrs-xilem` and `tgrs-gpui` (`231c67c`, `488963f`).
 - [x] 2.2 Modularize `tgrs-xilem-ui` into per-component directory modules (`tokens/<x>/`,
-      `atoms/<x>/`, `molecules/<x>/`, `icons/`, `max_width/`, `classes/`) with sibling
+      `atoms/<x>/`, `molecules/<x>/`, `icons/`, `bubble/`, `classes/`) with sibling
       `tests.rs` (`7f99490`).
 - [x] 2.3 Modularize `tgrs-xilem` into `cli/`, `state/`, `screens/<name>/`
       (breaking up `views/mod.rs` and `views/overlays.rs`) (`d9fe7c8`).
@@ -316,7 +316,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 17.4 The background.
 - [x] 17.5 Panels.
 - [x] 17.6 The buttons on them.
-- [ ] 17.7 Every token does something.
+- [x] 17.7 Every token does something.
 
 ### M18. Rune follows the theme
 

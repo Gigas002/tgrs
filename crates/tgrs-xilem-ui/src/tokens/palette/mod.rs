@@ -53,10 +53,20 @@ palette! {
     popover_border = "surface.popoverBorder",
     /// Hairline between panes.
     border = "surface.border",
+    /// Lines inside a panel.
+    separator = "surface.separator",
+    /// The buttons over the messages.
+    to_down = "surface.toDown",
     /// Text.
     text_primary = "text.primary",
     /// Less important text, and icons.
     text_secondary = "text.secondary",
+    /// Times in the chat list.
+    text_date = "text.date",
+    /// A folder's icon and name.
+    folder = "text.sidebar",
+    /// Those of the open folder.
+    folder_active = "text.sidebarActive",
     /// Time in an incoming bubble.
     meta_in = "message.inDate",
     /// Time and checks in an outgoing bubble.
@@ -65,6 +75,8 @@ palette! {
     accent = "accent.primary",
     /// The blue, hovered.
     accent_hover = "accent.primaryHover",
+    /// The button for the main thing to do.
+    button = "accent.button",
     /// Links, active tabs and the send icon.
     accent_text = "text.accent",
     /// Text on an accent or a picture.
@@ -73,8 +85,12 @@ palette! {
     bubble_in = "message.inBg",
     /// Outgoing bubble.
     bubble_out = "message.outBg",
-    /// Selected bubble.
-    bubble_selected = "message.selectedBg",
+    /// Behind a selected message's row.
+    selection_overlay = "message.selectionOverlay",
+    /// Beside a quote in an incoming bubble.
+    reply_bar_in = "message.inReplyBar",
+    /// Beside a quote in an outgoing bubble.
+    reply_bar_out = "message.outReplyBar",
     /// Behind a quote or link preview in a bubble.
     reply_bg = "message.replyBg",
     /// Behind code in a bubble.
@@ -91,6 +107,8 @@ palette! {
     date_pill = "message.serviceBg",
     /// What destroys something, and errors.
     danger = "accent.danger",
+    /// The word before a draft.
+    draft = "accent.draft",
     /// Someone online.
     online = "accent.online",
 }

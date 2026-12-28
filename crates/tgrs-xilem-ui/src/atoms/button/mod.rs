@@ -1,6 +1,9 @@
 //! Buttons, which look as [`default_properties`](crate::tokens::default_properties) says.
 
-use crate::atoms::label::lettered;
+use crate::atoms::{
+    badge::{badge, unread_colors},
+    label::lettered,
+};
 use xilem::{
     Color, WidgetView,
     masonry::{
@@ -100,6 +103,24 @@ pub fn text_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         ("button", own.unwrap_or(theme.palette.text_primary))
     };
     lettered_button(text, look, theme, on_click)
+}
+
+/// A button over the messages saying `text`, with how many are `unread`.
+pub fn corner_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    text: String,
+    unread: i32,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let colors = unread_colors(false, false, theme);
+    let inside = flex_row((
+        lettered(text, theme.faces.button).color(theme.palette.text_primary),
+        (unread > 0).then(|| badge(unread.to_string(), colors, theme)),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(theme.spacing.xs))
+    .width(Dim::MaxContent);
+    button(inside, on_click).with_class("to-down")
 }
 
 /// A small rounded button of a group, such as a filter.
