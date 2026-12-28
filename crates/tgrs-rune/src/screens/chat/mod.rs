@@ -16,6 +16,7 @@ use tgrs_app::{
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
+    theme,
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -26,7 +27,7 @@ use tgrs_rune_ui::{
         button::{ButtonKind, chip, icon_button, pressable, text_button},
         label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
         message_text::{MessageText, StyledRun, message_text},
-        picture::{contain, cover},
+        picture::{Fit, background, contain, cover},
         tag::{badge, date_pill},
     },
     icons::icon,
@@ -85,6 +86,7 @@ impl TelegramApp {
     pub(crate) fn chat(&self, width: f32) -> El {
         let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
         let Some(vm) = self.session.chat_vm(self.at_bottom) else {
+            let pane = pane.children(self.background());
             return pane.center().child(date_pill(no_chat()));
         };
         self.open_chat(pane, vm, width)
@@ -124,8 +126,25 @@ impl TelegramApp {
             .child(rows.pb(6.0));
         // Another chat's list isn't this one scrolled
         let space = col().key(chat_id.to_string()).w_full().grow(1.0).min_h(0.0);
-        let space = space.child(list).children(corner(&vm.corner));
+        let space = space
+            .children(self.background())
+            .child(list)
+            .children(corner(&vm.corner));
         pane.child(space).child(self.composer().key("composer"))
+    }
+
+    /// The theme's picture behind the messages.
+    fn background(&self) -> Option<El> {
+        let theme::Background { fit, opacity, .. } = &self.settings.theme.background;
+        let fit = match fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        let image = self.background.as_ref()?;
+        Some(background(image, fit, *opacity).key("background"))
     }
 
     fn timeline_row(&self, chat_id: i64, row: usize, is_group: bool, width: f32) -> El {

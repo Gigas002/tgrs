@@ -44,6 +44,8 @@ use crate::{
 
 /// The key of the timeline's list.
 pub(crate) const TIMELINE: &str = "timeline";
+/// How wide a drawing (SVG) behind the messages is made.
+const BACKGROUND: f32 = 1920.0;
 /// Every text box, in the order of [`Input`].
 const INPUTS: [Input; 5] = [
     Input::Auth,
@@ -80,6 +82,10 @@ pub struct TelegramApp {
     images: Option<ImageCache>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
     minithumbnails: HashMap<i64, Arc<[u8]>>,
+    /// The theme's picture behind the messages.
+    pub(crate) background: Option<Image>,
+    /// It is decoded and drawn.
+    background_shown: bool,
     /// The timeline shows its last message.
     pub(crate) at_bottom: bool,
     /// The rows of the timeline in view.
@@ -138,6 +144,8 @@ impl TelegramApp {
             waker: None,
             images: None,
             minithumbnails: HashMap::new(),
+            background: None,
+            background_shown: false,
             at_bottom: true,
             rows: 0..0,
             menu_at: [0.0; 2],
@@ -277,6 +285,23 @@ impl TelegramApp {
         }
         design::install(&theme, self.families.as_ref());
         self.settings.theme = theme;
+        self.load_background();
+    }
+
+    /// Reads the theme's picture behind the messages, again if it was read before: another
+    /// one may be in the same file.
+    fn load_background(&mut self) {
+        let before = self.background.take();
+        let (Some(images), Some(path)) = (&self.images, &self.settings.theme.background.image)
+        else {
+            return;
+        };
+        if let Some(before) = before {
+            images.evict(before.id());
+        }
+        // Only a drawing is made to a size
+        self.background = Some(images.file(path, BACKGROUND, 1.0));
+        self.background_shown = false;
     }
 
     /// Loads more when what is in view is near an end of the loaded messages.
@@ -312,6 +337,7 @@ impl TelegramApp {
 /// Lets the backend's events and the theme's changes wake the window.
 pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     app.images = Some(ImageCache::new(Arc::clone(&waker)));
+    app.load_background();
     app.waker = Some(Arc::clone(&waker));
     let (sender, themes) = channel();
     app.themes = themes;
@@ -364,6 +390,11 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     }
     if changed {
         app.rows_shown();
+    }
+    // How big it is, is known only now
+    let decoded = app.background.as_ref().is_some_and(|b| b.size().is_some());
+    if decoded && !std::mem::replace(&mut app.background_shown, true) {
+        changed = true;
     }
     for action in std::mem::take(&mut app.later) {
         app.dispatch(action);

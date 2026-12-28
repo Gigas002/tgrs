@@ -1,6 +1,10 @@
+use std::sync::Arc;
+
+use rune::ImageCache;
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Input,
+    theme::Theme,
 };
 use tgrs_rune_ui::tokens::{NightPalette, Size};
 
@@ -255,4 +259,17 @@ fn a_theme_styles_the_controls() {
     app.theme_is("[controls.bubble_in]\npadding = [40, 30]\n[controls.icon_button]\npadding = 12");
     assert_eq!(text(&app)[0], before + 28.0);
     assert_eq!((small, send(&app)), (34.0, 44.0));
+}
+
+#[test]
+fn a_theme_has_its_own_background() {
+    let mut app = DemoApp::in_chat("Alice");
+    let state = &mut app.runtime.state;
+    state.images = Some(ImageCache::new(Arc::new(|| {})));
+    let mut theme = Theme::default();
+    theme.background.image = Some("wall.png".into());
+    state.follow_theme(theme);
+    assert!(state.background.is_some());
+    state.follow_theme(Theme::default());
+    assert!(state.background.is_none());
 }
