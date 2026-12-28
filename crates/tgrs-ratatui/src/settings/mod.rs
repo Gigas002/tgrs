@@ -77,7 +77,7 @@ pub struct Settings {
     pub keymap: Keymap,
     /// The theme.
     pub theme: Theme,
-    /// Problems in `theme.toml` that were skipped, to report after logging starts.
+    /// What was skipped in the files, each naming its file, to report after logging starts.
     pub warnings: Vec<String>,
     /// Where the key of the encrypted database is kept.
     pub credentials: CredentialStore,
@@ -185,7 +185,8 @@ impl Settings {
         )?
         .unwrap_or_default();
         let theme = theme::resolve(&theme_file, &mut warnings);
-        warnings.splice(0..0, shared.warnings);
+        let own = warnings.iter().map(|entry| format!("theme.toml: {entry}"));
+        let warnings = shared.warnings.into_iter().chain(own).collect();
 
         Ok(Self {
             dirs: shared.dirs,

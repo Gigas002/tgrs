@@ -723,3 +723,25 @@ fn keys_of_an_action_come_sorted() {
         .collect();
     assert_eq!(keys, ["a", "b", "c", "d", "e", "f", "g", "h"]);
 }
+
+#[test]
+fn every_warning_names_its_file_once() {
+    let env = Env::new();
+    env.write_config("config.toml", "[gui]\nfont_size = 15\n");
+    env.write_config(
+        "theme.toml",
+        "[nothing]\n[highlight.Normal]\nforeground = \"mauve\"\nsparkle = true\n",
+    );
+    let warnings = env.resolve(CliOverrides::default()).unwrap().warnings;
+    let files: Vec<_> = warnings
+        .iter()
+        .map(|w| w.split_once(": ").unwrap().0)
+        .collect();
+    assert_eq!(
+        files,
+        ["config.toml", "theme.toml", "theme.toml", "theme.toml"]
+    );
+    for warning in &warnings {
+        assert_eq!(warning.matches(".toml: ").count(), 1, "{warning}");
+    }
+}
