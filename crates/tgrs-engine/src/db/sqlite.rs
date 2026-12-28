@@ -6,17 +6,30 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use tgrs_core::model::{ChatRecord, MessageEntry, TopicEntry, UserRecord};
+use zeroize::Zeroizing;
 
-use super::codec::{StoredChat, StoredMessage, StoredTopic, StoredUser, chat_list_orders};
+use super::codec::{
+    StoredChat, StoredMessage, StoredTopic, StoredUser, chat_aad, chat_list_orders, message_aad,
+    open_record_json, rotate_record_json, seal_record_json, send_queue_aad, topic_aad, user_aad,
+};
 use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION};
 use super::{
     CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
 };
 
 /// Persistent SQLite storage backed by system `libsqlite3`.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SqliteStorage {
     conn: Arc<Mutex<Connection>>,
+    encryption_key: Arc<Mutex<Zeroizing<String>>>,
+}
+
+impl std::fmt::Debug for SqliteStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SqliteStorage")
+            .field("encrypted", &!self.key().is_empty())
+            .finish_non_exhaustive()
+    }
 }
 
 impl SqliteStorage {
@@ -71,7 +84,147 @@ impl SqliteStorage {
 
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            encryption_key: Arc::new(Mutex::new(Zeroizing::new(String::new()))),
         })
+    }
+
+    pub(crate) fn set_encryption_key(&self, key: &str) {
+        *self.encryption_key.lock().unwrap() = Zeroizing::new(key.to_owned());
+    }
+
+    fn key(&self) -> Zeroizing<String> {
+        self.encryption_key.lock().unwrap().clone()
+    }
+
+    pub(crate) fn rotate_record_encryption(
+        &self,
+        old_key: &str,
+        new_key: &str,
+    ) -> Result<usize, DbError> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn
+            .transaction()
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let mut count = 0usize;
+
+        // chats
+        let chats: Vec<(i64, String)> = {
+            let mut stmt = tx
+                .prepare("SELECT chat_id, record_json FROM chats")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|e| DbError::Backend(e.to_string()))?
+        };
+        for (cid, raw) in chats {
+            let next = rotate_record_json(old_key, new_key, &chat_aad(cid), &raw)?;
+            tx.execute(
+                "UPDATE chats SET record_json = ?1 WHERE chat_id = ?2",
+                params![next, cid],
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+            count += 1;
+        }
+
+        // users
+        let users: Vec<(i64, String)> = {
+            let mut stmt = tx
+                .prepare("SELECT user_id, record_json FROM users")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|e| DbError::Backend(e.to_string()))?
+        };
+        for (uid, raw) in users {
+            let next = rotate_record_json(old_key, new_key, &user_aad(uid), &raw)?;
+            tx.execute(
+                "UPDATE users SET record_json = ?1 WHERE user_id = ?2",
+                params![next, uid],
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+            count += 1;
+        }
+
+        // topics
+        let topics: Vec<(i64, i32, String)> = {
+            let mut stmt = tx
+                .prepare("SELECT chat_id, topic_id, record_json FROM topics")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|e| DbError::Backend(e.to_string()))?
+        };
+        for (cid, tid, raw) in topics {
+            let next = rotate_record_json(old_key, new_key, &topic_aad(cid, tid), &raw)?;
+            tx.execute(
+                "UPDATE topics SET record_json = ?1 WHERE chat_id = ?2 AND topic_id = ?3",
+                params![next, cid, tid],
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+            count += 1;
+        }
+
+        // messages
+        let messages: Vec<(i64, i64, String)> = {
+            let mut stmt = tx
+                .prepare("SELECT chat_id, message_id, record_json FROM messages")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|e| DbError::Backend(e.to_string()))?
+        };
+        for (cid, mid, raw) in messages {
+            let next = rotate_record_json(old_key, new_key, &message_aad(cid, mid), &raw)?;
+            tx.execute(
+                "UPDATE messages SET record_json = ?1 WHERE chat_id = ?2 AND message_id = ?3",
+                params![next, cid, mid],
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+            count += 1;
+        }
+
+        // send_queue
+        let sends: Vec<(i64, String)> = {
+            let mut stmt = tx
+                .prepare("SELECT local_id, payload_json FROM send_queue")
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|e| DbError::Backend(e.to_string()))?
+        };
+        for (lid, raw) in sends {
+            let next = rotate_record_json(old_key, new_key, &send_queue_aad(lid), &raw)?;
+            let err_col = if new_key.is_empty() {
+                let item: QueuedSend =
+                    serde_json::from_str(&next).map_err(|e| DbError::Codec(e.to_string()))?;
+                item.error
+            } else {
+                String::new()
+            };
+            tx.execute(
+                "UPDATE send_queue SET payload_json = ?1, error_text = ?2 WHERE local_id = ?3",
+                params![next, err_col, lid],
+            )
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+            count += 1;
+        }
+
+        tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
+        // Reclaim freed pages & truncate WAL so old plaintext pages don't linger on disk.
+        let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+        drop(conn);
+        self.set_encryption_key(new_key);
+        Ok(count)
     }
 
     pub(crate) fn get_meta(&self, key: &str) -> Result<Option<String>, DbError> {
@@ -148,28 +301,34 @@ impl SqliteStorage {
     pub(crate) fn upsert_chat(&self, chat: &ChatRecord, now_unix: i64) -> Result<(), DbError> {
         let json = serde_json::to_string(&StoredChat::from(chat))
             .map_err(|e| DbError::Codec(e.to_string()))?;
+        let key = self.key();
+        let stored = seal_record_json(&key, &chat_aad(chat.id), &json)?;
         let (main_order, archive_order) = chat_list_orders(chat);
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO chats (chat_id, record_json, main_order, archive_order, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![chat.id, json, main_order, archive_order, now_unix],
+            params![chat.id, stored, main_order, archive_order, now_unix],
         )
         .map_err(|e| DbError::Backend(e.to_string()))?;
         Ok(())
     }
 
     pub(crate) fn load_chats(&self) -> Result<Vec<ChatRecord>, DbError> {
+        let key = self.key();
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
-            .prepare("SELECT record_json FROM chats")
+            .prepare("SELECT chat_id, record_json FROM chats")
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let mut out = Vec::new();
         for row in rows {
-            let json = row.map_err(|e| DbError::Backend(e.to_string()))?;
+            let (cid, raw) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+            let json = open_record_json(&key, &chat_aad(cid), &raw)?;
             let stored: StoredChat =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(stored.into());
@@ -200,26 +359,32 @@ impl SqliteStorage {
     pub(crate) fn upsert_user(&self, user: &UserRecord, now_unix: i64) -> Result<(), DbError> {
         let json = serde_json::to_string(&StoredUser::from(user))
             .map_err(|e| DbError::Codec(e.to_string()))?;
+        let key = self.key();
+        let stored = seal_record_json(&key, &user_aad(user.id), &json)?;
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO users (user_id, record_json, updated_at) VALUES (?1, ?2, ?3)",
-            params![user.id, json, now_unix],
+            params![user.id, stored, now_unix],
         )
         .map_err(|e| DbError::Backend(e.to_string()))?;
         Ok(())
     }
 
     pub(crate) fn load_users(&self) -> Result<Vec<UserRecord>, DbError> {
+        let key = self.key();
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
-            .prepare("SELECT record_json FROM users")
+            .prepare("SELECT user_id, record_json FROM users")
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let mut out = Vec::new();
         for row in rows {
-            let json = row.map_err(|e| DbError::Backend(e.to_string()))?;
+            let (uid, raw) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+            let json = open_record_json(&key, &user_aad(uid), &raw)?;
             let stored: StoredUser =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(stored.into());
@@ -230,26 +395,32 @@ impl SqliteStorage {
     pub(crate) fn upsert_topic(&self, topic: &TopicEntry) -> Result<(), DbError> {
         let json = serde_json::to_string(&StoredTopic::from(topic))
             .map_err(|e| DbError::Codec(e.to_string()))?;
+        let key = self.key();
+        let stored = seal_record_json(&key, &topic_aad(topic.chat_id, topic.topic_id), &json)?;
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO topics (chat_id, topic_id, record_json) VALUES (?1, ?2, ?3)",
-            params![topic.chat_id, topic.topic_id, json],
+            params![topic.chat_id, topic.topic_id, stored],
         )
         .map_err(|e| DbError::Backend(e.to_string()))?;
         Ok(())
     }
 
     pub(crate) fn load_topics(&self, chat_id: i64) -> Result<Vec<TopicEntry>, DbError> {
+        let key = self.key();
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
-            .prepare("SELECT record_json FROM topics WHERE chat_id = ?1")
+            .prepare("SELECT topic_id, record_json FROM topics WHERE chat_id = ?1")
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let rows = stmt
-            .query_map(params![chat_id], |row| row.get::<_, String>(0))
+            .query_map(params![chat_id], |row| {
+                Ok((row.get::<_, i32>(0)?, row.get::<_, String>(1)?))
+            })
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let mut out = Vec::new();
         for row in rows {
-            let json = row.map_err(|e| DbError::Backend(e.to_string()))?;
+            let (tid, raw) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+            let json = open_record_json(&key, &topic_aad(chat_id, tid), &raw)?;
             let stored: StoredTopic =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(stored.into());
@@ -266,6 +437,7 @@ impl SqliteStorage {
         if messages.is_empty() {
             return Ok(());
         }
+        let key = self.key();
         let tid = topic_id.unwrap_or(0);
         let mut conn = self.conn.lock().unwrap();
         let tx = conn
@@ -281,7 +453,8 @@ impl SqliteStorage {
             for msg in messages {
                 let json = serde_json::to_string(&StoredMessage::from(msg))
                     .map_err(|e| DbError::Codec(e.to_string()))?;
-                stmt.execute(params![chat_id, tid, msg.id(), msg.timestamp(), json])
+                let stored = seal_record_json(&key, &message_aad(chat_id, msg.id()), &json)?;
+                stmt.execute(params![chat_id, tid, msg.id(), msg.timestamp(), stored])
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 if let Some(expires_at) = msg.expires_at() {
                     tx.execute(
@@ -304,6 +477,7 @@ impl SqliteStorage {
         before_id: i64,
         limit: usize,
     ) -> Result<Vec<MessageEntry>, DbError> {
+        let key = self.key();
         let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
         let conn = self.conn.lock().unwrap();
         let mut raw = Vec::new();
@@ -311,14 +485,14 @@ impl SqliteStorage {
             (Some(tid), true) => {
                 let mut stmt = conn
                     .prepare(
-                        "SELECT record_json FROM messages
+                        "SELECT message_id, record_json FROM messages
                          WHERE chat_id = ?1 AND topic_id = ?2 AND message_id < ?3
                          ORDER BY message_id DESC LIMIT ?4",
                     )
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 let rows = stmt
                     .query_map(params![chat_id, tid, before_id, limit_i64], |r| {
-                        r.get::<_, String>(0)
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
                     })
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 for r in rows {
@@ -328,13 +502,15 @@ impl SqliteStorage {
             (Some(tid), false) => {
                 let mut stmt = conn
                     .prepare(
-                        "SELECT record_json FROM messages
+                        "SELECT message_id, record_json FROM messages
                          WHERE chat_id = ?1 AND topic_id = ?2
                          ORDER BY message_id DESC LIMIT ?3",
                     )
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 let rows = stmt
-                    .query_map(params![chat_id, tid, limit_i64], |r| r.get::<_, String>(0))
+                    .query_map(params![chat_id, tid, limit_i64], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                    })
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 for r in rows {
                     raw.push(r.map_err(|e| DbError::Backend(e.to_string()))?);
@@ -343,14 +519,14 @@ impl SqliteStorage {
             (None, true) => {
                 let mut stmt = conn
                     .prepare(
-                        "SELECT record_json FROM messages
+                        "SELECT message_id, record_json FROM messages
                          WHERE chat_id = ?1 AND message_id < ?2
                          ORDER BY message_id DESC LIMIT ?3",
                     )
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 let rows = stmt
                     .query_map(params![chat_id, before_id, limit_i64], |r| {
-                        r.get::<_, String>(0)
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
                     })
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 for r in rows {
@@ -360,13 +536,15 @@ impl SqliteStorage {
             (None, false) => {
                 let mut stmt = conn
                     .prepare(
-                        "SELECT record_json FROM messages
+                        "SELECT message_id, record_json FROM messages
                          WHERE chat_id = ?1
                          ORDER BY message_id DESC LIMIT ?2",
                     )
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 let rows = stmt
-                    .query_map(params![chat_id, limit_i64], |r| r.get::<_, String>(0))
+                    .query_map(params![chat_id, limit_i64], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                    })
                     .map_err(|e| DbError::Backend(e.to_string()))?;
                 for r in rows {
                     raw.push(r.map_err(|e| DbError::Backend(e.to_string()))?);
@@ -375,7 +553,8 @@ impl SqliteStorage {
         }
         raw.reverse();
         let mut out = Vec::with_capacity(raw.len());
-        for json in raw {
+        for (mid, blob) in raw {
+            let json = open_record_json(&key, &message_aad(chat_id, mid), &blob)?;
             let stored: StoredMessage =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(stored.into());
@@ -388,6 +567,7 @@ impl SqliteStorage {
         chat_id: i64,
         message_ids: &[i64],
     ) -> Result<Vec<MessageEntry>, DbError> {
+        let key = self.key();
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
             .prepare_cached(
@@ -395,12 +575,13 @@ impl SqliteStorage {
             )
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let mut out = Vec::new();
-        for id in message_ids {
-            let json = stmt
+        for &id in message_ids {
+            let blob = stmt
                 .query_row(params![chat_id, id], |r| r.get::<_, String>(0))
                 .optional()
                 .map_err(|e| DbError::Backend(e.to_string()))?;
-            if let Some(json) = json {
+            if let Some(blob) = blob {
+                let json = open_record_json(&key, &message_aad(chat_id, id), &blob)?;
                 let stored: StoredMessage =
                     serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
                 out.push(stored.into());
@@ -522,22 +703,28 @@ impl SqliteStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        let key = self.key();
         let needle = query.to_lowercase();
         let conn = self.conn.lock().unwrap();
         let mut pairs = Vec::new();
         if let Some(cid) = chat_id {
             let mut stmt = conn
                 .prepare(
-                    "SELECT chat_id, record_json FROM messages WHERE chat_id = ?1 ORDER BY message_id DESC",
+                    "SELECT chat_id, message_id, record_json FROM messages WHERE chat_id = ?1 ORDER BY message_id DESC",
                 )
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             let rows = stmt
                 .query_map(params![cid], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
                 })
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             for row in rows {
-                let (c, json) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+                let (c, mid, blob) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+                let json = open_record_json(&key, &message_aad(c, mid), &blob)?;
                 let stored: StoredMessage =
                     serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
                 let entry: MessageEntry = stored.into();
@@ -555,14 +742,21 @@ impl SqliteStorage {
         } else {
             let mut stmt = conn
                 .prepare(
-                    "SELECT chat_id, record_json FROM messages ORDER BY timestamp DESC, message_id DESC",
+                    "SELECT chat_id, message_id, record_json FROM messages ORDER BY timestamp DESC, message_id DESC",
                 )
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             let rows = stmt
-                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             for row in rows {
-                let (c, json) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+                let (c, mid, blob) = row.map_err(|e| DbError::Backend(e.to_string()))?;
+                let json = open_record_json(&key, &message_aad(c, mid), &blob)?;
                 let stored: StoredMessage =
                     serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
                 let entry: MessageEntry = stored.into();
@@ -653,7 +847,14 @@ impl SqliteStorage {
     }
 
     pub(crate) fn enqueue_send(&self, send: &QueuedSend) -> Result<(), DbError> {
+        let key = self.key();
         let payload = serde_json::to_string(send).map_err(|e| DbError::Codec(e.to_string()))?;
+        let stored = seal_record_json(&key, &send_queue_aad(send.local_id), &payload)?;
+        let err_col = if key.is_empty() {
+            send.error.as_str()
+        } else {
+            ""
+        };
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO send_queue
@@ -663,9 +864,9 @@ impl SqliteStorage {
                 send.local_id,
                 send.chat_id,
                 send.topic_id.unwrap_or(0),
-                payload,
+                stored,
                 send.state.as_str(),
-                send.error,
+                err_col,
                 send.created_at,
                 i64::from(send.attempts),
             ],
@@ -681,6 +882,7 @@ impl SqliteStorage {
         error: &str,
         attempts: u32,
     ) -> Result<(), DbError> {
+        let key = self.key();
         let conn = self.conn.lock().unwrap();
         let existing: Option<String> = conn
             .query_row(
@@ -690,7 +892,9 @@ impl SqliteStorage {
             )
             .optional()
             .map_err(|e| DbError::Backend(e.to_string()))?;
-        if let Some(json) = existing {
+        if let Some(blob) = existing {
+            let aad = send_queue_aad(local_id);
+            let json = open_record_json(&key, &aad, &blob)?;
             let mut item: QueuedSend =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             item.state = state;
@@ -698,10 +902,12 @@ impl SqliteStorage {
             item.attempts = attempts;
             let updated =
                 serde_json::to_string(&item).map_err(|e| DbError::Codec(e.to_string()))?;
+            let stored = seal_record_json(&key, &aad, &updated)?;
+            let err_col = if key.is_empty() { error } else { "" };
             conn.execute(
                 "UPDATE send_queue SET payload_json = ?1, state = ?2, error_text = ?3, attempts = ?4
                  WHERE local_id = ?5",
-                params![updated, state.as_str(), error, i64::from(attempts), local_id],
+                params![stored, state.as_str(), err_col, i64::from(attempts), local_id],
             )
             .map_err(|e| DbError::Backend(e.to_string()))?;
         }
@@ -719,16 +925,18 @@ impl SqliteStorage {
     }
 
     pub(crate) fn load_send_queue(&self) -> Result<Vec<QueuedSend>, DbError> {
+        let key = self.key();
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
-            .prepare("SELECT payload_json FROM send_queue ORDER BY local_id ASC")
+            .prepare("SELECT local_id, payload_json FROM send_queue ORDER BY local_id ASC")
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let rows = stmt
-            .query_map([], |r| r.get::<_, String>(0))
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let mut out = Vec::new();
         for r in rows {
-            let json = r.map_err(|e| DbError::Backend(e.to_string()))?;
+            let (lid, blob) = r.map_err(|e| DbError::Backend(e.to_string()))?;
+            let json = open_record_json(&key, &send_queue_aad(lid), &blob)?;
             let item: QueuedSend =
                 serde_json::from_str(&json).map_err(|e| DbError::Codec(e.to_string()))?;
             out.push(item);

@@ -1,6 +1,9 @@
 //! Shared storage test suite executed against EVERY compiled backend
 //! (`memory`, `sqlite`, and `turso` when enabled).
 
+#[cfg(any(feature = "sqlite", feature = "turso"))]
+use std::path::PathBuf;
+
 use tgrs_core::model::{
     ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, TdChatList, TdMessageSender, TopicEntry,
     UserKind, UserRecord, UserStatusKind,
@@ -319,6 +322,256 @@ async fn shared_storage_suite_turso_file_persists_across_reopen() {
             .as_slice(),
         b"secret-turso-key"
     );
+}
+
+#[cfg(any(feature = "sqlite", feature = "turso"))]
+async fn assert_encrypted_payloads_never_leak_plaintext(db: EngineDb, db_path: &Path) {
+    let secret_user = "SECRET_ALICE_HANDLE_9821";
+    let secret_chat = "SECRET_CHAT_TITLE_7731";
+    let secret_draft = "SECRET_DRAFT_BODY_4412";
+    let secret_topic = "SECRET_TOPIC_NAME_5519";
+    let secret_msg = "SECRET_MESSAGE_PAYLOAD_6620";
+    let secret_queue = "SECRET_QUEUED_SEND_3318";
+    let secret_err = "SECRET_SEND_ERROR_1194";
+
+    db.set_encryption_key("master-key-v1");
+
+    db.upsert_user(
+        &UserRecord {
+            id: 501,
+            first_name: secret_user.into(),
+            last_name: String::new(),
+            active_usernames: vec![secret_user.to_lowercase()],
+            editable_username: String::new(),
+            phone_number: "+15551234567".into(),
+            status: UserStatusKind::Empty,
+            kind: UserKind::Regular,
+        },
+        1_700_000_000,
+    )
+    .await
+    .unwrap();
+    db.upsert_chat(
+        &ChatRecord {
+            id: 501,
+            title: secret_chat.into(),
+            peer: ChatPeerKind::Private { user_id: 501 },
+            draft: secret_draft.into(),
+            ..ChatRecord::default()
+        },
+        1_700_000_000,
+    )
+    .await
+    .unwrap();
+    db.upsert_topic(&TopicEntry {
+        chat_id: 600,
+        topic_id: 9,
+        name: secret_topic.into(),
+        ..TopicEntry::default()
+    })
+    .await
+    .unwrap();
+    db.upsert_messages(
+        501,
+        None,
+        &[MessageEntry::plain(
+            1,
+            TdMessageSender::User(501),
+            secret_msg,
+            1_700_000_010,
+        )],
+    )
+    .await
+    .unwrap();
+    db.enqueue_send(&QueuedSend {
+        local_id: -7,
+        chat_id: 501,
+        topic_id: None,
+        reply_to: None,
+        silent: false,
+        text: secret_queue.into(),
+        state: SendQueueState::Failed,
+        error: secret_err.into(),
+        created_at: 1_700_000_020,
+        attempts: 1,
+    })
+    .await
+    .unwrap();
+
+    // Offline search decrypts in Rust and matches case-insensitively.
+    let hits = db
+        .search_messages(Some(501), "payload_6620", 10)
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].1.message_content_to_string(), secret_msg);
+    let global_hits = db.search_messages(None, "payload_6620", 10).await.unwrap();
+    assert_eq!(global_hits.len(), 1);
+
+    // Wrong key & empty key must fail AEAD authentication.
+    db.set_encryption_key("wrong-key");
+    assert!(matches!(db.load_chats().await, Err(DbError::Crypto(_))));
+    assert!(matches!(db.load_users().await, Err(DbError::Crypto(_))));
+    assert!(matches!(db.load_topics(600).await, Err(DbError::Crypto(_))));
+    assert!(matches!(
+        db.load_messages(501, None, 0, 10).await,
+        Err(DbError::Crypto(_))
+    ));
+    assert!(matches!(
+        db.load_send_queue().await,
+        Err(DbError::Crypto(_))
+    ));
+    db.set_encryption_key("");
+    assert!(matches!(
+        db.load_messages(501, None, 0, 10).await,
+        Err(DbError::Crypto(_))
+    ));
+
+    // Rotate key v1 -> v2 across all 5 tables.
+    let rotated = db
+        .rotate_record_encryption("master-key-v1", "master-key-v2")
+        .await
+        .unwrap();
+    assert_eq!(rotated, 5);
+    assert_eq!(db.load_chats().await.unwrap()[0].title, secret_chat);
+    assert_eq!(db.load_users().await.unwrap()[0].first_name, secret_user);
+    assert_eq!(db.load_topics(600).await.unwrap()[0].name, secret_topic);
+    assert_eq!(
+        db.load_messages(501, None, 0, 10).await.unwrap()[0].message_content_to_string(),
+        secret_msg
+    );
+    let sends = db.load_send_queue().await.unwrap();
+    assert_eq!(sends[0].text, secret_queue);
+    assert_eq!(sends[0].error, secret_err);
+
+    // Old key no longer decrypts after rotation.
+    db.set_encryption_key("master-key-v1");
+    assert!(matches!(
+        db.load_messages(501, None, 0, 10).await,
+        Err(DbError::Crypto(_))
+    ));
+
+    // Raw bytes on disk (including WAL/SHM if present) must contain ZERO plaintext secrets.
+    for suffix in ["", "-wal", "-shm"] {
+        let candidate = PathBuf::from(format!("{}{suffix}", db_path.display()));
+        let Ok(raw) = std::fs::read(&candidate) else {
+            continue;
+        };
+        for needle in [
+            secret_user,
+            secret_chat,
+            secret_draft,
+            secret_topic,
+            secret_msg,
+            secret_queue,
+            secret_err,
+        ] {
+            assert!(
+                !raw.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                "plaintext secret {needle:?} leaked in {}",
+                candidate.display()
+            );
+        }
+    }
+}
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn sqlite_encrypted_records_hide_plaintext_on_disk_and_rotate() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(ENGINE_DB_FILENAME);
+    let db = EngineDb::open_sqlite(&path).unwrap();
+    assert_encrypted_payloads_never_leak_plaintext(db, &path).await;
+}
+
+#[cfg(feature = "turso")]
+#[tokio::test]
+async fn turso_encrypted_records_hide_plaintext_on_disk_and_rotate() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("turso_encrypted.db");
+    let db = EngineDb::open_turso(&path).await.unwrap();
+    assert_encrypted_payloads_never_leak_plaintext(db, &path).await;
+}
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn legacy_v2_plaintext_db_migrates_to_encrypted_v3_on_hydrate() {
+    use crate::client::Client;
+    use crate::scheduler::RequestScheduler;
+    use crate::transport::fake::FakeTransport;
+    use std::sync::Arc;
+    use tgrs_core::client::{BackendKind, ClientParams};
+    use tgrs_core::store::Store;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(ENGINE_DB_FILENAME);
+    let secret = "LEGACY_V2_PLAINTEXT_SECRET_8821";
+
+    // Create a legacy v2 plaintext database (empty key).
+    let legacy = EngineDb::open_sqlite(&path).unwrap();
+    legacy.set_meta(SCHEMA_VERSION_KEY, "2").await.unwrap();
+    legacy
+        .upsert_messages(
+            10,
+            None,
+            &[MessageEntry::plain(
+                5,
+                TdMessageSender::User(2),
+                secret,
+                1_700_000_000,
+            )],
+        )
+        .await
+        .unwrap();
+    drop(legacy);
+
+    // Reopen via Client with an encryption key and hydrate -> migrates v2 -> v3 and seals rows.
+    let db = EngineDb::open_sqlite(&path).unwrap();
+    let params = ClientParams {
+        backend: BackendKind::Grammers,
+        api_id: 1,
+        api_hash: "h".into(),
+        database_dir: dir.path().to_path_buf(),
+        database_encryption_key: "keychain-migration-secret".into(),
+        use_file_database: true,
+        use_chat_info_database: true,
+        use_message_database: true,
+        use_test_dc: true,
+        system_language_code: "en".into(),
+        device_model: "Linux".into(),
+        system_version: "Linux".into(),
+        application_version: "0.4.0".into(),
+        proxy: None,
+    };
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        params,
+        db.clone(),
+        Arc::new(FakeTransport::new()),
+        RequestScheduler::new(),
+    );
+    client.hydrate_from_db().await.unwrap();
+
+    assert_eq!(
+        db.get_meta(SCHEMA_VERSION_KEY).await.unwrap().as_deref(),
+        Some("3")
+    );
+    let msgs = db.load_messages(10, None, 0, 10).await.unwrap();
+    assert_eq!(msgs[0].message_content_to_string(), secret);
+    drop(client);
+    drop(db);
+
+    for suffix in ["", "-wal", "-shm"] {
+        let candidate = PathBuf::from(format!("{}{suffix}", path.display()));
+        let Ok(raw) = std::fs::read(&candidate) else {
+            continue;
+        };
+        assert!(
+            !raw.windows(secret.len()).any(|w| w == secret.as_bytes()),
+            "legacy plaintext leaked in {} after v2->v3 migration",
+            candidate.display()
+        );
+    }
 }
 
 #[cfg(all(feature = "sqlite", feature = "turso"))]

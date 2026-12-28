@@ -285,6 +285,7 @@ impl Client {
         scheduler: RequestScheduler,
     ) -> Self {
         let encrypted = !params.database_encryption_key.is_empty();
+        db.set_encryption_key(&params.database_encryption_key);
         let files = FileManager::new(
             params.database_dir.clone(),
             store.clone(),
@@ -391,15 +392,28 @@ impl Client {
         Ok(())
     }
 
-    /// Deletes the messages and files stored by versions up to 0.4.0, once: they may be
-    /// self-destructing media or messages deleted since, and don't say so. Telegram has the rest.
+    /// Upgrades older `engine.db` schemas in place:
+    /// - v1 -> v2: clears messages & cached files from versions up to 0.4.0 (self-destruct/delete fix).
+    /// - v2 -> v3: AEAD-seals existing plaintext chat/user/topic/message/send-queue rows when an
+    ///   encryption key is configured.
     async fn drop_old_cache(&self) -> Result<(), ClientError> {
         let db = &self.shared.db;
-        if db.get_meta(SCHEMA_VERSION_KEY).await?.as_deref() != Some("1") {
+        let current = db
+            .get_meta(SCHEMA_VERSION_KEY)
+            .await?
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(SCHEMA_VERSION);
+        if current >= SCHEMA_VERSION {
             return Ok(());
         }
-        self.shared.files.clear_cache(None).await?;
-        db.clear_messages().await?;
+        if current == 1 {
+            self.shared.files.clear_cache(None).await?;
+            db.clear_messages().await?;
+        }
+        let enc_key = self.shared.encryption_key();
+        if !enc_key.is_empty() {
+            db.rotate_record_encryption("", &enc_key).await?;
+        }
         db.set_meta(SCHEMA_VERSION_KEY, &SCHEMA_VERSION.to_string())
             .await?;
         Ok(())
@@ -668,7 +682,7 @@ impl Client {
         })
     }
 
-    /// Re-encrypts all persisted MTProto auth keys under `key`.
+    /// Re-encrypts all persisted MTProto auth keys and cached `engine.db` records under `key`.
     pub async fn set_database_encryption_key(&mut self, key: String) -> Result<(), ClientError> {
         let new_key = Zeroizing::new(key);
         let old_key = self.shared.encryption_key();
@@ -676,6 +690,11 @@ impl Client {
             .db
             .rotate_auth_keys(&old_key, &new_key, unix_now())
             .await?;
+        self.shared
+            .db
+            .rotate_record_encryption(&old_key, &new_key)
+            .await?;
+        self.shared.db.set_encryption_key(&new_key);
         let is_encrypted = !new_key.is_empty();
         *self.shared.encryption_key.lock().unwrap() = new_key;
         self.shared.encrypted.store(is_encrypted, Ordering::Release);

@@ -267,6 +267,39 @@ impl EngineDb {
         }
     }
 
+    /// Configures the symmetric encryption key used to AEAD-seal persisted chats, users,
+    /// topics, messages, and send-queue payloads at rest.
+    pub fn set_encryption_key(&self, key: &str) {
+        match self {
+            Self::Memory(_) => {
+                let _ = key;
+            }
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.set_encryption_key(key),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.set_encryption_key(key),
+        }
+    }
+
+    /// Re-encrypts every persisted chat, user, topic, message, and send-queue payload from
+    /// `old_key` to `new_key` and activates `new_key` on this handle.
+    pub async fn rotate_record_encryption(
+        &self,
+        old_key: &str,
+        new_key: &str,
+    ) -> Result<usize, DbError> {
+        match self {
+            Self::Memory(_) => {
+                let _ = (old_key, new_key);
+                Ok(0)
+            }
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.rotate_record_encryption(old_key, new_key),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.rotate_record_encryption(old_key, new_key).await,
+        }
+    }
+
     /// Reads a metadata value by `key`.
     pub async fn get_meta(&self, key: &str) -> Result<Option<String>, DbError> {
         match self {
