@@ -76,13 +76,6 @@ pub fn fonts(theme: &Theme) -> tokens::Fonts {
     }
 }
 
-/// Whether `a` and `b` are drawn with the same fonts: finding them takes a while.
-pub fn same_fonts(a: &Theme, b: &Theme) -> bool {
-    a.fonts.family == b.fonts.family
-        && a.fonts.fallback == b.fonts.fallback
-        && a.fonts.families() == b.fonts.families()
-}
-
 fn font_file(file: FontFile) -> tokens::FontFile {
     tokens::FontFile {
         data: file.data,

@@ -125,6 +125,13 @@ impl Fonts {
         families
     }
 
+    /// Whether `other` needs the same font files: finding them takes a while.
+    pub fn same_files(&self, other: &Self) -> bool {
+        self.family == other.family
+            && self.fallback == other.fallback
+            && self.families() == other.families()
+    }
+
     /// `size` of `[fonts]`, which the sizes of the tokens depend on.
     pub(super) fn read_size(reader: &mut Reader, fields: &toml::Table) -> Option<f32> {
         let value = fields.get("size")?;

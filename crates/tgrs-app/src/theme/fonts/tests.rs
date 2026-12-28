@@ -51,3 +51,17 @@ fn a_size_that_would_be_cut_is_told() {
         assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 }
+
+#[test]
+fn only_other_families_need_other_files() {
+    let fonts = |file| read(file).0;
+    let plain = fonts("");
+    assert!(plain.same_files(&fonts("[fonts]\nsize = 20\n[fonts.badge]\nsize = 9")));
+    for other in [
+        "[fonts]\nfamily = 'Inter'",
+        "[fonts]\nfallback = ['emoji']",
+        "[fonts.badge]\nfamily = 'Inter'",
+    ] {
+        assert!(!plain.same_files(&fonts(other)), "{other}");
+    }
+}

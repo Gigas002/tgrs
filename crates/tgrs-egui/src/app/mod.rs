@@ -172,7 +172,7 @@ impl TelegramApp {
             if let Change::Theme(theme, _) = change {
                 // egui has new fonts in the next pass, and panics without a text's font
                 let before = self.next_theme.as_ref().unwrap_or(&self.settings.theme);
-                if !design::same_fonts(before, &theme) {
+                if !before.fonts.same_files(&theme.fonts) {
                     install_fonts(ctx, design::fonts(&theme));
                 }
                 self.next_theme = Some(*theme);
