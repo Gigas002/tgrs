@@ -9,6 +9,7 @@ pub mod folder_tab;
 pub mod label;
 pub mod message_text;
 pub mod status_banner;
+pub mod text_box;
 
 pub use avatar::avatar;
 pub use badge::badge;

@@ -17,7 +17,7 @@ use crate::{
     atoms::{
         button::svg_icon_button,
         divider::h_divider,
-        label::{heading_label, muted_label},
+        label::{panel_subtitle, panel_title},
     },
     tokens::Theme,
 };
@@ -36,8 +36,8 @@ pub fn modal_shell<
 ) -> impl WidgetView<State> + use<State, Body, F> {
     let header = flex_row((
         flex_col((
-            heading_label(title, theme),
-            subtitle.map(|s| muted_label(s, theme)),
+            panel_title(title, theme),
+            subtitle.map(|s| panel_subtitle(s, false, theme)),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .gap(Length::px(2.0))

@@ -1,6 +1,6 @@
 //! Combined GUI theme token bundle.
 
-use super::{palette::Palette, spacing::Spacing, typography::Typography};
+use super::{palette::Palette, spacing::Spacing, typeface::Faces, typography::Typography};
 use crate::icons::Icons;
 
 /// Complete visual theme passed into `tgrs-xilem-ui` views.
@@ -12,6 +12,8 @@ pub struct Theme {
     pub spacing: Spacing,
     /// Font size scale.
     pub typography: Typography,
+    /// The font of each element.
+    pub faces: Faces,
     /// The icons the design system draws by itself.
     pub icons: Icons,
     /// Whether circular avatars are shown.

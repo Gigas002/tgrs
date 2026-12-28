@@ -1,8 +1,8 @@
 //! Full-width, borderless Telegram Desktop chat list row molecule.
 
-use crate::atoms::label::label;
+use crate::atoms::label::{label, lettered};
 use xilem::{
-    FontWeight, WidgetView,
+    WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{LineBreaking, Padding, types::CrossAxisAlignment},
@@ -90,27 +90,24 @@ pub fn chat_row<
     });
 
     let title_line = flex_row((
-        label(props.title.clone())
-            .text_size(theme.typography.body)
-            .weight(FontWeight::SEMI_BOLD)
+        lettered(props.title.clone(), theme.faces.chat_name)
             .color(theme.palette.text_primary)
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),
         online_dot,
-        label(format!("{}{}", props.read_check, props.time))
-            .text_size(theme.typography.micro)
-            .color(time_color),
+        lettered(
+            format!("{}{}", props.read_check, props.time),
+            theme.faces.time,
+        )
+        .color(time_color),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(6.0))
     .width(Dim::Stretch);
 
-    let draft_prefix = props.draft_label.map(|draft| {
-        label(draft)
-            .text_size(theme.typography.small)
-            .weight(FontWeight::MEDIUM)
-            .color(theme.palette.danger)
-    });
+    let draft_prefix = props
+        .draft_label
+        .map(|draft| lettered(draft, theme.faces.chat_preview).color(theme.palette.danger));
 
     let mention_badge = (props.unread_mention_count > 0).then(|| {
         badge(
@@ -148,8 +145,7 @@ pub fn chat_row<
 
     let bottom_line = flex_row((
         draft_prefix,
-        label(props.snippet)
-            .text_size(theme.typography.small)
+        lettered(props.snippet, theme.faces.chat_preview)
             .color(snippet_color)
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),

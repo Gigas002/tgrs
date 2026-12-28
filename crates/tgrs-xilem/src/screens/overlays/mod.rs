@@ -16,11 +16,12 @@ use tgrs_xilem_ui::{
     atoms::{
         avatar::avatar_sized,
         button::chip_button,
-        label::{heading_label, label, muted_label},
+        label::{heading_label, label, lettered, muted_label},
+        text_box::text_box,
     },
     focus::focus_on,
     molecules::{action_row::action_row, modal_shell::modal_shell},
-    tokens::{Theme, font::font_family},
+    tokens::Theme,
 };
 use xilem::{
     WidgetView,
@@ -32,7 +33,7 @@ use xilem::{
         },
     },
     style::Style,
-    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box, text_input},
+    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box},
 };
 
 use tgrs_app::session::composer::PickerTab;
@@ -77,7 +78,7 @@ fn flow(items: Vec<(f64, Any)>) -> Any {
 /// A chip and about how wide it is.
 fn chip(text: String, active: bool, theme: Theme, action: Action) -> (f64, Any) {
     let letters = text.chars().count() as f64;
-    let width = letters * f64::from(theme.typography.small) * 0.6 + 28.0;
+    let width = letters * f64::from(theme.faces.button.size) * 0.6 + 28.0;
     let chip = chip_button(text, active, theme, act(action)).boxed();
     (width, chip)
 }
@@ -159,13 +160,11 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
         .items
         .into_iter()
         .map(|item| {
-            let text = label(item.label)
-                .text_size(theme.typography.body)
-                .color(if item.danger {
-                    theme.palette.danger
-                } else {
-                    theme.palette.text_primary
-                });
+            let text = lettered(item.label, theme.faces.button).color(if item.danger {
+                theme.palette.danger
+            } else {
+                theme.palette.text_primary
+            });
             let line = flex_row((text,))
                 .main_axis_alignment(MainAxisAlignment::Start)
                 .width(Dim::Stretch);
@@ -299,11 +298,9 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
         flex_col((
             focus_on(
                 focus,
-                text_input(value, |s: &mut AppState, val| {
+                text_box(value, i.placeholder, theme, |s: &mut AppState, val| {
                     s.dispatch(Action::SetOverlayInput(val));
                 })
-                .font(font_family())
-                .placeholder(i.placeholder)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitOverlay)),
                 |_: &mut AppState, _| (),
             ),

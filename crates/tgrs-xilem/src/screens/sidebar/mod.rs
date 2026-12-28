@@ -7,25 +7,29 @@ use tgrs_app::{
 };
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
-use tgrs_xilem_ui::atoms::label::label;
 use tgrs_xilem_ui::{
-    atoms::{badge::badge, button::svg_icon_button, divider::h_divider, label::heading_label},
+    atoms::{
+        badge::badge,
+        button::svg_icon_button,
+        divider::h_divider,
+        label::{label, lettered, panel_subtitle, panel_title},
+        text_box::text_box,
+    },
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,
     molecules::chat_row::{ChatRowProps, chat_row},
-    tokens::{Theme, font::font_family},
+    tokens::Theme,
 };
 use xilem::{
-    FontWeight, WidgetView,
+    WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, button, flex_col, flex_row, portal, sized_box, text_input,
-        virtual_scroll,
+        FlexExt, ScrollDirection, button, flex_col, flex_row, portal, sized_box, virtual_scroll,
     },
 };
 
@@ -61,14 +65,15 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             });
             let inner = flex_col((
                 svg_icon(f.icon.svg(), fg, 20.0),
-                label(f.label)
-                    .text_size(10.0)
-                    .weight(if active {
-                        FontWeight::SEMI_BOLD
+                lettered(
+                    f.label,
+                    if active {
+                        theme.faces.folder.bold()
                     } else {
-                        FontWeight::NORMAL
-                    })
-                    .color(fg),
+                        theme.faces.folder
+                    },
+                )
+                .color(fg),
                 count_pill,
             ))
             .cross_axis_alignment(CrossAxisAlignment::Center)
@@ -156,12 +161,12 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
 
     let top_bar = flex_row((focus_on(
         state.focus_request(Input::ChatFilter),
-        text_input(
+        text_box(
             state.session.sidebar.filter.clone(),
+            t!("gui-search"),
+            theme,
             |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
         )
-        .font(font_family())
-        .placeholder(t!("gui-search"))
         .background_color(theme.palette.surface_elevated)
         .corner_radius(Length::px(18.0))
         .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0))),
@@ -185,10 +190,8 @@ fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<App
             s.dispatch(Action::CloseForumTopics);
         }),
         flex_col((
-            heading_label(vm.title, theme),
-            label(vm.subtitle)
-                .text_size(theme.typography.small)
-                .color(theme.palette.text_secondary),
+            panel_title(vm.title, theme),
+            panel_subtitle(vm.subtitle, false, theme),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .flex(1.0),

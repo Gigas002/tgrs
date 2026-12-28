@@ -1,8 +1,8 @@
 //! Small pill badge atom (unread counter or reaction pill).
 
-use crate::atoms::label::label;
+use crate::atoms::label::lettered;
 use xilem::{
-    Color, FontWeight, WidgetView,
+    Color, WidgetView,
     masonry::{layout::Length, properties::Padding},
     style::Style,
     view::sized_box,
@@ -17,13 +17,8 @@ pub fn badge<State: 'static>(
     fg: Color,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
-    sized_box(
-        label(text)
-            .text_size(theme.typography.micro)
-            .weight(FontWeight::SEMI_BOLD)
-            .color(fg),
-    )
-    .padding(Padding::from_vh(Length::px(2.0), Length::px(7.0)))
-    .background_color(bg)
-    .corner_radius(Length::px(10.0))
+    sized_box(lettered(text, theme.faces.badge).color(fg))
+        .padding(Padding::from_vh(Length::px(2.0), Length::px(7.0)))
+        .background_color(bg)
+        .corner_radius(Length::px(10.0))
 }

@@ -311,7 +311,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 ### M17. Xilem follows the theme
 
 - [x] 17.1 Applied when it is saved.
-- [ ] 17.2 The font of each element.
+- [x] 17.2 The font of each element.
 - [ ] 17.3 Controls.
 - [ ] 17.4 The background.
 - [ ] 17.5 Panels.

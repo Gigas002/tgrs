@@ -17,7 +17,7 @@ use crate::{
     atoms::{
         avatar::avatar_sized,
         button::chip_button,
-        label::{label, muted_label},
+        label::{label, lettered, muted_label},
         message_text::{MessageText, TextEvent, message_text},
     },
     classes::ClassExt,
@@ -139,15 +139,12 @@ pub fn message_card<
     let sender_initials = props.initials.clone();
     let sender_line =
         (!props.is_outgoing && !props.is_grouped && !transparent_sticker).then(|| {
-            label(props.sender)
-                .text_size(theme.typography.small)
-                .weight(FontWeight::SEMI_BOLD)
-                .color(theme.palette.peer(props.sender_id))
+            lettered(props.sender, theme.faces.sender).color(theme.palette.peer(props.sender_id))
         });
 
     let forward = props.forward_origin.map(|orig| {
         label(orig)
-            .text_size(theme.typography.micro)
+            .text_size(theme.typography.small)
             .color(theme.palette.accent_text)
     });
 
@@ -161,11 +158,11 @@ pub fn message_card<
                     .corner_radius(Length::px(1.0)),
                 flex_col((
                     label(reply_sender)
-                        .text_size(theme.typography.micro)
+                        .text_size(theme.typography.small)
                         .weight(FontWeight::SEMI_BOLD)
                         .color(theme.palette.accent_text),
                     label(quote)
-                        .text_size(theme.typography.micro)
+                        .text_size(theme.typography.small)
                         .color(theme.palette.text_secondary)
                         .line_break_mode(LineBreaking::Clip),
                 ))
@@ -247,7 +244,7 @@ pub fn message_card<
                 };
                 button(
                     label(text)
-                        .text_size(theme.typography.micro)
+                        .text_size(theme.typography.small)
                         .weight(FontWeight::MEDIUM)
                         .color(theme.palette.text_primary),
                     move |s: &mut State| on_react(s, emoji_cb.clone()),
@@ -276,14 +273,10 @@ pub fn message_card<
             Length::px(0.0),
         )
     };
-    let footer_label = sized_box(
-        label(props.meta)
-            .text_size(theme.typography.micro)
-            .color(footer_fg),
-    )
-    .padding(footer_pad)
-    .background_color(footer_bg)
-    .corner_radius(footer_radius);
+    let footer_label = sized_box(lettered(props.meta, theme.faces.time).color(footer_fg))
+        .padding(footer_pad)
+        .background_color(footer_bg)
+        .corner_radius(footer_radius);
 
     let (action_icon, action_color) = match (props.is_multi_select, props.is_selected) {
         (true, true) => (theme.icons.check, theme.palette.accent_text),

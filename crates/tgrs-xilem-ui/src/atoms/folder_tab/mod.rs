@@ -1,8 +1,8 @@
 //! Telegram Desktop-style folder tab atom with active underline indicator.
 
-use crate::atoms::label::label;
+use crate::atoms::label::{label, lettered};
 use xilem::{
-    Color, FontWeight, WidgetView,
+    Color, WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{Dimensions, Padding, types::CrossAxisAlignment},
@@ -31,14 +31,7 @@ pub fn folder_tab<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         Color::TRANSPARENT
     };
     let content = flex_col((
-        label(text)
-            .text_size(theme.typography.small)
-            .weight(if active {
-                FontWeight::SEMI_BOLD
-            } else {
-                FontWeight::MEDIUM
-            })
-            .color(fg),
+        lettered(text, theme.faces.button).color(fg),
         sized_box(label(""))
             .dims(Dimensions::new(Dim::Stretch, Dim::Fixed(Length::px(2.0))))
             .background_color(indicator_bg)

@@ -93,6 +93,10 @@ fn every_family_gives_its_file_once() {
     let font = fonts.font("Some Sans", false).unwrap();
     assert_eq!((*font.data).as_ref().len(), FONT.len());
     assert!(fonts.font("No Font", true).is_none());
+    // That of a single element too
+    assert_eq!(fonts.find("Some Kanji").unwrap(), "Some Kanji");
+    assert_eq!(fonts.files().len(), 4);
+    assert_eq!(fonts.families(), ["Some Sans", "Some Mono", "tgrs signs"]);
 }
 
 #[test]

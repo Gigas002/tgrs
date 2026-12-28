@@ -20,8 +20,9 @@ use tgrs_xilem_ui::{
         button::{chip_button, svg_accent_button, svg_icon_button},
         date_pill::date_pill,
         divider::h_divider,
-        label::{heading_label, label, muted_label},
+        label::{heading_label, label, muted_label, panel_subtitle, panel_title},
         message_text::{MessageText, StyledRun, TextEvent},
+        text_box::text_box,
     },
     focus::focus_on,
     molecules::{
@@ -29,7 +30,7 @@ use tgrs_xilem_ui::{
         message_card::{LinkCardProps, MessageCardProps, message_card},
     },
     pointer_area::AreaEvent,
-    tokens::{Theme, font::font_family},
+    tokens::Theme,
 };
 use xilem::{
     Color, InsertNewline, WidgetView,
@@ -42,8 +43,7 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, flex_col, flex_row, portal, sized_box, text_input,
-        virtual_scroll, zstack,
+        FlexExt, ScrollDirection, flex_col, flex_row, portal, sized_box, virtual_scroll, zstack,
     },
 };
 
@@ -97,16 +97,9 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     } else {
         flex_row((
             flex_col((
-                heading_label(h.title, theme),
-                (!h.subtitle.is_empty()).then(|| {
-                    label(h.subtitle).text_size(theme.typography.small).color(
-                        if h.subtitle_active {
-                            theme.palette.accent_text
-                        } else {
-                            theme.palette.text_secondary
-                        },
-                    )
-                }),
+                panel_title(h.title, theme),
+                (!h.subtitle.is_empty())
+                    .then(|| panel_subtitle(h.subtitle, h.subtitle_active, theme)),
             ))
             .main_axis_alignment(MainAxisAlignment::Center)
             .cross_axis_alignment(CrossAxisAlignment::Start)
@@ -516,11 +509,9 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
             ),
             focus_on(
                 focus,
-                text_input(text, |s: &mut AppState, val| {
+                text_box(text, vm.placeholder, theme, |s: &mut AppState, val| {
                     s.dispatch(Action::SetComposerText(val));
                 })
-                .font(font_family())
-                .placeholder(vm.placeholder)
                 .insert_newline(InsertNewline::OnShiftEnter)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
                 .background_color(Color::TRANSPARENT)

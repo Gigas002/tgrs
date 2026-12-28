@@ -4,19 +4,23 @@ use super::*;
 
 #[test]
 fn another_theme_is_another_look() {
-    let night = theme(&Shared::default());
+    let shared = Shared::default();
+    let mut fonts = Fonts::load(&shared.fonts.family, &shared.fonts.fallback);
+    let night = theme(&shared, &mut fonts);
+    assert_eq!(night.faces.sender, Face::new(None, 12.5, true));
     assert_eq!(night.typography.body, 14.0);
     assert_ne!(night.palette.peer(1), night.palette.peer(2));
 
-    let text =
-        "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21";
+    let text = "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21\n[fonts.sender]\nsize = 9\nbold = false";
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
     std::fs::write(&path, text).unwrap();
     let (shared, warnings) = load(&path, dir.path()).unwrap().unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
-    let own = theme(&shared);
+    let own = theme(&shared, &mut fonts);
     assert_ne!(own.palette.bg, night.palette.bg);
     assert_eq!(own.spacing.md, 30.0);
     assert_eq!(own.typography.body, 21.0);
+    assert_eq!(own.faces.message.size, 21.0);
+    assert_eq!(own.faces.sender, Face::new(None, 9.0, false));
 }

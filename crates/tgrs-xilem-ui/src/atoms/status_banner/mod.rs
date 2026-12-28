@@ -26,7 +26,7 @@ pub fn status_banner<State: 'static>(
     };
     flex_col((
         h_divider(theme),
-        flex_row((label(text).text_size(theme.typography.micro).color(fg),))
+        flex_row((label(text).text_size(theme.typography.small).color(fg),))
             .cross_axis_alignment(CrossAxisAlignment::Center)
             .padding(Padding::from_vh(
                 Length::px(4.0),

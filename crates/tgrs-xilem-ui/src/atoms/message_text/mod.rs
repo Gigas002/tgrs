@@ -1,6 +1,5 @@
 //! A message's text: styled stretches, hidden spoilers, and a selection that the app keeps.
 
-use crate::tokens::font::{code_family, font_family};
 use std::{any::TypeId, marker::PhantomData, ops::Range};
 
 use xilem::{
@@ -21,7 +20,7 @@ use xilem::{
     },
 };
 
-use crate::tokens::Theme;
+use crate::tokens::{Face, Theme};
 
 /// The brushes of [`render_text`], by index.
 const TEXT: BrushIndex = BrushIndex(0);
@@ -135,11 +134,13 @@ impl MessageTextWidget {
         let is_new = self.layout.is_none();
         let layout = self.layout.get_or_insert_with(|| {
             let mut builder = context.ranged_builder(fonts, &content.text, 1.0, true);
-            builder.push_default(StyleProperty::FontFamily(font_family()));
-            builder.push_default(StyleProperty::FontSize(theme.typography.body));
+            let face = theme.faces.message;
+            builder.push_default(StyleProperty::FontFamily(face.family()));
+            builder.push_default(StyleProperty::FontSize(face.size));
+            builder.push_default(StyleProperty::FontWeight(face.weight));
             builder.push_default(StyleProperty::Brush(TEXT));
             for run in &content.runs {
-                for style in styles(run) {
+                for style in styles(run, theme.faces.code) {
                     builder.push(style, run.range.clone());
                 }
             }
@@ -163,8 +164,8 @@ impl MessageTextWidget {
     }
 }
 
-/// The styles of `run`'s stretch.
-fn styles(run: &StyledRun) -> Vec<StyleProperty> {
+/// The styles of `run`'s stretch, with code in the font `code`.
+fn styles(run: &StyledRun, code: Face) -> Vec<StyleProperty> {
     let brush = if run.hidden {
         HIDDEN
     } else if run.link || run.mention {
@@ -180,7 +181,9 @@ fn styles(run: &StyledRun) -> Vec<StyleProperty> {
             .then_some(StyleProperty::FontWeight(FontWeight::BOLD)),
         run.italic
             .then_some(StyleProperty::FontStyle(FontStyle::Italic)),
-        run.code.then_some(StyleProperty::FontFamily(code_family())),
+        run.code.then(|| StyleProperty::FontFamily(code.family())),
+        run.code.then_some(StyleProperty::FontSize(code.size)),
+        (run.code && !run.bold).then_some(StyleProperty::FontWeight(code.weight)),
         (!run.hidden && (run.underline || run.link)).then_some(StyleProperty::Underline(true)),
         (!run.hidden && run.strikethrough).then_some(StyleProperty::Strikethrough(true)),
     ]

@@ -1,8 +1,8 @@
 //! Button atoms: SVG icon button, accent SVG button, text icon button, and chip button.
 
-use crate::atoms::label::label;
+use crate::atoms::label::lettered;
 use xilem::{
-    FontWeight, WidgetView,
+    WidgetView,
     masonry::{layout::Length, properties::Padding},
     style::Style,
     view::button,
@@ -62,16 +62,10 @@ pub fn icon_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     } else {
         "icon-btn"
     };
-    button(
-        label(text)
-            .text_size(theme.typography.small)
-            .weight(FontWeight::MEDIUM)
-            .color(fg),
-        on_click,
-    )
-    .with_class(class)
-    .corner_radius(Length::px(8.0))
-    .padding(Padding::from_vh(Length::px(6.0), Length::px(10.0)))
+    button(lettered(text, theme.faces.button).color(fg), on_click)
+        .with_class(class)
+        .corner_radius(Length::px(8.0))
+        .padding(Padding::from_vh(Length::px(6.0), Length::px(10.0)))
 }
 
 /// Subtle pill button used for primary CTAs and reaction chips, with hover feedback.
@@ -91,14 +85,8 @@ pub fn chip_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     } else {
         theme.palette.text_primary
     };
-    button(
-        label(text)
-            .text_size(theme.typography.small)
-            .weight(FontWeight::MEDIUM)
-            .color(fg),
-        on_click,
-    )
-    .with_class(class)
-    .corner_radius(Length::px(theme.spacing.pill_radius))
-    .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
+    button(lettered(text, theme.faces.button).color(fg), on_click)
+        .with_class(class)
+        .corner_radius(Length::px(theme.spacing.pill_radius))
+        .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
 }
