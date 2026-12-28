@@ -333,7 +333,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 19.1 Panels: sides, sizes, order and visibility; `[tui]` loses its two `show_` keys.
 - [x] 19.2 The title bar's and status bar's content as lists.
 - [x] 19.3 Applied when it is saved.
-- [ ] 19.4 `[palette]` names in `[highlight]`.
+- [x] 19.4 `[palette]` names in `[highlight]`.
 
 ## Progress
 

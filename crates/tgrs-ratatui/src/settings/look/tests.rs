@@ -1,4 +1,7 @@
+use ratatui::style::Color;
+
 use super::*;
+use crate::settings::HighlightGroup;
 
 fn read(toml: &str) -> (Look, Vec<String>) {
     let table = toml::from_str(toml).unwrap();
@@ -52,4 +55,23 @@ fn the_example_lists_every_item() {
     for name in names {
         assert!(BarItem::from_name(name).is_some(), "{name}");
     }
+}
+
+#[test]
+fn the_palette_names_colors_for_the_terminal_too() {
+    let (look, warnings) = read(
+        "[palette]\nmauve = '#cba6f7'\nblue = '#89b4fa80'\n[highlight.Normal]\n\
+         foreground = 'mauve'\nbackground = 'blue'\n[highlight.Error]\nforeground = 'red'",
+    );
+    assert_eq!(warnings, [""; 0]);
+    let normal = look.theme.style(HighlightGroup::Normal);
+    assert_eq!(normal.fg, Some(Color::Rgb(0xcb, 0xa6, 0xf7)));
+    // The theme's blue, not the terminal's
+    assert_eq!(normal.bg, Some(Color::Rgb(0x89, 0xb4, 0xfa)));
+    let error = look.theme.style(HighlightGroup::Error);
+    assert_eq!(error.fg, Some(Color::Red));
+
+    // What is wrong in the palette is told once
+    let (_, warnings) = read("[palette]\nmauve = 'purple'");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
 }

@@ -89,6 +89,11 @@ pub fn load(path: &Path) -> Result<Option<(ThemeFile, Vec<String>)>, ConfigError
 /// Parses `theme.toml` contents, collecting a warning per skipped entry.
 pub fn parse(table: &toml::Table) -> (ThemeFile, Vec<String>) {
     let mut parser = Parser::default();
+    if let Some(palette) = table.get("palette").and_then(toml::Value::as_table) {
+        parser.reader.read_palette(palette);
+        // `tgrs_app::theme` tells what is wrong in it
+        parser.reader.warnings.clear();
+    }
     for (section, value) in table {
         match (section.as_str(), value.as_table()) {
             ("highlight", Some(groups)) => parser.parse_highlights(groups),
@@ -178,7 +183,8 @@ impl BorderShape {
 pub struct HighlightOptions {
     /// `link`: the group this one inherits from.
     pub link: Option<HighlightLink>,
-    /// Text colour: `terminal_default`, an ANSI colour name or `#RRGGBB`.
+    /// Text colour: `terminal_default`, an ANSI colour name or `#RRGGBB`, also for a name
+    /// of `[palette]`.
     pub foreground: Option<String>,
     /// Background colour, as `foreground`.
     pub background: Option<String>,
@@ -330,13 +336,17 @@ impl Parser {
                 },
                 "foreground" | "background" => match value.as_str() {
                     Some(raw) => {
+                        let named = self.reader.named(raw);
+                        // A terminal's colors have no opacity
+                        let raw = named
+                            .map_or_else(|| raw.to_owned(), |color| format!("#{:06x}", color >> 8));
                         let options = self.theme.highlight_mut(group);
                         let channel = if field == "foreground" {
                             &mut options.foreground
                         } else {
                             &mut options.background
                         };
-                        *channel = Some(raw.to_owned());
+                        *channel = Some(raw);
                     }
                     None => self.type_warning(group, field, "a string"),
                 },

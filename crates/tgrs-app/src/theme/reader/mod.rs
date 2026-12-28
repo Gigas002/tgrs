@@ -60,6 +60,11 @@ impl Reader {
         }
     }
 
+    /// The color called `name` in `[palette]`.
+    pub fn named(&self, name: &str) -> Option<u32> {
+        self.palette.get(name).copied()
+    }
+
     /// A color: hex digits, a name of the palette or, with `tokens`, one of theirs.
     pub fn color(
         &mut self,
@@ -69,7 +74,7 @@ impl Reader {
     ) -> Option<u32> {
         let color = value.as_str().and_then(|text| {
             hex(text)
-                .or_else(|| self.palette.get(text).copied())
+                .or_else(|| self.named(text))
                 .or_else(|| tokens?.find_color(text))
         });
         if color.is_none() {

@@ -258,8 +258,8 @@
 #   background    = color
 #   bold, italic, dim, underline, strikethrough = true | false
 #
-# Colors: "terminal_default", "none" (leave the cell's color), "#RRGGBB", or an
-# ANSI name: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray,
+# Colors: "terminal_default", "none" (leave the cell's color), "#RRGGBB", a name of
+# [palette], or an ANSI name: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray,
 # light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan,
 # white. ANSI colors come from your terminal's palette.
 
