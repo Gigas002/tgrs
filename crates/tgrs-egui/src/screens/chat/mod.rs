@@ -18,6 +18,7 @@ use tgrs_app::{
             message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
+    theme,
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -27,7 +28,7 @@ use tgrs_egui_ui::{
         button::{ButtonKind, chip, icon_button, pointing, text_button},
         label::{bold_font, label, line, strong, styled, text},
         message_text::{MessageText, StyledRun, TextEvent, message_text},
-        picture::{paint_contain, paint_cover},
+        picture::{self, Fit, paint_background, paint_contain, paint_cover},
         press::presses,
         tag::{date_pill, paint_badge, unread_colors},
     },
@@ -79,6 +80,7 @@ impl TelegramApp {
         let central = CentralPanel::default().frame(Frame::new().fill(P::bg()));
         let Some(vm) = self.session.chat_vm(self.timeline.is_at_end()) else {
             central.show(ui, |ui| {
+                self.background(ui);
                 ui.centered_and_justified(|ui| {
                     ui.with_layout(Layout::top_down(Align::Center), |ui| {
                         ui.add_space(ui.available_height() / 2.0);
@@ -107,6 +109,7 @@ impl TelegramApp {
         self.composer(ui);
 
         let space = ui.available_rect_before_wrap();
+        self.background(ui);
         let mut timeline = std::mem::take(&mut self.timeline);
         timeline.show(ui, Id::unique(("timeline", chat_id)), &mut |ui, row| {
             self.timeline_row(ui, chat_id, row, vm.is_group);
@@ -121,6 +124,23 @@ impl TelegramApp {
         if released && self.session.timeline.pressed.is_some() {
             self.out.push(Action::MessageRelease);
         }
+    }
+
+    /// The theme's picture in the space that is left.
+    fn background(&self, ui: &mut Ui) {
+        let background = &self.settings.theme.background;
+        let Some(path) = &background.image else {
+            return;
+        };
+        let fit = match background.fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        let area = ui.available_rect_before_wrap();
+        paint_background(ui, area, picture::file(path), fit, background.opacity);
     }
 
     fn selection_bar(&mut self, ui: &mut Ui, vm: SelectionBarVm) {

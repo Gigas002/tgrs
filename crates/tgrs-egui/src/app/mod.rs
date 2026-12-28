@@ -21,6 +21,7 @@ use tgrs_client::store::Store;
 use tgrs_egui_ui::{
     atoms::{
         label::{line, text},
+        picture,
         text_box::{Look, select, selection, text_box},
     },
     molecules::list::ListState,
@@ -158,6 +159,10 @@ impl TelegramApp {
     fn follow_theme(&mut self, ctx: &Context) {
         if let Some(theme) = self.next_theme.take() {
             design::install(ctx, &theme);
+            // Drawn again from the file, which may have changed too
+            if let Some(path) = &self.settings.theme.background.image {
+                ctx.forget_image(&picture::uri(path));
+            }
             self.settings.theme = theme;
             self.timeline.changed_all();
         }
@@ -201,7 +206,6 @@ impl TelegramApp {
 
     /// Asks for a picture in a file to be drawn, and remembers to forget it later.
     pub(crate) fn picture(&mut self, path: &std::path::Path) -> egui::ImageSource<'static> {
-        use tgrs_egui_ui::atoms::picture;
         self.files.insert(picture::uri(path));
         picture::file(path)
     }
