@@ -1,222 +1,493 @@
-# Telegram and tgrs Feature Matrix
+# Telegram Desktop (`tdesktop`) vs. `tgrs` Feature Parity Matrix & Backend Comparison
 
-Comparison snapshot: **2026-11-01**. This document helps define project goals; it is not a promise of full Telegram compatibility.
+Single source of truth for feature parity between official **Telegram Desktop (`tdesktop`)** and **`tgrs`**, plus a protocol and engine comparison between **`grammers`** (`tgrs-engine`) and **`td` / TDLib** (`tgrs-tdlib`).
 
-## Status key
+For visual layout geometry, W3C design tokens, and Penpot design-system sync, see [`docs/TDESKTOP_UI_SPEC.md`](TDESKTOP_UI_SPEC.md). For Telegram API Terms of Service and MTProto security requirements, see [`docs/COMPLIANCE.md`](COMPLIANCE.md). For architectural decisions and current policy boundaries, see [`docs/DECISIONS.md`](DECISIONS.md).
 
-- `[x]` — the basic workflow is implemented and available in the `tgrs` interface.
-- `[~]` — partially supported, limited, or requires an action outside `tgrs`.
-- `[ ]` — no user-facing workflow was found in `tgrs`. **TODO**, **MAYBE**, and **NOT PLANNED** at the start of an item show its current planning direction. **PARTIAL** and **POLISH** mark improvements to existing workflows.
+## Reference Snapshots
 
-This matrix evaluates the `tgrs` application, not TDLib or the Telegram API. `tgrs` is a Linux TUI. Features tied to cameras, address books, mobile notifications, and similar platform capabilities are included as official-client features and marked accordingly. Official clients do not have one identical feature set across platforms, so this document covers the main Telegram workflows for individual users, groups/channels, and account settings. Niche and platform-specific differences can be added as project goals are defined.
+| Reference | Version / Commit | Protocol / API Surface |
+| --- | --- | --- |
+| **`tdesktop`** (`../tdesktop`) | `v7.5.4+` (`ee5819bf39`, `dev`) | MTProto **Layer 237** (`Telegram/SourceFiles/mtproto/scheme/api.tl`) |
+| **`grammers`** (`../grammers`) | `Gigas002/grammers` (`ad228a5`) | MTProto **Layer 237** (`913` raw RPCs, `1,793` constructors; `grammers-client` ~60 high-level methods, `8` `Update` variants) |
+| **`td` (TDLib)** (`../td`) | `1.8.73` (`61f2c63ee`); bound via `Gigas002/tdlib-rs` `1.8.72` (`efc3843`) | MTProto **Layer 238** (`1,147` `td_api` functions, `2,402` types/updates, `87` domain managers) |
+| **`tgrs`** (this repo) | `0.4.0` (`529d2cc`, `master`) | 19 workspace crates: `tgrs-core`, `tgrs-engine` (default), `tgrs-tdlib` (optional), `tgrs-client`, `tgrs-app`, 5 design systems, 5 frontends (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem`, `tgrs-ratatui`) |
 
-## 1. Account and sign-in
+## Status Key
 
-### Authentication and sessions
+- `[x]` — Implemented and wired in this layer.
+- `[~]` — Partially implemented, limited, or has concrete gaps/stubs (details in **Gaps & Notes**).
+- `[ ]` — Not implemented.
+- `—` — Not applicable to this layer (e.g., pure-UI feature in a backend column, or GUI-only layout in TUI).
+- Policy tags are noted inline next to `[ ]` / `[~]` (never hiding unimplemented status):
+  - **`Policy: DECISIONS.md`** — Currently omitted by an explicit architectural decision in [`DECISIONS.md`](DECISIONS.md) (revisit if 1:1 parity requires it).
+  - **`Terms: COMPLIANCE.md`** — Governed by Telegram API Terms of Service or MTProto security rules in [`COMPLIANCE.md`](COMPLIANCE.md).
 
-- [x] Sign in with a phone number and Telegram code in the terminal.
-- [x] Sign in with a two-step verification password; the password is masked.
-- [x] Sign in with a code delivered by Telegram or SMS; TDLib handles the code.
-- [x] Sign in with an email code and confirm a new email address; TDLib authentication states are supported.
-- **PARTIAL** [~] Confirm a sign-in from another device; `tgrs` displays a link, but confirmation must be completed on that device.
-- **NOT PLANNED** [ ] Register a new account with a name. TDLib exposes the registration state, but the UI flow is not implemented.
-- [x] Sign out with `tgrs logout`.
-- **MAYBE** [ ] Use multiple accounts and switch between them quickly.
-- [x] View active sessions, terminate sessions, and receive alerts about new sign-ins. Leader `d` lists sessions; `D` logs one out and `T` all others (each pressed twice), `c` confirms a new sign-in, and unconfirmed sign-ins are announced in the status bar. Connected websites and business bots aren't listed.
-- **TODO** [ ] Use passkeys or QR sign-in and manage trusted devices.
+Column shorthand in Part II:
+- **`Engine`**: `tgrs-engine` (`grammers` backend, default)
+- **`TDLib`**: `tgrs-tdlib` (`tdlib-rs` / `td` backend, optional feature `tdlib`)
+- **`App`**: `tgrs-core` + `tgrs-app` (`session`, `bridge`, `theme`, platform services)
+- **`4 GUIs`**: `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem` (per-GUI differences noted inline and summarized in Part III)
+- **`TUI`**: `tgrs-ratatui`
 
-### Profile and contacts
+---
 
-- **PARTIAL** [~] View or edit the name, bio, username, and profile photo. Your own and other chats' profiles (name, usernames, phone, bio/description, birthday, members) can be viewed, and leader `e` (or `e` in your own profile) edits your first/last name, bio and editable username. Profile photos, birthdays and collectible usernames can't be changed.
-- **NOT PLANNED** [ ] Add, import, sync, or remove contacts.
-- [x] Find a user by username and open a new private chat. `n` (or leader `n`) takes `@name`, `name` or a `t.me/name` link and opens the person's, bot's, group's or channel's chat.
-- **NOT PLANNED** [ ] Change the phone number, delete the account, or manage account data.
-- **NOT PLANNED** [ ] Set visibility for the phone number, photo, last-seen status, calls, and forwarded messages.
-- [x] Block users, view the blocked-user list, or report a user/message. `B` blocks or unblocks, leader `b` lists blocked users to unblock them, and `!` reports a chat or message through Telegram's reason/details steps.
-- **MAYBE** [ ] Use chat folders and rules for including or excluding chats.
+## Executive Summary
 
-## 2. Chats and navigation
+`tgrs` implements the core desktop cloud-messenger workflow across five frontends sharing one headless `tgrs-app::session` state machine: multi-step sign-in (phone + country picker, QR, code + SMS resend, 2FA, registration), chat list with 6 built-in folder filters, fuzzy search, pinned/muted/archived chats, forum topic viewing, bottom-anchored message timeline with grouping/tails/date & unread dividers, inline text selection and multi-select, reply/quote-reply/reply-return, forward with "hide sender", edit/delete/pin, reactions, in-chat and cross-chat global search, shared media browser (7 tabs), basic profile view/edit, inline `@bot` queries, downloads manager, local storage cleanup, active sessions, privacy/notification settings, blocking/reporting, sponsored messages, and a unified hot-reloading `theme.toml` system.
 
-### Chat list
+**Three key findings for 1:1 parity planning:**
 
-- [x] View private chats, groups, channels, bots, and Saved Messages, including chat type, last message, and time.
-- [x] View unread messages and mark a chat read or unread.
-- [x] Pin, mute, and archive chats.
-- [x] View archived chats and restore a chat from the archive.
-- [x] Search the local chat list.
-- [x] Pin and unpin chats in the list, and reorder pinned chats (`K`/`J`) in the main list and the archive. Folders are tracked separately below.
-- **MAYBE** [ ] Use folders, categories, tabs, and chat-list filters.
-- **NOT PLANNED** [ ] Select multiple chats and apply bulk actions.
-- **MAYBE** [ ] Create a new chat, group, or channel from the interface.
-- **PARTIAL** [~] View chat/profile context, shared media, and a detailed information panel. A read-only profile popup shows a user's or group's details; shared media and a persistent information panel are not supported.
+1. **`tgrs-engine` (`grammers`) currently lags `tgrs-tdlib` on 16 already-exposed `tgrs-app` workflows**, including silent stubs or broken paths: incoming text entities ignored (all text plain), outgoing Markdown & `silent` ignored, `send_files` sends one-by-one without albums or filenames, stickers stubbed (sends emoji text; `get_sticker_set` returns empty), `privacy_settings` stubbed (`set_privacy_rules` always sends `AllowAll`), `report_chat` stubbed (no RPC), `email_login` returns `501`, `load_chats` lacks pagination beyond 100 dialogs and never populates `is_forum` (breaking forum detection), `next_unread_mention` returns the latest message instead of an unread mention, `available_reactions` hardcoded to 6 emojis, `notification_settings` ignores per-chat overrides & mentions/pins, `inline_bot` omits thumbnails/GIF types, `engine.db` encrypts only `auth_keys` (messages/chats unencrypted), and live updates miss drafts/pins/folders/topics/chat-title/blocks.
+2. **Large `tdesktop` v7.5.4 subsystems are completely absent from `tgrs-core`/`tgrs-app`**: server-synced custom Chat Folders CRUD, full Group/Channel/Forum administration (create, edit, permissions, invite links, join requests, admin log, stats, comments), Polls/Quizzes/Checklists, Scheduled messages & Message Stash, Contacts management, Multi-account, Local Passcode & 2FA Cloud Password management, Voice/Video message recording & transcription, Translation, In-app Media Lightbox / Streaming Audio & Video Player / Photo & Video Editor *(currently `Policy: DECISIONS.md`)*, 1:1 & Group Calls / Live Streams, Stories, Bot Keyboards & Mini Apps / WebView, Payments / Stars / Gifts / TON Wallet / Passport / Premium / Business, Data Export, Interactive Proxy / Language / Theme / Shortcuts UI, and System Tray / Multi-window.
+3. **Per-frontend deltas exist inside the 4 GUIs and TUI**, notably `tgrs-xilem` (unmasked 2FA password, no popovers—menus & picker reuse `Panel::Info`, initials-only avatars, whole-message formatting instead of selection, list-only inline bot panel, non-clickable photo previews, X11-only drag-and-drop) and `tgrs-ratatui` (CLI stdin auth, dimmed instead of hidden spoilers, no link preview cards or forward headers, non-interactive sponsored card).
 
-### History and chat state
+---
 
-- [x] Load message history and fetch older messages.
-- [x] Update history when new messages arrive and synchronize through TDLib.
-- [x] Show dates, times, authors, edit markers, and read status for outgoing messages.
-- [x] Show the first-unread-message marker when TDLib provides it.
-- [x] Jump to a replied-to message and show a short reply preview.
-- [x] Show pinned-message indicators, list pinned messages, and jump to a message.
-- [x] List forum topics, select a topic, and view its message history.
-- [x] Keep unsent text as a per-chat (and per-topic) draft synced with Telegram, and show `Draft:` in the chat and topic lists.
-- [x] Clear chat history, clear history for both sides, or delete a chat with selectable options. `X` (or the chat actions) clears the history for you, the chat actions also clear it for everyone where Telegram allows it, and `D` leaves or deletes the chat; each asks for a second press.
-- **NOT PLANNED** [ ] Export history, browse shared media, or filter media by type.
-- **NOT PLANNED** [ ] Use a read-later chat or custom chat sorting rules.
+## Part I — `grammers` vs. `td` (`tdlib`) Matrix
 
-## 3. Messages
+### A. Upstream Library & Engine Architecture (`../grammers` vs. `../td`)
 
-### Text and formatting
+| Dimension | `grammers` (`Gigas002/grammers`, `ad228a5`) | `td` / TDLib (`1.8.73`, `61f2c63ee` + `tdlib-rs` `1.8.72`) | Impact on `tgrs` Parity Planning |
+| --- | --- | --- | --- |
+| **MTProto Layer & Schema** | **Layer 237** (`913` RPC functions, `1,793` constructors in `grammers-tl-types/tl/api.tl`) — matches `tdesktop` `v7.5.4` (`Layer 237`). | **Layer 238** (`1,147` high-level `td_api` functions, `2,402` types/updates, `87` domain managers; `telegram_api.tl` Layer 238). | Both speak current Telegram protocol; `grammers` requires building state/caching in `tgrs-engine`, while `td` already exposes stateful domain RPCs. |
+| **Language, Safety & Build** | Pure Rust workspace (`8` crates), `#![forbid(unsafe_code)]`, Cargo-only build (Linux + Windows), zero C++ toolchain needed. | C++17 library (`CMake`, `OpenSSL`, `zlib`, `SQLite`), linked via FFI (`tdlib-rs` fork currently Linux-only in `tgrs`). | `grammers` enables frictionless Windows/Linux builds and default releases without shipping `libtdjson`. |
+| **Cryptography** | Pure Rust (`crypto-bigint`, `crypto-primes`, `aes`, `sha2`, `zeroize`) — DH, RSA, AES-IGE, obfuscated CTR, 2FA SRP. Solo-reviewed (`COMPLIANCE.md`). | OpenSSL + battle-tested upstream Telegram C++ MTProto & `tde2e` implementation. | Both cover MTProto 2.0 & SRP; `grammers` lacks `tde2e` (group call E2EE) and Secret Chat DH/rekeying. |
+| **High-Level API Coverage** | `grammers-client` wraps ~60 core methods (auth, dialogs, messages, basic chat admin, inline query, files) and `8` `Update` variants (`NewMessage`, `MessageEdited`, `MessageDeleted`, `CallbackQuery`, `InlineQuery`, `InlineSend`, `GuestChatQuery`, `Raw`). Everything else uses raw `client.invoke(tl::functions::...)`. | Complete stateful domain API covering almost all Telegram features (`AccountManager`, `AuthManager`, `ChatManager`, `MessagesManager`, `DialogFilterManager`, `ForumTopicManager`, `PollManager`, `StoryManager`, `CallManager`, `GroupCallManager`, `SecretChatsManager`, `BusinessManager`, `StarManager`, `StarGiftManager`, `TonWalletManager`, `WebAppManager`, etc.). | Every feature beyond basic messaging requires explicit TL wiring + local state/update handling inside `tgrs-engine`. |
+| **Local Storage & DB Encryption** | `grammers-session` stores **only** DC options, auth keys, `pts`/`qts`/`seq` update state, and peer `access_hash`es (`MemorySession`, `SqliteSession`, `TursoSession`). `tgrs-engine` adds `engine.db` (`rusqlite`/optional `turso`) encrypting **only** `auth_keys` (`ChaCha20-Poly1305`), while cached chats/users/messages remain plaintext SQLite. | Built-in **SQLCipher** full-database encryption for chats, users, messages, full-text search index, files metadata, drafts, stories, notifications, and settings. | For parity on local data-at-rest security, `tgrs-engine` needs full DB encryption (e.g., SQLCipher or row-level AEAD) and local FTS indexing. |
+| **Update Stream & Gap Recovery** | `grammers-session::MessageBox` + `UpdatesReceiver` tracks `pts`/`qts`/`seq`/channel `pts` and fetches diffs; `tgrs-engine` must decode every `tl::enums::Update` variant and persist state. | Automatic multi-DC `UpdatesManager` + `PtsManager` + `StateManager` reconciling chats, topics, positions, unread/mention counts, drafts, full info, and deletions transparently. | `tgrs-engine` currently handles ~15 update variants vs TDLib's full domain update stream. |
+| **Rate Limits & Flood Waits** | `grammers-client` has configurable `RetryPolicy`; `tgrs-engine` adds a 3-lane `RequestScheduler` (`Interactive`/`Media`/`Background`) handling `FLOOD_WAIT`, `SLOWMODE_WAIT`, `FILE_REFERENCE_EXPIRED`, DC migration. | Built-in automatic per-method rate limiting, flood-wait scheduling, retry backoff, and request coalescing inside TDLib. | Both compliant with API Terms §1.3; `tgrs-engine` scheduler is explicitly testable via `FakeTransport`. |
+| **File Downloads, Uploads & CDN** | `grammers-client` provides chunked upload/download (`512 KiB` chunks, 4 workers, DC 303 migrate), **no** automatic `FILE_REFERENCE_EXPIRED` refresh, **no** CDN redirect support (`Unsupported` error), no persistent download queue. `tgrs-engine::files` adds `64 KiB` `.part` resume, single fileref refresh, LRU/TTL trim, and 4 GiB cap. | `DownloadManager` + `FileReferenceManager` + `StorageManager`: priority queues, parallel multi-connection chunks, streaming offsets, persistent pause/resume, automatic `FILE_REFERENCE_EXPIRED` refresh across all object types, and **SHA-256 verified CDN downloads**. | `grammers`/`tgrs-engine` needs CDN SHA-256 download support, priority queues, upload progress/cancel, and streaming range reads for full parity. |
+| **Proxies & Transports** | `grammers-mtsender`: TCP (`Abridged`, `Intermediate`, `PaddedIntermediate`, `Full`, `Obfuscated`), SOCKS5, HTTP `CONNECT` (Basic auth), MTProto proxy (`mtproto://`, `mtproxy://`, `tg://proxy`). No proxy ping, rotation, IPv6 auto-fallback, or WebSocket transport. | TCP/HTTP/IPv6/WebSocket fallback, SOCKS5, HTTP, MTProto proxy, built-in `pingProxy`, `testProxy`, proxy list CRUD, and `getProxyLink`. | Proxy management UI requires adding multi-proxy config + ping in `tgrs-engine`. |
+| **Secret Chats (E2EE)** | Not supported in `grammers` (nor in `tdesktop`). | Full `SecretChatsManager` in `td` (currently disabled via `use_secret_chats = false` in `tgrs-tdlib`). | Not required for `tdesktop` 1:1 parity (`tdesktop` itself does not support Secret Chats). |
+| **Calls & Group Calls** | Raw `phone.*` TL calls only (no signaling state machine, no `tde2e`, no WebRTC/`tgcalls` media). | `CallManager` + `GroupCallManager` signaling + `tde2e` library in `td` (WebRTC/`tgcalls` audio/video engine still external). | Both backends require an external WebRTC/tgcalls media stack to implement calls. |
+| **Markdown / HTML Parsing** | Optional `markdown` / `html` features in `grammers-client` (not currently enabled in `tgrs-engine`). | Built-in `parseTextEntities` / `parseMarkdown` / `getMarkdownText` in `td`. | Easy win for `tgrs-engine`: wire entity parsing/serialization on both send and receive. |
+| **Offline Demo & Replay Testing** | `tgrs-engine` has `MtprotoTransport` trait + `FakeTransport` + sanitized JSONL `replay` harness verifying state against TDLib semantics without live network. | Requires real TDLib binary (live or test DC); `tgrs-app` uses a separate in-memory `demo` backend. | `tgrs-engine`'s transport abstraction makes deterministic regression testing much stronger. |
 
-- [x] Send text messages, including multiline messages.
-- [x] Edit your own messages.
-- [x] Delete your own messages for everyone or only for yourself.
-- [x] Reply to a message and jump to the replied-to message.
-- [x] Copy message text.
-- **MAYBE** [~] Display formatting: links, mentions, and code are highlighted; support for all Telegram entities and creating formatted text manually is limited.
-- [x] Display media captions and send a file with a caption: the prompt's text captions the file picked in the upload explorer (`alt+u`), also as a reply. Captions are plain text; formatting entities aren't created.
-- **PARTIAL** [~] Forward messages with author/signature options and chat selection. `f` forwards the selected message to a chat picked by name, optionally as a copy without the author; forwarding several messages at once, choosing a forum topic as the destination and removing captions are not supported.
-- **MAYBE** [ ] Quote text fragments or compose hidden text, spoilers, strikethrough, underline, and other formatting.
-- **PARTIAL** [~] Send silently, schedule messages, repeat on a schedule, or set reminders. `alt+q` in the prompt sends the next message, file, album or sticker without sound; scheduling, repeating and reminders are not supported.
-- **MAYBE** [ ] Manage cloud drafts, queue multiple messages, and control the send queue.
-- **MAYBE** [ ] Protect content or prevent forwarding for a chat or message.
+### B. Protocol & Engine Capability Matrix: `grammers` vs. `td` vs. `tgrs-engine` vs. `tgrs-tdlib`
 
-### Search, reactions, and interactions
+Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL** = Raw `tl::functions` / `tl::types` available (caller builds state/logic); **No** = Not supported by library.
 
-- [x] Search messages on the server in the open chat.
-- **MAYBE** [~] Filter search by sender, attachment type, or date range. Basic search exists; the full official-client filter set is not confirmed.
-- **MAYBE** [ ] Search messages across all chats.
-- [x] React to messages with reactions allowed in the chat, remove your reaction, and view counts.
-- [x] Pin or unpin messages when Telegram permissions allow it.
-- [x] Copy links to messages in supergroups and channels.
-- [x] Open links from messages in the system application for web, email, phone, and `tg:` links.
-- **MAYBE** [~] Display mentions and hashtags; dedicated navigation and typing suggestions were not found.
-- **MAYBE** [ ] Comment on channel posts through the linked discussion group.
-- **MAYBE** [ ] Vote in polls and quizzes or manage polls you created.
-- **MAYBE** [ ] Reply as a channel or anonymous administrator.
-- **PARTIAL** [~] Edit sent media, albums, and captions. `e` edits (or removes) the caption of your own media message; replacing the media itself and albums are not supported.
-- **MAYBE** [ ] Report or translate a message.
+| Protocol Domain | Upstream `grammers` (`ad228a5`) | Upstream `td` (`1.8.73`) | `tgrs-engine` (wired) | `tgrs-tdlib` (wired) | Key Implementation Delta in `tgrs` |
+| --- | --- | --- | --- | --- | --- |
+| **Phone / Code / 2FA / Sign-up / Resend** | HL + TL | HL (`AuthManager`) | `[x]` | `[x]` | `tgrs-engine` also fetches nearest-DC country & supports `leaves_qr = true`. |
+| **QR Login** | TL (`auth.exportLoginToken`) | HL (`requestQrCodeAuthentication`) | `[x]` | `[x]` | `tgrs-tdlib` sets `leaves_qr = false` (cannot return to phone while QR active). |
+| **Email Login / Verification** | TL (`auth.sendCode` / `account.verifyEmail`) | HL (`AuthManager`) | `[ ]` | `[x]` | **`tgrs-engine` bug**: reports `email_login: true` but returns `501`. |
+| **Passkeys (WebAuthn)** | TL (Layer 237) | HL (`AuthManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Cloud 2FA Password CRUD** | TL (`account.updatePasswordSettings`) | HL (`PasswordManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Active Sessions & Unconfirmed Alerts** | TL (`account.getAuthorizations`) | HL (`AccountManager`) | `[x]` | `[x]` | `tgrs-engine` omits `device_kind` and `is_password_pending`. |
+| **Connected Websites** | TL (`account.getWebAuthorizations`) | HL (`AccountManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Dialogs / Chat List & Pagination** | HL (`iter_dialogs`) + TL | HL (`DialogManager`) | `[~]` | `[x]` | **`tgrs-engine` gap**: no pagination beyond 100 chats; never populates `BasicGroupRecord`/`SupergroupRecord` (`is_forum` stays `false`). |
+| **Custom Chat Folders (Filters)** | TL (`messages.getDialogFilters`, `chatlists.*`) | HL (`DialogFilterManager`) | `[ ]` | `[ ]` | `Store::set_chat_positions` drops `TdChatList::Folder(_)`. |
+| **History, Replies & Pinned Messages** | HL + TL | HL (`MessagesManager`) | `[~]` | `[x]` | `tgrs-engine` caps pinned fetch at 50 without pagination. |
+| **Text Entities & Markdown Send/Receive** | HL (`parsers` feature) + TL | HL (`parseMarkdown` / `FormattedText`) | `[ ]` | `[x]` | **`tgrs-engine` gap**: ignores incoming `m.entities` and sends `entities: None`. |
+| **Send Text / Silent / Albums / Filenames** | HL (`send_message`, `send_album`) + TL | HL (`MessagesManager`) | `[~]` | `[x]` | **`tgrs-engine` gaps**: ignores `to.silent`, no `sendMultiMedia` albums, drops filenames & MIME types, breaks `SendAs::Photos` partitioning. |
+| **Edit Text & Media Captions** | HL (`edit_message`) + TL | HL (`MessagesManager`) | `[~]` | `[x]` | **`tgrs-engine` gap**: no Markdown; locally clobbers media attachment on caption edit until reload. |
+| **Delete & Forward Messages** | HL + TL | HL (`MessagesManager`) | `[~]` | `[x]` | **`tgrs-engine` bug**: `forward_messages` returns forwarded count while `tgrs-tdlib` returns failed count; both enforce `can_be_forwarded`. |
+| **Auto-Delete Timers & Self-Destruct Media** | TL (`ttl_period`, `ttl_seconds`) | HL (`MessagesManager`) | `[x]` | `[x]` | `tgrs-engine` strips self-destructing media (never downloads) and runs 30s expiry reaper + history reconciliation (`COMPLIANCE.md`). |
+| **Scheduled Messages** | TL (`schedule_date`, `getScheduledHistory`) | HL (`MessagesManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Cloud Drafts (Write + Live Sync)** | TL (`messages.saveDraft`) | HL (`DraftMessageManager`) | `[~]` | `[x]` | `tgrs-engine` writes drafts but ignores incoming `UpdateDraftMessage`. |
+| **Search (Chat, Global, Shared Media, Mentions)** | HL + TL | HL (`MessageQueryManager`) | `[~]` | `[x]` | **`tgrs-engine` bug**: `next_unread_mention` queries `InputMessagesFilterEmpty` instead of `messages.getUnreadMentions`. |
+| **Reactions (Available, Toggle, Custom, Paid)** | HL (`send_reactions`) + TL | HL (`ReactionManager`) | `[~]` | `[x]` | **`tgrs-engine` gap**: hardcoded 6 emojis, unreact wipes all reactions, drops custom/paid reactions. |
+| **Polls, Quizzes & Checklists** | TL (`messages.sendVote`, `todos`) | HL (`PollManager`, `MessagesManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Stickers, Custom Emoji & GIFs** | TL (`messages.getAllStickers`, `getSavedGifs`) | HL (`StickersManager`, `AnimationsManager`) | `[ ]` | `[x]` | **`tgrs-engine` stub**: `send_sticker` sends emoji text; `get_sticker_set` returns empty `Vec`. |
+| **Inline Bots & Bot Keyboards / WebApps** | HL (`inline_query`) + TL | HL (`InlineQueriesManager`, `CallbackQueriesManager`, `WebAppManager`) | `[~]` | `[~]` | Both support `@bot query` (no callbacks/keyboards/WebApps); `tgrs-engine` omits thumbnails/GIF types & ignores `silent`. |
+| **Forum Topics (Read & Manage)** | TL (`messages.getForumTopics`, `createForumTopic`) | HL (`ForumTopicManager`) | `[~]` | `[~]` | Read-only in `tgrs-tdlib`; broken detection in `tgrs-engine` (`is_forum` never set; topic `last_message`/`draft` empty). |
+| **Profile Load & Edit** | TL (`users.getFullUser`, `account.updateProfile`) | HL (`UserManager`, `ChatManager`) | `[~]` | `[x]` | `tgrs-engine` omits `bot_description`, `birthdate`, basic-group `members`, and `is_forum`. |
+| **Contacts CRUD** | TL (`contacts.*`) | HL (`UserManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Privacy Rules & Read Date** | TL (`account.getPrivacy`, `setPrivacy`) | HL (`PrivacyManager`) | `[~]` | `[x]` | **`tgrs-engine` critical stub**: `show_read_date` works, but `privacy_settings` returns hardcoded defaults and `set_privacy_rules` ALWAYS sends `AllowAll`! |
+| **Notification Settings (Scopes & Per-Chat)** | TL (`account.getNotifySettings`) | HL (`NotificationSettingsManager`) | `[~]` | `[x]` | `tgrs-engine` ignores `chat_id` overrides and treats `Mentions`/`PinnedMessages` as no-ops. |
+| **Blocking & Reporting** | TL (`contacts.block`, `messages.report`) | HL (`DialogManager`, `MessagesManager`) | `[~]` | `[x]` | **`tgrs-engine` stub**: blocking works; `report_chat` makes no RPC and immediately returns `Done`. |
+| **Groups/Channels Admin, Invite Links, Stats** | HL (basic kick/ban/admin) + TL | HL (`ChatManager`, `DialogParticipantManager`, `DialogInviteLinkManager`, `StatisticsManager`) | `[ ]` | `[ ]` | `tgrs-engine` also fails to leave basic groups properly (uses `deleteHistory` instead of `deleteChatUser`). |
+| **Sponsored Messages** | TL (`messages.getSponsoredMessages`) | HL (`SponsoredMessageManager`) | `[x]` | `[x]` | Both wired behind default-on `sponsored-messages` feature (`COMPLIANCE.md`). |
+| **Stories** | TL (`stories.*`) | HL (`StoryManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Calls, Group Calls & Live Streams** | TL (`phone.*`) | HL (`CallManager`, `GroupCallManager` + `tde2e`) | `[ ]` | `[ ]` | Not wired in either adapter (external WebRTC/`tgcalls` also needed). |
+| **Translation & Voice Transcription** | TL (`messages.translateText`, `transcribeAudio`) | HL (`TranslationManager`, `TranscriptionManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Payments, Stars, Gifts, TON Wallet, Passport, Business** | TL (`payments.*`, `account.*`, `fragment.*`) | HL (`StarManager`, `StarGiftManager`, `TonWalletManager`, `SecureManager`, `BusinessManager`) | `[ ]` | `[ ]` | Not wired in either adapter. |
+| **Downloads, Cache & Storage Stats** | HL (chunk iter, no CDN/queue) | HL (`DownloadManager`, `StorageManager`) | `[x]` | `[x]` | `tgrs-engine` lacks CDN redirect support (`501`). |
+| **Live Update Coverage** | `UpdatesReceiver` (raw TL) | Full domain `Update` stream | `[~]` | `[x]` | `tgrs-engine` lacks live updates for drafts, pins, folders, topics, chat title/photo, unread mentions, block list. |
 
-## 4. Media and files
+---
 
-### Receiving and sending
+## Part II — Comprehensive `tdesktop` (`v7.5.4+`) vs. `tgrs` Feature Matrix
 
-- [x] Select a file path and send the file as a document.
-- [x] Send stickers from recent stickers and installed sets.
-- [x] Download media/files to the downloads directory without overwriting existing files.
-- [x] Open media with the system application (`xdg-open`); executable files and scripts are not run.
-- **PARTIAL** [~] Preview images, static stickers, and thumbnails for video/GIF/video messages/files, depending on the `media-preview` build feature; full playback uses an external application.
-- **PARTIAL** [~] Show voice/video messages and audio as attachments that can be opened in an external player; recording and playback inside the client are unavailable.
-- **NOT PLANNED** [ ] Use the camera or gallery, or record a voice/video message.
-- **NOT PLANNED** [ ] Send photos/videos with an editor for cropping, drawing, compression, and captions.
-- **PARTIAL** [~] Send media groups/albums, search GIFs, or search media inline. Several files (dropped, pasted or attached with `a` in the upload explorer) are sent as albums of documents, up to 10 each; photo/video albums (compressed), GIF search and inline media search are not supported.
-- [x] Drag files with the mouse or paste images from the clipboard. Files dropped on the terminal (pasted as paths) are attached to the prompt, and `alt+v` attaches the files or the image on the clipboard; it depends on the terminal pasting dropped files' paths.
-- **PARTIAL** [~] Pause, resume, cancel, or prioritize downloads; use a unified download manager. Leader `t` lists downloads with progress; `p` pauses/resumes, `x` cancels and `enter` opens. Priorities, uploads and keeping the list across restarts are not supported.
-- **PARTIAL** [~] Configure auto-downloads, traffic limits, photo/video quality, and cache cleanup. `[media]` turns automatic chat previews off or limits their size and trims the cache at startup by size and age; leader `S` shows the storage used per chat and clears the whole cache or one chat's files. Traffic limits/network statistics and photo/video quality aren't supported (TDLib offers no upload quality setting for documents).
-- **NOT PLANNED** [ ] Stream video/audio or use a built-in document viewer.
+### 1. Account, Authentication & Security
 
-### Stickers, GIFs, and emoji
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Welcome / Intro landing screen | `intro/intro_start.cpp` | `—` | `—` | `[x]` | `[x]` | `[ ]` | TUI uses CLI stdin auth before starting UI. |
+| Phone number sign-in + country picker & formatting | `intro/intro_phone.cpp`, `countries/` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | Full searchable country picker & formatting in all 4 GUIs (`tgrs-core::countries`); TUI prompts plain phone on stdin. |
+| QR code sign-in + switch QR ↔ Phone | `intro/intro_qr.cpp` | `[x]` | `[~]` | `[x]` | `[x]` | `[~]` | `tgrs-tdlib` sets `leaves_qr = false` (no back-to-phone while QR active); TUI renders Unicode half-block QR on stdin. |
+| Login code entry + resend via SMS / call | `intro/intro_code.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | SMS resend button wired in all 4 GUIs; TUI stdin has no resend action. |
+| Email login / email verification code | `intro/intro_email.cpp`, `window/window_setup_email.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` returns `501` despite advertising `email_login: true`. |
+| 2FA cloud password sign-in (SRP + hint + mask toggle) | `intro/intro_password_check.cpp` | `[x]` | `[x]` | `[x]` | `[~]` | `[x]` | **`tgrs-xilem` gap**: 2FA input is unmasked and has no eye toggle (`rune`/`egui`/`gpui` mask + eye toggle; TUI masks `*`). |
+| New account sign-up (first & last name) | `intro/intro_signup.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all layers (Terms of Service acceptance popup not shown). |
+| Back navigation across sign-in steps | `intro/intro_widget.cpp` | `[x]` | `[~]` | `[x]` | `[x]` | `[ ]` | `tgrs-tdlib` cannot leave QR; TUI stdin has no back step. |
+| Passkeys / WebAuthn sign-in & management (incl. Bluetooth caBLE) | `webauthn/`, `settings/sections/settings_passkeys.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Multi-account support (3 free / 6 Premium, switcher, tray, `Ctrl+1..6`) | `main/main_domain.cpp`, `window/window_main_menu.cpp`, `tray_accounts_menu.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Single session per `database_dir` (workaround: separate `--config`). |
+| Logout command & Logout options dialog | `window/window_logout_box.cpp` | `[x]` | `[x]` | `[x]` | `[~]` | `[~]` | CLI `logout` subcommand only; no in-UI Logout button or options dialog (Add account / Passcode / Clear cache / Change phone). |
+| Local Passcode lock + Auto-lock timer (`Ctrl+L`) | `settings/sections/settings_local_passcode.cpp`, `boxes/auto_lock_box.cpp`, `window/window_lock_widgets.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (`tgrs` only encrypts DB key in OS keychain). |
+| 2FA Cloud Password management (set, change, remove, hint, recovery & login email) | `settings/cloud_password/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (only sign-in check is implemented). |
+| Active Sessions / Devices (list, terminate one/all, unconfirmed alerts, confirm) | `settings/sections/settings_active_sessions.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` omits `device_kind` & `is_password_pending`; neither supports renaming device, auto-terminate inactivity TTL, or per-session calls/secret-chat toggles. |
+| Connected Websites (list & disconnect) | `settings/sections/settings_websites.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Account Self-Destruct TTL (if away for 1/3/6/12/18/24 months) | `settings/sections/settings_privacy_security.cpp` (`privacy/self_destruct`) | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Global Auto-Delete Timer for new chats | `settings/sections/settings_global_ttl.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (only incoming `ttl_period` expiry is honored). |
+| Change phone number & phone validation prompts | `settings/sections/settings_information.cpp`, `settings_main.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Frozen / banned account handling | `boxes/phone_banned_box.cpp`, `showFrozenError` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Local database encryption via OS keychain | `storage/localstorage.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-tdlib` encrypts full DB; `tgrs-engine` encrypts **only `auth_keys`** (chats/messages plaintext in `engine.db`). |
+| Unofficial client disclosure & `recover@telegram.org` | `—` *(tgrs-specific)* | `—` | `—` | `[x]` | `[x]` | `[x]` | Required by Telegram API Terms §2.1 & §2.3 (`Terms: COMPLIANCE.md`). |
 
-- [x] Use recent stickers and installed sets in the picker.
-- **PARTIAL** [~] Display stickers as static images/thumbnails; animated and video stickers do not play.
-- **PARTIAL** [~] Use reactions allowed by the chat; there is no separate emoji panel or search.
-- **MAYBE** [ ] Search for and install sticker sets, manage favorites, and manage sets.
-- **MAYBE** [ ] Use animated/custom emoji, search GIFs, or create GIFs.
-- **NOT PLANNED** [ ] Create or edit stickers, masks, emoji packs, and sets in the app.
+### 2. Profile, Contacts & Privacy
 
-## 5. Groups, forums, and channels
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| View own & peer profiles (name, username, phone, bio, status, birthday) | `info/profile/*` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` omits `bot_description`, `birthdate`, secondary/collectible usernames. |
+| Edit own First Name, Last Name, Bio, editable Username | `settings/sections/settings_information.cpp`, `boxes/username_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired end-to-end (field-by-field editor). |
+| Collectible / Fragment usernames (toggle, reorder) | `boxes/peers/edit_peer_usernames_list.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Displayed read-only in TDLib; cannot toggle/reorder. |
+| Upload / change / delete profile photo, video, or emoji avatar; browse photo gallery | `info/userpic/`, `api/api_peer_photo.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Edit Birthday & birthday contact suggestions | `settings/sections/settings_information.cpp`, `history/view/media/history_view_birthday_suggestion.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Read-only display in TDLib only. |
+| Personal channel on profile | `settings/sections/settings_information.cpp` (`edit/channel`) | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Profile accent color, background emoji & Emoji Status | `boxes/peers/edit_peer_color_box.cpp`, `info/profile/info_profile_emoji_status_panel.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Saved Music on profile | `info/saved/info_saved_music_widget.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Shareable profile QR code & phone number spoiler toggle | `info/profile/info_profile_qr_link.cpp`, `info_profile_phone_menu.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Contacts list (`Ctrl+J`), Add / Edit / Delete / Share contact | `boxes/contacts_box.cpp`, `boxes/add_contact_box.cpp`, `boxes/peers/edit_contact_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Contact personal notes (`My Notes`) & suggest userpic/birthday to contact | `history/view/media/history_view_userpic_suggestion.cpp`, `window_peer_menu_contact.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Find user / group / channel by `@username` or `t.me/` link | `api/api_peer_search.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired (`FindChat` overlay / `n` in TUI). |
+| Block / Unblock user & view Blocked Users list | `settings/sections/settings_blocked_peers.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` loads single page (limit 100); `tgrs-tdlib` paginates all. |
+| Privacy rules (9 core: Last Seen, Phone, Find by Phone, Photo, Bio, Birthday, Forwards, Calls, Invites) | `settings/sections/settings_privacy_security.cpp`, `boxes/edit_privacy_box.cpp` | `[ ]` | `[x]` | `[~]` | `[~]` | `[~]` | **`tgrs-engine` critical stub**: returns defaults and `set_privacy_rules` ALWAYS sends `AllowAll`. In `tgrs-app`, exceptions can only add/remove the currently open private chat's user (no general user/group picker). |
+| Extended Privacy rules (Voice Messages, Messages/Non-Contacts/Paid Stars, P2P Calls, Gifts, Saved Music) | `settings/sections/settings_privacy_security.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Hide Read Time (`show_read_date`) | `settings/sections/settings_privacy_security.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in both backends (`account.setGlobalPrivacySettings`). |
+| Auto-archive & mute new non-contact chats | `settings/sections/settings_privacy_security.cpp` (`privacy/archive_and_mute`) | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Sensitive content filter toggle, Clear payment/shipping info, Suggest frequent contacts, File open confirmations | `settings/sections/settings_privacy_security.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 
-### Participation and administration
+### 3. Window Shell, Layout, Multi-Window & Navigation
 
-- [x] Read and send messages in accessible groups and channels.
-- [x] Read and send messages in an open forum topic.
-- [x] Show unread status, mentions, and pinned messages when present in the available data.
-- **MAYBE** [ ] Create groups/channels, invite members, and manage invite links.
-- **MAYBE** [ ] View members, roles, admins, and permissions; remove or restrict members.
-- **MAYBE** [ ] Configure group permissions, slow mode, anti-spam, and new-member approval.
-- **MAYBE** [ ] Change a group/channel description, avatar, visibility, address, or type.
-- **MAYBE** [ ] Manage owners, administrators, and the action log.
-- **MAYBE** [ ] Post as a channel, add an admin signature, and schedule posts.
-- **MAYBE** [ ] View group/channel statistics, reactions, and views.
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2-column layout (Sidebar + Chat) | `mainwidget.cpp`, `window/window_columns.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Full pane ordering & visibility customizable via `theme.toml` `[panels]`. |
+| Persistent 3rd column (Right Info Panel) & centered modal overlays | `info/info_wrap_widget.cpp` | `—` | `—` | `[x]` | `[x]` | `—` | Configurable via `[panels.info] mode = "modal" \| "panel"` (`modal` keeps Profile in 3rd col & non-profile overlays centered). |
+| Interactive resizable panel splitter (`ResizeArea`) | `ui/resize_area.h` | `—` | `—` | `[ ]` | `[ ]` | `[x]` | All 4 GUIs have fixed widths from `theme.toml`; TUI supports keyboard resizing (`Alt+Arrows`). |
+| Vertical / Horizontal Folders Rail | `window/window_filters_menu.cpp`, `settings_folders.cpp` | `—` | `—` | `[x]` | `[x]` | `[~]` | Vertical rail in all 4 GUIs (side/order configurable via `theme.toml`); TUI cycles folders via `[`/`]`. Horizontal top-bar mode not wired. |
+| Forum topics sub-column + compact chat avatar strip | `dialogs/dialogs_main_list.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | `topics_avatar_strip` wired in all 4 GUIs (`tgrs-xilem` strip is initials-only); TUI uses a separate side pane. |
+| Multi-window / separate chat, archive & news windows (`Ctrl+Click`, restore windows, `Ctrl+Shift+T`, `Ctrl+Shift+W`) | `window/window_separate_id.cpp`, `window_saved_windows.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | Single-window only across all GUIs. |
+| Chat preview peek (`Ctrl+]`) | `window/window_chat_preview.cpp`, `history/view/history_view_chat_preview.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Main Menu drawer (Profile, Bots, Create Group/Channel, Contacts, Calls, Saved, Wallet, News, Settings, Night Mode, Version) | `window/window_main_menu.cpp` | `—` | `—` | `[~]` | `[~]` | `[~]` | `Overlay::MainMenu` exposes My Profile, Saved Messages, Search All Chats, Find `@username`, Downloads, Settings. Missing Create Group/Channel, Contacts, Calls, Wallet, News, Night Mode toggle, Accounts accordion. |
+| Pull-to-next-unread-channel | `history/history_view_pull_to_next_channel.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| `tg://` & `t.me/` deep links router (settings, proxies, themes, folders, invites, messages, phones, gifts) | `core/deep_links/*`, `core/local_url_handlers.cpp` | `[ ]` | `[ ]` | `[~]` | `[~]` | `[~]` | Only `t.me/<username>` lookup in `FindChat` and opening links externally via OS handler. |
+| Top bar promo / action suggestions (birthday, unconfirmed auth, userpic, low credits, auctions) | `dialogs/suggestions/*`, `dialogs/dialogs_top_bar_suggestion.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Only unconfirmed sign-in alerts shown in status/toast (`NewSignIn`). |
+| Adaptive narrow / single-column responsive layout | `window/window_adaptive.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Fixed multi-panel layout; no narrow-window single-column stack switching. |
 
-### Topics and discussions
+### 4. Chat List, Folders, Archive, Saved Messages, Communities & News
 
-- [x] View forum topics and switch between them.
-- **PARTIAL** [~] Display topic messages and notification indicators; topic management is limited.
-- **MAYBE** [ ] Create, rename, close, delete, or pin topics in the UI.
-- **MAYBE** [ ] Configure notifications for each topic.
-- **MAYBE** [ ] View channel-post discussions and comments, and navigate between a channel and its discussion group.
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Virtualized chat list with avatars, online dot, unread/muted/`@` badges, draft prefix, read receipts | `dialogs/dialogs_inner_widget.cpp`, `dialogs_row.cpp` | `[~]` | `[x]` | `[x]` | `[~]` | `[x]` | `tgrs-engine` doesn't paginate past 100 chats or update unread mention counts live; `tgrs-xilem` renders initials-only avatars. |
+| Pin / Unpin chats & Reorder pinned chats | `dialogs/dialogs_pinned_list.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` writes pins/order but doesn't process live `UpdateDialogPinned` from other devices. |
+| Mute / Unmute chat (forever vs timed: 1h / 8h / 2d / custom) | `menu/menu_mute.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Only mute forever / unmute toggle; no timed mute durations. |
+| Archive / Unarchive chat & Archive settings (keep archived, show in menu vs list, collapse/expand) | `dialogs/dialogs_archive_slide.cpp`, `window/window_peer_menu.cpp` | `[~]` | `[x]` | `[~]` | `[~]` | `[~]` | Archive/unarchive works (`tgrs-engine` misses live `UpdateFolderPeers`); no archive behavior settings or collapsible top row. |
+| Mark chat read / unread | `menu/menu_mark_as_read.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` does not clear unread mentions when marking read. |
+| Clear chat history (self / everyone) & Leave / Delete chat | `window/window_peer_menu.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` does not properly leave basic groups (`deleteChatUser`). |
+| Right-click chat context menu | `dialogs/dialogs_inner_widget.cpp`, `window/window_peer_menu.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | `tgrs-xilem` renders context menu in `Panel::Info` instead of cursor popover. |
+| Bulk multi-chat selection & batch actions | `dialogs/dialogs_selection.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Dialog quick actions (hover/swipe button for pin/mute/archive/read/delete) | `dialogs/dialogs_quick_action.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Built-in folder filters (`All`, `Unread`, `Personal`, `Groups`, `Channels`, `Archived`) | `dialogs/dialogs_widget.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Client-side filters over loaded `Main`/`Archive` lists. |
+| Server-synced Custom Chat Folders (create, edit, delete, reorder, include/exclude rules, folder tags, shareable invite links) | `settings/sections/settings_folders.cpp`, `boxes/filters/*`, `api/api_chat_filters.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (`Store::set_chat_positions` ignores `TdChatList::Folder`). |
+| Saved Messages chat (`Ctrl+0`) | `data/data_saved_messages.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Opens self chat; no Saved Messages sublists ("View as Chats") or message Tags. |
+| Saved Messages sublists ("View as Chats") & Saved Message Tags | `info/saved/info_saved_sublists_widget.cpp`, `history_view_self_forwards_tagger.cpp`, `dialogs_search_tags.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Communities (grouped chats, manage community, join requests) | `dialogs/dialogs_community_*`, `boxes/peers/community_box.cpp`, `info/community/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Telegram News Feed (channels feed, interests, hidden channels, translate) | `dialogs/dialogs_news_*`, `settings/sections/settings_news.cpp`, `api/api_news_feed.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Local chat list filter search | `dialogs/dialogs_widget.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Fuzzy search via `nucleo-matcher` (`Ctrl+K`). |
+| Cross-chat global message search | `dialogs/dialogs_inner_widget.cpp`, `api/api_messages_search.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all 5 frontends (`tgrs-engine` adds offline SQLite substring fallback). |
+| Global search tabs (Channels / Discover, Apps, Public Posts, Global Media, Downloads, Hashtags) | `dialogs/dialogs_search_posts.cpp`, `dialogs_search_tags.cpp`, `info/global_media/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Only flat message search + `@username` lookup exist. |
+| In-chat message search + Search by Sender + Search by Date calendar | `history/view/controls/history_view_compose_search.cpp`, `dialogs_search_from_controllers.cpp`, `data_search_calendar.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Text search + click-to-jump works (`Ctrl+F`); **no** filter by sender or date calendar. |
 
-## 6. Notifications and presence
+### 5. Chat Timeline, Message Interactions & Context Menu
 
-- [x] Show desktop notifications for new messages when the `notifications` feature is enabled.
-- [x] Respect server-side chat notification settings, including mute and hidden previews.
-- [x] Suppress notifications for the currently active chat. `[notifications]` adds a sound, quiet hours, click-to-open and the unread count in the terminal's title.
-- **PARTIAL** [~] Configure sounds, per-user/group/channel settings, and a do-not-disturb schedule. Leader `N` changes Telegram's settings for private chats, groups, channels and the open chat (notifications, previews, mentions, pinned messages); `quiet_hours` is a daily do-not-disturb span and `sound` a freedesktop sound for every notification. Telegram's own notification sounds, per-chat sounds, timed mutes from the popup and story notifications are not supported.
-- [x] Control previews, badge/count, and notification actions. Previews per scope or chat (`N`) and for every notification (`show_preview`); `unread_in_title` puts the unread count in the terminal's title; clicking a notification opens its chat (`open_on_click`). Reply or mark-as-read buttons in notifications are not supported.
-- [x] Show a contact's online/last-seen status when Telegram provides it.
-- **PARTIAL** [~] Set your status, last-seen visibility, privacy exceptions, and read/typing indicators. Leader `P` sets who sees your last seen time, phone number, photo, bio, birthday and forward link, and who can call, invite or find you, with the open private chat's person as an exception (exceptions from other apps are kept), and hides your read time; others' typing, recording and uploads show in the chat title, and tgrs always reports online and typing status per Telegram API terms 1.4. Emoji statuses, group exceptions and picking people outside the open chat are not supported.
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Virtualized timeline + load older & newer history | `history/view/history_view_list_widget.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Bounded 500-msg sliding window in `OpenChatMessageStore`. |
+| Date separator pills & Unread messages divider | `history_view_service_message.cpp`, `history_view_element.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Driven by `last_read_inbox_message_id`. |
+| Consecutive message grouping, asymmetric corners & bubble tails | `history/view/history_view_message.cpp` | `—` | `—` | `[x]` | `[x]` | `[~]` | Configurable `group_window_secs` & `bubble_tails` in all 4 GUIs; TUI uses hardcoded 420s flat grouping. |
+| Incoming group sender avatar beside last grouped bubble | `history/view/history_view_message.cpp` (`msgPhotoSize = 33px`) | `—` | `—` | `[~]` | `[~]` | `—` | **Initials-only** in all 4 GUIs (`MessageVm` has no sender avatar photo path). |
+| Inline text selection (drag, double-click word, triple-click all) & `Ctrl+C` | `history/view/history_view_copy_selection.cpp` | `—` | `—` | `[x]` | `[x]` | `[ ]` | Works in all 4 GUIs; TUI copies whole message(s) only. |
+| Multi-select messages (`Ctrl+Click`, drag across rows, `v` in TUI) + action bar (Forward/Copy/Delete) | `history/view/history_view_top_bar_widget.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | GUI header bar deletes for everyone; no bulk "Send Now" (no scheduled msgs). |
+| Double-click message row to quick-reply / quick-react | `history/view/history_view_quick_action.cpp` | `—` | `—` | `[~]` | `[~]` | `[ ]` | Double-click quick-reply wired in all 4 GUIs; configurable quick-react / hover corner buttons missing. |
+| Clickable reply quote -> jump & highlight + Reply-return stack (`↩` / `Ctrl+Click` `↓`) | `history_view_reply.cpp`, `history_view_corner_buttons.cpp` | `[x]` | `[x]` | `[x]` | `[~]` | `[~]` | `tgrs-xilem` omits `Ctrl+Click` force-bottom on corner button; TUI has jump-to-reply without return stack button. |
+| Quote & Reply (selected text fragment) | `history_view_rich_quote.cpp`, `history_view_context_menu.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[ ]` | All 4 GUIs expose "Quote & Reply" in context menu, but `TdMessageReplyTo` does not pass Telegram's native `InputTextQuote` (prefixes plain text or replies without server quote metadata). |
+| Reply to message in another chat / Reply to Story / Reply to Poll option / Checklist item | `history_view_reply.cpp`, `api_forward_reply.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Story reply reference displayed read-only; cannot compose cross-chat/story/poll/checklist replies. |
+| Pinned message strip under header + Pinned list drawer + Pin/Unpin | `history_view_pinned_bar.cpp`, `history_view_pinned_section.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` caps pinned fetch at 50; no "Pin silently / for both sides" prompt. |
+| Floating corner buttons (`↓`/`↩` + unread badge, `@` unread mentions, unread reactions `♥`) | `history_view_corner_buttons.cpp` | `[~]` | `[x]` | `[~]` | `[~]` | `[~]` | `↓`/`↩` & `@` wired (`tgrs-engine` `@` jump is broken; `tgrs-xilem` lacks `Ctrl+Click`); unread reactions corner button missing. |
+| Forwarded-from header & Forward picker (multi-select, hide sender, hide caption, to forum topic) | `history_view_message.cpp`, `boxes/share_box.cpp` | `[~]` | `[x]` | `[~]` | `[~]` | `[~]` | Single/multi forward + "Hide sender name" (`send_copy`) wired (`tgrs-engine` return-count mismatch; TUI hides forward header in message widget). Missing: hide caption, pick destination forum topic, forward comment. |
+| Edit message text / caption & Replace sent media | `api/api_editing.cpp`, `history_view_compose_media_edit_manager.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Edit text & caption works (`tgrs-engine` drops Markdown & clobbers media locally until reload); replacing media file/photo is missing. |
+| Delete messages (for me / for everyone) | `boxes/delete_messages_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all layers. |
+| Copy message link (supergroups & channels) | `history_view_context_menu.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all layers. |
+| Copy image / Save image / Save file / Copy filename / Show in folder | `history_view_context_menu.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | `SaveMedia` downloads to `download_dir`; missing Copy image to clipboard, Copy filename, Save-As dialog, and Show in folder. |
+| Report message / chat (multi-step reason & text) | `boxes/report_messages_box.cpp`, `api/api_report.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[x]` | **`tgrs-engine` stubbed**: makes no RPC and immediately returns `Done`. |
+| Translate single message & Full-chat auto-translate bar | `boxes/translate_box.cpp`, `history_view_translate_bar.cpp`, `history_translation.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Fact-checks (display & edit) | `data/components/factchecks.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Channel post view count, author signature, & "Comments (N)" footer button | `history_view_reply_button.cpp`, `api/api_views.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Message Read-By member list (small groups) | `history_view_context_menu.cpp` (`read_metrics`) | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Sponsored messages (display, view/click reporting, disclosure, hide/Premium) | `menu/menu_sponsored.cpp`, `boxes/about_sponsored_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | Wired behind default-on `sponsored-messages` (`Terms: COMPLIANCE.md`); TUI card is non-interactive. |
+| Disappearing / View-once media & per-chat Auto-Delete timer (`menu_ttl`) | `chat_helpers/ttl_media_layer_widget.cpp`, `menu/menu_ttl.cpp`, `boxes/self_destruction_box.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Incoming `ttl_period` expiry & view-once phone redirect handled (`Terms: COMPLIANCE.md`); setting per-chat auto-delete timer or sending TTL media is missing. |
+| Content protection / Disable Sharing in private chats & Request Enable Sharing | `history/view/media/history_view_no_forwards_request.cpp`, `core/core_screenshot_protection.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Enforces `can_be_forwarded` on outgoing forwards (`Terms: COMPLIANCE.md`); private-chat Disable Sharing toggle & OS screenshot protection missing. |
+| Message right-click context menu & icons | `history/view/history_view_context_menu.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | Cursor popup + icons in `rune`/`egui`/`gpui`; `tgrs-xilem` renders in `Panel::Info`. |
 
-## 7. Calls and live streams
+### 6. Rich Text Entities, Formatting & Message Content Types
 
-- **NOT PLANNED** [ ] Make private voice and video calls.
-- **NOT PLANNED** [ ] Make group calls, share a screen, manage participants, or use in-call reactions.
-- **NOT PLANNED** [ ] Join voice/video chats in groups.
-- **NOT PLANNED** [ ] Stream live in channels, connect OBS/RTMP, or manage a stream.
-- **NOT PLANNED** [ ] Record calls/streams or access recordings.
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bold, Italic, Underline, Strikethrough | `api/api_text_entities.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` ignores `m.entities` on receive and sends `entities: None` on send. |
+| Inline `code` & Fenced `pre` code blocks (language label, syntax highlighting, per-block Copy) | `api/api_text_entities.cpp`, `core/core_syntax_highlighting.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | TDLib renders monospace style & message-level `CopyCode` menu action; **no** syntax highlighting, language badge, or per-block Copy button. |
+| Text Spoilers (obscured + click-to-reveal) | `api/api_text_entities.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[~]` | Works in all 4 GUIs (with TDLib); TUI only dims text (`Modifier::DIM`), does not hide it. |
+| Blockquotes & Expandable/Collapsible Blockquotes | `api/api_text_entities.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | Rendered as `dim` text; no quote bar border or collapsible expand/collapse toggle. |
+| URLs, Custom TextUrls, Emails, Phones, Mentions, MentionNames, Hashtags, Cashtags, BotCommands | `api/api_text_entities.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | Styled in TDLib, **not individually clickable inline** in text (links open via `link_card`, `bare_link`, or `OpenLink` menu; mentions/hashtags/bot commands not clickable). |
+| Custom Emoji entities, FormattedDate, BankCard, TonAddress | `api/api_text_entities.cpp`, `history_view_custom_emoji.cpp` | `[ ]` | `[~]` | `[ ]` | `[ ]` | `[ ]` | `tgrs-tdlib` parses `BankCard`/`TonAddress` as links; Custom Emoji & FormattedDate entities are not rendered. |
+| Photos, Videos, Animations (GIF), Audio, Voice, VideoNote, Documents | `history/view/media/*` | `[x]` | `[x]` | `[x]` | `[~]` | `[x]` | Inline thumbnails + external open (`Policy: DECISIONS.md`). `tgrs-xilem` photo previews aren't clickable; no audio waveforms, video duration overlays, or media spoilers. |
+| Stickers (static WebP, animated TGS/Lottie, video WebM) | `history_view_sticker.cpp`, `chat_helpers/stickers_lottie.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Static/thumbnail bare sticker bubbles render; TGS/Lottie & WebM stickers do not animate in timeline. |
+| Grouped Media Albums (collage grid layout) | `history/view/media/history_view_media_grouped.cpp`, `ui/grouped_layout.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `media_album_id` not stored; each album item renders as a separate message bubble. |
+| WebPage rich link preview cards | `history/view/media/history_view_web_page.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[ ]` | Large/square thumbnail cards in all 4 GUIs; omitted in TUI. |
+| Instant View (IV) rich articles & IV Editor | `iv/*`, `iv/editor/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Interactive Polls & Quizzes (vote, retract, close, add option, results, media in polls) | `history_view_poll.cpp`, `boxes/create_poll_box.cpp`, `info/polls/`, `poll/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Interactive Checklists / To-Do Lists | `history_view_todo_list.cpp`, `boxes/edit_todo_list_box.cpp`, `api/api_todo_lists.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Locations, Live Locations & Venues (map preview & picker) | `history_view_location.cpp`, `history_location_manager.cpp`, `data/components/location_pickers.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Contact cards (display & add contact) | `history_view_contact.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Animated Dice / Darts / Slot Machine & Large Animated Emoji | `history_view_dice.cpp`, `history_view_slot_machine.cpp`, `history_view_large_emoji.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Games, Invoices, Giveaways, Paid Media, Gifts, Suggested Posts, Welcome Messages, Streamed Bot Drafts, Theme Documents | `history/view/media/*`, `history_streamed_drafts.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (rendered as empty/unsupported/`[service]`). |
+| Call / Video Chat history service messages | `history_view_call.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | `tgrs-tdlib` formats text lines for calls/video chats; `tgrs-engine` shows `[service]`. |
 
-## 8. Stories, bots, Mini Apps, and commerce
+### 7. Composer, Attachments, AI Compose, Scheduling & Voice Recording
 
-### Stories and live content
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Multiline composer (`Enter` send / `Shift+Enter` newline, configurable `Ctrl+Enter`) | `history/view/controls/history_view_compose_controls.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Works in all 5 frontends; configurable `Ctrl+Enter` to send toggle missing. |
+| `Up` arrow in empty composer edits last own message | `history_view_compose_controls.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[ ]` | Works in all 4 GUIs; missing in TUI. |
+| Formatting shortcuts (`Ctrl+B/I/Shift+X/M/P`) & Markdown parse | `ui/widgets/fields/input_field.cpp` | `[ ]` | `[x]` | `[x]` | `[~]` | `[ ]` | Selection-aware in `rune`/`egui`/`gpui`; `tgrs-xilem` wraps whole composer (`format_all`); `tgrs-engine` ignores Markdown on send. Missing `Ctrl+U` (underline), `Ctrl+Shift+N` (clear), create-link, blockquote shortcut, Rich Paste toast, Rich Article Editor. |
+| Reply / Edit / Forward banner above composer | `history_view_forward_panel.cpp`, `history_view_rich_draft_preview.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Restores draft on edit cancel; no inline forward-options panel in composer. |
+| WebPage preview controls in composer (disable, above/below, small/large) | `history/view/controls/history_view_webpage_processor.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Cloud draft sync (save on switch + live cross-device updates) | `history_view_compose_draft_writer.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` saves drafts but ignores incoming `UpdateDraftMessage`. |
+| Send silently toggle & right-click Send menu (`Menu::Send`) | `menu/menu_send.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[~]` | **`tgrs-engine` bug**: hardcodes `silent: false` on text, files, inline sends! TUI has `ToggleSilent` keybind (no `Menu::Send`). |
+| Scheduled messages (date/time, "Send when online", repeat, Scheduled section) | `history_view_schedule_box.cpp`, `history_view_scheduled_section.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Message Stash / Queue (`Ctrl+S`) | `history/view/controls/history_view_compose_stash.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Message Effects on send | `menu/menu_send.cpp`, `data_message_reactions.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Send As selector (personal profile / channel / anonymous admin) | `history/view/history_view_top_peers_selector.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Attach files (OS portal + Send as Photos vs Files + caption + albums up to 10) | `boxes/send_files_box.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | **`tgrs-engine` gaps**: no albums, drops filenames/MIME, breaks photo/file split. TUI adds built-in `FileUploadExplorer`. Missing: album reorder (`album_order_box`), media spoiler on send, TTL/view-once on send, folder zip packing, rename file before send. |
+| Drag-and-drop files onto window | `history/view/history_view_drag.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | Window-wide in `rune`/`egui`; chat-pane-only in `gpui`; X11-only in `xilem`; bracketed paste paths in TUI (Unix). |
+| Clipboard image & file paste (`Ctrl+V`) | `history_view_compose_controls.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Wayland data-control (Linux) + Win32 clipboard (Windows); JXL auto-converted to JPEG on `SendAs::Photos`. |
+| Voice & Video message recording (hold/lock, pause/cut/trim, live dictation) | `history/view/controls/history_view_voice_record_*`, `media/audio/media_audio_capture.cpp`, `speech/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Compose with AI / AI Rewrite & Tones | `boxes/compose_ai_box.cpp`, `api/api_compose_with_ai.cpp`, `history_view_compose_ai_*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Autocomplete popups (`@mention`, `#hashtag`, `/command`, `:emoji`, `/quick_reply`) | `chat_helpers/field_autocomplete.cpp`, `emoji_suggestions_widget.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (only `@bot <query>` inline mode exists). |
+| Spellchecker & custom dictionaries | `chat_helpers/spellchecker_common.cpp`, `boxes/dictionaries_manager.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| External `$EDITOR` composition / edit | `—` *(tgrs TUI-specific)* | `—` | `—` | `—` | `—` | `[x]` | Available in `tgrs-ratatui`. |
 
-- **NOT PLANNED** [ ] View, publish, and manage Stories.
-- **NOT PLANNED** [ ] Manage Story reactions, replies, audience, privacy, expiration, and archive.
-- **NOT PLANNED** [ ] Use group/channel Stories and live broadcasts in Stories.
+### 8. Media Viewer, Streaming Player, Photo/Video Editor, Stickers & Storage
 
-### Bots and Mini Apps
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| In-app Media Lightbox (zoom, rotate, album strip, streaming video, PiP, fullscreen, OCR & translate) | `media/view/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | **`Policy: DECISIONS.md`** — strictly external open via XDG portal (`ashpd`) / Windows `ShellExecuteExW`. |
+| In-app Audio & Video Streaming Player (top bar, playlist, speed 0.5x–2.5x, floating round player, media keys) | `media/player/*`, `media/streaming/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | **`Policy: DECISIONS.md`** — delegates to external player. |
+| Photo & Video Editor (crop, rotate, draw, text, stickers, enhance, trim timeline, audio track, custom video cover, GIF editor) | `editor/*`, `history_view_video_cover_uploader.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Voice / Video Message Transcription (cloud Premium + on-device local speech recognition) | `api/api_transcribes.cpp`, `speech/*`, `settings/sections/settings_dictation.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Tabbed Emoji / Stickers / GIFs Picker | `chat_helpers/tabbed_selector.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | `rune`/`egui`/`gpui` open anchored popover; `tgrs-xilem` hijacks `Panel::Info`; TUI has sticker grid popup. **Limitations**: Emoji tab has only 32 hardcoded emojis (no full Unicode/search/skin tones/Custom Emoji); GIF tab has 10 hardcoded `@gif` chips (no saved GIFs); Stickers broken in `tgrs-engine`. |
+| Sticker Pack management (install, archive, reorder, favorites, search trending, Sticker Pack Creator) | `settings/sections/settings_stickers.cpp`, `boxes/sticker_creator_box.cpp`, `sticker_pack_creator_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Read-only installed/recent list in `tgrs-tdlib` only. |
+| Custom notification ringtones | `boxes/ringtones_box.cpp`, `api/api_ringtones.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Auto-download settings (per Private/Groups/Channels × Photo/Video/File/Voice/Round/Music/GIF size limits) | `boxes/auto_download_box.cpp`, `data/data_auto_download.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Global `[media] auto_download_previews` & `max_preview_size_mb` in `config.toml` only (no per-scope/per-type UI). |
+| Download path ("Ask every time" / default / temp) & Show in folder | `boxes/download_path_box.cpp` | `—` | `—` | `[~]` | `[~]` | `[~]` | `[app] download_dir` in `config.toml`; no "Ask every time" save dialog or "Show in folder". |
+| Unified Downloads manager (pause, resume, cancel, prioritize, persist across restarts, uploads) | `info/downloads/*`, `data/data_download_manager.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Live downloads list with Pause/Resume/Cancel/Open/Clear finished; no priorities, uploads list, or restart persistence. |
+| Local Storage & Cache management (per-chat breakdown, per-type clear, size/age sliders) | `settings/sections/settings_local_storage.cpp` | `[x]` | `[x]` | `[~]` | `[~]` | `[~]` | Per-chat breakdown + Clear All / Clear Chat wired; size/age auto-trim via `config.toml` (`[media]`), no per-media-type breakdown or UI sliders. |
 
-- **POLISH** [~] Read and send bot messages like regular messages; bot buttons and keyboards are not presented as a fully interactive interface.
-- **MAYBE** [ ] Use bot commands, callback buttons, bot menus, and inline mode.
-- **NOT PLANNED** [ ] Launch Mini Apps/Web Apps and pass user context to them.
-- **NOT PLANNED** [ ] Use in-app payments, confirm purchases, and manage subscriptions.
+### 9. Reactions & Interactive Effects
 
-### Premium, Stars, gifts, and business
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Quick reaction strip in message context menu & clickable reaction pills | `history/view/reactions/*` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` unreact clears all user reactions and drops custom/paid reactions. |
+| Full Reaction Picker (chat-allowed reactions + search) | `history_view_reactions_selector.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` returns hardcoded 6 emojis instead of querying chat-allowed reactions. |
+| Custom Emoji reactions & Multi-reactions (Premium) | `history/view/reactions/*` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | `tgrs-tdlib` renders custom reaction counts with star icon; cannot pick/send custom emoji reactions. |
+| Paid Star reactions | `history_view_paid_reaction_toast.cpp`, `payments/payments_reaction_process.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | `tgrs-tdlib` displays `⭐` count read-only; cannot send paid reactions. |
+| Who-reacted list (`info/reactions_list/`) | `info/reactions_list/`, `api/api_who_reacted.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Reaction notification settings | `settings/sections/settings_notifications_reactions.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Animated emoji interactions (tap-to-sync effects in 1:1 chats) | `history_view_emoji_interactions.cpp`, `chat_helpers/emoji_interactions.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 
-- **NOT PLANNED** [ ] Subscribe to Premium, manage a subscription, and use Premium features.
-- **NOT PLANNED** [ ] Use increased limits, large-file uploads, transcription, exclusive reactions/stickers, and a Premium profile.
-- **NOT PLANNED** [ ] Use Telegram Stars for balances, gifts, paid media/messages, and purchases.
-- **NOT PLANNED** [ ] Use gifts, collectible gifts, auctions, and achievement/rating displays.
-- **NOT PLANNED** [ ] Use a business profile with hours, address, quick replies, greeting/away messages, and connected bots.
-- **NOT PLANNED** [ ] Use Suggested Posts, paid/advertising posts, and channel monetization tools.
+### 10. Groups, Forums, Channels & Administration
 
-## 9. Client settings and platform features
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Read & send messages in groups, channels & forum topics | `history/` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` fails to detect forum chats (`SupergroupRecord.is_forum` never populated). |
+| Create Group, Create Channel, Convert basic group -> supergroup | `window/window_main_menu.cpp`, `boxes/peers/add_participants_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Edit Group / Channel info (title, description, photo/video, public/private, usernames, linked discussion, reactions allowlist, sign messages, content protection, history visibility, anti-spam, slow mode, topics toggle, hide members) | `boxes/peers/edit_peer_info_box.cpp`, `edit_peer_type_box.cpp`, `edit_peer_reactions.cpp`, `edit_discussion_link_box.cpp`, `toggle_topics_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Members list (full paginated roster, search, Admin/Owner badges, custom titles, member tags) | `info/members/`, `boxes/peers/edit_participants_box.cpp`, `edit_tag_control.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Shows up to 24 basic-group members (TDLib only; empty in `tgrs-engine`) or up to 16 recent senders in supergroups; no full roster, search, or tags. |
+| Add / Remove / Ban / Restrict members, granular permissions, bulk moderation, transfer ownership | `boxes/peers/edit_participant_box.cpp`, `edit_peer_permissions_box.cpp`, `boxes/moderate_messages_box.cpp`, `channel_ownership_transfer.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Invite Links (primary, named, expiring, limited, approval-required, Star-subscription + QR) & Join Requests | `boxes/peers/edit_peer_invite_links.cpp`, `info/requests_list/`, `history_view_requests_bar.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Recent Actions / Admin Log with filters | `history/admin_log/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Forum Topics viewing & switching | `dialogs/`, `data/data_forum_topic.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | Works in `tgrs-tdlib`; broken detection & missing snippets/drafts in `tgrs-engine`. |
+| Forum Topics management (create, edit title/icon, close/reopen, pin, delete, copy link, per-topic notifications, View as Messages) | `boxes/peers/edit_forum_topic_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Channel Discussions & Comments threads | `data/data_replies_list.cpp`, `history_view_reply_button.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Direct Messages to Channels (Monoforums) & per-message Star fee | `window/window_peer_menu.cpp` (`monoforum`, `charge_fee`) | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Channel / Group Statistics & Charts, Boosts, Giveaways, Ad Revenue / Earnings, Suggested Posts | `info/channel_statistics/*`, `statistics/*`, `api/api_statistics.cpp`, `api_earn.cpp`, `api_suggest_post.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Shared Media browser (Photos, Videos, Files, Links, Music, Voice, GIFs) | `info/media/*` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | All 7 tabs paginated (50/page) in Profile overlay (missing grid zoom & voice filter). |
+| Common Groups & Similar Channels | `info/common_groups/`, `info/similar_peers/`, `history_view_similar_channels.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 
-- [x] Configure keys, theme, directories, notifications, and keychain through TOML; configuration changes are made manually.
-- [x] Customize key bindings, view command help, use the leader menu, and resize panes.
-- [x] Use the terminal theme and custom highlight groups.
-- [x] Theme every frontend with one `theme.toml`, applied when it is saved: colors, sizes, panels and buttons, and in the graphical ones also fonts, controls and a picture behind the messages.
-- [x] Encrypt the local TDLib database with the system keychain when the `keychain` feature is enabled.
-- **MAYBE** [~] Use proxies through TDLib/client parameters; no interactive proxy management in the UI was found.
-- **MAYBE** [ ] Use a settings screen, change the interface language, and manage localization.
-- **MAYBE** [ ] Change the theme in the UI, or configure animation.
-- **MAYBE** [ ] Lock the client locally with a password/biometrics and configure auto-lock.
-- **TODO / PARTIAL** [ ] Mouse-driven UI and adaptive GUI layout. Keyboard shortcuts, command search, and custom menus are available for some navigation; a mouse-based GUI is outside the TUI scope.
-- **NOT PLANNED** [ ] Sync contacts with the system address book.
-- **NOT PLANNED** [ ] Run in the background as a system tray app, launch at startup, or integrate with mobile OS notifications.
-- **NOT PLANNED** [ ] Use Android/iOS/Desktop/macOS features that rely on a camera, microphone, system share sheet, widgets, or mobile permissions.
+### 11. Calls, Video Chats & Live Streams
 
-## Summary
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1-on-1 E2EE Voice & Video Calls (emoji fingerprint, screen share, signal bars, call rating) | `calls/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end (needs WebRTC/`tgcalls` + signaling). |
+| Call History list & Audio/Camera device settings | `calls/calls_box_controller.cpp`, `settings/sections/settings_calls.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Group Voice/Video Chats & E2EE Conference Calls (`tde2e`: join as, raise hand, volume, screen share, record, invite links, in-call messages & Star comments) | `calls/group/*`, `tde2e/*`, `history_view_group_call_bar.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Channel Live Streams (RTMP/OBS server + key, HLS/unified listener playback) | `calls/group/calls_group_rtmp.cpp`, `calls/broadcast/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
 
-`tgrs` already covers the core cloud-messenger workflow in a terminal: sign-in, chat list, reading and sending text/files, history, replies, editing/deleting, search, reactions, pins, forum topics, archive, stickers, downloads, and desktop notifications. Profiles can be viewed but not edited. Major gaps include contacts and profile editing, account/community settings, richer message composition and forwarding, polls, calls, Stories, bot buttons/Mini Apps, and Telegram commerce. Some items describe Telegram-wide features that do not naturally fit a terminal client and would need a product decision before implementation.
+### 12. Stories
 
-## Sources and implementation review
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Stories strip in chat list & profile; Story viewer (playback, seek, reactions, replies, reposts, viewers, stealth mode, interactive areas) | `media/stories/*`, `info/stories/*`, `data/data_stories.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Publish & Edit Stories (drafts, privacy lists, 6h–48h expiry, channel stories) | `boxes/send_story_box.cpp`, `story_drafts_box.cpp`, `story_privacy_box.cpp`, `editor/editor_story_areas.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Profile Stories archive & pinned stories | `info/stories/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
 
-Official Telegram references:
+### 13. Bots, Inline Mode, Mini Apps & Bot Management
 
-- [Telegram FAQ](https://telegram.org/faq) — chats, groups, channels, security, calls, bots, and accounts.
-- [Telegram Premium FAQ](https://telegram.org/faq_premium/) — subscription features.
-- [Telegram Business API](https://core.telegram.org/api/business) — business profiles and automation.
-- [Telegram update history](https://telegram.org/evolution) — Stories and newer features.
-- [Telegram Bot Platform](https://core.telegram.org/bots) — bots and Mini Apps.
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Send/receive plain messages with bots | `history/` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Standard chat flow works. |
+| Inline bots (`@bot <query>` grid & list results) | `inline_bots/*` | `[~]` | `[x]` | `[x]` | `[~]` | `[x]` | `tgrs-engine` omits thumbnails/GIF types & ignores `silent`; `tgrs-xilem` renders list-only (ignores grid & thumbnails); missing `switch_pm` & prepared inline messages. |
+| Bot `/start` button, Bot Commands menu, Reply Keyboards, Inline Keyboards (callback, URL, switch-inline, WebApp, buy, game, login URL, copy text) | `chat_helpers/bot_command.cpp`, `bot_keyboard.cpp`, `history_reply_keyboard.cpp`, `history_view_bot_menu_button.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Bot Attachment Menu & Bot Forum threads | `inline_bots/bot_attach_web_view.cpp`, `window_session_controller_bot_forum.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Mini Apps / Web Apps (embedded WebView, `tgw` runtime, Main Menu bots, tabbed/full-screen apps) | `webview/`, `tgw/*`, `data/data_bot_app.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
+| Manage owned Bots (edit info, media previews, localization, create managed bot, affiliate `starref`, earnings) | `boxes/peers/edit_bot_info_box.cpp`, `create_managed_bot_box.cpp`, `info/bot/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 
-The `tgrs` implementation was reviewed against `README.md`, `docs/USAGE.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md`, public operations in `libtgrs/src/client/mod.rs`, UI modules in `tgrs/src/ui/`, and TDLib update handling. `[ ]` means no user-facing workflow was found in the current repository, even if a corresponding method may exist in TDLib.
+### 14. Payments, Passport, Stars, Gifts, TON Wallet, Premium & Business
+
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| In-app Payments & Checkout (cards, shipping, tip, Stars checkout, subscriptions) | `payments/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Telegram Passport (encrypted ID documents, scans, share with services) | `passport/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Telegram Stars (balance, top-up, history, paid messages/media, earn, withdraw) | `settings/sections/settings_credits.cpp`, `api/api_credits.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Star Gifts & Unique Collectibles (send, upgrade, collections, resale marketplace, auctions, crafting, on-chain offers/transfers) | `boxes/star_gift_*`, `info/peer_gifts/*`, `data/components/gift_auctions.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Built-in TON Wallet (seed/vault, transfers, staking, onramp, TON Connect, collectibles) | `wallet/*`, `gram/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Telegram Premium (subscribe, gift, double limits, 4 GB uploads, badge, feature unlocks) | `settings/sections/settings_premium.cpp`, `boxes/premium_*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (server-side limits apply passively to existing Premium accounts). |
+| Telegram Business (location, working hours, greeting, away, quick replies `/shortcuts`, chat intro, chat links, connected chatbots) | `settings/business/*`, `data/business/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+
+### 15. Data Export, Networking, Proxy & MTProto
+
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Full Account & Per-Chat Data Export (HTML/JSON, selective chats/media/size/date ranges) | `export/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (note: must stay user-initiated per `COMPLIANCE.md` §4.2). |
+| Proxy support (SOCKS5, HTTP, MTProto proxy) | `core/core_settings_proxy.cpp`, `mtproto/` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Configured via `[telegram.proxy]` in `config.toml` (`tgrs-engine` ignores `http_only`). |
+| Interactive Proxy Manager UI (multiple proxies, ping, rotation, IPv6, system proxy, `tg://proxy` links) | `boxes/connection_box.cpp`, `core/proxy_rotation_manager.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (`config.toml` single static proxy only). |
+| Connection status widget (`Connecting...` / `Updating...`) | `window/window_connecting_widget.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Shown only during initial auth `Connecting`; no persistent reconnect banner in main shell. |
+| Telegram Test DC support | `mtproto/` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Configured via `[telegram] use_test_dc = true`. |
+
+### 16. Theming, Appearance, Localization & Accessibility
+
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Built-in Themes (Day, Night, Tinted, Classic) & Auto-Night mode (OS dark mode sync) | `window/themes/window_themes_embedded.cpp`, `settings_chat.cpp` | `—` | `—` | `[~]` | `[~]` | `[~]` | Only **Night** built-in (`Policy: DECISIONS.md`); custom themes via `theme.toml`. No in-UI theme switcher or OS dark-mode sync. |
+| Cloud Themes, `.tdesktop-theme` import/export & interactive Theme Editor | `window/themes/*`, `data/data_cloud_themes.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | **`Policy: DECISIONS.md`** — `tgrs` uses unified hot-reloading `theme.toml` across all 5 frontends instead. |
+| Chat Wallpapers (gallery, blur/dim/pattern/motion, per-chat wallpapers) | `boxes/background_box.cpp`, `background_preview_box.cpp` | `[ ]` | `[ ]` | `[~]` | `[~]` | `—` | Global `[background]` image/fit/opacity in `theme.toml` (all 4 GUIs); no wallpaper gallery UI or per-chat server wallpapers. |
+| Fonts (system family, fallbacks, per-element sizes/weights) | `settings/sections/settings_chat.cpp` (`chat/font`) | `—` | `—` | `[x]` | `[x]` | `—` | Configurable via `[fonts]` in `theme.toml` (zero bundled fonts, `Policy: DECISIONS.md`); no in-UI font picker. |
+| Interface scale (100%–300%) & Power Saving mode (granular animation toggles) | `settings/settings_scale_preview.cpp`, `settings_power_saving.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | No UI scale slider or Power Saving panel (`[app] low_memory` reduces caches/previews). |
+| Localization: Dynamic UI Language switcher, Cloud Langpacks & RTL | `boxes/language_box.cpp`, `lang/*` | `[ ]` | `[ ]` | `[~]` | `[~]` | `[~]` | Fluent (`tgrs-i18n`) with embedded English (`en`) only; no language switcher, cloud langpacks, or RTL layout. |
+| Screen Reader / Accessibility | `dialogs_inner_widget_accessibility.cpp`, `history_inner_widget_accessibility.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | **`Policy: DECISIONS.md`** — `accesskit` disabled in `egui` & `accessibility` disabled in `rune`; no accessibility tree wired. |
+| Unified hot-reloaded `theme.toml` (colors, sizes, controls, panel layout, custom action buttons) | `—` *(tgrs-specific)* | `—` | `—` | `[x]` | `[x]` | `[x]` | Live-reloads on save in all 5 frontends; Waybar-style custom panel order & safe action buttons. |
+
+### 17. Notifications, Presence & System Integration
+
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Global scope (Private/Groups/Channels) & per-chat Notification settings | `settings/sections/settings_notifications.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` ignores per-chat overrides & `Mentions`/`PinnedMessages`. Neither supports per-chat custom sounds or "Contact joined Telegram" event toggle. |
+| Desktop notifications (native OS, preview, sound, quiet hours, click-to-open) | `window/notifications_manager*.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Linux (`notify-rust` D-Bus) supports sound, preview, quiet hours, click-to-open; **Windows ignores click-to-open**. Missing: custom Telegram corner popups, screen/corner position, max count, avatar icon, inline reply, mark-as-read button, per-account filtering. |
+| Unread count in window / terminal title | `settings/sections/settings_advanced.cpp` (`advanced/title_total_unread`) | `—` | `—` | `[x]` | `[x]` | `[x]` | `[notifications] unread_in_title`; missing title toggles for chat name, chat icon, account name. |
+| Online/last-seen status & typing/activity indicators | `data/data_send_action.cpp`, `data_lastseen_status.h` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Always reports online & typing (`Terms: COMPLIANCE.md` §1.4). |
+| System Tray icon (unread badge, monochrome, Close-to-tray, Start minimized, Autostart) | `platform/*/tray*`, `settings/sections/settings_advanced.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | Missing end-to-end (`Policy: DECISIONS.md` notes no desktop-shell/tray currently). |
+| Native vs custom window frame & Hardware Acceleration / OpenGL / ANGLE toggles | `settings/sections/settings_advanced.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | Delegated to compositor/toolkit defaults; no settings toggles. |
+| Auto-updater, Beta channel, Changelog & Crash reports | `core/update_checker.cpp`, `changelogs.cpp`, `crash_reports.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Experimental flags UI (with import/export) & Telegram Support mode | `settings/settings_experimental.cpp`, `support/*` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Platform support (Linux Wayland/X11, Windows, macOS) | `platform/linux`, `platform/win`, `platform/mac` | `[x]` | `[~]` | `[~]` | `[~]` | `[~]` | **Linux**: Wayland data-control compositors only (no X11, no GNOME clipboard). **Windows**: all 5 build on `grammers` (no `tdlib`, no clickable toasts). **macOS**: unsupported (`Policy: DECISIONS.md`). |
+
+### 18. Official Keyboard Shortcuts (`core/shortcuts.cpp` vs. `session::shortcuts`)
+
+| Shortcut | `tdesktop` Command (`core/shortcuts.cpp`) | App (`session::shortcuts`) | 4 GUIs | TUI (`keymap.toml`) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `Esc` | Dismiss popovers / selection / search | `[x]` | `[x]` | `[x]` | `Dismiss` |
+| `Ctrl+C` | Copy selected text / selected messages | `[x]` | `[x]` | `[x]` | `CopySelected` |
+| `Ctrl+F` | Search messages in current chat (`search`) | `[x]` | `[x]` | `[x]` | `SearchMessages` |
+| `Ctrl+K` | Focus chat filter (tgrs) / Create link (`tdesktop` input) | `[x]` | `[x]` | `[x]` | Bound to `FocusChatFilter` in `tgrs` (conflicts with `tdesktop` create-link). |
+| `Alt+Up` / `Alt+Down` / `Ctrl+PgUp` / `Ctrl+PgDn` | Previous / Next chat (`previous_chat`, `next_chat`) | `[x]` | `[x]` | `[x]` | `StepChat(-1 / 1)` |
+| `Ctrl+Alt+Home` / `Ctrl+Alt+End` | First / Last chat (`first_chat`, `last_chat`) | `[ ]` | `[ ]` | `[x]` | Missing in GUI `session::shortcuts` (TUI has `gg`/`G`). |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | MRU chat switcher (`HandlePossibleChatSwitch`) | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| `Ctrl+1..8` | Open pinned chat 1..8 (`pinned_chat1..8`) / Folders 1..6 | `[x]` | `[x]` | `[ ]` | `OpenPinnedSlot(0..7)` in GUIs (no folder slot shortcuts). |
+| `Ctrl+0` | Open Saved Messages (`self_chat`) | `[x]` | `[x]` | `[x]` | `OpenSavedMessages` |
+| `Ctrl+9` | Open Archive (`show_archive`) | `[x]` | `[x]` | `[x]` | `ToggleArchiveFolder` |
+| `Ctrl+Shift+Up` / `Ctrl+Shift+Down` | Previous / Next folder (`previous_folder`, `next_folder`) | `[x]` | `[x]` | `[x]` | `StepFolder(-1 / 1)` (`[`/`]` in TUI). |
+| `Ctrl+R` | Mark chat read (`read_chat`) / Record voice (`record_voice`) | `[x]` | `[x]` | `[x]` | `MarkOpenChatRead` only (no voice recording). |
+| `Ctrl+J` | Open Contacts (`show_contacts`) | `[ ]` | `[ ]` | `[ ]` | Missing (no Contacts feature). |
+| `Ctrl+L` | Lock Telegram (`lock_telegram`) | `[ ]` | `[ ]` | `[ ]` | Missing (no local passcode). |
+| `Ctrl+Q` / `Ctrl+W` / `Ctrl+M` | Quit / Close / Minimize | `[ ]` | `[ ]` | `[x]` | Missing in GUI `session::shortcuts` (TUI has quit). |
+| `Ctrl+Shift+T` / `Ctrl+Shift+W` | Reopen closed window / Close other windows | `[ ]` | `[ ]` | `—` | Missing (single-window only). |
+| `Ctrl+]` / `Ctrl+\` / `Ctrl+Space` | Chat preview / Chat menu / Highlighted message menu | `[ ]` | `[ ]` | `[~]` | Missing in GUIs (TUI has leader chat/message menus). |
+| `Ctrl+S` | Stash message (`stash_message`) | `[ ]` | `[ ]` | `[ ]` | Missing. |
+| `Up` (empty composer) | Edit last outgoing message | `[x]` | `[x]` | `[ ]` | All 4 GUIs; missing in TUI. |
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+X` / `Ctrl+Shift+M` / `Ctrl+Shift+P` | Bold / Italic / Strike / Mono / Spoiler | `[x]` | `[~]` | `[ ]` | Selection-aware in `rune`/`egui`/`gpui`; whole-text in `xilem`; absent in TUI. |
+| `Ctrl+U` / `Ctrl+Shift+N` / `Ctrl+Shift+>` | Underline / Clear formatting / Blockquote | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
+| Media keys (`Play`/`Pause`/`Stop`/`Prev`/`Next`) | In-app media player controls | `[ ]` | `[ ]` | `—` | Missing (`Policy: DECISIONS.md` — no in-app player). |
+| Custom Keyboard Shortcuts editor & `shortcuts-custom.json` + Keys Legend | `settings/sections/settings_shortcuts.cpp`, `boxes/keys_legend.cpp` | `[~]` | `[~]` | `[x]` | GUIs have read-only `CommandGuide` (no custom shortcut editing); TUI supports full custom `keymap.toml`. |
+
+---
+
+## Part III — Per-Frontend Parity Deltas & `tgrs`-Unique Features
+
+### Per-Frontend Gaps Inside `tgrs`
+
+- **`tgrs-rune` & `tgrs-egui`** *(most complete GUI baseline)*:
+  - Full multi-step sign-in (with 2FA eye toggle), photo + initials avatars in chat list/strip/profile, cursor-anchored context menus + reaction strip + icons, anchored Emoji/Stickers/GIFs popover, grid + list inline bot panel, window-wide file drop, selection-aware formatting shortcuts, 3rd-column Profile + centered modals + toasts.
+  - Shared GUI gaps: no interactive panel splitters, initials-only group avatars in timeline, inline text links/mentions not directly clickable inside bubbles, no per-code-block copy button.
+- **`tgrs-gpui`**:
+  - Matches `rune`/`egui` (and adds floating quick-reaction pill above message menu), **except**:
+    - File drag-and-drop only listens on the chat pane (`screens/chat/mod.rs`), not window-wide.
+    - `[fonts.code]` size applies only when an entire line is code (`atoms/selectable_text/mod.rs`).
+- **`tgrs-xilem`** *(highest GUI parity debt)*:
+  - 2FA password field is **not masked** and has no show/hide toggle (`screens/auth/mod.rs`).
+  - **No cursor popovers**: context menus and Emoji/Stickers/GIFs picker open inside `Panel::Info` instead of anchored popovers.
+  - **Initials-only avatars everywhere** (chat rows, `topics_avatar_strip`, profile header never render photo avatars).
+  - Formatting shortcuts (`Ctrl+B/I/...`) apply to the **entire composer** (`format_all`) instead of text selection.
+  - Inline bot panel is **list-only** (ignores `grid` mode & thumbnails).
+  - Photo previews in timeline are **not clickable** (only non-photo `media_bar` has Open).
+  - Drag-and-drop works on **X11 only** in `winit`; corner `↓` button ignores `Ctrl+Click` force-bottom.
+  - CLI command name still declares `"tgrs-gui"` (`crates/tgrs-xilem/src/cli/mod.rs`).
+- **`tgrs-ratatui`** *(terminal-native UX)*:
+  - CLI stdin auth before TUI starts (no Welcome/country picker/back/resend UI).
+  - Spoilers are dimmed (`Modifier::DIM`) rather than hidden/obscured.
+  - No `Forwarded from` header or `LinkCard` rendering in message widget.
+  - Sponsored card at bottom of channels is non-interactive (no click/info action).
+  - No Markdown formatting shortcuts, no `Up` to edit last, no `Menu::Send` (uses `ToggleSilent`), hardcoded 420s grouping gap.
+
+### Capabilities Unique to `tgrs` (Beyond `tdesktop`)
+
+- **Five native frontends sharing one headless session** (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem`, and terminal `tgrs-ratatui` with `$EDITOR` & custom multi-key `keymap.toml`).
+- **Pure-Rust `#![forbid(unsafe_code)]` MTProto backend option** (`tgrs-engine` + `grammers`) alongside optional `tgrs-tdlib`, with deterministic offline `FakeTransport` & JSONL replay testing.
+- **Unified hot-reloading `theme.toml`** across all 5 frontends with Waybar-style custom panel sides/order/visibility and safe custom action buttons.
+- **Automatic JPEG XL (`.jxl`) to JPEG conversion** on photo upload (preserving ICC profiles).
+- **Offline `--demo` fixture mode** across all 5 frontends for zero-account UI testing.
+
+---
+
+## Part IV — Phased Seed for 1:1 Parity Planning
+
+Ordered by dependency and user impact so `docs/PLAN.md` milestones can build cleanly on top of each other:
+
+1. **Phase 0 — `tgrs-engine` (`grammers`) Parity & Bug Closure** *(bring default backend to 100% parity with existing `tgrs-tdlib` + `tgrs-app`)*:
+   - Fix critical stubs/bugs: `privacy_settings` / `set_privacy_rules`, `report_chat`, `email_login`, `next_unread_mention` (`messages.getUnreadMentions`), `forward_messages` return semantics, `send_message`/`send_files`/`send_inline_query_result` `silent` flag, basic-group leave (`messages.deleteChatUser`).
+   - Implement text entity parsing (receive) & Markdown entity serialization (send/edit/caption), multi-file albums (`messages.sendMultiMedia`) with real filenames/MIME & `SendAs` split, real `get_sticker_set`/`send_sticker`, real `available_reactions` + per-emoji unreact + custom/paid reactions, `load_chats` pagination + `SupergroupRecord.is_forum` + `BasicGroupFullRecord.members` + `birthdate`/`bot_description`, `notification_settings` per-chat overrides & mentions/pins, inline bot thumbnails/GIF kinds, full live update coverage (drafts, pins, folders, topics, chat meta, blocks, unread mentions), CDN SHA-256 download support, and full `engine.db` encryption at rest.
+2. **Phase 1 — Frontend Parity Polish & Core Messaging Completeness**:
+   - Close `tgrs-xilem` (masked 2FA, popovers, photo avatars, selection formatting, inline grid, clickable previews, CLI name), `tgrs-gpui` (window drop, inline code size), and `tgrs-ratatui` (hidden spoilers, forward headers, interactive sponsored card) deltas.
+   - Add inline clickable links/mentions/hashtags, per-code-block syntax highlighting + Copy, expandable blockquotes, sender photo avatars in timeline, grouped media album collage grid, native `InputTextQuote` quoting, forward caption toggle + destination topic picker, replace sent media, timed mutes, search by sender & date calendar, interactive GUI panel splitters, and full Unicode Emoji / Saved GIFs / Sticker Pack management.
+3. **Phase 2 — Server Folders, Groups/Channels/Forums Admin, Polls, Scheduling & Contacts**:
+   - Server-synced Custom Chat Folders CRUD + shareable links + Saved Messages sublists & tags.
+   - Group/Channel creation & settings editor, full paginated member roster + permissions/bans/admin log, invite links & join requests, Forum Topics CRUD, Channel post view counts & Comments/Discussions, Common Groups & Similar Channels.
+   - Polls/Quizzes & Checklists (view/vote/create), Scheduled messages + Message Stash + Send As, Contacts CRUD & Contact cards, Locations/Venues, Message Translation & Fact-checks.
+4. **Phase 3 — Account Security, Multi-Account & Desktop Power Features**:
+   - Multi-account switcher, Local Passcode + Auto-Lock, 2FA Cloud Password management, Passkeys, Connected Websites, Global Auto-Delete & Account Self-Destruct TTL, Profile photo/video/birthday/color/emoji-status editing.
+   - Interactive Settings UI for Proxies (ping/rotation), Auto-download matrix, Custom Keyboard Shortcuts editor, UI Scale, Language switcher (cloud langpacks + RTL), Multi-window support, System Tray & Close-to-tray, `tg://` deep link router, and Data Export.
+5. **Phase 4 — Rich Media, Calls, Stories, Bots/Mini Apps & Commerce** *(requires revisiting `DECISIONS.md` where noted)*:
+   - Bot Commands menu, Reply & Inline Keyboards, Bot Attachment Menu.
+   - *(Revisit `DECISIONS.md`)* In-app Media Lightbox, Streaming Audio & Video Player, Photo & Video Editor, Voice/Video message recording & transcription.
+   - Stories (viewer & composer), 1:1 & Group Calls / Live Streams (WebRTC/`tgcalls` + `tde2e`), Mini Apps (WebView), Payments / Stars / Gifts / TON Wallet / Passport / Premium / Business.
