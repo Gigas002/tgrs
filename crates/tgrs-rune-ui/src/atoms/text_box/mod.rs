@@ -2,8 +2,7 @@
 
 use rune::{El, TextEdit, text_input};
 
-use super::label::font;
-use crate::tokens::{NightPalette as P, Size};
+use crate::tokens::{NightPalette as P, Typeface};
 
 /// Rows the composer grows to before it scrolls.
 const COMPOSER_ROWS: f32 = 8.0;
@@ -45,7 +44,7 @@ pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
 
 /// Where a message is written: grows with its text; `Shift+Enter` starts a new line.
 pub fn composer(edit: &TextEdit, placeholder: &str) -> El {
-    let row = Size::body() * 1.43;
+    let row = Typeface::input().size * 1.43;
     field(edit, placeholder)
         .px(4.0)
         .py(6.0)
@@ -53,7 +52,7 @@ pub fn composer(edit: &TextEdit, placeholder: &str) -> El {
 }
 
 fn field(edit: &TextEdit, placeholder: &str) -> El {
-    text_input(edit, font(Size::body()))
+    text_input(edit, Typeface::input())
         .label(placeholder)
         .placeholder(placeholder, P::text_secondary())
         .color(P::text_primary())

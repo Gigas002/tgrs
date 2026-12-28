@@ -1,11 +1,11 @@
 //! Buttons, to give a press handler to.
 
-use rune::{Color, Cursor, El, el};
+use rune::{Color, Cursor, El, el, tok::TextStyle};
 
 use super::label::text;
 use crate::{
     icons::{icon, name},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
 /// Width and height of an [`icon_button`].
@@ -22,6 +22,14 @@ pub enum ButtonKind {
     Danger,
     /// Another thing to do, without a background.
     Quiet,
+}
+
+/// The buttons' font, as small as the small text.
+fn small_font() -> TextStyle {
+    TextStyle {
+        size: Size::small(),
+        ..Typeface::button()
+    }
 }
 
 /// `element` as something that can be pressed, by the keyboard as well.
@@ -75,7 +83,7 @@ pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
     pressable(el().px(12.0).py(6.0).radius(8.0).center())
         .fill(fill)
         .hover_fill(hovered)
-        .child(text(label, Size::body(), fg))
+        .child(text(label, Typeface::button(), fg))
 }
 
 /// A small rounded button of a group, such as a tab or a filter.
@@ -90,7 +98,7 @@ pub fn chip(label: impl Into<String>, active: bool) -> El {
         .a11y_selected(active)
         .fill(fill)
         .hover_fill(hovered)
-        .child(text(label, Size::small(), fg))
+        .child(text(label, small_font(), fg))
 }
 
 /// A tab of a bar, underlined while it is shown.
@@ -103,7 +111,7 @@ pub fn tab(label: impl Into<String>, active: bool) -> El {
     pressable(el().px(8.0).py(5.0).center())
         .a11y_selected(active)
         .border_sides([0.0, 0.0, 2.0, 0.0], line)
-        .child(text(label, Size::small(), color))
+        .child(text(label, small_font(), color))
 }
 
 /// An entry of a menu, as wide as the menu; `danger` for what destroys something.
@@ -121,7 +129,7 @@ pub fn menu_item(label: impl Into<String>, danger: bool) -> El {
         .radius(8.0)
         .focus_highlight(P::surface_elevated())
         .hover_fill(P::surface_elevated())
-        .child(text(label, Size::body(), color))
+        .child(text(label, Typeface::button(), color))
 }
 
 /// An emoji to pick, in a square `size` wide.

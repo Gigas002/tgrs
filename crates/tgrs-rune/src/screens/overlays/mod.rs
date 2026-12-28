@@ -11,7 +11,7 @@ use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, chip, icon_button, text_button},
-        label::{line, paragraph, strong, strong_line, strong_paragraph, text},
+        label::{paragraph, strong, strong_paragraph, text, titles},
         text_box::Look,
     },
     molecules::row::{person_row, two_line_row},
@@ -27,15 +27,8 @@ impl TelegramApp {
     pub(crate) fn drawer(&self) -> Option<El> {
         let mut vm = self.session.drawer_vm()?;
         let title = std::mem::take(&mut vm.title);
-        let mut words = col().grow(1.0).shrink().gap(1.0).child(strong_line(
-            &*title,
-            Size::body(),
-            P::text_primary(),
-        ));
-        if !vm.subtitle.is_empty() {
-            let subtitle = std::mem::take(&mut vm.subtitle);
-            words = words.child(line(subtitle, Size::small(), P::text_secondary()));
-        }
+        let subtitle = std::mem::take(&mut vm.subtitle);
+        let words = titles(&*title, subtitle, P::text_secondary());
         let close = icon_button(Icon::Close.path(), false);
         let head = row()
             .h(56.0)

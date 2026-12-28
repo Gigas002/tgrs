@@ -76,7 +76,6 @@ fn main() -> ExitCode {
         };
     }
 
-    design::install(&settings.theme);
     let store = Arc::new(Store::default());
     let RunningBackend {
         commands,
@@ -85,6 +84,7 @@ fn main() -> ExitCode {
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
     rune::text::set_system_fonts(false);
     let families = Families::new(&settings.theme, &Families::default());
+    design::install(&settings.theme, Some(&families));
     let files = families.files.clone().leak();
     let app = TelegramApp::new(settings, store, commands, events, Some(families));
     // The arguments are this program's, not Rune's

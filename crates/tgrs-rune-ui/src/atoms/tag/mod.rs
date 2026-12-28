@@ -2,8 +2,8 @@
 
 use rune::{Color, El, el};
 
-use super::label::strong;
-use crate::tokens::{NightPalette as P, Size};
+use super::label::{strong, text};
+use crate::tokens::{NightPalette as P, Size, Typeface};
 
 /// A count or a sign in a colored pill.
 pub fn badge(label: impl Into<String>, bg: Color, fg: Color) -> El {
@@ -13,7 +13,7 @@ pub fn badge(label: impl Into<String>, bg: Color, fg: Color) -> El {
         .center()
         .radius(9.0)
         .fill(bg)
-        .child(strong(label, Size::micro(), fg))
+        .child(text(label, Typeface::badge(), fg))
 }
 
 /// The colors behind and of a count of unread messages: blue, gray when muted, inverted on

@@ -1,18 +1,35 @@
 //! Fills the design system in with the theme, the icons and the system's fonts.
 
+use std::collections::HashMap;
+
 use rune::Tx;
-use tgrs_app::theme::Theme;
+use tgrs_app::theme::{Theme, fonts::Element};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_rune_ui::{
     icons::install_icons,
-    tokens::{NightPalette, Size},
+    tokens::{Font, NightPalette, Size, Typeface},
 };
 
-/// Draws with the colors and sizes of `theme` from now on.
-pub fn install(theme: &Theme) {
+/// Draws with the colors, sizes and fonts of `theme` from now on; without its `families`,
+/// every element has the app's.
+pub fn install(theme: &Theme, families: Option<&Families>) {
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
     Size::install(|name| tokens.size(name));
+    Typeface::install(|name| {
+        let element = Element::ALL.iter().find(|element| element.name() == name);
+        let font = theme
+            .fonts
+            .get(*element.expect("the elements have the same names"));
+        Font {
+            family: font
+                .family
+                .as_ref()
+                .and_then(|name| families?.own.get(name).cloned()),
+            size: font.size,
+            bold: font.bold,
+        }
+    });
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
 }
 
@@ -27,12 +44,22 @@ pub struct Families {
     code: String,
     /// For emoji.
     emoji: Option<String>,
+    /// What the system calls those that single elements have.
+    own: HashMap<String, String>,
 }
 
 impl Families {
     /// Those `theme` asks for; of what `before` has, no file is mapped again.
     pub fn new(theme: &Theme, before: &Self) -> Self {
         let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
+        let own: HashMap<String, String> = theme
+            .fonts
+            .families()
+            .into_iter()
+            .filter_map(|name| Some((name.to_owned(), fonts.find(name)?)))
+            .collect();
+        let code = theme.fonts.get(Element::Code).family.as_ref();
+        let code = code.and_then(|name| own.get(name).cloned());
         let mut files = before.files.clone();
         for file in fonts.files() {
             let bytes: &[u8] = (*file).as_ref();
@@ -43,8 +70,9 @@ impl Families {
         Self {
             files,
             text: fonts.families(),
-            code: fonts.code().unwrap_or_default(),
+            code: code.or_else(|| fonts.code()).unwrap_or_default(),
             emoji: fonts.emoji(),
+            own,
         }
     }
 

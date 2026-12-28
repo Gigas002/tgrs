@@ -1,51 +1,66 @@
 //! Text.
 
-use rune::{Color, El, Family, tok::TextStyle};
+use rune::{Color, El, col, tok::TextStyle};
 
-/// The system's font in `size`.
-pub fn font(size: f32) -> TextStyle {
-    TextStyle::new(size, 400.0)
+use crate::tokens::{NightPalette as P, Typeface, bold};
+
+/// What text is written in: an element's own font, or a size of the app's.
+pub trait Lettering {
+    /// As Rune has it.
+    fn style(self) -> TextStyle;
 }
 
-/// The system's font in `size`, bold.
-pub fn bold_font(size: f32) -> TextStyle {
-    TextStyle::new(size, 600.0)
+impl Lettering for TextStyle {
+    fn style(self) -> TextStyle {
+        self
+    }
 }
 
-/// The font of code in `size`.
-pub fn code_font(size: f32) -> TextStyle {
-    TextStyle {
-        family: Family::Mono,
-        ..font(size)
+impl Lettering for f32 {
+    fn style(self) -> TextStyle {
+        TextStyle::new(self, 400.0)
     }
 }
 
 /// `words` in one line.
-pub fn text(words: impl Into<String>, size: f32, color: Color) -> El {
-    rune::text(words.into()).font(font(size)).color(color)
+pub fn text(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
+    rune::text(words.into()).font(font.style()).color(color)
 }
 
 /// `words` in one line, bold.
-pub fn strong(words: impl Into<String>, size: f32, color: Color) -> El {
-    rune::text(words.into()).font(bold_font(size)).color(color)
+pub fn strong(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
+    text(words, bold(font.style()), color)
 }
 
 /// `words` in one line, cut where there is no more space.
-pub fn line(words: impl Into<String>, size: f32, color: Color) -> El {
-    text(words, size, color).truncate()
+pub fn line(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
+    text(words, font, color).truncate()
 }
 
 /// A bold [`line()`].
-pub fn strong_line(words: impl Into<String>, size: f32, color: Color) -> El {
-    strong(words, size, color).truncate()
+pub fn strong_line(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
+    strong(words, font, color).truncate()
 }
 
 /// `words` in as many lines as they need.
-pub fn paragraph(words: impl Into<String>, size: f32, color: Color) -> El {
-    text(words, size, color).wrap_anywhere().shrink()
+pub fn paragraph(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
+    text(words, font, color).wrap_anywhere().shrink()
 }
 
 /// A bold [`paragraph`].
-pub fn strong_paragraph(words: impl Into<String>, size: f32, color: Color) -> El {
-    strong(words, size, color).wrap_anywhere().shrink()
+pub fn strong_paragraph(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
+    strong(words, font, color).wrap_anywhere().shrink()
+}
+
+/// A panel's `title`, and under it the `subtitle` in `color` unless it is empty.
+pub fn titles(title: impl Into<String>, subtitle: impl Into<String>, color: Color) -> El {
+    let title = line(title, Typeface::panel_title(), P::text_primary());
+    let subtitle = Some(subtitle.into()).filter(|subtitle| !subtitle.is_empty());
+    let subtitle = subtitle.map(|words| line(words, Typeface::panel_subtitle(), color));
+    col()
+        .grow(1.0)
+        .shrink()
+        .gap(1.0)
+        .child(title)
+        .children(subtitle)
 }

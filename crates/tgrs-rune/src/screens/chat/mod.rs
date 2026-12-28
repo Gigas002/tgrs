@@ -24,14 +24,14 @@ use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, chip, icon_button, pressable, text_button},
-        label::{line, paragraph, strong, strong_line, strong_paragraph, text},
+        label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
         message_text::{MessageText, StyledRun, message_text},
         picture::{contain, cover},
         tag::{badge, date_pill},
     },
     icons::icon,
     molecules::bubble::{Bubble, bubble, quote},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
@@ -297,7 +297,7 @@ impl TelegramApp {
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
-            parts.push(strong_line(&*m.sender, Size::small(), color).key("sender"));
+            parts.push(line(&*m.sender, Typeface::sender(), color).key("sender"));
         }
         if let Some(from) = &m.forwarded {
             let from = strong_line(&**from, Size::small(), P::accent_text());
@@ -464,19 +464,12 @@ fn selection_bar(vm: SelectionBarVm) -> El {
 
 fn chat_header(h: ChatHeaderVm) -> El {
     let chat_id = h.chat_id;
-    let mut title = col().grow(1.0).shrink().gap(1.0).child(strong_line(
-        h.title,
-        Size::body(),
-        P::text_primary(),
-    ));
-    if !h.subtitle.is_empty() {
-        let color = if h.subtitle_active {
-            P::accent_text()
-        } else {
-            P::text_secondary()
-        };
-        title = title.child(line(h.subtitle, Size::small(), color));
-    }
+    let color = if h.subtitle_active {
+        P::accent_text()
+    } else {
+        P::text_secondary()
+    };
+    let title = titles(h.title, h.subtitle, color);
     let topics = h.is_forum.then(|| {
         let toggle = Action::ToggleForumTopics(chat_id);
         (Icon::Topics, h.topics_open, toggle)
@@ -595,7 +588,7 @@ fn meta(m: &MessageVm) -> El {
     } else {
         P::meta_in()
     };
-    let words = text(&*m.meta, Size::micro(), color);
+    let words = text(&*m.meta, Typeface::time(), color);
     if m.bare {
         let pill = el().px(7.0).py(1.0).radius(10.0).fill(P::date_pill());
         pill.child(words).self_end()

@@ -17,13 +17,13 @@ use tgrs_rune_ui::{
     atoms::{
         avatar::{Avatar, Face},
         button::{icon_button, pressable},
-        label::{line, strong, strong_line, text},
+        label::{strong, text, titles},
         tag::badge,
         text_box::Look,
     },
     icons::icon,
     molecules::row::{ChatRow, chat_row, chat_row_height},
-    tokens::{NightPalette as P, Size},
+    tokens::{NightPalette as P, Size, Typeface},
 };
 
 use crate::app::{TelegramApp, run};
@@ -132,12 +132,7 @@ fn chats(chats: Vec<ChatRowVm>) -> El {
 
 fn topics_pane(vm: TopicListVm) -> [El; 2] {
     let back = icon_button(Icon::Back.path(), false);
-    let title = col()
-        .grow(1.0)
-        .shrink()
-        .gap(1.0)
-        .child(strong_line(vm.title, Size::body(), P::text_primary()))
-        .child(line(vm.subtitle, Size::small(), P::text_secondary()));
+    let title = titles(vm.title, vm.subtitle, P::text_secondary());
     let head = row()
         .h(56.0)
         .px(10.0)
@@ -189,9 +184,9 @@ fn folder_tab(folder: &FolderVm) -> El {
         (P::text_secondary(), P::bg())
     };
     let label = if folder.active {
-        strong(folder.label, Size::micro(), fg)
+        strong(folder.label, Typeface::folder(), fg)
     } else {
-        text(folder.label, Size::micro(), fg)
+        text(folder.label, Typeface::folder(), fg)
     };
     let mut tab = pressable(col().w_full().h(50.0).gap(3.0).center())
         .key(folder.label.to_string())

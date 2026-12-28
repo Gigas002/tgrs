@@ -4,8 +4,7 @@ use std::ops::Range;
 
 use rune::{Cursor, El, Span, TextHighlight, rich};
 
-use super::label::font;
-use crate::tokens::{NightPalette as P, Size};
+use crate::tokens::{NightPalette as P, Typeface, bold};
 
 /// How a stretch of the text looks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -56,8 +55,15 @@ fn span(run: &StyledRun, spoilers: bool) -> Span {
         color = color.alpha(0.72);
     }
     let mut span = Span::new(run.range.start, run.range.end);
-    span.weight = run.bold.then_some(600.0);
+    // Its family is that of `Family::Mono`: a span has no other
+    let code = Typeface::code();
+    span.weight = if run.bold {
+        Some(bold(code).weight)
+    } else {
+        run.code.then_some(code.weight)
+    };
     span.mono = run.code;
+    span.size = run.code.then_some(code.size);
     span.italic = run.italic;
     span.bg = run.code.then(P::code_bg);
     span.underline = (run.underline || run.link).then_some(color);
@@ -82,7 +88,7 @@ pub fn message_text(props: &MessageText<'_>) -> El {
         .filter(|run| run.strikethrough && (props.spoilers || !run.spoiler))
         .map(|run| (run.range.start, run.range.end, None));
     let selected = props.selection.clone().filter(|range| !range.is_empty());
-    let mut style = font(Size::body());
+    let mut style = Typeface::message();
     style.line_height = (style.size * 1.43).round();
     rich(props.text.to_owned(), spans)
         .strikes(strikes)

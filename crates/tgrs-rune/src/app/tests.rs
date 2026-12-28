@@ -234,3 +234,14 @@ fn a_saved_theme_is_drawn_at_once() {
     app.theme_is("");
     assert_eq!(composer(&app), before);
 }
+
+#[test]
+fn an_element_has_its_own_font() {
+    let mut app = DemoApp::in_chat("Alice");
+    let height = |app: &DemoApp| app.rect("Notice how short")[3];
+    let before = height(&app);
+    let name = app.rect("Alice")[3];
+    app.theme_is("[fonts.message]\nsize = 28");
+    assert!(height(&app) > before * 1.5);
+    assert_eq!(app.rect("Alice")[3], name);
+}

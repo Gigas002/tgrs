@@ -269,13 +269,13 @@ impl TelegramApp {
 
     /// Draws with `theme` from now on.
     fn follow_theme(&mut self, theme: Theme) {
-        design::install(&theme);
         if let Some(families) = &mut self.families
             && !self.settings.theme.fonts.same_files(&theme.fonts)
         {
             *families = Families::new(&theme, families);
             self.families_shown = false;
         }
+        design::install(&theme, self.families.as_ref());
         self.settings.theme = theme;
     }
 
