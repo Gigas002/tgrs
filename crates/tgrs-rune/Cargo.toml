@@ -46,6 +46,7 @@ rune = { workspace = true, features = [
     "embedded-fonts",
     "headless",
 ] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 //! The colors, from the shared design tokens.
 
-use std::sync::OnceLock;
+use std::cell::Cell;
 
 use rune::Color;
 
@@ -9,7 +9,10 @@ fn rgba(color: u32) -> Color {
     Color::srgba(color)
 }
 
-static PALETTE: OnceLock<Palette> = OnceLock::new();
+thread_local! {
+    /// Rune builds what it draws on one thread.
+    static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };
+}
 
 /// Tokens of the colors of people, by their ID.
 const PEERS: [&str; 8] = [
@@ -18,6 +21,7 @@ const PEERS: [&str; 8] = [
 
 macro_rules! palette {
     ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
+        #[derive(Clone, Copy)]
         struct Palette {
             $($role: Color,)*
             peers: [Color; PEERS.len()],
@@ -28,12 +32,13 @@ macro_rules! palette {
 
         impl NightPalette {
             /// Takes every color from `color`, which knows them by token name as
-            /// `0xRRGGBBAA`. Has to run before anything is drawn; only the first call counts.
+            /// `0xRRGGBBAA`. Has to run before anything is drawn, on the same thread; what is
+            /// drawn after another call has its colors.
             pub fn install(color: impl Fn(&str) -> u32) {
-                PALETTE.get_or_init(|| Palette {
+                PALETTE.set(Some(Palette {
                     $($role: rgba(color($token)),)*
                     peers: PEERS.map(|token| rgba(color(token))),
-                });
+                }));
             }
 
             $($(#[$doc])* pub fn $role() -> Color {
@@ -109,7 +114,7 @@ impl NightPalette {
     }
 }
 
-fn palette() -> &'static Palette {
+fn palette() -> Palette {
     PALETTE
         .get()
         .expect("NightPalette::install runs before anything is drawn")

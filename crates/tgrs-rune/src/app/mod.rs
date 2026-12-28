@@ -3,7 +3,15 @@
 //! Rune then calls [`poll`], which does what the session asked of the window. What only Rune
 //! needs stays here: the text boxes' editors, where the menu is, and the pictures.
 
-use std::{collections::HashMap, ops::Range, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    path::Path,
+    sync::{
+        Arc,
+        mpsc::{Receiver, channel},
+    },
+};
 
 use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, el, row};
 use tgrs_app::{
@@ -14,6 +22,10 @@ use tgrs_app::{
         view_model::decode_base64,
     },
     settings::SharedSettings,
+    theme::{
+        Theme,
+        watch::{Change, Watch},
+    },
 };
 use tgrs_client::store::Store;
 use tgrs_rune_ui::{
@@ -25,7 +37,10 @@ use tgrs_rune_ui::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::screens::DRAWER;
+use crate::{
+    design::{self, Families},
+    screens::DRAWER,
+};
 
 /// The key of the timeline's list.
 pub(crate) const TIMELINE: &str = "timeline";
@@ -37,17 +52,6 @@ const INPUTS: [Input; 5] = [
     Input::Composer,
     Input::Overlay,
 ];
-
-/// The font families that are used, of the fonts Rune is given.
-#[derive(Debug, Clone, Default)]
-pub struct Families {
-    /// For text, and for what the first lacks.
-    pub text: Vec<String>,
-    /// For code.
-    pub code: String,
-    /// For emoji.
-    pub emoji: Option<String>,
-}
 
 /// What the session asked of the window, until the next [`poll`].
 #[derive(Debug, Default)]
@@ -62,7 +66,12 @@ pub struct TelegramApp {
     pub(crate) session: Session,
     commands: UnboundedSender<BackendCommand>,
     events: UnboundedReceiver<BackendEvent>,
+    /// The fonts text has; `None` for Rune's own.
     families: Option<Families>,
+    /// The window has these fonts.
+    families_shown: bool,
+    /// What `theme.toml` holds each time it changes.
+    themes: Receiver<Change>,
     asked: Asked,
     /// Actions of what can't run them, such as rows coming into view.
     later: Vec<Action>,
@@ -120,6 +129,9 @@ impl TelegramApp {
             commands,
             events,
             families,
+            families_shown: false,
+            // Of nobody until `setup`
+            themes: channel().1,
             asked: Asked::default(),
             later: Vec::new(),
             edits: INPUTS.map(|_| TextEdit::new("")),
@@ -255,6 +267,18 @@ impl TelegramApp {
         self.dispatch(Action::OpenMenu(menu));
     }
 
+    /// Draws with `theme` from now on.
+    fn follow_theme(&mut self, theme: Theme) {
+        design::install(&theme);
+        if let Some(families) = &mut self.families
+            && !self.settings.theme.fonts.same_files(&theme.fonts)
+        {
+            *families = Families::new(&theme, families);
+            self.families_shown = false;
+        }
+        self.settings.theme = theme;
+    }
+
     /// Loads more when what is in view is near an end of the loaded messages.
     fn rows_shown(&mut self) {
         let rows = self.rows.clone();
@@ -285,10 +309,22 @@ impl TelegramApp {
     }
 }
 
-/// Lets the backend's events wake the window.
+/// Lets the backend's events and the theme's changes wake the window.
 pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     app.images = Some(ImageCache::new(Arc::clone(&waker)));
     app.waker = Some(Arc::clone(&waker));
+    let (sender, themes) = channel();
+    app.themes = themes;
+    let watch = Watch::new(
+        app.settings.theme_file.clone(),
+        app.settings.dirs.home.clone(),
+    );
+    let wake = Arc::clone(&waker);
+    let started = watch.start(move |change| {
+        let running = sender.send(change).is_ok();
+        wake();
+        running
+    });
     let (sender, received) = unbounded_channel();
     let mut events = std::mem::replace(&mut app.events, received);
     let forward = move || {
@@ -300,7 +336,7 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
         }
     };
     let thread = std::thread::Builder::new().name("tgrs-events".into());
-    if let Err(e) = thread.spawn(forward) {
+    if let Err(e) = started.and(thread.spawn(forward)) {
         eprintln!("tgrs-rune: {e}");
     }
 }
@@ -309,10 +345,17 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
 /// Rune calls it at the start of a frame and after every handler.
 pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    if let Some(families) = app.families.take() {
-        let text = families.text.join(", ");
-        tx.set_font_families(&text, format!("{}, {text}", families.code));
-        tx.set_emoji_family(families.emoji.as_deref());
+    while let Ok(change) = app.themes.try_recv() {
+        app.session.tell_theme(&change);
+        if let Change::Theme(theme, _) = change {
+            app.follow_theme(*theme);
+        }
+        changed = true;
+    }
+    if !std::mem::replace(&mut app.families_shown, true)
+        && let Some(families) = &app.families
+    {
+        families.show(tx);
         changed = true;
     }
     while let Ok(event) = app.events.try_recv() {

@@ -2,6 +2,7 @@ use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Input,
 };
+use tgrs_rune_ui::tokens::{NightPalette, Size};
 
 use super::{input_key, test_support::DemoApp};
 
@@ -211,4 +212,25 @@ fn a_long_chat_scrolls_and_the_button_goes_back_down() {
     app.click("down");
     app.hides("Hey! Testing");
     app.hides("down");
+}
+
+#[test]
+fn a_saved_theme_is_drawn_at_once() {
+    let mut app = DemoApp::in_chat("Alice");
+    let composer = |app: &DemoApp| app.rect("Write a message")[0];
+    let before = composer(&app);
+    app.theme_is(
+        "[colors]\n'surface.window' = '#010203'\n[fonts]\nsize = 20\n[panels.chats]\nsize = 400",
+    );
+    app.shows(&["Theme applied", "Notice how short"]);
+    assert_eq!(composer(&app), before + 100.0);
+    assert_eq!(NightPalette::surface(), rune::Color::srgba(0x0102_03ff));
+    assert_eq!(Size::body(), 20.0);
+
+    // A file that breaks changes nothing, and says so
+    app.theme_is("[panels.chats");
+    app.shows(&["The theme stays as it was"]);
+    assert_eq!(composer(&app), before + 100.0);
+    app.theme_is("");
+    assert_eq!(composer(&app), before);
 }

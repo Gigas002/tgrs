@@ -320,7 +320,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 
 ### M18. Rune follows the theme
 
-- [ ] 18.1 Applied when it is saved.
+- [x] 18.1 Applied when it is saved.
 - [ ] 18.2 The font of each element.
 - [ ] 18.3 Controls.
 - [ ] 18.4 The background.

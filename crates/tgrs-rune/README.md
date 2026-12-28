@@ -13,5 +13,6 @@ libraries: `clap`, `rune` ([crates/README.md](../README.md)).
 | ------ | ---- |
 | `cli` | The `clap` arguments |
 | `app` | `TelegramApp`: the shared session plus Rune's own state (text editors, scroll position, loaded pictures); runs actions, applies their effects |
+| `design` | Fills the design system in with the theme and its fonts |
 | `keys` | The session's shortcuts and the composer's keys, taken before Rune's own |
 | `screens` | The screens: sign-in, the sidebar, the chat, the composer, the drawer, the menus |
