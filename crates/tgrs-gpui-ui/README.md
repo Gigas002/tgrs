@@ -9,5 +9,5 @@ popovers, tabs and scrollbars.
 - **Structure**:
   - `tokens/`: `palette/`, `size/`, `typeface/`, `control/`, and `theme/`, gpui-component's theme made of them
   - `icons/`: SVG icon `AssetSource`
-  - `atoms/`: `avatar/`, `button/`, `selectable_text/`, `tag/`, `text_box/`
+  - `atoms/`: `avatar/`, `button/`, `picture/`, `selectable_text/`, `tag/`, `text_box/`
   - `molecules/`: `row/`

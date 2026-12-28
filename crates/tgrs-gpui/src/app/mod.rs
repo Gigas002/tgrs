@@ -33,7 +33,7 @@ use tgrs_app::{
 };
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
-    atoms::text_box::composer_state,
+    atoms::{picture, text_box::composer_state},
     tokens::{NightPalette, Size, text_font},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -289,6 +289,10 @@ impl TelegramApp {
         if let Change::Theme(theme, _) = change {
             design::install(&theme, cx);
             design::install_rems(&theme, window);
+            // Drawn again from the file, which may have changed too
+            if let Some(path) = &theme.background.image {
+                picture::forget(path, cx);
+            }
             self.settings.theme = *theme;
             self.timeline_list.remeasure();
         }

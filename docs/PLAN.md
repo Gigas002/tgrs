@@ -303,7 +303,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 16.1 Applied when it is saved.
 - [x] 16.2 The font of each element.
 - [x] 16.3 Controls.
-- [ ] 16.4 The background.
+- [x] 16.4 The background.
 - [ ] 16.5 Panels.
 - [ ] 16.6 The buttons on them.
 - [ ] 16.7 Every token does something.

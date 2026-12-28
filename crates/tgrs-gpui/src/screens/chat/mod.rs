@@ -6,12 +6,15 @@ use gpui::{
     Window, div, img, list, prelude::*, px,
 };
 use gpui_component::scroll::ScrollableElement;
-use tgrs_app::session::{
-    Action, Menu, MessageOp, Open,
-    view_model::{
-        chat::{ChatVm, RowVm, SponsoredVm, no_chat},
-        message::MessageVm,
+use tgrs_app::{
+    session::{
+        Action, Menu, MessageOp, Open,
+        view_model::{
+            chat::{ChatVm, RowVm, SponsoredVm, no_chat},
+            message::MessageVm,
+        },
     },
+    theme,
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::TextStyle;
@@ -19,6 +22,7 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
         button::{ButtonKind, icon, icon_button, text_button},
+        picture::{self, Fit},
         selectable_text::{SelectableText, StyledRun},
         tag::{date_pill, unread_badge},
     },
@@ -77,12 +81,14 @@ impl TelegramApp {
         let at_bottom = self.timeline_list.is_scrolled_to_end().unwrap_or(true);
         let Some(vm) = self.session.chat_vm(at_bottom) else {
             return div()
+                .relative()
                 .flex_1()
                 .h_full()
                 .bg(NightPalette::bg())
                 .flex()
                 .items_center()
                 .justify_center()
+                .children(self.background())
                 .child(date_pill(no_chat()));
         };
         let ChatVm {
@@ -338,6 +344,7 @@ impl TelegramApp {
             .min_h_0()
             .flex()
             .flex_col()
+            .children(self.background())
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
             .when(corner.mentions > 0, |w| {
@@ -396,6 +403,20 @@ impl TelegramApp {
             .children(pinned_bar)
             .child(timeline_wrap)
             .child(composer_area)
+    }
+
+    /// The theme's picture behind the messages.
+    fn background(&self) -> Option<Div> {
+        let background = &self.settings.theme.background;
+        let fit = match background.fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        let path = background.image.as_ref()?;
+        Some(picture::background(path, fit, background.opacity))
     }
 
     fn render_message_row(&mut self, chat_id: i64, m: &MessageVm, cx: &mut Context<Self>) -> Div {
