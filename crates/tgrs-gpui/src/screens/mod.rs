@@ -1,6 +1,7 @@
 //! The screens of `tgrs-gpui`, each drawing one of the session's view models.
 
 pub mod auth;
+mod buttons;
 pub mod chat;
 pub mod composer;
 pub mod context_menu;

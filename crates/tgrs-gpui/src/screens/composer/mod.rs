@@ -2,10 +2,9 @@
 //! picker, drawn from the session's
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
-use gpui::{Anchor, Context, Div, ObjectFit, Window, div, img, prelude::*, px};
+use gpui::{Context, Div, ObjectFit, Window, div, img, prelude::*, px};
 use gpui_component::{
     input::{MoveUp, Paste},
-    popover::Popover,
     scroll::ScrollableElement,
 };
 use tgrs_app::{
@@ -14,15 +13,15 @@ use tgrs_app::{
         composer::PickerTab,
         view_model::composer::{InlinePanelVm, PickerVm},
     },
-    theme::panels::{Panel, Side},
+    theme::panels::Panel,
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
-        button::{chip, icon_button, main_icon_button, tab},
+        button::{chip, icon_button, tab},
         text_box::composer,
     },
-    tokens::{Control, NightPalette, Outlined, Size},
+    tokens::{NightPalette, Size},
 };
 
 use super::edged;
@@ -58,40 +57,9 @@ impl TelegramApp {
                 )
         });
 
-        let picker_open = vm.picker.is_some();
-        let app = cx.weak_entity();
-        let picker = Popover::new("picker")
-            .anchor(match self.settings.theme.panels.get(Panel::Composer).side {
-                Side::Top => Anchor::TopRight,
-                _ => Anchor::BottomRight,
-            })
-            .trigger(icon_button(
-                "btn-stickers",
-                Icon::Emoji.path(),
-                picker_open,
-                cx,
-            ))
-            .open(picker_open)
-            .on_open_change(cx.listener(|this, open: &bool, _, cx| {
-                if this.session.composer.picker.open != *open {
-                    this.dispatch(Action::TogglePicker, cx);
-                }
-            }))
-            .p_0()
-            .outlined(&Control::Menu.style())
-            .content(move |_, _, cx| {
-                app.update(cx, |this, cx| {
-                    let picker = this.session.composer_vm().picker;
-                    picker.map(|p| this.render_picker(p, cx))
-                })
-                .ok()
-                .flatten()
-                .unwrap_or_else(div)
-            });
-
+        let (left, right) = self.buttons(Panel::Composer, cx);
         let place = self.settings.theme.panels.get(Panel::Composer);
         let (side, size) = (place.side, place.size);
-        let silent = vm.silent;
         div()
             .flex()
             .flex_col()
@@ -106,18 +74,7 @@ impl TelegramApp {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(
-                        icon_button("btn-attach", Icon::Attach.path(), false, cx).on_click(
-                            cx.listener(|this, _, _, cx| this.dispatch(Action::PickFiles, cx)),
-                        ),
-                    )
-                    .child(
-                        icon_button("btn-paste", Icon::Paste.path(), false, cx).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::PasteAttachment, cx)
-                            }),
-                        ),
-                    )
+                    .children(left)
                     .child(
                         div()
                             .flex_1()
@@ -134,25 +91,7 @@ impl TelegramApp {
                             .on_action(cx.listener(Self::format_composer))
                             .child(composer(&self.inputs.composer)),
                     )
-                    .child(picker)
-                    .child(
-                        icon_button(
-                            "btn-silent",
-                            (if silent { Icon::BellOff } else { Icon::Bell }).path(),
-                            silent,
-                            cx,
-                        )
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.dispatch(Action::ToggleSilent, cx)),
-                        ),
-                    )
-                    .child(
-                        main_icon_button("btn-send", Icon::Send.path(), cx).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.dispatch(Action::SendComposer, cx);
-                            },
-                        )),
-                    ),
+                    .children(right),
             )
     }
 
@@ -313,7 +252,7 @@ impl TelegramApp {
             )
     }
 
-    fn render_picker(&mut self, p: PickerVm, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_picker(&mut self, p: PickerVm, cx: &mut Context<Self>) -> Div {
         let tabs = p.tabs.into_iter().enumerate().map(|(at, t)| {
             let kind = t.tab;
             tab(("picker-tab", at), t.label, t.active, cx).on_click(cx.listener(

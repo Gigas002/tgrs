@@ -91,23 +91,31 @@ fn words(label: SharedString, face: Face) -> Div {
     div().whitespace_nowrap().face(face).child(label)
 }
 
+/// A button of a panel, with an icon, a text or both.
+#[derive(Debug, Clone, Default)]
+pub struct PanelButton {
+    /// The SVG's path.
+    pub icon: Option<&'static str>,
+    /// Its text.
+    pub text: Option<SharedString>,
+    /// What it opens is open, or what it turns on is on.
+    pub active: bool,
+    /// It is the main thing to do.
+    pub main: bool,
+}
+
 /// A round button with the SVG at `path`; `active` while what it opens is open.
 pub fn icon_button(id: impl Into<ElementId>, path: &'static str, active: bool, cx: &App) -> Button {
-    round_button(id, path, active, active, cx)
+    let button = PanelButton {
+        icon: Some(path),
+        active,
+        ..PanelButton::default()
+    };
+    panel_button(id, button, cx)
 }
 
-/// An [`icon_button`] for the main thing to do.
-pub fn main_icon_button(id: impl Into<ElementId>, path: &'static str, cx: &App) -> Button {
-    round_button(id, path, false, true, cx)
-}
-
-fn round_button(
-    id: impl Into<ElementId>,
-    path: &'static str,
-    active: bool,
-    accented: bool,
-    cx: &App,
-) -> Button {
+/// `button`, with round ends.
+pub fn panel_button(id: impl Into<ElementId>, button: PanelButton, cx: &App) -> Button {
     let mut look = Look {
         fg: P::text_secondary(),
         fill: clear(),
@@ -117,15 +125,24 @@ fn round_button(
         style: Style::default(),
     }
     .themed(Control::IconButton.style());
-    if accented {
+    if button.active || button.main {
         look.fg = P::accent_text();
     }
-    if active {
+    if button.active {
         look.fill = look.hovered;
     }
+    let name = button.text.clone();
+    let inside = div()
+        .h(px(ICON))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .children(button.icon.map(|path| icon(path, ICON, look.fg)))
+        .children(button.text.map(|text| words(text, Typeface::button())));
     look.button(id, cx)
-        .selected(active)
-        .child(icon(path, ICON, look.fg))
+        .selected(button.active)
+        .when_some(name, Button::accessibility_label)
+        .child(inside)
 }
 
 /// A button saying `label`.

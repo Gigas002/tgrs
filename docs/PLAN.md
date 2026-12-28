@@ -305,7 +305,7 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 16.3 Controls.
 - [x] 16.4 The background.
 - [x] 16.5 Panels.
-- [ ] 16.6 The buttons on them.
+- [x] 16.6 The buttons on them.
 - [ ] 16.7 Every token does something.
 
 ### M17. Xilem, M18. Rune

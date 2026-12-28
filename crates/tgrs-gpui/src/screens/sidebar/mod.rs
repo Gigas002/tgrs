@@ -11,7 +11,7 @@ use gpui::{
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::{
     session::{
-        Action, Menu, Open,
+        Action, Menu,
         view_model::chat_list::{ChatRowVm, TopicListVm},
     },
     theme::panels::{Panel, Side},
@@ -105,6 +105,7 @@ impl TelegramApp {
     }
 
     fn render_folders(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+        let (above, below) = self.buttons(Panel::Folders, cx);
         let vm = self.session.chat_list_vm();
         let folders = vm.folders.into_iter().map(|f| {
             let active = f.active;
@@ -178,11 +179,7 @@ impl TelegramApp {
             .px(px(5.))
             .py(px(10.))
             .gap(px(4.))
-            .child(
-                icon_button("btn-menu", Icon::Menu.path(), vm.menu_open, cx).on_click(
-                    cx.listener(|this, _, _, cx| this.dispatch(Action::Open(Open::MainMenu), cx)),
-                ),
-            )
+            .children(above)
             .child(
                 div()
                     .id("folders")
@@ -195,6 +192,7 @@ impl TelegramApp {
                     .gap(px(4.))
                     .children(folders),
             )
+            .children(below)
     }
 
     fn render_chats(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
@@ -203,6 +201,7 @@ impl TelegramApp {
             return self.render_forum_topics_sidebar(place, topics, cx);
         }
 
+        let (left, right) = self.buttons(Panel::Chats, cx);
         let top_bar = div()
             .h(px(54.))
             .flex()
@@ -211,7 +210,9 @@ impl TelegramApp {
             .px(px(12.))
             .border_b_1()
             .border_color(NightPalette::border())
-            .child(search_box(&self.inputs.chat_filter).flex_1());
+            .children(left)
+            .child(search_box(&self.inputs.chat_filter).flex_1().min_w_0())
+            .children(right);
 
         let avatars = self.settings.theme.chat.avatars;
         let chats: Rc<Vec<ChatRowVm>> = Rc::new(vm.chats);

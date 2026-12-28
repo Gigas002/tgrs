@@ -109,121 +109,78 @@ impl TelegramApp {
             across(place.size, place.side)
         };
 
+        let (left, right) = self.buttons(Panel::Header, cx);
         let header = place(Panel::Header).px(px(16.)).justify_between();
-        let header = if let Some(sel) = selection {
-            header
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            text_button("sel-fwd", sel.forward, ButtonKind::Primary, cx).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::ForwardSelected, cx)
-                                }),
+        let header =
+            if let Some(sel) = selection {
+                header
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(
+                                text_button("sel-fwd", sel.forward, ButtonKind::Primary, cx)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.dispatch(Action::ForwardSelected, cx)
+                                    })),
+                            )
+                            .child(
+                                text_button("sel-copy", sel.copy, ButtonKind::Plain, cx).on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.dispatch(Action::CopySelected, cx)
+                                    }),
+                                ),
+                            )
+                            .child(
+                                text_button("sel-del", sel.delete, ButtonKind::Danger, cx)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.dispatch(Action::DeleteSelected(true), cx);
+                                    })),
                             ),
-                        )
-                        .child(
-                            text_button("sel-copy", sel.copy, ButtonKind::Plain, cx).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::CopySelected, cx)
-                                }),
-                            ),
-                        )
-                        .child(
-                            text_button("sel-del", sel.delete, ButtonKind::Danger, cx).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::DeleteSelected(true), cx);
-                                }),
-                            ),
+                    )
+                    .child(
+                        text_button("sel-clear", sel.cancel, ButtonKind::Quiet, cx).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.dispatch(Action::ClearSelection, cx);
+                            }),
                         ),
-                )
-                .child(
-                    text_button("sel-clear", sel.cancel, ButtonKind::Quiet, cx).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.dispatch(Action::ClearSelection, cx);
-                        }),
-                    ),
-                )
-        } else {
-            header
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .face(Typeface::panel_title())
-                                .text_color(NightPalette::text_primary())
-                                .child(h.title),
-                        )
-                        .when(!h.subtitle.is_empty(), |col| {
-                            col.child(
+                    )
+            } else {
+                header
+                    .gap(px(8.))
+                    .children(left)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
                                 div()
                                     .overflow_hidden()
                                     .whitespace_nowrap()
-                                    .face(Typeface::panel_subtitle())
-                                    .text_color(if h.subtitle_active {
-                                        NightPalette::accent_text()
-                                    } else {
-                                        NightPalette::text_secondary()
-                                    })
-                                    .child(h.subtitle),
+                                    .face(Typeface::panel_title())
+                                    .text_color(NightPalette::text_primary())
+                                    .child(h.title),
                             )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(2.))
-                        .when(h.is_forum, |row| {
-                            row.child(
-                                icon_button("btn-topics", Icon::Topics.path(), h.topics_open, cx)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.dispatch(Action::ToggleForumTopics(chat_id), cx);
-                                    })),
-                            )
-                        })
-                        .child(
-                            icon_button("btn-search", Icon::Search.path(), h.search_open, cx)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::Open(Open::SearchMessages), cx);
-                                })),
-                        )
-                        .child(
-                            icon_button("btn-pins", Icon::Pin.path(), h.pins_open, cx).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.dispatch(Action::Open(Open::PinnedMessages), cx);
-                                }),
-                            ),
-                        )
-                        .child(
-                            icon_button("btn-info", Icon::Info.path(), h.profile_open, cx)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.dispatch(Action::Open(Open::Profile(chat_id)), cx);
-                                })),
-                        )
-                        .child(
-                            icon_button("btn-more", Icon::More.path(), false, cx).on_click(
-                                cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
-                                    this.open_menu(
-                                        Menu::Chat { chat_id },
-                                        ev.position(),
-                                        window,
-                                        cx,
-                                    );
-                                }),
-                            ),
-                        ),
-                )
-        };
+                            .when(!h.subtitle.is_empty(), |col| {
+                                col.child(
+                                    div()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .face(Typeface::panel_subtitle())
+                                        .text_color(if h.subtitle_active {
+                                            NightPalette::accent_text()
+                                        } else {
+                                            NightPalette::text_secondary()
+                                        })
+                                        .child(h.subtitle),
+                                )
+                            }),
+                    )
+                    .child(div().flex().items_center().gap(px(2.)).children(right))
+            };
 
         let pinned_bar = pinned.map(|p| {
             place(Panel::Pinned)
