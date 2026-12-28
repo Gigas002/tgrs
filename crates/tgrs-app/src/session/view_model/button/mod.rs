@@ -48,7 +48,8 @@ impl Session {
             Kind::BuiltIn(own) => {
                 let (icon, active, press) = match own {
                     BuiltIn::MainMenu => {
-                        let active = matches!(self.overlay, Overlay::MainMenu);
+                        let active =
+                            matches!(self.overlay, Overlay::MainMenu | Overlay::Settings(_));
                         (Icon::Menu, active, open(Open::MainMenu))
                     }
                     BuiltIn::Topics => {

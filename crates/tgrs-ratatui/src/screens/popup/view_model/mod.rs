@@ -254,7 +254,7 @@ fn menu_popup(session: &Session, keymap: &Keymap, menu: Menu, vm: MenuVm) -> Pop
     }));
     PopupVm {
         title: match menu {
-            Menu::Message { .. } => t!("tui-popup-message").to_owned(),
+            Menu::Message { .. } | Menu::Send => t!("tui-popup-message").to_owned(),
             Menu::Chat { chat_id } => session
                 .store
                 .name_from_chats(chat_id)
@@ -270,6 +270,7 @@ fn menu_keys(keymap: &Keymap, menu: Menu, action: &SessionAction) -> Vec<Event> 
     let pane = match menu {
         Menu::Chat { .. } => ComponentName::ChatList,
         Menu::Message { .. } => ComponentName::Chat,
+        Menu::Send => ComponentName::Prompt,
     };
     let keys = keymap
         .get_map_of(Some(pane))

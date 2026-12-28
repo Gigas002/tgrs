@@ -34,7 +34,7 @@ use self::{
     auth::AuthState,
     composer::{ComposerState, PickerTab},
     media::MediaState,
-    overlay::{Lookup, Overlay, ReportStage, Search},
+    overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
@@ -163,6 +163,8 @@ pub enum Menu {
         /// The message.
         message_id: i64,
     },
+    /// The composer send button's actions (e.g. send without sound).
+    Send,
 }
 
 /// Something done to a chat.
@@ -224,6 +226,8 @@ pub enum MessageOp {
 pub enum Open {
     /// The main menu (toggles).
     MainMenu,
+    /// A categorized Settings page.
+    Settings(SettingsPage),
     /// Search the open chat.
     SearchMessages,
     /// Search every chat.
@@ -428,6 +432,8 @@ pub enum Action {
     SetComposerText(String),
     /// Send what the composer holds.
     SendComposer,
+    /// Send what the composer holds silently (one-shot, without toggling silent mode).
+    SendComposerSilent,
     /// Start editing the newest own message (`Up` in an empty composer).
     EditLastOwn,
     /// Stop replying or editing.
@@ -999,7 +1005,11 @@ impl Session {
                 }
             }
             Action::SetComposerText(text) => self.set_composer_text(text, &mut fx),
-            Action::SendComposer => self.send_composer(&mut fx),
+            Action::SendComposer => self.send_composer(false, &mut fx),
+            Action::SendComposerSilent => {
+                self.menu = None;
+                self.send_composer(true, &mut fx);
+            }
             Action::EditLastOwn => {
                 let me = self.store.me();
                 if let Some(msg) = self.timeline.last_own_text_message(me) {
@@ -1838,7 +1848,7 @@ impl Session {
         }
     }
 
-    fn send_composer(&mut self, fx: &mut Effects) {
+    fn send_composer(&mut self, force_silent: bool, fx: &mut Effects) {
         if self.open_chat_id() == 0 {
             return;
         }
@@ -1857,11 +1867,12 @@ impl Session {
             self.composer.text.clone_from(&rest);
             self.composer.saved_draft.clone_from(&rest);
             fx.set_input(Input::Composer, rest);
+            let silent = force_silent || std::mem::take(&mut self.composer.silent);
             fx.send(BackendCommand::SendMessage {
                 text,
                 reply_to,
                 edit_id,
-                silent: edit_id.is_none() && std::mem::take(&mut self.composer.silent),
+                silent: edit_id.is_none() && silent,
             });
         }
     }
@@ -2145,6 +2156,9 @@ impl Session {
                 } else {
                     Overlay::MainMenu
                 };
+            }
+            Open::Settings(page) => {
+                self.overlay = Overlay::Settings(page);
             }
             Open::SearchMessages => {
                 if !self.auth.is_ready() || chat_id == 0 {

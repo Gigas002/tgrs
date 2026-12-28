@@ -78,6 +78,17 @@ pub enum Search<T> {
     Found(Vec<T>),
 }
 
+/// A categorized Settings page inside [`Overlay::Settings`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsPage {
+    /// Top-level Settings hub (Edit Profile, Notifications, Privacy & Security, Advanced, Shortcuts).
+    Root,
+    /// Privacy rules, blocked users, and active sessions.
+    PrivacyAndSecurity,
+    /// Storage & cache and downloads.
+    Advanced,
+}
+
 /// What is shown over the main view.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Overlay {
@@ -86,6 +97,8 @@ pub enum Overlay {
     None,
     /// The main menu.
     MainMenu,
+    /// Categorized Settings pages.
+    Settings(SettingsPage),
     /// Pick the chat to forward messages to.
     ForwardPicker {
         /// The chat the messages are in.

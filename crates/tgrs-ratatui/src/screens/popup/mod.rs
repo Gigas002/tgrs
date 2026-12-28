@@ -38,7 +38,7 @@ use crate::{
 pub fn open_popup(session: &Session) -> Option<ComponentName> {
     match session.menu {
         Some(Menu::Chat { .. }) => return Some(ComponentName::ChatActions),
-        Some(Menu::Message { .. }) => return Some(ComponentName::MessageActions),
+        Some(Menu::Message { .. } | Menu::Send) => return Some(ComponentName::MessageActions),
         None => {}
     }
     Some(match &session.overlay {
@@ -66,6 +66,7 @@ pub fn open_popup(session: &Session) -> Option<ComponentName> {
         Overlay::Report { .. } => ComponentName::Report,
         Overlay::FindChat { .. } => ComponentName::FindChat,
         Overlay::MainMenu
+        | Overlay::Settings(_)
         | Overlay::ReactionPicker { .. }
         | Overlay::LinkPicker { .. }
         | Overlay::Topics

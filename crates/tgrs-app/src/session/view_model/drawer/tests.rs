@@ -19,12 +19,28 @@ fn no_overlay_no_drawer() {
 }
 
 #[test]
-fn main_menu_rows_open_their_overlays() {
+fn main_menu_rows_navigate_categorized_settings_and_overlays() {
     let mut h = Harness::new();
     h.act(Action::Open(Open::MainMenu));
     let d = h.session.drawer_vm().unwrap();
     assert_eq!(d.title, "Menu");
-    let sessions = d
+    let settings = d.rows.iter().find(|r| r.title == "Settings").unwrap();
+    h.act(settings.action.clone().unwrap());
+
+    let root = h.session.drawer_vm().unwrap();
+    assert_eq!(root.title, "Settings");
+    assert!(root.back.is_some());
+    let privacy = root
+        .rows
+        .iter()
+        .find(|r| r.title == "Privacy & security")
+        .unwrap();
+    h.act(privacy.action.clone().unwrap());
+
+    let priv_page = h.session.drawer_vm().unwrap();
+    assert_eq!(priv_page.title, "Privacy & security");
+    assert!(priv_page.back.is_some());
+    let sessions = priv_page
         .rows
         .iter()
         .find(|r| r.title == "Active sessions")
@@ -35,6 +51,7 @@ fn main_menu_rows_open_their_overlays() {
         [BackendCommand::LoadSessions]
     ));
     assert!(matches!(h.session.overlay, Overlay::Sessions { .. }));
+    assert!(h.session.drawer_vm().unwrap().back.is_some());
 }
 
 #[test]
