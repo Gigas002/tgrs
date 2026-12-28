@@ -15,7 +15,7 @@ use tgrs_app::{
 use tgrs_assets::Icon;
 use tgrs_egui_ui::{
     atoms::{
-        avatar::{Avatar, Face},
+        avatar::{Avatar, Face, paint_avatar},
         button::{icon_button, pointing},
         tag::{paint_badge, unread_colors},
         text_box::Look,
@@ -85,7 +85,31 @@ impl TelegramApp {
     fn chat_list(&mut self, ui: &mut Ui, panel: Panel, vm: &ChatListVm) {
         panel.frame(pane(Margin::ZERO)).show(ui, |ui| {
             if let Some(topics) = &vm.topics {
-                self.topics(ui, topics);
+                if self.settings.theme.panels.topics_avatar_strip && !vm.chats.is_empty() {
+                    Panel::left("chat-avatar-strip")
+                        .exact_size(56.0)
+                        .frame(
+                            Frame::new()
+                                .fill(P::surface())
+                                .stroke(egui::Stroke::new(1.0, P::border()))
+                                .inner_margin(Margin::symmetric(4, 6)),
+                        )
+                        .show(ui, |ui| {
+                            ScrollArea::vertical()
+                                .id_salt("topic-avatar-strip")
+                                .show(ui, |ui| {
+                                    ui.vertical_centered(|ui| {
+                                        ui.spacing_mut().item_spacing.y = 4.0;
+                                        for chat in &vm.chats {
+                                            self.strip_avatar(ui, chat);
+                                        }
+                                    });
+                                });
+                        });
+                }
+                CentralPanel::default()
+                    .frame(pane(Margin::ZERO))
+                    .show(ui, |ui| self.topics(ui, topics));
                 return;
             }
             let before = self.buttons_of(panels::Panel::Chats, |place| &place.left);
@@ -108,6 +132,39 @@ impl TelegramApp {
                 .frame(pane(Margin::ZERO))
                 .show(ui, |ui| self.chats(ui, &vm.chats));
         });
+    }
+
+    fn strip_avatar(&mut self, ui: &mut Ui, chat: &ChatRowVm) {
+        if let Some(path) = &chat.avatar {
+            let _ = self.picture(path);
+        }
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(46.0), Sense::click());
+        response.widget_info(|| {
+            WidgetInfo::selected(Role::Button, ui.is_enabled(), chat.selected, &chat.name)
+        });
+        if ui.is_rect_visible(rect) {
+            if chat.selected || response.hovered() {
+                let bg = if chat.selected {
+                    P::surface_selected()
+                } else {
+                    P::surface_hover()
+                };
+                ui.painter().rect_filled(rect, 10.0, bg);
+            }
+            let avatar = Avatar {
+                face: match &chat.avatar {
+                    Some(path) => Face::File(path),
+                    None => Face::Text(&chat.initials),
+                },
+                color: P::peer(chat.avatar_seed),
+                online: chat.online,
+            };
+            let area = Rect::from_center_size(rect.center(), Vec2::splat(38.0));
+            paint_avatar(ui, area, avatar);
+        }
+        if pointing(ui, response).clicked() {
+            self.out.push(Action::OpenChat(chat.chat_id));
+        }
     }
 
     fn chats(&mut self, ui: &mut Ui, chats: &[ChatRowVm]) {

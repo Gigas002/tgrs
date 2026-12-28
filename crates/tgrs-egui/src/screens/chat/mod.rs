@@ -360,6 +360,9 @@ impl TelegramApp {
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
+            grouped: m.grouped,
+            last_in_group: m.last_in_group,
+            tails: self.settings.theme.chat.bubble_tails,
         };
         bubble(&mut inner, look, &mut |ui| self.message(ui, m));
         let bottom = inner.min_rect().bottom();
@@ -478,8 +481,9 @@ impl TelegramApp {
     }
 
     fn reply(&mut self, ui: &mut Ui, m: &MessageVm, reply: &ReplyVm) {
+        let sender_color = reply.sender_seed.map_or_else(P::accent_text, P::peer);
         let quoted = quote(ui, reply.target.is_some(), reply_bar(m), |ui| {
-            line(ui, strong(&reply.sender, Size::small(), P::accent_text()));
+            line(ui, strong(&reply.sender, Size::small(), sender_color));
             line(ui, text(&reply.text, Size::small(), P::text_secondary()));
         });
         if quoted.clicked()

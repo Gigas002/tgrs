@@ -264,15 +264,46 @@ impl TelegramApp {
         });
     }
 
+    fn status_toast(&self, ui: &mut Ui) {
+        let panels = &self.settings.theme.panels;
+        let Some(status) = self.session.status_toast(panels) else {
+            return;
+        };
+        let (bg, fg) = if status.is_error {
+            (NightPalette::danger(), NightPalette::on_accent())
+        } else {
+            (
+                NightPalette::surface_elevated(),
+                NightPalette::text_primary(),
+            )
+        };
+        egui::Area::new(egui::Id::unique("tgrs-status-toast"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -18.0))
+            .interactable(false)
+            .show(ui.ctx(), |ui| {
+                Frame::new()
+                    .fill(bg)
+                    .stroke(egui::Stroke::new(1.0, NightPalette::popover_border()))
+                    .corner_radius(Size::pill())
+                    .inner_margin(Margin::symmetric(14, 8))
+                    .show(ui, |ui| {
+                        line(ui, text(&status.text, Size::small(), fg));
+                    });
+            });
+    }
+
     /// Draws the whole app and does what was asked for in it.
     pub fn show(&mut self, ui: &mut Ui) {
         self.status(ui);
         if self.session.auth.is_ready() {
             self.beside(ui);
             self.chat(ui);
+            self.modal_overlay(ui);
         } else {
             self.sign_in(ui);
         }
+        self.status_toast(ui);
         self.context_menu(ui);
 
         let dropped: Vec<String> = ui.input(|i| {

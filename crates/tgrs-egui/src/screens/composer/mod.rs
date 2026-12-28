@@ -80,13 +80,20 @@ impl TelegramApp {
             self.picker(&picker.unwrap_or(strip), vm.picker);
         });
         if let Some(banner) = vm.banner {
-            strip("banner", side, Margin::symmetric(14, 2)).show(ui, |ui| {
+            strip("banner", side, Margin::symmetric(14, 4)).show(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if icon_button(ui, Icon::Close.path(), false).clicked() {
                         self.out.push(Action::CancelReplyEdit);
                     }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        line(ui, text(banner.text, Size::small(), P::accent_text()));
+                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        line(ui, strong(&banner.title, Size::small(), P::accent_text()));
+                        if !banner.snippet.is_empty() {
+                            line(
+                                ui,
+                                text(&banner.snippet, Size::small(), P::text_secondary()),
+                            );
+                        }
                     });
                 });
             });

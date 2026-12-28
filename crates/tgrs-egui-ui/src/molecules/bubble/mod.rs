@@ -29,6 +29,12 @@ pub struct Bubble {
     pub outgoing: bool,
     /// Nothing around what is in it, for stickers.
     pub bare: bool,
+    /// Continues a message group from the same sender.
+    pub grouped: bool,
+    /// Last message of its group.
+    pub last_in_group: bool,
+    /// Sharpen the tail corner on the last bubble of a group (`[chat] bubble_tails`).
+    pub tails: bool,
 }
 
 /// Draws `draw` in `bubble` at the bottom of the space there is.
@@ -64,17 +70,24 @@ pub fn bubble(ui: &mut Ui, bubble: Bubble, draw: &mut dyn FnMut(&mut Ui)) {
         space.left()
     };
     let rect = Rect::from_min_size(pos2(left, space.top()), size);
-    let (sw, se) = if bubble.outgoing {
-        (big, small)
+    let (nw, ne, sw, se) = if bubble.outgoing {
+        let ne = if bubble.grouped { small } else { big };
+        let se = if !bubble.last_in_group || bubble.tails {
+            small
+        } else {
+            big
+        };
+        (big, ne, big, se)
     } else {
-        (small, big)
+        let nw = if bubble.grouped { small } else { big };
+        let sw = if !bubble.last_in_group || bubble.tails {
+            small
+        } else {
+            big
+        };
+        (nw, big, sw, big)
     };
-    let corners = CornerRadius {
-        nw: big,
-        ne: big,
-        sw,
-        se,
-    };
+    let corners = CornerRadius { nw, ne, sw, se };
     ui.painter()
         .rect(rect, corners, fill, border, StrokeKind::Inside);
     let mut content = ui.new_child(

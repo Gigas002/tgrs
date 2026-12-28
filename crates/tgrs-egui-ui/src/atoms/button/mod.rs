@@ -332,11 +332,17 @@ pub fn menu_width<'a>(ui: &Ui, labels: impl Iterator<Item = &'a str>) -> f32 {
             .layout_no_wrap(label.to_owned(), font.clone(), P::text_primary());
         galley.size().x
     });
-    widths.fold(0.0, f32::max) + 2.0 * ui.spacing().button_padding.x + 2.0
+    // Reserve space for a leading 15px icon + gap.
+    widths.fold(0.0, f32::max) + 2.0 * ui.spacing().button_padding.x + 26.0
 }
 
 /// An entry of a menu, as wide as the menu; `danger` for what destroys something.
-pub fn menu_item(ui: &mut Ui, label: impl Into<String>, danger: bool) -> Response {
+pub fn menu_item(
+    ui: &mut Ui,
+    icon_path: Option<&'static str>,
+    label: impl Into<String>,
+    danger: bool,
+) -> Response {
     let color = if danger {
         P::danger()
     } else {
@@ -353,7 +359,11 @@ pub fn menu_item(ui: &mut Ui, label: impl Into<String>, danger: bool) -> Respons
                 widgets.hovered.weak_bg_fill = hover;
                 widgets.active.weak_bg_fill = hover;
             }
-            ui.add(Button::new(label).min_size(wide))
+            let btn = match icon_path {
+                Some(path) => Button::image_and_text(icon(path, 15.0, color), label),
+                None => Button::new(label),
+            };
+            ui.add(btn.min_size(wide))
         })
         .inner;
     pointing(ui, response)
