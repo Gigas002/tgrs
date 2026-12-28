@@ -5,7 +5,7 @@ use tgrs_app::session::{Action, Input};
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
-        button::chip_button,
+        button::text_button,
         label::{heading_label, label, muted_label},
         text_box::text_box,
     },
@@ -77,11 +77,11 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         }),
         vm.show_input.then(|| {
             flex_row((
-                chip_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
+                text_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
                     s.dispatch(Action::SubmitAuth);
                 }),
                 vm.qr_button.map(|text| {
-                    chip_button(text.to_owned(), false, theme, |s: &mut AppState| {
+                    text_button(text.to_owned(), false, theme, |s: &mut AppState| {
                         s.dispatch(Action::UseQrLogin);
                     })
                 }),

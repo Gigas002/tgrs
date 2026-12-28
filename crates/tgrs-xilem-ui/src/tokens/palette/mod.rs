@@ -49,6 +49,8 @@ palette! {
     surface_selected = "surface.active",
     /// The open chat, hovered.
     surface_selected_hover = "surface.activeHover",
+    /// Around a popover, and a control with a border but no color for it.
+    popover_border = "surface.popoverBorder",
     /// Hairline between panes.
     border = "surface.border",
     /// Text.

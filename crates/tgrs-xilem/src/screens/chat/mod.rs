@@ -17,13 +17,14 @@ use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
-        button::{chip_button, svg_accent_button, svg_icon_button},
+        button::{chip, svg_accent_button, svg_icon_button, text_button},
         date_pill::date_pill,
         divider::h_divider,
         label::{heading_label, label, muted_label, panel_subtitle, panel_title},
         message_text::{MessageText, StyledRun, TextEvent},
         text_box::text_box,
     },
+    classes::ClassExt,
     focus::focus_on,
     molecules::{
         action_row::action_row,
@@ -33,7 +34,7 @@ use tgrs_xilem_ui::{
     tokens::Theme,
 };
 use xilem::{
-    Color, InsertNewline, WidgetView,
+    InsertNewline, WidgetView,
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{
@@ -78,11 +79,11 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
 
     let header: Box<xilem::AnyWidgetView<AppState>> = if let Some(sel) = selection {
         flex_row((
-            chip_button(sel.forward, true, theme, act(Action::ForwardSelected)),
-            chip_button(sel.copy, false, theme, act(Action::CopySelected)),
-            chip_button(sel.delete, false, theme, act(Action::DeleteSelected(true))),
+            text_button(sel.forward, true, theme, act(Action::ForwardSelected)),
+            text_button(sel.copy, false, theme, act(Action::CopySelected)),
+            text_button(sel.delete, false, theme, act(Action::DeleteSelected(true))),
             sized_box(label("")).flex(1.0),
-            chip_button(
+            text_button(
                 sel.cancel.to_owned(),
                 false,
                 theme,
@@ -217,7 +218,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
     });
 
     let mention_btn = (corner.mentions > 0).then(|| {
-        chip_button(
+        chip(
             format!("@ {}", corner.mentions),
             true,
             theme,
@@ -232,7 +233,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Box<xilem::AnyWidge
         } else {
             "↓".to_owned()
         };
-        chip_button(
+        chip(
             text,
             corner.can_return || corner.unread > 0,
             theme,
@@ -433,8 +434,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
         let header = flex_row((
             badge(
                 p.badge.to_owned(),
-                theme.palette.surface_elevated,
-                theme.palette.accent_text,
+                (theme.palette.surface_elevated, theme.palette.accent_text),
                 theme,
             ),
             label(p.title)
@@ -514,9 +514,7 @@ fn composer_view(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState
                 })
                 .insert_newline(InsertNewline::OnShiftEnter)
                 .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
-                .background_color(Color::TRANSPARENT)
-                .corner_radius(Length::px(0.0))
-                .padding(Padding::from_vh(Length::px(8.0), Length::px(6.0))),
+                .with_class("composer"),
                 |s: &mut AppState, focused| s.composer_focused = focused,
             )
             .flex(1.0),
@@ -551,7 +549,7 @@ fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + 
             label(s.badge)
                 .text_size(theme.typography.small)
                 .color(theme.palette.accent_text),
-            chip_button(
+            text_button(
                 s.about_label.to_owned(),
                 false,
                 theme,
@@ -569,7 +567,7 @@ fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + 
         (!s.title.is_empty()).then(|| heading_label(s.title.clone(), theme)),
         (!s.body.is_empty()).then(|| muted_label(s.body.clone(), theme)),
         s.has_action.then(|| {
-            chip_button(
+            text_button(
                 s.button_text.clone(),
                 true,
                 theme,

@@ -9,14 +9,14 @@ use xilem::{
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
-    style::Style,
+    style::Style as _,
     view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box},
 };
 
 use crate::{
     atoms::{
         avatar::avatar_sized,
-        button::chip_button,
+        button::text_button,
         label::{label, lettered, muted_label},
         message_text::{MessageText, TextEvent, message_text},
     },
@@ -24,7 +24,7 @@ use crate::{
     icons::svg_icon,
     max_width::max_width,
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
-    tokens::Theme,
+    tokens::{Style, Theme},
 };
 
 /// Plain display data for one message bubble in the chat timeline.
@@ -117,14 +117,24 @@ pub fn message_card<
     on_area: FArea,
 ) -> impl WidgetView<State> + use<State, FSel, FMedia, FLink, FReact, FReply, FText, FArea> {
     let transparent_sticker = props.is_sticker && props.preview_image.is_some();
+    let style = if transparent_sticker {
+        Style::default()
+    } else {
+        theme.controls.bubble(props.is_outgoing)
+    };
+    // What its text is written with
+    let mut inside = theme;
+    if let Some(color) = style.foreground {
+        inside.palette.text_primary = color;
+    }
     let bubble_bg = if props.is_selected {
         theme.palette.bubble_selected
     } else if transparent_sticker {
         xilem::Color::TRANSPARENT
     } else if props.is_outgoing {
-        theme.palette.bubble_out
+        style.background.unwrap_or(theme.palette.bubble_out)
     } else {
-        theme.palette.bubble_in
+        style.background.unwrap_or(theme.palette.bubble_in)
     };
     let meta_color = if props.is_selected {
         theme.palette.text_primary
@@ -175,9 +185,7 @@ pub fn message_card<
             .corner_radius(Length::px(6.0)),
             on_reply_click,
         )
-        .with_class("bubble-action")
-        .padding(Padding::all(Length::px(0.0)))
-        .corner_radius(Length::px(6.0));
+        .with_class("bubble-action");
         keep_clicks(quote)
     });
 
@@ -195,21 +203,18 @@ pub fn message_card<
         .map(|ml| {
             let open_btn = props
                 .open_label
-                .map(|open| chip_button(open, false, theme, on_open_media));
+                .map(|open| text_button(open, false, theme, on_open_media));
             flex_row((muted_label(ml, theme), open_btn.map(keep_clicks)))
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .gap(Length::px(theme.spacing.sm))
         });
 
     let has_text = !props.text.text.is_empty() && !transparent_sticker;
-    let body = has_text.then(|| message_text(props.text, theme, on_text));
+    let body = has_text.then(|| message_text(props.text, inside, on_text));
 
     let link: Option<Box<xilem::AnyWidgetView<State>>> = match (props.link_card, props.first_link) {
         (Some(card), _) => {
-            let frame = button(link_card(card, theme), on_open_link)
-                .with_class("bubble-action")
-                .corner_radius(Length::px(6.0))
-                .padding(Padding::all(Length::px(0.0)));
+            let frame = button(link_card(card, inside), on_open_link).with_class("bubble-action");
             Some(keep_clicks(frame).boxed())
         }
         (None, Some(text)) => {
@@ -223,7 +228,6 @@ pub fn message_card<
             .gap(Length::px(5.0));
             let line = button(line, on_open_link)
                 .with_class("bubble-action")
-                .corner_radius(Length::px(6.0))
                 .padding(Padding::from_vh(Length::px(3.0), Length::px(6.0)));
             Some(keep_clicks(line).boxed())
         }
@@ -285,7 +289,6 @@ pub fn message_card<
     };
     let action_btn = button(svg_icon(action_icon, action_color, 14.0), on_select)
         .with_class("bubble-action")
-        .corner_radius(Length::px(6.0))
         .padding(Padding::from_vh(Length::px(1.0), Length::px(5.0)));
 
     let footer = flex_row((footer_label, keep_clicks(action_btn)))
@@ -293,30 +296,33 @@ pub fn message_card<
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(4.0));
 
+    let look = Style {
+        background: Some(bubble_bg),
+        radius: style.radius.or(Some(theme.spacing.radius)),
+        ..style
+    };
     let pad = if transparent_sticker {
-        Padding::all(Length::px(2.0))
+        [2.0; 2]
     } else {
-        Padding::from_vh(Length::px(7.0), Length::px(12.0))
+        [12.0, 7.0]
     };
 
+    let content = flex_col((
+        sender_line,
+        forward,
+        reply,
+        preview,
+        media_bar,
+        body,
+        link,
+        reactions_row,
+        footer,
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Start)
+    .gap(Length::px(3.0));
     let bubble = max_width(
         props.max_bubble_width,
-        flex_col((
-            sender_line,
-            forward,
-            reply,
-            preview,
-            media_bar,
-            body,
-            link,
-            reactions_row,
-            footer,
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Start)
-        .gap(Length::px(3.0))
-        .padding(pad)
-        .background_color(bubble_bg)
-        .corner_radius(Length::px(theme.spacing.radius)),
+        look.frame(content, pad, &theme.palette),
     );
 
     let align = if props.is_outgoing {

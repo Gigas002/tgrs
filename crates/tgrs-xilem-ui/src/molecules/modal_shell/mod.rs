@@ -9,7 +9,7 @@ use xilem::{
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
-    style::Style,
+    style::Style as _,
     view::{FlexExt, flex_col, flex_row, portal},
 };
 
@@ -19,10 +19,10 @@ use crate::{
         divider::h_divider,
         label::{panel_subtitle, panel_title},
     },
-    tokens::Theme,
+    tokens::{Style, Theme},
 };
 
-/// Reusable modal/drawer container matching Telegram Desktop's right-hand info/drawer panel.
+/// The panel beside the chat, looking as `style` says if it is a menu.
 pub fn modal_shell<
     State: 'static,
     Body: WidgetView<State> + 'static,
@@ -32,8 +32,15 @@ pub fn modal_shell<
     subtitle: Option<String>,
     body: Body,
     theme: Theme,
+    style: Option<Style>,
     on_close: F,
 ) -> impl WidgetView<State> + use<State, Body, F> {
+    let style = style.unwrap_or_default();
+    let look = Style {
+        background: style.background.or(Some(theme.palette.surface)),
+        padding: None,
+        ..style
+    };
     let header = flex_row((
         flex_col((
             panel_title(title, theme),
@@ -46,10 +53,9 @@ pub fn modal_shell<
     ))
     .main_axis_alignment(MainAxisAlignment::SpaceBetween)
     .cross_axis_alignment(CrossAxisAlignment::Center)
-    .padding(Padding::from_vh(Length::px(10.0), Length::px(14.0)))
-    .background_color(theme.palette.surface);
+    .padding(Padding::from_vh(Length::px(10.0), Length::px(14.0)));
 
-    flex_col((
+    let panel = flex_col((
         header,
         h_divider(theme),
         portal(
@@ -61,6 +67,6 @@ pub fn modal_shell<
         .flex(1.0),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Stretch)
-    .gap(Length::px(0.0))
-    .background_color(theme.palette.surface)
+    .gap(Length::ZERO);
+    look.frame(panel, [0.0; 2], &theme.palette)
 }

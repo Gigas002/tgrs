@@ -5,17 +5,20 @@ use xilem::{
     WidgetView,
     masonry::{
         layout::{Dim, Length},
-        properties::{LineBreaking, Padding, types::CrossAxisAlignment},
+        properties::{LineBreaking, types::CrossAxisAlignment},
     },
     style::Style,
     view::{FlexExt, PointerButton, button_any_pointer, flex_col, flex_row, sized_box},
 };
 
 use crate::{
-    atoms::{avatar::avatar, badge::badge},
+    atoms::{
+        avatar::avatar,
+        badge::{badge, unread_colors},
+    },
     classes::ClassExt,
     icons::svg_icon,
-    tokens::Theme,
+    tokens::{Control, Theme},
 };
 
 /// Plain display data for one chat row in the sidebar.
@@ -70,6 +73,8 @@ pub fn chat_row<
     } else {
         "chat-row"
     };
+    let style = theme.controls.get(Control::ChatRow);
+    let name_color = style.foreground.filter(|_| !props.is_selected);
     let time_color = if props.is_selected {
         theme.palette.meta_out
     } else {
@@ -91,7 +96,7 @@ pub fn chat_row<
 
     let title_line = flex_row((
         lettered(props.title.clone(), theme.faces.chat_name)
-            .color(theme.palette.text_primary)
+            .color(name_color.unwrap_or(theme.palette.text_primary))
             .line_break_mode(LineBreaking::Clip)
             .flex(1.0),
         online_dot,
@@ -109,29 +114,12 @@ pub fn chat_row<
         .draft_label
         .map(|draft| lettered(draft, theme.faces.chat_preview).color(theme.palette.danger));
 
-    let mention_badge = (props.unread_mention_count > 0).then(|| {
-        badge(
-            "@".to_owned(),
-            theme.palette.badge_unread,
-            theme.palette.accent_fg,
-            theme,
-        )
-    });
+    let mention_badge = (props.unread_mention_count > 0)
+        .then(|| badge("@".to_owned(), unread_colors(false, false, theme), theme));
 
     let unread_badge = (props.unread_count > 0).then(|| {
-        let badge_bg = if props.is_selected {
-            theme.palette.accent_fg
-        } else if props.is_muted {
-            theme.palette.badge_muted
-        } else {
-            theme.palette.badge_unread
-        };
-        let badge_fg = if props.is_selected {
-            theme.palette.surface_selected
-        } else {
-            theme.palette.accent_fg
-        };
-        badge(props.unread_count.to_string(), badge_bg, badge_fg, theme)
+        let colors = unread_colors(props.is_selected, props.is_muted, theme);
+        badge(props.unread_count.to_string(), colors, theme)
     });
 
     let pin_icon = (props.unread_count == 0 && props.is_pinned).then(|| {
@@ -161,7 +149,9 @@ pub fn chat_row<
         .show_avatars
         .then(|| avatar(props.initials.clone(), theme.palette.peer(props.id), theme));
 
-    let inner_w = (props.row_width - 24.0).max(160.0);
+    let [pad, _] = style.padding.unwrap_or([12.0, 9.0]);
+    let around = 2.0 * (pad + style.line(&theme.palette).0);
+    let inner_w = (props.row_width - around).max(160.0);
     let text_col_w = if theme.show_avatars {
         (inner_w - 42.0 - 11.0).max(100.0)
     } else {
@@ -187,9 +177,7 @@ pub fn chat_row<
             None | Some(PointerButton::Primary) => on_select(s),
             _ => {}
         })
-        .with_class(class)
-        .corner_radius(Length::px(0.0))
-        .padding(Padding::from_vh(Length::px(9.0), Length::px(12.0))),
+        .with_class(class),
     )
     .width(Length::px(props.row_width))
 }

@@ -2,16 +2,19 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use tgrs_app::theme::{Theme as Shared, fonts::Element};
+use tgrs_app::theme::{Theme as Shared, controls::Control, fonts::Element};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
     icons::Icons,
     tokens::{
-        Face, Faces, Palette, Spacing, Theme, Typography, default_properties,
+        Controls, Face, Faces, Palette, Spacing, Style, Theme, Typography, default_properties,
         font::{font_context, install_fonts},
     },
 };
-use xilem::masonry::{core::DefaultProperties, parley::FontContext};
+use xilem::{
+    Color,
+    masonry::{core::DefaultProperties, parley::FontContext},
+};
 
 /// What a theme makes of the app.
 pub struct Look {
@@ -56,6 +59,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         spacing: Spacing::new(|name| tokens.size(name)),
         typography: Typography::new(|name| tokens.size(name)),
         faces: Faces::new(|name| faces[name]),
+        controls: Controls::new(|name| style(theme, name)),
         icons: Icons {
             close: Icon::Close.svg(),
             link: Icon::Link.svg(),
@@ -66,6 +70,28 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         },
         show_avatars: theme.chat.avatars,
         inline_media_max_width: f64::from(theme.chat.media_max_width),
+    }
+}
+
+/// What `theme` sets for the control called `name`.
+fn style(theme: &Shared, name: &str) -> Style {
+    let mut controls = Control::ALL.iter().copied();
+    let control = controls.find(|control| control.name() == name);
+    let style = theme
+        .controls
+        .get(control.expect("the controls have the same names"));
+    let color = |color: u32| {
+        let [r, g, b, a] = color.to_be_bytes();
+        Color::from_rgba8(r, g, b, a)
+    };
+    Style {
+        radius: style.radius.map(f64::from),
+        padding: style.padding.map(|sides| sides.map(f64::from)),
+        background: style.background.map(color),
+        foreground: style.foreground.map(color),
+        hover: style.hover.map(color),
+        border: style.border.map(color),
+        border_width: style.border_width.map(f64::from),
     }
 }
 

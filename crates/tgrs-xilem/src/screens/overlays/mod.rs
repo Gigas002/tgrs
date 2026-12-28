@@ -15,13 +15,15 @@ use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         avatar::avatar_sized,
-        button::chip_button,
+        button::{chip, text_button},
         label::{heading_label, label, lettered, muted_label},
+        tab::tab,
         text_box::text_box,
     },
+    classes::ClassExt,
     focus::focus_on,
     molecules::{action_row::action_row, modal_shell::modal_shell},
-    tokens::Theme,
+    tokens::{Control, Theme},
 };
 use xilem::{
     WidgetView,
@@ -76,17 +78,29 @@ fn flow(items: Vec<(f64, Any)>) -> Any {
 }
 
 /// A chip and about how wide it is.
-fn chip(text: String, active: bool, theme: Theme, action: Action) -> (f64, Any) {
-    let letters = text.chars().count() as f64;
-    let width = letters * f64::from(theme.faces.button.size) * 0.6 + 28.0;
-    let chip = chip_button(text, active, theme, act(action)).boxed();
-    (width, chip)
+fn sized_chip(text: String, active: bool, theme: Theme, action: Action) -> (f64, Any) {
+    let width = width(&text, Control::Chip, 14.0, theme);
+    (width, chip(text, active, theme, act(action)).boxed())
+}
+
+/// A tab and about how wide it is.
+fn sized_tab(text: String, active: bool, theme: Theme, action: Action) -> (f64, Any) {
+    let width = width(&text, Control::Tab, 10.0, theme);
+    (width, tab(text, active, theme, act(action)).boxed())
+}
+
+/// About how wide a button saying `text` is, with `padding` at its sides if the theme has no
+/// other for such a `control`.
+fn width(text: &str, control: Control, padding: f64, theme: Theme) -> f64 {
+    let style = theme.controls.get(control);
+    let side = style.padding.map_or(padding, |[x, _]| x) + style.line(&theme.palette).0;
+    text.chars().count() as f64 * f64::from(theme.faces.button.size) * 0.6 + side * 2.0
 }
 
 fn chips(tabs: Vec<DrawerTab>, theme: Theme) -> Any {
     flow(
         tabs.into_iter()
-            .map(|t| chip(t.label, t.active, theme, t.action))
+            .map(|t| sized_chip(t.label, t.active, theme, t.action))
             .collect(),
     )
 }
@@ -169,7 +183,7 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
                 .main_axis_alignment(MainAxisAlignment::Start)
                 .width(Dim::Stretch);
             button(line, act(item.action))
-                .padding(Padding::from_vh(Length::px(7.0), Length::px(12.0)))
+                .with_class("menu-item")
                 .boxed()
         })
         .collect();
@@ -185,6 +199,7 @@ fn menu_panel(vm: MenuVm, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(8.0)),
         theme,
+        Some(theme.controls.get(Control::Menu)),
         act(Action::CloseMenu),
     )
     .boxed()
@@ -196,7 +211,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
             .into_iter()
             .map(|t| {
                 let action = Action::SetPickerTab(t.tab);
-                chip(t.label.to_owned(), t.active, theme, action)
+                sized_tab(t.label.to_owned(), t.active, theme, action)
             })
             .collect(),
     );
@@ -232,7 +247,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
             let sets = flow(
                 vm.sets
                     .into_iter()
-                    .map(|s| chip(s.title, s.active, theme, Action::OpenStickerSet(s.id)))
+                    .map(|s| sized_chip(s.title, s.active, theme, Action::OpenStickerSet(s.id)))
                     .collect(),
             );
             let stickers = vm
@@ -258,6 +273,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
             .cross_axis_alignment(CrossAxisAlignment::Stretch)
             .gap(Length::px(8.0)),
         theme,
+        Some(theme.controls.get(Control::Menu)),
         act(Action::TogglePicker),
     )
     .boxed()
@@ -335,7 +351,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
                     let t = sides.remove(0);
                     flex_row((
                         main.flex(1.0),
-                        chip_button(t.label, t.active, theme, act(t.action)),
+                        text_button(t.label, t.active, theme, act(t.action)),
                     ))
                     .gap(Length::px(6.0))
                     .boxed()
@@ -362,7 +378,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
     let grid = (!grid.is_empty()).then(|| flow(grid));
     let footer = d.footer.map(|f| {
         let action = f.action;
-        chip_button(f.title, false, theme, move |s: &mut AppState| {
+        text_button(f.title, false, theme, move |s: &mut AppState| {
             if let Some(a) = action.clone() {
                 s.dispatch(a);
             }
@@ -429,6 +445,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, theme: Theme) -> Any {
         .gap(Length::px(8.0))
         .padding(Padding::from_vh(Length::px(4.0), Length::px(4.0))),
         theme,
+        None,
         act(Action::CloseOverlay),
     )
     .boxed()

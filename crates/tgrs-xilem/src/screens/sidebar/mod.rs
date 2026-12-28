@@ -9,7 +9,7 @@ use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
-        badge::badge,
+        badge::{badge, unread_colors},
         button::svg_icon_button,
         divider::h_divider,
         label::{label, lettered, panel_subtitle, panel_title},
@@ -54,12 +54,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             let count_pill = (f.unread > 0).then(|| {
                 badge(
                     f.unread.to_string(),
-                    if active {
-                        theme.palette.badge_unread
-                    } else {
-                        theme.palette.badge_muted
-                    },
-                    theme.palette.accent_fg,
+                    unread_colors(false, !active, theme),
                     theme,
                 )
             });
@@ -81,13 +76,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
             button(inner, move |s: &mut AppState| {
                 s.dispatch(Action::SetFolder(folder))
             })
-            .with_class(if active {
-                "icon-btn-active"
-            } else {
-                "folder-tab"
-            })
-            .corner_radius(Length::px(10.0))
-            .padding(Padding::from_vh(Length::px(6.0), Length::px(4.0)))
+            .with_class(if active { "folder-active" } else { "folder" })
             .width(Dim::Stretch)
         })
         .collect();
@@ -167,9 +156,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
             theme,
             |s: &mut AppState, val| s.dispatch(Action::SetChatFilter(val)),
         )
-        .background_color(theme.palette.surface_elevated)
-        .corner_radius(Length::px(18.0))
-        .padding(Padding::from_vh(Length::px(7.0), Length::px(14.0))),
+        .with_class("search"),
         |_: &mut AppState, _| (),
     )
     .flex(1.0),))
