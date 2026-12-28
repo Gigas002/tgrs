@@ -1,19 +1,22 @@
 //! The gaps, from the shared design tokens.
 
-use std::sync::OnceLock;
+use std::cell::Cell;
 
 use gpui::{Pixels, px};
 
-static SPACE: OnceLock<[f32; 3]> = OnceLock::new();
+thread_local! {
+    /// GPUI draws on one thread.
+    static SPACE: Cell<Option<[f32; 3]>> = const { Cell::new(None) };
+}
 
 /// The gaps by what they are for; smaller in the compact mode.
 pub struct Space;
 
 impl Space {
     /// Takes every gap from `size`, which knows them by token name. Has to run before
-    /// anything is drawn; only the first call counts.
+    /// anything is drawn, on the same thread; what is drawn after another call has its gaps.
     pub fn install(size: impl Fn(&str) -> f32) {
-        SPACE.get_or_init(|| [size("space.xs"), size("space.sm"), size("space.md")]);
+        SPACE.set(Some([size("space.xs"), size("space.sm"), size("space.md")]));
     }
 
     /// Inside a control.

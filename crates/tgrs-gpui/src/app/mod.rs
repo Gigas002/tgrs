@@ -6,7 +6,10 @@
 
 use tgrs_i18n::t;
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, mpsc::Receiver},
+};
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding, ListAlignment,
@@ -26,6 +29,7 @@ use tgrs_app::{
         view_model::decode_base64,
     },
     settings::SharedSettings,
+    theme::watch::Change,
 };
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
@@ -33,6 +37,8 @@ use tgrs_gpui_ui::{
     tokens::{NightPalette, text_font},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+
+use crate::design;
 
 /// The shortcut at this place in the session's list was pressed.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
@@ -161,12 +167,13 @@ impl Focusable for TelegramApp {
 }
 
 impl TelegramApp {
-    /// The root view; starts draining the backend's events into the session.
+    /// The root view; starts draining the backend's events into the session, and what
+    /// `theme.toml` became.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
         cmd_tx: UnboundedSender<BackendCommand>,
-        mut ev_rx: UnboundedReceiver<BackendEvent>,
+        (mut ev_rx, themes): (UnboundedReceiver<BackendEvent>, Receiver<Change>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -235,11 +242,15 @@ impl TelegramApp {
                 while let Ok(ev) = ev_rx.try_recv() {
                     batch.push(ev);
                 }
-                if !batch.is_empty() {
+                let theme = themes.try_recv().ok();
+                if !batch.is_empty() || theme.is_some() {
                     let alive = weak
-                        .update(cx, |this, cx| {
+                        .update_in(cx, |this, window, cx| {
                             for ev in batch {
                                 this.dispatch(Action::Backend(ev), cx);
+                            }
+                            if let Some(change) = theme {
+                                this.follow_theme(change, window, cx);
                             }
                         })
                         .is_ok();
@@ -270,6 +281,18 @@ impl TelegramApp {
             minithumbnails: HashMap::new(),
             window_title: String::new(),
         }
+    }
+
+    /// Draws with the theme the file has now.
+    fn follow_theme(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.tell_theme(&change);
+        if let Change::Theme(theme, _) = change {
+            design::install(&theme, cx);
+            design::install_rems(&theme, window);
+            self.settings.theme = *theme;
+            self.timeline_list.remeasure();
+        }
+        cx.notify();
     }
 
     /// Runs `action` through the session and applies what it asks for.

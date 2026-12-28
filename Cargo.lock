@@ -10159,6 +10159,7 @@ dependencies = [
  "gpui",
  "gpui-component",
  "gpui_platform",
+ "tempfile",
  "tgrs-app",
  "tgrs-assets",
  "tgrs-client",

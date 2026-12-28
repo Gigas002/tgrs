@@ -1,7 +1,7 @@
 //! gpui-component's theme in the colors of [`NightPalette`], so its widgets look like the
 //! rest of the app.
 
-use std::sync::OnceLock;
+use std::cell::RefCell;
 
 use gpui::{App, Font, FontFallbacks, Hsla, SharedString, font, px};
 use gpui_component::{Theme, ThemeMode, scroll::ScrollbarMode};
@@ -13,23 +13,28 @@ const RADIUS: f32 = 8.0;
 /// Corners of menus and popovers.
 const RADIUS_LARGE: f32 = 10.0;
 
-static FALLBACK: OnceLock<FontFallbacks> = OnceLock::new();
+thread_local! {
+    /// GPUI draws on one thread.
+    static FALLBACK: RefCell<Option<FontFallbacks>> = const { RefCell::new(None) };
+}
 
-/// The font families for what the text's lacks, in this order. The first call counts.
+/// The font families for what the text's lacks, in this order. What is drawn
+/// after another call has its families.
 pub fn install_fallback(families: Vec<String>) {
-    let _ = FALLBACK.set(FontFallbacks::from_fonts(families));
+    FALLBACK.set(Some(FontFallbacks::from_fonts(families)));
 }
 
 /// The font of text in `family`, with the others behind it.
 pub fn text_font(family: SharedString) -> Font {
     Font {
-        fallbacks: FALLBACK.get().cloned(),
+        fallbacks: FALLBACK.with_borrow(Clone::clone),
         ..font(family)
     }
 }
 
 /// Makes gpui-component's widgets use the palette, the font families and `font_size`. Has to
-/// run after `gpui_component::init` and [`NightPalette::install`](P::install).
+/// run after `gpui_component::init` and [`NightPalette::install`](P::install), and again
+/// after that one.
 pub fn install_theme(
     font_family: impl Into<SharedString>,
     code_family: impl Into<SharedString>,

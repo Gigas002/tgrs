@@ -298,9 +298,19 @@ status line. Sponsored messages can't be hidden (COMPLIANCE.md).
 - [x] 15.9 Every token does something in egui; those of the panels' sizes and three others that
   no frontend read are gone. A test keeps it so.
 
-### M16. GPUI, M17. Xilem, M18. Rune
+### M16. GPUI follows the theme
 
-- [ ] Each as 15.3 to 15.8, one commit a step.
+- [x] 16.1 Applied when it is saved.
+- [ ] 16.2 The font of each element.
+- [ ] 16.3 Controls.
+- [ ] 16.4 The background.
+- [ ] 16.5 Panels.
+- [ ] 16.6 The buttons on them.
+- [ ] 16.7 Every token does something.
+
+### M17. Xilem, M18. Rune
+
+- [ ] Each as 16.1 to 16.7, one commit a step.
 
 ### M19. The TUI
 

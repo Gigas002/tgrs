@@ -268,7 +268,7 @@ User keybindings in `keymap.toml` are merged over the defaults: binding a comman
 
 ### Theme
 
-`theme.toml` is the look and the layout of every frontend. [`examples/theme.toml`](../examples/theme.toml) lists every entry with its default; an invalid one is skipped with a warning in the log. Copy a whole theme to `theme.toml`, or name its file with `--theme`. `tgrs-egui` applies the file within a second of saving it and says so in the status bar; one that isn't valid TOML changes nothing. The others read it when they start.
+`theme.toml` is the look and the layout of every frontend. [`examples/theme.toml`](../examples/theme.toml) lists every entry with its default; an invalid one is skipped with a warning in the log. Copy a whole theme to `theme.toml`, or name its file with `--theme`. `tgrs-egui` and `tgrs-gpui` apply the file within a second of saving it and say so in the status bar; one that isn't valid TOML changes nothing. The others read it when they start.
 
 The graphical frontends look like Telegram Desktop's Night theme until it says otherwise:
 
