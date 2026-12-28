@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- **License switched from `MIT OR Apache-2.0` to GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`).** `LICENSE-MIT` and `LICENSE-APACHE` are replaced by [`LICENSE`](LICENSE), with upstream `tgt` copyright and MIT permission notices preserved in [`NOTICE`](NOTICE).
 - **Breaking: the look's keys of `config.toml` are in `theme.toml` now.** The old ones are ignored, with a warning in the log that names the new one. `[gui]`: `font_family`, `fonts_fallback` and `font_size` are `family`, `fallback` and `size` of `[fonts]`; `sidebar_width` is `[panels.chats] size`; `show_avatars`, `compact_mode` and `inline_media_max_width` are `avatars`, `compact` and `media_max_width` of `[chat]`. `[tui]` and `[app]`: `show_status_bar` is `[panels.status] visible`, `show_title_bar` is `[ui.title_bar] visible`.
 - **`grammers` is the default backend, in place of TDLib.** Whoever signed in through TDLib has to sign in again: each backend keeps its own database. Run `tgrs logout` before updating, or end the old session in the list of active sessions later. `grammers` has no secret chats, and tgrs doesn't start without a connection with it.
 - TDLib is a backup that has to be built in: `--features tdlib`, and `backend = "tdlib"` under `[telegram]`. The default build needs no TDLib, and the published programs don't have it.
