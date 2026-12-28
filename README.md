@@ -65,3 +65,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 - [Architecture](docs/ARCHITECTURE.md): how the code is organized.
 - [Feature matrix](docs/TELEGRAM_FEATURE_MATRIX.md): what Telegram features `tgrs` supports.
 - [Compliance](docs/COMPLIANCE.md): Telegram API Terms of Service and MTProto security checklist.
+
+## License
+
+`tgrs` is licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`); see [LICENSE](LICENSE). Upstream [`tgt`](https://github.com/FedericoBruzzone/tgt) and third-party notices are kept in [NOTICE](NOTICE).

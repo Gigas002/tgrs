@@ -1,4 +1,9 @@
-MIT License
+tgrs is licensed under the GNU Affero General Public License, Version 3 or later
+(see LICENSE).
+
+Originally forked from tgt (https://github.com/FedericoBruzzone/tgt), which was
+dual-licensed under MIT OR Apache-2.0. The copyright notice and MIT permission
+notice from upstream tgt are preserved below:
 
 Copyright (c) 2024 Federico Bruzzone <federico.bruzzone.i@gmail.com>
 Copyright (c) 2024 Andrea Longoni <Andreal2000@users.noreply.github.com>
@@ -21,3 +26,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+patches/zbus contains a locally patched copy of upstream zbus, licensed under
+the MIT license (see patches/zbus/LICENSE).

@@ -789,3 +789,17 @@ Color Emoji, are not given to Masonry; an emoji only they have is an empty box. 
 turns on, and panics otherwise: one emoji on the screen closed the app. **Alternatives**: classic
 Vello, which draws them (it is slower: see "`tgrs-xilem` draws with `imaging_vello_gpu`"); a fork
 of `imaging_vello_gpu`. **To go** when a version of it turns the atlas on.
+
+## 2026-12-28 License switched to `AGPL-3.0-or-later`
+
+**Decision** (the user, QA selector): `tgrs` (the workspace manifest and `patches/gpui_platform_web`)
+is licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`),
+replacing the previous `MIT OR Apache-2.0` dual license. `LICENSE-MIT` and `LICENSE-APACHE` are
+replaced by `LICENSE` (the verbatim GNU AGPL v3 text), and upstream `tgt`'s copyright and MIT
+permission notice are preserved in `NOTICE`; `patches/zbus` keeps its upstream MIT license.
+`deny.toml` allows `AGPL-3.0-or-later`. **Why**: strong network copyleft for the project as a
+whole while retaining forward compatibility with later AGPL versions and honoring MIT's
+notice-retention clause for remaining upstream `tgt` code. **Alternatives**: `AGPL-3.0-only`
+(pins strictly to v3 without future FSF revisions); removing upstream notices altogether (risks
+dropping required MIT attribution for remaining forked code); adding per-file SPDX headers to
+every `.rs` file (churn across the whole codebase without matching Rust conventions).
