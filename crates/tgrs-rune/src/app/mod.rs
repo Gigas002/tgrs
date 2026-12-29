@@ -96,6 +96,8 @@ pub struct TelegramApp {
     pub(crate) menu_at: [f32; 4],
     /// The password is shown.
     pub(crate) show_secret: bool,
+    /// Active panel splitter drag `(panel, side, start_x, start_width)`.
+    pub(crate) drag_resize: Option<(Panel, Side, f32, f32)>,
     window_title: String,
 }
 
@@ -153,6 +155,7 @@ impl TelegramApp {
             rows: 0..0,
             menu_at: [0.0; 4],
             show_secret: false,
+            drag_resize: None,
             window_title: String::new(),
         }
     }
@@ -497,12 +500,21 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
     let main = if app.session.auth.is_ready() {
-        let (left, right) = (app.beside(Side::Left), app.beside(Side::Right));
-        let taken: f32 = left.iter().chain(&right).map(|(size, _)| size).sum();
         let (width, _) = cx.window_size();
+        let (left, right) = (
+            app.beside(Side::Left, width),
+            app.beside(Side::Right, width),
+        );
+        let taken: f32 = left.iter().chain(&right).map(|(size, _)| size).sum();
+        let chat = app.session.show_chat_pane(width).then(|| {
+            app.chat(
+                (width - taken).max(200.0),
+                app.session.show_narrow_back(width),
+            )
+        });
         row()
             .children(left.into_iter().map(|(_, panel)| panel))
-            .child(app.chat(width - taken))
+            .children(chat)
             .children(right.into_iter().rev().map(|(_, panel)| panel))
     } else {
         app.sign_in()

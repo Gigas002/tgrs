@@ -162,6 +162,8 @@ pub struct TelegramApp {
     pub(crate) timeline_list: ListState,
     /// The open menu, where it was opened, and what closes it.
     pub(crate) menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
+    /// Active drag splitter resize `(panel, side, start_x, start_width)`.
+    pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
     minithumbnails: HashMap<i64, Arc<Image>>,
     window_title: String,
 }
@@ -290,6 +292,7 @@ impl TelegramApp {
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
             menu: None,
+            resizing: None,
             minithumbnails: HashMap::new(),
             window_title: String::new(),
         }
@@ -523,16 +526,20 @@ impl Render for TelegramApp {
             self.window_title = title;
         }
 
+        let viewport_width = f32::from(window.viewport_size().width);
         let main_body = if self.session.auth.is_ready() {
-            let left = self.render_beside(Side::Left, window, cx);
-            let right = self.render_beside(Side::Right, window, cx);
-            let chat = self.render_chat_pane(window, cx);
+            let left = self.render_beside(Side::Left, viewport_width, window, cx);
+            let right = self.render_beside(Side::Right, viewport_width, window, cx);
+            let chat = self
+                .session
+                .show_chat_pane(viewport_width)
+                .then(|| self.render_chat_pane(viewport_width, window, cx));
             div()
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .children(left)
-                .child(chat)
+                .children(chat)
                 .children(right.into_iter().rev())
         } else {
             self.render_auth_screen(window, cx)
@@ -560,6 +567,23 @@ impl Render for TelegramApp {
             .font(text_font(font_family))
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if let Some((panel, side, start_x, start_w)) = this.resizing {
+                    let delta = f32::from(event.position.x) - start_x;
+                    let width = match side {
+                        Side::Left => start_w + delta,
+                        Side::Right => start_w - delta,
+                        Side::Top | Side::Bottom => start_w,
+                    };
+                    this.dispatch(Action::ResizePanel { panel, width }, cx);
+                }
+            }))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    this.resizing = None;
+                }),
+            )
             .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
                 let paths: Vec<String> = external
                     .paths()

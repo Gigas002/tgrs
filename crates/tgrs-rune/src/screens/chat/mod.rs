@@ -72,16 +72,16 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
 
 impl TelegramApp {
     /// The chat in `width` of space.
-    pub(crate) fn chat(&self, width: f32) -> El {
+    pub(crate) fn chat(&self, width: f32, narrow_back: bool) -> El {
         let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
         let Some(vm) = self.session.chat_vm(self.at_bottom) else {
             let pane = pane.children(self.background());
             return pane.center().child(date_pill(no_chat()));
         };
-        self.open_chat(pane, vm, width)
+        self.open_chat(pane, vm, width, narrow_back)
     }
 
-    fn open_chat(&self, pane: El, vm: ChatVm, width: f32) -> El {
+    fn open_chat(&self, pane: El, vm: ChatVm, width: f32, narrow_back: bool) -> El {
         let chat_id = vm.header.chat_id;
         let mut header = Some((vm.selection, vm.header));
         let mut pinned = vm.pinned;
@@ -92,7 +92,9 @@ impl TelegramApp {
                 match panel {
                     Panel::Header => header.take().map(|vm| match vm {
                         (Some(selection), _) => selection_bar(place, selection),
-                        (None, header) => chat_header(place, header, self.buttons(panel)),
+                        (None, header) => {
+                            chat_header(place, header, self.buttons(panel), narrow_back)
+                        }
                     }),
                     Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
                     Panel::Composer => Some(self.composer(side).key("composer")),
@@ -497,7 +499,20 @@ fn selection_bar(place: El, vm: SelectionBarVm) -> El {
         .child(cancel.on_press(run(Action::ClearSelection)))
 }
 
-fn chat_header(place: El, h: ChatHeaderVm, [before, after]: [Vec<El>; 2]) -> El {
+fn chat_header(
+    place: El,
+    h: ChatHeaderVm,
+    [mut before, after]: [Vec<El>; 2],
+    narrow_back: bool,
+) -> El {
+    if narrow_back {
+        before.insert(
+            0,
+            icon_button(Icon::Back.path(), false)
+                .key("narrow-back")
+                .on_press(run(Action::NarrowBack)),
+        );
+    }
     let color = if h.subtitle_active {
         P::accent_text()
     } else {

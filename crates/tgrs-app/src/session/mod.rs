@@ -38,12 +38,13 @@ use self::{
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
+    view_model::layout::{NarrowPane, PanelLayout},
 };
 use crate::{
     bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
     notifier::window_title,
     settings::{Media as MediaSettings, SharedSettings},
-    theme::watch::Change,
+    theme::{panels::Panel as ThemePanel, watch::Change},
 };
 
 /// How many chats' avatars are fetched for the top of the list.
@@ -491,6 +492,17 @@ pub enum Action {
     EditProfileField(ProfileField),
     /// Pick a reason for the open report.
     PickReportOption(String),
+    /// Resize a side panel via an interactive drag splitter (clamped to tdesktop bounds).
+    ResizePanel {
+        /// Side panel being resized (`Folders`, `Chats`, or `Info`).
+        panel: ThemePanel,
+        /// Target width in logical pixels.
+        width: f32,
+    },
+    /// Reset all runtime panel width overrides back to `theme.toml` defaults.
+    ResetPanelSizes,
+    /// Return from the chat pane to the sidebar while in adaptive narrow-window mode.
+    NarrowBack,
 }
 
 /// What a frontend does after an update besides drawing.
@@ -548,6 +560,8 @@ pub struct Session {
     pub connection_state: tgrs_client::ConnectionState,
     /// Unread messages over all chats.
     pub unread: i32,
+    /// Runtime panel widths and adaptive narrow-window navigation state.
+    pub layout: PanelLayout,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
 }
@@ -579,6 +593,7 @@ impl Session {
             status: None,
             connection_state: tgrs_client::ConnectionState::Connected,
             unread: 0,
+            layout: PanelLayout::default(),
             armed: None,
         }
     }
@@ -830,6 +845,7 @@ impl Session {
             }
             Action::CloseForumTopics => self.sidebar.forum_chat_id = None,
             Action::SelectTopic(topic) => {
+                self.layout.narrow_pane = NarrowPane::Chat;
                 self.save_draft(&mut fx);
                 let draft = self.store.draft(self.open_chat_id(), topic);
                 self.composer.reset_for_chat(draft.clone());
@@ -1205,6 +1221,14 @@ impl Session {
                 }
             }
             Action::PickReportOption(id) => self.send_report(id, String::new(), &mut fx),
+            Action::ResizePanel { panel, width } => self.layout.set_width(panel, width),
+            Action::ResetPanelSizes => self.layout.reset_widths(),
+            Action::NarrowBack => {
+                self.layout.narrow_pane = NarrowPane::Sidebar;
+                if matches!(self.overlay, Overlay::Profile { .. }) {
+                    self.overlay = Overlay::None;
+                }
+            }
         }
         fx
     }
@@ -1702,6 +1726,9 @@ impl Session {
     }
 
     fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
+        if chat_id != 0 {
+            self.layout.narrow_pane = NarrowPane::Chat;
+        }
         if chat_id != 0 && chat_id == self.open_chat_id() && !self.timeline.messages.is_empty() {
             // Already open: kept as it is
             self.menu = None;

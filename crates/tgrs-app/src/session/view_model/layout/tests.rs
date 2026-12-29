@@ -71,3 +71,74 @@ fn modal_info_mode_keeps_profiles_in_side_column_and_others_in_modal() {
     assert!(!h.session.modal_overlay(&modal));
     assert_eq!(h.session.panels_at(&modal, Side::Right), [Panel::Info]);
 }
+
+#[test]
+fn panel_splitter_widths_clamp_to_tdesktop_bounds_and_reset() {
+    let mut h = Harness::new();
+    let usual = panels("");
+    assert_eq!(
+        h.session.panel_width(&usual, Panel::Chats),
+        usual.get(Panel::Chats).size
+    );
+
+    h.act(Action::ResizePanel {
+        panel: Panel::Chats,
+        width: 900.0,
+    });
+    assert_eq!(h.session.panel_width(&usual, Panel::Chats), 540.0);
+
+    h.act(Action::ResizePanel {
+        panel: Panel::Chats,
+        width: 100.0,
+    });
+    assert_eq!(h.session.panel_width(&usual, Panel::Chats), 220.0);
+
+    h.act(Action::ResizePanel {
+        panel: Panel::Info,
+        width: 200.0,
+    });
+    assert_eq!(h.session.panel_width(&usual, Panel::Info), 292.0);
+
+    h.act(Action::ResizePanel {
+        panel: Panel::Folders,
+        width: 96.0,
+    });
+    assert_eq!(h.session.panel_width(&usual, Panel::Folders), 96.0);
+
+    h.act(Action::ResetPanelSizes);
+    assert_eq!(
+        h.session.panel_width(&usual, Panel::Chats),
+        usual.get(Panel::Chats).size
+    );
+}
+
+#[test]
+fn adaptive_narrow_mode_switches_between_sidebar_and_chat_stack() {
+    let mut h = Harness::new();
+    let usual = panels("");
+    assert!(!h.session.is_narrow(1024.0));
+    assert!(h.session.is_narrow(520.0));
+
+    // Initially in narrow sidebar view: shows folders + chats, hides chat pane.
+    assert_eq!(
+        h.session.adaptive_panels_at(&usual, Side::Left, 520.0),
+        [Panel::Folders, Panel::Chats]
+    );
+    assert!(!h.session.show_chat_pane(520.0));
+    assert!(!h.session.show_narrow_back(520.0));
+
+    // Selecting a chat switches narrow stack to the chat pane with a Back button.
+    h.act(Action::OpenChat(1));
+    assert_eq!(h.session.adaptive_panels_at(&usual, Side::Left, 520.0), []);
+    assert!(h.session.show_chat_pane(520.0));
+    assert!(h.session.show_narrow_back(520.0));
+
+    // NarrowBack returns to the sidebar cleanly.
+    h.act(Action::NarrowBack);
+    assert_eq!(
+        h.session.adaptive_panels_at(&usual, Side::Left, 520.0),
+        [Panel::Folders, Panel::Chats]
+    );
+    assert!(!h.session.show_chat_pane(520.0));
+    assert!(!h.session.show_narrow_back(520.0));
+}

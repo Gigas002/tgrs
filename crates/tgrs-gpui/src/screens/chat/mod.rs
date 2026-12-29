@@ -90,7 +90,12 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
 }
 
 impl TelegramApp {
-    pub(crate) fn render_chat_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_chat_pane(
+        &mut self,
+        viewport_width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let at_bottom = self.timeline_list.is_scrolled_to_end().unwrap_or(true);
         let Some(vm) = self.session.chat_vm(at_bottom) else {
             return div()
@@ -118,7 +123,15 @@ impl TelegramApp {
             across(place.size, place.side)
         };
 
-        let (left, right) = self.buttons(Panel::Header, cx);
+        let (mut left, right) = self.buttons(Panel::Header, cx);
+        if self.session.show_narrow_back(viewport_width) {
+            left.insert(
+                0,
+                icon_button("narrow-back", Icon::Back.path(), false, cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::NarrowBack, cx)))
+                    .into_any_element(),
+            );
+        }
         let header = place(Panel::Header).px(Size::lg()).justify_between();
         let header =
             if let Some(sel) = selection {
