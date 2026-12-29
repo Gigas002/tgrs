@@ -2717,15 +2717,15 @@ impl MtprotoTransport for GrammersTransport {
                 if out.len() >= total_count {
                     break;
                 }
-                let Some((nd, ni, nt)) = next_cursor else {
+                let Some((next_date, next_id, next_topic)) = next_cursor else {
                     break;
                 };
-                if (nd, ni, nt) == (offset_date, offset_id, offset_topic) {
+                if (next_date, next_id, next_topic) == (offset_date, offset_id, offset_topic) {
                     break;
                 }
-                offset_date = nd;
-                offset_id = ni;
-                offset_topic = nt;
+                offset_date = next_date;
+                offset_id = next_id;
+                offset_topic = next_topic;
             }
             Ok(out)
         })
