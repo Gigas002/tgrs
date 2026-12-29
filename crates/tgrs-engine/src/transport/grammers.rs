@@ -1749,90 +1749,169 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let peer = self.resolve_input_peer(to.chat_id);
+            let groups = tgrs_core::model::send_groups(&file_paths, send_as);
+            let (plain_caption, caption_entities) = parse_outgoing_markdown(&caption);
+            let caption_lines = format_tl_entities(&plain_caption, caption_entities.as_deref());
             let mut sent = Vec::with_capacity(file_paths.len());
-            for (idx, path) in file_paths.into_iter().enumerate() {
-                let uploaded = client
-                    .upload_file(&path)
-                    .await
-                    .map_err(|e| ClientError::new(500, e.to_string()))?;
-                let media = match send_as {
-                    SendAs::Photos => {
-                        tl::enums::InputMedia::UploadedPhoto(tl::types::InputMediaUploadedPhoto {
-                            spoiler: false,
-                            live_photo: false,
-                            file: uploaded.raw,
-                            stickers: None,
-                            ttl_seconds: None,
-                            video: None,
-                        })
-                    }
-                    SendAs::Files => tl::enums::InputMedia::UploadedDocument(
-                        tl::types::InputMediaUploadedDocument {
-                            nosound_video: false,
-                            force_file: true,
-                            spoiler: false,
-                            file: uploaded.raw,
-                            thumb: None,
-                            mime_type: "application/octet-stream".into(),
-                            attributes: Vec::new(),
-                            stickers: None,
-                            video_cover: None,
-                            video_timestamp: None,
-                            ttl_seconds: None,
-                        },
-                    ),
-                };
-                let msg_caption = if idx == 0 {
-                    caption.clone()
-                } else {
-                    String::new()
-                };
-                let (plain_caption, caption_entities) = parse_outgoing_markdown(&msg_caption);
-                let updates = client
-                    .invoke(&tl::functions::messages::SendMedia {
-                        silent: to.silent,
-                        background: false,
-                        clear_draft: true,
-                        noforwards: false,
-                        update_stickersets_order: false,
-                        invert_media: false,
-                        allow_paid_floodskip: false,
-                        peer: peer.clone(),
-                        reply_to: build_input_reply_to(&to),
-                        media,
-                        message: plain_caption.clone(),
-                        random_id: random_i64(),
-                        reply_markup: None,
-                        entities: caption_entities.clone(),
-                        schedule_date: None,
-                        schedule_repeat_period: None,
-                        send_as: None,
-                        quick_reply_shortcut: None,
-                        effect: None,
-                        allow_paid_stars: None,
-                        suggested_post: None,
-                    })
-                    .await
-                    .map_err(map_invocation_error)?;
-                let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
-                let caption_lines = format_tl_entities(&plain_caption, caption_entities.as_deref());
-                sent.push(MessageEntry::from_parts(
-                    id,
-                    TdMessageSender::User(self.my_user_id()),
-                    if caption_lines.is_empty() {
-                        vec![vec![TextSpan::plain("")]]
+            let mut caption_used = false;
+
+            for group in groups {
+                if group.len() == 1 {
+                    let path = &group[0];
+                    let as_photo =
+                        send_as == SendAs::Photos && tgrs_core::model::is_photo(path.as_str());
+                    let uploaded = client
+                        .upload_file(path)
+                        .await
+                        .map_err(|e| ClientError::new(500, e.to_string()))?;
+                    let media = build_uploaded_input_media(path, uploaded, as_photo);
+                    let (msg_text, msg_entities, msg_lines) = if !caption_used {
+                        caption_used = true;
+                        (
+                            plain_caption.clone(),
+                            caption_entities.clone(),
+                            caption_lines.clone(),
+                        )
                     } else {
-                        caption_lines
-                    },
-                    MessageContentType::Text,
-                    None,
-                    None,
-                    unix_now() as i32,
-                    false,
-                    false,
-                    Vec::new(),
-                    true,
-                ));
+                        (String::new(), None, Vec::new())
+                    };
+                    let updates = client
+                        .invoke(&tl::functions::messages::SendMedia {
+                            silent: to.silent,
+                            background: false,
+                            clear_draft: true,
+                            noforwards: false,
+                            update_stickersets_order: false,
+                            invert_media: false,
+                            allow_paid_floodskip: false,
+                            peer: peer.clone(),
+                            reply_to: build_input_reply_to(&to),
+                            media,
+                            message: msg_text,
+                            random_id: random_i64(),
+                            reply_markup: None,
+                            entities: msg_entities,
+                            schedule_date: None,
+                            schedule_repeat_period: None,
+                            send_as: None,
+                            quick_reply_shortcut: None,
+                            effect: None,
+                            allow_paid_stars: None,
+                            suggested_post: None,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                    let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+                    sent.push(MessageEntry::from_parts(
+                        id,
+                        TdMessageSender::User(self.my_user_id()),
+                        if msg_lines.is_empty() {
+                            vec![vec![TextSpan::plain("")]]
+                        } else {
+                            msg_lines
+                        },
+                        MessageContentType::Text,
+                        None,
+                        None,
+                        unix_now() as i32,
+                        false,
+                        false,
+                        Vec::new(),
+                        true,
+                    ));
+                } else {
+                    let mut random_ids = Vec::with_capacity(group.len());
+                    let mut multi_media = Vec::with_capacity(group.len());
+                    let mut item_lines = Vec::with_capacity(group.len());
+
+                    for path in &group {
+                        let as_photo =
+                            send_as == SendAs::Photos && tgrs_core::model::is_photo(path.as_str());
+                        let uploaded = client
+                            .upload_file(path)
+                            .await
+                            .map_err(|e| ClientError::new(500, e.to_string()))?;
+                        let raw_uploaded = build_uploaded_input_media(path, uploaded, as_photo);
+                        // Telegram's `messages.sendMultiMedia` expects uploaded media to be
+                        // promoted via `messages.uploadMedia` first.
+                        let uploaded_msg_media = client
+                            .invoke(&tl::functions::messages::UploadMedia {
+                                business_connection_id: None,
+                                peer: peer.clone(),
+                                media: raw_uploaded.clone(),
+                            })
+                            .await
+                            .map_err(map_invocation_error)?;
+                        let resolved_media =
+                            grammers_client::media::Media::from_raw(uploaded_msg_media)
+                                .and_then(|m| m.to_raw_input_media())
+                                .unwrap_or(raw_uploaded);
+
+                        let (msg_text, msg_entities, lines) = if !caption_used {
+                            caption_used = true;
+                            (
+                                plain_caption.clone(),
+                                caption_entities.clone(),
+                                caption_lines.clone(),
+                            )
+                        } else {
+                            (String::new(), None, Vec::new())
+                        };
+                        let rid = random_i64();
+                        random_ids.push(rid);
+                        item_lines.push(lines);
+                        multi_media.push(tl::enums::InputSingleMedia::Media(
+                            tl::types::InputSingleMedia {
+                                media: resolved_media,
+                                random_id: rid,
+                                message: msg_text,
+                                entities: msg_entities,
+                            },
+                        ));
+                    }
+
+                    let updates = client
+                        .invoke(&tl::functions::messages::SendMultiMedia {
+                            silent: to.silent,
+                            background: false,
+                            clear_draft: true,
+                            noforwards: false,
+                            update_stickersets_order: false,
+                            invert_media: false,
+                            allow_paid_floodskip: false,
+                            peer: peer.clone(),
+                            reply_to: build_input_reply_to(&to),
+                            multi_media,
+                            schedule_date: None,
+                            send_as: None,
+                            quick_reply_shortcut: None,
+                            effect: None,
+                            allow_paid_stars: None,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                    let ids = extract_sent_message_ids(&updates, &random_ids);
+                    let now = unix_now() as i32;
+                    for (id_opt, lines) in ids.into_iter().zip(item_lines) {
+                        sent.push(MessageEntry::from_parts(
+                            id_opt.unwrap_or_else(unix_now),
+                            TdMessageSender::User(self.my_user_id()),
+                            if lines.is_empty() {
+                                vec![vec![TextSpan::plain("")]]
+                            } else {
+                                lines
+                            },
+                            MessageContentType::Text,
+                            None,
+                            None,
+                            now,
+                            false,
+                            false,
+                            Vec::new(),
+                            true,
+                        ));
+                    }
+                }
             }
             Ok(sent)
         })
@@ -2613,7 +2692,7 @@ impl MtprotoTransport for GrammersTransport {
             let client = self.ensure_client().await?;
             let updates = client
                 .invoke(&tl::functions::messages::SendInlineBotResult {
-                    silent: false,
+                    silent: to.silent,
                     background: false,
                     clear_draft: true,
                     hide_via: false,
@@ -4319,6 +4398,91 @@ fn extract_global_messages(
         .collect()
 }
 
+fn guess_mime_type(path: &std::path::Path) -> &'static str {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return "application/octet-stream";
+    };
+    match ext.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "mp3" => "audio/mpeg",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/opus",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "rs" | "toml" => "text/plain",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "tar" => "application/x-tar",
+        "gz" => "application/gzip",
+        "zst" => "application/zstd",
+        "7z" => "application/x-7z-compressed",
+        _ => "application/octet-stream",
+    }
+}
+
+fn build_uploaded_input_media(
+    path: &str,
+    uploaded: grammers_client::media::Uploaded,
+    as_photo: bool,
+) -> tl::enums::InputMedia {
+    if as_photo {
+        tl::enums::InputMedia::UploadedPhoto(tl::types::InputMediaUploadedPhoto {
+            spoiler: false,
+            live_photo: false,
+            file: uploaded.raw,
+            stickers: None,
+            ttl_seconds: None,
+            video: None,
+        })
+    } else {
+        let p = std::path::Path::new(path);
+        let file_name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .unwrap_or("file")
+            .to_owned();
+        let mime_type = guess_mime_type(p).to_owned();
+        tl::enums::InputMedia::UploadedDocument(tl::types::InputMediaUploadedDocument {
+            nosound_video: false,
+            force_file: true,
+            spoiler: false,
+            file: uploaded.raw,
+            thumb: None,
+            mime_type,
+            attributes: vec![tl::types::DocumentAttributeFilename { file_name }.into()],
+            stickers: None,
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+        })
+    }
+}
+
+fn extract_sent_message_ids(updates: &tl::enums::Updates, random_ids: &[i64]) -> Vec<Option<i64>> {
+    if let tl::enums::Updates::Updates(u) = updates {
+        let map: HashMap<i64, i64> = u
+            .updates
+            .iter()
+            .filter_map(|upd| match upd {
+                tl::enums::Update::MessageId(m) => Some((m.random_id, i64::from(m.id))),
+                _ => None,
+            })
+            .collect();
+        return random_ids.iter().map(|rid| map.get(rid).copied()).collect();
+    }
+    vec![extract_sent_message_id(updates); random_ids.len()]
+}
+
 fn extract_sent_message_id(updates: &tl::enums::Updates) -> Option<i64> {
     match updates {
         tl::enums::Updates::UpdateShortSentMessage(u) => Some(i64::from(u.id)),
@@ -5466,6 +5630,49 @@ mod tests {
             spans
                 .iter()
                 .any(|s| s.text == "shh" && s.style == TextStyle::SPOILER)
+        );
+    }
+
+    #[test]
+    fn mime_type_and_album_message_id_extraction() {
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("pic.JPG")),
+            "image/jpeg"
+        );
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("clip.mp4")),
+            "video/mp4"
+        );
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("doc.pdf")),
+            "application/pdf"
+        );
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("noext")),
+            "application/octet-stream"
+        );
+
+        let updates = tl::enums::Updates::Updates(tl::types::Updates {
+            updates: vec![
+                tl::types::UpdateMessageId {
+                    id: 101,
+                    random_id: 1,
+                }
+                .into(),
+                tl::types::UpdateMessageId {
+                    id: 102,
+                    random_id: 2,
+                }
+                .into(),
+            ],
+            users: vec![],
+            chats: vec![],
+            date: 0,
+            seq: 0,
+        });
+        assert_eq!(
+            extract_sent_message_ids(&updates, &[2, 1, 99]),
+            vec![Some(102), Some(101), None]
         );
     }
 }
