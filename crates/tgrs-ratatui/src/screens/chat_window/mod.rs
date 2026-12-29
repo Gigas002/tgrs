@@ -168,6 +168,14 @@ impl ChatWindow {
         }));
     }
 
+    /// The active sponsored message's `(chat_id, message_id)` in the open channel, if any.
+    fn active_sponsored(&self) -> Option<(i64, i64)> {
+        let session = self.app_context.session();
+        let chat_id = session.open_chat_id();
+        let msg = session.timeline.sponsored.first()?;
+        (chat_id != 0).then_some((chat_id, msg.message_id))
+    }
+
     fn open_pinned(&self) {
         self.app_context
             .act(SessionAction::Open(Open::PinnedMessages));
@@ -362,6 +370,22 @@ impl Component for ChatWindow {
                 }
             }
             Action::SelectedMessage(command) => self.run_on_selected(command),
+            Action::OpenSponsoredMessage => {
+                if let Some((chat_id, message_id)) = self.active_sponsored() {
+                    self.app_context.act(SessionAction::ClickSponsoredMessage {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
+            Action::ShowSponsoredInfo => {
+                if let Some((chat_id, message_id)) = self.active_sponsored() {
+                    self.app_context.act(SessionAction::OpenSponsoredInfo {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
             Action::ShowMessageActions => match self.selected_message_id() {
                 Some(message_id) => {
                     let chat_id = self.app_context.store().open_chat_id_i64();

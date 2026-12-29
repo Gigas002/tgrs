@@ -141,11 +141,18 @@ pub fn draw(
                 theme.style(HighlightGroup::ChatPreview),
             )));
         }
-        if !sponsored.action.is_empty() {
-            lines.push(Line::from(Span::styled(
+        if !sponsored.action.is_empty() || !sponsored.hint.is_empty() {
+            let mut action_line = vec![Span::styled(
                 format!("  {}", sponsored.action),
-                theme.style(HighlightGroup::Hint),
-            )));
+                theme.style(HighlightGroup::MessageLink),
+            )];
+            if !sponsored.hint.is_empty() {
+                action_line.push(Span::styled(
+                    format!("  ({})", sponsored.hint),
+                    theme.style(HighlightGroup::Hint),
+                ));
+            }
+            lines.push(Line::from(action_line));
         }
         let item = ListItem::new(lines);
         drawn.push((item.height() as u16, None));

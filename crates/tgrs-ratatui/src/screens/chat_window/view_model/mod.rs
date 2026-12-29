@@ -45,6 +45,8 @@ pub struct SponsoredCard {
     pub body: String,
     /// Action label and optional URL.
     pub action: String,
+    /// Keyboard hint for opening the CTA or disclosure info.
+    pub hint: String,
 }
 
 /// The pane's title: the open chat, or `Chat`.
@@ -134,6 +136,7 @@ fn sponsored_card(window: &ChatWindow) -> Option<SponsoredCard> {
         title: msg.title.clone(),
         body: msg.body.clone(),
         action,
+        hint: t!("tui-chat-sponsored-hint").to_owned(),
     })
 }
 

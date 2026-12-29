@@ -368,6 +368,10 @@ pub enum Action {
     ShowFileUploadExplorer,
     /// Close the built-in file explorer.
     HideFileUploadExplorer,
+    /// Activate the channel's official sponsored message CTA link.
+    OpenSponsoredMessage,
+    /// Show disclosure details for the channel's official sponsored message.
+    ShowSponsoredInfo,
 }
 /// Implement the `Action` enum.
 impl Action {
@@ -490,6 +494,8 @@ impl FromStr for Action {
             "report_message" => Ok(Action::SelectedMessage(MessageCommand::Report)),
             "forward_message" => Ok(Action::SelectedMessage(MessageCommand::Forward)),
             "toggle_message_spoiler" => Ok(Action::SelectedMessage(MessageCommand::ToggleSpoiler)),
+            "open_sponsored_message" => Ok(Action::OpenSponsoredMessage),
+            "show_sponsored_info" => Ok(Action::ShowSponsoredInfo),
 
             "send_as_photos" => session(SessionAction::SendFilesAs(true)),
             "send_as_files" => session(SessionAction::SendFilesAs(false)),

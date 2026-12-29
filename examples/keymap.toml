@@ -189,6 +189,10 @@ keymap = [
   { keys = ["s"], command = "download_message_media", description = "Download media or file"},
   # Reveal or hide spoilers in the selected message
   { keys = ["S"], command = "toggle_message_spoiler", description = "Reveal or hide spoilers in the selected message"},
+  # Open the sponsored message CTA link in public channels
+  { keys = ["O"], command = "open_sponsored_message", description = "Open the sponsored message link"},
+  # Show sponsored message disclosure details in public channels
+  { keys = ["I"], command = "show_sponsored_info", description = "Show sponsored message info"},
   # Move focus to the prompt and set its state to search messages in the chat window.
   { keys = ["alt+r"], command = "chat_window_search", description = "Focus on prompt to start searching messages"},
   # Back to the message a jump started from, else down to the newest one.
