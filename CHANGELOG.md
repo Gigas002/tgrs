@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - **`tgrs-ratatui` TUI message and composer polish**: block-glyph obscured spoilers toggled with `S` (or message actions), `Forwarded from <origin>` headers, compact link-preview lines, `[chat] group_window_secs` from `theme.toml`, interactive sponsored card actions (`O` to open CTA, `I` for disclosure info), and `Up` in an empty prompt to edit the last outgoing message.
 - **Full `tgrs-engine` (`grammers`) ↔ `tgrs-tdlib` workflow parity and opt-in `cdn` feature**:
   - Delegated `tgrs-engine::scheduler::RequestScheduler` to `grammers_client::scheduler::RequestScheduler` (3-lane priority concurrency gating) and wired an off-by-default `cdn` Cargo feature (`--features cdn`) for SHA-256 verified Telegram CDN downloads.
-  - Decoded incoming Layer 237 message entities (UTF-16 emoji-safe) and parsed outgoing Telegram-flavor Markdown on sends, edits, and captions.
+  - Decoded incoming Layer 238 message entities (UTF-16 emoji-safe) and parsed outgoing Telegram-flavor Markdown on sends, edits, and captions.
   - Sent multi-file albums via `messages.sendMultiMedia` (`send_groups` photo/file partitioning, original `DocumentAttributeFilename`, real MIME types) and honored `to.silent` across text, media, and inline bot sends.
   - Added per-list dialog pagination (>100 chats), upfront `BasicGroupRecord`/`SupergroupRecord` (`is_forum`, member count, active usernames), `birthdate`/`bot_description`/basic-group `members` in `load_profile`, and paginated forum topics with `last_message` & `draft`.
   - Implemented real sticker sets (`Recent` + installed packs + `InputMediaDocument` `send_sticker`), real chat-allowed & custom (`✨`)/paid (`⭐`) reactions with single-emoji unreact preserving other own reactions, and all 12 `InlineResultKind` variants with previews/GIFs.
@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- **Pinned `grammers` to `v0.13.0` (`d5a6a30`, MTProto Layer 238, PR #18–#20)**, inheriting auth-key regeneration, per-DC isolation, update-gap fixes, FakeTLS `ee` MTProto proxies, and faster file transfers; updated `tgrs-engine` to download files on dedicated file connections (`invoke_for_files`) and load/use Telegram CDN RSA PEM keys (`help.getCdnConfig`, `set_cdn_keys`, `invoke_in_cdn`, plus main-DC fallback) under `--features cdn`.
 - **Removed `tgrs-egui` and `tgrs-egui-ui` from the workspace** (`eframe`, `egui`, `egui_extras`, `egui_kittest`, and direct `winit` removed). `tgrs-rune` is the 1st-class GUI frontend alongside `tgrs-gpui` and `tgrs-ratatui` (2nd-class) and `tgrs-xilem` (3rd-class).
 - **`tgrs-gpui` polish**: file drag-and-drop (`ExternalPaths`) now works window-wide instead of only over the chat pane, and inline code spans now render at `[fonts.code]` size alongside body text.
 - **Replaced bundled `assets/fonts/signs.ttf` with plain-text SVG icons.** Read receipts (`✓`/`✓✓`) and custom-emoji reaction badges (`✦`) now render from `assets/icons/check.svg`, `check_double.svg`, and `star.svg` across all four GUI frontends (`tgrs-ratatui` keeps terminal glyphs), removing the last binary font asset from `assets/`.
