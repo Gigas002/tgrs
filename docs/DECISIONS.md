@@ -899,3 +899,20 @@ all PR #19/#20 reliability, performance, FakeTLS `ee` proxy, and Layer 238 fixes
 right before M4 UI work. **Alternatives**: pinning without updating `download_file_chunk`/`download_cdn_chunk`
 (leaves `--features cdn` calling `invoke_in_dc` without CDN RSA keys and blocks interactive RPCs
 during large downloads), or rewriting all raw TL calls in the same PR (large risk right before M4).
+
+## 2026-12-30 Milestone 4 UI parity choices (`#43`–`#48`)
+
+**Decision** (the user, QA selector):
+- Syntax highlighting for fenced code blocks (`#44`) uses a lightweight, zero-dependency,
+  `#![forbid(unsafe_code)]` lexical tokenizer in `tgrs-core::syntax` (~15 common languages) rather
+  than pulling in `syntect` or `tree-sitter`.
+- `Ctrl+K` (`#47`) is context-aware matching official Telegram Desktop: when the composer has focus
+  and non-empty text or a selection, `Ctrl+K` inserts a Markdown link `[selected](https://)`;
+  otherwise it focuses the sidebar chat search filter (`FocusChatFilter`).
+- Penpot design-system MCP sync is deferred out of the overnight M4 implementation pass; visual
+  geometry and component anatomy updates are recorded in `docs/TDESKTOP_UI_SPEC.md`.
+
+**Why**: keeps binary size, compile time, and `cargo-deny` surface tiny while delivering crisp code
+highlighting across `tgrs-rune`, `tgrs-gpui`, and `tgrs-ratatui`, and matches `tdesktop` muscle
+memory for `Ctrl+K`. **Alternatives**: adding `syntect` (large binary/compile footprint and
+Oniguruma/regex deps) or giving link-insert a non-standard chord.
