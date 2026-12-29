@@ -2005,11 +2005,26 @@ impl Requests {
             })
             .await?;
         if let Some(mut existing) = self.shared.store.get_message(message_id) {
-            existing.set_parsed_content(
-                vec![vec![tgrs_core::model::TextSpan::plain(message)]],
-                tgrs_core::model::MessageContentType::Text,
-                None,
-            );
+            let (plain, entities) = crate::transport::grammers::parse_outgoing_markdown(&message);
+            let styled =
+                crate::transport::grammers::format_tl_entities(&plain, entities.as_deref());
+            let content_type = existing.content_type().clone();
+            let link_preview = existing.link_preview().cloned().map(Box::new);
+            let lines = match &content_type {
+                tgrs_core::model::MessageContentType::Media(media) => {
+                    let mut out = vec![vec![tgrs_core::model::TextSpan::plain(media.summary())]];
+                    out.extend(styled);
+                    out
+                }
+                _ => {
+                    if styled.is_empty() {
+                        vec![vec![tgrs_core::model::TextSpan::plain("")]]
+                    } else {
+                        styled
+                    }
+                }
+            };
+            existing.set_parsed_content(lines, content_type, link_preview);
             existing.set_is_edited(true);
             let outcome = self
                 .shared

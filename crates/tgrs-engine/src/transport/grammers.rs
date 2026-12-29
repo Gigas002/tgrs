@@ -40,15 +40,15 @@ use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
-    ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, ForwardOrigin,
-    InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, Media, MediaFile,
-    MediaKind, MessageContentType, MessageEntry, MessageTopicRef, NotificationOption,
+    ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, DeviceKind,
+    ForwardOrigin, InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, Media,
+    MediaFile, MediaKind, MessageContentType, MessageEntry, MessageTopicRef, NotificationOption,
     NotificationScope, NotificationSettings, NotificationTarget, OtherPrivacyRule, PrivacyRules,
     PrivacySetting, PrivacySettings, ProfileChange, Reaction, ReportOption, ReportStep,
     ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
     SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage,
     TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind,
-    UserRecord, UserStatusKind,
+    UserRecord, UserStatusKind, session::join_non_empty,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -2216,27 +2216,46 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let resp = client
-                .invoke(&tl::functions::messages::Search {
-                    peer: self.resolve_input_peer(chat_id),
-                    q: String::new(),
-                    from_id: None,
-                    saved_peer_id: None,
-                    saved_reaction: None,
-                    top_msg_id: topic.map(topic_top_msg_id),
-                    filter: tl::enums::MessagesFilter::InputMessagesFilterPinned,
-                    min_date: 0,
-                    max_date: 0,
-                    offset_id: 0,
-                    add_offset: 0,
-                    limit: 50,
-                    max_id: 0,
-                    min_id: 0,
-                    hash: 0,
-                })
-                .await
-                .map_err(map_invocation_error)?;
-            Ok(extract_messages(resp, chat_id, self))
+            let peer = self.resolve_input_peer(chat_id);
+            let top_msg_id = topic.map(topic_top_msg_id);
+            let mut out = Vec::new();
+            let mut offset_id = 0i32;
+
+            // Paginate pinned messages (>50) up to 20 pages / 2000 messages.
+            for _ in 0..20 {
+                let resp = client
+                    .invoke(&tl::functions::messages::Search {
+                        peer: peer.clone(),
+                        q: String::new(),
+                        from_id: None,
+                        saved_peer_id: None,
+                        saved_reaction: None,
+                        top_msg_id,
+                        filter: tl::enums::MessagesFilter::InputMessagesFilterPinned,
+                        min_date: 0,
+                        max_date: 0,
+                        offset_id,
+                        add_offset: 0,
+                        limit: 100,
+                        max_id: 0,
+                        min_id: 0,
+                        hash: 0,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let page = extract_messages(resp, chat_id, self);
+                if page.is_empty() {
+                    break;
+                }
+                let page_len = page.len();
+                let lowest_id = page.iter().map(|m| m.id() as i32).min().unwrap_or(0);
+                out.extend(page);
+                if page_len < 100 || lowest_id <= 1 || lowest_id == offset_id {
+                    break;
+                }
+                offset_id = lowest_id;
+            }
+            Ok(out)
         })
     }
 
@@ -3316,37 +3335,52 @@ impl MtprotoTransport for GrammersTransport {
     fn blocked_senders(&self) -> BoxFuture<'_, Result<Vec<BlockedSender>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let resp = client
-                .invoke(&tl::functions::contacts::GetBlocked {
-                    my_stories_from: false,
-                    offset: 0,
-                    limit: 100,
-                })
-                .await
-                .map_err(map_invocation_error)?;
-            let (blocked, users, chats) = match resp {
-                tl::enums::contacts::Blocked::Blocked(b) => (b.blocked, b.users, b.chats),
-                tl::enums::contacts::Blocked::Slice(b) => (b.blocked, b.users, b.chats),
-            };
-            let user_records = self.remember_users(&users);
-            self.remember_chats(&chats);
-            let user_map: HashMap<i64, String> =
-                user_records.iter().map(|u| (u.id, u.full_name())).collect();
-            Ok(blocked
-                .into_iter()
-                .map(|tl::enums::PeerBlocked::Blocked(b)| {
+            let mut out = Vec::new();
+            let mut offset = 0i32;
+
+            // Paginate blocked senders (>100) and resolve both user names and chat/channel titles.
+            for _ in 0..50 {
+                let resp = client
+                    .invoke(&tl::functions::contacts::GetBlocked {
+                        my_stories_from: false,
+                        offset,
+                        limit: 100,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let (is_slice, total_count, blocked, users, chats) = match resp {
+                    tl::enums::contacts::Blocked::Blocked(b) => {
+                        (false, b.blocked.len(), b.blocked, b.users, b.chats)
+                    }
+                    tl::enums::contacts::Blocked::Slice(b) => {
+                        (true, b.count.max(0) as usize, b.blocked, b.users, b.chats)
+                    }
+                };
+                if blocked.is_empty() {
+                    break;
+                }
+                let page_len = blocked.len();
+                let user_records = self.remember_users(&users);
+                self.remember_chats(&chats);
+                let names = blocked_peer_names(&user_records, &chats);
+                for tl::enums::PeerBlocked::Blocked(b) in blocked {
                     let cid = peer_to_chat_id(&b.peer_id);
                     let sender = match b.peer_id {
                         tl::enums::Peer::User(u) => TdMessageSender::User(u.user_id),
                         _ => TdMessageSender::Chat(cid),
                     };
-                    let name = user_map
+                    let name = names
                         .get(&cid)
                         .cloned()
                         .unwrap_or_else(|| format!("Peer {cid}"));
-                    BlockedSender { sender, name }
-                })
-                .collect())
+                    out.push(BlockedSender { sender, name });
+                }
+                offset += page_len as i32;
+                if !is_slice || out.len() >= total_count || page_len < 100 {
+                    break;
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -3392,21 +3426,7 @@ impl MtprotoTransport for GrammersTransport {
             Ok(auths
                 .authorizations
                 .into_iter()
-                .map(|tl::enums::Authorization::Authorization(a)| SessionEntry {
-                    id: a.hash,
-                    is_current: a.current,
-                    is_unconfirmed: a.unconfirmed,
-                    application: format!("{} {}", a.app_name, a.app_version)
-                        .trim()
-                        .to_owned(),
-                    device: format!("{} {}", a.device_model, a.platform)
-                        .trim()
-                        .to_owned(),
-                    location: a.country,
-                    ip_address: a.ip,
-                    last_active: tgrs_core::model::format_timestamp(a.date_active),
-                    ..SessionEntry::default()
-                })
+                .map(|tl::enums::Authorization::Authorization(a)| session_entry_from_tl(a))
                 .collect())
         })
     }
@@ -4008,6 +4028,66 @@ fn build_updated_notify_settings(
         NotificationOption::Mentions | NotificationOption::PinnedMessages => {}
     }
     settings
+}
+
+fn blocked_peer_names(users: &[UserRecord], chats: &[tl::enums::Chat]) -> HashMap<i64, String> {
+    let mut names: HashMap<i64, String> = users.iter().map(|u| (u.id, u.full_name())).collect();
+    for chat in chats {
+        match chat {
+            tl::enums::Chat::Chat(g) if !g.title.is_empty() => {
+                names.insert(-g.id, g.title.clone());
+            }
+            tl::enums::Chat::Channel(ch) if !ch.title.is_empty() => {
+                names.insert(channel_to_bot_api_id(ch.id), ch.title.clone());
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+fn classify_session_device_kind(platform: &str, device_model: &str, app_name: &str) -> DeviceKind {
+    let combined = format!("{platform} {device_model} {app_name}").to_ascii_lowercase();
+    if combined.contains("android")
+        || combined.contains("ios")
+        || combined.contains("iphone")
+        || combined.contains("ipad")
+    {
+        DeviceKind::Phone
+    } else if combined.contains("web")
+        || combined.contains("chrome")
+        || combined.contains("firefox")
+        || combined.contains("safari")
+        || combined.contains("edge")
+        || combined.contains("opera")
+        || combined.contains("brave")
+        || combined.contains("vivaldi")
+    {
+        DeviceKind::Browser
+    } else {
+        DeviceKind::Computer
+    }
+}
+
+fn session_entry_from_tl(a: tl::types::Authorization) -> SessionEntry {
+    let system = join_non_empty(&[&a.platform, &a.system_version], " ");
+    let device_kind = classify_session_device_kind(&a.platform, &a.device_model, &a.app_name);
+    SessionEntry {
+        id: a.hash,
+        is_current: a.current,
+        is_unconfirmed: a.unconfirmed,
+        is_password_pending: a.password_pending,
+        application: join_non_empty(&[&a.app_name, &a.app_version], " "),
+        device: join_non_empty(&[&a.device_model, &system], " · "),
+        location: join_non_empty(&[&a.region, &a.country], ", "),
+        ip_address: a.ip.trim().to_owned(),
+        last_active: if a.current {
+            t!("status-online").to_owned()
+        } else {
+            tgrs_core::model::format_timestamp(a.date_active)
+        },
+        device_kind,
+    }
 }
 
 fn unix_now() -> i64 {
@@ -6626,5 +6706,68 @@ mod tests {
         assert_eq!(reset_alerts.silent, None);
         assert_eq!(reset_alerts.mute_until, None);
         assert_eq!(reset_alerts.show_previews, Some(false));
+    }
+
+    #[test]
+    fn active_session_maps_device_kind_password_pending_and_blocked_channel_names() {
+        assert_eq!(
+            classify_session_device_kind("Android", "Pixel 9", "Telegram Android"),
+            DeviceKind::Phone
+        );
+        assert_eq!(
+            classify_session_device_kind("Linux", "Chrome 130", "Telegram Web"),
+            DeviceKind::Browser
+        );
+        assert_eq!(
+            classify_session_device_kind("Linux", "ThinkPad", "tgrs"),
+            DeviceKind::Computer
+        );
+
+        let entry = session_entry_from_tl(tl::types::Authorization {
+            current: false,
+            official_app: true,
+            password_pending: true,
+            encrypted_requests_disabled: false,
+            call_requests_disabled: false,
+            unconfirmed: false,
+            sim_bind_primary: false,
+            hash: 123,
+            device_model: "iPhone 16".into(),
+            platform: "iOS".into(),
+            system_version: "18.1".into(),
+            api_id: 1,
+            app_name: "Telegram iOS".into(),
+            app_version: "11.0".into(),
+            date_created: 1_700_000_000,
+            date_active: 1_700_000_500,
+            ip: "1.2.3.4".into(),
+            country: "Germany".into(),
+            region: "Berlin".into(),
+        });
+        assert!(entry.is_password_pending);
+        assert_eq!(entry.device_kind, DeviceKind::Phone);
+        assert_eq!(entry.location, "Berlin, Germany");
+        assert_eq!(entry.device, "iPhone 16 · iOS 18.1");
+
+        let ch: tl::enums::Chat = tl::types::Chat {
+            creator: false,
+            left: false,
+            deactivated: false,
+            call_active: false,
+            call_not_empty: false,
+            noforwards: false,
+            id: 55,
+            title: "Spam Group".into(),
+            photo: tl::enums::ChatPhoto::Empty,
+            participants_count: 10,
+            date: 0,
+            version: 1,
+            migrated_to: None,
+            admin_rights: None,
+            default_banned_rights: None,
+        }
+        .into();
+        let names = blocked_peer_names(&[], &[ch]);
+        assert_eq!(names.get(&-55).map(String::as_str), Some("Spam Group"));
     }
 }
