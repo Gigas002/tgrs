@@ -973,6 +973,15 @@ impl Session {
                         t!("drawer-keyboard-and-mouse-reference"),
                         open(Open::CommandGuide),
                     ),
+                    self.confirmed(
+                        "log-out",
+                        DrawerRow::with_icon(
+                            Icon::Close,
+                            t!("drawer-log-out"),
+                            t!("drawer-log-out-hint"),
+                            Some(Action::Command(BackendCommand::LogOut)),
+                        ),
+                    ),
                 ];
                 d
             }

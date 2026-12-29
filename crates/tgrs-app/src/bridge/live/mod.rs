@@ -393,6 +393,11 @@ pub async fn serve(
                 None => break,
             },
             command = commands.recv() => match command {
+                Some(BackendCommand::LogOut) => {
+                    connection.log_out_session().await;
+                    let _ = events.send(BackendEvent::LoggedOut);
+                    break;
+                }
                 Some(command) => backend.run(command),
                 None => break,
             },

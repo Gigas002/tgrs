@@ -345,6 +345,8 @@ pub enum BackendCommand {
         /// Send silently.
         silent: bool,
     },
+    /// Sign out of Telegram and clear the local session.
+    LogOut,
 }
 
 /// One step of reporting a chat or messages in it.
@@ -395,6 +397,8 @@ pub enum BackendEvent {
     Status(String, bool),
     /// Backend connection status (connecting, reconnecting, updating, or connected).
     ConnectionState(tgrs_client::ConnectionState),
+    /// The active Telegram session was logged out cleanly.
+    LoggedOut,
     /// Files picked in the file dialog or pasted.
     FilesPicked(Vec<String>),
     /// This desktop has no file dialog.

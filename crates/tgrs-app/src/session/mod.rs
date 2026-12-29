@@ -1261,6 +1261,13 @@ impl Session {
             }
             BackendEvent::Status(text, is_error) => self.set_status(text, is_error),
             BackendEvent::ConnectionState(state) => self.connection_state = state,
+            BackendEvent::LoggedOut => {
+                self.overlay = Overlay::None;
+                self.menu = None;
+                self.auth = AuthState::default();
+                self.connection_state = tgrs_client::ConnectionState::Connected;
+                self.set_status(t!("account-signed-out"), false);
+            }
             BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
             BackendEvent::SearchResults(found) => {
                 if let Overlay::SearchMessages { results, .. } = &mut self.overlay {

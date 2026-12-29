@@ -778,3 +778,56 @@ fn connection_banner_tracks_backend_connection_state() {
     )));
     assert_eq!(h.session.connection_banner(), None);
 }
+
+#[test]
+fn settings_log_out_requires_confirmation_and_handles_logged_out_event() {
+    let mut h = Harness::new();
+    h.act(Action::Backend(BackendEvent::AuthPrompt(
+        crate::bridge::AuthPrompt::Ready,
+    )));
+    assert!(h.session.auth.is_ready());
+
+    h.act(Action::Open(Open::Settings(
+        super::overlay::SettingsPage::Root,
+    )));
+    let drawer = h.session.drawer_vm().expect("settings drawer open");
+    let logout = drawer
+        .rows
+        .iter()
+        .find(|row| row.title == "Log out")
+        .expect("Log out row in Settings");
+    let action = logout.action.clone().expect("Log out row has action");
+    assert!(matches!(action, Action::Confirm { ref key, .. } if key == "log-out"));
+
+    // First click arms confirmation without sending LogOut.
+    let fx = h.act(action.clone());
+    assert!(
+        !fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::LogOut))
+    );
+    let armed_drawer = h.session.drawer_vm().unwrap();
+    let armed_row = armed_drawer
+        .rows
+        .iter()
+        .find(|row| row.title == "Log out")
+        .unwrap();
+    assert_eq!(armed_row.subtitle, "Once more to confirm");
+
+    // Second click dispatches BackendCommand::LogOut.
+    let fx = h.act(action);
+    assert!(
+        fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::LogOut))
+    );
+
+    // Backend confirmation closes Settings and returns to unauthenticated state.
+    h.act(Action::Backend(BackendEvent::LoggedOut));
+    assert!(h.session.overlay.is_none());
+    assert!(!h.session.auth.is_ready());
+    assert_eq!(
+        h.session.status.as_ref().map(|s| s.text.as_str()),
+        Some("Signed out")
+    );
+}
