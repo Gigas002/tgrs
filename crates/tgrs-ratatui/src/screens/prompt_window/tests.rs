@@ -285,3 +285,19 @@ fn a_failed_editor_leaves_the_text() {
     assert_eq!(text(&app), "keep me");
     app.shows(&["vi exited with 1"]);
 }
+
+#[test]
+fn up_in_empty_prompt_edits_last_own_message() {
+    let mut app = DemoApp::in_chat("Design");
+    app.press("i");
+    assert!(text(&app).is_empty());
+    app.press("up");
+    assert!(
+        app.context.session().composer.editing.is_some(),
+        "Up in an empty prompt should start editing the last own message"
+    );
+    assert!(
+        !text(&app).is_empty(),
+        "editing the last own message should populate the prompt"
+    );
+}

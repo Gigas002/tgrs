@@ -11,11 +11,34 @@ const NOON: i32 = 1_699_963_200;
 #[test]
 fn author_groups_break_on_sender_and_gaps() {
     let first = message(1, NOON);
-    assert!(starts_author_group(None, &first));
-    assert!(!starts_author_group(Some(&first), &message(1, NOON + 60)));
-    assert!(starts_author_group(Some(&first), &message(2, NOON + 60)));
+    assert!(starts_author_group(None, &first, AUTHOR_GROUP_MAX_GAP_SECS));
+    assert!(!starts_author_group(
+        Some(&first),
+        &message(1, NOON + 60),
+        AUTHOR_GROUP_MAX_GAP_SECS
+    ));
+    assert!(starts_author_group(
+        Some(&first),
+        &message(2, NOON + 60),
+        AUTHOR_GROUP_MAX_GAP_SECS
+    ));
     let late = message(1, NOON + AUTHOR_GROUP_MAX_GAP_SECS);
-    assert!(starts_author_group(Some(&first), &late));
+    assert!(starts_author_group(
+        Some(&first),
+        &late,
+        AUTHOR_GROUP_MAX_GAP_SECS
+    ));
+    // Custom `[chat] group_window_secs` controls grouping threshold.
+    assert!(starts_author_group(
+        Some(&first),
+        &message(1, NOON + 30),
+        30
+    ));
+    assert!(!starts_author_group(
+        Some(&first),
+        &message(1, NOON + 29),
+        30
+    ));
     assert!(starts_new_day(Some(&first), &message(1, NOON + 86_400)));
     assert!(!starts_new_day(Some(&first), &message(1, NOON + 60)));
 }
@@ -40,7 +63,7 @@ fn long_text_is_cut_with_an_ellipsis() {
 #[test]
 fn links_mentions_and_code_use_their_theme_groups() {
     let theme = Theme::default();
-    let body = ContentStyle::message_body(&theme);
+    let body = ContentStyle::message_body(&theme, false);
     let link = TextStyle {
         link: true,
         ..TextStyle::default()
@@ -130,6 +153,7 @@ fn plain(text: &str) -> Props {
         date: None,
         unread_divider: false,
         header: None,
+        forwarded_from: None,
         reply: None,
         attachment: None,
         text: vec![vec![tgrs_core::model::TextSpan {
@@ -137,6 +161,8 @@ fn plain(text: &str) -> Props {
             style: TextStyle::default(),
             url: None,
         }]],
+        spoiler_revealed: false,
+        link_preview: None,
         preview_rows: 0,
         pinned: false,
         reactions: Vec::new(),
@@ -199,5 +225,100 @@ fn a_message_in_full_says_whether_yours_was_seen() {
         full_props(&message(1, NOON), false, &app_context, true)
             .status
             .is_empty()
+    );
+}
+
+#[test]
+fn spoilers_are_masked_until_revealed() {
+    let spoiler_props = |revealed: bool| Props {
+        text: vec![vec![
+            tgrs_core::model::TextSpan {
+                text: "see ".to_owned(),
+                style: TextStyle::default(),
+                url: None,
+            },
+            tgrs_core::model::TextSpan {
+                text: "secret".to_owned(),
+                style: TextStyle {
+                    spoiler: true,
+                    ..TextStyle::default()
+                },
+                url: None,
+            },
+        ]],
+        spoiler_revealed: revealed,
+        ..plain("")
+    };
+
+    let hidden = text_of(&render(&spoiler_props(false), &Theme::default(), 30).lines);
+    assert!(
+        hidden.iter().any(|l| l.contains("see ░░░░░░")),
+        "hidden spoiler should be obscured with block glyphs: {hidden:?}"
+    );
+    assert!(!hidden.iter().any(|l| l.contains("secret")));
+
+    let shown = text_of(&render(&spoiler_props(true), &Theme::default(), 30).lines);
+    assert!(
+        shown.iter().any(|l| l.contains("see secret")),
+        "revealed spoiler should render plain text: {shown:?}"
+    );
+}
+
+#[test]
+fn forwarded_header_and_link_preview_render_in_message() {
+    use tgrs_core::model::{ForwardOrigin, LinkPreview};
+
+    let app_context = crate::ui::tests::create_test_app_context();
+    let entry = MessageEntry::from_parts(
+        10,
+        TdMessageSender::User(2),
+        vec![vec![tgrs_core::model::TextSpan {
+            text: "check this out".to_owned(),
+            style: TextStyle::default(),
+            url: None,
+        }]],
+        MessageContentType::Text,
+        Some(Box::new(LinkPreview {
+            url: "https://example.org/post".to_owned(),
+            site_name: "Example".to_owned(),
+            title: "Rust Release".to_owned(),
+            description: "New compiler improvements".to_owned(),
+            thumbnail: None,
+            show_large_media: false,
+        })),
+        None,
+        NOON,
+        false,
+        false,
+        Vec::new(),
+        true,
+    )
+    .with_forward_origin(Some(ForwardOrigin::HiddenUser("Ada Lovelace".to_owned())));
+
+    let built = props(&entry, row(), &app_context, 50);
+    assert_eq!(
+        built.forwarded_from.as_deref(),
+        Some("Forwarded from Ada Lovelace")
+    );
+    let preview = built.link_preview.as_ref().expect("link preview present");
+    assert_eq!(preview.header, "Example · Rust Release");
+    assert_eq!(preview.description, "New compiler improvements");
+
+    let lines = text_of(&render(&built, &Theme::default(), 50).lines);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Forwarded from Ada Lovelace")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("▎ Example · Rust Release")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("▎ New compiler improvements")),
+        "{lines:?}"
     );
 }

@@ -452,3 +452,51 @@ fn g_goes_to_the_message_answered() {
         )]
     );
 }
+
+#[cfg(feature = "sponsored-messages")]
+#[test]
+fn sponsored_card_supports_cta_and_disclosure_actions() {
+    use tgrs_app::{bridge::BackendEvent, session::overlay::Overlay};
+    use tgrs_core::model::SponsoredMessage;
+
+    let mut app = DemoApp::in_chat("Alice");
+    let chat_id = app.context.store().open_chat_id_i64();
+    app.context
+        .store()
+        .set_open_chat_sponsored(vec![SponsoredMessage {
+            message_id: 999,
+            is_recommended: false,
+            can_be_reported: true,
+            title: "RustConf".into(),
+            body: "Join the community".into(),
+            sponsor_url: "https://rustconf.com".into(),
+            button_text: "Register".into(),
+            sponsor_info: "Rust Foundation".into(),
+            additional_info: "Official sponsor".into(),
+        }]);
+    app.backend_says(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    });
+    let _ = app.sent();
+
+    app.press("O");
+    let sent = app.sent();
+    assert!(
+        sent.iter().any(|c| matches!(
+            c,
+            BackendCommand::ClickSponsoredMessage {
+                chat_id: cid,
+                message_id: 999,
+                ..
+            } if *cid == chat_id
+        )),
+        "expected ClickSponsoredMessage in {sent:?}"
+    );
+
+    app.press("I");
+    assert!(matches!(
+        app.context.session().overlay,
+        Overlay::SponsoredInfo { chat_id: cid, .. } if cid == chat_id
+    ));
+}

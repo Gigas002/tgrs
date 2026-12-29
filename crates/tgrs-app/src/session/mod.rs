@@ -1,4 +1,4 @@
-//! The shared frontend state machine: what every frontend (Ratatui, Xilem, GPUI, egui,
+//! The shared frontend state machine: what every frontend (Ratatui, Xilem, GPUI,
 //! Rune) shows and does, without a toolkit.
 //!
 //! A frontend owns one [`Session`]. It turns its input (keys, clicks, typed text) and the
@@ -544,6 +544,8 @@ pub struct Session {
     pub media: MediaState,
     /// The status bar's line.
     pub status: Option<Status>,
+    /// Current backend connection state (defaults to [`tgrs_client::ConnectionState::Connected`]).
+    pub connection_state: tgrs_client::ConnectionState,
     /// Unread messages over all chats.
     pub unread: i32,
     /// The [`Action::Confirm`] asked once.
@@ -575,6 +577,7 @@ impl Session {
             menu: None,
             media: MediaState::default(),
             status: None,
+            connection_state: tgrs_client::ConnectionState::Connected,
             unread: 0,
             armed: None,
         }
@@ -615,6 +618,21 @@ impl Session {
             Some(Action::LoadNewerHistory)
         } else {
             None
+        }
+    }
+
+    /// Persistent connection banner text when not connected, or `None` once connected.
+    pub fn connection_banner(&self) -> Option<&'static str> {
+        match self.connection_state {
+            tgrs_client::ConnectionState::Connected => None,
+            tgrs_client::ConnectionState::WaitingForNetwork => {
+                Some(t!("connection-waiting-network"))
+            }
+            tgrs_client::ConnectionState::ConnectingToProxy => {
+                Some(t!("connection-connecting-proxy"))
+            }
+            tgrs_client::ConnectionState::Connecting => Some(t!("connection-connecting")),
+            tgrs_client::ConnectionState::Updating => Some(t!("connection-updating")),
         }
     }
 
@@ -1242,6 +1260,14 @@ impl Session {
                 }
             }
             BackendEvent::Status(text, is_error) => self.set_status(text, is_error),
+            BackendEvent::ConnectionState(state) => self.connection_state = state,
+            BackendEvent::LoggedOut => {
+                self.overlay = Overlay::None;
+                self.menu = None;
+                self.auth = AuthState::default();
+                self.connection_state = tgrs_client::ConnectionState::Connected;
+                self.set_status(t!("account-signed-out"), false);
+            }
             BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
             BackendEvent::SearchResults(found) => {
                 if let Overlay::SearchMessages { results, .. } = &mut self.overlay {

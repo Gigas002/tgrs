@@ -95,6 +95,8 @@ pub struct Look {
     pub title_items: [Vec<BarItem>; 2],
     /// The same of the status bar.
     pub status_items: [Vec<BarItem>; 2],
+    /// Seconds between two messages of one sender group at most (`[chat] group_window_secs`).
+    pub group_window_secs: i32,
 }
 
 impl Look {
@@ -110,6 +112,7 @@ impl Look {
             title_bar: bar.visible.then_some(bar.side),
             title_items: BarItem::list("title_bar", &bar.listed, buttons, warnings),
             status_items: BarItem::list("status_bar", file.status_bar(), buttons, warnings),
+            group_window_secs: shared.chat.group_window_secs,
         }
     }
 }

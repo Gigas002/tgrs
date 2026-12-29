@@ -544,7 +544,10 @@ impl PromptWindow {
         self
     }
     /// Handles a key typed in the prompt.
-    fn key(&mut self, key_code: KeyCode, modifiers: Modifiers) {
+    /// Handles a key in the prompt; returns `false` if the key delegated to a session action
+    /// that replaces the prompt's text (such as `EditLastOwn`), so `text_changed` must not
+    /// overwrite it with the old buffer.
+    fn key(&mut self, key_code: KeyCode, modifiers: Modifiers) -> bool {
         let results = self.inline_results();
         match (key_code, modifiers) {
             (KeyCode::Esc, ..) => self.escape(),
@@ -720,6 +723,10 @@ impl PromptWindow {
 
             (KeyCode::Up, ..) => {
                 self.input.unselect_all();
+                if self.input.text_to_string().is_empty() {
+                    self.app_context.act(SessionAction::EditLastOwn);
+                    return false;
+                }
                 self.input.move_cursor_up();
             }
 
@@ -729,6 +736,7 @@ impl PromptWindow {
             }
             _ => {}
         }
+        true
     }
 
     /// Update the input area of the `PromptWindow`.
@@ -772,8 +780,9 @@ impl Component for PromptWindow {
                 self.input.unselect_all();
             }
             Action::Key(key_code, modifiers) => {
-                self.key(key_code, modifiers);
-                self.text_changed();
+                if self.key(key_code, modifiers) {
+                    self.text_changed();
+                }
             }
             Action::Paste(text) => self.paste(text),
             // The session's text: a draft, a message to edit, nothing once it's sent

@@ -110,6 +110,7 @@ impl EngineShared {
     /// Applies Telegram's updates as they come, until the session ends.
     async fn follow_updates(self: &Arc<Self>) {
         let mut pause = FIRST_RECONNECT_PAUSE;
+        let mut reconnecting = false;
         // Chats we get updates of and that aren't in any list, as those the user left
         let mut unlisted = HashSet::new();
         loop {
@@ -124,6 +125,12 @@ impl EngineShared {
             match updates {
                 Ok(updates) => {
                     pause = FIRST_RECONNECT_PAUSE;
+                    if reconnecting {
+                        reconnecting = false;
+                        self.emit(vec![Notification::ConnectionStateChanged(
+                            tgrs_core::client::ConnectionState::Connected,
+                        )]);
+                    }
                     self.apply_live(updates, &mut unlisted).await;
                     if let Err(err) = self.transport.confirm_updates().await {
                         tracing::warn!(message = %err.message, "couldn't save the updates' state");
@@ -134,6 +141,12 @@ impl EngineShared {
                     return;
                 }
                 Err(err) => {
+                    if !reconnecting {
+                        reconnecting = true;
+                        self.emit(vec![Notification::ConnectionStateChanged(
+                            tgrs_core::client::ConnectionState::Connecting,
+                        )]);
+                    }
                     tracing::debug!(message = %err.message, ?pause, "no updates, trying again");
                     self.scheduler.pause(pause).await;
                     pause = (pause * 2).min(MAX_RECONNECT_PAUSE);

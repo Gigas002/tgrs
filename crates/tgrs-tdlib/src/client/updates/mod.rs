@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use tdlib_rs::enums::{AuthorizationState, BlockList, ChatList, NotificationType, Update};
 use tokio::sync::mpsc::UnboundedSender;
 
+use tgrs_core::client::ConnectionState;
 pub use tgrs_core::client::Notification;
 use tgrs_core::model::{ChatPosition, ChatRecord};
 use tgrs_core::store::Store;
@@ -126,6 +127,20 @@ async fn apply(
         }
         Update::AuthorizationState(update) => {
             let _ = auth_tx.send(update.authorization_state);
+        }
+        Update::ConnectionState(update) => {
+            let state = match update.state {
+                tdlib_rs::enums::ConnectionState::WaitingForNetwork => {
+                    ConnectionState::WaitingForNetwork
+                }
+                tdlib_rs::enums::ConnectionState::ConnectingToProxy => {
+                    ConnectionState::ConnectingToProxy
+                }
+                tdlib_rs::enums::ConnectionState::Connecting => ConnectionState::Connecting,
+                tdlib_rs::enums::ConnectionState::Updating => ConnectionState::Updating,
+                tdlib_rs::enums::ConnectionState::Ready => ConnectionState::Connected,
+            };
+            let _ = notify.send(Notification::ConnectionStateChanged(state));
         }
         Update::User(update) => {
             let user = user_record_from_td(&update.user);

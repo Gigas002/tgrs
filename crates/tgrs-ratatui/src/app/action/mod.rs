@@ -41,6 +41,8 @@ pub enum MessageCommand {
     Report,
     /// Forward the message to another chat.
     Forward,
+    /// Reveal or hide spoilers in the message.
+    ToggleSpoiler,
 }
 
 impl MessageCommand {
@@ -62,6 +64,7 @@ impl MessageCommand {
             Self::DeleteForMe => MessageOp::Delete(false),
             Self::Report => MessageOp::Report,
             Self::Forward => MessageOp::Forward,
+            Self::ToggleSpoiler => MessageOp::ToggleSpoiler,
         })
     }
 }
@@ -365,6 +368,10 @@ pub enum Action {
     ShowFileUploadExplorer,
     /// Close the built-in file explorer.
     HideFileUploadExplorer,
+    /// Activate the channel's official sponsored message CTA link.
+    OpenSponsoredMessage,
+    /// Show disclosure details for the channel's official sponsored message.
+    ShowSponsoredInfo,
 }
 /// Implement the `Action` enum.
 impl Action {
@@ -486,6 +493,9 @@ impl FromStr for Action {
             "download_message_media" => Ok(Action::SelectedMessage(MessageCommand::DownloadMedia)),
             "report_message" => Ok(Action::SelectedMessage(MessageCommand::Report)),
             "forward_message" => Ok(Action::SelectedMessage(MessageCommand::Forward)),
+            "toggle_message_spoiler" => Ok(Action::SelectedMessage(MessageCommand::ToggleSpoiler)),
+            "open_sponsored_message" => Ok(Action::OpenSponsoredMessage),
+            "show_sponsored_info" => Ok(Action::ShowSponsoredInfo),
 
             "send_as_photos" => session(SessionAction::SendFilesAs(true)),
             "send_as_files" => session(SessionAction::SendFilesAs(false)),

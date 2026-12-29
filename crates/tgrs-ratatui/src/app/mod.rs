@@ -86,7 +86,12 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     )
     .await?;
     if settings.command == Command::Logout {
-        return Ok(connection.log_out(&mut auth).await?);
+        let result = connection.log_out(&mut auth).await;
+        return if auth.was_interrupted() {
+            Err(AppError::Interrupted)
+        } else {
+            Ok(result?)
+        };
     }
 
     let config = BackendConfig {
@@ -96,7 +101,11 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     };
     if let Err(e) = connection.sign_in(&mut auth, &config).await {
         connection.close(&mut auth).await;
-        return Err(e.into());
+        return if auth.was_interrupted() {
+            Err(AppError::Interrupted)
+        } else {
+            Err(e.into())
+        };
     }
     let (quit, quit_rx) = tokio::sync::oneshot::channel();
     let serving = tokio::spawn(async move {

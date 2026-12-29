@@ -45,7 +45,7 @@ fn slice_runs_for_line_fills_gaps_and_clips_to_line_bounds() {
 }
 
 #[test]
-fn only_a_line_of_code_has_the_size_of_code() {
+fn inline_and_block_code_use_code_font_size() {
     NightPalette::install(|_| 0);
     let size = |name: &str| if name == "code" { 10.0 } else { 20.0 };
     Typeface::install(|name| Face::new(None, size(name), false));
@@ -62,9 +62,16 @@ fn only_a_line_of_code_has_the_size_of_code() {
         spoiler: false,
     };
     let color = Hsla::default();
-    let text = SelectableText::new("text", "run ls\nls -l\n", color, color)
+    let text = SelectableText::new("text", "run ls\nls -l\nplain", color, color)
         .styled_runs(vec![code(4..6), code(7..12)]);
-    assert_eq!(text.line_size(0..6), px(20.0));
+    assert_eq!(text.run_font_size(false), px(20.0));
+    assert_eq!(text.run_font_size(true), px(10.0));
+    // Mixed inline-code paragraph triggers per-span shaping at `[fonts.code]` size.
+    assert!(text.needs_mixed_shaping(0..6));
+    // Whole-line code block uses the uniform-size fast path at `[fonts.code]` size.
+    assert!(!text.needs_mixed_shaping(7..12));
     assert_eq!(text.line_size(7..12), px(10.0));
-    assert_eq!(text.line_size(13..13), px(20.0));
+    // Plain paragraph uses the uniform-size fast path at body size.
+    assert!(!text.needs_mixed_shaping(13..18));
+    assert_eq!(text.line_size(13..18), px(20.0));
 }

@@ -425,6 +425,25 @@ impl TelegramApp {
         self.qr.as_ref().map(|(_, img)| img.clone())
     }
 
+    /// Persistent banner shown while connecting, reconnecting, or catching up on updates.
+    fn render_connection_banner(&self) -> Option<Div> {
+        let text = self.session.connection_banner()?;
+        Some(
+            div()
+                .w_full()
+                .px(px(12.))
+                .py(px(5.))
+                .bg(NightPalette::surface_elevated())
+                .border_b_1()
+                .border_color(NightPalette::border())
+                .flex()
+                .justify_center()
+                .text_size(Size::small())
+                .text_color(NightPalette::accent_text())
+                .child(text),
+        )
+    }
+
     /// What tgrs is doing, or what went wrong.
     fn render_status(&self) -> Option<Div> {
         let panels = &self.settings.theme.panels;
@@ -525,6 +544,7 @@ impl Render for TelegramApp {
         };
         let toast = self.render_status_toast();
         let ctx_menu = self.render_context_menu(cx);
+        let connection = self.render_connection_banner();
         let status = self.render_status();
         let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
             Side::Top => (status, None),
@@ -540,7 +560,16 @@ impl Render for TelegramApp {
             .font(text_font(font_family))
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
+            .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
+                let paths: Vec<String> = external
+                    .paths()
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect();
+                this.dispatch(Action::DropFiles(paths), cx);
+            }))
             .children(over)
+            .children(connection)
             .child(main_body)
             .children(under)
             .children(modal)

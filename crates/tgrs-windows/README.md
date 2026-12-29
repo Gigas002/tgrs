@@ -15,4 +15,4 @@ build it looks for the system's SQLite on Windows too.
 | `dialog` | The file dialog (feature `file-chooser`) |
 | `dirs` | `%USERPROFILE%`, `%APPDATA%` and `%LOCALAPPDATA%` under their XDG names |
 | `files` | Which files are programs, which names are allowed, `file://` URIs, opening files and links |
-| `notifications` | Toasts (feature `notifications`) |
+| `notifications` | Clickable toasts with bounded click-waiter cap (feature `notifications`) |

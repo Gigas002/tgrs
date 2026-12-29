@@ -130,6 +130,12 @@ impl Connection {
         }
     }
 
+    /// Signs out an active session in place: destroys the backend session and forgets its key.
+    pub async fn log_out_session(&mut self) {
+        self.client.log_out().await;
+        database::forget_key(self.credentials, &self.database_dir);
+    }
+
     /// Closes the client; its database is kept.
     pub async fn close(mut self, auth: &mut impl Authenticator) {
         if self.client.is_authorized() {

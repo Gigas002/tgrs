@@ -854,3 +854,14 @@ introducing any new theme/wallpaper file formats (no `.tdesktop-theme`, `.style`
 giving users the updated layout out of the box and full opt-out via `theme.toml`. **Alternatives**:
 hard-coding the new layout in one frontend or adding external `.tdesktop-theme`/`.style` parsers
 (diverges frontends and adds format maintenance).
+
+## 2026-12-29 Purge `tgrs-egui` and `tgrs-egui-ui` from the workspace
+
+**Supersedes** "egui for a frontend, tested through its accessibility tree" (2026-12-23).
+
+**Decision** (the user, QA selector, `#33`): remove `crates/tgrs-egui`, `crates/tgrs-egui-ui`,
+and workspace dependencies `eframe`, `egui`, `egui_extras`, `egui_kittest`, and direct `winit`.
+**Why**: `tgrs-rune` is the 1st-class GUI, `tgrs-gpui` and `tgrs-ratatui` are 2nd-class, and
+`tgrs-xilem` is 3rd-class; maintaining a fourth GUI (`tgrs-egui`) duplicated every UI change,
+lengthened CI builds, and carried `accesskit`/`winit`/`unicode-properties` friction.
+**Alternatives**: keeping `tgrs-egui` as a reference frontend (too costly across M2–M8).

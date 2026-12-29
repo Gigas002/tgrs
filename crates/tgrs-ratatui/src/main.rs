@@ -40,6 +40,7 @@ fn main() -> ExitCode {
 
     match app::run(&settings) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(app::error::AppError::Interrupted) => ExitCode::from(130),
         Err(err) => {
             tracing::error!("{err}");
             eprintln!("tgrs: {err}");

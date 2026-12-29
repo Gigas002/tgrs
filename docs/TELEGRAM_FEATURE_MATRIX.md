@@ -11,7 +11,7 @@ For visual layout geometry, W3C design tokens, and Penpot design-system sync, se
 | **`tdesktop`** (`../tdesktop`) | `v7.5.4+` (`ee5819bf39`, `dev`) | MTProto **Layer 237** (`Telegram/SourceFiles/mtproto/scheme/api.tl`) |
 | **`grammers`** (`../grammers`) | `Gigas002/grammers` (`ad228a5`) | MTProto **Layer 237** (`913` raw RPCs, `1,793` constructors; `grammers-client` ~60 high-level methods, `8` `Update` variants) |
 | **`td` (TDLib)** (`../td`) | `1.8.73` (`61f2c63ee`); bound via `Gigas002/tdlib-rs` `1.8.72` (`efc3843`) | MTProto **Layer 238** (`1,147` `td_api` functions, `2,402` types/updates, `87` domain managers) |
-| **`tgrs`** (this repo) | `0.4.0` (`529d2cc`, `master`) | 19 workspace crates: `tgrs-core`, `tgrs-engine` (default), `tgrs-tdlib` (optional), `tgrs-client`, `tgrs-app`, 5 design systems, 5 frontends (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem`, `tgrs-ratatui`) |
+| **`tgrs`** (this repo) | `0.4.0` (`feat/m2-polish`) | 17 workspace crates: `tgrs-core`, `tgrs-engine` (default), `tgrs-tdlib` (optional), `tgrs-client`, `tgrs-app`, 4 design systems, 4 frontends (`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`, `tgrs-ratatui`) |
 
 ## Status Key
 
@@ -27,20 +27,20 @@ Column shorthand in Part II:
 - **`Engine`**: `tgrs-engine` (`grammers` backend, default)
 - **`TDLib`**: `tgrs-tdlib` (`tdlib-rs` / `td` backend, optional feature `tdlib`)
 - **`App`**: `tgrs-core` + `tgrs-app` (`session`, `bridge`, `theme`, platform services)
-- **`4 GUIs`**: `tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem` (per-GUI differences noted inline and summarized in Part III)
+- **`3 GUIs`**: `tgrs-rune`, `tgrs-gpui`, `tgrs-xilem` (per-GUI differences noted inline and summarized in Part III; `tgrs-egui` was purged in M2 `#33`)
 - **`TUI`**: `tgrs-ratatui`
 
 ---
 
 ## Executive Summary
 
-`tgrs` implements the core desktop cloud-messenger workflow across five frontends sharing one headless `tgrs-app::session` state machine: multi-step sign-in (phone + country picker, QR, code + SMS resend, 2FA, registration), chat list with 6 built-in folder filters, fuzzy search, pinned/muted/archived chats, forum topic viewing, bottom-anchored message timeline with grouping/tails/date & unread dividers, inline text selection and multi-select, reply/quote-reply/reply-return, forward with "hide sender", edit/delete/pin, reactions, in-chat and cross-chat global search, shared media browser (7 tabs), basic profile view/edit, inline `@bot` queries, downloads manager, local storage cleanup, active sessions, privacy/notification settings, blocking/reporting, sponsored messages, and a unified hot-reloading `theme.toml` system.
+`tgrs` implements the core desktop cloud-messenger workflow across four frontends sharing one headless `tgrs-app::session` state machine: multi-step sign-in (phone + country picker, QR, code + SMS resend, 2FA, registration), chat list with 6 built-in folder filters, fuzzy search, pinned/muted/archived chats, forum topic viewing, bottom-anchored message timeline with grouping/tails/date & unread dividers, inline text selection and multi-select, reply/quote-reply/reply-return, forward with "hide sender", edit/delete/pin, reactions, in-chat and cross-chat global search, shared media browser (7 tabs), basic profile view/edit, inline `@bot` queries, downloads manager, local storage cleanup, active sessions, privacy/notification settings, blocking/reporting, sponsored messages, and a unified hot-reloading `theme.toml` system.
 
 **Three key findings for 1:1 parity planning:**
 
 1. **`tgrs-engine` (`grammers`) currently lags `tgrs-tdlib` on 10 already-exposed `tgrs-app` workflows**: incoming text entities ignored (all text plain), outgoing Markdown & `silent` ignored, `send_files` sends one-by-one without albums or filenames, stickers stubbed (sends emoji text; `get_sticker_set` returns empty), `load_chats` lacks pagination beyond 100 dialogs and never populates `is_forum` (breaking forum detection), `available_reactions` hardcoded to 6 emojis, `notification_settings` ignores per-chat overrides & mentions/pins, `inline_bot` omits thumbnails/GIF types, and live updates miss drafts/pins/folders/topics/chat-title/blocks. *(M1 closed the critical stubs & DB encryption gaps: `engine.db` AEAD encryption, real `privacy_settings`, `report_chat`, Layer 237 `email_login`, `next_unread_mention`, `forward_messages` count, and basic-group `leave_chat`.)*
 2. **Large `tdesktop` v7.5.4 subsystems are completely absent from `tgrs-core`/`tgrs-app`**: server-synced custom Chat Folders CRUD, full Group/Channel/Forum administration (create, edit, permissions, invite links, join requests, admin log, stats, comments), Polls/Quizzes/Checklists, Scheduled messages & Message Stash, Contacts management, Multi-account, Local Passcode & 2FA Cloud Password management, Voice/Video message recording & transcription, Translation, In-app Media Lightbox / Streaming Audio & Video Player / Photo & Video Editor *(currently `Policy: DECISIONS.md`)*, 1:1 & Group Calls / Live Streams, Stories, Bot Keyboards & Mini Apps / WebView, Payments / Stars / Gifts / TON Wallet / Passport / Premium / Business, Data Export, Interactive Proxy / Language / Theme / Shortcuts UI, and System Tray / Multi-window.
-3. **Per-frontend deltas exist inside the 4 GUIs and TUI**, notably `tgrs-xilem` (unmasked 2FA password, no popovers—menus & picker reuse `Panel::Info`, initials-only avatars, whole-message formatting instead of selection, list-only inline bot panel, non-clickable photo previews, X11-only drag-and-drop) and `tgrs-ratatui` (CLI stdin auth, dimmed instead of hidden spoilers, no link preview cards or forward headers, non-interactive sponsored card).
+3. **Per-frontend deltas remain inside `tgrs-xilem` (3rd-class)** (unmasked 2FA password, no popovers—menus & picker reuse `Panel::Info`, initials-only avatars, whole-message formatting instead of selection, list-only inline bot panel, non-clickable photo previews, X11-only drag-and-drop). *(M2 closed the `tgrs-gpui` and `tgrs-ratatui` deltas: GPUI window-wide drop & inline code font size; Ratatui hidden/toggleable spoilers, forward headers, link previews, `group_window_secs`, interactive sponsored card, and `Up`-to-edit.)*
 
 ---
 
@@ -113,19 +113,19 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 1. Account, Authentication & Security
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Welcome / Intro landing screen | `intro/intro_start.cpp` | `—` | `—` | `[x]` | `[x]` | `[ ]` | TUI uses CLI stdin auth before starting UI. |
 | Phone number sign-in + country picker & formatting | `intro/intro_phone.cpp`, `countries/` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | Full searchable country picker & formatting in all 4 GUIs (`tgrs-core::countries`); TUI prompts plain phone on stdin. |
 | QR code sign-in + switch QR ↔ Phone | `intro/intro_qr.cpp` | `[x]` | `[~]` | `[x]` | `[x]` | `[~]` | `tgrs-tdlib` sets `leaves_qr = false` (no back-to-phone while QR active); TUI renders Unicode half-block QR on stdin. |
 | Login code entry + resend via SMS / call | `intro/intro_code.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | SMS resend button wired in all 4 GUIs; TUI stdin has no resend action. |
 | Email login / email verification code | `intro/intro_email.cpp`, `window/window_setup_email.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in both backends (`account.sendVerifyEmailCode` + `account.verifyEmail` in `tgrs-engine`). |
-| 2FA cloud password sign-in (SRP + hint + mask toggle) | `intro/intro_password_check.cpp` | `[x]` | `[x]` | `[x]` | `[~]` | `[x]` | **`tgrs-xilem` gap**: 2FA input is unmasked and has no eye toggle (`rune`/`egui`/`gpui` mask + eye toggle; TUI masks `*`). |
+| 2FA cloud password sign-in (SRP + hint + mask toggle) | `intro/intro_password_check.cpp` | `[x]` | `[x]` | `[x]` | `[~]` | `[x]` | **`tgrs-xilem` gap**: 2FA input is unmasked and has no eye toggle (`rune`/`gpui` mask + eye toggle; TUI masks `*`). |
 | New account sign-up (first & last name) | `intro/intro_signup.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all layers (Terms of Service acceptance popup not shown). |
 | Back navigation across sign-in steps | `intro/intro_widget.cpp` | `[x]` | `[~]` | `[x]` | `[x]` | `[ ]` | `tgrs-tdlib` cannot leave QR; TUI stdin has no back step. |
 | Passkeys / WebAuthn sign-in & management (incl. Bluetooth caBLE) | `webauthn/`, `settings/sections/settings_passkeys.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Multi-account support (3 free / 6 Premium, switcher, tray, `Ctrl+1..6`) | `main/main_domain.cpp`, `window/window_main_menu.cpp`, `tray_accounts_menu.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Single session per `database_dir` (workaround: separate `--config`). |
-| Logout command & Logout options dialog | `window/window_logout_box.cpp` | `[x]` | `[x]` | `[x]` | `[~]` | `[~]` | CLI `logout` subcommand only; no in-UI Logout button or options dialog (Add account / Passcode / Clear cache / Change phone). |
+| Logout command & Logout options dialog | `window/window_logout_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | CLI `logout` subcommand plus in-UI 2-step confirmed **Log out** in Settings (`tgrs-app::session`); full `tdesktop` Logout options dialog (Add account / Passcode / Clear cache / Change phone) not yet built. |
 | Local Passcode lock + Auto-lock timer (`Ctrl+L`) | `settings/sections/settings_local_passcode.cpp`, `boxes/auto_lock_box.cpp`, `window/window_lock_widgets.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (`tgrs` only encrypts DB key in OS keychain). |
 | 2FA Cloud Password management (set, change, remove, hint, recovery & login email) | `settings/cloud_password/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (only sign-in check is implemented). |
 | Active Sessions / Devices (list, terminate one/all, unconfirmed alerts, confirm) | `settings/sections/settings_active_sessions.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` omits `device_kind` & `is_password_pending`; neither supports renaming device, auto-terminate inactivity TTL, or per-session calls/secret-chat toggles. |
@@ -139,7 +139,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 2. Profile, Contacts & Privacy
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | View own & peer profiles (name, username, phone, bio, status, birthday) | `info/profile/*` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` omits `bot_description`, `birthdate`, secondary/collectible usernames. |
 | Edit own First Name, Last Name, Bio, editable Username | `settings/sections/settings_information.cpp`, `boxes/username_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired end-to-end (field-by-field editor). |
@@ -162,7 +162,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 3. Window Shell, Layout, Multi-Window & Navigation
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2-column layout (Sidebar + Chat) | `mainwidget.cpp`, `window/window_columns.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Full pane ordering & visibility customizable via `theme.toml` `[panels]`. |
 | Persistent 3rd column (Right Info Panel) & centered modal overlays | `info/info_wrap_widget.cpp` | `—` | `—` | `[x]` | `[x]` | `—` | Configurable via `[panels.info] mode = "modal" \| "panel"` (`modal` keeps Profile in 3rd col & non-profile overlays centered). |
@@ -179,7 +179,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 4. Chat List, Folders, Archive, Saved Messages, Communities & News
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Virtualized chat list with avatars, online dot, unread/muted/`@` badges, draft prefix, read receipts | `dialogs/dialogs_inner_widget.cpp`, `dialogs_row.cpp` | `[~]` | `[x]` | `[x]` | `[~]` | `[x]` | `tgrs-engine` doesn't paginate past 100 chats or update unread mention counts live; `tgrs-xilem` renders initials-only avatars. |
 | Pin / Unpin chats & Reorder pinned chats | `dialogs/dialogs_pinned_list.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` writes pins/order but doesn't process live `UpdateDialogPinned` from other devices. |
@@ -203,11 +203,11 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 5. Chat Timeline, Message Interactions & Context Menu
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Virtualized timeline + load older & newer history | `history/view/history_view_list_widget.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Bounded 500-msg sliding window in `OpenChatMessageStore`. |
 | Date separator pills & Unread messages divider | `history_view_service_message.cpp`, `history_view_element.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Driven by `last_read_inbox_message_id`. |
-| Consecutive message grouping, asymmetric corners & bubble tails | `history/view/history_view_message.cpp` | `—` | `—` | `[x]` | `[x]` | `[~]` | Configurable `group_window_secs` & `bubble_tails` in all 4 GUIs; TUI uses hardcoded 420s flat grouping. |
+| Consecutive message grouping, asymmetric corners & bubble tails | `history/view/history_view_message.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Configurable `group_window_secs` & `bubble_tails` in GUIs; TUI honors `[chat] group_window_secs` from `theme.toml`. |
 | Incoming group sender avatar beside last grouped bubble | `history/view/history_view_message.cpp` (`msgPhotoSize = 33px`) | `—` | `—` | `[~]` | `[~]` | `—` | **Initials-only** in all 4 GUIs (`MessageVm` has no sender avatar photo path). |
 | Inline text selection (drag, double-click word, triple-click all) & `Ctrl+C` | `history/view/history_view_copy_selection.cpp` | `—` | `—` | `[x]` | `[x]` | `[ ]` | Works in all 4 GUIs; TUI copies whole message(s) only. |
 | Multi-select messages (`Ctrl+Click`, drag across rows, `v` in TUI) + action bar (Forward/Copy/Delete) | `history/view/history_view_top_bar_widget.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | GUI header bar deletes for everyone; no bulk "Send Now" (no scheduled msgs). |
@@ -217,7 +217,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | Reply to message in another chat / Reply to Story / Reply to Poll option / Checklist item | `history_view_reply.cpp`, `api_forward_reply.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Story reply reference displayed read-only; cannot compose cross-chat/story/poll/checklist replies. |
 | Pinned message strip under header + Pinned list drawer + Pin/Unpin | `history_view_pinned_bar.cpp`, `history_view_pinned_section.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` caps pinned fetch at 50; no "Pin silently / for both sides" prompt. |
 | Floating corner buttons (`↓`/`↩` + unread badge, `@` unread mentions, unread reactions `♥`) | `history_view_corner_buttons.cpp` | `[x]` | `[x]` | `[~]` | `[~]` | `[~]` | `↓`/`↩` & `@` wired in both backends (`tgrs-xilem` lacks `Ctrl+Click`); unread reactions corner button missing. |
-| Forwarded-from header & Forward picker (multi-select, hide sender, hide caption, to forum topic) | `history_view_message.cpp`, `boxes/share_box.cpp` | `[x]` | `[x]` | `[~]` | `[~]` | `[~]` | Single/multi forward + "Hide sender name" (`send_copy`) wired (TUI hides forward header in message widget). Missing: hide caption, pick destination forum topic, forward comment. |
+| Forwarded-from header & Forward picker (multi-select, hide sender, hide caption, to forum topic) | `history_view_message.cpp`, `boxes/share_box.cpp` | `[x]` | `[x]` | `[~]` | `[~]` | `[~]` | Single/multi forward + "Hide sender name" (`send_copy`) and `Forwarded from <origin>` headers wired in all frontends (incl. TUI). Missing: hide caption, pick destination forum topic, forward comment. |
 | Edit message text / caption & Replace sent media | `api/api_editing.cpp`, `history_view_compose_media_edit_manager.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Edit text & caption works (`tgrs-engine` drops Markdown & clobbers media locally until reload); replacing media file/photo is missing. |
 | Delete messages (for me / for everyone) | `boxes/delete_messages_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all layers. |
 | Copy message link (supergroups & channels) | `history_view_context_menu.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in all layers. |
@@ -227,25 +227,25 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | Fact-checks (display & edit) | `data/components/factchecks.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Channel post view count, author signature, & "Comments (N)" footer button | `history_view_reply_button.cpp`, `api/api_views.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Message Read-By member list (small groups) | `history_view_context_menu.cpp` (`read_metrics`) | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
-| Sponsored messages (display, view/click reporting, disclosure, hide/Premium) | `menu/menu_sponsored.cpp`, `boxes/about_sponsored_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | Wired behind default-on `sponsored-messages` (`Terms: COMPLIANCE.md`); TUI card is non-interactive. |
+| Sponsored messages (display, view/click reporting, disclosure, hide/Premium) | `menu/menu_sponsored.cpp`, `boxes/about_sponsored_box.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired behind default-on `sponsored-messages` (`Terms: COMPLIANCE.md`), including interactive CTA (`O`) and disclosure (`I`) in TUI. |
 | Disappearing / View-once media & per-chat Auto-Delete timer (`menu_ttl`) | `chat_helpers/ttl_media_layer_widget.cpp`, `menu/menu_ttl.cpp`, `boxes/self_destruction_box.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Incoming `ttl_period` expiry & view-once phone redirect handled (`Terms: COMPLIANCE.md`); setting per-chat auto-delete timer or sending TTL media is missing. |
 | Content protection / Disable Sharing in private chats & Request Enable Sharing | `history/view/media/history_view_no_forwards_request.cpp`, `core/core_screenshot_protection.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Enforces `can_be_forwarded` on outgoing forwards (`Terms: COMPLIANCE.md`); private-chat Disable Sharing toggle & OS screenshot protection missing. |
-| Message right-click context menu & icons | `history/view/history_view_context_menu.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | Cursor popup + icons in `rune`/`egui`/`gpui`; `tgrs-xilem` renders in `Panel::Info`. |
+| Message right-click context menu & icons | `history/view/history_view_context_menu.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | Cursor popup + icons in `rune`/`gpui`; `tgrs-xilem` renders in `Panel::Info`. |
 
 ### 6. Rich Text Entities, Formatting & Message Content Types
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Bold, Italic, Underline, Strikethrough | `api/api_text_entities.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` ignores `m.entities` on receive and sends `entities: None` on send. |
 | Inline `code` & Fenced `pre` code blocks (language label, syntax highlighting, per-block Copy) | `api/api_text_entities.cpp`, `core/core_syntax_highlighting.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | TDLib renders monospace style & message-level `CopyCode` menu action; **no** syntax highlighting, language badge, or per-block Copy button. |
-| Text Spoilers (obscured + click-to-reveal) | `api/api_text_entities.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[~]` | Works in all 4 GUIs (with TDLib); TUI only dims text (`Modifier::DIM`), does not hide it. |
+| Text Spoilers (obscured + click-to-reveal) | `api/api_text_entities.cpp` | `[ ]` | `[x]` | `[x]` | `[x]` | `[x]` | Works in GUIs and TUI (`░` masked, toggle with `S` or message menu) when backend provides entities. |
 | Blockquotes & Expandable/Collapsible Blockquotes | `api/api_text_entities.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | Rendered as `dim` text; no quote bar border or collapsible expand/collapse toggle. |
 | URLs, Custom TextUrls, Emails, Phones, Mentions, MentionNames, Hashtags, Cashtags, BotCommands | `api/api_text_entities.cpp` | `[ ]` | `[~]` | `[~]` | `[~]` | `[~]` | Styled in TDLib, **not individually clickable inline** in text (links open via `link_card`, `bare_link`, or `OpenLink` menu; mentions/hashtags/bot commands not clickable). |
 | Custom Emoji entities, FormattedDate, BankCard, TonAddress | `api/api_text_entities.cpp`, `history_view_custom_emoji.cpp` | `[ ]` | `[~]` | `[ ]` | `[ ]` | `[ ]` | `tgrs-tdlib` parses `BankCard`/`TonAddress` as links; Custom Emoji & FormattedDate entities are not rendered. |
 | Photos, Videos, Animations (GIF), Audio, Voice, VideoNote, Documents | `history/view/media/*` | `[x]` | `[x]` | `[x]` | `[~]` | `[x]` | Inline thumbnails + external open (`Policy: DECISIONS.md`). `tgrs-xilem` photo previews aren't clickable; no audio waveforms, video duration overlays, or media spoilers. |
 | Stickers (static WebP, animated TGS/Lottie, video WebM) | `history_view_sticker.cpp`, `chat_helpers/stickers_lottie.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Static/thumbnail bare sticker bubbles render; TGS/Lottie & WebM stickers do not animate in timeline. |
 | Grouped Media Albums (collage grid layout) | `history/view/media/history_view_media_grouped.cpp`, `ui/grouped_layout.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `media_album_id` not stored; each album item renders as a separate message bubble. |
-| WebPage rich link preview cards | `history/view/media/history_view_web_page.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[ ]` | Large/square thumbnail cards in all 4 GUIs; omitted in TUI. |
+| WebPage rich link preview cards | `history/view/media/history_view_web_page.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Large/square thumbnail cards in GUIs; compact `▎` header & description lines in TUI. |
 | Instant View (IV) rich articles & IV Editor | `iv/*`, `iv/editor/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Interactive Polls & Quizzes (vote, retract, close, add option, results, media in polls) | `history_view_poll.cpp`, `boxes/create_poll_box.cpp`, `info/polls/`, `poll/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Interactive Checklists / To-Do Lists | `history_view_todo_list.cpp`, `boxes/edit_todo_list_box.cpp`, `api/api_todo_lists.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
@@ -257,11 +257,11 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 7. Composer, Attachments, AI Compose, Scheduling & Voice Recording
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Multiline composer (`Enter` send / `Shift+Enter` newline, configurable `Ctrl+Enter`) | `history/view/controls/history_view_compose_controls.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Works in all 5 frontends; configurable `Ctrl+Enter` to send toggle missing. |
-| `Up` arrow in empty composer edits last own message | `history_view_compose_controls.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[ ]` | Works in all 4 GUIs; missing in TUI. |
-| Formatting shortcuts (`Ctrl+B/I/Shift+X/M/P`) & Markdown parse | `ui/widgets/fields/input_field.cpp` | `[ ]` | `[x]` | `[x]` | `[~]` | `[ ]` | Selection-aware in `rune`/`egui`/`gpui`; `tgrs-xilem` wraps whole composer (`format_all`); `tgrs-engine` ignores Markdown on send. Missing `Ctrl+U` (underline), `Ctrl+Shift+N` (clear), create-link, blockquote shortcut, Rich Paste toast, Rich Article Editor. |
+| `Up` arrow in empty composer edits last own message | `history_view_compose_controls.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Works in all GUIs and TUI (`EditLastOwn`). |
+| Formatting shortcuts (`Ctrl+B/I/Shift+X/M/P`) & Markdown parse | `ui/widgets/fields/input_field.cpp` | `[ ]` | `[x]` | `[x]` | `[~]` | `[ ]` | Selection-aware in `rune`/`gpui`; `tgrs-xilem` wraps whole composer (`format_all`); `tgrs-engine` ignores Markdown on send. Missing `Ctrl+U` (underline), `Ctrl+Shift+N` (clear), create-link, blockquote shortcut, Rich Paste toast, Rich Article Editor. |
 | Reply / Edit / Forward banner above composer | `history_view_forward_panel.cpp`, `history_view_rich_draft_preview.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Restores draft on edit cancel; no inline forward-options panel in composer. |
 | WebPage preview controls in composer (disable, above/below, small/large) | `history/view/controls/history_view_webpage_processor.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Cloud draft sync (save on switch + live cross-device updates) | `history_view_compose_draft_writer.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` saves drafts but ignores incoming `UpdateDraftMessage`. |
@@ -271,7 +271,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | Message Effects on send | `menu/menu_send.cpp`, `data_message_reactions.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Send As selector (personal profile / channel / anonymous admin) | `history/view/history_view_top_peers_selector.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Attach files (OS portal + Send as Photos vs Files + caption + albums up to 10) | `boxes/send_files_box.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | **`tgrs-engine` gaps**: no albums, drops filenames/MIME, breaks photo/file split. TUI adds built-in `FileUploadExplorer`. Missing: album reorder (`album_order_box`), media spoiler on send, TTL/view-once on send, folder zip packing, rename file before send. |
-| Drag-and-drop files onto window | `history/view/history_view_drag.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | Window-wide in `rune`/`egui`; chat-pane-only in `gpui`; X11-only in `xilem`; bracketed paste paths in TUI (Unix). |
+| Drag-and-drop files onto window | `history/view/history_view_drag.cpp` | `—` | `—` | `[x]` | `[~]` | `[x]` | Window-wide in `rune`/`gpui`; X11-only in `xilem`; bracketed paste paths in TUI (Unix). |
 | Clipboard image & file paste (`Ctrl+V`) | `history_view_compose_controls.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Wayland data-control (Linux) + Win32 clipboard (Windows); JXL auto-converted to JPEG on `SendAs::Photos`. |
 | Voice & Video message recording (hold/lock, pause/cut/trim, live dictation) | `history/view/controls/history_view_voice_record_*`, `media/audio/media_audio_capture.cpp`, `speech/` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Compose with AI / AI Rewrite & Tones | `boxes/compose_ai_box.cpp`, `api/api_compose_with_ai.cpp`, `history_view_compose_ai_*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
@@ -281,13 +281,13 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 8. Media Viewer, Streaming Player, Photo/Video Editor, Stickers & Storage
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | In-app Media Lightbox (zoom, rotate, album strip, streaming video, PiP, fullscreen, OCR & translate) | `media/view/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | **`Policy: DECISIONS.md`** — strictly external open via XDG portal (`ashpd`) / Windows `ShellExecuteExW`. |
 | In-app Audio & Video Streaming Player (top bar, playlist, speed 0.5x–2.5x, floating round player, media keys) | `media/player/*`, `media/streaming/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | **`Policy: DECISIONS.md`** — delegates to external player. |
 | Photo & Video Editor (crop, rotate, draw, text, stickers, enhance, trim timeline, audio track, custom video cover, GIF editor) | `editor/*`, `history_view_video_cover_uploader.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
 | Voice / Video Message Transcription (cloud Premium + on-device local speech recognition) | `api/api_transcribes.cpp`, `speech/*`, `settings/sections/settings_dictation.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
-| Tabbed Emoji / Stickers / GIFs Picker | `chat_helpers/tabbed_selector.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | `rune`/`egui`/`gpui` open anchored popover; `tgrs-xilem` hijacks `Panel::Info`; TUI has sticker grid popup. **Limitations**: Emoji tab has only 32 hardcoded emojis (no full Unicode/search/skin tones/Custom Emoji); GIF tab has 10 hardcoded `@gif` chips (no saved GIFs); Stickers broken in `tgrs-engine`. |
+| Tabbed Emoji / Stickers / GIFs Picker | `chat_helpers/tabbed_selector.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | `rune`/`gpui` open anchored popover; `tgrs-xilem` hijacks `Panel::Info`; TUI has sticker grid popup. **Limitations**: Emoji tab has only 32 hardcoded emojis (no full Unicode/search/skin tones/Custom Emoji); GIF tab has 10 hardcoded `@gif` chips (no saved GIFs); Stickers broken in `tgrs-engine`. |
 | Sticker Pack management (install, archive, reorder, favorites, search trending, Sticker Pack Creator) | `settings/sections/settings_stickers.cpp`, `boxes/sticker_creator_box.cpp`, `sticker_pack_creator_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Read-only installed/recent list in `tgrs-tdlib` only. |
 | Custom notification ringtones | `boxes/ringtones_box.cpp`, `api/api_ringtones.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Auto-download settings (per Private/Groups/Channels × Photo/Video/File/Voice/Round/Music/GIF size limits) | `boxes/auto_download_box.cpp`, `data/data_auto_download.cpp` | `[~]` | `[~]` | `[~]` | `[~]` | `[~]` | Global `[media] auto_download_previews` & `max_preview_size_mb` in `config.toml` only (no per-scope/per-type UI). |
@@ -297,7 +297,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 9. Reactions & Interactive Effects
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Quick reaction strip in message context menu & clickable reaction pills | `history/view/reactions/*` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` unreact clears all user reactions and drops custom/paid reactions. |
 | Full Reaction Picker (chat-allowed reactions + search) | `history_view_reactions_selector.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` returns hardcoded 6 emojis instead of querying chat-allowed reactions. |
@@ -309,7 +309,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 10. Groups, Forums, Channels & Administration
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Read & send messages in groups, channels & forum topics | `history/` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` fails to detect forum chats (`SupergroupRecord.is_forum` never populated). |
 | Create Group, Create Channel, Convert basic group -> supergroup | `window/window_main_menu.cpp`, `boxes/peers/add_participants_box.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
@@ -328,7 +328,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 11. Calls, Video Chats & Live Streams
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1-on-1 E2EE Voice & Video Calls (emoji fingerprint, screen share, signal bars, call rating) | `calls/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end (needs WebRTC/`tgcalls` + signaling). |
 | Call History list & Audio/Camera device settings | `calls/calls_box_controller.cpp`, `settings/sections/settings_calls.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
@@ -337,7 +337,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 12. Stories
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Stories strip in chat list & profile; Story viewer (playback, seek, reactions, replies, reposts, viewers, stealth mode, interactive areas) | `media/stories/*`, `info/stories/*`, `data/data_stories.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
 | Publish & Edit Stories (drafts, privacy lists, 6h–48h expiry, channel stories) | `boxes/send_story_box.cpp`, `story_drafts_box.cpp`, `story_privacy_box.cpp`, `editor/editor_story_areas.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `—` | Missing end-to-end. |
@@ -345,7 +345,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 13. Bots, Inline Mode, Mini Apps & Bot Management
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Send/receive plain messages with bots | `history/` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Standard chat flow works. |
 | Inline bots (`@bot <query>` grid & list results) | `inline_bots/*` | `[~]` | `[x]` | `[x]` | `[~]` | `[x]` | `tgrs-engine` omits thumbnails/GIF types & ignores `silent`; `tgrs-xilem` renders list-only (ignores grid & thumbnails); missing `switch_pm` & prepared inline messages. |
@@ -356,7 +356,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 14. Payments, Passport, Stars, Gifts, TON Wallet, Premium & Business
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | In-app Payments & Checkout (cards, shipping, tip, Stars checkout, subscriptions) | `payments/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Telegram Passport (encrypted ID documents, scans, share with services) | `passport/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
@@ -368,7 +368,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 15. Data Export, Networking, Proxy & MTProto
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Full Account & Per-Chat Data Export (HTML/JSON, selective chats/media/size/date ranges) | `export/*` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end (note: must stay user-initiated per `COMPLIANCE.md` §4.2). |
 | Proxy support (SOCKS5, HTTP, MTProto proxy) | `core/core_settings_proxy.cpp`, `mtproto/` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Configured via `[telegram.proxy]` in `config.toml` (`tgrs-engine` ignores `http_only`). |
@@ -378,7 +378,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### 16. Theming, Appearance, Localization & Accessibility
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Built-in Themes (Day, Night, Tinted, Classic) & Auto-Night mode (OS dark mode sync) | `window/themes/window_themes_embedded.cpp`, `settings_chat.cpp` | `—` | `—` | `[~]` | `[~]` | `[~]` | Only **Night** built-in (`Policy: DECISIONS.md`); custom themes via `theme.toml`. No in-UI theme switcher or OS dark-mode sync. |
 | Cloud Themes, `.tdesktop-theme` import/export & interactive Theme Editor | `window/themes/*`, `data/data_cloud_themes.cpp` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | `[ ]` | **`Policy: DECISIONS.md`** — `tgrs` uses unified hot-reloading `theme.toml` across all 5 frontends instead. |
@@ -386,12 +386,12 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | Fonts (system family, fallbacks, per-element sizes/weights) | `settings/sections/settings_chat.cpp` (`chat/font`) | `—` | `—` | `[x]` | `[x]` | `—` | Configurable via `[fonts]` in `theme.toml` (zero bundled fonts, `Policy: DECISIONS.md`); no in-UI font picker. |
 | Interface scale (100%–300%) & Power Saving mode (granular animation toggles) | `settings/settings_scale_preview.cpp`, `settings_power_saving.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | No UI scale slider or Power Saving panel (`[app] low_memory` reduces caches/previews). |
 | Localization: Dynamic UI Language switcher, Cloud Langpacks & RTL | `boxes/language_box.cpp`, `lang/*` | `[ ]` | `[ ]` | `[~]` | `[~]` | `[~]` | Fluent (`tgrs-i18n`) with embedded English (`en`) only; no language switcher, cloud langpacks, or RTL layout. |
-| Screen Reader / Accessibility | `dialogs_inner_widget_accessibility.cpp`, `history_inner_widget_accessibility.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | **`Policy: DECISIONS.md`** — `accesskit` disabled in `egui` & `accessibility` disabled in `rune`; no accessibility tree wired. |
+| Screen Reader / Accessibility | `dialogs_inner_widget_accessibility.cpp`, `history_inner_widget_accessibility.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | **`Policy: DECISIONS.md`** — `accessibility` disabled in `rune`; no accessibility tree wired. |
 | Unified hot-reloaded `theme.toml` (colors, sizes, controls, panel layout, custom action buttons) | `—` *(tgrs-specific)* | `—` | `—` | `[x]` | `[x]` | `[x]` | Live-reloads on save in all 5 frontends; Waybar-style custom panel order & safe action buttons. |
 
 ### 17. Notifications, Presence & System Integration
 
-| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 4 GUIs | TUI | Gaps & Notes |
+| Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Global scope (Private/Groups/Channels) & per-chat Notification settings | `settings/sections/settings_notifications.cpp` | `[~]` | `[x]` | `[x]` | `[x]` | `[x]` | `tgrs-engine` ignores per-chat overrides & `Mentions`/`PinnedMessages`. Neither supports per-chat custom sounds or "Contact joined Telegram" event toggle. |
 | Desktop notifications (native OS, preview, sound, quiet hours, click-to-open) | `window/notifications_manager*.cpp` | `—` | `—` | `[x]` | `[x]` | `[x]` | Linux (`notify-rust` D-Bus) supports sound, preview, quiet hours, click-to-open; **Windows ignores click-to-open**. Missing: custom Telegram corner popups, screen/corner position, max count, avatar icon, inline reply, mark-as-read button, per-account filtering. |
@@ -401,11 +401,11 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | Native vs custom window frame & Hardware Acceleration / OpenGL / ANGLE toggles | `settings/sections/settings_advanced.cpp` | `—` | `—` | `[ ]` | `[ ]` | `—` | Delegated to compositor/toolkit defaults; no settings toggles. |
 | Auto-updater, Beta channel, Changelog & Crash reports | `core/update_checker.cpp`, `changelogs.cpp`, `crash_reports.cpp` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Experimental flags UI (with import/export) & Telegram Support mode | `settings/settings_experimental.cpp`, `support/*` | `—` | `—` | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
-| Platform support (Linux Wayland/X11, Windows, macOS) | `platform/linux`, `platform/win`, `platform/mac` | `[x]` | `[~]` | `[~]` | `[~]` | `[~]` | **Linux**: Wayland data-control compositors only (no X11, no GNOME clipboard). **Windows**: all 5 build on `grammers` (no `tdlib`, no clickable toasts). **macOS**: unsupported (`Policy: DECISIONS.md`). |
+| Platform support (Linux Wayland/X11, Windows, macOS) | `platform/linux`, `platform/win`, `platform/mac` | `[x]` | `[~]` | `[~]` | `[~]` | `[~]` | **Linux**: Wayland data-control compositors only (no X11, no GNOME clipboard); portal `Request.Close` wired on quit. **Windows**: all 4 frontends build on `grammers` (no `tdlib`), with clickable toast notifications. **macOS**: unsupported (`Policy: DECISIONS.md`). |
 
 ### 18. Official Keyboard Shortcuts (`core/shortcuts.cpp` vs. `session::shortcuts`)
 
-| Shortcut | `tdesktop` Command (`core/shortcuts.cpp`) | App (`session::shortcuts`) | 4 GUIs | TUI (`keymap.toml`) | Notes |
+| Shortcut | `tdesktop` Command (`core/shortcuts.cpp`) | App (`session::shortcuts`) | 3 GUIs | TUI (`keymap.toml`) | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `Esc` | Dismiss popovers / selection / search | `[x]` | `[x]` | `[x]` | `Dismiss` |
 | `Ctrl+C` | Copy selected text / selected messages | `[x]` | `[x]` | `[x]` | `CopySelected` |
@@ -425,8 +425,8 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | `Ctrl+Shift+T` / `Ctrl+Shift+W` | Reopen closed window / Close other windows | `[ ]` | `[ ]` | `—` | Missing (single-window only). |
 | `Ctrl+]` / `Ctrl+\` / `Ctrl+Space` | Chat preview / Chat menu / Highlighted message menu | `[ ]` | `[ ]` | `[~]` | Missing in GUIs (TUI has leader chat/message menus). |
 | `Ctrl+S` | Stash message (`stash_message`) | `[ ]` | `[ ]` | `[ ]` | Missing. |
-| `Up` (empty composer) | Edit last outgoing message | `[x]` | `[x]` | `[ ]` | All 4 GUIs; missing in TUI. |
-| `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+X` / `Ctrl+Shift+M` / `Ctrl+Shift+P` | Bold / Italic / Strike / Mono / Spoiler | `[x]` | `[~]` | `[ ]` | Selection-aware in `rune`/`egui`/`gpui`; whole-text in `xilem`; absent in TUI. |
+| `Up` (empty composer) | Edit last outgoing message | `[x]` | `[x]` | `[x]` | All GUIs and TUI. |
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+X` / `Ctrl+Shift+M` / `Ctrl+Shift+P` | Bold / Italic / Strike / Mono / Spoiler | `[x]` | `[~]` | `[ ]` | Selection-aware in `rune`/`gpui`; whole-text in `xilem`; absent in TUI. |
 | `Ctrl+U` / `Ctrl+Shift+N` / `Ctrl+Shift+>` | Underline / Clear formatting / Blockquote | `[ ]` | `[ ]` | `[ ]` | Missing end-to-end. |
 | Media keys (`Play`/`Pause`/`Stop`/`Prev`/`Next`) | In-app media player controls | `[ ]` | `[ ]` | `—` | Missing (`Policy: DECISIONS.md` — no in-app player). |
 | Custom Keyboard Shortcuts editor & `shortcuts-custom.json` + Keys Legend | `settings/sections/settings_shortcuts.cpp`, `boxes/keys_legend.cpp` | `[~]` | `[~]` | `[x]` | GUIs have read-only `CommandGuide` (no custom shortcut editing); TUI supports full custom `keymap.toml`. |
@@ -437,14 +437,12 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 
 ### Per-Frontend Gaps Inside `tgrs`
 
-- **`tgrs-rune` & `tgrs-egui`** *(most complete GUI baseline)*:
-  - Full multi-step sign-in (with 2FA eye toggle), photo + initials avatars in chat list/strip/profile, cursor-anchored context menus + reaction strip + icons, anchored Emoji/Stickers/GIFs popover, grid + list inline bot panel, window-wide file drop, selection-aware formatting shortcuts, 3rd-column Profile + centered modals + toasts.
+- **`tgrs-rune`** *(1st-class GUI baseline)*:
+  - Full multi-step sign-in (with 2FA eye toggle), persistent connection-state banner, in-UI Settings Log Out (2-step confirmation), photo + initials avatars in chat list/strip/profile, cursor-anchored context menus + reaction strip + icons, anchored Emoji/Stickers/GIFs popover, grid + list inline bot panel, window-wide file drop, selection-aware formatting shortcuts, 3rd-column Profile + centered modals + toasts.
   - Shared GUI gaps: no interactive panel splitters, initials-only group avatars in timeline, inline text links/mentions not directly clickable inside bubbles, no per-code-block copy button.
-- **`tgrs-gpui`**:
-  - Matches `rune`/`egui` (and adds floating quick-reaction pill above message menu), **except**:
-    - File drag-and-drop only listens on the chat pane (`screens/chat/mod.rs`), not window-wide.
-    - `[fonts.code]` size applies only when an entire line is code (`atoms/selectable_text/mod.rs`).
-- **`tgrs-xilem`** *(highest GUI parity debt)*:
+- **`tgrs-gpui`** *(2nd-class GUI)*:
+  - Matches `tgrs-rune` (plus floating quick-reaction pill above message menu), including window-wide file drag-and-drop, inline `[fonts.code]` span sizing, persistent connection-state banner, and in-UI Settings Log Out.
+- **`tgrs-xilem`** *(3rd-class GUI — deferred from M2)*:
   - 2FA password field is **not masked** and has no show/hide toggle (`screens/auth/mod.rs`).
   - **No cursor popovers**: context menus and Emoji/Stickers/GIFs picker open inside `Panel::Info` instead of anchored popovers.
   - **Initials-only avatars everywhere** (chat rows, `topics_avatar_strip`, profile header never render photo avatars).
@@ -453,20 +451,18 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
   - Photo previews in timeline are **not clickable** (only non-photo `media_bar` has Open).
   - Drag-and-drop works on **X11 only** in `winit`; corner `↓` button ignores `Ctrl+Click` force-bottom.
   - CLI command name still declares `"tgrs-gui"` (`crates/tgrs-xilem/src/cli/mod.rs`).
-- **`tgrs-ratatui`** *(terminal-native UX)*:
+- **`tgrs-ratatui`** *(2nd-class terminal-native UX)*:
   - CLI stdin auth before TUI starts (no Welcome/country picker/back/resend UI).
-  - Spoilers are dimmed (`Modifier::DIM`) rather than hidden/obscured.
-  - No `Forwarded from` header or `LinkCard` rendering in message widget.
-  - Sponsored card at bottom of channels is non-interactive (no click/info action).
-  - No Markdown formatting shortcuts, no `Up` to edit last, no `Menu::Send` (uses `ToggleSilent`), hardcoded 420s grouping gap.
+  - Hidden/toggleable block-glyph spoilers (`S`), `Forwarded from <origin>` headers, compact link-preview lines, interactive sponsored card (`O` CTA / `I` disclosure), `Up` in empty prompt to edit last own message, and `[chat] group_window_secs` from `theme.toml`.
+  - Remaining TUI deltas: no Markdown formatting shortcuts, no `Menu::Send` (uses `ToggleSilent`).
 
 ### Capabilities Unique to `tgrs` (Beyond `tdesktop`)
 
-- **Five native frontends sharing one headless session** (`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem`, and terminal `tgrs-ratatui` with `$EDITOR` & custom multi-key `keymap.toml`).
+- **Four native frontends sharing one headless session** (`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`, and terminal `tgrs-ratatui` with `$EDITOR` & custom multi-key `keymap.toml`).
 - **Pure-Rust `#![forbid(unsafe_code)]` MTProto backend option** (`tgrs-engine` + `grammers`) alongside optional `tgrs-tdlib`, with deterministic offline `FakeTransport` & JSONL replay testing.
-- **Unified hot-reloading `theme.toml`** across all 5 frontends with Waybar-style custom panel sides/order/visibility and safe custom action buttons.
+- **Unified hot-reloading `theme.toml`** across all 4 frontends with Waybar-style custom panel sides/order/visibility and safe custom action buttons.
 - **Automatic JPEG XL (`.jxl`) to JPEG conversion** on photo upload (preserving ICC profiles).
-- **Offline `--demo` fixture mode** across all 5 frontends for zero-account UI testing.
+- **Offline `--demo` fixture mode** across all 4 frontends for zero-account UI testing.
 
 ---
 
@@ -478,7 +474,7 @@ Ordered by dependency and user impact so `docs/PLAN.md` milestones can build cle
    - *(Done in M1)* Fixed critical stubs/bugs & DB encryption: full `engine.db` AEAD encryption at rest, `privacy_settings` / `set_privacy_rules`, `report_chat`, `email_login`, `next_unread_mention` (`messages.getUnreadMentions`), `forward_messages` return semantics, basic-group leave (`messages.deleteChatUser`), and `tgrs-tdlib` `secret_chats: false`.
    - Remaining: `send_message`/`send_files`/`send_inline_query_result` `silent` flag, text entity parsing (receive) & Markdown entity serialization (send/edit/caption), multi-file albums (`messages.sendMultiMedia`) with real filenames/MIME & `SendAs` split, real `get_sticker_set`/`send_sticker`, real `available_reactions` + per-emoji unreact + custom/paid reactions, `load_chats` pagination + `SupergroupRecord.is_forum` + `BasicGroupFullRecord.members` + `birthdate`/`bot_description`, `notification_settings` per-chat overrides & mentions/pins, inline bot thumbnails/GIF kinds, full live update coverage (drafts, pins, folders, topics, chat meta, blocks, unread mentions), and CDN SHA-256 download support.
 2. **Phase 1 — Frontend Parity Polish & Core Messaging Completeness**:
-   - Close `tgrs-xilem` (masked 2FA, popovers, photo avatars, selection formatting, inline grid, clickable previews, CLI name), `tgrs-gpui` (window drop, inline code size), and `tgrs-ratatui` (hidden spoilers, forward headers, interactive sponsored card) deltas.
+   - *(Done in M2)* Closed `tgrs-gpui` (window drop, inline code size) and `tgrs-ratatui` (hidden spoilers, forward headers, link previews, `group_window_secs`, interactive sponsored card, `Up`-to-edit) deltas, purged `tgrs-egui`, added connection-state banner and Settings Log Out, and wired Windows clickable toast callbacks. Remaining deferred delta: `tgrs-xilem` (`#34`).
    - Add inline clickable links/mentions/hashtags, per-code-block syntax highlighting + Copy, expandable blockquotes, sender photo avatars in timeline, grouped media album collage grid, native `InputTextQuote` quoting, forward caption toggle + destination topic picker, replace sent media, timed mutes, search by sender & date calendar, interactive GUI panel splitters, and full Unicode Emoji / Saved GIFs / Sticker Pack management.
 3. **Phase 2 — Server Folders, Groups/Channels/Forums Admin, Polls, Scheduling & Contacts**:
    - Server-synced Custom Chat Folders CRUD + shareable links + Saved Messages sublists & tags.

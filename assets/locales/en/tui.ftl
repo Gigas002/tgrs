@@ -34,6 +34,7 @@ tui-chat-pinned-more = { $preview } · +{ $count } pinned
 tui-chat-pinned = { $icon } Pinned
 tui-chat-to-browse = {"  "}{ $keys } to browse
 tui-chat-no-preview = (no preview)
+tui-chat-sponsored-hint = O open · I info
 
 ## command-guide
 

@@ -634,6 +634,12 @@ pub async fn run_demo_backend(
                     timeline: true,
                 });
             }
+            BackendCommand::LogOut => {
+                let _ = ev_tx.send(BackendEvent::Status(
+                    tgrs_i18n::t!("account-demo-cant-log-out").to_owned(),
+                    true,
+                ));
+            }
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)
             | BackendCommand::TrimCache

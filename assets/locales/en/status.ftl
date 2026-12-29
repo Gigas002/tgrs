@@ -20,6 +20,8 @@ account-confirmed = { $name }: confirmed
 account-cant-confirm = Can't confirm { $name }: { $error }
 account-every-other-session-logged-out = Every other session logged out
 account-cant-log-out-other-sessions = Can't log out other sessions: { $error }
+account-signed-out = Signed out
+account-demo-cant-log-out = Demo mode has no Telegram session to log out of
 account-freed = Freed { $size }
 account-cant-clear-the-cache = Can't clear the cache: { $error }
 account-cache-trimmed-freed = Cache trimmed: freed { $size }
@@ -118,6 +120,13 @@ messages-no-stickers = No stickers: { $error }
 ## file-chooser
 
 file-chooser-needs-feature = tgrs was built without the file-chooser feature
+
+## connection
+
+connection-waiting-network = Waiting for network…
+connection-connecting-proxy = Connecting to proxy…
+connection-connecting = Connecting…
+connection-updating = Updating…
 
 ## notifier
 
