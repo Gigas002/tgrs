@@ -15,7 +15,10 @@ use base64::{
     Engine as _,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
-use grammers_client::client::PasswordToken;
+use grammers_client::client::{
+    ChatAvailableReactions, InlineResultKind as GrammersInlineKind, PasswordToken, ReactionKind,
+    classify_inline_result, merge_chosen_reactions,
+};
 use grammers_client::parsers::entities::{EntityKind, decode_entities, parse_telegram_markdown};
 use grammers_client::{Client as GrammersClient, SignInError};
 use grammers_mtsender::{
@@ -434,6 +437,14 @@ struct PeerCache {
     discovered_basic_groups: Vec<BasicGroupRecord>,
     /// Supergroup/channel summaries (including `is_forum`) discovered during `get_dialogs`.
     discovered_supergroups: Vec<SupergroupRecord>,
+    /// `sticker_set_id -> access_hash` populated by `get_sticker_sets`.
+    sticker_set_hashes: HashMap<i64, i64>,
+    /// `sticker_doc_id -> InputDocument` for real `send_sticker` media sends.
+    sticker_docs: HashMap<i64, tl::types::InputDocument>,
+    /// Cached global active emoji reactions from `messages.getAvailableReactions`.
+    global_reactions: Vec<String>,
+    /// `(chat_id, msg_id) -> own chosen reactions` so per-emoji unreact preserves others.
+    chosen_reactions: HashMap<(i64, i64), Vec<ReactionKind>>,
 }
 
 impl PeerCache {
@@ -2009,7 +2020,60 @@ impl MtprotoTransport for GrammersTransport {
         to: Destination,
         sticker: StickerEntry,
     ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
-        self.send_message(to, sticker.emoji)
+        Box::pin(async move {
+            let cached_doc = self
+                .peers
+                .lock()
+                .unwrap()
+                .sticker_docs
+                .get(&sticker.id)
+                .cloned();
+            let Some(input_doc) = cached_doc else {
+                return self.send_message(to, sticker.emoji).await;
+            };
+            let client = self.ensure_client().await?;
+            let media = tl::enums::InputMedia::Document(tl::types::InputMediaDocument {
+                spoiler: false,
+                id: tl::enums::InputDocument::Document(input_doc),
+                video_cover: None,
+                video_timestamp: None,
+                ttl_seconds: None,
+                query: None,
+            });
+            let updates = client
+                .invoke(&tl::functions::messages::SendMedia {
+                    silent: to.silent,
+                    background: false,
+                    clear_draft: true,
+                    noforwards: false,
+                    update_stickersets_order: false,
+                    invert_media: false,
+                    allow_paid_floodskip: false,
+                    peer: self.resolve_input_peer(to.chat_id),
+                    reply_to: build_input_reply_to(&to),
+                    media,
+                    message: String::new(),
+                    random_id: random_i64(),
+                    reply_markup: None,
+                    entities: None,
+                    schedule_date: None,
+                    schedule_repeat_period: None,
+                    send_as: None,
+                    quick_reply_shortcut: None,
+                    effect: None,
+                    allow_paid_stars: None,
+                    suggested_post: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            Ok(MessageEntry::plain(
+                id,
+                TdMessageSender::User(self.my_user_id()),
+                &sticker.emoji,
+                unix_now() as i32,
+            ))
+        })
     }
 
     fn edit_message(
@@ -2165,18 +2229,64 @@ impl MtprotoTransport for GrammersTransport {
 
     fn available_reactions(
         &self,
-        _chat_id: i64,
+        chat_id: i64,
         _message_id: i64,
     ) -> BoxFuture<'_, Result<Vec<String>, ClientError>> {
-        Box::pin(async {
-            Ok(vec![
-                "👍".into(),
-                "❤".into(),
-                "🔥".into(),
-                "😂".into(),
-                "😮".into(),
-                "😢".into(),
-            ])
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let mut global = self.peers.lock().unwrap().global_reactions.clone();
+            if global.is_empty()
+                && let Ok(list) = client.available_reactions().await
+            {
+                global = list
+                    .into_iter()
+                    .filter(|r| !r.inactive && !r.premium)
+                    .map(|r| r.reaction)
+                    .collect();
+                if !global.is_empty() {
+                    self.peers.lock().unwrap().global_reactions = global.clone();
+                }
+            }
+            if global.is_empty() {
+                global = vec![
+                    "👍".into(),
+                    "❤".into(),
+                    "🔥".into(),
+                    "😂".into(),
+                    "😮".into(),
+                    "😢".into(),
+                ];
+            }
+
+            // Respect chat-level allowed reactions for channels/supergroups and basic groups.
+            let chat_allowed: Option<ChatAvailableReactions> =
+                if let Some(channel) = self.resolve_input_channel(chat_id) {
+                    client
+                        .invoke(&tl::functions::channels::GetFullChannel { channel })
+                        .await
+                        .ok()
+                        .and_then(|tl::enums::messages::ChatFull::Full(f)| match f.full_chat {
+                            tl::enums::ChatFull::ChannelFull(cf) => {
+                                cf.available_reactions.map(ChatAvailableReactions::from)
+                            }
+                            _ => None,
+                        })
+                } else if chat_id < 0 {
+                    client
+                        .invoke(&tl::functions::messages::GetFullChat { chat_id: -chat_id })
+                        .await
+                        .ok()
+                        .and_then(|tl::enums::messages::ChatFull::Full(f)| match f.full_chat {
+                            tl::enums::ChatFull::Full(bf) => {
+                                bf.available_reactions.map(ChatAvailableReactions::from)
+                            }
+                            _ => None,
+                        })
+                } else {
+                    None
+                };
+
+            Ok(filter_chat_reactions(global, chat_allowed))
         })
     }
 
@@ -2189,23 +2299,33 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let reaction = if add {
-                Some(vec![tl::enums::Reaction::Emoji(tl::types::ReactionEmoji {
-                    emoticon: emoji,
-                })])
-            } else {
-                Some(Vec::new())
-            };
+            let current = self
+                .peers
+                .lock()
+                .unwrap()
+                .chosen_reactions
+                .get(&(chat_id, message_id))
+                .cloned()
+                .unwrap_or_default();
+            let target = ReactionKind::Emoji(emoji);
+            let next = merge_chosen_reactions(&current, &target, add);
+            let raw_list: Vec<tl::enums::Reaction> =
+                next.iter().cloned().map(ReactionKind::into_raw).collect();
             client
                 .invoke(&tl::functions::messages::SendReaction {
                     big: false,
                     add_to_recent: add,
                     peer: self.resolve_input_peer(chat_id),
                     msg_id: message_id as i32,
-                    reaction,
+                    reaction: Some(raw_list),
                 })
                 .await
                 .map_err(map_invocation_error)?;
+            self.peers
+                .lock()
+                .unwrap()
+                .chosen_reactions
+                .insert((chat_id, message_id), next);
             Ok(())
         })
     }
@@ -2745,24 +2865,7 @@ impl MtprotoTransport for GrammersTransport {
             let results = res
                 .results
                 .into_iter()
-                .map(|r| match r {
-                    tl::enums::BotInlineResult::Result(b) => InlineBotResult {
-                        id: b.id,
-                        title: b.title.unwrap_or_default(),
-                        description: b.description.unwrap_or_default(),
-                        kind: InlineResultKind::Article,
-                        preview: None,
-                        animation: None,
-                    },
-                    tl::enums::BotInlineResult::BotInlineMediaResult(b) => InlineBotResult {
-                        id: b.id,
-                        title: b.title.unwrap_or_default(),
-                        description: b.description.unwrap_or_default(),
-                        kind: InlineResultKind::Photo,
-                        preview: None,
-                        animation: None,
-                    },
-                })
+                .map(|r| inline_bot_result_from_tl(r, chat_id, Some(self)))
                 .collect();
             Ok(InlineQueryResponse {
                 query_id: res.query_id,
@@ -2813,6 +2916,31 @@ impl MtprotoTransport for GrammersTransport {
     fn get_sticker_sets(&self) -> BoxFuture<'_, Result<Vec<StickerSetEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let mut out = Vec::new();
+
+            // Prepend recently used stickers if available (matches TDLib's `StickerSetEntry::RECENT`).
+            if let Ok(tl::enums::messages::RecentStickers::Stickers(recent)) = client
+                .invoke(&tl::functions::messages::GetRecentStickers {
+                    attached: false,
+                    hash: 0,
+                })
+                .await
+            {
+                let stickers: Vec<StickerEntry> = recent
+                    .stickers
+                    .iter()
+                    .filter_map(|doc| match doc {
+                        tl::enums::Document::Document(d) => {
+                            Some(sticker_entry_from_doc(d, Some(self)))
+                        }
+                        tl::enums::Document::Empty(_) => None,
+                    })
+                    .collect();
+                if !stickers.is_empty() {
+                    out.push(StickerSetEntry::recent(stickers));
+                }
+            }
+
             let resp = client
                 .invoke(&tl::functions::messages::GetAllStickers { hash: 0 })
                 .await
@@ -2821,26 +2949,76 @@ impl MtprotoTransport for GrammersTransport {
                 tl::enums::messages::AllStickers::Stickers(s) => s.sets,
                 tl::enums::messages::AllStickers::NotModified => Vec::new(),
             };
-            Ok(sets
-                .into_iter()
-                .map(|tl::enums::StickerSet::Set(s)| StickerSetEntry {
-                    id: s.id,
-                    title: s.title,
-                    stickers: Vec::new(),
-                    size: s.count.max(0) as usize,
-                })
-                .collect())
+            {
+                let mut cache = self.peers.lock().unwrap();
+                for tl::enums::StickerSet::Set(s) in &sets {
+                    cache.sticker_set_hashes.insert(s.id, s.access_hash);
+                }
+            }
+            out.extend(
+                sets.into_iter()
+                    .map(|tl::enums::StickerSet::Set(s)| StickerSetEntry {
+                        id: s.id,
+                        title: s.title,
+                        stickers: Vec::new(),
+                        size: s.count.max(0) as usize,
+                    }),
+            );
+            Ok(out)
         })
     }
 
     fn get_sticker_set(&self, set_id: i64) -> BoxFuture<'_, Result<StickerSetEntry, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            if set_id == StickerSetEntry::RECENT {
+                let resp = client
+                    .invoke(&tl::functions::messages::GetRecentStickers {
+                        attached: false,
+                        hash: 0,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let docs = match resp {
+                    tl::enums::messages::RecentStickers::Stickers(r) => r.stickers,
+                    tl::enums::messages::RecentStickers::NotModified => Vec::new(),
+                };
+                let stickers = docs
+                    .iter()
+                    .filter_map(|doc| match doc {
+                        tl::enums::Document::Document(d) => {
+                            Some(sticker_entry_from_doc(d, Some(self)))
+                        }
+                        tl::enums::Document::Empty(_) => None,
+                    })
+                    .collect();
+                return Ok(StickerSetEntry::recent(stickers));
+            }
+
+            let mut access_hash = self
+                .peers
+                .lock()
+                .unwrap()
+                .sticker_set_hashes
+                .get(&set_id)
+                .copied();
+            if access_hash.is_none()
+                && let Ok(tl::enums::messages::AllStickers::Stickers(all)) = client
+                    .invoke(&tl::functions::messages::GetAllStickers { hash: 0 })
+                    .await
+            {
+                let mut cache = self.peers.lock().unwrap();
+                for tl::enums::StickerSet::Set(s) in all.sets {
+                    cache.sticker_set_hashes.insert(s.id, s.access_hash);
+                }
+                access_hash = cache.sticker_set_hashes.get(&set_id).copied();
+            }
+
             let resp = client
                 .invoke(&tl::functions::messages::GetStickerSet {
                     stickerset: tl::enums::InputStickerSet::Id(tl::types::InputStickerSetId {
                         id: set_id,
-                        access_hash: 0,
+                        access_hash: access_hash.unwrap_or(0),
                     }),
                     hash: 0,
                 })
@@ -2849,11 +3027,22 @@ impl MtprotoTransport for GrammersTransport {
             match resp {
                 tl::enums::messages::StickerSet::Set(s) => {
                     let tl::enums::StickerSet::Set(meta) = s.set;
+                    let stickers: Vec<StickerEntry> = s
+                        .documents
+                        .iter()
+                        .filter_map(|doc| match doc {
+                            tl::enums::Document::Document(d) => {
+                                Some(sticker_entry_from_doc(d, Some(self)))
+                            }
+                            tl::enums::Document::Empty(_) => None,
+                        })
+                        .collect();
+                    let size = stickers.len().max(meta.count.max(0) as usize);
                     Ok(StickerSetEntry {
                         id: meta.id,
                         title: meta.title,
-                        stickers: Vec::new(),
-                        size: meta.count.max(0) as usize,
+                        stickers,
+                        size,
                     })
                 }
                 tl::enums::messages::StickerSet::NotModified => {
@@ -4397,15 +4586,161 @@ fn reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
     reactions
         .results
         .iter()
-        .filter_map(|tl::enums::ReactionCount::Count(rc)| match &rc.reaction {
-            tl::enums::Reaction::Emoji(e) => Some(Reaction {
-                emoji: e.emoticon.clone(),
+        .filter_map(|tl::enums::ReactionCount::Count(rc)| {
+            let emoji = match &rc.reaction {
+                tl::enums::Reaction::Emoji(e) => e.emoticon.clone(),
+                tl::enums::Reaction::CustomEmoji(_) => "✨".to_owned(),
+                tl::enums::Reaction::Paid => "⭐".to_owned(),
+                tl::enums::Reaction::Empty => return None,
+            };
+            Some(Reaction {
+                emoji,
                 count: rc.count,
                 chosen: rc.chosen_order.is_some(),
-            }),
-            _ => None,
+            })
         })
         .collect()
+}
+
+fn chosen_reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<ReactionKind> {
+    let tl::enums::MessageReactions::Reactions(reactions) = reactions;
+    reactions
+        .results
+        .iter()
+        .filter(|tl::enums::ReactionCount::Count(rc)| rc.chosen_order.is_some())
+        .filter_map(|tl::enums::ReactionCount::Count(rc)| {
+            ReactionKind::from_raw(rc.reaction.clone())
+        })
+        .collect()
+}
+
+fn filter_chat_reactions(
+    global: Vec<String>,
+    allowed: Option<ChatAvailableReactions>,
+) -> Vec<String> {
+    match allowed {
+        None | Some(ChatAvailableReactions::All { .. }) => global,
+        Some(ChatAvailableReactions::None) => Vec::new(),
+        Some(ChatAvailableReactions::Some(list)) => list
+            .into_iter()
+            .filter_map(|kind| match kind {
+                ReactionKind::Emoji(e) => Some(e),
+                ReactionKind::CustomEmoji(_) | ReactionKind::Paid => None,
+            })
+            .collect(),
+    }
+}
+
+fn map_inline_result_kind(kind: GrammersInlineKind) -> InlineResultKind {
+    match kind {
+        GrammersInlineKind::Article | GrammersInlineKind::Other(_) => InlineResultKind::Article,
+        GrammersInlineKind::Gif | GrammersInlineKind::Mpeg4Gif => InlineResultKind::Gif,
+        GrammersInlineKind::Photo => InlineResultKind::Photo,
+        GrammersInlineKind::Video => InlineResultKind::Video,
+        GrammersInlineKind::Sticker => InlineResultKind::Sticker,
+        GrammersInlineKind::Document => InlineResultKind::Document,
+        GrammersInlineKind::Audio => InlineResultKind::Audio,
+        GrammersInlineKind::Voice => InlineResultKind::Voice,
+        GrammersInlineKind::Contact => InlineResultKind::Contact,
+        GrammersInlineKind::Location => InlineResultKind::Location,
+        GrammersInlineKind::Venue => InlineResultKind::Venue,
+        GrammersInlineKind::Game => InlineResultKind::Game,
+    }
+}
+
+fn inline_bot_result_from_tl(
+    raw: tl::enums::BotInlineResult,
+    chat_id: i64,
+    transport: Option<&GrammersTransport>,
+) -> InlineBotResult {
+    match raw {
+        tl::enums::BotInlineResult::Result(b) => {
+            let kind = map_inline_result_kind(classify_inline_result(&b.r#type, false, None));
+            InlineBotResult {
+                id: b.id,
+                title: b.title.unwrap_or_default(),
+                description: b.description.unwrap_or_default(),
+                kind,
+                preview: None,
+                animation: None,
+            }
+        }
+        tl::enums::BotInlineResult::BotInlineMediaResult(b) => {
+            let doc = match b.document.as_ref() {
+                Some(tl::enums::Document::Document(d)) => Some(d),
+                _ => None,
+            };
+            let kind =
+                map_inline_result_kind(classify_inline_result(&b.r#type, b.photo.is_some(), doc));
+            let mut preview = None;
+            let mut animation = None;
+            if let Some(tl::enums::Photo::Photo(p)) = b.photo.as_ref()
+                && let Some(m) = media_from_photo(p, chat_id, 0, transport)
+            {
+                preview = m.thumbnail.or(m.preview);
+            }
+            if let Some(d) = doc {
+                let m = media_from_document(d, chat_id, 0, transport);
+                if preview.is_none() {
+                    preview = m.thumbnail.or(m.preview);
+                }
+                if kind == InlineResultKind::Gif {
+                    animation = Some(m.file);
+                }
+            }
+            InlineBotResult {
+                id: b.id,
+                title: b.title.unwrap_or_default(),
+                description: b.description.unwrap_or_default(),
+                kind,
+                preview,
+                animation,
+            }
+        }
+    }
+}
+
+fn sticker_entry_from_doc(
+    doc: &tl::types::Document,
+    transport: Option<&GrammersTransport>,
+) -> StickerEntry {
+    let media = media_from_document(doc, 0, 0, transport);
+    let emoji = doc
+        .attributes
+        .iter()
+        .find_map(|attr| match attr {
+            tl::enums::DocumentAttribute::Sticker(s) if !s.alt.is_empty() => Some(s.alt.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    if let Some(t) = transport {
+        t.peers.lock().unwrap().sticker_docs.insert(
+            doc.id,
+            tl::types::InputDocument {
+                id: doc.id,
+                access_hash: doc.access_hash,
+                file_reference: doc.file_reference.clone(),
+            },
+        );
+    }
+
+    let is_webp = doc.mime_type.eq_ignore_ascii_case("image/webp");
+    let preview = media
+        .thumbnail
+        .clone()
+        .or_else(|| is_webp.then(|| media.file.clone()));
+    let preview_fallback = is_webp.then(|| media.file.clone());
+
+    StickerEntry {
+        id: doc.id,
+        file_id: media.file.id,
+        width: media.width,
+        height: media.height,
+        emoji,
+        preview,
+        preview_fallback,
+    }
 }
 
 /// What to show in place of media with a self-destruct timer (`ttl_seconds`), or `None` for
@@ -4584,6 +4919,15 @@ fn message_from_tl(
                 entry = entry.with_forward_origin(origin);
             }
             if let Some(reactions) = &m.reactions {
+                if let Some(t) = transport {
+                    let tl::enums::MessageReactions::Reactions(raw) = reactions;
+                    if !raw.min {
+                        t.peers.lock().unwrap().chosen_reactions.insert(
+                            (chat_id, i64::from(m.id)),
+                            chosen_reactions_from_tl(reactions),
+                        );
+                    }
+                }
                 entry.set_reactions(reactions_from_tl(reactions));
             }
             let expires_at = m.ttl_period.map(|period| m.date.saturating_add(period));
@@ -5997,5 +6341,144 @@ mod tests {
             tl::enums::InputPeer::Empty
         });
         assert!(done_cursor.exhausted);
+    }
+
+    #[test]
+    fn reactions_custom_paid_and_chat_allowed_filter() {
+        let raw = tl::enums::MessageReactions::Reactions(tl::types::MessageReactions {
+            min: false,
+            can_see_list: true,
+            reactions_as_tags: false,
+            results: vec![
+                tl::types::ReactionCount {
+                    chosen_order: Some(0),
+                    reaction: tl::types::ReactionEmoji {
+                        emoticon: "👍".into(),
+                    }
+                    .into(),
+                    count: 3,
+                }
+                .into(),
+                tl::types::ReactionCount {
+                    chosen_order: Some(1),
+                    reaction: tl::types::ReactionCustomEmoji { document_id: 999 }.into(),
+                    count: 2,
+                }
+                .into(),
+                tl::types::ReactionCount {
+                    chosen_order: None,
+                    reaction: tl::enums::Reaction::Paid,
+                    count: 5,
+                }
+                .into(),
+            ],
+            recent_reactions: None,
+            top_reactors: None,
+        });
+
+        let decoded = reactions_from_tl(&raw);
+        assert_eq!(decoded.len(), 3);
+        assert_eq!(decoded[0].emoji, "👍");
+        assert!(decoded[0].chosen);
+        assert_eq!(decoded[1].emoji, "✨");
+        assert!(decoded[1].chosen);
+        assert_eq!(decoded[2].emoji, "⭐");
+        assert!(!decoded[2].chosen);
+
+        let chosen = chosen_reactions_from_tl(&raw);
+        assert_eq!(
+            chosen,
+            vec![
+                ReactionKind::Emoji("👍".into()),
+                ReactionKind::CustomEmoji(999)
+            ]
+        );
+        // Removing just "👍" preserves the custom emoji reaction!
+        let remaining = merge_chosen_reactions(&chosen, &ReactionKind::Emoji("👍".into()), false);
+        assert_eq!(remaining, vec![ReactionKind::CustomEmoji(999)]);
+
+        assert!(
+            filter_chat_reactions(vec!["👍".into()], Some(ChatAvailableReactions::None)).is_empty()
+        );
+        assert_eq!(
+            filter_chat_reactions(
+                vec!["👍".into(), "🔥".into()],
+                Some(ChatAvailableReactions::Some(vec![ReactionKind::Emoji(
+                    "🔥".into()
+                )]))
+            ),
+            vec!["🔥".to_owned()]
+        );
+    }
+
+    #[test]
+    fn inline_result_maps_all_12_kinds_and_sticker_doc_extracts_metadata() {
+        let cases = [
+            ("article", InlineResultKind::Article),
+            ("gif", InlineResultKind::Gif),
+            ("mpeg4_gif", InlineResultKind::Gif),
+            ("photo", InlineResultKind::Photo),
+            ("video", InlineResultKind::Video),
+            ("sticker", InlineResultKind::Sticker),
+            ("file", InlineResultKind::Document),
+            ("audio", InlineResultKind::Audio),
+            ("voice", InlineResultKind::Voice),
+            ("contact", InlineResultKind::Contact),
+            ("geo", InlineResultKind::Location),
+            ("venue", InlineResultKind::Venue),
+            ("game", InlineResultKind::Game),
+        ];
+        for (raw_ty, expected) in cases {
+            let res = inline_bot_result_from_tl(
+                tl::types::BotInlineResult {
+                    id: "1".into(),
+                    r#type: raw_ty.into(),
+                    title: Some("t".into()),
+                    description: None,
+                    url: None,
+                    thumb: None,
+                    content: None,
+                    send_message: tl::types::BotInlineMessageText {
+                        no_webpage: false,
+                        invert_media: false,
+                        message: "hi".into(),
+                        entities: None,
+                        reply_markup: None,
+                    }
+                    .into(),
+                }
+                .into(),
+                100,
+                None,
+            );
+            assert_eq!(res.kind, expected, "failed for {raw_ty}");
+        }
+
+        let sticker_doc = tl::types::Document {
+            id: 777,
+            access_hash: 888,
+            file_reference: vec![9, 8, 7],
+            date: 100,
+            mime_type: "image/webp".into(),
+            size: 2048,
+            thumbs: None,
+            video_thumbs: None,
+            dc_id: 2,
+            attributes: vec![
+                tl::types::DocumentAttributeImageSize { w: 512, h: 512 }.into(),
+                tl::types::DocumentAttributeSticker {
+                    mask: false,
+                    alt: "🎉".into(),
+                    stickerset: tl::enums::InputStickerSet::Empty,
+                    mask_coords: None,
+                }
+                .into(),
+            ],
+        };
+        let entry = sticker_entry_from_doc(&sticker_doc, None);
+        assert_eq!(entry.id, 777);
+        assert_eq!(entry.emoji, "🎉");
+        assert_eq!((entry.width, entry.height), (512, 512));
+        assert!(entry.preview.is_some());
     }
 }
