@@ -23,6 +23,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - **Persistent connection-state banner** (`Waiting for network…`, `Connecting to proxy…`, `Connecting…`, `Updating…`) driven by both `tgrs-tdlib` and `tgrs-engine`, rendered in `tgrs-rune` and `tgrs-gpui`.
 - **In-UI Log Out action in Settings** with 2-step confirmation (`Once more to confirm`) that signs out the active Telegram session, forgets the local database key, and returns to the sign-in screen.
 - **`tgrs-ratatui` TUI message and composer polish**: block-glyph obscured spoilers toggled with `S` (or message actions), `Forwarded from <origin>` headers, compact link-preview lines, `[chat] group_window_secs` from `theme.toml`, interactive sponsored card actions (`O` to open CTA, `I` for disclosure info), and `Up` in an empty prompt to edit the last outgoing message.
+- **Full `tgrs-engine` (`grammers`) ↔ `tgrs-tdlib` workflow parity and opt-in `cdn` feature**:
+  - Delegated `tgrs-engine::scheduler::RequestScheduler` to `grammers_client::scheduler::RequestScheduler` (3-lane priority concurrency gating) and wired an off-by-default `cdn` Cargo feature (`--features cdn`) for SHA-256 verified Telegram CDN downloads.
+  - Decoded incoming Layer 237 message entities (UTF-16 emoji-safe) and parsed outgoing Telegram-flavor Markdown on sends, edits, and captions.
+  - Sent multi-file albums via `messages.sendMultiMedia` (`send_groups` photo/file partitioning, original `DocumentAttributeFilename`, real MIME types) and honored `to.silent` across text, media, and inline bot sends.
+  - Added per-list dialog pagination (>100 chats), upfront `BasicGroupRecord`/`SupergroupRecord` (`is_forum`, member count, active usernames), `birthdate`/`bot_description`/basic-group `members` in `load_profile`, and paginated forum topics with `last_message` & `draft`.
+  - Implemented real sticker sets (`Recent` + installed packs + `InputMediaDocument` `send_sticker`), real chat-allowed & custom (`✨`)/paid (`⭐`) reactions with single-emoji unreact preserving other own reactions, and all 12 `InlineResultKind` variants with previews/GIFs.
+  - Added per-chat `InputNotifyPeer` notification overrides (preserving existing fields, `None` reset, and `Mentions`/`PinnedMessages` toggles) and live `DesktopUpdate` sync for drafts, dialog pins/reordering, folder moves, peer blocks, chat titles, and forum topic pin/read/mute.
 
 ### Changed
 
@@ -55,6 +62,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - `tgrs-tdlib` no longer advertises `secret_chats: true` while secret chats are disabled (`use_secret_chats = false`).
 - `tgrs-ratatui` CLI sign-in now closes TDLib cleanly on stdin EOF or Ctrl+C instead of calling `std::process::exit` while TDLib's background threads are still active, eliminating the exit crash race (`SIGSEGV`/`SIGABRT`) under load.
 - On Linux, quitting while the XDG Desktop Portal file chooser is open now invokes `org.freedesktop.portal.Request.Close` directly via `ashpd::zbus` instead of blocking inside `ashpd`'s high-level `send()`.
+- With `grammers`, editing a media message's caption no longer clobbers `MessageContentType::Media` locally before server confirmation; pinned messages (>50) and blocked senders (>100, with group/channel title lookup) now paginate cleanly; and active sessions now populate `device_kind` and `is_password_pending`.
 
 ### Security
 
