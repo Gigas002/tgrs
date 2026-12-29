@@ -46,14 +46,14 @@ use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
     ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, DeviceKind,
-    ForwardOrigin, InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, Media,
-    MediaFile, MediaKind, MessageContentType, MessageEntry, MessageTopicRef, NotificationOption,
-    NotificationScope, NotificationSettings, NotificationTarget, OtherPrivacyRule, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, Reaction, ReportOption, ReportStep,
-    ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
-    SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage,
-    TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind,
-    UserRecord, UserStatusKind, session::join_non_empty,
+    EntityTarget, ForwardOrigin, InlineBotResult, InlineQueryResponse, InlineResultKind,
+    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, MessageTopicRef,
+    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget,
+    OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
+    ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
+    StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo,
+    TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry,
+    UserFullRecord, UserKind, UserRecord, UserStatusKind, session::join_non_empty,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -4780,37 +4780,98 @@ pub(crate) fn parse_outgoing_markdown(
     (plain, entities)
 }
 
-/// Maps a decoded Layer 237 [`EntityKind`] to `tgrs-core` [`TextStyle`] and optional URL,
-/// matching `tgrs-tdlib`'s `entity_style` mapping 1:1.
-fn entity_kind_style(kind: &EntityKind) -> Option<(TextStyle, Option<String>)> {
-    let style = match kind {
-        EntityKind::Italic => TextStyle::ITALIC,
-        EntityKind::Bold | EntityKind::Hashtag | EntityKind::Cashtag => TextStyle::BOLD,
-        EntityKind::Mention
-        | EntityKind::MentionName { .. }
-        | EntityKind::InputMentionName { .. } => TextStyle::MENTION,
-        EntityKind::Url | EntityKind::Email | EntityKind::Phone => TextStyle::LINK,
-        EntityKind::TextUrl { url } => return Some((TextStyle::LINK, Some(url.clone()))),
-        EntityKind::Underline | EntityKind::TonAddress | EntityKind::BankCard => {
-            TextStyle::UNDERLINE
+struct EntityMeta {
+    style: TextStyle,
+    url: Option<String>,
+    target: Option<EntityTarget>,
+    code_language: Option<String>,
+    quote_expandable: bool,
+}
+
+/// Maps a decoded Layer 238 [`EntityKind`] and its slice text to `tgrs-core` style and
+/// interactive metadata, matching `tgrs-tdlib`'s entity mapping 1:1.
+fn entity_kind_meta(kind: &EntityKind, slice: &str) -> Option<EntityMeta> {
+    let mut meta = EntityMeta {
+        style: TextStyle::PLAIN,
+        url: None,
+        target: None,
+        code_language: None,
+        quote_expandable: false,
+    };
+    match kind {
+        EntityKind::Italic => meta.style = TextStyle::ITALIC,
+        EntityKind::Bold | EntityKind::Cashtag => meta.style = TextStyle::BOLD,
+        EntityKind::Hashtag => {
+            meta.style = TextStyle::BOLD;
+            let trimmed = slice.trim();
+            if !trimmed.is_empty() {
+                meta.target = Some(EntityTarget::Hashtag(trimmed.to_owned()));
+            }
         }
-        EntityKind::Strike => TextStyle::STRIKETHROUGH,
-        EntityKind::Code | EntityKind::Pre { .. } => TextStyle::CODE,
-        EntityKind::Blockquote { .. } => TextStyle::DIM,
-        EntityKind::Spoiler => TextStyle::SPOILER,
+        EntityKind::Mention => {
+            meta.style = TextStyle::MENTION;
+            let user = slice.trim().trim_start_matches('@');
+            if !user.is_empty() {
+                meta.target = Some(EntityTarget::Mention(user.to_owned()));
+            }
+        }
+        EntityKind::MentionName { .. } | EntityKind::InputMentionName { .. } => {
+            meta.style = TextStyle::MENTION;
+        }
+        EntityKind::Url => {
+            meta.style = TextStyle::LINK;
+            meta.target = Some(EntityTarget::Url(slice.to_owned()));
+        }
+        EntityKind::Email => {
+            meta.style = TextStyle::LINK;
+            meta.target = Some(EntityTarget::Email(slice.to_owned()));
+        }
+        EntityKind::Phone => {
+            meta.style = TextStyle::LINK;
+            meta.target = Some(EntityTarget::Phone(slice.to_owned()));
+        }
+        EntityKind::TextUrl { url } => {
+            meta.style = TextStyle::LINK;
+            meta.url = Some(url.clone());
+            meta.target = Some(EntityTarget::Url(url.clone()));
+        }
+        EntityKind::Underline | EntityKind::TonAddress | EntityKind::BankCard => {
+            meta.style = TextStyle::UNDERLINE;
+        }
+        EntityKind::Strike => meta.style = TextStyle::STRIKETHROUGH,
+        EntityKind::Code => meta.style = TextStyle::CODE,
+        EntityKind::Pre { language } => {
+            meta.style = TextStyle::CODE;
+            meta.code_language = Some(language.clone());
+        }
+        EntityKind::Blockquote { collapsed } => {
+            meta.style = TextStyle::DIM;
+            meta.quote_expandable = *collapsed;
+        }
+        EntityKind::Spoiler => meta.style = TextStyle::SPOILER,
+        EntityKind::BotCommand => {
+            meta.style = TextStyle::MENTION;
+            let cmd = slice.trim();
+            if !cmd.is_empty() {
+                meta.target = Some(EntityTarget::BotCommand(cmd.to_owned()));
+            }
+        }
+        EntityKind::FormattedDate { date, .. } => {
+            meta.style = TextStyle::UNDERLINE;
+            meta.target = Some(EntityTarget::FormattedDate(*date));
+        }
         EntityKind::Unknown
-        | EntityKind::BotCommand
         | EntityKind::CustomEmoji { .. }
-        | EntityKind::FormattedDate { .. }
         | EntityKind::DiffInsert
         | EntityKind::DiffReplace { .. }
         | EntityKind::DiffDelete => return None,
-    };
-    Some((style, None))
+    }
+    Some(meta)
 }
 
-/// Converts Telegram plain text and optional Layer 237 [`tl::enums::MessageEntity`] list into
-/// styled [`TextLine`] spans matching `tgrs-tdlib`'s `format_message_content`.
+/// Converts Telegram plain text and optional Layer 238 [`tl::enums::MessageEntity`] list into
+/// styled [`TextLine`] spans with combined overlapping styles, clickable targets, code block
+/// languages, and expandable blockquote metadata.
 pub(crate) fn format_tl_entities(
     text: &str,
     entities: Option<&[tl::enums::MessageEntity]>,
@@ -4824,49 +4885,60 @@ pub(crate) fn format_tl_entities(
 
     let decoded = decode_entities(text, raw_entities);
     let mut code_blocks: Vec<(usize, usize)> = Vec::new();
-    let mut segments: Vec<(usize, usize, TextStyle, Option<String>)> = Vec::new();
+    let mut active: Vec<(usize, usize, EntityMeta)> = Vec::new();
+    let mut cuts: Vec<usize> = vec![0, text.len()];
 
     for entity in &decoded {
-        if matches!(entity.kind, EntityKind::Pre { .. }) {
-            code_blocks.push((entity.range.start, entity.range.end));
+        let start = entity.range.start.min(text.len());
+        let end = entity.range.end.min(text.len());
+        if start >= end || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+            continue;
         }
-        if let Some((style, url)) = entity_kind_style(&entity.kind) {
-            segments.push((entity.range.start, entity.range.end, style, url));
+        if matches!(entity.kind, EntityKind::Pre { .. }) {
+            code_blocks.push((start, end));
+        }
+        if let Some(meta) = entity_kind_meta(&entity.kind, &text[start..end]) {
+            cuts.push(start);
+            cuts.push(end);
+            active.push((start, end, meta));
         }
     }
 
-    if segments.is_empty() {
+    if active.is_empty() {
         return vec![vec![TextSpan::plain(text)]];
     }
 
-    // Sort by byte start; trim earlier overlapping segments so later segment wins (matches TDLib).
-    segments.sort_by_key(|(start, _, _, _)| *start);
-    let mut disjoint: Vec<(usize, usize, TextStyle, Option<String>)> =
-        Vec::with_capacity(segments.len());
-    for (start, end, style, url) in segments {
-        if start >= end {
-            continue;
-        }
-        if let Some(last) = disjoint.last_mut()
-            && start < last.1
-        {
-            last.1 = start;
-        }
-        disjoint.push((start, end, style, url));
-    }
+    cuts.sort_unstable();
+    cuts.dedup();
 
     let mut spans: Vec<TextSpan> = Vec::new();
-    let mut prev_end = 0usize;
-    for (start, end, style, url) in disjoint {
+    for pair in cuts.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
         if start >= end {
             continue;
         }
-        if start > prev_end {
-            let raw = &text[prev_end..start];
-            if !raw.is_empty() {
-                spans.push(TextSpan::plain(raw));
+        let mut style = TextStyle::PLAIN;
+        let mut url: Option<String> = None;
+        let mut target: Option<EntityTarget> = None;
+        let mut code_language: Option<String> = None;
+        let mut quote_expandable = false;
+
+        for (es, ee, meta) in &active {
+            if *es <= start && *ee >= end {
+                style = style.merge(meta.style);
+                if meta.url.is_some() {
+                    url = meta.url.clone();
+                }
+                if meta.target.is_some() {
+                    target = meta.target.clone();
+                }
+                if meta.code_language.is_some() {
+                    code_language = meta.code_language.clone();
+                }
+                quote_expandable |= meta.quote_expandable;
             }
         }
+
         let mut content = text[start..end].to_owned();
         if code_blocks.contains(&(start, end)) {
             if !spans.is_empty() {
@@ -4878,16 +4950,13 @@ pub(crate) fn format_tl_entities(
         }
         if !content.is_empty() {
             spans.push(TextSpan {
+                text: content,
+                style,
                 url,
-                ..TextSpan::styled(content, style)
+                target,
+                code_language,
+                quote_expandable,
             });
-        }
-        prev_end = end;
-    }
-    if prev_end < text.len() {
-        let tail = &text[prev_end..];
-        if !tail.is_empty() {
-            spans.push(TextSpan::plain(tail));
         }
     }
 

@@ -6,8 +6,9 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 use tgrs_core::model::{
-    ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
-    Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle, format_timestamp,
+    EntityTarget, ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
+    MessageEntry, Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle,
+    format_timestamp,
 };
 use tgrs_i18n::t;
 
@@ -421,31 +422,91 @@ fn text_slice_chars(text: &str, start: usize, end: usize) -> String {
         .collect()
 }
 
-/// Style (and link target, for text links) of a TDLib text entity.
-fn entity_style(entity: &TextEntityType) -> Option<(TextStyle, Option<String>)> {
-    let style = match entity {
-        TextEntityType::Italic => TextStyle::ITALIC,
-        TextEntityType::Bold | TextEntityType::Hashtag | TextEntityType::Cashtag => TextStyle::BOLD,
-        TextEntityType::Mention | TextEntityType::MentionName(_) => TextStyle::MENTION,
-        TextEntityType::Url | TextEntityType::EmailAddress | TextEntityType::PhoneNumber => {
-            TextStyle::LINK
+struct TdEntityMeta {
+    style: TextStyle,
+    url: Option<String>,
+    target: Option<EntityTarget>,
+    code_language: Option<String>,
+    quote_expandable: bool,
+}
+
+/// Style, link target, code language, and blockquote flags of a TDLib text entity.
+fn entity_meta(entity: &TextEntityType, slice: &str) -> Option<TdEntityMeta> {
+    let mut meta = TdEntityMeta {
+        style: TextStyle::PLAIN,
+        url: None,
+        target: None,
+        code_language: None,
+        quote_expandable: false,
+    };
+    match entity {
+        TextEntityType::Italic => meta.style = TextStyle::ITALIC,
+        TextEntityType::Bold | TextEntityType::Cashtag => meta.style = TextStyle::BOLD,
+        TextEntityType::Hashtag => {
+            meta.style = TextStyle::BOLD;
+            let trimmed = slice.trim();
+            if !trimmed.is_empty() {
+                meta.target = Some(EntityTarget::Hashtag(trimmed.to_owned()));
+            }
+        }
+        TextEntityType::Mention => {
+            meta.style = TextStyle::MENTION;
+            let user = slice.trim().trim_start_matches('@');
+            if !user.is_empty() {
+                meta.target = Some(EntityTarget::Mention(user.to_owned()));
+            }
+        }
+        TextEntityType::MentionName(_) => meta.style = TextStyle::MENTION,
+        TextEntityType::Url => {
+            meta.style = TextStyle::LINK;
+            meta.target = Some(EntityTarget::Url(slice.to_owned()));
+        }
+        TextEntityType::EmailAddress => {
+            meta.style = TextStyle::LINK;
+            meta.target = Some(EntityTarget::Email(slice.to_owned()));
+        }
+        TextEntityType::PhoneNumber => {
+            meta.style = TextStyle::LINK;
+            meta.target = Some(EntityTarget::Phone(slice.to_owned()));
         }
         TextEntityType::TextUrl(text_url) => {
-            return Some((TextStyle::LINK, Some(text_url.url.clone())));
+            meta.style = TextStyle::LINK;
+            meta.url = Some(text_url.url.clone());
+            meta.target = Some(EntityTarget::Url(text_url.url.clone()));
         }
         TextEntityType::Underline | TextEntityType::TonAddress | TextEntityType::BankCardNumber => {
-            TextStyle::UNDERLINE
+            meta.style = TextStyle::UNDERLINE;
         }
-        TextEntityType::Strikethrough => TextStyle::STRIKETHROUGH,
-        TextEntityType::Code | TextEntityType::Pre | TextEntityType::PreCode(_) => TextStyle::CODE,
-        TextEntityType::BlockQuote | TextEntityType::ExpandableBlockQuote => TextStyle::DIM,
-        TextEntityType::Spoiler => TextStyle::SPOILER,
-        TextEntityType::MediaTimestamp(_)
-        | TextEntityType::DateTime(_)
-        | TextEntityType::CustomEmoji(_)
-        | TextEntityType::BotCommand => return None,
-    };
-    Some((style, None))
+        TextEntityType::Strikethrough => meta.style = TextStyle::STRIKETHROUGH,
+        TextEntityType::Code => meta.style = TextStyle::CODE,
+        TextEntityType::Pre => {
+            meta.style = TextStyle::CODE;
+            meta.code_language = Some(String::new());
+        }
+        TextEntityType::PreCode(pre) => {
+            meta.style = TextStyle::CODE;
+            meta.code_language = Some(pre.language.clone());
+        }
+        TextEntityType::BlockQuote => meta.style = TextStyle::DIM,
+        TextEntityType::ExpandableBlockQuote => {
+            meta.style = TextStyle::DIM;
+            meta.quote_expandable = true;
+        }
+        TextEntityType::Spoiler => meta.style = TextStyle::SPOILER,
+        TextEntityType::BotCommand => {
+            meta.style = TextStyle::MENTION;
+            let cmd = slice.trim();
+            if !cmd.is_empty() {
+                meta.target = Some(EntityTarget::BotCommand(cmd.to_owned()));
+            }
+        }
+        TextEntityType::DateTime(dt) => {
+            meta.style = TextStyle::UNDERLINE;
+            meta.target = Some(EntityTarget::FormattedDate(dt.unix_time));
+        }
+        TextEntityType::MediaTimestamp(_) | TextEntityType::CustomEmoji(_) => return None,
+    }
+    Some(meta)
 }
 
 /// Char index of every UTF-16 offset in `text` (TDLib's entity offsets),
@@ -472,61 +533,71 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
         };
     }
 
-    // Disjoint segments (start, end, style, link target), in chars
-    type Segment = (usize, usize, TextStyle, Option<String>);
     let chars = utf16_to_char_indices(text);
+    let char_count = text.chars().count();
     let char_range = |offset: i32, length: i32| {
         let to_char = |utf16: usize| chars[utf16.min(chars.len() - 1)];
         let offset = usize::try_from(offset).unwrap_or(0);
         let length = usize::try_from(length).unwrap_or(0);
         (to_char(offset), to_char(offset.saturating_add(length)))
     };
-    let mut segments: Vec<Segment> = entities
-        .iter()
-        .filter_map(|e| {
-            let (start, end) = char_range(e.offset, e.length);
-            entity_style(&e.r#type).map(|(style, url)| (start, end, style, url))
-        })
-        .collect();
 
-    // Sort by start; merge overlapping (later segment wins for overlap).
-    segments.sort_by_key(|(s, _, _, _)| *s);
-    let mut disjoint: Vec<Segment> = Vec::new();
-    for (start, end, style, url_override) in segments {
+    let mut code_blocks: Vec<(usize, usize)> = Vec::new();
+    let mut active: Vec<(usize, usize, TdEntityMeta)> = Vec::new();
+    let mut cuts: Vec<usize> = vec![0, char_count];
+
+    for e in entities {
+        let (start, end) = char_range(e.offset, e.length);
         if start >= end {
             continue;
         }
-        if let Some(last) = disjoint.last_mut()
-            && start < last.1
-        {
-            // Trim the previous segment so it doesn't overlap with this one
-            last.1 = start;
+        if matches!(e.r#type, TextEntityType::Pre | TextEntityType::PreCode(_)) {
+            code_blocks.push((start, end));
         }
-        disjoint.push((start, end, style, url_override));
+        let slice = text_slice_chars(text, start, end);
+        if let Some(meta) = entity_meta(&e.r#type, &slice) {
+            cuts.push(start);
+            cuts.push(end);
+            active.push((start, end, meta));
+        }
     }
 
-    // Pre/PreCode blocks (not inline code) get blank lines around them
-    let code_blocks: Vec<(usize, usize)> = entities
-        .iter()
-        .filter(|e| matches!(e.r#type, TextEntityType::Pre | TextEntityType::PreCode(_)))
-        .map(|e| char_range(e.offset, e.length))
-        .collect();
+    if active.is_empty() {
+        return single_line(text.clone());
+    }
 
-    // Raw before first, styled(seg), raw between, ... raw after last.
-    let char_count = text.chars().count();
+    cuts.sort_unstable();
+    cuts.dedup();
+
     let mut spans: Vec<TextSpan> = Vec::new();
-    let mut prev_end = 0usize;
+    for pair in cuts.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+        if start >= end {
+            continue;
+        }
+        let mut style = TextStyle::PLAIN;
+        let mut url: Option<String> = None;
+        let mut target: Option<EntityTarget> = None;
+        let mut code_language: Option<String> = None;
+        let mut quote_expandable = false;
 
-    for (start, end, style, url) in disjoint {
-        if start > prev_end {
-            let raw_slice = text_slice_chars(text, prev_end, start);
-            if !raw_slice.is_empty() {
-                spans.push(TextSpan::plain(raw_slice));
+        for (es, ee, meta) in &active {
+            if *es <= start && *ee >= end {
+                style = style.merge(meta.style);
+                if meta.url.is_some() {
+                    url = meta.url.clone();
+                }
+                if meta.target.is_some() {
+                    target = meta.target.clone();
+                }
+                if meta.code_language.is_some() {
+                    code_language = meta.code_language.clone();
+                }
+                quote_expandable |= meta.quote_expandable;
             }
         }
 
         let mut content = text_slice_chars(text, start, end);
-
         if code_blocks.contains(&(start, end)) {
             if !spans.is_empty() {
                 content = format!("\n{content}");
@@ -538,16 +609,13 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
 
         if !content.is_empty() {
             spans.push(TextSpan {
+                text: content,
+                style,
                 url,
-                ..TextSpan::styled(content, style)
+                target,
+                code_language,
+                quote_expandable,
             });
-        }
-        prev_end = end;
-    }
-    if prev_end < char_count {
-        let raw_slice = text_slice_chars(text, prev_end, char_count);
-        if !raw_slice.is_empty() {
-            spans.push(TextSpan::plain(raw_slice));
         }
     }
 

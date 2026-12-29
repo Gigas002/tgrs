@@ -13,7 +13,7 @@ use tgrs_app::{
                 ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
                 no_chat,
             },
-            message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
+            message::{BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm, ReplyVm},
         },
     },
     theme::{
@@ -22,7 +22,7 @@ use tgrs_app::{
     },
 };
 use tgrs_assets::Icon;
-use tgrs_core::model::TextStyle;
+use tgrs_core::{model::TextStyle, syntax::SyntaxTokenKind};
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
@@ -342,6 +342,12 @@ impl TelegramApp {
         if !m.text.text.is_empty() && !m.bare {
             parts.push(self.message_text(m));
         }
+        for block in &m.code_blocks {
+            parts.push(code_block_card(m.id, block));
+        }
+        for bq in &m.blockquotes {
+            parts.push(expandable_quote_card(m.id, bq, reply_bar(m)));
+        }
         if let Some(card) = &m.link_card {
             parts.push(self.link_card(card, reply_bar(m), width));
         }
@@ -468,6 +474,87 @@ impl TelegramApp {
 
 fn open_url(url: &str) -> Action {
     Action::Command(BackendCommand::OpenUrl(url.to_owned()))
+}
+
+fn syntax_token_color(kind: SyntaxTokenKind) -> Color {
+    match kind {
+        SyntaxTokenKind::Keyword => Color::srgb_u8(0xc7, 0x92, 0xea),
+        SyntaxTokenKind::String => Color::srgb_u8(0xc3, 0xe8, 0x8d),
+        SyntaxTokenKind::Comment => P::text_secondary(),
+        SyntaxTokenKind::Number => Color::srgb_u8(0xf7, 0x8c, 0x6c),
+        SyntaxTokenKind::Type => Color::srgb_u8(0xff, 0xcb, 0x6b),
+        SyntaxTokenKind::Macro => Color::srgb_u8(0x82, 0xaa, 0xff),
+        SyntaxTokenKind::DiffAdd => Color::srgb_u8(0x81, 0xc7, 0x84),
+        SyntaxTokenKind::DiffDel => P::danger(),
+        SyntaxTokenKind::Punctuation | SyntaxTokenKind::Plain => P::text_primary(),
+    }
+}
+
+fn code_block_card(message_id: i64, block: &CodeBlockVm) -> El {
+    let idx = block.index;
+    let header = row()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(8.0)
+        .py(4.0)
+        .fill(P::surface_elevated())
+        .child(strong(
+            block.header.clone(),
+            Size::small(),
+            P::accent_text(),
+        ))
+        .child(
+            text_button(block.copy_label, ButtonKind::Plain)
+                .key(format!("copy-code-{message_id}-{idx}"))
+                .on_press(run(Action::CopyCodeBlock {
+                    message_id,
+                    index: idx,
+                })),
+        );
+    let mut lines_col = col().w_full().px(8.0).py(6.0).gap(2.0);
+    for (line_idx, raw_line) in block.code.split('\n').enumerate() {
+        let mut line_row = row().flex_wrap();
+        if raw_line.is_empty() {
+            line_row = line_row.child(text(" ", Typeface::code(), P::text_primary()));
+        } else {
+            let line_tokens = tgrs_core::syntax::highlight_code(&block.language, raw_line);
+            for tok in line_tokens {
+                line_row = line_row.child(text(
+                    &raw_line[tok.range],
+                    Typeface::code(),
+                    syntax_token_color(tok.kind),
+                ));
+            }
+        }
+        lines_col = lines_col.child(line_row.key(format!("code-line-{line_idx}")));
+    }
+    col()
+        .key(format!("code-block-{idx}"))
+        .w_full()
+        .radius(6.0)
+        .fill(P::surface())
+        .border(1.0, P::border())
+        .child(header)
+        .child(lines_col)
+}
+
+fn expandable_quote_card(message_id: i64, bq: &BlockquoteVm, bar: Color) -> El {
+    let idx = bq.index;
+    let mut body =
+        col()
+            .shrink()
+            .gap(3.0)
+            .child(paragraph(&*bq.text, Size::small(), P::text_secondary()));
+    if let Some(label) = bq.toggle_label {
+        body = body.child(strong(label, Size::small(), P::accent_text()));
+    }
+    quote(true, bar, body)
+        .key(format!("quote-expand-{idx}"))
+        .on_press(run(Action::ToggleBlockquote {
+            message_id,
+            index: idx,
+        }))
 }
 
 fn selection_bar(place: El, vm: SelectionBarVm) -> El {

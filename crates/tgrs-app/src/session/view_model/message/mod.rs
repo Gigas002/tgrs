@@ -4,9 +4,12 @@
 use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
-use tgrs_core::model::{
-    MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_short_timestamp,
-    format_size, local_time,
+use tgrs_core::{
+    model::{
+        MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle,
+        format_short_timestamp, format_size, local_time,
+    },
+    syntax::{SyntaxSpan, highlight_code},
 };
 
 use super::{ReadMark, ellipsize, initials};
@@ -101,6 +104,38 @@ pub struct ReactionVm {
     pub chosen: bool,
 }
 
+/// A fenced code block ready to render with syntax-highlighted spans and a Copy button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeBlockVm {
+    /// Zero-based index within the message (passed back in [`Action::CopyCodeBlock`]).
+    pub index: usize,
+    /// Declared language identifier (may be empty).
+    pub language: String,
+    /// Header label shown above the code block (`"rust"` or localized `"Code"`).
+    pub header: String,
+    /// Localized copy button label.
+    pub copy_label: &'static str,
+    /// Raw source code body.
+    pub code: String,
+    /// Lexical syntax highlight spans covering `code`.
+    pub tokens: Vec<SyntaxSpan>,
+}
+
+/// An expandable (or standard) blockquote block with its collapsed/expanded preview text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockquoteVm {
+    /// Zero-based index within the message (passed back in [`Action::ToggleBlockquote`]).
+    pub index: usize,
+    /// Displayed quote text (truncated to 3 lines when collapsed).
+    pub text: String,
+    /// Whether this quote can be expanded/collapsed.
+    pub expandable: bool,
+    /// Whether this quote is currently expanded.
+    pub expanded: bool,
+    /// Toggle button label when `expandable` is true.
+    pub toggle_label: Option<&'static str>,
+}
+
 /// One message as drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MessageVm {
@@ -138,6 +173,10 @@ pub struct MessageVm {
     pub bare: bool,
     /// The text, empty for none.
     pub text: TextVm,
+    /// Syntax-highlighted fenced code blocks with per-block Copy actions.
+    pub code_blocks: Vec<CodeBlockVm>,
+    /// Collapsible blockquotes extracted from the message.
+    pub blockquotes: Vec<BlockquoteVm>,
     /// The bytes of the text selected with the mouse.
     pub text_selection: Option<Range<usize>>,
     /// The mouse button is down on the text.
@@ -370,6 +409,58 @@ impl Session {
                 TextVm::default()
             } else {
                 text_vm(msg)
+            },
+            code_blocks: if bare {
+                Vec::new()
+            } else {
+                msg.code_blocks()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, block)| {
+                        let header = if block.language.is_empty() {
+                            t!("bubble-code-label").to_owned()
+                        } else {
+                            block.language.clone()
+                        };
+                        let tokens = highlight_code(&block.language, &block.code);
+                        CodeBlockVm {
+                            index,
+                            language: block.language,
+                            header,
+                            copy_label: t!("bubble-copy-code"),
+                            code: block.code,
+                            tokens,
+                        }
+                    })
+                    .collect()
+            },
+            blockquotes: if bare {
+                Vec::new()
+            } else {
+                msg.blockquotes()
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, q)| q.expandable)
+                    .map(|(index, q)| {
+                        let expanded = self.timeline.expanded_quotes.contains(&(id, index));
+                        let text = if expanded {
+                            q.text
+                        } else {
+                            ellipsize(&q.text, 120)
+                        };
+                        BlockquoteVm {
+                            index,
+                            text,
+                            expandable: true,
+                            expanded,
+                            toggle_label: Some(if expanded {
+                                t!("bubble-collapse-quote")
+                            } else {
+                                t!("bubble-expand-quote")
+                            }),
+                        }
+                    })
+                    .collect()
             },
             text_selection: text_selection.map(TextSelection::range),
             text_dragging: text_selection.is_some_and(|s| s.dragging),

@@ -96,3 +96,101 @@ fn media_box_fits_and_has_a_floor() {
     assert_eq!(media_box(1920, 1080, false, 480.0), (480.0, 270.0));
     assert_eq!(media_box(0, 0, false, 120.0).0, 120.0);
 }
+
+#[test]
+fn inline_entities_code_block_copy_and_expandable_blockquote_work() {
+    use crate::bridge::BackendCommand;
+    use tgrs_core::model::EntityTarget;
+
+    let mut h = Harness::new();
+    let msg = MessageEntry::from_parts(
+        99,
+        TdMessageSender::User(2),
+        vec![vec![
+            TextSpan {
+                text: "@alice".into(),
+                style: TextStyle::MENTION,
+                url: None,
+                target: Some(EntityTarget::Mention("alice".into())),
+                code_language: None,
+                quote_expandable: false,
+            },
+            TextSpan::plain(" "),
+            TextSpan {
+                text: "#rust".into(),
+                style: TextStyle::BOLD,
+                url: None,
+                target: Some(EntityTarget::Hashtag("#rust".into())),
+                code_language: None,
+                quote_expandable: false,
+            },
+            TextSpan::plain(" "),
+            TextSpan {
+                text: "fn f() {}".into(),
+                style: TextStyle::CODE,
+                url: None,
+                target: None,
+                code_language: Some("rust".into()),
+                quote_expandable: false,
+            },
+            TextSpan::plain(" "),
+            TextSpan {
+                text: "Long collapsible quote text ".repeat(10),
+                style: TextStyle::DIM,
+                url: None,
+                target: None,
+                code_language: None,
+                quote_expandable: true,
+            },
+        ]],
+        MessageContentType::Text,
+        None,
+        None,
+        1_700_000_000,
+        false,
+        false,
+        Vec::new(),
+        true,
+    );
+    h.session.timeline.messages.push(msg.clone());
+    let idx = h.session.timeline.messages.len() - 1;
+    h.session.timeline.index.insert(99, idx);
+
+    let v = h.session.message_vm(&msg, false, true, false);
+    assert_eq!(v.code_blocks.len(), 1);
+    assert_eq!(v.code_blocks[0].language, "rust");
+    assert_eq!(v.code_blocks[0].code, "fn f() {}");
+    assert!(!v.code_blocks[0].tokens.is_empty());
+    assert_eq!(v.blockquotes.len(), 1);
+    assert!(!v.blockquotes[0].expanded);
+
+    // Clicking @alice triggers FindUsername("alice")
+    h.act(Action::TextPress {
+        message_id: 99,
+        at: 2,
+        clicks: 1,
+    });
+    let fx = h.session.update(Action::TextRelease);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::FindUsername(u)] if u == "alice"
+    ));
+
+    // Copying code block 0 copies raw code text
+    let fx = h.session.update(Action::CopyCodeBlock {
+        message_id: 99,
+        index: 0,
+    });
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CopyText(code)] if code == "fn f() {}"
+    ));
+
+    // Toggling expandable blockquote switches expanded state
+    h.act(Action::ToggleBlockquote {
+        message_id: 99,
+        index: 0,
+    });
+    let v2 = h.session.message_vm(&msg, false, true, false);
+    assert!(v2.blockquotes[0].expanded);
+}

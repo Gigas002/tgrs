@@ -25,9 +25,9 @@ use std::{collections::HashSet, sync::Arc};
 
 use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
-    ChatCommand, ChatFolderFilter, ChatKind, MediaKind, MessageEntry, ProfileField,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender, one_line,
-    parse_username,
+    ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
+    format_timestamp, one_line, parse_username,
 };
 
 use self::{
@@ -422,6 +422,22 @@ pub enum Action {
     },
     /// The mouse button went up.
     TextRelease,
+    /// Activate a clicked inline entity (URL, `@mention`, `#hashtag`, `/command`, date).
+    ActivateEntity(EntityTarget),
+    /// Copy the `index`th fenced code block of `message_id` to the clipboard.
+    CopyCodeBlock {
+        /// The message containing the code block.
+        message_id: i64,
+        /// Zero-based index into [`MessageEntry::code_blocks`].
+        index: usize,
+    },
+    /// Expand or collapse the `index`th expandable blockquote in `message_id`.
+    ToggleBlockquote {
+        /// The message containing the blockquote.
+        message_id: i64,
+        /// Zero-based index into [`MessageEntry::blockquotes`].
+        index: usize,
+    },
     /// Copy the selected messages.
     CopySelected,
     /// Forward the selected messages.
@@ -1010,7 +1026,24 @@ impl Session {
                     selection.drag(at);
                 }
             }
-            Action::TextRelease => self.release_text(),
+            Action::TextRelease => self.release_text(&mut fx),
+            Action::ActivateEntity(target) => self.activate_entity(target, &mut fx),
+            Action::CopyCodeBlock { message_id, index } => {
+                if let Some(block) = self
+                    .timeline
+                    .message(message_id)
+                    .and_then(|m| m.code_blocks().into_iter().nth(index))
+                {
+                    fx.send(BackendCommand::CopyText(block.code));
+                    self.set_status(t!("notice-copied", count = 1), false);
+                }
+            }
+            Action::ToggleBlockquote { message_id, index } => {
+                let key = (message_id, index);
+                if !self.timeline.expanded_quotes.remove(&key) {
+                    self.timeline.expanded_quotes.insert(key);
+                }
+            }
             Action::CopySelected => self.copy_selected(&mut fx),
             Action::ForwardSelected => {
                 let selected = self.timeline.selected_messages();
@@ -1817,7 +1850,7 @@ impl Session {
     }
 
     /// The mouse button went up: a click without a drag reveals spoilers instead.
-    fn release_text(&mut self) {
+    fn release_text(&mut self, fx: &mut Effects) {
         let Some(selection) = &mut self.timeline.text_selection else {
             return;
         };
@@ -1826,13 +1859,51 @@ impl Session {
             return;
         }
         let id = selection.message_id;
+        let at = selection.range().start;
         self.timeline.text_selection = None;
-        if self
-            .timeline
-            .message(id)
-            .is_some_and(MessageEntry::has_spoiler)
-        {
-            self.timeline.revealed_spoilers.insert(id);
+        if let Some(msg) = self.timeline.message(id) {
+            if msg.has_spoiler() && !self.timeline.revealed_spoilers.contains(&id) {
+                self.timeline.revealed_spoilers.insert(id);
+                return;
+            }
+            if let Some(target) = msg.entity_at_byte(at) {
+                self.activate_entity(target, fx);
+            }
+        }
+    }
+
+    fn activate_entity(&mut self, target: EntityTarget, fx: &mut Effects) {
+        match target {
+            EntityTarget::Url(url) => fx.send(BackendCommand::OpenUrl(url)),
+            EntityTarget::Email(email) => {
+                fx.send(BackendCommand::OpenUrl(format!("mailto:{email}")));
+            }
+            EntityTarget::Phone(phone) => {
+                fx.send(BackendCommand::OpenUrl(format!("tel:{phone}")));
+            }
+            EntityTarget::Mention(username) => {
+                let clean = username.trim_start_matches('@').to_owned();
+                if !clean.is_empty() {
+                    fx.send(BackendCommand::FindUsername(clean));
+                }
+            }
+            EntityTarget::Hashtag(tag) => {
+                self.overlay = Overlay::SearchMessages {
+                    query: tag.clone(),
+                    results: Search::Searching,
+                };
+                fx.set_input(Input::Overlay, tag.clone());
+                fx.focus = Some(Input::Overlay);
+                fx.send(BackendCommand::SearchMessages(tag));
+            }
+            EntityTarget::BotCommand(cmd) => {
+                self.composer.text = cmd.clone();
+                fx.set_input(Input::Composer, cmd);
+                fx.focus = Some(Input::Composer);
+            }
+            EntityTarget::FormattedDate(ts) => {
+                self.set_status(format_timestamp(ts), false);
+            }
         }
     }
 

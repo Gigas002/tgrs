@@ -13,7 +13,7 @@
 //! ```
 
 use jiff::civil::Date;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use tgrs_app::session::view_model::ReadMark;
 use tgrs_assets::Icon;
@@ -319,6 +319,45 @@ fn wrap_text_lines(
             for span in line.iter() {
                 let hidden = content_style.masks(span.style);
                 let style = content_style.merge(span.style);
+                if !hidden && let Some(lang) = &span.code_language {
+                    if !current_line.spans.is_empty() {
+                        lines.push(std::mem::take(&mut current_line));
+                        current_line_width = 0;
+                    }
+                    if !lang.is_empty() {
+                        lines.push(Line::from(Span::styled(
+                            format!("── {lang} ──"),
+                            Style::default().fg(Color::Cyan).add_modifier(Modifier::DIM),
+                        )));
+                    }
+                    for code_line in span.text.trim_matches('\n').split('\n') {
+                        let mut rendered_line = Line::default();
+                        for tok in tgrs_core::syntax::highlight_code(lang, code_line) {
+                            let fg = match tok.kind {
+                                tgrs_core::syntax::SyntaxTokenKind::Keyword => Color::Magenta,
+                                tgrs_core::syntax::SyntaxTokenKind::String => Color::Green,
+                                tgrs_core::syntax::SyntaxTokenKind::Comment => Color::DarkGray,
+                                tgrs_core::syntax::SyntaxTokenKind::Number => Color::Yellow,
+                                tgrs_core::syntax::SyntaxTokenKind::Type => Color::Cyan,
+                                tgrs_core::syntax::SyntaxTokenKind::Macro => Color::Blue,
+                                tgrs_core::syntax::SyntaxTokenKind::DiffAdd => Color::Green,
+                                tgrs_core::syntax::SyntaxTokenKind::DiffDel => Color::Red,
+                                tgrs_core::syntax::SyntaxTokenKind::Punctuation
+                                | tgrs_core::syntax::SyntaxTokenKind::Plain => Color::Reset,
+                            };
+                            let tok_style = if fg == Color::Reset {
+                                style
+                            } else {
+                                style.fg(fg)
+                            };
+                            rendered_line
+                                .spans
+                                .push(Span::styled(code_line[tok.range].to_owned(), tok_style));
+                        }
+                        lines.push(rendered_line);
+                    }
+                    continue;
+                }
                 for c in span.text.chars() {
                     // Handle newline characters by starting a new line
                     if c == '\n' {

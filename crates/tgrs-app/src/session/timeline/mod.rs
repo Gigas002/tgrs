@@ -115,6 +115,8 @@ pub struct TimelineState {
     pub reply_returns: ReplyReturnStack,
     /// Messages whose spoilers were revealed.
     pub revealed_spoilers: HashSet<i64>,
+    /// Expandable blockquotes currently expanded (`(message_id, block_index)`).
+    pub expanded_quotes: HashSet<(i64, usize)>,
     /// A jump `(chat_id, message_id)` waiting for that chat's history to load.
     pub pending_jump: Option<(i64, i64)>,
     /// The newest message seen since the chat was opened: after a jump far back, newer
@@ -233,6 +235,7 @@ impl TimelineState {
         self.pinned_index = 0;
         self.reply_returns.clear();
         self.revealed_spoilers.clear();
+        self.expanded_quotes.clear();
         self.newest_seen = 0;
         self.asked = None;
         self.revision = self.revision.wrapping_add(1);

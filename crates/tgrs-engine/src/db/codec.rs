@@ -6,8 +6,8 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, ForwardOrigin, LinkPreview, Media, MediaFile,
-    MediaKind, MessageContentType, MessageEntry, Reaction, TdChatList, TdMessageReplyTo,
+    ChatPeerKind, ChatPosition, ChatRecord, EntityTarget, ForwardOrigin, LinkPreview, Media,
+    MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction, TdChatList, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender, TextLine, TextSpan, TextStyle,
     TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
@@ -128,10 +128,55 @@ impl From<StoredTextStyle> for TextStyle {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) enum StoredEntityTarget {
+    Url(String),
+    Email(String),
+    Phone(String),
+    Mention(String),
+    Hashtag(String),
+    BotCommand(String),
+    FormattedDate(i32),
+}
+
+impl From<&EntityTarget> for StoredEntityTarget {
+    fn from(t: &EntityTarget) -> Self {
+        match t {
+            EntityTarget::Url(u) => Self::Url(u.clone()),
+            EntityTarget::Email(e) => Self::Email(e.clone()),
+            EntityTarget::Phone(p) => Self::Phone(p.clone()),
+            EntityTarget::Mention(m) => Self::Mention(m.clone()),
+            EntityTarget::Hashtag(h) => Self::Hashtag(h.clone()),
+            EntityTarget::BotCommand(c) => Self::BotCommand(c.clone()),
+            EntityTarget::FormattedDate(ts) => Self::FormattedDate(*ts),
+        }
+    }
+}
+
+impl From<StoredEntityTarget> for EntityTarget {
+    fn from(t: StoredEntityTarget) -> Self {
+        match t {
+            StoredEntityTarget::Url(u) => Self::Url(u),
+            StoredEntityTarget::Email(e) => Self::Email(e),
+            StoredEntityTarget::Phone(p) => Self::Phone(p),
+            StoredEntityTarget::Mention(m) => Self::Mention(m),
+            StoredEntityTarget::Hashtag(h) => Self::Hashtag(h),
+            StoredEntityTarget::BotCommand(c) => Self::BotCommand(c),
+            StoredEntityTarget::FormattedDate(ts) => Self::FormattedDate(ts),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct StoredTextSpan {
     pub text: String,
     pub style: StoredTextStyle,
     pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<StoredEntityTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_language: Option<String>,
+    #[serde(default)]
+    pub quote_expandable: bool,
 }
 
 impl From<&TextSpan> for StoredTextSpan {
@@ -140,6 +185,9 @@ impl From<&TextSpan> for StoredTextSpan {
             text: s.text.clone(),
             style: s.style.into(),
             url: s.url.clone(),
+            target: s.target.as_ref().map(Into::into),
+            code_language: s.code_language.clone(),
+            quote_expandable: s.quote_expandable,
         }
     }
 }
@@ -150,6 +198,9 @@ impl From<StoredTextSpan> for TextSpan {
             text: s.text,
             style: s.style.into(),
             url: s.url,
+            target: s.target.map(Into::into),
+            code_language: s.code_language,
+            quote_expandable: s.quote_expandable,
         }
     }
 }

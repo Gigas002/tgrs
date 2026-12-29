@@ -142,6 +142,58 @@ impl TextStyle {
         mention: false,
         spoiler: false,
     };
+
+    /// Combines two overlapping styles by OR-ing each formatting flag.
+    pub const fn merge(self, other: Self) -> Self {
+        Self {
+            bold: self.bold || other.bold,
+            italic: self.italic || other.italic,
+            underline: self.underline || other.underline,
+            strikethrough: self.strikethrough || other.strikethrough,
+            dim: self.dim || other.dim,
+            code: self.code || other.code,
+            link: self.link || other.link,
+            mention: self.mention || other.mention,
+            spoiler: self.spoiler || other.spoiler,
+        }
+    }
+}
+
+/// Interactive target attached to an inline entity span inside message text.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum EntityTarget {
+    /// Open an external `http://` / `https://` / `tg://` URL.
+    Url(String),
+    /// Open a `mailto:` email address.
+    Email(String),
+    /// Open a `tel:` phone number.
+    Phone(String),
+    /// Open/lookup a `@username` mention (stored without leading `@`).
+    Mention(String),
+    /// Search for a `#hashtag` in the current chat (stored with leading `#`).
+    Hashtag(String),
+    /// Trigger or insert a `/bot_command` (stored with leading `/`).
+    BotCommand(String),
+    /// Display a formatted timestamp (`MessageEntityFormattedDate` / `TextEntityType::DateTime`).
+    FormattedDate(i32),
+}
+
+/// A fenced code block extracted from a message's spans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeBlock {
+    /// Declared language identifier (empty when untyped `Pre`).
+    pub language: String,
+    /// Raw source code body (trimmed of surrounding separator newlines).
+    pub code: String,
+}
+
+/// A blockquote segment extracted from a message's spans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockquoteBlock {
+    /// Quote text content.
+    pub text: String,
+    /// Whether Telegram marked this blockquote as collapsible/expandable.
+    pub expandable: bool,
 }
 
 /// A run of text with one style. Content may contain newlines.
@@ -153,6 +205,13 @@ pub struct TextSpan {
     pub style: TextStyle,
     /// Where a link points, when it isn't the text itself (text links).
     pub url: Option<String>,
+    /// Clickable entity target (link, mention, hashtag, bot command, formatted date).
+    pub target: Option<EntityTarget>,
+    /// Fenced code block language (`Some("")` for untyped `Pre`, `Some("rust")` for `PreCode`,
+    /// `None` for inline code or non-code spans).
+    pub code_language: Option<String>,
+    /// Whether a blockquote (`style.dim`) is collapsible/expandable.
+    pub quote_expandable: bool,
 }
 
 impl TextSpan {
@@ -167,6 +226,9 @@ impl TextSpan {
             text: text.into(),
             style,
             url: None,
+            target: None,
+            code_language: None,
+            quote_expandable: false,
         }
     }
 
@@ -176,6 +238,15 @@ impl TextSpan {
             return None;
         }
         Some(self.url.as_deref().unwrap_or(&self.text))
+    }
+
+    /// Returns the interactive [`EntityTarget`] for this span, falling back to `link_target()`.
+    pub fn interactive_target(&self) -> Option<EntityTarget> {
+        if let Some(target) = &self.target {
+            return Some(target.clone());
+        }
+        self.link_target()
+            .map(|url| EntityTarget::Url(url.to_owned()))
     }
 }
 
@@ -781,6 +852,65 @@ impl MessageEntry {
     /// True if any text span in the message carries a Telegram spoiler entity.
     pub fn has_spoiler(&self) -> bool {
         self.content.iter().flatten().any(|span| span.style.spoiler)
+    }
+
+    /// Returns the interactive [`EntityTarget`] at `byte_offset` inside the joined message
+    /// text (`lines` joined by `\n`), matching [`MessageEntry::message_content_to_string`].
+    pub fn entity_at_byte(&self, byte_offset: usize) -> Option<EntityTarget> {
+        let mut cursor = 0usize;
+        for (i, line) in self.content.iter().enumerate() {
+            if i > 0 {
+                cursor += 1;
+            }
+            for span in line {
+                let end = cursor + span.text.len();
+                if byte_offset >= cursor && byte_offset < end {
+                    return span.interactive_target();
+                }
+                cursor = end;
+            }
+        }
+        None
+    }
+
+    /// Returns fenced code blocks (`Pre` / `PreCode`) in order, with their declared language.
+    pub fn code_blocks(&self) -> Vec<CodeBlock> {
+        self.content
+            .iter()
+            .flatten()
+            .filter_map(|span| {
+                let language = span.code_language.as_ref()?;
+                let code = span.text.trim_matches('\n');
+                if code.is_empty() {
+                    return None;
+                }
+                Some(CodeBlock {
+                    language: language.clone(),
+                    code: code.to_owned(),
+                })
+            })
+            .collect()
+    }
+
+    /// Returns blockquote segments (`style.dim`) in order, including whether each is collapsible.
+    pub fn blockquotes(&self) -> Vec<BlockquoteBlock> {
+        self.content
+            .iter()
+            .flatten()
+            .filter_map(|span| {
+                if !span.style.dim {
+                    return None;
+                }
+                let text = span.text.trim();
+                if text.is_empty() {
+                    return None;
+                }
+                Some(BlockquoteBlock {
+                    text: text.to_owned(),
+                    expandable: span.quote_expandable,
+                })
+            })
+            .collect()
     }
 
     /// Returns the combined text of all inline code / pre-formatted code spans

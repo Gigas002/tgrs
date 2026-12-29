@@ -8,3 +8,4 @@ pub mod countries;
 pub mod model;
 pub mod open_chat;
 pub mod store;
+pub mod syntax;

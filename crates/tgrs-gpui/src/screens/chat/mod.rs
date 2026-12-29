@@ -20,7 +20,7 @@ use tgrs_app::{
     },
 };
 use tgrs_assets::Icon;
-use tgrs_core::model::TextStyle;
+use tgrs_core::{model::TextStyle, syntax::SyntaxTokenKind};
 use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
@@ -70,6 +70,20 @@ fn reply_bar(outgoing: bool) -> gpui::Rgba {
         NightPalette::reply_bar_out()
     } else {
         NightPalette::reply_bar_in()
+    }
+}
+
+fn gpui_syntax_color(kind: SyntaxTokenKind) -> gpui::Rgba {
+    match kind {
+        SyntaxTokenKind::Keyword => gpui::rgb(0xc792ea),
+        SyntaxTokenKind::String => gpui::rgb(0xc3e88d),
+        SyntaxTokenKind::Comment => NightPalette::text_secondary(),
+        SyntaxTokenKind::Number => gpui::rgb(0xf78c6c),
+        SyntaxTokenKind::Type => gpui::rgb(0xffcb6b),
+        SyntaxTokenKind::Macro => gpui::rgb(0x82aaff),
+        SyntaxTokenKind::DiffAdd => gpui::rgb(0x81c784),
+        SyntaxTokenKind::DiffDel => NightPalette::danger(),
+        SyntaxTokenKind::Punctuation | SyntaxTokenKind::Plain => NightPalette::text_primary(),
     }
 }
 
@@ -635,6 +649,115 @@ impl TelegramApp {
                     entity_up.update(cx, |this, cx| this.dispatch(Action::TextRelease, cx));
                 }),
             );
+        }
+
+        for block in &m.code_blocks {
+            let idx = block.index;
+            let header = div()
+                .w_full()
+                .px(px(8.))
+                .py(px(4.))
+                .bg(NightPalette::surface_elevated())
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(Size::small())
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(NightPalette::accent_text())
+                        .child(block.header.clone()),
+                )
+                .child(
+                    text_button(
+                        ("copy-code", mid as usize * 32 + idx),
+                        block.copy_label,
+                        ButtonKind::Plain,
+                        cx,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.dispatch(
+                            Action::CopyCodeBlock {
+                                message_id: mid,
+                                index: idx,
+                            },
+                            cx,
+                        );
+                    })),
+                );
+            let mut code_lines = div().w_full().px(px(8.)).py(px(6.)).flex().flex_col();
+            for raw_line in block.code.split('\n') {
+                let mut line_row = div().flex().flex_wrap().face(Typeface::code());
+                if raw_line.is_empty() {
+                    line_row = line_row.child(" ");
+                } else {
+                    for tok in tgrs_core::syntax::highlight_code(&block.language, raw_line) {
+                        line_row = line_row.child(
+                            div()
+                                .text_color(gpui_syntax_color(tok.kind))
+                                .child(raw_line[tok.range].to_owned()),
+                        );
+                    }
+                }
+                code_lines = code_lines.child(line_row);
+            }
+            bubble = bubble.child(
+                div()
+                    .w_full()
+                    .mt(px(3.))
+                    .rounded(px(6.))
+                    .bg(NightPalette::surface())
+                    .border_1()
+                    .border_color(NightPalette::border())
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .child(code_lines),
+            );
+        }
+
+        for bq in &m.blockquotes {
+            let idx = bq.index;
+            let bar = reply_bar(outgoing);
+            let mut frame = div()
+                .id(("quote-toggle", mid as usize * 32 + idx))
+                .mt(px(3.))
+                .px(px(9.))
+                .py(px(6.))
+                .rounded(px(6.))
+                .bg(NightPalette::reply_bg())
+                .border_l_2()
+                .border_color(bar)
+                .cursor_pointer()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.dispatch(
+                        Action::ToggleBlockquote {
+                            message_id: mid,
+                            index: idx,
+                        },
+                        cx,
+                    );
+                }))
+                .child(
+                    div()
+                        .text_size(Size::small())
+                        .text_color(NightPalette::text_secondary())
+                        .child(bq.text.clone()),
+                );
+            if let Some(label) = bq.toggle_label {
+                frame = frame.child(
+                    div()
+                        .text_size(Size::small())
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(NightPalette::accent_text())
+                        .child(label),
+                );
+            }
+            bubble = bubble.child(frame);
         }
 
         if let Some(card) = m.link_card.clone() {
