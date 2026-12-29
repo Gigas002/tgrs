@@ -83,7 +83,6 @@ fn a_theme_offers_nothing_that_does_nothing() {
     let functions = ["P::", "NightPalette::", "Size::"].as_slice();
     let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
     for (design, frontend, groups) in [
-        ("tgrs-egui-ui", "tgrs-egui", functions),
         ("tgrs-gpui-ui", "tgrs-gpui", functions),
         ("tgrs-xilem-ui", "tgrs-xilem", fields),
         ("tgrs-rune-ui", "tgrs-rune", functions),

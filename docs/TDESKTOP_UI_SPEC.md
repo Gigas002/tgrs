@@ -2,8 +2,8 @@
 
 This document is the shared visual specification derived from official `tdesktop`
 (`Telegram/SourceFiles/` and `Telegram/Resources/`). It owns **design tokens, layout
-geometry, component anatomy, and Penpot design-system sync** across all five frontends
-(`tgrs-rune`, `tgrs-egui`, `tgrs-gpui`, `tgrs-xilem`, and `tgrs-ratatui` within terminal
+geometry, component anatomy, and Penpot design-system sync** across all four frontends
+(`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`, and `tgrs-ratatui` within terminal
 constraints).
 
 > **Feature & interaction parity status** (every `tdesktop` feature, shortcut, backend
@@ -24,10 +24,10 @@ constraints).
   - `Telegram/SourceFiles/window/window.style` (`columnMaximalWidthLeft = 540px`,
     `columnMinimalWidthMain = 380px`, `columnMinimalWidthThird = 292px`)
 - **Penpot workflow**: Import `assets/tokens/telegram-night.json` directly into Penpot Tokens
-  (or connect a Penpot MCP server in the agent environment) so all five `tgrs-*-ui` crates
-  (`tgrs-rune-ui`, `tgrs-egui-ui`, `tgrs-gpui-ui`, `tgrs-xilem-ui`, `tgrs-ratatui-ui`) derive
+  (or connect a Penpot MCP server in the agent environment) so all four `tgrs-*-ui` crates
+  (`tgrs-rune-ui`, `tgrs-gpui-ui`, `tgrs-xilem-ui`, `tgrs-ratatui-ui`) derive
   their palette, spacing, radii, and component anatomy from one shared specification.
-- **Runtime customization**: All five frontends apply live-reloading user overrides from one
+- **Runtime customization**: All four frontends apply live-reloading user overrides from one
   `theme.toml` (`crates/tgrs-app/src/theme/`) covering `[palette]`, `[colors]`, `[sizes]`,
   `[fonts]`, `[controls]`, `[background]`, `[chat]`, `[panels]`, and `[buttons]`.
 - **Zero bundled fonts**: All frontends use system fonts only via `fontique` and `[fonts]` in

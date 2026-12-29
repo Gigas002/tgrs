@@ -15,8 +15,6 @@ members = [
     "crates/tgrs-xilem",
     "crates/tgrs-gpui-ui",
     "crates/tgrs-gpui",
-    "crates/tgrs-egui-ui",
-    "crates/tgrs-egui",
     "crates/tgrs-rune-ui",
     "crates/tgrs-rune",
 ]
@@ -36,8 +34,6 @@ default-members = [
     "crates/tgrs-xilem",
     "crates/tgrs-gpui-ui",
     "crates/tgrs-gpui",
-    "crates/tgrs-egui-ui",
-    "crates/tgrs-egui",
     "crates/tgrs-rune-ui",
     "crates/tgrs-rune",
 ]
@@ -60,25 +56,8 @@ ashpd = { version = "0.14", default-features = false, features = [
 clap = { version = "4", features = ["derive"] }
 base64 = "0.23"
 crossterm = { version = "0.29", features = ["event-stream"] }
-# Without `clipboard`, which brings X11 in, `default_fonts`, for tgrs bundles none, and without `accesskit`, which wants
-# another async runtime than Xilem's (docs/DECISIONS.md)
-eframe = { version = "0.38", default-features = false, features = [
-    "links",
-    "wayland",
-    "wgpu",
-] }
-egui = "0.38"
-egui_extras = { version = "0.38", default-features = false, features = [
-    "file",
-    "gif",
-    "image",
-    "svg",
-    "webp",
-] }
-egui_kittest = "0.38"
 fluent-bundle = "0.16"
-# The version Xilem has. All of them have to find fontconfig the same way, and egui looks
-# for it when it runs
+# The version Xilem has so every frontend resolves fontconfig the same way
 fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
 futures = { version = "0.3", default-features = false, features = [
     "std",
@@ -178,12 +157,6 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3
     "webp",
 ] }
 wl-clipboard-rs = "0.9"
-# Without X11, and without its own title bar: Hyprland, niri, KWin and the like draw one
-winit = { version = "0.30", default-features = false, features = [
-    "rwh_06",
-    "wayland",
-    "wayland-dlopen",
-] }
 # Between releases, for a renderer that `imaging_vello_gpu` 0.0.4 fits: 0.5 is too old.
 # Back to crates.io with 0.6
 xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d" }

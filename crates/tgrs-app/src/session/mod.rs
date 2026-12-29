@@ -1,4 +1,4 @@
-//! The shared frontend state machine: what every frontend (Ratatui, Xilem, GPUI, egui,
+//! The shared frontend state machine: what every frontend (Ratatui, Xilem, GPUI,
 //! Rune) shows and does, without a toolkit.
 //!
 //! A frontend owns one [`Session`]. It turns its input (keys, clicks, typed text) and the

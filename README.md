@@ -39,7 +39,7 @@ In a clone made without that, run `git config core.symlinks true`, delete `crate
 cargo build --release -p tgrs-rune
 ```
 
-For another frontend, put `tgrs-egui`, `tgrs-gpui`, `tgrs-ratatui` or `tgrs-xilem` in place of `tgrs-rune`. The program is `target/release/tgrs-rune.exe`, or the other name; `--demo` runs it with sample chats and no account.
+For another frontend, put `tgrs-gpui`, `tgrs-ratatui` or `tgrs-xilem` in place of `tgrs-rune`. The program is `target/release/tgrs-rune.exe`, or the other name; `--demo` runs it with sample chats and no account.
 
 ### Build features
 
