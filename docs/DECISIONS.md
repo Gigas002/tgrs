@@ -880,3 +880,22 @@ bots, notifications, and live updates) without bloating minimal `grammers` build
 redirect code paths unless explicitly requested. **Alternatives**: enabling `cdn` by default or
 gating core messaging parity features off by default (would leave `tgrs-app`'s existing UI stubs
 broken in default builds).
+
+## 2026-12-30 Pin `grammers v0.13.0` (`d5a6a30`) and adopt dedicated file connections & CDN RSA keys
+
+**Decision** (the user, QA selector): pin all `grammers-*` workspace dependencies to
+`Gigas002/grammers` `v0.13.0` (`d5a6a30`, incorporating PR #18 Layer 238 + M4 helpers, PR #19 audit
+& transport/file/CDN/proxy overhaul, and PR #20 typed wrappers), route `tgrs-engine` file downloads
+through `SenderPoolHandle::invoke_for_files` (`FileConnection::Download(0..2)`), and upgrade
+`--features cdn` to load Telegram's CDN RSA PEM keys via `help.getCdnConfig` ->
+`SenderPoolHandle::set_cdn_keys` -> `SenderPoolHandle::invoke_in_cdn` with automatic key reload,
+expired-key retry, and main-DC fallback. Keep `tgrs-engine`'s `keyring_crypto` on `TGRS_ENGINE_V1`
+(high-entropy 256-bit OS keychain secret, not a user passphrase) rather than Argon2id stretching so
+existing encrypted `engine.db` files remain compatible with zero open latency regression. Defer
+refactoring existing raw TL calls in `tgrs-engine` onto PR #20's new typed wrappers (`profile`,
+`drafts`, `message-links`, `sponsored`, `file-cache`) to a dedicated cleanup pass. **Why**: captures
+all PR #19/#20 reliability, performance, FakeTLS `ee` proxy, and Layer 238 fixes and makes
+`--features cdn` authenticate against real Telegram CDN RSA keys without churning `transport/grammers.rs`
+right before M4 UI work. **Alternatives**: pinning without updating `download_file_chunk`/`download_cdn_chunk`
+(leaves `--features cdn` calling `invoke_in_dc` without CDN RSA keys and blocks interactive RPCs
+during large downloads), or rewriting all raw TL calls in the same PR (large risk right before M4).
