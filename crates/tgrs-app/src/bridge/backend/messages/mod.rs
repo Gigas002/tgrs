@@ -96,13 +96,16 @@ impl Backend {
         let this = self.clone();
         let chat_id = self.store.open_chat_id_i64();
         let topic = self.store.open_send_topic();
-        let destination = |reply_to, reply_quote, silent| Destination {
-            chat_id,
-            topic,
-            reply_to,
-            reply_quote,
-            silent,
-        };
+        let destination =
+            |reply_to, reply_quote, silent, link_preview, media_spoiler| Destination {
+                chat_id,
+                topic,
+                reply_to,
+                reply_quote,
+                silent,
+                link_preview,
+                media_spoiler,
+            };
         match command {
             BackendCommand::SendMessage {
                 text,
@@ -110,6 +113,7 @@ impl Backend {
                 reply_quote,
                 edit_id,
                 silent,
+                link_preview,
             } => {
                 let text = text.trim().to_owned();
                 if text.is_empty() {
@@ -128,7 +132,7 @@ impl Backend {
                     return;
                 }
                 self.typing.lock().unwrap().reset();
-                let to = destination(reply_to, reply_quote, silent);
+                let to = destination(reply_to, reply_quote, silent, link_preview, false);
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_message(to, text).await {
                         this.error(t!("messages-message-not-sent", error = e.message));
@@ -165,12 +169,13 @@ impl Backend {
                 caption,
                 reply_to,
                 silent,
+                has_spoiler,
             } => {
                 if chat_id == 0 {
                     self.status(t!("messages-open-a-chat-before-sending"));
                     return;
                 }
-                let to = destination(reply_to, None, silent);
+                let to = destination(reply_to, None, silent, Default::default(), has_spoiler);
                 self.send.run(async move {
                     let files = paths.len();
                     let paths = this.photos_to_send(paths, send_as).await;
@@ -192,7 +197,7 @@ impl Backend {
                 if chat_id == 0 {
                     return;
                 }
-                let to = destination(reply_to, None, silent);
+                let to = destination(reply_to, None, silent, Default::default(), false);
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_sticker(to, &sticker).await {
                         this.error(t!("messages-sticker-not-sent", error = e.message));
@@ -210,7 +215,7 @@ impl Backend {
                 if chat_id == 0 {
                     return;
                 }
-                let to = destination(reply_to, None, silent);
+                let to = destination(reply_to, None, silent, Default::default(), false);
                 self.send.run(async move {
                     if let Err(e) = this
                         .requests

@@ -15,11 +15,11 @@ pub use tgrs_core::client::{
 };
 pub use tgrs_core::model::{
     ALBUM_SIZE, BlockedSender, ChatSearchFilter, ClientError, Destination, ForwardOptions,
-    InlineQueryResponse, MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings,
-    NotificationTarget, PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
-    ReportStep, SendAs, SessionEntry, SharedMediaFilter, SponsoredMessage, StickerEntry,
-    StickerSetEntry, StorageUsage, TdChatList, TdMessageSender, TextQuote, TopicEntry,
-    album_groups, is_photo, send_groups,
+    InlineQueryResponse, LinkPreviewOptions, MessageEntry, MessageTopicRef, NotificationOption,
+    NotificationSettings, NotificationTarget, PinOptions, PrivacyRules, PrivacySetting,
+    PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry, SharedMediaFilter,
+    SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageSender,
+    TextQuote, TopicEntry, album_groups, is_photo, send_groups,
 };
 pub use tgrs_core::store;
 

@@ -1891,8 +1891,8 @@ impl Requests {
             chat_id: item.chat_id,
             topic: item.topic_id.map(MessageTopicRef::Forum),
             reply_to: item.reply_to,
-            reply_quote: None,
             silent: item.silent,
+            ..Destination::default()
         };
         let transport = self.shared.transport.clone();
         let text = item.text.clone();

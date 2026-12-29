@@ -1883,13 +1883,13 @@ impl MtprotoTransport for GrammersTransport {
             let reply_to = build_input_reply_to(&to);
             let (plain, entities) = parse_outgoing_markdown(&text);
             let req = tl::functions::messages::SendMessage {
-                no_webpage: false,
+                no_webpage: to.link_preview.is_disabled,
                 silent: to.silent,
                 background: false,
                 clear_draft: true,
                 noforwards: false,
                 update_stickersets_order: false,
-                invert_media: false,
+                invert_media: to.link_preview.show_above_text,
                 allow_paid_floodskip: false,
                 peer: self.resolve_input_peer(to.chat_id),
                 reply_to,
@@ -1954,7 +1954,8 @@ impl MtprotoTransport for GrammersTransport {
                         .upload_file(path)
                         .await
                         .map_err(|e| ClientError::new(500, e.to_string()))?;
-                    let media = build_uploaded_input_media(path, uploaded, as_photo);
+                    let media =
+                        build_uploaded_input_media(path, uploaded, as_photo, to.media_spoiler);
                     let (msg_text, msg_entities, msg_lines) = if !caption_used {
                         caption_used = true;
                         (
@@ -2021,7 +2022,8 @@ impl MtprotoTransport for GrammersTransport {
                             .upload_file(path)
                             .await
                             .map_err(|e| ClientError::new(500, e.to_string()))?;
-                        let raw_uploaded = build_uploaded_input_media(path, uploaded, as_photo);
+                        let raw_uploaded =
+                            build_uploaded_input_media(path, uploaded, as_photo, to.media_spoiler);
                         // Telegram's `messages.sendMultiMedia` expects uploaded media to be
                         // promoted via `messages.uploadMedia` first.
                         let uploaded_msg_media = client
@@ -2213,7 +2215,7 @@ impl MtprotoTransport for GrammersTransport {
                 .upload_file(&path)
                 .await
                 .map_err(|e| ClientError::new(500, e.to_string()))?;
-            let media = build_uploaded_input_media(&path, uploaded, as_photo);
+            let media = build_uploaded_input_media(&path, uploaded, as_photo, false);
             let (plain, entities) = parse_outgoing_markdown(&caption);
             client
                 .invoke(&tl::functions::messages::EditMessage {
@@ -2303,9 +2305,7 @@ impl MtprotoTransport for GrammersTransport {
                 let dest = Destination {
                     chat_id,
                     topic: options.topic,
-                    reply_to: None,
-                    reply_quote: None,
-                    silent: false,
+                    ..Destination::default()
                 };
                 self.send_message(dest, comment).await?;
             }
@@ -5533,10 +5533,11 @@ fn build_uploaded_input_media(
     path: &str,
     uploaded: grammers_client::media::Uploaded,
     as_photo: bool,
+    spoiler: bool,
 ) -> tl::enums::InputMedia {
     if as_photo {
         tl::enums::InputMedia::UploadedPhoto(tl::types::InputMediaUploadedPhoto {
-            spoiler: false,
+            spoiler,
             live_photo: false,
             file: uploaded.raw,
             stickers: None,
@@ -5555,7 +5556,7 @@ fn build_uploaded_input_media(
         tl::enums::InputMedia::UploadedDocument(tl::types::InputMediaUploadedDocument {
             nosound_video: false,
             force_file: true,
-            spoiler: false,
+            spoiler,
             file: uploaded.raw,
             thumb: None,
             mime_type,

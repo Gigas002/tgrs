@@ -132,6 +132,47 @@ pub struct PickerVm {
     pub stickers: Vec<StickerVm>,
 }
 
+/// One item inside the composer autocomplete popup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutocompleteItemVm {
+    /// Zero-based index passed back in [`Action::AcceptAutocomplete`].
+    pub index: usize,
+    /// Primary display label (`@alice`, `#rust`, `🔥 :fire:`).
+    pub label: String,
+    /// Secondary detail text (full name or command description).
+    pub detail: String,
+    /// Whether this item is currently highlighted for keyboard accept.
+    pub selected: bool,
+}
+
+/// The composer autocomplete popup above the input field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutocompleteVm {
+    /// Matching suggestion rows.
+    pub items: Vec<AutocompleteItemVm>,
+}
+
+/// Controls for a detected URL's WebPage preview above the composer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPreviewBarVm {
+    /// Detected URL displayed in the bar.
+    pub url: String,
+    /// Localized bar label (`Link preview`).
+    pub label: &'static str,
+    /// Localized toggle labels.
+    pub disable_label: &'static str,
+    /// Localized `Above text` label.
+    pub above_label: &'static str,
+    /// Localized `Small` label.
+    pub small_label: &'static str,
+    /// Current toggle states.
+    pub is_disabled: bool,
+    /// Show preview above message text.
+    pub show_above_text: bool,
+    /// Prefer compact small thumbnail.
+    pub prefer_small_media: bool,
+}
+
 /// The composer as drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComposerVm {
@@ -139,6 +180,10 @@ pub struct ComposerVm {
     pub placeholder: &'static str,
     /// The reply/edit banner.
     pub banner: Option<BannerVm>,
+    /// Link preview controls when a URL is present in the draft.
+    pub link_preview: Option<LinkPreviewBarVm>,
+    /// Autocomplete suggestions (`@`, `#`, `/`, `:`), when active.
+    pub autocomplete: Option<AutocompleteVm>,
     /// The inline-bot results.
     pub inline: Option<InlinePanelVm>,
     /// The picker, when open.
@@ -281,9 +326,36 @@ impl Session {
                     .collect(),
             }
         });
+        let link_preview = c.detected_url.as_ref().map(|url| LinkPreviewBarVm {
+            url: super::ellipsize(url, 48),
+            label: t!("composer-link-preview"),
+            disable_label: t!("composer-link-disable"),
+            above_label: t!("composer-link-above"),
+            small_label: t!("composer-link-small"),
+            is_disabled: c.link_preview.is_disabled,
+            show_above_text: c.link_preview.show_above_text,
+            prefer_small_media: c.link_preview.prefer_small_media,
+        });
+        let autocomplete = self.composer_autocomplete().map(|(_, items)| {
+            let sel = c.autocomplete_selected.min(items.len().saturating_sub(1));
+            AutocompleteVm {
+                items: items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, item)| AutocompleteItemVm {
+                        index,
+                        label: item.label,
+                        detail: item.detail,
+                        selected: index == sel,
+                    })
+                    .collect(),
+            }
+        });
         ComposerVm {
             placeholder: t!("composer-write-a-message"),
             banner,
+            link_preview,
+            autocomplete,
             inline,
             picker,
         }

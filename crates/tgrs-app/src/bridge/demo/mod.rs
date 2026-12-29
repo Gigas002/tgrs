@@ -74,6 +74,7 @@ pub async fn run_demo_backend(
                 reply_quote,
                 edit_id,
                 silent,
+                ..
             } => {
                 let text = text.trim().to_owned();
                 if text.is_empty() {

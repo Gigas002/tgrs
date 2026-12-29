@@ -143,10 +143,12 @@ pub enum Overlay {
     },
     /// Send the picked images as compressed photos or as files, with a caption.
     SendAsPrompt {
-        /// The files.
+        /// The files (ordered; user can reorder album items before sending).
         paths: Vec<String>,
         /// The caption.
         caption: String,
+        /// Hide sent media behind a Telegram spoiler blur.
+        has_spoiler: bool,
     },
     /// Search the open chat.
     SearchMessages {

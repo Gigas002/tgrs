@@ -33,8 +33,8 @@ use crate::store::Store;
 use tgrs_core::client::{BackendCapabilities, BackendKind};
 use tgrs_core::model::notification_settings::MUTE_FOREVER;
 pub use tgrs_core::model::{
-    ALBUM_SIZE, Destination, ForwardOptions, PinOptions, SendAs, TextQuote, album_groups, is_photo,
-    send_groups,
+    ALBUM_SIZE, Destination, ForwardOptions, LinkPreviewOptions, PinOptions, SendAs, TextQuote,
+    album_groups, is_photo, send_groups,
 };
 use tgrs_core::model::{
     BlockedSender, ChatSearchFilter, ClientError, InlineQueryResponse, MessageEntry,
@@ -980,9 +980,7 @@ impl Requests {
             let to = Destination {
                 chat_id,
                 topic: options.topic,
-                reply_to: None,
-                reply_quote: None,
-                silent: false,
+                ..Destination::default()
             };
             self.send_message(to, comment).await?;
         }
@@ -1589,8 +1587,8 @@ impl Requests {
         message: String,
     ) -> Result<MessageEntry, TdError> {
         let formatted = self.parse_formatted_text(message).await;
-        self.send_content(to, text_content(formatted), t!("client-a-message"))
-            .await
+        let content = text_content_with_preview(formatted, to.link_preview);
+        self.send_content(to, content, t!("client-a-message")).await
     }
 
     async fn send_content(
@@ -1666,7 +1664,7 @@ impl Requests {
                 ..to.clone()
             };
             let sent = if let [path] = group.as_slice() {
-                let content = file_content(path.clone(), caption, send_as);
+                let content = file_content(path.clone(), caption, send_as, to.media_spoiler);
                 self.send_content(to, content, t!("client-a-file"))
                     .await
                     .map(|_| ())
@@ -1679,6 +1677,7 @@ impl Requests {
                             path.clone(),
                             if index == 0 { caption.clone() } else { None },
                             send_as,
+                            to.media_spoiler,
                         )
                     })
                     .collect();
@@ -1800,7 +1799,7 @@ impl Requests {
         caption: String,
     ) -> Result<(), TdError> {
         let caption = self.parse_caption(&caption).await;
-        let content = file_content(path, caption, send_as);
+        let content = file_content(path, caption, send_as, false);
         functions::edit_message_media(chat_id, message_id, content, self.client_id)
             .await
             .map(|_| ())
@@ -2103,9 +2102,10 @@ fn file_content(
     file_path: String,
     caption: Option<FormattedText>,
     send_as: SendAs,
+    has_spoiler: bool,
 ) -> InputMessageContent {
     if send_as == SendAs::Photos && is_photo(&file_path) {
-        photo_content(file_path, caption)
+        photo_content(file_path, caption, has_spoiler)
     } else {
         document_content(file_path, caption)
     }
@@ -2113,7 +2113,11 @@ fn file_content(
 
 /// A local image as a photo, with `caption` unless it's blank. Telegram
 /// finds its size.
-fn photo_content(file_path: String, caption: Option<FormattedText>) -> InputMessageContent {
+fn photo_content(
+    file_path: String,
+    caption: Option<FormattedText>,
+    has_spoiler: bool,
+) -> InputMessageContent {
     InputMessageContent::InputMessagePhoto(InputMessagePhoto {
         photo: tdlib_rs::types::InputPhoto {
             photo: enums::InputFile::Local(InputFileLocal { path: file_path }),
@@ -2126,7 +2130,7 @@ fn photo_content(file_path: String, caption: Option<FormattedText>) -> InputMess
         caption,
         show_caption_above_media: false,
         self_destruct_type: None,
-        has_spoiler: false,
+        has_spoiler,
     })
 }
 
@@ -2143,9 +2147,24 @@ fn document_content(file_path: String, caption: Option<FormattedText>) -> InputM
 }
 
 fn text_content(text: FormattedText) -> InputMessageContent {
+    text_content_with_preview(text, LinkPreviewOptions::default())
+}
+
+fn text_content_with_preview(
+    text: FormattedText,
+    preview: LinkPreviewOptions,
+) -> InputMessageContent {
+    let link_preview_options =
+        (preview != LinkPreviewOptions::default()).then(|| tdlib_rs::types::LinkPreviewOptions {
+            is_disabled: preview.is_disabled,
+            url: String::new(),
+            force_small_media: preview.prefer_small_media,
+            force_large_media: false,
+            show_above_text: preview.show_above_text,
+        });
     InputMessageContent::InputMessageText(InputMessageText {
         text,
-        link_preview_options: None,
+        link_preview_options,
         clear_draft: true,
     })
 }

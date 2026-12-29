@@ -59,6 +59,8 @@ pub struct AppFile {
     /// database & auto preview downloads unless explicitly enabled, and tightens
     /// in-memory preview/animation caches.
     pub low_memory: Option<bool>,
+    /// Send messages with `Ctrl+Enter` instead of `Enter` (`Enter` inserts a newline).
+    pub send_with_ctrl_enter: Option<bool>,
     /// Everything else, to tell what moved to `theme.toml`.
     #[serde(flatten)]
     pub others: BTreeMap<String, toml::Value>,

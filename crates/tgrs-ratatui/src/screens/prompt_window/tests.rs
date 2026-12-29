@@ -34,6 +34,7 @@ fn message(text: &str) -> BackendCommand {
         reply_quote: None,
         edit_id: None,
         silent: false,
+        link_preview: Default::default(),
     }
 }
 

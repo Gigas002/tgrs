@@ -699,7 +699,9 @@ impl Session {
                 ));
                 d
             }
-            Overlay::SendAsPrompt { paths, .. } => {
+            Overlay::SendAsPrompt {
+                paths, has_spoiler, ..
+            } => {
                 let mut d = DrawerVm::titled(t!("drawer-send-media"));
                 d.lines = paths
                     .iter()
@@ -732,6 +734,38 @@ impl Session {
                     t!("drawer-no-compression"),
                     Some(Action::SendFilesAs(false)),
                 ));
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-media-spoiler"),
+                    t!("drawer-media-spoiler-hint"),
+                    *has_spoiler,
+                    Action::ToggleSendAsSpoiler,
+                ));
+                if paths.len() > 1 {
+                    for (index, path) in paths.iter().take(SEND_FILES_LISTED).enumerate() {
+                        let name = Path::new(path)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(path)
+                            .to_owned();
+                        let mut sides = Vec::new();
+                        if index > 0 {
+                            sides.push(side(
+                                t!("drawer-move-up"),
+                                Action::MoveSendAsItem { index, delta: -1 },
+                            ));
+                        }
+                        if index + 1 < paths.len() {
+                            sides.push(side(
+                                t!("drawer-move-down"),
+                                Action::MoveSendAsItem { index, delta: 1 },
+                            ));
+                        }
+                        d.rows.push(DrawerRow {
+                            sides,
+                            ..DrawerRow::new(format!("{}. {name}", index + 1), "", None)
+                        });
+                    }
+                }
                 d
             }
             Overlay::Sessions { sessions } => {
@@ -1063,6 +1097,12 @@ impl Session {
                         t!("drawer-advanced"),
                         t!("drawer-advanced-hint"),
                         open(Open::Settings(SettingsPage::Advanced)),
+                    ),
+                    DrawerRow::toggle(
+                        t!("drawer-send-ctrl-enter"),
+                        t!("drawer-send-ctrl-enter-hint"),
+                        self.send_with_ctrl_enter(),
+                        Action::ToggleSendWithCtrlEnter,
                     ),
                     DrawerRow::with_icon(
                         Icon::Info,

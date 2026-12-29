@@ -402,10 +402,7 @@ async fn offline_history_send_queue_recovery_and_full_feature_surface() {
 
     let dest = Destination {
         chat_id: 10,
-        topic: None,
-        reply_to: None,
-        reply_quote: None,
-        silent: false,
+        ..Destination::default()
     };
     assert!(
         req.send_message(dest, "sent while offline".into())

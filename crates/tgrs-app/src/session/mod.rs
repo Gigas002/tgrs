@@ -108,6 +108,8 @@ pub struct SessionConfig {
     pub media_max_width: f32,
     /// Seconds between two messages of one group at most.
     pub group_gap: i32,
+    /// `[app] send_with_ctrl_enter`: `Ctrl+Enter` sends, `Enter` inserts a newline.
+    pub send_with_ctrl_enter: bool,
 }
 
 impl From<&SharedSettings> for SessionConfig {
@@ -119,6 +121,7 @@ impl From<&SharedSettings> for SessionConfig {
             no_pictures: false,
             media_max_width: s.theme.chat.media_max_width,
             group_gap: s.theme.chat.group_window_secs,
+            send_with_ctrl_enter: s.app.send_with_ctrl_enter,
         }
     }
 }
@@ -510,6 +513,29 @@ pub enum Action {
     SendInlineResult(usize),
     /// Close the inline-bot results.
     CloseInlineResults,
+    /// Move selection in the composer autocomplete popup (`-1` up, `+1` down).
+    StepAutocomplete(isize),
+    /// Accept the selected (or `Some(index)`) autocomplete suggestion into the composer.
+    AcceptAutocomplete(Option<usize>),
+    /// Dismiss the composer autocomplete popup until the text changes.
+    DismissAutocomplete,
+    /// Toggle disabling the link preview for the current outgoing message.
+    ToggleLinkPreviewDisabled,
+    /// Toggle showing the link preview above the message text.
+    ToggleLinkPreviewAbove,
+    /// Toggle preferring a compact small link preview thumbnail.
+    ToggleLinkPreviewSmall,
+    /// Toggle `Ctrl+Enter` vs `Enter` to send messages.
+    ToggleSendWithCtrlEnter,
+    /// Toggle media spoiler blur inside [`Overlay::SendAsPrompt`].
+    ToggleSendAsSpoiler,
+    /// Reorder an attachment in [`Overlay::SendAsPrompt`] (`delta`: `-1` up, `+1` down).
+    MoveSendAsItem {
+        /// Current item index.
+        index: usize,
+        /// Direction (`-1` or `+1`).
+        delta: isize,
+    },
 
     /// Open an overlay.
     Open(Open),
@@ -661,6 +687,26 @@ impl Session {
             pending_replace_media: None,
             armed: None,
         }
+    }
+
+    /// Whether `Ctrl+Enter` sends messages (`Enter` inserts a newline).
+    pub fn send_with_ctrl_enter(&self) -> bool {
+        self.config.send_with_ctrl_enter
+    }
+
+    /// Computes active composer autocomplete trigger and suggestions (respecting dismissal).
+    pub fn composer_autocomplete(
+        &self,
+    ) -> Option<(
+        composer::autocomplete::ActiveTrigger,
+        Vec<composer::autocomplete::Suggestion>,
+    )> {
+        if self.composer.autocomplete_dismissed || self.composer.inline_query.is_some() {
+            return None;
+        }
+        let users_guard = self.store.users();
+        let users: Vec<&tgrs_core::model::UserRecord> = users_guard.values().collect();
+        composer::autocomplete::suggestions(&self.composer.text, &users, &self.timeline.messages)
     }
 
     /// What to do with the chat at `index` of the chat list in view, as
@@ -1242,6 +1288,61 @@ impl Session {
             }
             Action::SendInlineResult(idx) => self.send_inline_result(idx, &mut fx),
             Action::CloseInlineResults => self.composer.inline_query = None,
+            Action::StepAutocomplete(delta) => {
+                if let Some((_, items)) = self.composer_autocomplete()
+                    && !items.is_empty()
+                {
+                    let len = items.len() as isize;
+                    let cur = (self.composer.autocomplete_selected % items.len()) as isize;
+                    self.composer.autocomplete_selected = (cur + delta).rem_euclid(len) as usize;
+                }
+            }
+            Action::AcceptAutocomplete(index) => {
+                if let Some((trigger, items)) = self.composer_autocomplete() {
+                    let idx = index
+                        .unwrap_or(self.composer.autocomplete_selected)
+                        .min(items.len().saturating_sub(1));
+                    if let Some(item) = items.get(idx) {
+                        let next = composer::autocomplete::apply_suggestion(
+                            &self.composer.text,
+                            &trigger,
+                            item,
+                        );
+                        self.set_composer_text(next.clone(), &mut fx);
+                        fx.set_input(Input::Composer, next);
+                        fx.focus = Some(Input::Composer);
+                    }
+                }
+            }
+            Action::DismissAutocomplete => self.composer.autocomplete_dismissed = true,
+            Action::ToggleLinkPreviewDisabled => {
+                self.composer.link_preview.is_disabled = !self.composer.link_preview.is_disabled;
+            }
+            Action::ToggleLinkPreviewAbove => {
+                self.composer.link_preview.show_above_text =
+                    !self.composer.link_preview.show_above_text;
+            }
+            Action::ToggleLinkPreviewSmall => {
+                self.composer.link_preview.prefer_small_media =
+                    !self.composer.link_preview.prefer_small_media;
+            }
+            Action::ToggleSendWithCtrlEnter => {
+                self.config.send_with_ctrl_enter = !self.config.send_with_ctrl_enter;
+            }
+            Action::ToggleSendAsSpoiler => {
+                if let Overlay::SendAsPrompt { has_spoiler, .. } = &mut self.overlay {
+                    *has_spoiler = !*has_spoiler;
+                }
+            }
+            Action::MoveSendAsItem { index, delta } => {
+                if let Overlay::SendAsPrompt { paths, .. } = &mut self.overlay
+                    && index < paths.len()
+                {
+                    let target =
+                        (index as isize + delta).clamp(0, paths.len() as isize - 1) as usize;
+                    paths.swap(index, target);
+                }
+            }
             Action::Open(open) => self.open(open, &mut fx),
             Action::CloseOverlay => self.overlay = Overlay::None,
             Action::Dismiss => self.dismiss(&mut fx),
@@ -1305,7 +1406,11 @@ impl Session {
                 }
             }
             Action::SendFilesAs(as_photo) => {
-                if let Overlay::SendAsPrompt { paths, caption } = std::mem::take(&mut self.overlay)
+                if let Overlay::SendAsPrompt {
+                    paths,
+                    caption,
+                    has_spoiler,
+                } = std::mem::take(&mut self.overlay)
                     && self.open_chat_id() != 0
                 {
                     let send_as = if as_photo {
@@ -1324,6 +1429,7 @@ impl Session {
                         caption,
                         reply_to: self.composer.reply_to.take().map(|(id, _)| id),
                         silent: std::mem::take(&mut self.composer.silent),
+                        has_spoiler,
                     });
                 }
             }
@@ -2143,7 +2249,11 @@ impl Session {
         };
         fx.set_input(Input::Overlay, caption.clone());
         fx.focus = Some(Input::Overlay);
-        self.overlay = Overlay::SendAsPrompt { paths, caption };
+        self.overlay = Overlay::SendAsPrompt {
+            paths,
+            caption,
+            has_spoiler: false,
+        };
     }
 
     fn set_composer_text(&mut self, text: String, fx: &mut Effects) {
@@ -2172,6 +2282,7 @@ impl Session {
             .is_some_and(|m| m.media().is_some());
         let draft = self.composer.saved_draft.clone();
         let reply_quote = self.composer.reply_quote.take();
+        let link_preview = std::mem::take(&mut self.composer.link_preview);
         if let Some((text, reply_to, edit_id)) = self.composer.take_message(has_caption) {
             // What was being written before the edit comes back
             let rest = if edit_id.is_some() {
@@ -2193,9 +2304,15 @@ impl Session {
                 },
                 edit_id,
                 silent: edit_id.is_none() && silent,
+                link_preview: if edit_id.is_none() {
+                    link_preview
+                } else {
+                    Default::default()
+                },
             });
         } else {
             self.composer.reply_quote = reply_quote;
+            self.composer.link_preview = link_preview;
         }
     }
 
@@ -2643,6 +2760,8 @@ impl Session {
         if self.menu.take().is_some() {
         } else if self.composer.picker.open {
             self.composer.picker.open = false;
+        } else if self.composer_autocomplete().is_some() {
+            self.composer.autocomplete_dismissed = true;
         } else if self.composer.inline_query.take().is_some()
             || self.timeline.text_selection.take().is_some()
         {

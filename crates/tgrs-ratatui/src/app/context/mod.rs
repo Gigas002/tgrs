@@ -108,6 +108,7 @@ impl AppContext {
             // The terminal's are as wide as its cells allow
             media_max_width: f32::INFINITY,
             group_gap: settings.look.group_window_secs,
+            send_with_ctrl_enter: settings.app.send_with_ctrl_enter,
         };
         let session_clock = Arc::new(SessionClock(Arc::clone(&clock)));
         let mut session = Session::new(Arc::clone(&store), config, session_clock);

@@ -69,8 +69,8 @@ pub use privacy::{
 pub use profile::{MemberPreview, Profile, ProfileSource};
 pub use profile_edit::{ProfileChange, ProfileEdit, ProfileField, profile_change_failure};
 pub use send::{
-    ALBUM_SIZE, Destination, ForwardOptions, PinOptions, SendAs, TextQuote, album_groups, is_photo,
-    send_groups,
+    ALBUM_SIZE, Destination, ForwardOptions, LinkPreviewOptions, PinOptions, SendAs, TextQuote,
+    album_groups, is_photo, send_groups,
 };
 pub use session::{DeviceKind, SessionEntry, SignInAlert};
 pub use sponsored::SponsoredMessage;

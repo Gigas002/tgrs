@@ -32,6 +32,99 @@ impl TelegramApp {
         let vm = self.session.composer_vm();
         self.set_placeholder(Input::Composer, vm.placeholder, window, cx);
 
+        let autocomplete_panel = vm.autocomplete.map(|ac| {
+            let mut list = div()
+                .px(px(12.))
+                .py(px(4.))
+                .bg(NightPalette::surface_elevated())
+                .border_t_1()
+                .border_color(NightPalette::border())
+                .flex()
+                .flex_col()
+                .gap(px(2.));
+            for item in ac.items {
+                let idx = item.index;
+                list = list.child(
+                    div()
+                        .id(("ac-item", idx))
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded(Size::radius())
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .cursor_pointer()
+                        .when(item.selected, |d| d.bg(NightPalette::surface_selected()))
+                        .hover(|s| s.bg(NightPalette::surface_hover()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.dispatch(Action::AcceptAutocomplete(Some(idx)), cx);
+                        }))
+                        .child(
+                            div()
+                                .text_size(Size::small())
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(NightPalette::text_primary())
+                                .child(item.label),
+                        )
+                        .when(!item.detail.is_empty(), |row| {
+                            row.child(
+                                div()
+                                    .text_size(Size::small())
+                                    .text_color(NightPalette::text_secondary())
+                                    .child(item.detail),
+                            )
+                        }),
+                );
+            }
+            list
+        });
+
+        let link_preview_bar = vm.link_preview.map(|lp| {
+            div()
+                .px(px(14.))
+                .py(px(4.))
+                .bg(NightPalette::surface())
+                .border_t_1()
+                .border_color(NightPalette::border())
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .text_size(Size::small())
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(NightPalette::accent_text())
+                        .child(lp.label),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(Size::small())
+                        .text_color(NightPalette::text_secondary())
+                        .child(lp.url),
+                )
+                .child(
+                    chip("lp-disable", lp.disable_label, lp.is_disabled, cx).on_click(cx.listener(
+                        |this, _, _, cx| this.dispatch(Action::ToggleLinkPreviewDisabled, cx),
+                    )),
+                )
+                .child(
+                    chip("lp-above", lp.above_label, lp.show_above_text, cx).on_click(cx.listener(
+                        |this, _, _, cx| this.dispatch(Action::ToggleLinkPreviewAbove, cx),
+                    )),
+                )
+                .child(
+                    chip("lp-small", lp.small_label, lp.prefer_small_media, cx).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.dispatch(Action::ToggleLinkPreviewSmall, cx)
+                        }),
+                    ),
+                )
+        });
+
         let inline_panel = vm.inline.map(|p| self.render_inline_panel(p, cx));
 
         let banner = vm.banner.map(|b| {
@@ -81,6 +174,8 @@ impl TelegramApp {
         div()
             .flex()
             .flex_col()
+            .children(autocomplete_panel)
+            .children(link_preview_bar)
             .children(inline_panel)
             .children(banner)
             .child(

@@ -43,6 +43,27 @@ pub fn take(app: &mut TelegramApp, event: &KeyEvent, tx: &mut Tx) -> bool {
     let chord = chord(mods.ctrl || mods.cmd, mods.alt, mods.shift, &name);
     let composer_focused = tx.focused() == Some(input_key(Input::Composer));
     if composer_focused {
+        if chord == "ctrl-enter" && app.session.send_with_ctrl_enter() {
+            app.dispatch(Action::SendComposer);
+            return true;
+        }
+        if app.session.composer_autocomplete().is_some() {
+            match chord.as_str() {
+                "up" => {
+                    app.dispatch(Action::StepAutocomplete(-1));
+                    return true;
+                }
+                "down" => {
+                    app.dispatch(Action::StepAutocomplete(1));
+                    return true;
+                }
+                "tab" => {
+                    app.dispatch(Action::AcceptAutocomplete(None));
+                    return true;
+                }
+                _ => {}
+            }
+        }
         let edit = app.edit(Input::Composer);
         let selected = edit.anchor.min(edit.focus)..edit.anchor.max(edit.focus);
         let has_selection = selected.start != selected.end;

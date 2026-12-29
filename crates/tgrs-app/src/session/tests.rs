@@ -73,6 +73,7 @@ fn sending_takes_reply_and_clears_the_composer() {
             reply_quote: None,
             edit_id: None,
             silent: false,
+            ..
         }] if text == "hello"
     ));
     assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
@@ -854,6 +855,7 @@ fn quote_reply_sends_text_quote_with_utf16_position() {
             reply_quote: Some(q),
             edit_id: None,
             silent: false,
+            ..
         }] if text == "agreed" && q.text == "world"
     ));
     assert!(h.session.composer.reply_quote.is_none());
@@ -1020,4 +1022,53 @@ fn search_filters_parse_sender_and_date_and_unread_reactions_jump() {
 
     // Ctrl+Q sets fx.quit.
     assert!(h.act(Action::Quit).quit);
+}
+
+#[test]
+fn composer_autocomplete_link_preview_send_shortcut_and_send_as_polish_work() {
+    let mut h = Harness::new();
+
+    // Autocomplete emoji shortcode + step + accept.
+    h.act(Action::SetComposerText("nice :roc".into()));
+    let vm = h.session.composer_vm();
+    assert!(vm.autocomplete.is_some());
+    h.act(Action::AcceptAutocomplete(Some(0)));
+    assert_eq!(h.session.composer.text, "nice 🚀 ");
+
+    // URL detection enables link preview toggles and passes LinkPreviewOptions on send.
+    h.act(Action::SetComposerText("see https://rust-lang.org".into()));
+    assert!(h.session.composer_vm().link_preview.is_some());
+    h.act(Action::ToggleLinkPreviewDisabled);
+    h.act(Action::ToggleLinkPreviewAbove);
+    h.act(Action::ToggleLinkPreviewSmall);
+    let fx = h.act(Action::SendComposer);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { link_preview, .. }]
+            if link_preview.is_disabled
+                && link_preview.show_above_text
+                && link_preview.prefer_small_media
+    ));
+
+    // Configurable Ctrl+Enter send shortcut toggle.
+    assert!(!h.session.send_with_ctrl_enter());
+    h.act(Action::ToggleSendWithCtrlEnter);
+    assert!(h.session.send_with_ctrl_enter());
+
+    // SendAsPrompt spoiler toggle and album reorder.
+    h.act(Action::DropFiles(vec![
+        "/tmp/a.jpg".into(),
+        "/tmp/b.jpg".into(),
+    ]));
+    h.act(Action::ToggleSendAsSpoiler);
+    h.act(Action::MoveSendAsItem {
+        index: 1,
+        delta: -1,
+    });
+    let fx = h.act(Action::SendFilesAs(true));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendFiles { paths, has_spoiler: true, .. }]
+            if paths == &vec!["/tmp/b.jpg".to_owned(), "/tmp/a.jpg".to_owned()]
+    ));
 }

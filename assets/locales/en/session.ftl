@@ -20,6 +20,10 @@ composer-stickers = Stickers
 composer-gifs = GIFs
 composer-gif-hint = Pick a GIF search or type @gif <query> in the composer:
 composer-write-a-message = Write a message...
+composer-link-preview = Link preview
+composer-link-disable = Disable
+composer-link-above = Above text
+composer-link-small = Small
 
 ## session
 
@@ -211,6 +215,12 @@ drawer-send-as-photo = Send as compressed photo
 drawer-fast-inline-preview = Fast inline preview
 drawer-send-as-file = Send as original file
 drawer-no-compression = No compression
+drawer-media-spoiler = Hide with spoiler
+drawer-media-spoiler-hint = Blur media until the recipient clicks it
+drawer-move-up = Move up
+drawer-move-down = Move down
+drawer-send-ctrl-enter = Send with Ctrl+Enter
+drawer-send-ctrl-enter-hint = Press Ctrl+Enter to send; Enter inserts a newline
 drawer-active-sessions = Active sessions
 drawer-loading = Loading…
 drawer-terminate-all-other-sessions = Terminate all other sessions

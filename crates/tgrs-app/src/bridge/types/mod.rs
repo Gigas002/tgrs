@@ -5,11 +5,11 @@ use std::path::PathBuf;
 
 use tgrs_client::{LoginDetails, SendAs};
 use tgrs_core::model::{
-    BlockedSender, ChatCommand, ChatSearchFilter, GlobalSearchHit, InlineQueryResponse, Media,
-    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
-    PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep,
-    SessionEntry, SharedMediaFilter, SignInAlert, StickerEntry, StickerSetEntry, StorageUsage,
-    TdMessageSender, TextQuote, TransferPurpose,
+    BlockedSender, ChatCommand, ChatSearchFilter, GlobalSearchHit, InlineQueryResponse,
+    LinkPreviewOptions, Media, MessageEntry, MessageTopicRef, NotificationOption,
+    NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter, SignInAlert,
+    StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TextQuote, TransferPurpose,
 };
 
 /// Interactive login step requested by TDLib.
@@ -89,6 +89,8 @@ pub enum BackendCommand {
         edit_id: Option<i64>,
         /// Send silently.
         silent: bool,
+        /// WebPage link preview options.
+        link_preview: LinkPreviewOptions,
     },
     /// Replace the media attachment of an existing sent message.
     ReplaceMessageMedia {
@@ -191,6 +193,8 @@ pub enum BackendCommand {
         reply_to: Option<i64>,
         /// Send silently.
         silent: bool,
+        /// Blur photos/videos behind a Telegram media spoiler.
+        has_spoiler: bool,
     },
     /// Open the media attached to a message via XDG Desktop Portal.
     OpenMedia(i64),

@@ -20,6 +20,8 @@
 # Lower RAM usage across all frontends: disables TDLib's message database and
 # automatic preview downloads unless explicitly enabled, and shrinks media caches.
 # low_memory = false
+# Send messages with Ctrl+Enter instead of Enter (Enter inserts a newline).
+# send_with_ctrl_enter = false
 
 [tui]
 # The bars, the panes and the colors are in theme.toml.

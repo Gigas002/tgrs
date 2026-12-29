@@ -229,10 +229,7 @@ async fn live_test_dc_auth_resume_encryption_messaging_and_privacy() {
         .send_message(
             Destination {
                 chat_id: me,
-                topic: None,
-                reply_to: None,
-                reply_quote: None,
-                silent: false,
+                ..Destination::default()
             },
             sent_marker.to_owned(),
         )
