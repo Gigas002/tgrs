@@ -25,7 +25,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Effects, Input, Session, SessionConfig, SystemClock,
-        shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, format_text, shortcuts},
+        shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
         view_model::decode_base64,
     },
@@ -49,10 +49,10 @@ use crate::{design, screens::across};
 #[action(namespace = tgrs_gpui, no_json)]
 struct RunShortcut(usize);
 
-/// Puts what is selected in the composer between these Markdown marks.
+/// Applies a formatting [`ComposerKey`] to the composer's selection.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
 #[action(namespace = tgrs_gpui, no_json)]
-pub(crate) struct FormatText(&'static str);
+pub(crate) struct FormatText(ComposerKey);
 
 /// gpui-component's key context of a text box with the focus.
 const TEXT_BOX: Option<&str> = Some("Input");
@@ -66,19 +66,23 @@ pub fn bind_app_keys(cx: &mut App) {
             .enumerate()
             .flat_map(|(at, (chord, _))| {
                 let bind = move |context| KeyBinding::new(chord, RunShortcut(at), context);
-                let in_text = (!also_for_text(chord)).then(|| bind(TEXT_BOX));
+                let in_text = (!also_for_text(chord) && chord != "ctrl-k").then(|| bind(TEXT_BOX));
                 [Some(bind(None)), in_text].into_iter().flatten()
             }),
     );
+    // Context-aware Ctrl+K inside a text box: inserts a link in a non-empty composer, else focuses search.
+    cx.bind_keys([KeyBinding::new(
+        "ctrl-k",
+        FormatText(ComposerKey::InsertLink),
+        TEXT_BOX,
+    )]);
     // The composer's other keys are the text box's own, and caught on their way to it
     cx.bind_keys(
         COMPOSER_KEYS
             .into_iter()
             .filter_map(|(chord, key)| match key {
-                ComposerKey::Marks(marks) => {
-                    Some(KeyBinding::new(chord, FormatText(marks), TEXT_BOX))
-                }
                 ComposerKey::EditLast | ComposerKey::Paste => None,
+                other => Some(KeyBinding::new(chord, FormatText(other), TEXT_BOX)),
             }),
     );
 }
@@ -317,7 +321,12 @@ impl TelegramApp {
     /// Runs `action` through the session and applies what it asks for.
     pub(crate) fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
         let fx = self.session.update(action);
+        let quit = fx.quit;
         self.apply(fx);
+        if quit {
+            cx.quit();
+            return;
+        }
         cx.notify();
     }
 
@@ -373,17 +382,32 @@ impl TelegramApp {
         }
     }
 
-    /// Formats what is selected in the composer.
+    /// Formats what is selected in the composer (and handles context-aware `Ctrl+K`).
     pub(crate) fn format_composer(
         &mut self,
         format: &FormatText,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if format.0 == ComposerKey::InsertLink {
+            let composer_focused = self.inputs.composer.focus_handle(cx).is_focused(window);
+            let (empty, no_sel) = {
+                let state = self.inputs.composer.read(cx);
+                let sel = state.selected_range();
+                (state.value().trim().is_empty(), sel.start == sel.end)
+            };
+            if !composer_focused || (empty && no_sel) {
+                self.dispatch(Action::FocusChatFilter, cx);
+                return;
+            }
+        }
         self.inputs.composer.update(cx, |state, cx| {
-            let (text, selection) = format_text(&state.value(), state.selected_range(), format.0);
-            state.replace_all(text, window, cx);
-            state.set_selected_range(selection, cx);
+            if let Some((text, selection)) =
+                apply_composer_format(&state.value(), state.selected_range(), format.0)
+            {
+                state.replace_all(text, window, cx);
+                state.set_selected_range(selection, cx);
+            }
         });
     }
 

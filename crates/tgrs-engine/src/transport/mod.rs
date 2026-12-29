@@ -15,12 +15,12 @@ use tgrs_core::client::LoginDetails;
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatRecord, ClientError, Destination,
-    ForwardOptions, InlineQueryResponse, MessageEntry, MessageTopicRef, NotificationOption,
-    NotificationSettings, NotificationTarget, PinOptions, PrivacyRules, PrivacySetting,
-    PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry, SharedMediaFilter,
-    StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList,
-    TdMessageSender, TopicEntry, UserFullRecord, UserRecord,
+    BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatRecord, ChatSearchFilter,
+    ClientError, Destination, ForwardOptions, InlineQueryResponse, MessageEntry, MessageTopicRef,
+    NotificationOption, NotificationSettings, NotificationTarget, PinOptions, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
+    TdChatList, TdMessageSender, TopicEntry, UserFullRecord, UserRecord,
 };
 
 use crate::db::UpdateState;
@@ -402,12 +402,13 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
     fn get_forum_topics(&self, chat_id: i64)
     -> BoxFuture<'_, Result<Vec<TopicEntry>, ClientError>>;
 
-    /// Searches messages within `chat_id`.
+    /// Searches messages within `chat_id` with optional sender and date filters.
     fn search_chat_messages(
         &self,
         chat_id: i64,
         topic: Option<MessageTopicRef>,
         query: String,
+        filter: ChatSearchFilter,
         limit: i32,
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>>;
 
@@ -420,6 +421,13 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
 
     /// Finds the next unread mention in `chat_id`.
     fn next_unread_mention(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<Option<MessageEntry>, ClientError>>;
+
+    /// Finds the next message with an unread reaction in `chat_id`.
+    fn next_unread_reaction(
         &self,
         chat_id: i64,
         topic: Option<MessageTopicRef>,
@@ -837,6 +845,7 @@ impl MtprotoTransport for UnwiredTransport {
         _chat_id: i64,
         _topic: Option<MessageTopicRef>,
         _query: String,
+        _filter: ChatSearchFilter,
         _limit: i32,
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         Box::pin(async { Err(unwired_err()) })
@@ -849,6 +858,13 @@ impl MtprotoTransport for UnwiredTransport {
         Box::pin(async { Err(unwired_err()) })
     }
     fn next_unread_mention(
+        &self,
+        _chat_id: i64,
+        _topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<Option<MessageEntry>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    fn next_unread_reaction(
         &self,
         _chat_id: i64,
         _topic: Option<MessageTopicRef>,

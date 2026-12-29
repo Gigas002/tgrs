@@ -114,6 +114,9 @@ fn pressed(modifiers: ModifiersState, key: &Key) -> Option<String> {
         Key::Named(NamedKey::ArrowDown) => "down",
         Key::Named(NamedKey::PageUp) => "pageup",
         Key::Named(NamedKey::PageDown) => "pagedown",
+        Key::Named(NamedKey::Tab) => "tab",
+        Key::Named(NamedKey::Home) => "home",
+        Key::Named(NamedKey::End) => "end",
         _ => return None,
     };
     Some(chord(

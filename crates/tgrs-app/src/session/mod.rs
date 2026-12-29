@@ -397,6 +397,23 @@ pub enum Action {
     CyclePinned,
     /// Jump to the next unread mention.
     JumpNextMention,
+    /// Jump to the next message with an unread reaction.
+    JumpNextUnreadReaction,
+    /// Cycle most-recently-used chats (`true` = `Ctrl+Tab`, `false` = `Ctrl+Shift+Tab`).
+    StepMruChat(bool),
+    /// Jump to the first (`false` = `Ctrl+Alt+Home`) or last (`true` = `Ctrl+Alt+End`) chat.
+    JumpEdgeChat(bool),
+    /// Set a date filter on the open `SearchMessages` overlay (`min_date`, `max_date`) and re-run search.
+    SetSearchDateFilter {
+        /// Inclusive lower bound (Unix seconds).
+        min_date: Option<i32>,
+        /// Inclusive upper bound (Unix seconds).
+        max_date: Option<i32>,
+    },
+    /// Clear active sender/date filters on the open `SearchMessages` overlay.
+    ClearSearchFilters,
+    /// Quit the application (`Ctrl+Q` / `Ctrl+W`).
+    Quit,
     /// Select or deselect a message.
     ToggleSelect(i64),
     /// The left button went down on a message, beside its text: a double click replies to
@@ -563,6 +580,8 @@ pub struct Effects {
     pub focus: Option<Input>,
     /// Media files were forgotten: drop the images decoded from them.
     pub media_evicted: bool,
+    /// The user requested exiting the application (`Ctrl+Q` / `Ctrl+W`).
+    pub quit: bool,
 }
 
 impl Effects {
@@ -856,6 +875,34 @@ impl Session {
                     self.open_chat(id, &mut fx);
                 }
             }
+            Action::StepMruChat(forward) => {
+                if self.auth.is_ready()
+                    && let Some(id) = self.sidebar.stepped_mru(self.open_chat_id(), forward)
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::JumpEdgeChat(last) => {
+                if self.auth.is_ready()
+                    && let Some(id) = self.sidebar.edge_chat(self.open_chat_id(), last)
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::SetSearchDateFilter { min_date, max_date } => {
+                if let Overlay::SearchMessages { filter, .. } = &mut self.overlay {
+                    filter.min_date = min_date;
+                    filter.max_date = max_date;
+                    self.submit_overlay(&mut fx);
+                }
+            }
+            Action::ClearSearchFilters => {
+                if let Overlay::SearchMessages { filter, .. } = &mut self.overlay {
+                    *filter = tgrs_core::model::ChatSearchFilter::default();
+                    self.submit_overlay(&mut fx);
+                }
+            }
+            Action::Quit => fx.quit = true,
             Action::OpenChat(id) => self.open_chat(id, &mut fx),
             Action::OpenPinnedSlot(slot) => {
                 let archived = self.sidebar.folder == ChatFolderFilter::Archived;
@@ -1013,6 +1060,12 @@ impl Session {
                 let id = self.open_chat_id();
                 if id != 0 {
                     fx.send(BackendCommand::JumpNextUnreadMention(id));
+                }
+            }
+            Action::JumpNextUnreadReaction => {
+                let id = self.open_chat_id();
+                if id != 0 {
+                    fx.send(BackendCommand::JumpNextUnreadReaction(id));
                 }
             }
             Action::ToggleSelect(id) => self.timeline.toggle_selected(id),
@@ -1858,6 +1911,7 @@ impl Session {
     fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
         if chat_id != 0 {
             self.layout.narrow_pane = NarrowPane::Chat;
+            self.sidebar.record_open(chat_id);
         }
         if chat_id != 0 && chat_id == self.open_chat_id() && !self.timeline.messages.is_empty() {
             // Already open: kept as it is
@@ -1987,6 +2041,7 @@ impl Session {
             EntityTarget::Hashtag(tag) => {
                 self.overlay = Overlay::SearchMessages {
                     query: tag.clone(),
+                    filter: tgrs_core::model::ChatSearchFilter::default(),
                     results: Search::Searching,
                 };
                 fx.set_input(Input::Overlay, tag.clone());
@@ -2492,6 +2547,7 @@ impl Session {
                 }
                 self.overlay = Overlay::SearchMessages {
                     query: String::new(),
+                    filter: tgrs_core::model::ChatSearchFilter::default(),
                     results: Search::Typing,
                 };
                 fx.set_input(Input::Overlay, "");
@@ -2608,15 +2664,63 @@ impl Session {
         fx.timeline = more.timeline.or(fx.timeline);
         fx.focus = more.focus.or(fx.focus);
         fx.media_evicted |= more.media_evicted;
+        fx.quit |= more.quit;
+    }
+
+    fn resolve_sender_hint(&self, hint: &str) -> Option<i64> {
+        if let Ok(id) = hint.parse::<i64>() {
+            return Some(id);
+        }
+        let needle = hint.to_ascii_lowercase();
+        let users = self.store.users();
+        for user in users.values() {
+            if user
+                .active_usernames
+                .iter()
+                .any(|u| u.eq_ignore_ascii_case(&needle))
+                || user.full_name().to_ascii_lowercase().contains(&needle)
+            {
+                return Some(user.id);
+            }
+        }
+        None
     }
 
     fn submit_overlay(&mut self, fx: &mut Effects) {
         match &mut self.overlay {
-            Overlay::SearchMessages { query, results } => {
-                let q = query.trim().to_owned();
-                if !q.is_empty() {
+            Overlay::SearchMessages {
+                query,
+                filter,
+                results,
+            } => {
+                let raw = query.trim().to_owned();
+                let (clean_q, from_hint, parsed_min, parsed_max) =
+                    tgrs_core::model::parse_search_tokens(&raw);
+                let mut effective = filter.clone();
+                if let Some(min) = parsed_min {
+                    effective.min_date = Some(min);
+                }
+                if let Some(max) = parsed_max {
+                    effective.max_date = Some(max);
+                }
+                let sender_hint = from_hint;
+                let can_run = !clean_q.is_empty() || !effective.is_empty() || sender_hint.is_some();
+                if can_run {
                     *results = Search::Searching;
-                    fx.send(BackendCommand::SearchMessages(q));
+                    let resolved_sender = sender_hint
+                        .as_deref()
+                        .and_then(|hint| self.resolve_sender_hint(hint));
+                    if let Some(sid) = resolved_sender {
+                        effective.sender_id = Some(sid);
+                    }
+                    if effective.is_empty() {
+                        fx.send(BackendCommand::SearchMessages(clean_q));
+                    } else {
+                        fx.send(BackendCommand::SearchMessagesFiltered {
+                            query: clean_q,
+                            filter: effective,
+                        });
+                    }
                 }
             }
             Overlay::GlobalSearch { query, results } => {

@@ -699,17 +699,11 @@ fn pinned_strip(place: El, vm: PinnedStripVm) -> El {
         .on_press(run(Action::CyclePinned))
 }
 
-/// The buttons over the timeline's corner: to the next mention, and to the bottom or back to
-/// where a jump started.
+/// The buttons over the timeline's corner: unread reactions, unread mentions, and down/return.
 fn corner(vm: &CornerVm) -> Vec<El> {
     let at = |button: El, up: f32| button.pin(None, None, Some(16.0), Some(up));
     let mut buttons = Vec::new();
-    if vm.mentions > 0 {
-        let sign = strong("@", Size::body(), P::text_primary());
-        let button = corner_button("next-mention", sign, vm.mentions);
-        let button = button.on_press(run(Action::JumpNextMention));
-        buttons.push(at(button, if vm.down { 60.0 } else { 12.0 }));
-    }
+    let mut up = 12.0;
     if vm.down {
         let unread = if vm.can_return { 0 } else { vm.unread };
         let (glyph, color) = if vm.can_return {
@@ -721,7 +715,21 @@ fn corner(vm: &CornerVm) -> Vec<El> {
         let button = button.on_press(|app: &mut TelegramApp, tx: &mut Tx| {
             app.dispatch(Action::ScrollDownOrReturn(tx.mods().ctrl));
         });
-        buttons.push(at(button, 12.0));
+        buttons.push(at(button, up));
+        up += 48.0;
+    }
+    if vm.mentions > 0 {
+        let sign = strong("@", Size::body(), P::text_primary());
+        let button = corner_button("next-mention", sign, vm.mentions);
+        let button = button.on_press(run(Action::JumpNextMention));
+        buttons.push(at(button, up));
+        up += 48.0;
+    }
+    if vm.reactions > 0 {
+        let heart = strong("♥", Size::body(), P::accent_text());
+        let button = corner_button("next-reaction", heart, vm.reactions);
+        let button = button.on_press(run(Action::JumpNextUnreadReaction));
+        buttons.push(at(button, up));
     }
     buttons
 }

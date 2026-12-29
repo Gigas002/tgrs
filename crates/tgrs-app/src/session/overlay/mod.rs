@@ -152,6 +152,8 @@ pub enum Overlay {
     SearchMessages {
         /// The search text.
         query: String,
+        /// Optional sender and date filters.
+        filter: tgrs_core::model::ChatSearchFilter,
         /// What matched.
         results: Search<MessageEntry>,
     },

@@ -122,8 +122,12 @@ chat-list-topics =
 ## drawer
 
 shortcut-send = Enter — Send message / Shift+Enter — Newline
-shortcut-bold = Ctrl+B / Ctrl+I — Bold (**text**) / Italic (__text__)
-shortcut-strike = Ctrl+Shift+X / M / P — Strike (~~) / Code (`) / Spoiler (||)
+shortcut-bold = Ctrl+B / Ctrl+I / Ctrl+U — Bold / Italic / Underline
+shortcut-strike = Ctrl+Shift+X / M / P / > / N — Strike / Code / Spoiler / Quote / Clear
+shortcut-format-link = Ctrl+K — Insert link in composer, or focus chat search
+shortcut-mru-chat = Ctrl+Tab / Ctrl+Shift+Tab — Cycle recent chats
+shortcut-edge-chat = Ctrl+Alt+Home / End — Jump to first / last chat
+shortcut-quit = Ctrl+Q / Ctrl+W — Quit tgrs
 shortcut-paste = Ctrl+V — Paste text, clipboard image, or copied files
 shortcut-drop = Drag & drop files onto chat — Send media/files with optional caption
 shortcut-edit-last = ↑ (empty composer) — Edit last outgoing message
@@ -167,7 +171,10 @@ drawer-update-your-telegram-profile = Update your Telegram profile
 drawer-find-username = Find @username
 drawer-press-enter-to-open-the = Press Enter to open the chat
 drawer-search-messages = Search messages
-drawer-search-this-chat = Search this chat
+drawer-search-this-chat = Search this chat (from:@user after:YYYY-MM-DD)
+drawer-search-date-today = Filter: Today
+drawer-search-date-week = Filter: Last 7 days
+drawer-search-date-clear = Clear search filters
 drawer-press-enter-to-search = Press Enter to search
 drawer-search-all-chats = Search all chats
 drawer-search-every-chat = Search every chat

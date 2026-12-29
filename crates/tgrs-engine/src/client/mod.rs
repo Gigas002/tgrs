@@ -13,11 +13,11 @@ use tgrs_core::client::{
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    BlockedSender, ClientError, Destination, ForwardOptions, InlineQueryResponse, MessageEntry,
-    MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget, PinOptions,
-    PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageSender,
-    TopicEntry,
+    BlockedSender, ChatSearchFilter, ClientError, Destination, ForwardOptions, InlineQueryResponse,
+    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
+    PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs,
+    SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
+    TdMessageSender, TopicEntry,
 };
 use tgrs_core::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
@@ -1642,17 +1642,20 @@ impl Requests {
         chat_id: i64,
         topic: Option<MessageTopicRef>,
         query: String,
+        filter: ChatSearchFilter,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, ClientError> {
         let transport = self.shared.transport.clone();
         let q = query.clone();
+        let f = filter.clone();
         match self
             .shared
             .scheduler
             .execute("messages.search", RequestLane::Interactive, || {
                 let t = transport.clone();
                 let q = q.clone();
-                async move { t.search_chat_messages(chat_id, topic, q, limit).await }
+                let f = f.clone();
+                async move { t.search_chat_messages(chat_id, topic, q, f, limit).await }
             })
             .await
         {
@@ -1663,7 +1666,11 @@ impl Requests {
                     .db
                     .search_messages(Some(chat_id), &query, limit.max(0) as usize)
                     .await?;
-                Ok(hits.into_iter().map(|(_, m)| m).collect())
+                Ok(hits
+                    .into_iter()
+                    .map(|(_, m)| m)
+                    .filter(|m| filter.matches(m))
+                    .collect())
             }
         }
     }
@@ -1710,6 +1717,26 @@ impl Requests {
                 || {
                     let t = transport.clone();
                     async move { t.next_unread_mention(chat_id, topic).await }
+                },
+            )
+            .await
+    }
+
+    /// Finds the next message with an unread reaction in `chat_id`.
+    pub async fn next_unread_reaction(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<Option<MessageEntry>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getUnreadReactions",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.next_unread_reaction(chat_id, topic).await }
                 },
             )
             .await

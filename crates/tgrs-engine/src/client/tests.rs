@@ -395,7 +395,7 @@ async fn offline_history_send_queue_recovery_and_full_feature_surface() {
     let (offline_batch, _) = req.get_chat_history_batch(10, None, 0, 0, 20).await;
     assert_eq!(offline_batch.len(), 2);
     let offline_hits = req
-        .search_chat_messages(10, None, "offline".into(), 10)
+        .search_chat_messages(10, None, "offline".into(), Default::default(), 10)
         .await
         .unwrap();
     assert_eq!(offline_hits.len(), 1);

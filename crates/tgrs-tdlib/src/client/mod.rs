@@ -37,11 +37,11 @@ pub use tgrs_core::model::{
     send_groups,
 };
 use tgrs_core::model::{
-    BlockedSender, ClientError, InlineQueryResponse, MessageEntry, MessageTopicRef,
-    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ProfileSource, ReportStep, SessionEntry,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
-    TdMessageReplyToMessage, TdMessageSender, TopicEntry,
+    BlockedSender, ChatSearchFilter, ClientError, InlineQueryResponse, MessageEntry,
+    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
+    NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
+    ProfileSource, ReportStep, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, TdChatList, TdMessageReplyToMessage, TdMessageSender, TopicEntry,
 };
 
 /// The chats with the most files that the storage popup lists.
@@ -1280,19 +1280,23 @@ impl Requests {
         }
     }
 
-    /// Server-side search in a chat, or in one of its topics.
+    /// Server-side search in a chat, or in one of its topics, with optional sender/date filters.
     pub async fn search_chat_messages(
         &self,
         chat_id: i64,
         topic: Option<MessageTopicRef>,
         query: String,
+        filter: ChatSearchFilter,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, TdError> {
+        let sender_id = filter
+            .sender_id
+            .map(|id| message_sender_to_td(TdMessageSender::User(id)));
         match functions::search_chat_messages(
             chat_id,
             topic.map(message_topic_to_td), // None: all topics
             query,
-            None, // any sender
+            sender_id,
             0,
             0,
             limit,
@@ -1301,9 +1305,12 @@ impl Requests {
         )
         .await
         {
-            Ok(FoundChatMessages::FoundChatMessages(found)) => {
-                Ok(found.messages.iter().map(message_entry_from_td).collect())
-            }
+            Ok(FoundChatMessages::FoundChatMessages(found)) => Ok(found
+                .messages
+                .iter()
+                .map(message_entry_from_td)
+                .filter(|m| filter.matches(m))
+                .collect()),
             Err(e) => {
                 tracing::error!("search_chat_messages failed: {e:?}");
                 Err(client_error_from_td(e))
@@ -1366,6 +1373,35 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("next_unread_mention failed: {e:?}");
+                Err(client_error_from_td(e))
+            }
+        }
+    }
+
+    /// Finds the next message with an unread reaction in `chat_id`.
+    pub async fn next_unread_reaction(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<Option<MessageEntry>, TdError> {
+        match functions::search_chat_messages(
+            chat_id,
+            topic.map(message_topic_to_td),
+            String::new(),
+            None,
+            0,
+            0,
+            1,
+            Some(SearchMessagesFilter::UnreadReaction),
+            self.client_id,
+        )
+        .await
+        {
+            Ok(FoundChatMessages::FoundChatMessages(found)) => {
+                Ok(found.messages.first().map(message_entry_from_td))
+            }
+            Err(e) => {
+                tracing::error!("next_unread_reaction failed: {e:?}");
                 Err(client_error_from_td(e))
             }
         }

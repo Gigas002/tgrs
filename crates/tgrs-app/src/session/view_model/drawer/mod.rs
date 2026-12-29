@@ -33,11 +33,12 @@ const FORWARD_CHATS: usize = 50;
 const SEND_FILES_LISTED: usize = 6;
 
 /// The keyboard and mouse reference.
-pub fn shortcuts() -> [&'static str; 21] {
+pub fn shortcuts() -> [&'static str; 25] {
     [
         t!("shortcut-send"),
         t!("shortcut-bold"),
         t!("shortcut-strike"),
+        t!("shortcut-format-link"),
         t!("shortcut-paste"),
         t!("shortcut-drop"),
         t!("shortcut-edit-last"),
@@ -45,9 +46,12 @@ pub fn shortcuts() -> [&'static str; 21] {
         t!("shortcut-find"),
         t!("shortcut-chats"),
         t!("shortcut-next-chat"),
+        t!("shortcut-mru-chat"),
+        t!("shortcut-edge-chat"),
         t!("shortcut-next-folder"),
         t!("shortcut-open-pinned"),
         t!("shortcut-mark-read"),
+        t!("shortcut-quit"),
         t!("shortcut-close"),
         t!("shortcut-select-text"),
         t!("shortcut-reply"),
@@ -480,12 +484,42 @@ impl Session {
                 });
                 d
             }
-            Overlay::SearchMessages { results, .. } => {
+            Overlay::SearchMessages {
+                results, filter, ..
+            } => {
                 let mut d = DrawerVm::titled(t!("drawer-search-messages"));
                 d.input = Some(DrawerInput {
                     placeholder: t!("drawer-search-this-chat"),
                     hint: t!("drawer-press-enter-to-search"),
                 });
+                let now = self.clock.now_unix() as i32;
+                let day_start = now - (now.rem_euclid(86_400));
+                let week_start = day_start - 6 * 86_400;
+                d.tabs = vec![
+                    DrawerTab {
+                        label: t!("drawer-search-date-today").to_owned(),
+                        active: filter.min_date == Some(day_start),
+                        action: Action::SetSearchDateFilter {
+                            min_date: Some(day_start),
+                            max_date: None,
+                        },
+                    },
+                    DrawerTab {
+                        label: t!("drawer-search-date-week").to_owned(),
+                        active: filter.min_date == Some(week_start),
+                        action: Action::SetSearchDateFilter {
+                            min_date: Some(week_start),
+                            max_date: None,
+                        },
+                    },
+                ];
+                if !filter.is_empty() {
+                    d.tabs.push(DrawerTab {
+                        label: t!("drawer-search-date-clear").to_owned(),
+                        active: false,
+                        action: Action::ClearSearchFilters,
+                    });
+                }
                 d.notice = search_notice(results);
                 d.rows = found(results)
                     .iter()

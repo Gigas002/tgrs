@@ -49,6 +49,8 @@ chats-cant = Can't { $label }: { $error }
 
 history-no-unread-mentions = No unread mentions
 history-cant-find-mentions = Can't find mentions: { $error }
+history-no-unread-reactions = No unread reactions
+history-cant-find-reactions = Can't find reactions: { $error }
 history-no-topics = No topics: { $error }
 history-search-no-chat = Open a chat before searching messages.
 history-search-results = Search results: { $count }

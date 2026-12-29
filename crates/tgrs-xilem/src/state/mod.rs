@@ -11,7 +11,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Input, Session, SessionConfig, SystemClock,
-        shortcuts::{ComposerKey, format_all},
+        shortcuts::{ComposerKey, apply_composer_format, format_all},
         timeline::{TimelineChange, TimelineScroll},
         view_model::chat_list::ChatListVm,
     },
@@ -261,6 +261,12 @@ impl AppState {
             ComposerKey::Marks(marks) => {
                 let text = format_all(text, marks);
                 self.dispatch(Action::SetComposerText(text));
+            }
+            other => {
+                let len = text.len();
+                if let Some((text, _)) = apply_composer_format(text, 0..len, other) {
+                    self.dispatch(Action::SetComposerText(text));
+                }
             }
         }
     }

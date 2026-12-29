@@ -130,6 +130,7 @@ pub fn chat_record_from_td(chat: &Chat) -> ChatRecord {
         last_read_outbox_message_id: chat.last_read_outbox_message_id,
         unread_count: chat.unread_count,
         unread_mention_count: chat.unread_mention_count,
+        unread_reaction_count: chat.unread_reaction_count,
         is_marked_as_unread: chat.is_marked_as_unread,
         is_muted: is_chat_muted(&chat.notification_settings),
         is_blocked: chat.block_list == Some(BlockList::Main),

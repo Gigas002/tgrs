@@ -637,6 +637,91 @@ impl ReplyReturnStack {
     }
 }
 
+/// Optional sender and date range filters for in-chat message search.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChatSearchFilter {
+    /// Restrict results to messages sent by this user/chat id.
+    pub sender_id: Option<i64>,
+    /// Inclusive lower bound timestamp (Unix seconds).
+    pub min_date: Option<i32>,
+    /// Inclusive upper bound timestamp (Unix seconds).
+    pub max_date: Option<i32>,
+}
+
+impl ChatSearchFilter {
+    /// True when no sender or date filter is set.
+    pub fn is_empty(&self) -> bool {
+        self.sender_id.is_none() && self.min_date.is_none() && self.max_date.is_none()
+    }
+
+    /// True if `entry` satisfies all configured sender/date constraints.
+    pub fn matches(&self, entry: &MessageEntry) -> bool {
+        if let Some(sender_id) = self.sender_id
+            && entry.sender_id() != sender_id
+        {
+            return false;
+        }
+        if let Some(min_date) = self.min_date
+            && entry.timestamp() < min_date
+        {
+            return false;
+        }
+        if let Some(max_date) = self.max_date
+            && entry.timestamp() > max_date
+        {
+            return false;
+        }
+        true
+    }
+}
+
+/// Parses inline search prefixes (`from:<user>`, `after:YYYY-MM-DD`, `before:YYYY-MM-DD`,
+/// `on:YYYY-MM-DD`) out of a raw search query, returning `(clean_query, from_hint, min_date, max_date)`.
+pub fn parse_search_tokens(raw: &str) -> (String, Option<String>, Option<i32>, Option<i32>) {
+    let mut query_parts = Vec::new();
+    let mut from_hint = None;
+    let mut min_date = None;
+    let mut max_date = None;
+    for token in raw.split_whitespace() {
+        if let Some(who) = token.strip_prefix("from:") {
+            let trimmed = who.trim_start_matches('@').trim();
+            if !trimmed.is_empty() {
+                from_hint = Some(trimmed.to_owned());
+                continue;
+            }
+        } else if let Some(d) = token.strip_prefix("after:") {
+            if let Some((start, _)) = parse_iso_day_bounds(d) {
+                min_date = Some(start);
+                continue;
+            }
+        } else if let Some(d) = token.strip_prefix("before:") {
+            if let Some((_, end)) = parse_iso_day_bounds(d) {
+                max_date = Some(end);
+                continue;
+            }
+        } else if let Some(d) = token.strip_prefix("on:")
+            && let Some((start, end)) = parse_iso_day_bounds(d)
+        {
+            min_date = Some(start);
+            max_date = Some(end);
+            continue;
+        }
+        query_parts.push(token);
+    }
+    (query_parts.join(" "), from_hint, min_date, max_date)
+}
+
+fn parse_iso_day_bounds(input: &str) -> Option<(i32, i32)> {
+    let date: jiff::civil::Date = input.parse().ok()?;
+    let start = jiff::tz::Offset::UTC
+        .to_timestamp(date.at(0, 0, 0, 0))
+        .ok()?;
+    let end = jiff::tz::Offset::UTC
+        .to_timestamp(date.at(23, 59, 59, 0))
+        .ok()?;
+    Some((start.as_second() as i32, end.as_second() as i32))
+}
+
 /// One message hit returned by a cross-chat global message search.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlobalSearchHit {

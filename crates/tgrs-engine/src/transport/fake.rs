@@ -935,6 +935,7 @@ impl MtprotoTransport for FakeTransport {
         chat_id: i64,
         _topic: Option<MessageTopicRef>,
         query: String,
+        filter: tgrs_core::model::ChatSearchFilter,
         limit: i32,
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         let state = self.state.lock().unwrap();
@@ -946,9 +947,11 @@ impl MtprotoTransport for FakeTransport {
                 .map(|l| {
                     l.iter()
                         .filter(|m| {
-                            m.message_content_to_string()
-                                .to_lowercase()
-                                .contains(&needle)
+                            filter.matches(m)
+                                && (needle.is_empty()
+                                    || m.message_content_to_string()
+                                        .to_lowercase()
+                                        .contains(&needle))
                         })
                         .take(limit.max(0) as usize)
                         .cloned()
@@ -992,6 +995,21 @@ impl MtprotoTransport for FakeTransport {
         _topic: Option<MessageTopicRef>,
     ) -> BoxFuture<'_, Result<Option<MessageEntry>, ClientError>> {
         Box::pin(async { Ok(None) })
+    }
+
+    fn next_unread_reaction(
+        &self,
+        chat_id: i64,
+        _topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<Option<MessageEntry>, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state
+                .messages
+                .get(&chat_id)
+                .and_then(|l| l.iter().find(|m| !m.reactions().is_empty()).cloned())
+        });
+        Box::pin(async move { res })
     }
 
     fn search_shared_media(

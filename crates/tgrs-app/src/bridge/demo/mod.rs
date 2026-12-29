@@ -242,6 +242,26 @@ pub async fn run_demo_backend(
                     .unwrap_or_default();
                 let _ = ev_tx.send(BackendEvent::SearchResults(hits));
             }
+            BackendCommand::SearchMessagesFiltered { query, filter } => {
+                let cid = store.open_chat_id_i64();
+                let ql = query.to_ascii_lowercase();
+                let hits = history
+                    .get(&cid)
+                    .map(|v| {
+                        v.iter()
+                            .filter(|m| {
+                                filter.matches(m)
+                                    && (ql.is_empty()
+                                        || m.message_content_to_string()
+                                            .to_ascii_lowercase()
+                                            .contains(&ql))
+                            })
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let _ = ev_tx.send(BackendEvent::SearchResults(hits));
+            }
             BackendCommand::SearchGlobalMessages(q) => {
                 let ql = q.trim().to_ascii_lowercase();
                 let mut hits = Vec::new();
@@ -278,6 +298,22 @@ pub async fn run_demo_backend(
                         chat_id: cid,
                         message_id: m.id(),
                     });
+                }
+            }
+            BackendCommand::JumpNextUnreadReaction(cid) => {
+                if let Some(m) = history
+                    .get(&cid)
+                    .and_then(|v| v.iter().rev().find(|m| !m.reactions().is_empty()))
+                {
+                    let _ = ev_tx.send(BackendEvent::JumpToMessage {
+                        chat_id: cid,
+                        message_id: m.id(),
+                    });
+                } else {
+                    let _ = ev_tx.send(BackendEvent::Status(
+                        "No unread reactions".to_owned(),
+                        false,
+                    ));
                 }
             }
             BackendCommand::LoadStickerSets => {

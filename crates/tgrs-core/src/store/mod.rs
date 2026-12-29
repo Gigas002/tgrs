@@ -1059,6 +1059,15 @@ impl Store {
             .unwrap_or((0, 0))
     }
 
+    /// Returns the number of unread reactions in the currently open chat.
+    pub fn open_chat_unread_reactions(&self) -> i32 {
+        let id = self.open_chat_id_i64();
+        self.chats()
+            .get(&id)
+            .map(|c| c.unread_reaction_count)
+            .unwrap_or(0)
+    }
+
     /// Returns a lightweight preview of members for a group/supergroup Info panel.
     pub fn chat_members_preview(&self, chat_id: i64) -> Vec<MemberPreview> {
         let mut out = Vec::new();

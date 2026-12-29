@@ -25,6 +25,7 @@ pub fn actions() -> Vec<(&'static str, Action)> {
         ("previous_folder", Action::StepFolder(-1)),
         ("mark_read", Action::MarkOpenChatRead),
         ("next_mention", Action::JumpNextMention),
+        ("next_reaction", Action::JumpNextUnreadReaction),
         ("scroll_down", Action::ScrollDownOrReturn(true)),
         ("downloads", Action::Open(Open::Downloads)),
         ("sessions", Action::Open(Open::Sessions)),

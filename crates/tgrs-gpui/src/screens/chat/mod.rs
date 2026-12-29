@@ -331,6 +331,8 @@ impl TelegramApp {
         let over = bars(self, Side::Top, cx);
         let under = bars(self, Side::Bottom, cx);
 
+        let mentions_y = if corner.down { 60. } else { 12. };
+        let reactions_y = mentions_y + if corner.mentions > 0 { 48. } else { 0. };
         let timeline_wrap = div()
             .relative()
             .flex_1()
@@ -340,9 +342,20 @@ impl TelegramApp {
             .children(self.background())
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
+            .when(corner.reactions > 0, |w| {
+                w.child(
+                    corner_button("btn-unread-reactions", reactions_y)
+                        .text_color(NightPalette::accent_text())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.dispatch(Action::JumpNextUnreadReaction, cx);
+                        }))
+                        .child("♥")
+                        .child(corner_badge(corner.reactions)),
+                )
+            })
             .when(corner.mentions > 0, |w| {
                 w.child(
-                    corner_button("btn-unread-mentions", if corner.down { 60. } else { 12. })
+                    corner_button("btn-unread-mentions", mentions_y)
                         .text_color(NightPalette::text_primary())
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.dispatch(Action::JumpNextMention, cx);

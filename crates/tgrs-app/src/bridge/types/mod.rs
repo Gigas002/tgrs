@@ -5,11 +5,11 @@ use std::path::PathBuf;
 
 use tgrs_client::{LoginDetails, SendAs};
 use tgrs_core::model::{
-    BlockedSender, ChatCommand, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry,
-    MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry,
-    SharedMediaFilter, SignInAlert, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender,
-    TextQuote, TransferPurpose,
+    BlockedSender, ChatCommand, ChatSearchFilter, GlobalSearchHit, InlineQueryResponse, Media,
+    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
+    PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep,
+    SessionEntry, SharedMediaFilter, SignInAlert, StickerEntry, StickerSetEntry, StorageUsage,
+    TdMessageSender, TextQuote, TransferPurpose,
 };
 
 /// Interactive login step requested by TDLib.
@@ -226,10 +226,19 @@ pub enum BackendCommand {
     },
     /// Search messages in the open chat.
     SearchMessages(String),
+    /// Search messages in the open chat with explicit sender and/or date range filters.
+    SearchMessagesFiltered {
+        /// Text query (may be empty when filtering by sender/date only).
+        query: String,
+        /// Sender and date bounds.
+        filter: ChatSearchFilter,
+    },
     /// Search messages globally across all chats.
     SearchGlobalMessages(String),
     /// Find and jump to the next unread `@mention` or reply in a chat.
     JumpNextUnreadMention(i64),
+    /// Find and jump to the next message with an unread reaction in a chat.
+    JumpNextUnreadReaction(i64),
     /// Load the open chat's pinned messages.
     LoadPinnedMessages,
     /// Load official sponsored messages for a channel chat.

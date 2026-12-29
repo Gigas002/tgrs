@@ -144,6 +144,10 @@ impl Backend {
                 self.load
                     .run(async move { this.next_mention(chat_id).await });
             }
+            BackendCommand::JumpNextUnreadReaction(chat_id) => {
+                self.load
+                    .run(async move { this.next_reaction(chat_id).await });
+            }
             BackendCommand::LoadPinnedMessages => {
                 self.load.run(async move { this.load_pins().await });
             }
@@ -171,7 +175,12 @@ impl Backend {
                 self.load.run(async move { this.load_topics().await });
             }
             BackendCommand::SearchMessages(query) => {
-                self.load.run(async move { this.search(query).await });
+                self.load
+                    .run(async move { this.search(query, Default::default()).await });
+            }
+            BackendCommand::SearchMessagesFiltered { query, filter } => {
+                self.load
+                    .run(async move { this.search(query, filter).await });
             }
             BackendCommand::SearchGlobalMessages(query) => {
                 self.load.run(async move { this.search_all(query).await });

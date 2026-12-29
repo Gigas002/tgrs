@@ -242,6 +242,16 @@ async fn apply(
                 chat.unread_mention_count = update.unread_mention_count;
             });
         }
+        Update::ChatUnreadReactionCount(update) => {
+            with_chat(store, update.chat_id, |chat| {
+                chat.unread_reaction_count = update.unread_reaction_count;
+            });
+        }
+        Update::MessageUnreadReactions(update) => {
+            with_chat(store, update.chat_id, |chat| {
+                chat.unread_reaction_count = update.unread_reaction_count;
+            });
+        }
         Update::ChatDraftMessage(update) => {
             let draft = draft_text(update.draft_message.as_ref());
             let positions: Vec<ChatPosition> =

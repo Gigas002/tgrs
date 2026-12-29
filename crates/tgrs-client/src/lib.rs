@@ -14,11 +14,12 @@ pub use tgrs_core::client::{
     Detour, Login, LoginDetails, Notification, Proxy, ProxyKind, TdLogging, Unattended,
 };
 pub use tgrs_core::model::{
-    ALBUM_SIZE, BlockedSender, ClientError, Destination, ForwardOptions, InlineQueryResponse,
-    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
-    PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs,
-    SessionEntry, SharedMediaFilter, SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage,
-    TdChatList, TdMessageSender, TextQuote, TopicEntry, album_groups, is_photo, send_groups,
+    ALBUM_SIZE, BlockedSender, ChatSearchFilter, ClientError, Destination, ForwardOptions,
+    InlineQueryResponse, MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings,
+    NotificationTarget, PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
+    ReportStep, SendAs, SessionEntry, SharedMediaFilter, SponsoredMessage, StickerEntry,
+    StickerSetEntry, StorageUsage, TdChatList, TdMessageSender, TextQuote, TopicEntry,
+    album_groups, is_photo, send_groups,
 };
 pub use tgrs_core::store;
 
@@ -650,15 +651,19 @@ impl Requests {
         )
     }
 
-    /// Searches messages inside `chat_id` (or one of its topics).
+    /// Searches messages inside `chat_id` (or one of its topics), with optional sender/date filters.
     pub async fn search_chat_messages(
         &self,
         chat_id: i64,
         topic: Option<MessageTopicRef>,
         query: String,
+        filter: ChatSearchFilter,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, ClientError> {
-        delegate_req_result!(self, search_chat_messages(chat_id, topic, query, limit))
+        delegate_req_result!(
+            self,
+            search_chat_messages(chat_id, topic, query, filter, limit)
+        )
     }
 
     /// Searches messages globally across all chats.
@@ -677,6 +682,15 @@ impl Requests {
         topic: Option<MessageTopicRef>,
     ) -> Result<Option<MessageEntry>, ClientError> {
         delegate_req_result!(self, next_unread_mention(chat_id, topic))
+    }
+
+    /// Finds the next message with an unread reaction in `chat_id`.
+    pub async fn next_unread_reaction(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<Option<MessageEntry>, ClientError> {
+        delegate_req_result!(self, next_unread_reaction(chat_id, topic))
     }
 
     /// Searches shared media in a chat or topic.

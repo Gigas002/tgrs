@@ -56,6 +56,8 @@ pub struct PinnedStripVm {
 pub struct CornerVm {
     /// Unread mentions (the `@` button shows when not 0).
     pub mentions: i32,
+    /// Unread reactions (the `♥` button shows when not 0).
+    pub reactions: i32,
     /// Unread messages, on the down button when there is nothing to return to.
     pub unread: i32,
     /// There is a down button: something is below what is in view.
@@ -189,9 +191,11 @@ impl Session {
             }
         });
         let (unread, mentions) = store.open_chat_unread_counts();
+        let reactions = store.open_chat_unread_reactions();
         let can_return = !self.timeline.reply_returns.is_empty();
         let corner = CornerVm {
             mentions,
+            reactions,
             unread,
             down: can_return || !at_bottom || self.timeline.misses_newer(),
             can_return,

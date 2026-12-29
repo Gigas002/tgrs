@@ -25,7 +25,10 @@ fn every_key_a_shortcut_uses_is_known() {
     for (chord, _) in tgrs_app::session::shortcuts::shortcuts() {
         let key = chord.rsplit('-').next().unwrap();
         let known = key.chars().count() == 1
-            || ["escape", "up", "down", "pageup", "pagedown"].contains(&key);
+            || [
+                "escape", "up", "down", "pageup", "pagedown", "tab", "home", "end",
+            ]
+            .contains(&key);
         assert!(known, "{chord}");
     }
 }

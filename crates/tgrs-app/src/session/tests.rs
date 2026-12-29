@@ -977,3 +977,47 @@ fn replace_media_routes_next_picked_file_to_edit_message_media() {
         [BackendCommand::ShowInFolder(99)]
     ));
 }
+
+#[test]
+fn search_filters_parse_sender_and_date_and_unread_reactions_jump() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::SearchMessages));
+    h.act(Action::SetOverlayInput(
+        "from:Alice after:2026-12-01 hello".into(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SearchMessagesFiltered { query, filter }]
+            if query == "hello" && filter.min_date.is_some()
+    ));
+
+    // Unread reactions corner counter + jump button.
+    h.session
+        .store
+        .chats()
+        .get_mut(&CHAT_ALICE)
+        .unwrap()
+        .unread_reaction_count = 3;
+    let vm = h.session.chat_vm(true).unwrap();
+    assert_eq!(vm.corner.reactions, 3);
+    let fx = h.act(Action::JumpNextUnreadReaction);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::JumpNextUnreadReaction(CHAT_ALICE)]
+    ));
+
+    // MRU chat switching (Ctrl+Tab) and edge jumps (Ctrl+Alt+Home/End).
+    h.act(Action::OpenChat(CHAT_ALICE));
+    h.act(Action::OpenChat(CHAT_RUST));
+    h.session.store.open_chat(CHAT_RUST);
+    let fx = h.act(Action::StepMruChat(true));
+    assert!(
+        fx.commands
+            .iter()
+            .any(|c| matches!(c, BackendCommand::OpenChat(CHAT_ALICE)))
+    );
+
+    // Ctrl+Q sets fx.quit.
+    assert!(h.act(Action::Quit).quit);
+}

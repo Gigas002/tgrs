@@ -1656,6 +1656,7 @@ impl MtprotoTransport for GrammersTransport {
                         last_read_outbox_message_id: i64::from(d.read_outbox_max_id),
                         unread_count: d.unread_count,
                         unread_mention_count: d.unread_mentions_count,
+                        unread_reaction_count: d.unread_reactions_count,
                         is_marked_as_unread: d.unread_mark,
                         is_muted,
                         is_blocked: false,
@@ -2863,6 +2864,7 @@ impl MtprotoTransport for GrammersTransport {
         chat_id: i64,
         topic: Option<MessageTopicRef>,
         query: String,
+        filter: tgrs_core::model::ChatSearchFilter,
         limit: i32,
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         Box::pin(async move {
@@ -2871,13 +2873,13 @@ impl MtprotoTransport for GrammersTransport {
                 .invoke(&tl::functions::messages::Search {
                     peer: self.resolve_input_peer(chat_id),
                     q: query,
-                    from_id: None,
+                    from_id: filter.sender_id.map(|id| self.resolve_input_peer(id)),
                     saved_peer_id: None,
                     saved_reaction: None,
                     top_msg_id: topic.map(topic_top_msg_id),
                     filter: tl::enums::MessagesFilter::InputMessagesFilterEmpty,
-                    min_date: 0,
-                    max_date: 0,
+                    min_date: filter.min_date.unwrap_or(0),
+                    max_date: filter.max_date.unwrap_or(0),
                     offset_id: 0,
                     add_offset: 0,
                     limit: limit.clamp(1, 100),
@@ -2931,6 +2933,30 @@ impl MtprotoTransport for GrammersTransport {
                 .invoke(&tl::functions::messages::GetUnreadMentions {
                     peer: self.resolve_input_peer(chat_id),
                     top_msg_id: topic.map(topic_top_msg_id),
+                    offset_id: 0,
+                    add_offset: 0,
+                    limit: 1,
+                    max_id: 0,
+                    min_id: 0,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(extract_messages(resp, chat_id, self).into_iter().next())
+        })
+    }
+
+    fn next_unread_reaction(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<Option<MessageEntry>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let resp = client
+                .invoke(&tl::functions::messages::GetUnreadReactions {
+                    peer: self.resolve_input_peer(chat_id),
+                    top_msg_id: topic.map(topic_top_msg_id),
+                    saved_peer_id: None,
                     offset_id: 0,
                     add_offset: 0,
                     limit: 1,
