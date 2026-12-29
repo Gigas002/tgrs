@@ -201,6 +201,12 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         limit: i32,
     ) -> BoxFuture<'_, Result<DialogsBatch, ClientError>>;
 
+    /// Drains any [`BasicGroupRecord`] / [`SupergroupRecord`] summaries discovered during
+    /// dialog loading so `Store` knows `is_forum`, `member_count`, and usernames upfront.
+    fn drain_discovered_groups(&self) -> (Vec<BasicGroupRecord>, Vec<SupergroupRecord>) {
+        (Vec::new(), Vec::new())
+    }
+
     /// Fetches message history for a chat or forum topic.
     fn get_history(
         &self,

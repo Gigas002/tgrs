@@ -36,15 +36,16 @@ use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    Audience, BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition,
-    ChatRecord, ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
-    InlineResultKind, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
-    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
-    NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
-    TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan,
-    TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
+    ChatPeerKind, ChatPosition, ChatRecord, ClientError, Destination, ForwardOrigin,
+    InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, Media, MediaFile,
+    MediaKind, MessageContentType, MessageEntry, MessageTopicRef, NotificationOption,
+    NotificationScope, NotificationSettings, NotificationTarget, OtherPrivacyRule, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, Reaction, ReportOption, ReportStep,
+    ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage,
+    TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind,
+    UserRecord, UserStatusKind,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -393,6 +394,25 @@ struct RegisteredFile {
     message_id: i32,
 }
 
+#[derive(Clone, Debug)]
+struct DialogCursor {
+    offset_date: i32,
+    offset_id: i32,
+    offset_peer: tl::enums::InputPeer,
+    exhausted: bool,
+}
+
+impl Default for DialogCursor {
+    fn default() -> Self {
+        Self {
+            offset_date: 0,
+            offset_id: 0,
+            offset_peer: tl::enums::InputPeer::Empty,
+            exhausted: false,
+        }
+    }
+}
+
 #[derive(Default)]
 struct PeerCache {
     /// `chat_id -> InputPeer` (for users, chats, and channels/supergroups).
@@ -408,6 +428,12 @@ struct PeerCache {
     files: HashMap<i32, RegisteredFile>,
     /// Stable string key -> assigned positive `file_id`.
     file_ids: HashMap<String, i32>,
+    /// Per-list pagination cursor for `messages.getDialogs` (>100 chats).
+    dialog_cursors: HashMap<TdChatList, DialogCursor>,
+    /// Basic group summaries discovered during the last `get_dialogs` call.
+    discovered_basic_groups: Vec<BasicGroupRecord>,
+    /// Supergroup/channel summaries (including `is_forum`) discovered during `get_dialogs`.
+    discovered_supergroups: Vec<SupergroupRecord>,
 }
 
 impl PeerCache {
@@ -1265,6 +1291,7 @@ impl MtprotoTransport for GrammersTransport {
             // Another account may sign in, with updates of its own
             *self.receiver.lock().await = None;
             *self.pool.lock().await = None;
+            self.peers.lock().unwrap().dialog_cursors.clear();
             let nowhere = SessionUpdateState::All(UpdatesState::default());
             self.session
                 .set_update_state(nowhere)
@@ -1289,6 +1316,17 @@ impl MtprotoTransport for GrammersTransport {
         limit: i32,
     ) -> BoxFuture<'_, Result<(Vec<ChatRecord>, Vec<UserRecord>), ClientError>> {
         Box::pin(async move {
+            let cursor = self
+                .peers
+                .lock()
+                .unwrap()
+                .dialog_cursors
+                .get(&chat_list)
+                .cloned()
+                .unwrap_or_default();
+            if cursor.exhausted {
+                return Ok((Vec::new(), Vec::new()));
+            }
             let client = self.ensure_client().await?;
             let folder_id = match chat_list {
                 TdChatList::Main => Some(0),
@@ -1296,27 +1334,59 @@ impl MtprotoTransport for GrammersTransport {
                 TdChatList::Folder(id) => Some(id),
             };
             let req = tl::functions::messages::GetDialogs {
-                exclude_pinned: false,
+                exclude_pinned: cursor.offset_id != 0,
                 folder_id,
-                offset_date: 0,
-                offset_id: 0,
-                offset_peer: tl::enums::InputPeer::Empty,
+                offset_date: cursor.offset_date,
+                offset_id: cursor.offset_id,
+                offset_peer: cursor.offset_peer,
                 limit: limit.clamp(1, 100),
                 hash: 0,
             };
             let resp = client.invoke(&req).await.map_err(map_invocation_error)?;
-            let (dialogs, messages, chats, users) = match resp {
+            let (is_slice, dialogs, messages, chats, users) = match resp {
                 tl::enums::messages::Dialogs::Dialogs(d) => {
-                    (d.dialogs, d.messages, d.chats, d.users)
+                    (false, d.dialogs, d.messages, d.chats, d.users)
                 }
-                tl::enums::messages::Dialogs::Slice(d) => (d.dialogs, d.messages, d.chats, d.users),
+                tl::enums::messages::Dialogs::Slice(d) => {
+                    (true, d.dialogs, d.messages, d.chats, d.users)
+                }
                 tl::enums::messages::Dialogs::NotModified(_) => {
+                    self.peers
+                        .lock()
+                        .unwrap()
+                        .dialog_cursors
+                        .entry(chat_list)
+                        .or_default()
+                        .exhausted = true;
                     return Ok((Vec::new(), Vec::new()));
                 }
             };
 
             let user_records = self.remember_users(&users);
             self.remember_chats(&chats);
+
+            // Populate BasicGroupRecord and SupergroupRecord (including `is_forum`) upfront
+            // so the UI immediately detects forum chats before `load_profile` is called.
+            {
+                let mut cache = self.peers.lock().unwrap();
+                for c in &chats {
+                    match c {
+                        tl::enums::Chat::Chat(g) => {
+                            cache.discovered_basic_groups.push(BasicGroupRecord {
+                                id: g.id,
+                                member_count: g.participants_count,
+                            });
+                        }
+                        tl::enums::Chat::Channel(ch) => {
+                            cache.discovered_supergroups.push(supergroup_record_from_tl(
+                                ch,
+                                ch.participants_count.unwrap_or(0),
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+            }
 
             let user_by_id: HashMap<i64, &UserRecord> =
                 user_records.iter().map(|u| (u.id, u)).collect();
@@ -1494,8 +1564,25 @@ impl MtprotoTransport for GrammersTransport {
                 }
             }
 
+            let next_cursor = compute_next_dialog_cursor(is_slice, &out_chats, |cid| {
+                self.resolve_input_peer(cid)
+            });
+            self.peers
+                .lock()
+                .unwrap()
+                .dialog_cursors
+                .insert(chat_list, next_cursor);
+
             Ok((out_chats, user_records))
         })
+    }
+
+    fn drain_discovered_groups(&self) -> (Vec<BasicGroupRecord>, Vec<SupergroupRecord>) {
+        let mut cache = self.peers.lock().unwrap();
+        (
+            std::mem::take(&mut cache.discovered_basic_groups),
+            std::mem::take(&mut cache.discovered_supergroups),
+        )
     }
 
     fn get_history(
@@ -2446,42 +2533,47 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<Vec<TopicEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let tl::enums::messages::ForumTopics::Topics(res) = client
-                .invoke(&tl::functions::messages::GetForumTopics {
-                    peer: self.resolve_input_peer(chat_id),
-                    q: None,
-                    icon_emoji_id: None,
-                    closed: None,
-                    offset_date: 0,
-                    offset_id: 0,
-                    offset_topic: 0,
-                    limit: 100,
-                })
-                .await
-                .map_err(map_invocation_error)?;
-            let mut out = Vec::with_capacity(res.topics.len());
-            for topic in res.topics {
-                if let tl::enums::ForumTopic::Topic(t) = topic {
-                    out.push(TopicEntry {
-                        chat_id,
-                        topic_id: t.id,
-                        name: t.title,
-                        is_general: t.id == 1,
-                        is_pinned: t.pinned,
-                        is_closed: t.closed,
-                        is_hidden: t.hidden,
-                        is_muted: match t.notify_settings {
-                            tl::enums::PeerNotifySettings::Settings(s) => is_muted(&s),
-                        },
-                        order: i64::from(t.date),
-                        unread_count: t.unread_count,
-                        unread_mention_count: t.unread_mentions_count,
-                        last_read_inbox_message_id: i64::from(t.read_inbox_max_id),
-                        last_read_outbox_message_id: i64::from(t.read_outbox_max_id),
-                        last_message: None,
-                        draft: String::new(),
-                    });
+            let peer = self.resolve_input_peer(chat_id);
+            let mut out = Vec::new();
+            let mut offset_date = 0i32;
+            let mut offset_id = 0i32;
+            let mut offset_topic = 0i32;
+
+            // Paginate through all forum topics (bounded to 20 pages / 2000 topics).
+            for _ in 0..20 {
+                let tl::enums::messages::ForumTopics::Topics(res) = client
+                    .invoke(&tl::functions::messages::GetForumTopics {
+                        peer: peer.clone(),
+                        q: None,
+                        icon_emoji_id: None,
+                        closed: None,
+                        offset_date,
+                        offset_id,
+                        offset_topic,
+                        limit: 100,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                self.remember_users(&res.users);
+                self.remember_chats(&res.chats);
+                let total_count = res.count.max(0) as usize;
+                let (page_topics, next_cursor) = decode_forum_topics_page(chat_id, res, Some(self));
+                if page_topics.is_empty() {
+                    break;
                 }
+                out.extend(page_topics);
+                if out.len() >= total_count {
+                    break;
+                }
+                let Some((nd, ni, nt)) = next_cursor else {
+                    break;
+                };
+                if (nd, ni, nt) == (offset_date, offset_id, offset_topic) {
+                    break;
+                }
+                offset_date = nd;
+                offset_id = ni;
+                offset_topic = nt;
             }
             Ok(out)
         })
@@ -3182,13 +3274,20 @@ impl MtprotoTransport for GrammersTransport {
                 let users = self.remember_users(&full.users);
                 let user = users.into_iter().find(|u| u.id == chat_id);
                 let tl::enums::UserFull::Full(uf) = full.full_user;
+                let bot_description = uf
+                    .bot_info
+                    .as_ref()
+                    .and_then(|tl::enums::BotInfo::Info(b)| b.description.clone())
+                    .unwrap_or_default();
+                let birthdate = uf.birthday.as_ref().map(format_tl_birthday);
                 Ok(LoadedProfile {
                     user,
                     user_full: Some((
                         chat_id,
                         UserFullRecord {
                             bio: uf.about.unwrap_or_default(),
-                            ..UserFullRecord::default()
+                            bot_description,
+                            birthdate,
                         },
                     )),
                     ..LoadedProfile::default()
@@ -3200,16 +3299,6 @@ impl MtprotoTransport for GrammersTransport {
                     .map_err(map_invocation_error)?;
                 self.remember_chats(&full.chats);
                 let group_id = bot_api_channel_id(chat_id).unwrap_or(-chat_id);
-                let (is_channel, username) = full
-                    .chats
-                    .iter()
-                    .find_map(|c| match c {
-                        tl::enums::Chat::Channel(ch) if ch.id == group_id => {
-                            Some((ch.broadcast, ch.username.clone().unwrap_or_default()))
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or((false, String::new()));
                 let (description, member_count) = match full.full_chat {
                     tl::enums::ChatFull::ChannelFull(cf) => {
                         (cf.about, cf.participants_count.unwrap_or(0))
@@ -3217,18 +3306,22 @@ impl MtprotoTransport for GrammersTransport {
                     tl::enums::ChatFull::Full(bf) => (bf.about, 0),
                     tl::enums::ChatFull::CommunityFull(_) => (String::new(), 0),
                 };
-                Ok(LoadedProfile {
-                    supergroup: Some(SupergroupRecord {
+                let supergroup = full
+                    .chats
+                    .iter()
+                    .find_map(|c| match c {
+                        tl::enums::Chat::Channel(ch) if ch.id == group_id => {
+                            Some(supergroup_record_from_tl(ch, member_count))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| SupergroupRecord {
                         id: group_id,
-                        is_channel,
                         member_count,
-                        active_usernames: if username.is_empty() {
-                            Vec::new()
-                        } else {
-                            vec![username]
-                        },
                         ..SupergroupRecord::default()
-                    }),
+                    });
+                Ok(LoadedProfile {
+                    supergroup: Some(supergroup),
                     supergroup_full: Some((
                         group_id,
                         SupergroupFullRecord {
@@ -3244,21 +3337,39 @@ impl MtprotoTransport for GrammersTransport {
                     .invoke(&tl::functions::messages::GetFullChat { chat_id: group_id })
                     .await
                     .map_err(map_invocation_error)?;
-                let description = match full.full_chat {
-                    tl::enums::ChatFull::Full(bf) => bf.about,
-                    tl::enums::ChatFull::ChannelFull(cf) => cf.about,
-                    tl::enums::ChatFull::CommunityFull(_) => String::new(),
+                self.remember_users(&full.users);
+                self.remember_chats(&full.chats);
+                let member_count = full
+                    .chats
+                    .iter()
+                    .find_map(|c| match c {
+                        tl::enums::Chat::Chat(g) if g.id == group_id => Some(g.participants_count),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                let (description, members) = match full.full_chat {
+                    tl::enums::ChatFull::Full(bf) => {
+                        let members = basic_group_members_from_tl(&bf.participants);
+                        (bf.about, members)
+                    }
+                    tl::enums::ChatFull::ChannelFull(cf) => (cf.about, Vec::new()),
+                    tl::enums::ChatFull::CommunityFull(_) => (String::new(), Vec::new()),
+                };
+                let effective_count = if member_count > 0 {
+                    member_count
+                } else {
+                    members.len() as i32
                 };
                 Ok(LoadedProfile {
                     basic_group: Some(BasicGroupRecord {
                         id: group_id,
-                        ..BasicGroupRecord::default()
+                        member_count: effective_count,
                     }),
                     basic_group_full: Some((
                         group_id,
                         BasicGroupFullRecord {
                             description,
-                            ..BasicGroupFullRecord::default()
+                            members,
                         },
                     )),
                     ..LoadedProfile::default()
@@ -3463,6 +3574,146 @@ impl MtprotoTransport for GrammersTransport {
             Ok(())
         })
     }
+}
+
+fn compute_next_dialog_cursor(
+    is_slice: bool,
+    chats: &[ChatRecord],
+    resolve_peer: impl Fn(i64) -> tl::enums::InputPeer,
+) -> DialogCursor {
+    if !is_slice || chats.is_empty() {
+        return DialogCursor {
+            exhausted: true,
+            ..DialogCursor::default()
+        };
+    }
+    let anchor = chats
+        .iter()
+        .rev()
+        .find(|c| !c.positions.iter().any(|p| p.is_pinned))
+        .or_else(|| chats.last());
+    let Some(chat) = anchor else {
+        return DialogCursor {
+            exhausted: true,
+            ..DialogCursor::default()
+        };
+    };
+    let (offset_date, offset_id) = chat
+        .last_message
+        .as_ref()
+        .map_or((0, 0), |m| (m.timestamp(), m.id() as i32));
+    DialogCursor {
+        offset_date,
+        offset_id,
+        offset_peer: resolve_peer(chat.id),
+        exhausted: false,
+    }
+}
+
+fn supergroup_record_from_tl(ch: &tl::types::Channel, member_count: i32) -> SupergroupRecord {
+    let mut active_usernames = Vec::new();
+    if let Some(u) = ch.username.as_ref().filter(|u| !u.is_empty()) {
+        active_usernames.push(u.clone());
+    }
+    if let Some(list) = &ch.usernames {
+        for tl::enums::Username::Username(item) in list {
+            if item.active
+                && !item.username.is_empty()
+                && !active_usernames.contains(&item.username)
+            {
+                active_usernames.push(item.username.clone());
+            }
+        }
+    }
+    SupergroupRecord {
+        id: ch.id,
+        active_usernames,
+        member_count,
+        is_forum: ch.forum,
+        is_channel: ch.broadcast,
+    }
+}
+
+fn basic_group_members_from_tl(
+    participants: &tl::enums::ChatParticipants,
+) -> Vec<BasicGroupMemberRecord> {
+    let tl::enums::ChatParticipants::Participants(p) = participants else {
+        return Vec::new();
+    };
+    p.participants
+        .iter()
+        .map(|entry| match entry {
+            tl::enums::ChatParticipant::Creator(c) => BasicGroupMemberRecord {
+                user_id: c.user_id,
+                role: Some(t!("store-owner").to_owned()),
+            },
+            tl::enums::ChatParticipant::Admin(a) => BasicGroupMemberRecord {
+                user_id: a.user_id,
+                role: Some(t!("store-admin").to_owned()),
+            },
+            tl::enums::ChatParticipant::Participant(m) => BasicGroupMemberRecord {
+                user_id: m.user_id,
+                role: None,
+            },
+        })
+        .collect()
+}
+
+fn format_tl_birthday(birthday: &tl::enums::Birthday) -> String {
+    let tl::enums::Birthday::Birthday(b) = birthday;
+    match b.year {
+        Some(year) if year > 0 => format!("{:02}.{:02}.{year:04}", b.day, b.month),
+        _ => format!("{:02}.{:02}", b.day, b.month),
+    }
+}
+
+fn decode_forum_topics_page(
+    chat_id: i64,
+    res: tl::types::messages::ForumTopics,
+    transport: Option<&GrammersTransport>,
+) -> (Vec<TopicEntry>, Option<(i32, i32, i32)>) {
+    let mut msg_by_id: HashMap<i32, MessageEntry> = HashMap::with_capacity(res.messages.len());
+    for m in &res.messages {
+        if let Some((_, entry)) = message_from_tl(m, Some(chat_id), transport) {
+            msg_by_id.insert(entry.id() as i32, entry);
+        }
+    }
+
+    let mut out = Vec::with_capacity(res.topics.len());
+    let mut last_cursor: Option<(i32, i32, i32)> = None;
+    for topic in res.topics {
+        if let tl::enums::ForumTopic::Topic(t) = topic {
+            let last_message = msg_by_id.get(&t.top_message).cloned();
+            let draft = match t.draft {
+                Some(tl::enums::DraftMessage::Message(d)) => d.message,
+                _ => String::new(),
+            };
+            let order_date = last_message
+                .as_ref()
+                .map_or(t.date, MessageEntry::timestamp);
+            last_cursor = Some((order_date, t.top_message, t.id));
+            out.push(TopicEntry {
+                chat_id,
+                topic_id: t.id,
+                name: t.title,
+                is_general: t.id == 1,
+                is_pinned: t.pinned,
+                is_closed: t.closed,
+                is_hidden: t.hidden,
+                is_muted: match t.notify_settings {
+                    tl::enums::PeerNotifySettings::Settings(s) => is_muted(&s),
+                },
+                order: i64::from(order_date),
+                unread_count: t.unread_count,
+                unread_mention_count: t.unread_mentions_count,
+                last_read_inbox_message_id: i64::from(t.read_inbox_max_id),
+                last_read_outbox_message_id: i64::from(t.read_outbox_max_id),
+                last_message,
+                draft,
+            });
+        }
+    }
+    (out, last_cursor)
 }
 
 fn unix_now() -> i64 {
@@ -5674,5 +5925,77 @@ mod tests {
             extract_sent_message_ids(&updates, &[2, 1, 99]),
             vec![Some(102), Some(101), None]
         );
+    }
+
+    #[test]
+    fn birthday_basic_group_members_and_dialog_cursor_pagination() {
+        let b_no_year: tl::enums::Birthday = tl::types::Birthday {
+            day: 5,
+            month: 9,
+            year: None,
+        }
+        .into();
+        assert_eq!(format_tl_birthday(&b_no_year), "05.09");
+        let b_year: tl::enums::Birthday = tl::types::Birthday {
+            day: 12,
+            month: 3,
+            year: Some(1995),
+        }
+        .into();
+        assert_eq!(format_tl_birthday(&b_year), "12.03.1995");
+
+        let participants = tl::enums::ChatParticipants::Participants(tl::types::ChatParticipants {
+            chat_id: 1,
+            participants: vec![
+                tl::types::ChatParticipantCreator {
+                    user_id: 10,
+                    rank: None,
+                }
+                .into(),
+                tl::types::ChatParticipantAdmin {
+                    user_id: 20,
+                    inviter_id: 10,
+                    date: 0,
+                    rank: None,
+                }
+                .into(),
+                tl::types::ChatParticipant {
+                    user_id: 30,
+                    inviter_id: 10,
+                    date: 0,
+                    rank: None,
+                }
+                .into(),
+            ],
+            version: 1,
+        });
+        let members = basic_group_members_from_tl(&participants);
+        assert_eq!(members.len(), 3);
+        assert_eq!(members[0].user_id, 10);
+        assert!(members[0].role.is_some());
+        assert_eq!(members[1].user_id, 20);
+        assert!(members[1].role.is_some());
+        assert_eq!(members[2].user_id, 30);
+        assert!(members[2].role.is_none());
+
+        let msg = MessageEntry::plain(55, TdMessageSender::User(1), "hi", 1_700_000_000);
+        let chat = ChatRecord {
+            id: 42,
+            title: "Alice".into(),
+            peer: ChatPeerKind::Private { user_id: 42 },
+            last_message: Some(msg),
+            ..ChatRecord::default()
+        };
+        let slice_cursor = compute_next_dialog_cursor(true, std::slice::from_ref(&chat), |_| {
+            tl::enums::InputPeer::Empty
+        });
+        assert!(!slice_cursor.exhausted);
+        assert_eq!(slice_cursor.offset_date, 1_700_000_000);
+        assert_eq!(slice_cursor.offset_id, 55);
+
+        let done_cursor = compute_next_dialog_cursor(false, std::slice::from_ref(&chat), |_| {
+            tl::enums::InputPeer::Empty
+        });
+        assert!(done_cursor.exhausted);
     }
 }

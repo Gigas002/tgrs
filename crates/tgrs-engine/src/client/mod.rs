@@ -833,6 +833,13 @@ impl Requests {
                     let _ = self.shared.db.upsert_chat(&chat, now).await;
                     self.shared.store.upsert_chat(chat);
                 }
+                let (basic_groups, supergroups) = self.shared.transport.drain_discovered_groups();
+                for bg in basic_groups {
+                    self.shared.store.basic_groups().insert(bg.id, bg);
+                }
+                for sg in supergroups {
+                    self.shared.store.supergroups().insert(sg.id, sg);
+                }
                 self.shared.emit(vec![Notification::ChatListChanged]);
                 has_more
             }
