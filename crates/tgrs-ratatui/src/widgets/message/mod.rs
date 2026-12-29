@@ -42,6 +42,7 @@ struct ContentStyle {
     link: Option<Style>,
     mention: Option<Style>,
     code: Option<Style>,
+    spoiler_revealed: bool,
 }
 
 impl From<Style> for ContentStyle {
@@ -54,12 +55,13 @@ impl From<Style> for ContentStyle {
 }
 
 impl ContentStyle {
-    fn message_body(theme: &Theme) -> Self {
+    fn message_body(theme: &Theme, spoiler_revealed: bool) -> Self {
         Self {
             base: theme.style(HighlightGroup::MessageBody),
             link: Some(theme.style(HighlightGroup::MessageLink)),
             mention: Some(theme.style(HighlightGroup::MentionOther)),
             code: Some(theme.style(HighlightGroup::InlineCode)),
+            spoiler_revealed,
         }
     }
 
@@ -85,7 +87,10 @@ impl ContentStyle {
             (text.italic, Modifier::ITALIC),
             (text.underline, Modifier::UNDERLINED),
             (text.strikethrough, Modifier::CROSSED_OUT),
-            (text.dim || text.spoiler, Modifier::DIM),
+            (
+                text.dim || (text.spoiler && !self.spoiler_revealed),
+                Modifier::DIM,
+            ),
         ] {
             if enabled {
                 modifier.insert(flag);
@@ -93,6 +98,26 @@ impl ContentStyle {
         }
         style.add_modifier(modifier)
     }
+
+    fn masks(&self, text: TextStyle) -> bool {
+        text.spoiler && !self.spoiler_revealed
+    }
+}
+
+/// Replaces non-whitespace characters with width-matched block glyphs (`░`) to obscure a spoiler.
+fn mask_spoiler(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '\n' || c.is_whitespace() {
+            out.push(c);
+        } else {
+            let cols = c.width().unwrap_or(1).max(1);
+            for _ in 0..cols {
+                out.push('░');
+            }
+        }
+    }
+    out
 }
 
 /// A message in full, as plain values: the pinned messages popup's.
@@ -239,9 +264,14 @@ fn wrap_text_lines(
             let mut current_line = Line::default();
 
             for span in line.iter() {
-                if span.text.contains('\n') {
+                let text = if content_style.masks(span.style) {
+                    mask_spoiler(&span.text)
+                } else {
+                    span.text.clone()
+                };
+                if text.contains('\n') {
                     // Split this span on newlines
-                    let parts: Vec<&str> = span.text.split('\n').collect();
+                    let parts: Vec<&str> = text.split('\n').collect();
                     for (i, part) in parts.iter().enumerate() {
                         if i > 0 {
                             // Push current line and start a new one
@@ -255,10 +285,9 @@ fn wrap_text_lines(
                         }
                     }
                 } else {
-                    current_line.spans.push(Span::styled(
-                        span.text.clone(),
-                        content_style.merge(span.style),
-                    ));
+                    current_line
+                        .spans
+                        .push(Span::styled(text, content_style.merge(span.style)));
                 }
             }
 
@@ -288,6 +317,8 @@ fn wrap_text_lines(
 
             // Wrap non-blank lines, handling newlines within spans
             for span in line.iter() {
+                let hidden = content_style.masks(span.style);
+                let style = content_style.merge(span.style);
                 for c in span.text.chars() {
                     // Handle newline characters by starting a new line
                     if c == '\n' {
@@ -303,9 +334,12 @@ fn wrap_text_lines(
                         lines.push(std::mem::take(&mut current_line));
                         current_line_width = 0;
                     }
-                    current_line
-                        .spans
-                        .push(Span::styled(c.to_string(), content_style.merge(span.style)));
+                    let rendered = if hidden && !c.is_whitespace() {
+                        "░".repeat(w.max(1))
+                    } else {
+                        c.to_string()
+                    };
+                    current_line.spans.push(Span::styled(rendered, style));
                     current_line_width += w;
                 }
             }
@@ -334,6 +368,8 @@ pub struct MessageRow {
     pub reply_target: bool,
     /// Rows left blank for the image preview, drawn over them later.
     pub preview_rows: u16,
+    /// Whether spoiler spans in this message are revealed.
+    pub spoiler_revealed: bool,
 }
 
 /// The lines of one message, and where its preview rows start.
@@ -344,11 +380,15 @@ pub struct MessageLines {
     pub preview_row: Option<u16>,
 }
 
-/// Whether `entry` starts a new sender group after `previous`.
-pub fn starts_author_group(previous: Option<&MessageEntry>, entry: &MessageEntry) -> bool {
+/// Whether `entry` starts a new sender group after `previous` with gap limit `max_gap_secs`.
+pub fn starts_author_group(
+    previous: Option<&MessageEntry>,
+    entry: &MessageEntry,
+    max_gap_secs: i32,
+) -> bool {
     previous.is_none_or(|previous| {
         previous.sender_id() != entry.sender_id()
-            || entry.timestamp() - previous.timestamp() >= AUTHOR_GROUP_MAX_GAP_SECS
+            || entry.timestamp() - previous.timestamp() >= max_gap_secs
             || local_date(previous.timestamp()) != local_date(entry.timestamp())
     })
 }
@@ -372,12 +412,18 @@ pub struct Props {
     pub unread_divider: bool,
     /// The author line, first in a sender's group.
     pub header: Option<Header>,
+    /// `Forwarded from <origin>` line, when the message was forwarded.
+    pub forwarded_from: Option<String>,
     /// What it replies to.
     pub reply: Option<Reply>,
     /// The media's label.
     pub attachment: Option<String>,
     /// Its text (a media message's caption).
     pub text: Vec<TextLine>,
+    /// Whether spoiler spans in `text` are currently revealed.
+    pub spoiler_revealed: bool,
+    /// Compact link-preview lines under the message text.
+    pub link_preview: Option<LinkPreviewLines>,
     /// Rows left blank for the image preview, drawn over them later.
     pub preview_rows: u16,
     /// Whether it's pinned.
@@ -416,6 +462,15 @@ pub struct Reply {
     pub preview: String,
 }
 
+/// Compact link-preview metadata drawn under a message with a web preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPreviewLines {
+    /// Site name and/or page title (or URL fallback).
+    pub header: String,
+    /// Short single-line description snippet, if any.
+    pub description: String,
+}
+
 /// A reaction, like `👍 3`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chip {
@@ -442,6 +497,25 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
         ),
         _ => (None, entry.content().to_vec()),
     };
+    let forwarded_from = entry.forward_origin().map(|origin| {
+        t!(
+            "bubble-forwarded-from",
+            name = store.forward_origin_label(origin)
+        )
+    });
+    let link_preview = entry.link_preview().and_then(|preview| {
+        let header = match (preview.site_name.trim(), preview.title.trim()) {
+            ("", "") => preview.url.trim().to_owned(),
+            (site, "") => site.to_owned(),
+            ("", title) => title.to_owned(),
+            (site, title) => format!("{site} · {title}"),
+        };
+        let description = tgrs_core::model::one_line(preview.description.trim(), content_width);
+        (!header.is_empty() || !description.is_empty()).then_some(LinkPreviewLines {
+            header,
+            description,
+        })
+    });
     Props {
         date: row.new_day.then(|| {
             local_time(entry.timestamp())
@@ -456,9 +530,12 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
             edited: entry.is_edited(),
             read: myself.then(|| entry.id() <= store.last_read_outbox_message_id()),
         }),
+        forwarded_from,
         reply: reply(entry, app_context, content_width),
         attachment,
         text,
+        spoiler_revealed: row.spoiler_revealed,
+        link_preview,
         preview_rows: row.preview_rows,
         pinned: entry.is_pinned(),
         reactions: entry
@@ -531,6 +608,12 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
     if let Some(header) = &props.header {
         body.push(header_spans(header, theme, content_width));
     }
+    if let Some(forwarded) = &props.forwarded_from {
+        body.push(vec![Span::styled(
+            truncate_display_width(forwarded, content_width),
+            theme.style(HighlightGroup::MessageSecondary),
+        )]);
+    }
     if let Some(reply) = &props.reply {
         body.push(reply_spans(reply, theme, content_width));
     }
@@ -543,12 +626,34 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
     body.extend(
         wrap_text_lines(
             &props.text,
-            &ContentStyle::message_body(theme),
+            &ContentStyle::message_body(theme, props.spoiler_revealed),
             content_width as i32,
         )
         .into_iter()
         .map(|line| line.spans),
     );
+    if let Some(preview) = &props.link_preview {
+        let bar = Span::styled("▎ ", theme.style(HighlightGroup::MessageLink));
+        let inner_w = content_width.saturating_sub(2).max(1);
+        if !preview.header.is_empty() {
+            body.push(vec![
+                bar.clone(),
+                Span::styled(
+                    truncate_display_width(&preview.header, inner_w),
+                    theme.style(HighlightGroup::MessageLink),
+                ),
+            ]);
+        }
+        if !preview.description.is_empty() {
+            body.push(vec![
+                bar,
+                Span::styled(
+                    truncate_display_width(&preview.description, inner_w),
+                    theme.style(HighlightGroup::MessageSecondary),
+                ),
+            ]);
+        }
+    }
     let preview_row = (props.preview_rows > 0).then_some(body.len());
     body.extend(std::iter::repeat_with(Vec::new).take(usize::from(props.preview_rows)));
     body.extend(reaction_lines(props, theme, content_width));

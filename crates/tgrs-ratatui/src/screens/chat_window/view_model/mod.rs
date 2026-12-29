@@ -143,12 +143,14 @@ fn laid_out(window: &ChatWindow, list: Rect, loading: bool) -> (Vec<message::Pro
     let app_context = &window.app_context;
     let store = app_context.store();
     let messages = &window.message_list;
-    let reply_to = app_context
-        .session()
-        .composer
-        .reply_to
-        .as_ref()
-        .map(|(id, _)| *id);
+    let (reply_to, group_gap, revealed_spoilers) = {
+        let session = app_context.session();
+        (
+            session.composer.reply_to.as_ref().map(|(id, _)| *id),
+            session.config().group_gap,
+            session.timeline.revealed_spoilers.clone(),
+        )
+    };
     let me = store.me();
     let last_read_inbox = store.last_read_inbox_message_id();
     let first_unread = (last_read_inbox != 0)
@@ -176,13 +178,15 @@ fn laid_out(window: &ChatWindow, list: Rect, loading: bool) -> (Vec<message::Pro
             let previous = index.checked_sub(1).and_then(|index| messages.get(index));
             let next = messages.get(index + 1);
             let row = MessageRow {
-                show_header: message::starts_author_group(previous, entry),
-                bottom_gap: next.is_none_or(|next| message::starts_author_group(Some(entry), next)),
+                show_header: message::starts_author_group(previous, entry, group_gap),
+                bottom_gap: next
+                    .is_none_or(|next| message::starts_author_group(Some(entry), next, group_gap)),
                 new_day: message::starts_new_day(previous, entry),
                 first_unread: first_unread == Some(index),
                 selected: selected == Some(index),
                 reply_target: reply_to == Some(entry.id()),
                 preview_rows: ChatWindow::preview_rows(app_context.media(), entry),
+                spoiler_revealed: revealed_spoilers.contains(&entry.id()),
             };
             message::props(entry, row, app_context, list.width)
         })

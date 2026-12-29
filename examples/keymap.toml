@@ -187,6 +187,8 @@ keymap = [
   { keys = ["x"], command = "open_message_media", description = "Open media in the default application"},
   # Save the media or file to the download directory (app.download_dir)
   { keys = ["s"], command = "download_message_media", description = "Download media or file"},
+  # Reveal or hide spoilers in the selected message
+  { keys = ["S"], command = "toggle_message_spoiler", description = "Reveal or hide spoilers in the selected message"},
   # Move focus to the prompt and set its state to search messages in the chat window.
   { keys = ["alt+r"], command = "chat_window_search", description = "Focus on prompt to start searching messages"},
   # Back to the message a jump started from, else down to the newest one.
