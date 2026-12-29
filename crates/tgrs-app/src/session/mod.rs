@@ -1678,6 +1678,7 @@ impl Session {
         let start = self.timeline.messages.len().saturating_sub(window);
         let mut files = Vec::new();
         let mut animations = Vec::new();
+        let me = self.store.me();
         for msg in &self.timeline.messages[start..] {
             let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
             let preview = msg.media().and_then(|m| m.inline_preview());
@@ -1685,6 +1686,11 @@ impl Session {
                 if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
                     files.push((file.id, file.local_path.clone()));
                 }
+            }
+            if msg.sender_id() != me
+                && let Some(photo) = self.store.sender_photo(msg.sender())
+            {
+                files.push((photo.id, photo.local_path));
             }
             if let Some(media) = msg.media()
                 && !self.config.low_memory

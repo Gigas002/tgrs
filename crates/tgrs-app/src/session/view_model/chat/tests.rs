@@ -54,6 +54,7 @@ fn a_day_in_full_has_its_year_when_it_is_long_ago() {
             TimelineRow::DateDivider(String::new()),
             TimelineRow::Message {
                 msg_index: 0,
+                album_indices: Vec::new(),
                 is_grouped: false,
                 is_last_in_group: true,
             },

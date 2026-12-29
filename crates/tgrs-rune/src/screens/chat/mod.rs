@@ -13,7 +13,10 @@ use tgrs_app::{
                 ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
                 no_chat,
             },
-            message::{BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm, ReplyVm},
+            message::{
+                ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm,
+                MessageVm, ReplyVm,
+            },
         },
     },
     theme::{
@@ -253,8 +256,19 @@ impl TelegramApp {
             line = line.justify_end();
         }
         if m.avatar_column {
+            let pic = m
+                .show_avatar
+                .then(|| {
+                    m.sender_avatar
+                        .as_deref()
+                        .and_then(|p| self.picture(p, Size::message_avatar()))
+                })
+                .flatten();
             let face = Avatar {
-                face: Face::Text(&m.initials),
+                face: match &pic {
+                    Some(p) => Face::Picture(p.pixels()),
+                    None => Face::Text(&m.initials),
+                },
                 color: P::peer(m.sender_seed),
                 online: false,
             };
@@ -336,7 +350,9 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(reply_quote(m, reply));
         }
-        if let Some(media) = &m.media {
+        if !m.album.is_empty() {
+            self.album(&m.album, width, &mut parts);
+        } else if let Some(media) = &m.media {
             self.media(m.id, media, width, &mut parts);
         }
         if !m.text.text.is_empty() && !m.bare {
@@ -376,6 +392,53 @@ impl TelegramApp {
         }
         parts.push(meta(m).key("meta"));
         parts
+    }
+
+    fn album(&self, rows: &[Vec<AlbumTileVm>], width: f32, parts: &mut Vec<El>) {
+        let mut grid = col().gap(ALBUM_TILE_GAP);
+        for (r_idx, tile_row) in rows.iter().enumerate() {
+            let raw_w: f32 = tile_row.iter().map(|t| t.width).sum::<f32>()
+                + ALBUM_TILE_GAP * (tile_row.len().saturating_sub(1) as f32);
+            let scale = if raw_w > width && raw_w > 0.0 {
+                width / raw_w
+            } else {
+                1.0
+            };
+            let mut row_el = row().gap(ALBUM_TILE_GAP).key(format!("album-row-{r_idx}"));
+            for tile in tile_row {
+                let w = (tile.width * scale).max(40.0);
+                let h = (tile.height * scale).max(40.0);
+                let image = match (&tile.media.image, &tile.media.minithumbnail) {
+                    (Some(path), _) => self.picture(path, w.max(h)),
+                    (None, Some(base64)) => self.minithumbnail(tile.message_id, base64),
+                    (None, None) => None,
+                };
+                let tile_el = if let Some(image) = image {
+                    cover(image.pixels(), w, h, 6.0)
+                } else {
+                    el().w(w)
+                        .h(h)
+                        .radius(6.0)
+                        .fill(P::surface_elevated())
+                        .items_center()
+                        .justify_center()
+                        .child(line(
+                            tile.media.kind.label(),
+                            Size::small(),
+                            P::text_secondary(),
+                        ))
+                };
+                let open = Action::Message(MessageOp::OpenMedia, tile.message_id);
+                row_el = row_el.child(
+                    pressable(tile_el)
+                        .key(format!("album-tile-{}", tile.message_id))
+                        .label(t!("gui-open"))
+                        .on_press(run(open)),
+                );
+            }
+            grid = grid.child(row_el);
+        }
+        parts.push(grid.key("album"));
     }
 
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {

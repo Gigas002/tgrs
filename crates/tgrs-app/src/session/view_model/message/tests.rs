@@ -194,3 +194,87 @@ fn inline_entities_code_block_copy_and_expandable_blockquote_work() {
     let v2 = h.session.message_vm(&msg, false, true, false);
     assert!(v2.blockquotes[0].expanded);
 }
+
+#[test]
+fn album_mosaic_partitions_all_items_within_max_width() {
+    for count in 2..=10 {
+        let dims: Vec<(i32, i32)> = (0..count).map(|i| (800 + i * 50, 600)).collect();
+        let rows = album_mosaic(&dims, 340.0);
+        let mut seen = Vec::new();
+        for row in &rows {
+            let row_w: f32 = row.iter().map(|(_, w, _)| *w).sum::<f32>()
+                + ALBUM_TILE_GAP * (row.len().saturating_sub(1) as f32);
+            assert!(
+                row_w <= 344.0,
+                "count={count} row width {row_w} exceeded max"
+            );
+            for &(idx, w, h) in row {
+                assert!(w >= 48.0 && h >= 72.0);
+                seen.push(idx);
+            }
+        }
+        assert_eq!(seen, (0..count as usize).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
+    use tgrs_core::model::{Media, MediaFile, MediaKind, UserKind, UserRecord};
+
+    let mut h = Harness::new();
+    let avatar_file = MediaFile {
+        id: 888,
+        local_path: "/tmp/alice-avatar.jpg".into(),
+        is_downloaded: true,
+        size: 4096,
+    };
+    h.session.store.users().insert(
+        2,
+        UserRecord {
+            id: 2,
+            first_name: "Alice".into(),
+            kind: UserKind::Regular,
+            photo: Some(avatar_file),
+            ..UserRecord::default()
+        },
+    );
+    h.session
+        .media
+        .ready(888, PathBuf::from("/tmp/alice-avatar.jpg"));
+
+    let make_photo = |id: i64| {
+        let media = Media {
+            kind: MediaKind::Photo,
+            file: MediaFile {
+                id: id as i32,
+                local_path: String::new(),
+                is_downloaded: false,
+                size: 2048,
+            },
+            file_name: format!("pic{id}.jpg"),
+            mime_type: "image/jpeg".into(),
+            duration_secs: 0,
+            width: 800,
+            height: 600,
+            preview: None,
+            thumbnail: None,
+            minithumbnail: None,
+        };
+        MessageEntry::with_media(id, TdMessageSender::User(2), media, 1_797_314_500)
+            .with_media_album_id(Some(999))
+    };
+    let m1 = make_photo(201);
+    let m2 = make_photo(202);
+    let vm = h
+        .session
+        .message_vm_with_album(&m1, &[&m1, &m2], false, true, true);
+    assert_eq!(
+        vm.sender_avatar,
+        Some(PathBuf::from("/tmp/alice-avatar.jpg"))
+    );
+    assert!(vm.media.is_none());
+    assert_eq!(vm.album.len(), 1);
+    assert_eq!(vm.album[0].len(), 2);
+    assert_eq!(vm.album[0][0].message_id, 201);
+    assert_eq!(vm.album[0][1].message_id, 202);
+}

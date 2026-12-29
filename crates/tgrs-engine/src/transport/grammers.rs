@@ -783,28 +783,63 @@ impl GrammersTransport {
     }
 
     fn remember_users(&self, users: &[tl::enums::User]) -> Vec<UserRecord> {
-        let mut cache = self.peers.lock().unwrap();
         let mut records = Vec::with_capacity(users.len());
-        for user in users {
-            if let tl::enums::User::User(u) = user {
-                if u.is_self {
-                    self.set_my_user_id(u.id);
+        let mut photo_inputs = Vec::new();
+        {
+            let mut cache = self.peers.lock().unwrap();
+            for user in users {
+                if let tl::enums::User::User(u) = user {
+                    if u.is_self {
+                        self.set_my_user_id(u.id);
+                    }
+                    let idx = records.len();
+                    records.push(user_from_tl(u));
+                    if let Some(tl::enums::UserProfilePhoto::Photo(p)) = &u.photo {
+                        let hash = u
+                            .access_hash
+                            .or_else(|| cache.user_hashes.get(&u.id).copied())
+                            .unwrap_or(0);
+                        photo_inputs.push((idx, u.id, hash, p.dc_id, p.photo_id));
+                    }
+                    // The hash of a `min` user isn't valid everywhere
+                    if u.min && cache.user_hashes.contains_key(&u.id) {
+                        continue;
+                    }
+                    let hash = u.access_hash.unwrap_or(0);
+                    cache.user_hashes.insert(u.id, hash);
+                    cache.input_peers.insert(
+                        u.id,
+                        tl::enums::InputPeer::User(tl::types::InputPeerUser {
+                            user_id: u.id,
+                            access_hash: hash,
+                        }),
+                    );
                 }
-                records.push(user_from_tl(u));
-                // The hash of a `min` user isn't valid everywhere
-                if u.min && cache.user_hashes.contains_key(&u.id) {
-                    continue;
-                }
-                let hash = u.access_hash.unwrap_or(0);
-                cache.user_hashes.insert(u.id, hash);
-                cache.input_peers.insert(
-                    u.id,
-                    tl::enums::InputPeer::User(tl::types::InputPeerUser {
-                        user_id: u.id,
-                        access_hash: hash,
-                    }),
-                );
             }
+        }
+        for (idx, user_id, access_hash, dc_id, photo_id) in photo_inputs {
+            let peer = tl::enums::InputPeer::User(tl::types::InputPeerUser {
+                user_id,
+                access_hash,
+            });
+            let key = format!("avatar:u:{user_id}:{photo_id}");
+            let file = self.register_file(
+                &key,
+                RegisteredFile {
+                    dc_id,
+                    location: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+                        tl::types::InputPeerPhotoFileLocation {
+                            big: false,
+                            peer,
+                            photo_id,
+                        },
+                    ),
+                    total_size: 0,
+                    chat_id: user_id,
+                    message_id: 0,
+                },
+            );
+            records[idx].photo = Some(file);
         }
         records
     }
@@ -4434,6 +4469,7 @@ fn user_from_tl(u: &tl::types::User) -> UserRecord {
         phone_number: u.phone.clone().unwrap_or_default(),
         status,
         kind,
+        photo: None,
     }
 }
 
@@ -5278,6 +5314,9 @@ fn message_from_tl(
                 e.set_is_edited(m.edit_date.is_some());
                 e
             };
+            if let Some(grouped_id) = m.grouped_id {
+                entry = entry.with_media_album_id(Some(grouped_id));
+            }
             if let Some(tl::enums::MessageReplyHeader::Header(rh)) = &m.reply_to
                 && let Some(reply_id) = rh.reply_to_msg_id
             {

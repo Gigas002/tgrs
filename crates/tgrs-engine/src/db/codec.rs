@@ -521,6 +521,8 @@ pub(crate) struct StoredMessage {
     pub can_be_forwarded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_album_id: Option<i64>,
 }
 
 impl From<&MessageEntry> for StoredMessage {
@@ -548,6 +550,7 @@ impl From<&MessageEntry> for StoredMessage {
             reactions: m.reactions().iter().map(Into::into).collect(),
             can_be_forwarded: m.can_be_forwarded(),
             expires_at: m.expires_at(),
+            media_album_id: m.media_album_id(),
         }
     }
 }
@@ -579,6 +582,7 @@ impl From<StoredMessage> for MessageEntry {
         )
         .with_forward_origin(m.forward_origin.map(Into::into))
         .with_expires_at(m.expires_at)
+        .with_media_album_id(m.media_album_id)
     }
 }
 
@@ -819,6 +823,8 @@ pub(crate) struct StoredUser {
     pub phone_number: String,
     pub status: StoredUserStatus,
     pub kind: StoredUserKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<StoredMediaFile>,
 }
 
 impl From<&UserRecord> for StoredUser {
@@ -832,6 +838,7 @@ impl From<&UserRecord> for StoredUser {
             phone_number: u.phone_number.clone(),
             status: u.status.into(),
             kind: u.kind.into(),
+            photo: u.photo.as_ref().map(Into::into),
         }
     }
 }
@@ -847,6 +854,7 @@ impl From<StoredUser> for UserRecord {
             phone_number: u.phone_number,
             status: u.status.into(),
             kind: u.kind.into(),
+            photo: u.photo.map(Into::into),
         }
     }
 }

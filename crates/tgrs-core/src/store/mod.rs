@@ -13,10 +13,10 @@ use tgrs_i18n::t;
 use crate::model::{
     ActivityKind, BasicGroupFullRecord, BasicGroupRecord, ChatActivity, ChatKind, ChatListEntry,
     ChatPeerKind, ChatPosition, ChatRecord, ChatState, FileProgress, ForwardOrigin, Media,
-    MemberPreview, MessageAlert, MessageEntry, MessageTopicRef, OrderedChat, Profile, ProfileEdit,
-    ProfileSource, SponsoredMessage, SupergroupFullRecord, SupergroupRecord, TdChatList,
-    TdMessageSender, TopicEntry, TopicInfoUpdate, TopicStateUpdate, Transfer, TransferPurpose,
-    TransferState, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    MediaFile, MemberPreview, MessageAlert, MessageEntry, MessageTopicRef, OrderedChat, Profile,
+    ProfileEdit, ProfileSource, SponsoredMessage, SupergroupFullRecord, SupergroupRecord,
+    TdChatList, TdMessageSender, TopicEntry, TopicInfoUpdate, TopicStateUpdate, Transfer,
+    TransferPurpose, TransferState, UserFullRecord, UserKind, UserRecord, UserStatusKind,
     ids::{AtomicChatId, ChatId},
     profile::member_count_text,
 };
@@ -481,6 +481,20 @@ impl Store {
         match sender {
             TdMessageSender::User(user_id) => self.users().get(&user_id).map(UserRecord::full_name),
             TdMessageSender::Chat(chat_id) => self.name_from_chats(chat_id),
+        }
+    }
+
+    /// A user's or chat's small profile photo, for incoming message avatars.
+    pub fn sender_photo(&self, sender: TdMessageSender) -> Option<MediaFile> {
+        match sender {
+            TdMessageSender::User(user_id) => self
+                .users()
+                .get(&user_id)
+                .and_then(|u| u.photo.clone())
+                .or_else(|| self.chats().get(&user_id).and_then(|c| c.photo.clone())),
+            TdMessageSender::Chat(chat_id) => {
+                self.chats().get(&chat_id).and_then(|c| c.photo.clone())
+            }
         }
     }
 

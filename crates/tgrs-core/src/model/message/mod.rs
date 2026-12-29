@@ -666,6 +666,8 @@ pub struct MessageEntry {
     can_be_forwarded: bool,
     /// When the chat's auto-delete timer deletes it, in unix time.
     expires_at: Option<i32>,
+    /// Shared Telegram grouped media album identifier (`grouped_id` / `media_album_id`), if any.
+    media_album_id: Option<i64>,
 }
 
 impl MessageEntry {
@@ -685,6 +687,7 @@ impl MessageEntry {
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
+            media_album_id: None,
         }
     }
 
@@ -717,7 +720,19 @@ impl MessageEntry {
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
+            media_album_id: None,
         }
+    }
+
+    /// Attaches a grouped media album identifier (`grouped_id` / `media_album_id`).
+    pub fn with_media_album_id(mut self, media_album_id: Option<i64>) -> Self {
+        self.media_album_id = media_album_id.filter(|&id| id != 0);
+        self
+    }
+
+    /// Grouped media album identifier, when this message belongs to a multi-item album.
+    pub fn media_album_id(&self) -> Option<i64> {
+        self.media_album_id
     }
 
     /// Attaches a forward origin header to this message entry.
@@ -990,6 +1005,7 @@ impl MessageEntry {
             reactions,
             can_be_forwarded,
             expires_at: None,
+            media_album_id: None,
         }
     }
 

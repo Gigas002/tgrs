@@ -83,6 +83,7 @@ async fn run_shared_storage_suite(db: EngineDb) {
             expires: 1_700_000_999,
         },
         kind: UserKind::Regular,
+        photo: None,
     };
     db.upsert_user(&alice, 1_700_000_010).await.unwrap();
     assert_eq!(db.load_users().await.unwrap(), vec![alice]);
@@ -346,6 +347,7 @@ async fn assert_encrypted_payloads_never_leak_plaintext(db: EngineDb, db_path: &
             phone_number: "+15551234567".into(),
             status: UserStatusKind::Empty,
             kind: UserKind::Regular,
+            photo: None,
         },
         1_700_000_000,
     )

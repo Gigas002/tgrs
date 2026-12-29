@@ -530,10 +530,16 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
     let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
     let (attachment, text) = match entry.content_type() {
         // The first line is the media summary, replaced by the label
-        MessageContentType::Media(media) => (
-            Some(attachment_label(media)),
-            entry.content().get(1..).unwrap_or_default().to_vec(),
-        ),
+        MessageContentType::Media(media) => {
+            let mut label = attachment_label(media);
+            if entry.media_album_id().is_some() {
+                label.push_str(&format!(" · {}", t!("tui-message-album")));
+            }
+            (
+                Some(label),
+                entry.content().get(1..).unwrap_or_default().to_vec(),
+            )
+        }
         _ => (None, entry.content().to_vec()),
     };
     let forwarded_from = entry.forward_origin().map(|origin| {

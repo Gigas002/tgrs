@@ -23,6 +23,7 @@ fn layout(last_read_inbox: i64) -> RowLayout {
 fn message_row(idx: usize, is_grouped: bool, is_last_in_group: bool) -> TimelineRow {
     TimelineRow::Message {
         msg_index: idx,
+        album_indices: Vec::new(),
         is_grouped,
         is_last_in_group,
     }
@@ -214,4 +215,56 @@ fn newer_messages_are_missing_only_after_a_jump_back() {
     t.clear_for_chat_switch();
     t.refresh(vec![msg(5, ALICE, BASE)], &layout(0));
     assert!(!t.misses_newer());
+}
+
+#[test]
+fn consecutive_media_with_same_album_id_fold_into_one_row_and_row_of_finds_every_tile() {
+    use tgrs_core::model::{Media, MediaFile, MediaKind};
+
+    let photo = |id: i64, album_id: i64| {
+        let m = Media {
+            kind: MediaKind::Photo,
+            file: MediaFile {
+                id: id as i32,
+                local_path: String::new(),
+                is_downloaded: false,
+                size: 1024,
+            },
+            file_name: format!("p{id}.jpg"),
+            mime_type: "image/jpeg".into(),
+            duration_secs: 0,
+            width: 800,
+            height: 600,
+            preview: None,
+            thumbnail: None,
+            minithumbnail: None,
+        };
+        MessageEntry::with_media(id, TdMessageSender::User(ALICE), m, BASE + id as i32)
+            .with_media_album_id(Some(album_id))
+    };
+    let mut t = TimelineState::default();
+    t.refresh(
+        vec![
+            photo(10, 777),
+            photo(11, 777),
+            photo(12, 777),
+            msg(13, ALICE, BASE + 20),
+        ],
+        &layout(0),
+    );
+    // DateDivider + 1 folded album row + 1 text message row
+    assert_eq!(t.rows.len(), 3);
+    assert_eq!(
+        t.rows[1],
+        TimelineRow::Message {
+            msg_index: 0,
+            album_indices: vec![0, 1, 2],
+            is_grouped: false,
+            is_last_in_group: false,
+        }
+    );
+    assert_eq!(t.row_of(10), Some(1));
+    assert_eq!(t.row_of(11), Some(1));
+    assert_eq!(t.row_of(12), Some(1));
+    assert_eq!(t.row_of(13), Some(2));
 }

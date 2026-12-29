@@ -28,6 +28,8 @@ pub enum TimelineRow {
     Message {
         /// Index into [`TimelineState::messages`].
         msg_index: usize,
+        /// All indices belonging to this grouped media album when `len() > 1`; empty for single messages.
+        album_indices: Vec<usize>,
         /// Continues a group of the same sender (no avatar or name above it).
         is_grouped: bool,
         /// Ends a group of the same sender (anchors an incoming avatar).
@@ -72,7 +74,7 @@ pub enum TimelineChange {
 enum RowKey {
     Day(String),
     Unread,
-    Message(i64),
+    Message(i64, usize),
     Sponsored(i64),
 }
 
@@ -181,9 +183,14 @@ impl TimelineState {
             .map(|row| match row {
                 TimelineRow::DateDivider(day) => RowKey::Day(day.clone()),
                 TimelineRow::UnreadDivider(_) => RowKey::Unread,
-                TimelineRow::Message { msg_index, .. } => {
-                    RowKey::Message(self.messages.get(*msg_index).map_or(0, MessageEntry::id))
-                }
+                TimelineRow::Message {
+                    msg_index,
+                    album_indices,
+                    ..
+                } => RowKey::Message(
+                    self.messages.get(*msg_index).map_or(0, MessageEntry::id),
+                    album_indices.len(),
+                ),
                 TimelineRow::Sponsored(idx) => {
                     RowKey::Sponsored(self.sponsored.get(*idx).map_or(0, |m| m.message_id))
                 }
@@ -249,9 +256,16 @@ impl TimelineState {
     /// The row showing message `id`, if it is loaded.
     pub fn row_of(&self, id: i64) -> Option<usize> {
         let msg_idx = *self.index.get(&id)?;
-        self.rows.iter().position(
-            |r| matches!(r, TimelineRow::Message { msg_index, .. } if *msg_index == msg_idx),
-        )
+        self.rows.iter().position(|r| {
+            matches!(
+                r,
+                TimelineRow::Message {
+                    msg_index,
+                    album_indices,
+                    ..
+                } if *msg_index == msg_idx || album_indices.contains(&msg_idx)
+            )
+        })
     }
 
     /// Highlights message `id` and says where to scroll; `None` when it isn't loaded.
@@ -342,7 +356,9 @@ pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<Timeline
     let days: Vec<String> = messages.iter().map(|m| day_label(m.timestamp())).collect();
     let mut rows = Vec::with_capacity(messages.len() + 8);
     let mut divider_done = false;
-    for (idx, m) in messages.iter().enumerate() {
+    let mut idx = 0;
+    while idx < messages.len() {
+        let m = &messages[idx];
         let day = &days[idx];
         let new_day = idx == 0 || days[idx - 1] != *day;
         if new_day {
@@ -354,23 +370,63 @@ pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<Timeline
             rows.push(TimelineRow::DateDivider(label));
         }
         let sender = m.sender();
-        if !divider_done && unread_total > 0 && !is_own(sender) && m.id() > last_read {
+        // Fold consecutive media messages sharing a non-zero `media_album_id` from the same
+        // sender on the same day into one grouped collage row (up to 10 items, Telegram's limit).
+        let mut end = idx + 1;
+        if let Some(album_id) = m.media_album_id()
+            && m.media().is_some()
+        {
+            while end < messages.len()
+                && end - idx < 10
+                && days[end] == *day
+                && messages[end].sender() == sender
+                && messages[end].media_album_id() == Some(album_id)
+                && messages[end].media().is_some()
+            {
+                end += 1;
+            }
+        }
+        let album_indices = if end - idx > 1 {
+            (idx..end).collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let primary = if album_indices.is_empty() {
+            idx
+        } else {
+            album_indices
+                .iter()
+                .copied()
+                .find(|&i| {
+                    messages[i]
+                        .caption()
+                        .is_some_and(|caption| !caption.trim().is_empty())
+                })
+                .unwrap_or(idx)
+        };
+        if !divider_done
+            && unread_total > 0
+            && !is_own(sender)
+            && (idx..end).any(|i| messages[i].id() > last_read)
+        {
             rows.push(TimelineRow::UnreadDivider(unread_total));
             divider_done = true;
         }
-        let close_to = |other: &MessageEntry| {
+        let close_to = |anchor: &MessageEntry, other: &MessageEntry| {
             other.sender() == sender
-                && (m.timestamp() - other.timestamp()).abs() <= layout.group_gap
+                && (anchor.timestamp() - other.timestamp()).abs() <= layout.group_gap
         };
-        let is_grouped = !new_day && idx > 0 && close_to(&messages[idx - 1]);
+        let is_grouped = !new_day && idx > 0 && close_to(m, &messages[idx - 1]);
         let is_last_in_group = messages
-            .get(idx + 1)
-            .is_none_or(|next| !close_to(next) || days[idx + 1] != *day);
+            .get(end)
+            .is_none_or(|next| !close_to(&messages[end - 1], next) || days[end] != *day);
         rows.push(TimelineRow::Message {
-            msg_index: idx,
+            msg_index: primary,
+            album_indices,
             is_grouped,
             is_last_in_group,
         });
+        idx = end;
     }
     rows
 }

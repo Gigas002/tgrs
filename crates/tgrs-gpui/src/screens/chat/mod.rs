@@ -11,7 +11,7 @@ use tgrs_app::{
         Action, Menu, MessageOp, Open,
         view_model::{
             chat::{ChatVm, RowVm, SponsoredVm, no_chat},
-            message::MessageVm,
+            message::{ALBUM_TILE_GAP, MessageVm},
         },
     },
     theme::{
@@ -536,7 +536,58 @@ impl TelegramApp {
                 )
             });
 
-        if let Some(md) = m.media.clone() {
+        if !m.album.is_empty() {
+            let mut grid = div().flex().flex_col().gap(px(ALBUM_TILE_GAP));
+            for tile_row in &m.album {
+                let mut row_el = div().flex().gap(px(ALBUM_TILE_GAP));
+                for tile in tile_row {
+                    let tid = tile.message_id;
+                    let mini = tile
+                        .media
+                        .image
+                        .is_none()
+                        .then_some(tile.media.minithumbnail.as_deref())
+                        .flatten()
+                        .and_then(|b64| self.minithumbnail(tid, b64));
+                    let visual: Option<gpui::Img> = match (&tile.media.image, &mini) {
+                        (Some(path), _) => Some(img(path.clone())),
+                        (None, Some(mini)) => Some(img(mini.clone())),
+                        (None, None) => None,
+                    };
+                    let tile_box = if let Some(pic) = visual {
+                        div().child(
+                            pic.w(px(tile.width))
+                                .h(px(tile.height))
+                                .object_fit(ObjectFit::Cover)
+                                .rounded(px(6.)),
+                        )
+                    } else {
+                        div()
+                            .w(px(tile.width))
+                            .h(px(tile.height))
+                            .rounded(px(6.))
+                            .bg(NightPalette::surface_elevated())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(Size::small())
+                            .text_color(NightPalette::text_secondary())
+                            .child(tile.media.kind.label())
+                    };
+                    row_el = row_el.child(
+                        div()
+                            .id(("album-tile", tid as usize))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.dispatch(Action::Message(MessageOp::OpenMedia, tid), cx);
+                            }))
+                            .child(tile_box),
+                    );
+                }
+                grid = grid.child(row_el);
+            }
+            bubble = bubble.child(grid);
+        } else if let Some(md) = m.media.clone() {
             let (pw, ph) = md.size;
             let open = md.opens_externally;
             let visual: Option<gpui::Img> = match (&md.image, &minithumb) {
@@ -985,12 +1036,25 @@ impl TelegramApp {
                     .when(!outgoing, |d| d.justify_start())
                     .when(m.avatar_column, |d| {
                         if m.show_avatar {
-                            d.child(avatar_circle(
-                                m.initials.clone(),
-                                NightPalette::peer(m.sender_seed),
-                                Size::message_avatar(),
-                                false,
-                            ))
+                            let avatar = match &m.sender_avatar {
+                                Some(path) => div()
+                                    .size(Size::message_avatar())
+                                    .rounded_full()
+                                    .overflow_hidden()
+                                    .flex_shrink_0()
+                                    .child(
+                                        img(path.clone())
+                                            .size(Size::message_avatar())
+                                            .object_fit(ObjectFit::Cover),
+                                    ),
+                                None => avatar_circle(
+                                    m.initials.clone(),
+                                    NightPalette::peer(m.sender_seed),
+                                    Size::message_avatar(),
+                                    false,
+                                ),
+                            };
+                            d.child(avatar)
                         } else {
                             d.child(div().w(Size::message_avatar()).flex_shrink_0())
                         }

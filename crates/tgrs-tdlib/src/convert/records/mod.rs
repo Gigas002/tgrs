@@ -65,6 +65,10 @@ pub fn user_record_from_td(user: &User) -> UserRecord {
         phone_number: user.phone_number.clone(),
         status: user_status_from_td(&user.status),
         kind,
+        photo: user
+            .profile_photo
+            .as_ref()
+            .map(|p| media_file_from_td(&p.small)),
     }
 }
 

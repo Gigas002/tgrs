@@ -231,12 +231,18 @@ impl Session {
             TimelineRow::UnreadDivider(count) => RowVm::Unread(unread_label(*count)),
             TimelineRow::Message {
                 msg_index,
+                album_indices,
                 is_grouped,
                 is_last_in_group,
             } => {
                 let msg = self.timeline.messages.get(*msg_index)?;
-                RowVm::Message(Box::new(self.message_vm(
+                let album_msgs: Vec<&tgrs_core::model::MessageEntry> = album_indices
+                    .iter()
+                    .filter_map(|&i| self.timeline.messages.get(i))
+                    .collect();
+                RowVm::Message(Box::new(self.message_vm_with_album(
                     msg,
+                    &album_msgs,
                     *is_grouped,
                     *is_last_in_group,
                     is_group,

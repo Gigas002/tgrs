@@ -94,6 +94,7 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
         message.can_be_saved,
     )
     .with_forward_origin(forward_origin)
+    .with_media_album_id((message.media_album_id != 0).then_some(message.media_album_id))
 }
 
 /// Replaces a [`MessageEntry`]'s content from a TDLib [`MessageContent`].
