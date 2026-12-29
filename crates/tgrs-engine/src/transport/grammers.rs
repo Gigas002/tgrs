@@ -40,7 +40,7 @@ use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
-    ChatPeerKind, ChatPosition, ChatRecord, ClientError, Destination, ForwardOrigin,
+    ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, ForwardOrigin,
     InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, Media, MediaFile,
     MediaKind, MessageContentType, MessageEntry, MessageTopicRef, NotificationOption,
     NotificationScope, NotificationSettings, NotificationTarget, OtherPrivacyRule, PrivacyRules,
@@ -445,6 +445,9 @@ struct PeerCache {
     global_reactions: Vec<String>,
     /// `(chat_id, msg_id) -> own chosen reactions` so per-emoji unreact preserves others.
     chosen_reactions: HashMap<(i64, i64), Vec<ReactionKind>>,
+    /// Client-side notification overrides for options without dedicated MTProto flags
+    /// (`Mentions` and `PinnedMessages`), keyed by `(target, option)`.
+    local_notify_overrides: HashMap<(NotificationTarget, NotificationOption), bool>,
 }
 
 impl PeerCache {
@@ -577,6 +580,16 @@ impl GrammersTransport {
     fn set_my_user_id(&self, id: i64) {
         if id != 0 {
             self.my_user_id.store(id, Ordering::Release);
+        }
+    }
+
+    fn infer_notification_scope(&self, chat_id: i64) -> NotificationScope {
+        if chat_id > 0 {
+            NotificationScope::PrivateChats
+        } else if self.resolve_input_channel(chat_id).is_some() {
+            NotificationScope::Channels
+        } else {
+            NotificationScope::Groups
         }
     }
 
@@ -3080,10 +3093,11 @@ impl MtprotoTransport for GrammersTransport {
 
     fn notification_settings(
         &self,
-        _chat_id: Option<i64>,
+        chat_id: Option<i64>,
     ) -> BoxFuture<'_, Result<NotificationSettings, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let local = self.peers.lock().unwrap().local_notify_overrides.clone();
             let mut scopes = Vec::with_capacity(NotificationScope::ALL.len());
             for &scope in &NotificationScope::ALL {
                 let peer = match scope {
@@ -3098,15 +3112,47 @@ impl MtprotoTransport for GrammersTransport {
                     .await
                     .map_err(map_invocation_error)?;
                 let muted = is_muted(&s);
+                let target = NotificationTarget::Scope(scope);
                 scopes.push(ScopeSettings {
                     scope,
                     alerts: !muted,
                     preview: s.show_previews.unwrap_or(true),
-                    mentions: true,
-                    pinned_messages: true,
+                    mentions: local
+                        .get(&(target, NotificationOption::Mentions))
+                        .copied()
+                        .unwrap_or(true),
+                    pinned_messages: local
+                        .get(&(target, NotificationOption::PinnedMessages))
+                        .copied()
+                        .unwrap_or(true),
                 });
             }
-            Ok(NotificationSettings { scopes, chat: None })
+
+            let chat = if let Some(cid) = chat_id {
+                let peer = tl::enums::InputNotifyPeer::Peer(tl::types::InputNotifyPeer {
+                    peer: self.resolve_input_peer(cid),
+                });
+                let tl::enums::PeerNotifySettings::Settings(s) = client
+                    .invoke(&tl::functions::account::GetNotifySettings { peer })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let scope = self.infer_notification_scope(cid);
+                let target = NotificationTarget::Chat(cid);
+                Some(chat_settings_from_tl(
+                    cid,
+                    String::new(),
+                    scope,
+                    &s,
+                    local.get(&(target, NotificationOption::Mentions)).copied(),
+                    local
+                        .get(&(target, NotificationOption::PinnedMessages))
+                        .copied(),
+                ))
+            } else {
+                None
+            };
+
+            Ok(NotificationSettings { scopes, chat })
         })
     }
 
@@ -3117,6 +3163,22 @@ impl MtprotoTransport for GrammersTransport {
         value: Option<bool>,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
+            if matches!(
+                option,
+                NotificationOption::Mentions | NotificationOption::PinnedMessages
+            ) {
+                let mut cache = self.peers.lock().unwrap();
+                match value {
+                    Some(v) => {
+                        cache.local_notify_overrides.insert((target, option), v);
+                    }
+                    None => {
+                        cache.local_notify_overrides.remove(&(target, option));
+                    }
+                }
+                return Ok(());
+            }
+
             let client = self.ensure_client().await?;
             let peer = match target {
                 NotificationTarget::Scope(NotificationScope::PrivateChats) => {
@@ -3134,27 +3196,13 @@ impl MtprotoTransport for GrammersTransport {
                     })
                 }
             };
-            let mut settings = tl::types::InputPeerNotifySettings {
-                show_previews: None,
-                silent: None,
-                mute_until: None,
-                sound: None,
-                stories_muted: None,
-                stories_hide_sender: None,
-                stories_sound: None,
-            };
-            match option {
-                NotificationOption::Alerts => {
-                    if let Some(enabled) = value {
-                        settings.silent = Some(!enabled);
-                        settings.mute_until = Some(if enabled { 0 } else { i32::MAX });
-                    }
-                }
-                NotificationOption::Preview => {
-                    settings.show_previews = value;
-                }
-                NotificationOption::Mentions | NotificationOption::PinnedMessages => {}
-            }
+            // Fetch existing settings first so changing one option preserves the other fields.
+            let existing = client
+                .invoke(&tl::functions::account::GetNotifySettings { peer: peer.clone() })
+                .await
+                .ok()
+                .map(|tl::enums::PeerNotifySettings::Settings(s)| s);
+            let settings = build_updated_notify_settings(existing.as_ref(), option, value);
             client
                 .invoke(&tl::functions::account::UpdateNotifySettings {
                     peer,
@@ -3903,6 +3951,63 @@ fn decode_forum_topics_page(
         }
     }
     (out, last_cursor)
+}
+
+fn chat_settings_from_tl(
+    chat_id: i64,
+    title: String,
+    scope: NotificationScope,
+    settings: &tl::types::PeerNotifySettings,
+    mentions: Option<bool>,
+    pinned_messages: Option<bool>,
+) -> ChatSettings {
+    let alerts = if settings.silent.is_some() || settings.mute_until.is_some() {
+        Some(!is_muted(settings))
+    } else {
+        None
+    };
+    ChatSettings {
+        chat_id,
+        title,
+        scope,
+        alerts,
+        preview: settings.show_previews,
+        mentions,
+        pinned_messages,
+    }
+}
+
+fn build_updated_notify_settings(
+    existing: Option<&tl::types::PeerNotifySettings>,
+    option: NotificationOption,
+    value: Option<bool>,
+) -> tl::types::InputPeerNotifySettings {
+    let mut settings = tl::types::InputPeerNotifySettings {
+        show_previews: existing.and_then(|s| s.show_previews),
+        silent: existing.and_then(|s| s.silent),
+        mute_until: existing.and_then(|s| s.mute_until),
+        sound: None,
+        stories_muted: existing.and_then(|s| s.stories_muted),
+        stories_hide_sender: existing.and_then(|s| s.stories_hide_sender),
+        stories_sound: None,
+    };
+    match option {
+        NotificationOption::Alerts => match value {
+            Some(enabled) => {
+                settings.silent = Some(!enabled);
+                settings.mute_until = Some(if enabled { 0 } else { i32::MAX });
+            }
+            None => {
+                settings.silent = None;
+                settings.mute_until = None;
+            }
+        },
+        NotificationOption::Preview => {
+            settings.show_previews = value;
+        }
+        NotificationOption::Mentions | NotificationOption::PinnedMessages => {}
+    }
+    settings
 }
 
 fn unix_now() -> i64 {
@@ -6480,5 +6585,46 @@ mod tests {
         assert_eq!(entry.emoji, "🎉");
         assert_eq!((entry.width, entry.height), (512, 512));
         assert!(entry.preview.is_some());
+    }
+
+    #[test]
+    fn notification_settings_preserve_existing_fields_and_support_reset() {
+        let existing = tl::types::PeerNotifySettings {
+            show_previews: Some(false),
+            silent: Some(true),
+            mute_until: Some(i32::MAX),
+            ios_sound: None,
+            android_sound: None,
+            other_sound: None,
+            stories_muted: None,
+            stories_hide_sender: None,
+            stories_ios_sound: None,
+            stories_android_sound: None,
+            stories_other_sound: None,
+        };
+        let chat = chat_settings_from_tl(
+            42,
+            "Alice".into(),
+            NotificationScope::PrivateChats,
+            &existing,
+            Some(false),
+            None,
+        );
+        assert_eq!(chat.alerts, Some(false));
+        assert_eq!(chat.preview, Some(false));
+        assert_eq!(chat.mentions, Some(false));
+        assert_eq!(chat.pinned_messages, None);
+
+        // Changing preview preserves existing mute state; resetting alerts clears mute/silent.
+        let keep_mute =
+            build_updated_notify_settings(Some(&existing), NotificationOption::Preview, Some(true));
+        assert_eq!(keep_mute.show_previews, Some(true));
+        assert_eq!(keep_mute.mute_until, Some(i32::MAX));
+
+        let reset_alerts =
+            build_updated_notify_settings(Some(&existing), NotificationOption::Alerts, None);
+        assert_eq!(reset_alerts.silent, None);
+        assert_eq!(reset_alerts.mute_until, None);
+        assert_eq!(reset_alerts.show_previews, Some(false));
     }
 }

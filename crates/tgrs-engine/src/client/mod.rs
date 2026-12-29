@@ -920,7 +920,8 @@ impl Requests {
         chat_id: Option<i64>,
     ) -> Result<NotificationSettings, ClientError> {
         let transport = self.shared.transport.clone();
-        self.shared
+        let mut settings = self
+            .shared
             .scheduler
             .execute(
                 "account.getNotifySettings",
@@ -930,7 +931,14 @@ impl Requests {
                     async move { t.notification_settings(chat_id).await }
                 },
             )
-            .await
+            .await?;
+        if let Some(chat) = settings.chat.as_mut()
+            && chat.title.is_empty()
+            && let Some(title) = self.shared.store.name_from_chats(chat.chat_id)
+        {
+            chat.title = title;
+        }
+        Ok(settings)
     }
 
     /// Updates a scope or chat notification option.
