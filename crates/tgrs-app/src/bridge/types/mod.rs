@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use tgrs_client::{LoginDetails, SendAs};
 use tgrs_core::model::{
     BlockedSender, ChatCommand, GlobalSearchHit, InlineQueryResponse, Media, MessageEntry,
-    NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting,
-    PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter,
-    SignInAlert, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TransferPurpose,
+    MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, ProfileField, ReportStep, SessionEntry,
+    SharedMediaFilter, SignInAlert, StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender,
+    TextQuote, TransferPurpose,
 };
 
 /// Interactive login step requested by TDLib.
@@ -82,10 +83,25 @@ pub enum BackendCommand {
         text: String,
         /// Optional message id to reply to.
         reply_to: Option<i64>,
+        /// Optional quoted excerpt from the replied-to message.
+        reply_quote: Option<TextQuote>,
         /// Optional message id to edit.
         edit_id: Option<i64>,
         /// Send silently.
         silent: bool,
+    },
+    /// Replace the media attachment of an existing sent message.
+    ReplaceMessageMedia {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id to edit.
+        message_id: i64,
+        /// Local path to replacement file.
+        path: String,
+        /// Whether to send as compressed photo or original document.
+        send_as: SendAs,
+        /// Caption to preserve or set.
+        caption: String,
     },
     /// Delete one or more messages.
     DeleteMessages {
@@ -104,6 +120,10 @@ pub enum BackendCommand {
         message_id: i64,
         /// Pin when true, unpin when false.
         pin: bool,
+        /// Pin without notifying chat members.
+        silent: bool,
+        /// Pin only for yourself in private chats.
+        only_for_self: bool,
     },
     /// Forward one or more messages to another chat.
     ForwardMessages {
@@ -115,9 +135,19 @@ pub enum BackendCommand {
         message_ids: Vec<i64>,
         /// Send as a copy without the original author header.
         send_copy: bool,
+        /// Drop captions from forwarded media messages.
+        drop_captions: bool,
+        /// Target forum topic, if forwarding into a forum.
+        topic: Option<MessageTopicRef>,
+        /// Optional comment text sent right after forwarding.
+        comment: Option<String>,
     },
     /// Copy arbitrary text to the system clipboard.
     CopyText(String),
+    /// Copy a message's image attachment to the system clipboard.
+    CopyImage(i64),
+    /// Reveal a message's downloaded media file in the system file manager.
+    ShowInFolder(i64),
     /// Fetch available emoji reactions for a message.
     LoadReactions {
         /// Chat id.

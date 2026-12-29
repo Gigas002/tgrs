@@ -109,6 +109,23 @@ pub enum Overlay {
         filter: String,
         /// Forward as a copy, without the original author.
         send_copy: bool,
+        /// Drop captions from forwarded media messages.
+        drop_captions: bool,
+        /// Optional comment captured from the composer when opening the picker.
+        comment: String,
+        /// Whether to send `comment` alongside the forwarded messages.
+        include_comment: bool,
+    },
+    /// Confirm pinning a message with silent / private-only options.
+    PinConfirm {
+        /// The chat containing the message.
+        chat_id: i64,
+        /// The message to pin.
+        message_id: i64,
+        /// Pin without notifying chat members.
+        silent: bool,
+        /// Pin only for yourself in private chats.
+        only_for_self: bool,
     },
     /// Pick a reaction for a message.
     ReactionPicker {

@@ -108,7 +108,7 @@ fn forward_picker_filters_and_toggles() {
     h.act(Action::Message(MessageOp::Forward, 1));
     h.act(Action::SetOverlayInput("des".into()));
     let d = h.session.drawer_vm().unwrap();
-    assert_eq!(titles(&d), ["UI Design Notes"]);
+    assert_eq!(titles(&d), ["UI Design Notes", "Drop media captions"]);
     let copy = d.bulk.unwrap();
     assert_eq!(copy.icon, Some(Icon::CheckboxOff));
     h.act(copy.action.unwrap());

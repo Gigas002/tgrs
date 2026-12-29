@@ -231,6 +231,7 @@ async fn live_test_dc_auth_resume_encryption_messaging_and_privacy() {
                 chat_id: me,
                 topic: None,
                 reply_to: None,
+                reply_quote: None,
                 silent: false,
             },
             sent_marker.to_owned(),

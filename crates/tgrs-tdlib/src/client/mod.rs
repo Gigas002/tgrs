@@ -32,7 +32,10 @@ use crate::convert::{
 use crate::store::Store;
 use tgrs_core::client::{BackendCapabilities, BackendKind};
 use tgrs_core::model::notification_settings::MUTE_FOREVER;
-pub use tgrs_core::model::{ALBUM_SIZE, Destination, SendAs, album_groups, is_photo, send_groups};
+pub use tgrs_core::model::{
+    ALBUM_SIZE, Destination, ForwardOptions, PinOptions, SendAs, TextQuote, album_groups, is_photo,
+    send_groups,
+};
 use tgrs_core::model::{
     BlockedSender, ClientError, InlineQueryResponse, MessageEntry, MessageTopicRef,
     NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
@@ -955,24 +958,34 @@ impl Requests {
         chat_id: i64,
         from_chat_id: i64,
         mut message_ids: Vec<i64>,
-        send_copy: bool,
+        options: ForwardOptions,
     ) -> Result<usize, TdError> {
         // TDLib wants them in increasing order
         message_ids.sort_unstable();
         message_ids.dedup();
         let enums::Messages::Messages(sent) = functions::forward_messages(
             chat_id,
-            None,
+            options.topic.map(message_topic_to_td),
             from_chat_id,
             message_ids,
             None,
-            send_copy,
-            false,
+            options.send_copy,
+            options.drop_captions,
             self.client_id,
         )
         .await
         .inspect_err(|e| tracing::error!("Failed to forward to {chat_id}: {e:?}"))
         .client_err()?;
+        if let Some(comment) = options.comment.filter(|c| !c.trim().is_empty()) {
+            let to = Destination {
+                chat_id,
+                topic: options.topic,
+                reply_to: None,
+                reply_quote: None,
+                silent: false,
+            };
+            self.send_message(to, comment).await?;
+        }
         Ok(sent.messages.iter().filter(|m| m.is_none()).count())
     }
 
@@ -1613,6 +1626,7 @@ impl Requests {
                 .await;
             let to = Destination {
                 reply_to: to.reply_to.take(),
+                reply_quote: to.reply_quote.take(),
                 ..to.clone()
             };
             let sent = if let [path] = group.as_slice() {
@@ -1740,6 +1754,24 @@ impl Requests {
         }
     }
 
+    /// Replaces the media attachment (and optional caption) of an existing sent message.
+    pub async fn edit_message_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        path: String,
+        send_as: SendAs,
+        caption: String,
+    ) -> Result<(), TdError> {
+        let caption = self.parse_caption(&caption).await;
+        let content = file_content(path, caption, send_as);
+        functions::edit_message_media(chat_id, message_id, content, self.client_id)
+            .await
+            .map(|_| ())
+            .inspect_err(|e| tracing::error!("Failed to edit message media: {e:?}"))
+            .client_err()
+    }
+
     /// Deletes messages of `chat_id`; `revoke` deletes them for everyone.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: Vec<i64>, revoke: bool) {
         match functions::delete_messages(chat_id, message_ids, revoke, self.client_id).await {
@@ -1805,17 +1837,24 @@ impl Requests {
         }
     }
 
-    /// Pins or unpins a message, for everyone in the chat.
+    /// Pins or unpins a message.
     pub async fn set_pinned(
         &self,
         chat_id: i64,
         message_id: i64,
         pinned: bool,
+        options: PinOptions,
     ) -> Result<(), TdError> {
         if pinned {
-            functions::pin_chat_message(chat_id, message_id, false, false, self.client_id)
-                .await
-                .client_err()
+            functions::pin_chat_message(
+                chat_id,
+                message_id,
+                options.silent,
+                options.only_for_self,
+                self.client_id,
+            )
+            .await
+            .client_err()
         } else {
             functions::unpin_chat_message(chat_id, message_id, self.client_id)
                 .await
@@ -2003,10 +2042,15 @@ impl Files {
 
 fn td_reply(to: &Destination) -> Option<InputMessageReplyTo> {
     to.reply_to.map(|message_id| {
-        InputMessageReplyTo::Message(reply_to_message_to_input_td(&TdMessageReplyToMessage {
+        let mut input = reply_to_message_to_input_td(&TdMessageReplyToMessage {
             chat_id: 0,
             message_id,
-        }))
+            quote: to.reply_quote.as_ref().map(|q| q.text.clone()),
+        });
+        if let (Some(td_quote), Some(q)) = (&mut input.quote, &to.reply_quote) {
+            td_quote.position = q.position;
+        }
+        InputMessageReplyTo::Message(input)
     })
 }
 

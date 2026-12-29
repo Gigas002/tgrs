@@ -71,6 +71,7 @@ pub async fn run_demo_backend(
             BackendCommand::SendMessage {
                 text,
                 reply_to,
+                reply_quote,
                 edit_id,
                 silent,
             } => {
@@ -99,7 +100,13 @@ pub async fn run_demo_backend(
                         &text,
                         now_secs,
                     );
-                    sent.set_reply_to(reply_to.map(|id| reply_in(cid, id)));
+                    sent.set_reply_to(reply_to.map(|id| {
+                        TdMessageReplyTo::Message(TdMessageReplyToMessage {
+                            chat_id: cid,
+                            message_id: id,
+                            quote: reply_quote.map(|q| q.text),
+                        })
+                    }));
                     history.entry(cid).or_default().push(sent);
                     let suffix = if silent { " (silently)" } else { "" };
                     let _ = ev_tx.send(BackendEvent::Status(format!("Sent{suffix}"), false));
@@ -679,6 +686,7 @@ fn reply_in(chat_id: i64, id: i64) -> TdMessageReplyTo {
     TdMessageReplyTo::Message(TdMessageReplyToMessage {
         chat_id,
         message_id: id,
+        quote: None,
     })
 }
 

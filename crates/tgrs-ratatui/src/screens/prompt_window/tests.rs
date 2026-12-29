@@ -31,6 +31,7 @@ fn message(text: &str) -> BackendCommand {
     BackendCommand::SendMessage {
         text: text.to_owned(),
         reply_to: None,
+        reply_quote: None,
         edit_id: None,
         silent: false,
     }

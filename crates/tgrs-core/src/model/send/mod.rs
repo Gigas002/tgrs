@@ -17,6 +17,37 @@ pub enum SendAs {
     Photos,
 }
 
+/// A quoted text excerpt attached to a reply.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextQuote {
+    /// Quoted excerpt from the replied-to message.
+    pub text: String,
+    /// UTF-16 code-unit offset of `text` inside the replied-to message (`0` if unspecified).
+    pub position: i32,
+}
+
+/// Options when forwarding messages to another chat.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ForwardOptions {
+    /// Forward without the original sender header (`drop_author` / `send_copy`).
+    pub send_copy: bool,
+    /// Strip captions from forwarded media messages.
+    pub drop_captions: bool,
+    /// Target forum topic, if forwarding into a forum supergroup.
+    pub topic: Option<MessageTopicRef>,
+    /// Optional comment text sent alongside the forwarded messages.
+    pub comment: Option<String>,
+}
+
+/// Options when pinning a message.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PinOptions {
+    /// Pin without notifying chat members.
+    pub silent: bool,
+    /// Pin only for yourself in private chats.
+    pub only_for_self: bool,
+}
+
 /// Where and how a message is sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Destination {
@@ -26,6 +57,8 @@ pub struct Destination {
     pub topic: Option<MessageTopicRef>,
     /// The message being replied to.
     pub reply_to: Option<i64>,
+    /// Optional quoted excerpt from the replied-to message.
+    pub reply_quote: Option<TextQuote>,
     /// Send without notifying the recipient.
     pub silent: bool,
 }

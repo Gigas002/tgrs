@@ -14,11 +14,11 @@ pub use tgrs_core::client::{
     Detour, Login, LoginDetails, Notification, Proxy, ProxyKind, TdLogging, Unattended,
 };
 pub use tgrs_core::model::{
-    ALBUM_SIZE, BlockedSender, ClientError, Destination, InlineQueryResponse, MessageEntry,
-    MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry,
-    SharedMediaFilter, SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
-    TdMessageSender, TopicEntry, album_groups, is_photo, send_groups,
+    ALBUM_SIZE, BlockedSender, ClientError, Destination, ForwardOptions, InlineQueryResponse,
+    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
+    PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs,
+    SessionEntry, SharedMediaFilter, SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage,
+    TdChatList, TdMessageSender, TextQuote, TopicEntry, album_groups, is_photo, send_groups,
 };
 pub use tgrs_core::store;
 
@@ -576,11 +576,11 @@ impl Requests {
         chat_id: i64,
         from_chat_id: i64,
         message_ids: Vec<i64>,
-        send_copy: bool,
+        options: ForwardOptions,
     ) -> Result<usize, ClientError> {
         delegate_req_result!(
             self,
-            forward_messages(chat_id, from_chat_id, message_ids, send_copy)
+            forward_messages(chat_id, from_chat_id, message_ids, options)
         )
     }
 
@@ -768,6 +768,21 @@ impl Requests {
         delegate_req_result!(self, edit_message(message_id, message))
     }
 
+    /// Replaces the media attachment (and optional caption) of an existing sent message.
+    pub async fn edit_message_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        path: String,
+        send_as: SendAs,
+        caption: String,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(
+            self,
+            edit_message_media(chat_id, message_id, path, send_as, caption)
+        )
+    }
+
     /// Deletes messages in `chat_id`.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: Vec<i64>, revoke: bool) {
         delegate_req_val!(self, (), delete_messages(chat_id, message_ids, revoke))
@@ -799,8 +814,9 @@ impl Requests {
         chat_id: i64,
         message_id: i64,
         pinned: bool,
+        options: PinOptions,
     ) -> Result<(), ClientError> {
-        delegate_req_result!(self, set_pinned(chat_id, message_id, pinned))
+        delegate_req_result!(self, set_pinned(chat_id, message_id, pinned, options))
     }
 
     /// Fetches a message's public HTTPS link.

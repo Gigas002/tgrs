@@ -49,8 +49,10 @@ pub struct ReplyVm {
     pub sender: String,
     /// Seeds the colour of who wrote it, when that is known.
     pub sender_seed: Option<i64>,
-    /// What it says, shortened.
+    /// What it says, shortened (or the quoted excerpt when [`Self::is_quote`] is true).
     pub text: String,
+    /// Whether `text` is an explicit partial quote selected by the sender.
+    pub is_quote: bool,
 }
 
 /// The picture or file of a message.
@@ -478,27 +480,41 @@ impl Session {
             .as_ref()
             .is_some_and(|m| m.is_sticker && (m.image.is_some() || m.minithumbnail.is_some()));
         let reply = msg.reply_to().map(|r| match r {
-            TdMessageReplyTo::Message(rm) => match self.timeline.message(rm.message_id) {
-                Some(target) => ReplyVm {
-                    target: Some(rm.message_id),
-                    sender: store
-                        .sender_name(target.sender())
-                        .unwrap_or_else(|| t!("bubble-message").to_owned()),
-                    sender_seed: Some(seed_of(target.sender())),
-                    text: target.pinned_strip_preview(REPLY_SNIPPET),
-                },
-                None => ReplyVm {
-                    target: Some(rm.message_id),
-                    sender: t!("bubble-reply").to_owned(),
-                    sender_seed: None,
-                    text: t!("bubble-message-number", id = rm.message_id),
-                },
-            },
+            TdMessageReplyTo::Message(rm) => {
+                let explicit_quote = rm
+                    .quote
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|q| !q.is_empty())
+                    .map(|q| format!("“{}”", ellipsize(q, REPLY_SNIPPET)));
+                let is_quote = explicit_quote.is_some();
+                match self.timeline.message(rm.message_id) {
+                    Some(target) => ReplyVm {
+                        target: Some(rm.message_id),
+                        sender: store
+                            .sender_name(target.sender())
+                            .unwrap_or_else(|| t!("bubble-message").to_owned()),
+                        sender_seed: Some(seed_of(target.sender())),
+                        text: explicit_quote
+                            .unwrap_or_else(|| target.pinned_strip_preview(REPLY_SNIPPET)),
+                        is_quote,
+                    },
+                    None => ReplyVm {
+                        target: Some(rm.message_id),
+                        sender: t!("bubble-reply").to_owned(),
+                        sender_seed: None,
+                        text: explicit_quote
+                            .unwrap_or_else(|| t!("bubble-message-number", id = rm.message_id)),
+                        is_quote,
+                    },
+                }
+            }
             TdMessageReplyTo::Story(_) => ReplyVm {
                 target: None,
                 sender: t!("bubble-story").to_owned(),
                 sender_seed: None,
                 text: t!("bubble-replied-to-story").to_owned(),
+                is_quote: false,
             },
         });
         let link_card = msg.link_preview().map(|lp| LinkCardVm {

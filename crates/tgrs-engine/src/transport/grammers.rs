@@ -2197,6 +2197,44 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    fn edit_message_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        path: String,
+        send_as: SendAs,
+        caption: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let as_photo = send_as == SendAs::Photos && tgrs_core::model::is_photo(path.as_str());
+            let uploaded = client
+                .upload_file(&path)
+                .await
+                .map_err(|e| ClientError::new(500, e.to_string()))?;
+            let media = build_uploaded_input_media(&path, uploaded, as_photo);
+            let (plain, entities) = parse_outgoing_markdown(&caption);
+            client
+                .invoke(&tl::functions::messages::EditMessage {
+                    no_webpage: false,
+                    invert_media: false,
+                    peer: self.resolve_input_peer(chat_id),
+                    id: message_id as i32,
+                    message: Some(plain),
+                    media: Some(media),
+                    reply_markup: None,
+                    entities,
+                    schedule_date: None,
+                    schedule_repeat_period: None,
+                    quick_reply_shortcut_id: None,
+                    rich_message: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
     fn delete_messages(
         &self,
         chat_id: i64,
@@ -2226,7 +2264,7 @@ impl MtprotoTransport for GrammersTransport {
         chat_id: i64,
         from_chat_id: i64,
         message_ids: Vec<i64>,
-        send_copy: bool,
+        options: tgrs_core::model::ForwardOptions,
     ) -> BoxFuture<'_, Result<usize, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
@@ -2238,8 +2276,8 @@ impl MtprotoTransport for GrammersTransport {
                     silent: false,
                     background: false,
                     with_my_score: false,
-                    drop_author: send_copy,
-                    drop_media_captions: false,
+                    drop_author: options.send_copy,
+                    drop_media_captions: options.drop_captions,
                     noforwards: false,
                     allow_paid_floodskip: false,
                     from_ephemeral: false,
@@ -2247,7 +2285,7 @@ impl MtprotoTransport for GrammersTransport {
                     id,
                     random_id,
                     to_peer: self.resolve_input_peer(chat_id),
-                    top_msg_id: None,
+                    top_msg_id: options.topic.map(topic_top_msg_id),
                     reply_to: None,
                     schedule_date: None,
                     schedule_repeat_period: None,
@@ -2260,6 +2298,16 @@ impl MtprotoTransport for GrammersTransport {
                 })
                 .await
                 .map_err(map_invocation_error)?;
+            if let Some(comment) = options.comment.filter(|c| !c.trim().is_empty()) {
+                let dest = Destination {
+                    chat_id,
+                    topic: options.topic,
+                    reply_to: None,
+                    reply_quote: None,
+                    silent: false,
+                };
+                self.send_message(dest, comment).await?;
+            }
             // Matches TDLib's contract: returns the number of messages that could not be forwarded.
             Ok(0)
         })
@@ -2270,14 +2318,15 @@ impl MtprotoTransport for GrammersTransport {
         chat_id: i64,
         message_id: i64,
         pinned: bool,
+        options: tgrs_core::model::PinOptions,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             client
                 .invoke(&tl::functions::messages::UpdatePinnedMessage {
-                    silent: false,
+                    silent: options.silent,
                     unpin: !pinned,
-                    pm_oneside: false,
+                    pm_oneside: options.only_for_self,
                     peer: self.resolve_input_peer(chat_id),
                     id: message_id as i32,
                 })
@@ -4395,14 +4444,18 @@ fn build_input_reply_to(to: &Destination) -> Option<tl::enums::InputReplyTo> {
     if reply_to_msg_id.is_none() && top_msg_id.is_none() {
         return None;
     }
+    let (quote_text, quote_offset) = match &to.reply_quote {
+        Some(q) if !q.text.trim().is_empty() => (Some(q.text.clone()), Some(q.position)),
+        _ => (None, None),
+    };
     Some(tl::enums::InputReplyTo::Message(
         tl::types::InputReplyToMessage {
             reply_to_msg_id: reply_to_msg_id.or(top_msg_id).unwrap_or(0),
             top_msg_id,
             reply_to_peer_id: None,
-            quote_text: None,
+            quote_text,
             quote_entities: None,
-            quote_offset: None,
+            quote_offset,
             quote_rich: None,
             monoforum_peer_id: None,
             todo_item_id: None,
@@ -5323,6 +5376,7 @@ fn message_from_tl(
                 entry.set_reply_to(Some(TdMessageReplyTo::Message(TdMessageReplyToMessage {
                     chat_id,
                     message_id: i64::from(reply_id),
+                    quote: rh.quote_text.clone().filter(|s| !s.is_empty()),
                 })));
             }
             if let Some(tl::enums::MessageFwdHeader::Header(fwd)) = &m.fwd_from {

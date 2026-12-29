@@ -71,6 +71,7 @@ pub fn open_popup(session: &Session) -> Option<ComponentName> {
         | Overlay::LinkPicker { .. }
         | Overlay::Topics
         | Overlay::CommandGuide
+        | Overlay::PinConfirm { .. }
         | Overlay::SponsoredInfo { .. } => ComponentName::Picker,
     })
 }

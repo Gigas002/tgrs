@@ -185,6 +185,7 @@ impl Backend {
             | BackendCommand::SendInlineResult { .. }
             | BackendCommand::SaveDraft { .. }
             | BackendCommand::SetReaction { .. }
+            | BackendCommand::ReplaceMessageMedia { .. }
             | BackendCommand::DeleteMessages { .. }
             | BackendCommand::ForwardMessages { .. }) => self.queue_send(command),
 
@@ -208,6 +209,8 @@ impl Backend {
             | BackendCommand::EnsureFileDownloaded { .. }
             | BackendCommand::EnsureAnimationReady { .. }
             | BackendCommand::CopyText(_)
+            | BackendCommand::CopyImage(_)
+            | BackendCommand::ShowInFolder(_)
             | BackendCommand::PickFiles
             | BackendCommand::PasteAttachment
             | BackendCommand::PasteIfNoText => {

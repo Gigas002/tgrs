@@ -16,10 +16,11 @@ use tgrs_core::client::LoginDetails;
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatRecord, ClientError, Destination,
-    InlineQueryResponse, MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings,
-    NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep,
-    SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord,
-    SupergroupRecord, TdChatList, TdMessageSender, TopicEntry, UserFullRecord, UserRecord,
+    ForwardOptions, InlineQueryResponse, MessageEntry, MessageTopicRef, NotificationOption,
+    NotificationSettings, NotificationTarget, PinOptions, PrivacyRules, PrivacySetting,
+    PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry, SharedMediaFilter,
+    StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList,
+    TdMessageSender, TopicEntry, UserFullRecord, UserRecord,
 };
 
 use crate::db::UpdateState;
@@ -278,6 +279,16 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         text: String,
     ) -> BoxFuture<'_, Result<(), ClientError>>;
 
+    /// Replaces the media attachment (and optional caption) of an existing sent message.
+    fn edit_message_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        path: String,
+        send_as: SendAs,
+        caption: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
     /// Deletes messages in `chat_id`.
     fn delete_messages(
         &self,
@@ -293,7 +304,7 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         chat_id: i64,
         from_chat_id: i64,
         message_ids: Vec<i64>,
-        send_copy: bool,
+        options: ForwardOptions,
     ) -> BoxFuture<'_, Result<usize, ClientError>>;
 
     /// Pins or unpins a message.
@@ -302,6 +313,7 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         chat_id: i64,
         message_id: i64,
         pinned: bool,
+        options: PinOptions,
     ) -> BoxFuture<'_, Result<(), ClientError>>;
 
     /// Fetches all pinned messages in `chat_id` (or `topic`).
@@ -693,6 +705,16 @@ impl MtprotoTransport for UnwiredTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
+    fn edit_message_media(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+        _path: String,
+        _send_as: SendAs,
+        _caption: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
     fn delete_messages(
         &self,
         _chat_id: i64,
@@ -706,7 +728,7 @@ impl MtprotoTransport for UnwiredTransport {
         _chat_id: i64,
         _from_chat_id: i64,
         _message_ids: Vec<i64>,
-        _send_copy: bool,
+        _options: ForwardOptions,
     ) -> BoxFuture<'_, Result<usize, ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
@@ -715,6 +737,7 @@ impl MtprotoTransport for UnwiredTransport {
         _chat_id: i64,
         _message_id: i64,
         _pinned: bool,
+        _options: PinOptions,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }

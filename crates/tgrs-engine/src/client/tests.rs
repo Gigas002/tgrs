@@ -404,6 +404,7 @@ async fn offline_history_send_queue_recovery_and_full_feature_surface() {
         chat_id: 10,
         topic: None,
         reply_to: None,
+        reply_quote: None,
         silent: false,
     };
     assert!(
@@ -454,7 +455,7 @@ async fn refuses_forwarding_protected_messages() {
     );
     let err = client
         .requests()
-        .forward_messages(20, 10, vec![77], false)
+        .forward_messages(20, 10, vec![77], Default::default())
         .await
         .unwrap_err();
     assert_eq!(err.code, 400);
@@ -485,7 +486,7 @@ async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
     );
     let failed = client
         .requests()
-        .forward_messages(20, 10, vec![88], false)
+        .forward_messages(20, 10, vec![88], Default::default())
         .await
         .unwrap();
     assert_eq!(failed, 0);
@@ -493,7 +494,7 @@ async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
     // One existing + one missing message => 1 failed.
     let partial_failed = client
         .requests()
-        .forward_messages(20, 10, vec![88, 999], false)
+        .forward_messages(20, 10, vec![88, 999], Default::default())
         .await
         .unwrap();
     assert_eq!(partial_failed, 1);

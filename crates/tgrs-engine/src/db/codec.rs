@@ -435,6 +435,8 @@ pub(crate) enum StoredReplyTo {
     Message {
         chat_id: i64,
         message_id: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quote: Option<String>,
     },
     Story {
         story_sender_chat_id: i64,
@@ -448,6 +450,7 @@ impl From<&TdMessageReplyTo> for StoredReplyTo {
             TdMessageReplyTo::Message(m) => Self::Message {
                 chat_id: m.chat_id,
                 message_id: m.message_id,
+                quote: m.quote.clone(),
             },
             TdMessageReplyTo::Story(s) => Self::Story {
                 story_sender_chat_id: s.story_sender_chat_id,
@@ -463,9 +466,11 @@ impl From<StoredReplyTo> for TdMessageReplyTo {
             StoredReplyTo::Message {
                 chat_id,
                 message_id,
+                quote,
             } => Self::Message(TdMessageReplyToMessage {
                 chat_id,
                 message_id,
+                quote,
             }),
             StoredReplyTo::Story {
                 story_sender_chat_id,

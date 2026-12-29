@@ -88,6 +88,29 @@ pub async fn open_with_default_app(path: &Path) -> io::Result<()> {
     files::open_file(path).await
 }
 
+/// Reveals `path` in the system file manager (XDG `OpenDirectory` on Linux,
+/// `explorer /select` on Windows).
+pub async fn show_in_folder(path: &Path) -> io::Result<()> {
+    files::show_in_folder(path).await
+}
+
+/// Copies an image file at `path` onto the system clipboard with an inferred MIME type.
+pub fn copy_image_to_clipboard(path: &Path) -> io::Result<()> {
+    let bytes = fs::read(path)?;
+    let mime = match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        _ => "image/png",
+    };
+    crate::clipboard::set_image(bytes, mime).map_err(io::Error::other)
+}
+
 /// Copies `source` into `dir` as `file_name`, without replacing existing
 /// files: `name.ext` becomes `name (1).ext`, `name (2).ext`, ...
 pub fn save_to_dir(source: &Path, dir: &Path, file_name: &str) -> io::Result<PathBuf> {

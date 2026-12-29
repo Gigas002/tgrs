@@ -577,7 +577,12 @@ impl Session {
                 loading,
             } => self.profile_vm(*chat_id, *tab, items, *loading),
             Overlay::ForwardPicker {
-                filter, send_copy, ..
+                filter,
+                send_copy,
+                drop_captions,
+                comment,
+                include_comment,
+                ..
             } => {
                 let mut d = DrawerVm::titled(t!("drawer-forward-to"));
                 d.subtitle = t!("drawer-select-a-destination-chat").to_owned();
@@ -595,11 +600,69 @@ impl Session {
                 if chats.is_empty() {
                     d.notice = Some(t!("drawer-no-matching-chats").to_owned());
                 }
-                d.rows.extend(
-                    chats.into_iter().take(FORWARD_CHATS).map(|c| {
-                        DrawerRow::new(c.chat_name, "", Some(Action::ForwardTo(c.chat_id)))
-                    }),
-                );
+                for c in chats.into_iter().take(FORWARD_CHATS) {
+                    let chat_id = c.chat_id;
+                    let chat_name = c.chat_name;
+                    d.rows.push(DrawerRow::new(
+                        chat_name.clone(),
+                        "",
+                        Some(Action::ForwardTo(chat_id)),
+                    ));
+                    if chat_id == self.open_chat_id() && self.store.is_forum(chat_id) {
+                        for topic in self.store.open_chat_topics_snapshot().into_iter().take(8) {
+                            d.rows.push(DrawerRow::new(
+                                format!("{chat_name} › {}", topic.name),
+                                t!("chat-view-forum"),
+                                Some(Action::ForwardToTopic {
+                                    chat_id,
+                                    topic_id: topic.topic_id,
+                                }),
+                            ));
+                        }
+                    }
+                }
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-drop-captions"),
+                    t!("drawer-drop-captions-hint"),
+                    *drop_captions,
+                    Action::ToggleForwardDropCaptions,
+                ));
+                if !comment.trim().is_empty() {
+                    d.rows.push(DrawerRow::toggle(
+                        t!("drawer-include-comment"),
+                        t!(
+                            "drawer-include-comment-hint",
+                            comment = super::ellipsize(comment, 48)
+                        ),
+                        *include_comment,
+                        Action::ToggleForwardComment,
+                    ));
+                }
+                d
+            }
+            Overlay::PinConfirm {
+                silent,
+                only_for_self,
+                ..
+            } => {
+                let mut d = DrawerVm::titled(t!("drawer-pin-message"));
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-pin-silent"),
+                    t!("drawer-pin-silent-hint"),
+                    *silent,
+                    Action::TogglePinSilent,
+                ));
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-pin-only-for-self"),
+                    t!("drawer-pin-only-for-self-hint"),
+                    *only_for_self,
+                    Action::TogglePinOnlyForSelf,
+                ));
+                d.bulk = Some(DrawerRow::new(
+                    t!("drawer-pin-confirm"),
+                    "",
+                    Some(Action::ConfirmPin),
+                ));
                 d
             }
             Overlay::SendAsPrompt { paths, .. } => {

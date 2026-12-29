@@ -188,10 +188,14 @@ pub enum MessageOp {
     QuoteReply(String),
     /// Edit it.
     Edit,
+    /// Replace the media attachment of an own media message.
+    ReplaceMedia,
     /// Forward it.
     Forward,
-    /// Pin or unpin it.
+    /// Pin or unpin it immediately.
     TogglePin,
+    /// Open the pin confirmation dialog (`Pin silently` / `Only for me`).
+    PinPrompt,
     /// Add it to the selection.
     Select,
     /// Copy its text.
@@ -200,6 +204,12 @@ pub enum MessageOp {
     CopyText(String),
     /// Copy its code blocks.
     CopyCode,
+    /// Copy its image attachment to the system clipboard.
+    CopyImage,
+    /// Copy its media filename to the system clipboard.
+    CopyFilename,
+    /// Reveal its downloaded media file in the system file manager.
+    ShowInFolder,
     /// Copy its link.
     CopyLink,
     /// Open its link, or pick one when it has several.
@@ -496,8 +506,25 @@ pub enum Action {
     SubmitOverlay,
     /// Forward as a copy or with the author.
     ToggleForwardCopy,
+    /// Strip captions from forwarded media messages.
+    ToggleForwardDropCaptions,
+    /// Include or omit the captured composer comment when forwarding.
+    ToggleForwardComment,
     /// Forward to this chat.
     ForwardTo(i64),
+    /// Forward to a specific forum topic inside a chat.
+    ForwardToTopic {
+        /// Destination forum chat id.
+        chat_id: i64,
+        /// Destination topic id.
+        topic_id: i32,
+    },
+    /// Toggle silent pinning in the pin confirmation dialog.
+    TogglePinSilent,
+    /// Toggle "only for me" pinning in the pin confirmation dialog.
+    TogglePinOnlyForSelf,
+    /// Confirm and execute pinning from the pin confirmation dialog.
+    ConfirmPin,
     /// Send the files of the send-as prompt as photos (`true`) or as files.
     SendFilesAs(bool),
     /// Show a shared-media tab of the profile.
@@ -578,6 +605,8 @@ pub struct Session {
     pub unread: i32,
     /// Runtime panel widths and adaptive narrow-window navigation state.
     pub layout: PanelLayout,
+    /// When `Some(message_id)`, the next picked file replaces that message's media instead of sending new files.
+    pending_replace_media: Option<i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
 }
@@ -610,6 +639,7 @@ impl Session {
             connection_state: tgrs_client::ConnectionState::Connected,
             unread: 0,
             layout: PanelLayout::default(),
+            pending_replace_media: None,
             armed: None,
         }
     }
@@ -1092,6 +1122,7 @@ impl Session {
                     fx.set_input(Input::Composer, draft);
                 }
                 self.composer.reply_to = None;
+                self.composer.reply_quote = None;
             }
             Action::SaveDraft => self.save_draft(&mut fx),
             Action::ToggleSilent => self.composer.silent = !self.composer.silent,
@@ -1170,19 +1201,53 @@ impl Session {
                     *send_copy = !*send_copy;
                 }
             }
-            Action::ForwardTo(to_chat_id) => {
+            Action::ToggleForwardDropCaptions => {
+                if let Overlay::ForwardPicker { drop_captions, .. } = &mut self.overlay {
+                    *drop_captions = !*drop_captions;
+                }
+            }
+            Action::ToggleForwardComment => {
                 if let Overlay::ForwardPicker {
-                    from_chat_id,
-                    message_ids,
-                    send_copy,
-                    ..
+                    include_comment, ..
+                } = &mut self.overlay
+                {
+                    *include_comment = !*include_comment;
+                }
+            }
+            Action::ForwardTo(to_chat_id) => {
+                self.execute_forward(to_chat_id, None, &mut fx);
+            }
+            Action::ForwardToTopic { chat_id, topic_id } => {
+                self.execute_forward(
+                    chat_id,
+                    Some(tgrs_core::model::MessageTopicRef::Forum(topic_id)),
+                    &mut fx,
+                );
+            }
+            Action::TogglePinSilent => {
+                if let Overlay::PinConfirm { silent, .. } = &mut self.overlay {
+                    *silent = !*silent;
+                }
+            }
+            Action::TogglePinOnlyForSelf => {
+                if let Overlay::PinConfirm { only_for_self, .. } = &mut self.overlay {
+                    *only_for_self = !*only_for_self;
+                }
+            }
+            Action::ConfirmPin => {
+                if let Overlay::PinConfirm {
+                    chat_id,
+                    message_id,
+                    silent,
+                    only_for_self,
                 } = std::mem::take(&mut self.overlay)
                 {
-                    fx.send(BackendCommand::ForwardMessages {
-                        to_chat_id,
-                        from_chat_id,
-                        message_ids,
-                        send_copy,
+                    fx.send(BackendCommand::PinMessage {
+                        chat_id,
+                        message_id,
+                        pin: true,
+                        silent,
+                        only_for_self,
                     });
                 }
             }
@@ -1325,7 +1390,33 @@ impl Session {
                 self.connection_state = tgrs_client::ConnectionState::Connected;
                 self.set_status(t!("account-signed-out"), false);
             }
-            BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
+            BackendEvent::FilesPicked(paths) => {
+                if let Some(message_id) = self.pending_replace_media.take() {
+                    if let Some(path) = paths.into_iter().next()
+                        && self.open_chat_id() != 0
+                    {
+                        let caption = self
+                            .timeline
+                            .message(message_id)
+                            .and_then(|m| m.caption())
+                            .unwrap_or_default();
+                        let send_as = if tgrs_core::model::is_photo(path.as_str()) {
+                            SendAs::Photos
+                        } else {
+                            SendAs::Files
+                        };
+                        fx.send(BackendCommand::ReplaceMessageMedia {
+                            chat_id: self.open_chat_id(),
+                            message_id,
+                            path,
+                            send_as,
+                            caption,
+                        });
+                    }
+                } else {
+                    self.ask_send_as(paths, fx);
+                }
+            }
             BackendEvent::SearchResults(found) => {
                 if let Overlay::SearchMessages { results, .. } = &mut self.overlay {
                     *results = Search::Found(found);
@@ -1927,16 +2018,54 @@ impl Session {
         self.set_status(t!("notice-copied", count = count), false);
     }
 
+    fn execute_forward(
+        &mut self,
+        to_chat_id: i64,
+        topic: Option<tgrs_core::model::MessageTopicRef>,
+        fx: &mut Effects,
+    ) {
+        if let Overlay::ForwardPicker {
+            from_chat_id,
+            message_ids,
+            send_copy,
+            drop_captions,
+            comment,
+            include_comment,
+            ..
+        } = std::mem::take(&mut self.overlay)
+        {
+            let comment = (include_comment && !comment.trim().is_empty()).then_some(comment);
+            fx.send(BackendCommand::ForwardMessages {
+                to_chat_id,
+                from_chat_id,
+                message_ids,
+                send_copy,
+                drop_captions,
+                topic,
+                comment,
+            });
+        }
+    }
+
     fn open_forward(&mut self, message_ids: Vec<i64>, fx: &mut Effects) {
         let from_chat_id = self.open_chat_id();
         if from_chat_id == 0 || message_ids.is_empty() {
             return;
         }
+        let comment = if self.composer.editing.is_none() {
+            self.composer.text.trim().to_owned()
+        } else {
+            String::new()
+        };
+        let include_comment = !comment.is_empty();
         self.overlay = Overlay::ForwardPicker {
             from_chat_id,
             message_ids,
             filter: String::new(),
             send_copy: false,
+            drop_captions: false,
+            comment,
+            include_comment,
         };
         fx.set_input(Input::Overlay, "");
         fx.focus = Some(Input::Overlay);
@@ -1987,6 +2116,7 @@ impl Session {
             .and_then(|id| self.timeline.message(id))
             .is_some_and(|m| m.media().is_some());
         let draft = self.composer.saved_draft.clone();
+        let reply_quote = self.composer.reply_quote.take();
         if let Some((text, reply_to, edit_id)) = self.composer.take_message(has_caption) {
             // What was being written before the edit comes back
             let rest = if edit_id.is_some() {
@@ -2001,9 +2131,16 @@ impl Session {
             fx.send(BackendCommand::SendMessage {
                 text,
                 reply_to,
+                reply_quote: if reply_to.is_some() && edit_id.is_none() {
+                    reply_quote
+                } else {
+                    None
+                },
                 edit_id,
                 silent: edit_id.is_none() && silent,
             });
+        } else {
+            self.composer.reply_quote = reply_quote;
         }
     }
 
@@ -2079,6 +2216,7 @@ impl Session {
                     .map(|m| m.pinned_strip_preview(REPLY_SNIPPET))
                     .unwrap_or_default();
                 self.composer.reply_to = Some((message_id, quote));
+                self.composer.reply_quote = None;
                 self.composer.editing = None;
                 fx.focus = Some(Input::Composer);
             }
@@ -2087,8 +2225,20 @@ impl Session {
                 if trimmed.is_empty() {
                     return self.message_op(MessageOp::Reply, message_id, fx);
                 }
+                let position = msg
+                    .as_ref()
+                    .and_then(|m| {
+                        let full = m.message_content_to_string();
+                        full.find(trimmed)
+                            .map(|b| full[..b].encode_utf16().count() as i32)
+                    })
+                    .unwrap_or(0);
                 let quote = format!("“{}”", one_line(trimmed, REPLY_SNIPPET));
                 self.composer.reply_to = Some((message_id, quote));
+                self.composer.reply_quote = Some(tgrs_core::model::TextQuote {
+                    text: trimmed.to_owned(),
+                    position,
+                });
                 self.composer.editing = None;
                 fx.focus = Some(Input::Composer);
             }
@@ -2106,6 +2256,17 @@ impl Session {
                     None => m.message_content_to_string(),
                 };
                 self.start_edit(message_id, text, fx);
+            }
+            MessageOp::ReplaceMedia => {
+                let Some(m) = msg else { return };
+                if !self.can_edit(&m) {
+                    return self.set_status(t!("notice-edit-not-own"), true);
+                }
+                if m.media().is_none() {
+                    return self.set_status(t!("media-none"), false);
+                }
+                self.pending_replace_media = Some(message_id);
+                fx.send(BackendCommand::PickFiles);
             }
             MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
                 self.set_status(t!("notice-no-forwarding"), true);
@@ -2134,7 +2295,29 @@ impl Session {
                         chat_id,
                         message_id,
                         pin: !pinned,
+                        silent: false,
+                        only_for_self: false,
                     });
+                }
+            }
+            MessageOp::PinPrompt => {
+                if chat_id != 0 {
+                    if msg.is_some_and(|m| m.is_pinned()) {
+                        fx.send(BackendCommand::PinMessage {
+                            chat_id,
+                            message_id,
+                            pin: false,
+                            silent: false,
+                            only_for_self: false,
+                        });
+                    } else {
+                        self.overlay = Overlay::PinConfirm {
+                            chat_id,
+                            message_id,
+                            silent: false,
+                            only_for_self: false,
+                        };
+                    }
                 }
             }
             MessageOp::Select => {
@@ -2154,6 +2337,19 @@ impl Session {
                 if let Some(code) = msg.and_then(|m| m.code_blocks_text()) {
                     fx.send(BackendCommand::CopyText(code));
                 }
+            }
+            MessageOp::CopyImage => {
+                fx.send(BackendCommand::CopyImage(message_id));
+            }
+            MessageOp::CopyFilename => {
+                if let Some(name) = msg.and_then(|m| m.media().map(|md| md.suggested_file_name()))
+                    && !name.is_empty()
+                {
+                    fx.send(BackendCommand::CopyText(name));
+                }
+            }
+            MessageOp::ShowInFolder => {
+                fx.send(BackendCommand::ShowInFolder(message_id));
             }
             MessageOp::CopyLink => {
                 if chat_id != 0 {

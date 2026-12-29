@@ -526,6 +526,7 @@ impl MtprotoTransport for FakeTransport {
                     tgrs_core::model::TdMessageReplyToMessage {
                         chat_id: to.chat_id,
                         message_id: reply_id,
+                        quote: to.reply_quote.as_ref().map(|q| q.text.clone()),
                     },
                 )));
             }
@@ -622,6 +623,35 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { res })
     }
 
+    fn edit_message_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        path: String,
+        _send_as: SendAs,
+        caption: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            if let Some(list) = state.messages.get_mut(&chat_id)
+                && let Some(msg) = list.iter_mut().find(|m| m.id() == message_id)
+            {
+                let summary = if caption.is_empty() {
+                    path
+                } else {
+                    format!("{path}\n{caption}")
+                };
+                msg.set_parsed_content(
+                    vec![vec![tgrs_core::model::TextSpan::plain(summary)]],
+                    msg.content_type().clone(),
+                    None,
+                );
+                msg.set_is_edited(true);
+            }
+        });
+        Box::pin(async move { res })
+    }
+
     fn delete_messages(
         &self,
         chat_id: i64,
@@ -642,7 +672,7 @@ impl MtprotoTransport for FakeTransport {
         chat_id: i64,
         from_chat_id: i64,
         message_ids: Vec<i64>,
-        _send_copy: bool,
+        options: tgrs_core::model::ForwardOptions,
     ) -> BoxFuture<'_, Result<usize, ClientError>> {
         let mut state = self.state.lock().unwrap();
         let res = Self::check_online(&state).map(|()| {
@@ -659,10 +689,25 @@ impl MtprotoTransport for FakeTransport {
             let forwarded = sources.len();
             for src in sources {
                 state.next_message_id += 1;
+                let text = if options.drop_captions && src.media().is_some() {
+                    String::new()
+                } else {
+                    src.message_content_to_string()
+                };
                 let entry = MessageEntry::plain(
                     state.next_message_id,
                     TdMessageSender::User(state.me.id),
-                    &src.message_content_to_string(),
+                    &text,
+                    1_700_000_000,
+                );
+                state.messages.entry(chat_id).or_default().push(entry);
+            }
+            if let Some(comment) = options.comment.filter(|c| !c.trim().is_empty()) {
+                state.next_message_id += 1;
+                let entry = MessageEntry::plain(
+                    state.next_message_id,
+                    TdMessageSender::User(state.me.id),
+                    &comment,
                     1_700_000_000,
                 );
                 state.messages.entry(chat_id).or_default().push(entry);
@@ -678,6 +723,7 @@ impl MtprotoTransport for FakeTransport {
         chat_id: i64,
         message_id: i64,
         pinned: bool,
+        _options: tgrs_core::model::PinOptions,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         let mut state = self.state.lock().unwrap();
         let res = Self::check_online(&state).map(|()| {

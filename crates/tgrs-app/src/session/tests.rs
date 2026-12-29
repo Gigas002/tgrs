@@ -67,8 +67,13 @@ fn sending_takes_reply_and_clears_the_composer() {
     let fx = h.act(Action::SendComposer);
     assert!(matches!(
         fx.commands.as_slice(),
-        [BackendCommand::SendMessage { text, reply_to: Some(4), edit_id: None, silent: false }]
-            if text == "hello"
+        [BackendCommand::SendMessage {
+            text,
+            reply_to: Some(4),
+            reply_quote: None,
+            edit_id: None,
+            silent: false,
+        }] if text == "hello"
     ));
     assert_eq!(fx.inputs, vec![(Input::Composer, String::new())]);
     assert!(h.session.composer.reply_to.is_none());
@@ -116,6 +121,9 @@ fn forwarding_the_selection_opens_the_picker_then_sends() {
             to_chat_id: CHAT_RUST,
             message_ids,
             send_copy: true,
+            drop_captions: false,
+            topic: None,
+            comment: None,
         }] if *message_ids == [1, 5]
     ));
     assert!(h.session.overlay.is_none());
@@ -830,4 +838,142 @@ fn settings_log_out_requires_confirmation_and_handles_logged_out_event() {
         h.session.status.as_ref().map(|s| s.text.as_str()),
         Some("Signed out")
     );
+}
+
+#[test]
+fn quote_reply_sends_text_quote_with_utf16_position() {
+    let mut h = Harness::new();
+    h.act(Action::Message(MessageOp::QuoteReply("world".into()), 4));
+    h.act(Action::SetComposerText("agreed".into()));
+    let fx = h.act(Action::SendComposer);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage {
+            text,
+            reply_to: Some(4),
+            reply_quote: Some(q),
+            edit_id: None,
+            silent: false,
+        }] if text == "agreed" && q.text == "world"
+    ));
+    assert!(h.session.composer.reply_quote.is_none());
+}
+
+#[test]
+fn forward_picker_supports_drop_captions_comment_and_forum_topic() {
+    let mut h = Harness::new();
+    h.act(Action::SetComposerText("check this out".into()));
+    h.act(Action::Message(MessageOp::Forward, 4));
+    h.act(Action::ToggleForwardDropCaptions);
+    let fx = h.act(Action::ForwardToTopic {
+        chat_id: CHAT_RUST,
+        topic_id: 42,
+    });
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ForwardMessages {
+            from_chat_id: CHAT_ALICE,
+            to_chat_id: CHAT_RUST,
+            message_ids,
+            send_copy: false,
+            drop_captions: true,
+            topic: Some(tgrs_core::model::MessageTopicRef::Forum(42)),
+            comment: Some(c),
+        }] if *message_ids == [4] && c == "check this out"
+    ));
+}
+
+#[test]
+fn pin_prompt_dialog_sends_silent_and_only_for_self_flags() {
+    let mut h = Harness::new();
+    h.act(Action::Message(MessageOp::PinPrompt, 4));
+    assert!(matches!(
+        h.session.overlay,
+        Overlay::PinConfirm {
+            message_id: 4,
+            silent: false,
+            only_for_self: false,
+            ..
+        }
+    ));
+    h.act(Action::TogglePinSilent);
+    h.act(Action::TogglePinOnlyForSelf);
+    let fx = h.act(Action::ConfirmPin);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::PinMessage {
+            chat_id: CHAT_ALICE,
+            message_id: 4,
+            pin: true,
+            silent: true,
+            only_for_self: true,
+        }]
+    ));
+    assert!(h.session.overlay.is_none());
+}
+
+#[test]
+fn replace_media_routes_next_picked_file_to_edit_message_media() {
+    use tgrs_core::model::{Media, MediaFile, MediaKind, MessageEntry, TdMessageSender};
+
+    let mut h = Harness::new();
+    let media = Media {
+        kind: MediaKind::Photo,
+        file: MediaFile {
+            id: 50,
+            local_path: String::new(),
+            is_downloaded: false,
+            size: 100,
+        },
+        file_name: "old.jpg".into(),
+        mime_type: "image/jpeg".into(),
+        duration_secs: 0,
+        width: 100,
+        height: 100,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+    };
+    let own_media =
+        MessageEntry::with_media(99, TdMessageSender::User(h.session.store.me()), media, 1000);
+    h.session.timeline.messages.push(own_media);
+    let idx = h.session.timeline.messages.len() - 1;
+    h.session.timeline.index.insert(99, idx);
+
+    let fx = h.act(Action::Message(MessageOp::ReplaceMedia, 99));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::PickFiles]
+    ));
+
+    let fx = h.act(Action::Backend(BackendEvent::FilesPicked(vec![
+        "/tmp/new.png".into(),
+    ])));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ReplaceMessageMedia {
+            chat_id: CHAT_ALICE,
+            message_id: 99,
+            path,
+            send_as: tgrs_client::SendAs::Photos,
+            ..
+        }] if path == "/tmp/new.png"
+    ));
+
+    // Context-menu CopyFilename / CopyImage / ShowInFolder dispatch expected backend commands.
+    let fx = h.act(Action::Message(MessageOp::CopyFilename, 99));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CopyText(name)] if name == "old.jpg"
+    ));
+    let fx = h.act(Action::Message(MessageOp::CopyImage, 99));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CopyImage(99)]
+    ));
+    let fx = h.act(Action::Message(MessageOp::ShowInFolder, 99));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ShowInFolder(99)]
+    ));
 }

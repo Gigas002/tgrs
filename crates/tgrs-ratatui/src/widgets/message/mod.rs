@@ -616,12 +616,21 @@ fn reply(entry: &MessageEntry, app_context: &AppContext, width: usize) -> Option
             if store.open_chat_id().as_i64() != reply.chat_id {
                 return None;
             }
+            let explicit_quote = reply
+                .quote
+                .as_deref()
+                .map(str::trim)
+                .filter(|q| !q.is_empty())
+                .map(|q| format!("“{}”", tgrs_core::model::one_line(q, width)));
             match store.get_message(reply.message_id) {
                 Some(original) => (
                     sender_name(&original, app_context),
-                    original.pinned_strip_preview(width),
+                    explicit_quote.unwrap_or_else(|| original.pinned_strip_preview(width)),
                 ),
-                None => (String::new(), t!("tui-message-original-message").to_owned()),
+                None => (
+                    String::new(),
+                    explicit_quote.unwrap_or_else(|| t!("tui-message-original-message").to_owned()),
+                ),
             }
         }
         TdMessageReplyTo::Story(_) => (String::new(), t!("tui-message-story").to_owned()),

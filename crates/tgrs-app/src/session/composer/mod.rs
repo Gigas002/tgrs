@@ -1,7 +1,7 @@
 //! The message composer: its text, what it replies to or edits, silent sending, the
 //! `@bot query` inline lookup and the Emoji / Stickers / GIFs picker.
 
-use tgrs_core::model::{InlineQueryResponse, StickerSetEntry, parse_inline_bot_query};
+use tgrs_core::model::{InlineQueryResponse, StickerSetEntry, TextQuote, parse_inline_bot_query};
 use tgrs_i18n::t;
 
 /// A running `@bot query` lookup above the composer.
@@ -91,6 +91,8 @@ pub struct ComposerState {
     pub text: String,
     /// The message replied to: id and a short quote.
     pub reply_to: Option<(i64, String)>,
+    /// Wire-protocol quoted excerpt when replying to a selected snippet.
+    pub reply_quote: Option<TextQuote>,
     /// The message being edited.
     pub editing: Option<i64>,
     /// Send the next message without a notification.
@@ -185,6 +187,9 @@ impl ComposerState {
         self.saved_draft.clear();
         self.inline_query = None;
         let reply = self.reply_to.take().map(|(id, _)| id);
+        if reply.is_none() {
+            self.reply_quote = None;
+        }
         Some((text, reply, self.editing.take()))
     }
 
@@ -193,6 +198,7 @@ impl ComposerState {
         self.saved_draft.clone_from(&draft);
         self.text = draft;
         self.reply_to = None;
+        self.reply_quote = None;
         self.editing = None;
         self.inline_query = None;
         self.picker.open = false;

@@ -36,6 +36,8 @@ pub struct TdMessageReplyToMessage {
     pub chat_id: i64,
     /// The identifier of the replied message.
     pub message_id: i64,
+    /// Quoted excerpt of the replied-to message, if the sender selected a quote.
+    pub quote: Option<String>,
 }
 
 /// A reply to a story.
