@@ -540,6 +540,14 @@ impl Render for TelegramApp {
             .font(text_font(font_family))
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
+            .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
+                let paths: Vec<String> = external
+                    .paths()
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect();
+                this.dispatch(Action::DropFiles(paths), cx);
+            }))
             .children(over)
             .child(main_body)
             .children(under)

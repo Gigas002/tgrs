@@ -357,14 +357,6 @@ impl TelegramApp {
                     }
                 }),
             )
-            .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
-                let paths: Vec<String> = external
-                    .paths()
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect();
-                this.dispatch(Action::DropFiles(paths), cx);
-            }))
             .children(over)
             .child(timeline_wrap)
             .children(under.into_iter().rev())

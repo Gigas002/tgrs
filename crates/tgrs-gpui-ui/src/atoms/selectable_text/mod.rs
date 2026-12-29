@@ -9,7 +9,7 @@ use std::{ops::Range, sync::Arc};
 use gpui::{
     App, AvailableSpace, Bounds, CursorStyle, Element, ElementId, Font, FontStyle, FontWeight,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ShapedLine, SharedString, Size,
     StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill,
     point, px, size,
 };
@@ -188,20 +188,85 @@ fn line_height(size: Pixels) -> Pixels {
     size * (20.0 / 14.0)
 }
 
-/// A line of the text as written, wrapped.
-struct Paragraph {
-    /// Where it starts in the text.
+/// One inline fragment on a mixed-size visual row.
+struct MixedSegment {
+    /// Byte offset in the element's full text where `line` begins.
     start: usize,
-    text: WrappedLine,
-    /// Of each of the lines it is wrapped into.
+    /// Horizontal offset from the paragraph's left edge.
+    x: Pixels,
+    line: ShapedLine,
+}
+
+/// One wrapped visual row in a paragraph that mixes body text and inline code at different sizes.
+struct MixedRow {
     line_height: Pixels,
+    width: Pixels,
+    segments: Vec<MixedSegment>,
+}
+
+/// A line of the text as written, wrapped.
+enum Paragraph {
+    /// Fast path: every run in the paragraph shares one font size (plain text or whole-line code).
+    Wrapped {
+        /// Where it starts in the text.
+        start: usize,
+        text: WrappedLine,
+        /// Of each of the lines it is wrapped into.
+        line_height: Pixels,
+    },
+    /// Mixed path: inline code spans shaped at `[fonts.code]` size alongside body text.
+    Mixed { rows: Vec<MixedRow> },
 }
 
 impl Paragraph {
     fn height(&self) -> Pixels {
-        let height = self.text.size(self.line_height).height;
-        height.max(self.line_height)
+        match self {
+            Self::Wrapped {
+                text, line_height, ..
+            } => text.size(*line_height).height.max(*line_height),
+            Self::Mixed { rows } => rows.iter().fold(px(0.0), |acc, row| acc + row.line_height),
+        }
     }
+}
+
+/// Picks a UTF-8 split index within `text` that fits in `remaining`, preferring whitespace so
+/// words wrap cleanly. Returns `0` when the first character does not fit and `allow_empty` is true.
+fn split_index_for_width(line: &ShapedLine, remaining: Pixels, allow_empty: bool) -> usize {
+    let text = line.text.as_ref();
+    if text.is_empty() {
+        return 0;
+    }
+    let mut fit = line.closest_index_for_x(remaining).min(text.len());
+    while fit > 0 && !text.is_char_boundary(fit) {
+        fit -= 1;
+    }
+    // `closest_index_for_x` can round up to the next character if past its midpoint; step back
+    // until the prefix actually fits within `remaining`.
+    while fit > 0 && line.x_for_index(fit) > remaining {
+        fit = text[..fit]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(idx, _)| idx);
+    }
+    if fit == 0 {
+        if allow_empty {
+            return 0;
+        }
+        return text
+            .char_indices()
+            .nth(1)
+            .map_or(text.len(), |(idx, _)| idx);
+    }
+    if fit < text.len() {
+        // Prefer breaking right after the last ASCII whitespace in the fitting prefix.
+        if let Some(ws) = text[..fit].rfind(char::is_whitespace) {
+            let after_ws = ws + text[ws..].chars().next().map_or(1, char::len_utf8);
+            if after_ws > 0 && after_ws <= fit {
+                return after_ws;
+            }
+        }
+    }
+    fit
 }
 
 /// Shaped paragraph data carried between layout and paint.
@@ -212,6 +277,194 @@ pub struct ShapedParagraph {
 }
 
 impl SelectableText {
+    /// Font size for a run: `[fonts.code]` size for code spans, body face size otherwise.
+    fn run_font_size(&self, is_code: bool) -> Pixels {
+        if is_code {
+            self.code.size
+        } else {
+            self.face.size
+        }
+    }
+
+    /// Whether `line` mixes code and non-code runs with distinct font sizes.
+    fn needs_mixed_shaping(&self, line: Range<usize>) -> bool {
+        if self.code.size == self.face.size || self.styled_runs.is_empty() || line.is_empty() {
+            return false;
+        }
+        let runs = slice_runs_for_line(line, &self.styled_runs);
+        let has_code = runs
+            .iter()
+            .any(|(_, run)| run.as_ref().is_some_and(|r| r.code));
+        let has_non_code = runs
+            .iter()
+            .any(|(_, run)| run.as_ref().is_none_or(|r| !r.code));
+        has_code && has_non_code
+    }
+
+    fn build_text_run(
+        &self,
+        base_font: &Font,
+        seg_len: usize,
+        maybe_style: Option<&StyledRun>,
+    ) -> TextRun {
+        let mut run_font = base_font.clone();
+        let mut color = self.text_color;
+        let mut background_color = None;
+        let mut underline = None;
+        let mut strikethrough = None;
+        if let Some(st) = maybe_style {
+            if st.italic {
+                run_font.style = FontStyle::Italic;
+            }
+            if st.code {
+                if let Some(family) = &self.code.family {
+                    run_font.family = family.clone();
+                }
+                run_font.weight = self.code.weight;
+                background_color = Some(self.code_bg);
+            }
+            if st.bold {
+                run_font.weight = FontWeight::BOLD;
+            }
+            if st.link || st.mention {
+                color = self.accent_color;
+            }
+            if st.dim {
+                color = Hsla {
+                    a: color.a * 0.72,
+                    ..color
+                };
+            }
+            if st.underline || st.link {
+                underline = Some(UnderlineStyle {
+                    color: Some(color),
+                    thickness: px(1.0),
+                    wavy: false,
+                });
+            }
+            if st.strikethrough {
+                strikethrough = Some(StrikethroughStyle {
+                    color: Some(color),
+                    thickness: px(1.0),
+                });
+            }
+            if st.spoiler && !self.spoiler_revealed {
+                color = self.spoiler_bg;
+                background_color = Some(self.spoiler_bg);
+                underline = None;
+                strikethrough = None;
+            }
+        }
+        TextRun {
+            len: seg_len,
+            font: run_font,
+            color,
+            background_color,
+            underline,
+            strikethrough,
+        }
+    }
+
+    fn shape_mixed_paragraph(
+        &self,
+        part: &str,
+        offset: usize,
+        base_font: &Font,
+        wrap_width: Option<Pixels>,
+        window: &mut Window,
+    ) -> (Vec<MixedRow>, Pixels, Pixels) {
+        let line_end = offset + part.len();
+        let row_height = line_height(self.face.size).max(line_height(self.code.size));
+        let mut rows: Vec<MixedRow> = vec![MixedRow {
+            line_height: row_height,
+            width: px(0.0),
+            segments: Vec::new(),
+        }];
+
+        let mut cursor = offset;
+        for (seg_len, maybe_style) in slice_runs_for_line(offset..line_end, &self.styled_runs) {
+            if seg_len == 0 {
+                continue;
+            }
+            let local_start = cursor - offset;
+            let seg_text = &part[local_start..local_start + seg_len];
+            let is_code = maybe_style.as_ref().is_some_and(|r| r.code);
+            let font_size = self.run_font_size(is_code);
+            let run = self.build_text_run(base_font, seg_len, maybe_style.as_ref());
+            let mut remaining_line = window.text_system().shape_line(
+                SharedString::from(seg_text.to_owned()),
+                font_size,
+                &[run],
+                None,
+            );
+            let mut seg_start = cursor;
+
+            while !remaining_line.text.is_empty() {
+                let row = rows.last_mut().unwrap();
+                let fits =
+                    wrap_width.is_none_or(|max_w| row.width + remaining_line.width() <= max_w);
+                if fits {
+                    let x = row.width;
+                    let w = remaining_line.width();
+                    row.width += w;
+                    row.segments.push(MixedSegment {
+                        start: seg_start,
+                        x,
+                        line: remaining_line,
+                    });
+                    break;
+                }
+
+                let max_w = wrap_width.unwrap();
+                let avail = (max_w - row.width).max(px(0.0));
+                let split = split_index_for_width(&remaining_line, avail, !row.segments.is_empty());
+                if split == 0 {
+                    // Start a fresh visual row and try placing this segment there.
+                    rows.push(MixedRow {
+                        line_height: row_height,
+                        width: px(0.0),
+                        segments: Vec::new(),
+                    });
+                    continue;
+                }
+                if split >= remaining_line.len() {
+                    let x = row.width;
+                    let w = remaining_line.width();
+                    row.width += w;
+                    row.segments.push(MixedSegment {
+                        start: seg_start,
+                        x,
+                        line: remaining_line,
+                    });
+                    break;
+                }
+
+                let (head, tail) = remaining_line.split_at(split);
+                let head_len = head.len();
+                let x = row.width;
+                let w = head.width();
+                row.width += w;
+                row.segments.push(MixedSegment {
+                    start: seg_start,
+                    x,
+                    line: head,
+                });
+                seg_start += head_len;
+                remaining_line = tail;
+                rows.push(MixedRow {
+                    line_height: row_height,
+                    width: px(0.0),
+                    segments: Vec::new(),
+                });
+            }
+            cursor += seg_len;
+        }
+
+        let max_w = rows.iter().fold(px(0.0), |acc, row| acc.max(row.width));
+        let total_h = rows.iter().fold(px(0.0), |acc, row| acc + row.line_height);
+        (rows, max_w, total_h)
+    }
+
     fn shape_for_width(
         &self,
         wrap_width: Option<Pixels>,
@@ -230,6 +483,15 @@ impl SelectableText {
         let mut offset = 0usize;
         for part in self.text.split('\n') {
             let line_end = offset + part.len();
+            if self.needs_mixed_shaping(offset..line_end) {
+                let (rows, w, h) =
+                    self.shape_mixed_paragraph(part, offset, &font, wrap_width, window);
+                max_w = max_w.max(w);
+                total_h += h;
+                lines.push(Paragraph::Mixed { rows });
+                offset += part.len() + 1;
+                continue;
+            }
             let runs: Vec<TextRun> = if self.styled_runs.is_empty() || part.is_empty() {
                 vec![TextRun {
                     len: part.len(),
@@ -243,62 +505,7 @@ impl SelectableText {
                 slice_runs_for_line(offset..line_end, &self.styled_runs)
                     .into_iter()
                     .map(|(seg_len, maybe_style)| {
-                        let mut run_font = font.clone();
-                        let mut color = self.text_color;
-                        let mut background_color = None;
-                        let mut underline = None;
-                        let mut strikethrough = None;
-                        if let Some(st) = maybe_style {
-                            if st.italic {
-                                run_font.style = FontStyle::Italic;
-                            }
-                            if st.code {
-                                if let Some(family) = &self.code.family {
-                                    run_font.family = family.clone();
-                                }
-                                run_font.weight = self.code.weight;
-                                background_color = Some(self.code_bg);
-                            }
-                            if st.bold {
-                                run_font.weight = FontWeight::BOLD;
-                            }
-                            if st.link || st.mention {
-                                color = self.accent_color;
-                            }
-                            if st.dim {
-                                color = Hsla {
-                                    a: color.a * 0.72,
-                                    ..color
-                                };
-                            }
-                            if st.underline || st.link {
-                                underline = Some(UnderlineStyle {
-                                    color: Some(color),
-                                    thickness: px(1.0),
-                                    wavy: false,
-                                });
-                            }
-                            if st.strikethrough {
-                                strikethrough = Some(StrikethroughStyle {
-                                    color: Some(color),
-                                    thickness: px(1.0),
-                                });
-                            }
-                            if st.spoiler && !self.spoiler_revealed {
-                                color = self.spoiler_bg;
-                                background_color = Some(self.spoiler_bg);
-                                underline = None;
-                                strikethrough = None;
-                            }
-                        }
-                        TextRun {
-                            len: seg_len,
-                            font: run_font,
-                            color,
-                            background_color,
-                            underline,
-                            strikethrough,
-                        }
+                        self.build_text_run(&font, seg_len, maybe_style.as_ref())
                     })
                     .collect()
             };
@@ -319,7 +526,7 @@ impl SelectableText {
                 let sz = wl.size(line_height);
                 max_w = max_w.max(sz.width);
                 total_h += sz.height.max(line_height);
-                lines.push(Paragraph {
+                lines.push(Paragraph::Wrapped {
                     start: offset,
                     text: wl,
                     line_height,
@@ -332,8 +539,8 @@ impl SelectableText {
         (lines, size(max_w, total_h.max(line_height(self.face.size))))
     }
 
-    /// The size of the text in `line`: a line has only one, so code has its own where a
-    /// whole line is code.
+    /// The size of the text in `line` for the uniform-size fast path: whole-line code uses
+    /// `[fonts.code]`; mixed lines are shaped per-span via [`Self::shape_mixed_paragraph`].
     fn line_size(&self, line: Range<usize>) -> Pixels {
         let runs = slice_runs_for_line(line, &self.styled_runs);
         let code = |(_, run): &(usize, Option<StyledRun>)| run.as_ref().is_some_and(|r| r.code);
@@ -356,12 +563,40 @@ fn byte_index_for_point(
         let h = line.height();
         let is_last = idx + 1 == lines.len();
         if pos.y < y + h || is_last {
-            let rel = point((pos.x - origin.x).max(px(0.0)), (pos.y - y).max(px(0.0)));
-            let local = line
-                .text
-                .closest_index_for_position(rel, line.line_height)
-                .unwrap_or_else(|e| e);
-            return (line.start + local).min(text_len);
+            match line {
+                Paragraph::Wrapped {
+                    start,
+                    text,
+                    line_height,
+                } => {
+                    let rel = point((pos.x - origin.x).max(px(0.0)), (pos.y - y).max(px(0.0)));
+                    let local = text
+                        .closest_index_for_position(rel, *line_height)
+                        .unwrap_or_else(|e| e);
+                    return (*start + local).min(text_len);
+                }
+                Paragraph::Mixed { rows } => {
+                    let mut row_y = y;
+                    let rel_x = (pos.x - origin.x).max(px(0.0));
+                    for (row_idx, row) in rows.iter().enumerate() {
+                        let is_last_row = row_idx + 1 == rows.len();
+                        if pos.y < row_y + row.line_height || is_last_row {
+                            for (seg_idx, seg) in row.segments.iter().enumerate() {
+                                let is_last_seg = seg_idx + 1 == row.segments.len();
+                                let seg_end_x = seg.x + seg.line.width();
+                                if rel_x <= seg_end_x || is_last_seg {
+                                    let local_x = (rel_x - seg.x).max(px(0.0));
+                                    let local = seg.line.closest_index_for_x(local_x);
+                                    return (seg.start + local).min(text_len);
+                                }
+                            }
+                            return text_len;
+                        }
+                        row_y += row.line_height;
+                    }
+                    return text_len;
+                }
+            }
         }
         y += h;
     }
@@ -474,14 +709,36 @@ impl Element for SelectableText {
         // Behind code and hidden spoilers
         let mut y = bounds.origin.y;
         for line in prepaint.lines.iter() {
-            let _ = line.text.paint_background(
-                point(bounds.origin.x, y),
-                line.line_height,
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
+            match line {
+                Paragraph::Wrapped {
+                    text, line_height, ..
+                } => {
+                    let _ = text.paint_background(
+                        point(bounds.origin.x, y),
+                        *line_height,
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
+                }
+                Paragraph::Mixed { rows } => {
+                    let mut row_y = y;
+                    for row in rows {
+                        for seg in &row.segments {
+                            let _ = seg.line.paint_background(
+                                point(bounds.origin.x + seg.x, row_y),
+                                row.line_height,
+                                TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            );
+                        }
+                        row_y += row.line_height;
+                    }
+                }
+            }
             y += line.height();
         }
 
@@ -491,51 +748,76 @@ impl Element for SelectableText {
         {
             let mut y = bounds.origin.y;
             for line in prepaint.lines.iter() {
-                let Paragraph {
-                    start: base_offset,
-                    text: wl,
-                    line_height,
-                } = line;
-                let line_height = *line_height;
-                let part_len = wl.len();
-                let part_end = *base_offset + part_len;
                 let h = line.height();
-                if sel.end > *base_offset && sel.start < part_end {
-                    let local_start = sel.start.saturating_sub(*base_offset).min(part_len);
-                    let local_end = sel.end.saturating_sub(*base_offset).min(part_len);
-                    if let (Some(p0), Some(p1)) = (
-                        wl.position_for_index(local_start, line_height),
-                        wl.position_for_index(local_end, line_height),
-                    ) {
-                        if (p0.y - p1.y).abs() < px(1.0) {
-                            let rect = Bounds::new(
-                                point(bounds.origin.x + p0.x, y + p0.y),
-                                size((p1.x - p0.x).max(px(3.0)), line_height),
-                            );
-                            window.paint_quad(fill(rect, self.selection_bg));
-                        } else {
-                            // Multi-line selection within one wrapped paragraph:
-                            // first line from p0.x to right edge, middle full lines, last line to p1.x.
-                            let w_full = bounds.size.width;
-                            let first = Bounds::new(
-                                point(bounds.origin.x + p0.x, y + p0.y),
-                                size((w_full - p0.x).max(px(4.0)), line_height),
-                            );
-                            window.paint_quad(fill(first, self.selection_bg));
-                            let mut mid_y = p0.y + line_height;
-                            while mid_y + px(1.0) < p1.y {
-                                let mid = Bounds::new(
-                                    point(bounds.origin.x, y + mid_y),
-                                    size(w_full, line_height),
-                                );
-                                window.paint_quad(fill(mid, self.selection_bg));
-                                mid_y += line_height;
+                match line {
+                    Paragraph::Wrapped {
+                        start: base_offset,
+                        text: wl,
+                        line_height,
+                    } => {
+                        let line_height = *line_height;
+                        let part_len = wl.len();
+                        let part_end = *base_offset + part_len;
+                        if sel.end > *base_offset && sel.start < part_end {
+                            let local_start = sel.start.saturating_sub(*base_offset).min(part_len);
+                            let local_end = sel.end.saturating_sub(*base_offset).min(part_len);
+                            if let (Some(p0), Some(p1)) = (
+                                wl.position_for_index(local_start, line_height),
+                                wl.position_for_index(local_end, line_height),
+                            ) {
+                                if (p0.y - p1.y).abs() < px(1.0) {
+                                    let rect = Bounds::new(
+                                        point(bounds.origin.x + p0.x, y + p0.y),
+                                        size((p1.x - p0.x).max(px(3.0)), line_height),
+                                    );
+                                    window.paint_quad(fill(rect, self.selection_bg));
+                                } else {
+                                    // Multi-line selection within one wrapped paragraph:
+                                    // first line from p0.x to right edge, middle full lines, last line to p1.x.
+                                    let w_full = bounds.size.width;
+                                    let first = Bounds::new(
+                                        point(bounds.origin.x + p0.x, y + p0.y),
+                                        size((w_full - p0.x).max(px(4.0)), line_height),
+                                    );
+                                    window.paint_quad(fill(first, self.selection_bg));
+                                    let mut mid_y = p0.y + line_height;
+                                    while mid_y + px(1.0) < p1.y {
+                                        let mid = Bounds::new(
+                                            point(bounds.origin.x, y + mid_y),
+                                            size(w_full, line_height),
+                                        );
+                                        window.paint_quad(fill(mid, self.selection_bg));
+                                        mid_y += line_height;
+                                    }
+                                    let last = Bounds::new(
+                                        point(bounds.origin.x, y + p1.y),
+                                        size(p1.x.max(px(4.0)), line_height),
+                                    );
+                                    window.paint_quad(fill(last, self.selection_bg));
+                                }
                             }
-                            let last = Bounds::new(
-                                point(bounds.origin.x, y + p1.y),
-                                size(p1.x.max(px(4.0)), line_height),
-                            );
-                            window.paint_quad(fill(last, self.selection_bg));
+                        }
+                    }
+                    Paragraph::Mixed { rows } => {
+                        let mut row_y = y;
+                        for row in rows {
+                            for seg in &row.segments {
+                                let seg_len = seg.line.len();
+                                let seg_end = seg.start + seg_len;
+                                if sel.end > seg.start && sel.start < seg_end {
+                                    let local_start =
+                                        sel.start.saturating_sub(seg.start).min(seg_len);
+                                    let local_end = sel.end.saturating_sub(seg.start).min(seg_len);
+                                    let x0 = seg.x + seg.line.x_for_index(local_start);
+                                    let x1 = seg.x + seg.line.x_for_index(local_end);
+                                    let rect = Bounds::new(
+                                        point(bounds.origin.x + x0, row_y),
+                                        size((x1 - x0).max(px(3.0)), row.line_height),
+                                    );
+                                    window.paint_quad(fill(rect, self.selection_bg));
+                                }
+                            }
+                            row_y += row.line_height;
                         }
                     }
                 }
@@ -546,14 +828,36 @@ impl Element for SelectableText {
         // 2. Paint each shaped wrapped paragraph.
         let mut y = bounds.origin.y;
         for line in prepaint.lines.iter() {
-            let _ = line.text.paint(
-                point(bounds.origin.x, y),
-                line.line_height,
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
+            match line {
+                Paragraph::Wrapped {
+                    text, line_height, ..
+                } => {
+                    let _ = text.paint(
+                        point(bounds.origin.x, y),
+                        *line_height,
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
+                }
+                Paragraph::Mixed { rows } => {
+                    let mut row_y = y;
+                    for row in rows {
+                        for seg in &row.segments {
+                            let _ = seg.line.paint(
+                                point(bounds.origin.x + seg.x, row_y),
+                                row.line_height,
+                                TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            );
+                        }
+                        row_y += row.line_height;
+                    }
+                }
+            }
             y += line.height();
         }
 
