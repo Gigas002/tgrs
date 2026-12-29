@@ -453,6 +453,7 @@ fn g_goes_to_the_message_answered() {
     );
 }
 
+#[cfg(feature = "sponsored-messages")]
 #[test]
 fn sponsored_card_supports_cta_and_disclosure_actions() {
     use tgrs_app::{bridge::BackendEvent, session::overlay::Overlay};
