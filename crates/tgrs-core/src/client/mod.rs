@@ -328,6 +328,22 @@ impl Authenticator for Unattended {
     }
 }
 
+/// Network connection status reported by a Telegram backend.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum ConnectionState {
+    /// Connected and receiving updates normally.
+    #[default]
+    Connected,
+    /// No network connectivity detected.
+    WaitingForNetwork,
+    /// Establishing a connection through the configured proxy.
+    ConnectingToProxy,
+    /// Connecting or reconnecting to Telegram servers.
+    Connecting,
+    /// Catching up on missed updates after reconnecting.
+    Updating,
+}
+
 /// What changed in the [`crate::store::Store`], for the UI to react to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notification {
@@ -351,6 +367,8 @@ pub enum Notification {
     OpenChatActivityChanged,
     /// The number of unread messages in unmuted chats of the main chat list.
     UnreadCountChanged(i32),
+    /// The backend's connection state changed.
+    ConnectionStateChanged(ConnectionState),
 }
 
 #[cfg(test)]

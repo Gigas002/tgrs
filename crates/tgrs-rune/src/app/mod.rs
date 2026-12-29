@@ -322,6 +322,22 @@ impl TelegramApp {
         self.rows_shown();
     }
 
+    /// Persistent banner shown while connecting, reconnecting, or catching up on updates.
+    fn connection_banner(&self) -> Option<El> {
+        let text = self.session.connection_banner()?;
+        Some(
+            row()
+                .key("connection-banner")
+                .w_full()
+                .px(12.0)
+                .py(5.0)
+                .justify_center()
+                .fill(NightPalette::surface_elevated())
+                .border_sides([0.0, 0.0, 1.0, 0.0], NightPalette::border())
+                .child(line(text, Size::small(), NightPalette::accent_text())),
+        )
+    }
+
     /// What tgrs is doing, or what went wrong.
     fn status_bar(&self) -> Option<El> {
         let panels = &self.settings.theme.panels;
@@ -496,6 +512,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         Side::Top => (status, None),
         _ => (None, status),
     };
+    let connection = app.connection_banner();
     let root = col()
         .w_full()
         .h_full()
@@ -505,6 +522,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             app.dispatch(Action::DropFiles(files.collect()));
         })
         .children(over)
+        .children(connection)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
     root.children(app.status_toast())

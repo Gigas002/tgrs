@@ -281,6 +281,9 @@ impl Backend {
                 }
             }
             Notification::NewSignIn(alert) => self.emit(BackendEvent::NewSignIn(alert)),
+            Notification::ConnectionStateChanged(state) => {
+                self.emit(BackendEvent::ConnectionState(state));
+            }
         }
         Changed { sidebar, timeline }
     }

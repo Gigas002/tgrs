@@ -119,6 +119,13 @@ messages-no-stickers = No stickers: { $error }
 
 file-chooser-needs-feature = tgrs was built without the file-chooser feature
 
+## connection
+
+connection-waiting-network = Waiting for network…
+connection-connecting-proxy = Connecting to proxy…
+connection-connecting = Connecting…
+connection-updating = Updating…
+
 ## notifier
 
 notifier-new-message = New message

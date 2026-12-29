@@ -295,9 +295,15 @@ async fn run_live_backend(
     ev_tx: UnboundedSender<BackendEvent>,
     mut quit: oneshot::Receiver<()>,
 ) {
+    let _ = ev_tx.send(BackendEvent::ConnectionState(
+        tgrs_client::ConnectionState::Connecting,
+    ));
     let mut connection = match connection(&settings, Arc::clone(&store)).await {
         Ok(connection) => connection,
         Err(e) => {
+            let _ = ev_tx.send(BackendEvent::ConnectionState(
+                tgrs_client::ConnectionState::Connected,
+            ));
             let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
             return;
         }
@@ -345,6 +351,9 @@ async fn run_live_backend(
         return;
     }
 
+    let _ = ev_tx.send(BackendEvent::ConnectionState(
+        tgrs_client::ConnectionState::Connected,
+    ));
     let _ = ev_tx.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
     serve(&mut connection, store, config, cmd_rx, ev_tx, quit).await;
     connection.close(&mut authenticator).await;

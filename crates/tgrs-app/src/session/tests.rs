@@ -755,3 +755,26 @@ fn the_status_bar_tells_what_became_of_the_theme() {
     told(Change::Theme(Box::new(wide), Vec::new()));
     assert_eq!(h.session.config.media_max_width, 500.0);
 }
+
+#[test]
+fn connection_banner_tracks_backend_connection_state() {
+    use tgrs_client::ConnectionState;
+
+    let mut h = Harness::new();
+    assert_eq!(h.session.connection_banner(), None);
+
+    for (state, expected) in [
+        (ConnectionState::WaitingForNetwork, "Waiting for network…"),
+        (ConnectionState::ConnectingToProxy, "Connecting to proxy…"),
+        (ConnectionState::Connecting, "Connecting…"),
+        (ConnectionState::Updating, "Updating…"),
+    ] {
+        h.act(Action::Backend(BackendEvent::ConnectionState(state)));
+        assert_eq!(h.session.connection_banner(), Some(expected));
+    }
+
+    h.act(Action::Backend(BackendEvent::ConnectionState(
+        ConnectionState::Connected,
+    )));
+    assert_eq!(h.session.connection_banner(), None);
+}

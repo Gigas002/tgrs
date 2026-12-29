@@ -393,6 +393,8 @@ pub enum BackendEvent {
     },
     /// Status banner message (`text`, `is_error`).
     Status(String, bool),
+    /// Backend connection status (connecting, reconnecting, updating, or connected).
+    ConnectionState(tgrs_client::ConnectionState),
     /// Files picked in the file dialog or pasted.
     FilesPicked(Vec<String>),
     /// This desktop has no file dialog.
