@@ -135,7 +135,7 @@ pub struct PickerVm {
 /// One item inside the composer autocomplete popup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutocompleteItemVm {
-    /// Zero-based index passed back in [`Action::AcceptAutocomplete`].
+    /// Zero-based index passed back in [`crate::session::Action::AcceptAutocomplete`].
     pub index: usize,
     /// Primary display label (`@alice`, `#rust`, `🔥 :fire:`).
     pub label: String,

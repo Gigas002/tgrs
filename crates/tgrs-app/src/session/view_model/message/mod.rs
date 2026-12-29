@@ -109,7 +109,7 @@ pub struct ReactionVm {
 /// A fenced code block ready to render with syntax-highlighted spans and a Copy button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeBlockVm {
-    /// Zero-based index within the message (passed back in [`Action::CopyCodeBlock`]).
+    /// Zero-based index within the message (passed back in [`crate::session::Action::CopyCodeBlock`]).
     pub index: usize,
     /// Declared language identifier (may be empty).
     pub language: String,
@@ -126,7 +126,7 @@ pub struct CodeBlockVm {
 /// An expandable (or standard) blockquote block with its collapsed/expanded preview text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockquoteVm {
-    /// Zero-based index within the message (passed back in [`Action::ToggleBlockquote`]).
+    /// Zero-based index within the message (passed back in [`crate::session::Action::ToggleBlockquote`]).
     pub index: usize,
     /// Displayed quote text (truncated to 3 lines when collapsed).
     pub text: String,
