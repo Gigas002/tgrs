@@ -865,3 +865,18 @@ and workspace dependencies `eframe`, `egui`, `egui_extras`, `egui_kittest`, and 
 `tgrs-xilem` is 3rd-class; maintaining a fourth GUI (`tgrs-egui`) duplicated every UI change,
 lengthened CI builds, and carried `accesskit`/`winit`/`unicode-properties` friction.
 **Alternatives**: keeping `tgrs-egui` as a reference frontend (too costly across M2–M8).
+
+## 2026-12-29 `tgrs-engine` M3 parity and opt-in `cdn` feature gate
+
+**Decision** (the user, QA selector, `#36`–`#42`): `tgrs-engine` adopts `Gigas002/grammers` M2+M3
+opt-in features (`scheduler`, `transfers`, `desktop-updates`, `entities`, `auth-extended`,
+`reactions`, `stickers`, `inline-bots`, `account-settings`, `folders`, `topics`) under its default
+`grammers` backend so every already-exposed `tgrs-app` workflow reaches 1:1 parity with `tgrs-tdlib`,
+while SHA-256 verified CDN downloads (`grammers-client/cdn` + `grammers-crypto/cdn`) stay opt-in
+behind an off-by-default `cdn` Cargo feature wired through `tgrs-engine` -> `tgrs-client` ->
+`tgrs-app` -> all four frontends. **Why**: gives default builds full desktop-client parity (rich
+entities/Markdown, albums/`silent`, >100 dialog pagination, forums, real stickers/reactions/inline
+bots, notifications, and live updates) without bloating minimal `grammers` builds or enabling CDN
+redirect code paths unless explicitly requested. **Alternatives**: enabling `cdn` by default or
+gating core messaging parity features off by default (would leave `tgrs-app`'s existing UI stubs
+broken in default builds).
