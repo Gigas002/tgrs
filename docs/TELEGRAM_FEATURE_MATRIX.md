@@ -10,7 +10,7 @@ For visual layout geometry, W3C design tokens, and Penpot design-system sync, se
 | --- | --- | --- |
 | **`tdesktop`** (`../tdesktop`) | `v7.5.4+` (`ee5819bf39`, `dev`) | MTProto **Layer 237** (`Telegram/SourceFiles/mtproto/scheme/api.tl`) |
 | **`grammers`** (`../grammers`) | `Gigas002/grammers` (`ad228a5`) | MTProto **Layer 237** (`913` raw RPCs, `1,793` constructors; `grammers-client` ~60 high-level methods, `8` `Update` variants) |
-| **`td` (TDLib)** (`../td`) | `1.8.73` (`61f2c63ee`); bound via `Gigas002/tdlib-rs` `1.8.72` (`efc3843`) | MTProto **Layer 238** (`1,147` `td_api` functions, `2,402` types/updates, `87` domain managers) |
+| **`td` (TDLib)** (`../td`) | `1.8.73` (`61f2c63ee`); bound via `Gigas002/tdlib-rs` `1.8.73` (`ad6bf35`) | MTProto **Layer 238** (`1,147` `td_api` functions, `2,402` types/updates, `87` domain managers) |
 | **`tgrs`** (this repo) | `0.4.0` (`feat/m3-engine-parity`) | 17 workspace crates: `tgrs-core`, `tgrs-engine` (default), `tgrs-tdlib` (optional), `tgrs-client`, `tgrs-app`, 4 design systems, 4 frontends (`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`, `tgrs-ratatui`) |
 
 ## Status Key
