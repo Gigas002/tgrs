@@ -19,10 +19,15 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
   - Centered dimmed modal overlay layer for Settings, menus, search, and pickers while profiles stay in the third column (`[panels.info] mode = "modal"`, or `"panel"` to open every overlay beside the chat).
   - Compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip = true`).
   - Categorized Settings (`Privacy & security`, `Advanced`, plus profile, notifications, and shortcuts) with back navigation, and icons in pointer context menus.
-- All frontends build on Windows (MSVC), with SQLite built in, and a release has a `.zip` of each: Windows' file dialog, clipboard (screenshots too), notifications, and Credential Manager for the key of the session. See the README for the command.
+- All frontends build on Windows (MSVC), with SQLite built in, and a release has a `.zip` of each: Windows' file dialog, clipboard (screenshots too), clickable toast notifications, and Credential Manager for the key of the session. See the README for the command.
+- **Persistent connection-state banner** (`Waiting for network…`, `Connecting to proxy…`, `Connecting…`, `Updating…`) driven by both `tgrs-tdlib` and `tgrs-engine`, rendered in `tgrs-rune` and `tgrs-gpui`.
+- **In-UI Log Out action in Settings** with 2-step confirmation (`Once more to confirm`) that signs out the active Telegram session, forgets the local database key, and returns to the sign-in screen.
+- **`tgrs-ratatui` TUI message and composer polish**: block-glyph obscured spoilers toggled with `S` (or message actions), `Forwarded from <origin>` headers, compact link-preview lines, `[chat] group_window_secs` from `theme.toml`, interactive sponsored card actions (`O` to open CTA, `I` for disclosure info), and `Up` in an empty prompt to edit the last outgoing message.
 
 ### Changed
 
+- **Removed `tgrs-egui` and `tgrs-egui-ui` from the workspace** (`eframe`, `egui`, `egui_extras`, `egui_kittest`, and direct `winit` removed). `tgrs-rune` is the 1st-class GUI frontend alongside `tgrs-gpui` and `tgrs-ratatui` (2nd-class) and `tgrs-xilem` (3rd-class).
+- **`tgrs-gpui` polish**: file drag-and-drop (`ExternalPaths`) now works window-wide instead of only over the chat pane, and inline code spans now render at `[fonts.code]` size alongside body text.
 - **Replaced bundled `assets/fonts/signs.ttf` with plain-text SVG icons.** Read receipts (`✓`/`✓✓`) and custom-emoji reaction badges (`✦`) now render from `assets/icons/check.svg`, `check_double.svg`, and `star.svg` across all four GUI frontends (`tgrs-ratatui` keeps terminal glyphs), removing the last binary font asset from `assets/`.
 - **License switched from `MIT OR Apache-2.0` to GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`).** `LICENSE-MIT` and `LICENSE-APACHE` are replaced by [`LICENSE`](LICENSE), with upstream `tgt` copyright and MIT permission notices preserved in [`NOTICE`](NOTICE).
 - **Breaking: the look's keys of `config.toml` are in `theme.toml` now.** The old ones are ignored, with a warning in the log that names the new one. `[gui]`: `font_family`, `fonts_fallback` and `font_size` are `family`, `fallback` and `size` of `[fonts]`; `sidebar_width` is `[panels.chats] size`; `show_avatars`, `compact_mode` and `inline_media_max_width` are `avatars`, `compact` and `media_max_width` of `[chat]`. `[tui]` and `[app]`: `show_status_bar` is `[panels.status] visible`, `show_title_bar` is `[ui.title_bar] visible`.
@@ -48,6 +53,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - With `grammers`, privacy settings now fetch and save real server rules (`account.getPrivacy` / `account.setPrivacy`) for all nine categories with user/chat exceptions instead of silently sending `AllowAll`.
 - With `grammers`, fixed five backend stubs and mismatches: multi-step chat/message reporting (`messages.report`), MTProto email verification during sign-in (`account.sendVerifyEmailCode` / `account.verifyEmail`), jumping to and clearing unread mentions (`messages.getUnreadMentions` / `messages.readMentions`), accurate forwarded-message status counts, and leaving basic groups (`messages.deleteChatUser`).
 - `tgrs-tdlib` no longer advertises `secret_chats: true` while secret chats are disabled (`use_secret_chats = false`).
+- `tgrs-ratatui` CLI sign-in now closes TDLib cleanly on stdin EOF or Ctrl+C instead of calling `std::process::exit` while TDLib's background threads are still active, eliminating the exit crash race (`SIGSEGV`/`SIGABRT`) under load.
+- On Linux, quitting while the XDG Desktop Portal file chooser is open now invokes `org.freedesktop.portal.Request.Close` directly via `ashpd::zbus` instead of blocking inside `ashpd`'s high-level `send()`.
 
 ### Security
 
