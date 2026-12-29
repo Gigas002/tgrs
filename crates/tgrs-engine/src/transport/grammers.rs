@@ -5,6 +5,8 @@
 //! generated MTProto authorization keys encrypted-at-rest in [`EngineDb`].
 
 use std::collections::HashMap;
+#[cfg(feature = "cdn")]
+use std::collections::HashSet;
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -21,8 +23,11 @@ use grammers_client::client::{
 };
 use grammers_client::parsers::entities::{EntityKind, decode_entities, parse_telegram_markdown};
 use grammers_client::{Client as GrammersClient, SignInError};
+#[cfg(feature = "cdn")]
+use grammers_mtsender::{AuthenticationError, RsaKey};
 use grammers_mtsender::{
-    ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle, UpdatesReceiver,
+    ConnectionParams, FileConnection, InvocationError, SenderPool, SenderPoolFatHandle,
+    SenderPoolHandle, UpdatesReceiver,
 };
 use grammers_session::storages::{MemorySession, MemorySessionError};
 use grammers_session::types::{
@@ -480,6 +485,36 @@ impl PeerCache {
 struct ActivePool {
     client: GrammersClient,
     handle: SenderPoolFatHandle,
+    #[cfg(feature = "cdn")]
+    cdn_dcs_with_keys: Arc<AsyncMutex<HashSet<i32>>>,
+}
+
+#[derive(Clone)]
+struct PoolRef {
+    client: GrammersClient,
+    handle: SenderPoolHandle,
+    #[cfg(feature = "cdn")]
+    cdn_dcs_with_keys: Arc<AsyncMutex<HashSet<i32>>>,
+}
+
+impl ActivePool {
+    fn as_ref(&self) -> PoolRef {
+        PoolRef {
+            client: self.client.clone(),
+            handle: self.handle.thin.clone(),
+            #[cfg(feature = "cdn")]
+            cdn_dcs_with_keys: Arc::clone(&self.cdn_dcs_with_keys),
+        }
+    }
+}
+
+/// Number of dedicated file-download connections maintained by `grammers`.
+const DOWNLOAD_CONNECTION_LANES: usize = 2;
+
+/// Maps a registered file ID onto one of `grammers`'s dedicated download connections
+/// so concurrent transfers spread across lanes while chunks of one file stay ordered.
+fn file_download_connection(file_id: i32) -> FileConnection {
+    FileConnection::Download((file_id.unsigned_abs() as usize) % DOWNLOAD_CONNECTION_LANES)
 }
 
 impl Drop for ActivePool {
@@ -628,10 +663,10 @@ impl GrammersTransport {
         }
     }
 
-    async fn ensure_client(&self) -> Result<GrammersClient, ClientError> {
+    async fn ensure_pool(&self) -> Result<PoolRef, ClientError> {
         let mut guard = self.pool.lock().await;
         if let Some(active) = guard.as_ref() {
-            return Ok(active.client.clone());
+            return Ok(active.as_ref());
         }
 
         let mut conn = ConnectionParams::default();
@@ -663,11 +698,19 @@ impl GrammersTransport {
         let client = GrammersClient::new(handle.clone());
         drop(tokio::spawn(runner.run()));
 
-        *guard = Some(ActivePool {
-            client: client.clone(),
+        let active = ActivePool {
+            client,
             handle,
-        });
-        Ok(client)
+            #[cfg(feature = "cdn")]
+            cdn_dcs_with_keys: Arc::new(AsyncMutex::new(HashSet::new())),
+        };
+        let pool_ref = active.as_ref();
+        *guard = Some(active);
+        Ok(pool_ref)
+    }
+
+    async fn ensure_client(&self) -> Result<GrammersClient, ClientError> {
+        Ok(self.ensure_pool().await?.client)
     }
 
     fn register_file(&self, key: &str, reg: RegisteredFile) -> MediaFile {
@@ -3744,25 +3787,28 @@ impl MtprotoTransport for GrammersTransport {
                 .get(&file_id)
                 .cloned()
                 .ok_or_else(|| ClientError::new(404, "FILE_LOCATION_NOT_REGISTERED"))?;
-            let client = self.ensure_client().await?;
+            let pool = self.ensure_pool().await?;
+            let conn = file_download_connection(file_id);
             // Telegram requires `limit` to be a power-of-two multiple of 4096, <= 512 KiB.
             let chunk_limit = (limit as i32).clamp(4096, 512 * 1024);
             let req = tl::functions::upload::GetFile {
                 precise: true,
                 cdn_supported: cfg!(feature = "cdn"),
-                location: reg.location,
+                location: reg.location.clone(),
                 offset,
                 limit: chunk_limit,
             };
-            let (resp, active_dc) = match client.invoke_in_dc(reg.dc_id, &req).await {
+            let (resp, active_dc) = match pool.handle.invoke_for_files(reg.dc_id, conn, &req).await
+            {
                 Ok(r) => (r, reg.dc_id),
                 Err(InvocationError::Rpc(ref rpc)) if rpc.code == 303 && rpc.value.is_some() => {
                     let new_dc = rpc.value.unwrap() as i32;
                     if let Some(entry) = self.peers.lock().unwrap().files.get_mut(&file_id) {
                         entry.dc_id = new_dc;
                     }
-                    let r = client
-                        .invoke_in_dc(new_dc, &req)
+                    let r = pool
+                        .handle
+                        .invoke_for_files(new_dc, conn, &req)
                         .await
                         .map_err(map_invocation_error)?;
                     (r, new_dc)
@@ -3783,9 +3829,38 @@ impl MtprotoTransport for GrammersTransport {
                 }
                 #[cfg(feature = "cdn")]
                 tl::enums::upload::File::CdnRedirect(redirect) => {
-                    let bytes =
-                        download_cdn_chunk(&client, active_dc, &redirect, offset, chunk_limit)
-                            .await?;
+                    let bytes = match download_cdn_chunk(
+                        &pool,
+                        active_dc,
+                        conn,
+                        &redirect,
+                        offset,
+                        chunk_limit,
+                    )
+                    .await?
+                    {
+                        Some(bytes) => bytes,
+                        None => {
+                            let fallback_req = tl::functions::upload::GetFile {
+                                cdn_supported: false,
+                                ..req
+                            };
+                            match pool
+                                .handle
+                                .invoke_for_files(active_dc, conn, &fallback_req)
+                                .await
+                                .map_err(map_invocation_error)?
+                            {
+                                tl::enums::upload::File::File(f) => f.bytes,
+                                tl::enums::upload::File::CdnRedirect(_) => {
+                                    return Err(ClientError::new(
+                                        502,
+                                        "CDN_REDIRECT_AFTER_FALLBACK",
+                                    ));
+                                }
+                            }
+                        }
+                    };
                     let eof = bytes.len() < chunk_limit as usize
                         || (reg.total_size > 0 && offset + bytes.len() as i64 >= reg.total_size);
                     Ok(FileChunk {
@@ -4097,38 +4172,93 @@ fn unix_now() -> i64 {
 }
 
 #[cfg(feature = "cdn")]
+fn parse_cdn_config_keys(cfg: tl::types::CdnConfig) -> HashMap<i32, Vec<RsaKey>> {
+    let mut keys = HashMap::<i32, Vec<RsaKey>>::new();
+    for tl::enums::CdnPublicKey::Key(key) in cfg.public_keys {
+        match RsaKey::from_pem(&key.public_key) {
+            Some(rsa_key) => keys.entry(key.dc_id).or_default().push(rsa_key),
+            None => tracing::warn!(dc_id = key.dc_id, "ignoring invalid CDN RSA PEM key"),
+        }
+    }
+    keys
+}
+
+#[cfg(feature = "cdn")]
+async fn load_cdn_keys(
+    pool: &PoolRef,
+    dc_id: i32,
+    force_reload: bool,
+) -> Result<(), InvocationError> {
+    let mut loaded = pool.cdn_dcs_with_keys.lock().await;
+    if !force_reload && loaded.contains(&dc_id) {
+        return Ok(());
+    }
+    let keys = parse_cdn_config_keys(pool.client.fetch_cdn_config().await?);
+    *loaded = keys.keys().copied().collect();
+    for (dc, rsa_keys) in keys {
+        pool.handle.set_cdn_keys(dc, rsa_keys);
+    }
+    if loaded.contains(&dc_id) {
+        Ok(())
+    } else {
+        Err(InvocationError::Io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("no CDN RSA keys published for dc {dc_id}"),
+        )))
+    }
+}
+
+#[cfg(feature = "cdn")]
+async fn invoke_in_cdn<R: tl::RemoteCall>(
+    pool: &PoolRef,
+    dc_id: i32,
+    conn: FileConnection,
+    req: &R,
+) -> Result<R::Return, InvocationError> {
+    load_cdn_keys(pool, dc_id, false).await?;
+    match pool.handle.invoke_in_cdn(dc_id, conn, req).await {
+        Err(InvocationError::Authentication(AuthenticationError::UnknownFingerprints {
+            ..
+        })) => load_cdn_keys(pool, dc_id, true).await?,
+        Err(InvocationError::Transport(_)) => {}
+        result => return result,
+    }
+    pool.handle.invoke_in_cdn(dc_id, conn, req).await
+}
+
+#[cfg(feature = "cdn")]
 async fn download_cdn_chunk(
-    client: &GrammersClient,
+    pool: &PoolRef,
     main_dc: i32,
+    conn: FileConnection,
     redirect: &tl::types::upload::FileCdnRedirect,
     offset: i64,
     limit: i32,
-) -> Result<Vec<u8>, ClientError> {
+) -> Result<Option<Vec<u8>>, ClientError> {
     let mut hashes = redirect.file_hashes.clone();
     let mut reuploaded = false;
     let encrypted = loop {
-        let cdn_resp = client
-            .invoke_in_dc(
-                redirect.dc_id,
-                &tl::functions::upload::GetCdnFile {
-                    file_token: redirect.file_token.clone(),
-                    offset,
-                    limit,
-                },
-            )
-            .await
-            .map_err(map_invocation_error)?;
+        let cdn_req = tl::functions::upload::GetCdnFile {
+            file_token: redirect.file_token.clone(),
+            offset,
+            limit,
+        };
+        let cdn_resp = match invoke_in_cdn(pool, redirect.dc_id, conn, &cdn_req).await {
+            Ok(resp) => resp,
+            Err(err) if err.is("FILE_TOKEN_INVALID") || err.is("REQUEST_TOKEN_INVALID") => {
+                return Ok(None);
+            }
+            Err(err) => return Err(map_invocation_error(err)),
+        };
         match cdn_resp {
             tl::enums::upload::CdnFile::File(file) => break file.bytes,
             tl::enums::upload::CdnFile::ReuploadNeeded(reupload) => {
                 if reuploaded {
-                    return Err(ClientError::new(
-                        502,
-                        "CDN server repeatedly requested reupload",
-                    ));
+                    return Ok(None);
                 }
                 reuploaded = true;
-                hashes = client
+                hashes = pool
+                    .client
                     .invoke_in_dc(
                         main_dc,
                         &tl::functions::upload::ReuploadCdnFile {
@@ -4142,22 +4272,23 @@ async fn download_cdn_chunk(
         }
     };
 
-    let to_cdn_hashes = |raw: &[tl::enums::FileHash]| -> Result<Vec<grammers_crypto::cdn::CdnFileHash>, ClientError> {
-        raw.iter()
-            .map(|tl::enums::FileHash::Hash(h)| {
-                let hash: [u8; grammers_crypto::cdn::CDN_HASH_LEN] = h
-                    .hash
-                    .as_slice()
-                    .try_into()
-                    .map_err(|_| ClientError::new(502, "CDN_HASH_LEN_INVALID"))?;
-                Ok(grammers_crypto::cdn::CdnFileHash {
-                    offset: h.offset,
-                    limit: h.limit,
-                    hash,
+    let to_cdn_hashes =
+        |raw: &[tl::enums::FileHash]| -> Result<Vec<grammers_crypto::cdn::CdnFileHash>, ClientError> {
+            raw.iter()
+                .map(|tl::enums::FileHash::Hash(h)| {
+                    let hash: [u8; grammers_crypto::cdn::CDN_HASH_LEN] = h
+                        .hash
+                        .as_slice()
+                        .try_into()
+                        .map_err(|_| ClientError::new(502, "CDN_HASH_LEN_INVALID"))?;
+                    Ok(grammers_crypto::cdn::CdnFileHash {
+                        offset: h.offset,
+                        limit: h.limit,
+                        hash,
+                    })
                 })
-            })
-            .collect()
-    };
+                .collect()
+        };
 
     let mut parsed_hashes = to_cdn_hashes(&hashes)?;
     let end = offset.saturating_add(encrypted.len() as i64);
@@ -4165,7 +4296,8 @@ async fn download_cdn_chunk(
         .iter()
         .any(|h| h.offset <= offset && h.offset.saturating_add(i64::from(h.limit)) >= end);
     if !covered {
-        hashes = client
+        hashes = pool
+            .client
             .invoke_in_dc(
                 main_dc,
                 &tl::functions::upload::GetCdnFileHashes {
@@ -4187,7 +4319,7 @@ async fn download_cdn_chunk(
         &parsed_hashes,
     )
     .map_err(|e| ClientError::new(502, format!("CDN_VERIFY_FAILED: {e}")))?;
-    Ok(buf)
+    Ok(Some(buf))
 }
 
 fn random_i64() -> i64 {
@@ -6769,5 +6901,68 @@ mod tests {
         .into();
         let names = blocked_peer_names(&[], &[ch]);
         assert_eq!(names.get(&-55).map(String::as_str), Some("Spam Group"));
+    }
+
+    #[test]
+    fn file_download_connection_spreads_across_both_download_lanes() {
+        assert_eq!(file_download_connection(0), FileConnection::Download(0));
+        assert_eq!(file_download_connection(1), FileConnection::Download(1));
+        assert_eq!(file_download_connection(2), FileConnection::Download(0));
+        assert_eq!(file_download_connection(3), FileConnection::Download(1));
+        assert_eq!(file_download_connection(-7), FileConnection::Download(1));
+    }
+
+    #[cfg(feature = "cdn")]
+    #[test]
+    fn parse_cdn_config_keys_groups_valid_pem_and_skips_invalid() {
+        const PKCS1_PEM: &str = "\
+-----BEGIN RSA PUBLIC KEY-----
+MIIBCgKCAQEAzeFcQCp6DkDyKdM6t36hojo6ZKyHWimLcVzINfFlqkK34ZE47CX2
+hN51wKu9OLc3MWIbzM/lc1HfJ5t1EkAYbHbrewrouf4RcCmvNwCh6EXTl3ed88Ei
+MdanOBMD9sQQ5c5b7L+l+5dgQ8TaY06MYP8zJaBz20AHAKw1dCLUOowea59XpBof
+l3y4Jb4wGYs0zItNRAYiVYXkT2/iNfoWMRf4cLOnvH35UH5T66zsmvy9oB6JejNQ
+jviNFowoGVbMFzvXCaLXK7iwxMt7ZcX4CiTST6y5w/EJlp3n45/sqbpmmTD4uyDo
+QVJlMMN6PSFzfm0cT1ourZ4Hf+6uIH5bqwIDAQAB
+-----END RSA PUBLIC KEY-----
+";
+        const SPKI_PEM: &str = "\
+-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzeFcQCp6DkDyKdM6t36h
+ojo6ZKyHWimLcVzINfFlqkK34ZE47CX2hN51wKu9OLc3MWIbzM/lc1HfJ5t1EkAY
+bHbrewrouf4RcCmvNwCh6EXTl3ed88EiMdanOBMD9sQQ5c5b7L+l+5dgQ8TaY06M
+YP8zJaBz20AHAKw1dCLUOowea59XpBofl3y4Jb4wGYs0zItNRAYiVYXkT2/iNfoW
+MRf4cLOnvH35UH5T66zsmvy9oB6JejNQjviNFowoGVbMFzvXCaLXK7iwxMt7ZcX4
+CiTST6y5w/EJlp3n45/sqbpmmTD4uyDoQVJlMMN6PSFzfm0cT1ourZ4Hf+6uIH5b
+qwIDAQAB
+-----END PUBLIC KEY-----
+";
+
+        let cfg = tl::types::CdnConfig {
+            public_keys: vec![
+                tl::types::CdnPublicKey {
+                    dc_id: 203,
+                    public_key: PKCS1_PEM.into(),
+                }
+                .into(),
+                tl::types::CdnPublicKey {
+                    dc_id: 203,
+                    public_key: "not-a-valid-pem".into(),
+                }
+                .into(),
+                tl::types::CdnPublicKey {
+                    dc_id: 205,
+                    public_key: SPKI_PEM.into(),
+                }
+                .into(),
+            ],
+        };
+        let keys = parse_cdn_config_keys(cfg);
+        assert_eq!(keys.get(&203).map(Vec::len), Some(1));
+        assert_eq!(keys.get(&205).map(Vec::len), Some(1));
+        assert_eq!(
+            keys[&203][0].fingerprint(),
+            keys[&205][0].fingerprint(),
+            "PKCS#1 and SPKI encodings of the same RSA key must share a fingerprint"
+        );
     }
 }
