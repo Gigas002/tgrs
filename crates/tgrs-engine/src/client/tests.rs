@@ -817,3 +817,81 @@ async fn updates_go_on_after_a_lost_connection() {
         .collect();
     assert_eq!(pauses, [1, 2, 4, 8, 16, 32, 60, 60, 1]);
 }
+
+#[tokio::test]
+async fn edit_message_preserves_media_attachment_and_parses_markdown_caption() {
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _transport) = live_client(dir.path(), RequestScheduler::new());
+    client.shared.store.upsert_chat(chat_of(10, "Alice"));
+    client.shared.store.open_chat(10);
+
+    let photo = tgrs_core::model::Media {
+        kind: tgrs_core::model::MediaKind::Photo,
+        file: tgrs_core::model::MediaFile {
+            id: 42,
+            local_path: String::new(),
+            is_downloaded: false,
+            size: 1024,
+        },
+        file_name: String::new(),
+        mime_type: "image/jpeg".into(),
+        duration_secs: 0,
+        width: 800,
+        height: 600,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+    };
+    let original = MessageEntry::from_parts(
+        77,
+        TdMessageSender::User(1),
+        vec![
+            vec![tgrs_core::model::TextSpan::plain(photo.summary())],
+            vec![tgrs_core::model::TextSpan::plain("old caption")],
+        ],
+        tgrs_core::model::MessageContentType::Media(photo.clone()),
+        None,
+        None,
+        1_700_000_000,
+        false,
+        false,
+        Vec::new(),
+        true,
+    );
+    client
+        .shared
+        .applier
+        .apply(EngineUpdate::NewMessage {
+            chat_id: 10,
+            topic: None,
+            message: original,
+            pts: None,
+            pts_count: 0,
+            silent: false,
+            chat_order: None,
+        })
+        .await
+        .unwrap();
+
+    client
+        .requests()
+        .edit_message(77, "**new** caption".into())
+        .await
+        .unwrap();
+
+    let edited = client.shared.store.get_message(77).expect("message exists");
+    assert!(edited.is_edited());
+    assert_eq!(
+        edited.content_type(),
+        &tgrs_core::model::MessageContentType::Media(photo.clone())
+    );
+    assert_eq!(edited.media(), Some(&photo));
+    let lines = edited.content();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0][0].text, photo.summary());
+    assert!(
+        lines[1]
+            .iter()
+            .any(|s| { s.text == "new" && s.style == tgrs_core::model::TextStyle::BOLD })
+    );
+}

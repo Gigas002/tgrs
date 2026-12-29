@@ -833,6 +833,13 @@ impl Requests {
                     let _ = self.shared.db.upsert_chat(&chat, now).await;
                     self.shared.store.upsert_chat(chat);
                 }
+                let (basic_groups, supergroups) = self.shared.transport.drain_discovered_groups();
+                for bg in basic_groups {
+                    self.shared.store.basic_groups().insert(bg.id, bg);
+                }
+                for sg in supergroups {
+                    self.shared.store.supergroups().insert(sg.id, sg);
+                }
                 self.shared.emit(vec![Notification::ChatListChanged]);
                 has_more
             }
@@ -913,7 +920,8 @@ impl Requests {
         chat_id: Option<i64>,
     ) -> Result<NotificationSettings, ClientError> {
         let transport = self.shared.transport.clone();
-        self.shared
+        let mut settings = self
+            .shared
             .scheduler
             .execute(
                 "account.getNotifySettings",
@@ -923,7 +931,14 @@ impl Requests {
                     async move { t.notification_settings(chat_id).await }
                 },
             )
-            .await
+            .await?;
+        if let Some(chat) = settings.chat.as_mut()
+            && chat.title.is_empty()
+            && let Some(title) = self.shared.store.name_from_chats(chat.chat_id)
+        {
+            chat.title = title;
+        }
+        Ok(settings)
     }
 
     /// Updates a scope or chat notification option.
@@ -1990,11 +2005,26 @@ impl Requests {
             })
             .await?;
         if let Some(mut existing) = self.shared.store.get_message(message_id) {
-            existing.set_parsed_content(
-                vec![vec![tgrs_core::model::TextSpan::plain(message)]],
-                tgrs_core::model::MessageContentType::Text,
-                None,
-            );
+            let (plain, entities) = crate::transport::grammers::parse_outgoing_markdown(&message);
+            let styled =
+                crate::transport::grammers::format_tl_entities(&plain, entities.as_deref());
+            let content_type = existing.content_type().clone();
+            let link_preview = existing.link_preview().cloned().map(Box::new);
+            let lines = match &content_type {
+                tgrs_core::model::MessageContentType::Media(media) => {
+                    let mut out = vec![vec![tgrs_core::model::TextSpan::plain(media.summary())]];
+                    out.extend(styled);
+                    out
+                }
+                _ => {
+                    if styled.is_empty() {
+                        vec![vec![tgrs_core::model::TextSpan::plain("")]]
+                    } else {
+                        styled
+                    }
+                }
+            };
+            existing.set_parsed_content(lines, content_type, link_preview);
             existing.set_is_edited(true);
             let outcome = self
                 .shared

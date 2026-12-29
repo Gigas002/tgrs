@@ -5,8 +5,8 @@ description: >
 
 inputs:
   tdlib-commit:
-    description: TDLib commit matching the tdlib-rs version in Cargo.lock (1.8.72).
-    default: 13dc0eb1222c037858df722cb0141ec436bb23b2
+    description: TDLib commit matching the tdlib-rs version in Cargo.lock (1.8.73).
+    default: 61f2c63ee8aa0020f00d1d937b3eefb47a466767
 
 runs:
   using: composite

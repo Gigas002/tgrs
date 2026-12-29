@@ -185,3 +185,80 @@ async fn transient_errors_back_off_exponentially_and_permanent_errors_do_not_ret
     assert_eq!(err.message, "CHAT_WRITE_FORBIDDEN");
     assert_eq!(perm_calls.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn priority_lanes_favor_interactive_over_background() {
+    let clock = Arc::new(FakeClock::new());
+    let policy = grammers_client::scheduler::SchedulerPolicy {
+        max_in_flight: 1,
+        ..Default::default()
+    };
+    let scheduler = RequestScheduler::with_policy(clock, policy);
+    let order = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+    let release_rx = Arc::new(tokio::sync::Mutex::new(Some(release_rx)));
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+    let started_tx = Arc::new(Mutex::new(Some(started_tx)));
+
+    let s1 = scheduler.clone();
+    let blocker = tokio::spawn(async move {
+        s1.execute("first", RequestLane::Background, || {
+            let rx = release_rx.clone();
+            let st = started_tx.clone();
+            async move {
+                if let Some(tx) = st.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                if let Some(r) = rx.lock().await.take() {
+                    let _ = r.await;
+                }
+                Ok::<(), ClientError>(())
+            }
+        })
+        .await
+        .unwrap();
+    });
+
+    started_rx.await.unwrap();
+
+    let s_bg = scheduler.clone();
+    let o_bg = order.clone();
+    let bg = tokio::spawn(async move {
+        s_bg.execute("bg", RequestLane::Background, || {
+            let o = o_bg.clone();
+            async move {
+                o.lock().unwrap().push("background");
+                Ok::<(), ClientError>(())
+            }
+        })
+        .await
+        .unwrap();
+    });
+
+    let s_int = scheduler.clone();
+    let o_int = order.clone();
+    let interactive = tokio::spawn(async move {
+        s_int
+            .execute("interactive", RequestLane::Interactive, || {
+                let o = o_int.clone();
+                async move {
+                    o.lock().unwrap().push("interactive");
+                    Ok::<(), ClientError>(())
+                }
+            })
+            .await
+            .unwrap();
+    });
+
+    // Yield briefly so both tasks enqueue behind the in-flight permit.
+    for _ in 0..5 {
+        tokio::task::yield_now().await;
+    }
+    let _ = release_tx.send(());
+    blocker.await.unwrap();
+    bg.await.unwrap();
+    interactive.await.unwrap();
+
+    assert_eq!(*order.lock().unwrap(), vec!["interactive", "background"]);
+}

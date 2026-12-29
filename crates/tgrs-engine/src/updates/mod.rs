@@ -85,6 +85,72 @@ pub enum EngineUpdate {
         /// True when muted.
         is_muted: bool,
     },
+    /// Chat pinned/unpinned inside a list (`UpdateDialogPinned`).
+    ChatPinned {
+        /// Chat identifier.
+        chat_id: i64,
+        /// Target list (`Main`, `Archive`, or custom folder).
+        list: TdChatList,
+        /// New pinned state.
+        is_pinned: bool,
+    },
+    /// Pinned chat ordering replaced inside a list (`UpdatePinnedDialogs`).
+    PinnedChatsReordered {
+        /// Target list (`Main`, `Archive`, or custom folder).
+        list: TdChatList,
+        /// Ordered chat ids from top to bottom.
+        chat_ids: Vec<i64>,
+    },
+    /// Chat moved between folders such as Main <-> Archive (`UpdateFolderPeers`).
+    ChatFolderMoved {
+        /// Chat identifier.
+        chat_id: i64,
+        /// Destination list (`Main` or `Archive` or `Folder`).
+        list: TdChatList,
+    },
+    /// Chat blocked/unblocked (`UpdatePeerBlocked`).
+    ChatBlocked {
+        /// Chat identifier.
+        chat_id: i64,
+        /// True when blocked.
+        is_blocked: bool,
+    },
+    /// Chat title changed live (`UpdateChat` / `UpdateChannel`).
+    ChatTitleChanged {
+        /// Chat identifier.
+        chat_id: i64,
+        /// Updated title.
+        title: String,
+    },
+    /// Forum topic pinned/unpinned (`UpdatePinnedForumTopic`).
+    TopicPinned {
+        /// Forum chat identifier.
+        chat_id: i64,
+        /// Forum topic identifier.
+        topic_id: i32,
+        /// New pinned state.
+        is_pinned: bool,
+    },
+    /// Forum topic incoming messages read (`UpdateReadHistoryInbox` with `top_msg_id`).
+    TopicReadInbox {
+        /// Forum chat identifier.
+        chat_id: i64,
+        /// Forum topic identifier.
+        topic_id: i32,
+        /// Last read incoming message id.
+        last_read_inbox_message_id: i64,
+        /// Remaining unread messages in this topic.
+        unread_count: i32,
+    },
+    /// Forum topic mute state changed (`UpdateNotifySettings` for `NotifyForumTopic`).
+    TopicMuted {
+        /// Forum chat identifier.
+        chat_id: i64,
+        /// Forum topic identifier.
+        topic_id: i32,
+        /// True when muted.
+        is_muted: bool,
+    },
     /// Chat or forum-topic draft updated.
     ChatDraft {
         /// Chat identifier.
@@ -580,6 +646,190 @@ impl UpdateApplier {
                     self.db.upsert_chat(&chat, now_unix).await?;
                     outcome.notifications.push(Notification::ChatListChanged);
                     self.maybe_emit_unread_total(&mut outcome.notifications);
+                }
+            }
+            EngineUpdate::ChatPinned {
+                chat_id,
+                list,
+                is_pinned,
+            } => {
+                let updated = {
+                    let mut chats = self.store.chats();
+                    chats.get_mut(&chat_id).map(|chat| {
+                        let mut positions = chat.positions.clone();
+                        if let Some(pos) = positions.iter_mut().find(|p| p.list == list) {
+                            pos.is_pinned = is_pinned;
+                            if is_pinned && pos.order < (1i64 << 40) {
+                                pos.order += 1i64 << 40;
+                            } else if !is_pinned && pos.order >= (1i64 << 40) {
+                                pos.order -= 1i64 << 40;
+                            }
+                        } else {
+                            positions.push(ChatPosition {
+                                list,
+                                order: if is_pinned { 1i64 << 40 } else { 1 },
+                                is_pinned,
+                            });
+                        }
+                        self.store.set_chat_positions(chat, positions);
+                        chat.clone()
+                    })
+                };
+                if let Some(chat) = updated {
+                    self.db.upsert_chat(&chat, now_unix).await?;
+                    outcome.notifications.push(Notification::ChatListChanged);
+                }
+            }
+            EngineUpdate::PinnedChatsReordered { list, chat_ids } => {
+                let mut changed = Vec::new();
+                {
+                    let mut chats = self.store.chats();
+                    for (idx, &cid) in chat_ids.iter().enumerate() {
+                        if let Some(chat) = chats.get_mut(&cid) {
+                            let rank = (1i64 << 40) + (chat_ids.len() - idx) as i64;
+                            let mut positions = chat.positions.clone();
+                            if let Some(pos) = positions.iter_mut().find(|p| p.list == list) {
+                                pos.is_pinned = true;
+                                pos.order = rank;
+                            } else {
+                                positions.push(ChatPosition {
+                                    list,
+                                    order: rank,
+                                    is_pinned: true,
+                                });
+                            }
+                            self.store.set_chat_positions(chat, positions);
+                            changed.push(chat.clone());
+                        }
+                    }
+                }
+                for chat in changed {
+                    self.db.upsert_chat(&chat, now_unix).await?;
+                }
+                outcome.notifications.push(Notification::ChatListChanged);
+            }
+            EngineUpdate::ChatFolderMoved { chat_id, list } => {
+                let updated = {
+                    let mut chats = self.store.chats();
+                    chats.get_mut(&chat_id).map(|chat| {
+                        let base_order = chat.positions.iter().map(|p| p.order).max().unwrap_or(1);
+                        let mut positions: Vec<ChatPosition> = chat
+                            .positions
+                            .iter()
+                            .filter(|p| !matches!(p.list, TdChatList::Main | TdChatList::Archive))
+                            .cloned()
+                            .collect();
+                        positions.push(ChatPosition {
+                            list,
+                            order: base_order,
+                            is_pinned: false,
+                        });
+                        self.store.set_chat_positions(chat, positions);
+                        chat.clone()
+                    })
+                };
+                if let Some(chat) = updated {
+                    self.db.upsert_chat(&chat, now_unix).await?;
+                    outcome.notifications.push(Notification::ChatListChanged);
+                    self.maybe_emit_unread_total(&mut outcome.notifications);
+                }
+            }
+            EngineUpdate::ChatBlocked {
+                chat_id,
+                is_blocked,
+            } => {
+                let updated = {
+                    let mut chats = self.store.chats();
+                    chats.get_mut(&chat_id).map(|chat| {
+                        chat.is_blocked = is_blocked;
+                        chat.clone()
+                    })
+                };
+                if let Some(chat) = updated {
+                    self.db.upsert_chat(&chat, now_unix).await?;
+                    outcome.notifications.push(Notification::ChatListChanged);
+                }
+            }
+            EngineUpdate::ChatTitleChanged { chat_id, title } => {
+                let updated = {
+                    let mut chats = self.store.chats();
+                    chats.get_mut(&chat_id).and_then(|chat| {
+                        if chat.title == title || title.is_empty() {
+                            return None;
+                        }
+                        chat.title = title;
+                        Some(chat.clone())
+                    })
+                };
+                if let Some(chat) = updated {
+                    self.db.upsert_chat(&chat, now_unix).await?;
+                    outcome.notifications.push(Notification::ChatListChanged);
+                }
+            }
+            EngineUpdate::TopicPinned {
+                chat_id,
+                topic_id,
+                is_pinned,
+            } => {
+                let mut topics = self.db.load_topics(chat_id).await?;
+                if let Some(topic) = topics.iter_mut().find(|t| t.topic_id == topic_id) {
+                    topic.is_pinned = is_pinned;
+                    self.db.upsert_topic(topic).await?;
+                }
+                if self.store.open_chat_id_i64() == chat_id {
+                    let mut open_topics = self.store.open_chat_topics_snapshot();
+                    if let Some(topic) = open_topics.iter_mut().find(|t| t.topic_id == topic_id) {
+                        topic.is_pinned = is_pinned;
+                        self.store.set_open_chat_topics(open_topics);
+                        outcome
+                            .notifications
+                            .push(Notification::OpenChatTopicsChanged);
+                    }
+                }
+            }
+            EngineUpdate::TopicReadInbox {
+                chat_id,
+                topic_id,
+                last_read_inbox_message_id,
+                unread_count,
+            } => {
+                let mut topics = self.db.load_topics(chat_id).await?;
+                if let Some(topic) = topics.iter_mut().find(|t| t.topic_id == topic_id) {
+                    topic.last_read_inbox_message_id = last_read_inbox_message_id;
+                    topic.unread_count = unread_count.max(0);
+                    self.db.upsert_topic(topic).await?;
+                }
+                if self.store.open_chat_id_i64() == chat_id {
+                    let mut open_topics = self.store.open_chat_topics_snapshot();
+                    if let Some(topic) = open_topics.iter_mut().find(|t| t.topic_id == topic_id) {
+                        topic.last_read_inbox_message_id = last_read_inbox_message_id;
+                        topic.unread_count = unread_count.max(0);
+                        self.store.set_open_chat_topics(open_topics);
+                        outcome
+                            .notifications
+                            .push(Notification::OpenChatTopicsChanged);
+                    }
+                }
+            }
+            EngineUpdate::TopicMuted {
+                chat_id,
+                topic_id,
+                is_muted,
+            } => {
+                let mut topics = self.db.load_topics(chat_id).await?;
+                if let Some(topic) = topics.iter_mut().find(|t| t.topic_id == topic_id) {
+                    topic.is_muted = is_muted;
+                    self.db.upsert_topic(topic).await?;
+                }
+                if self.store.open_chat_id_i64() == chat_id {
+                    let mut open_topics = self.store.open_chat_topics_snapshot();
+                    if let Some(topic) = open_topics.iter_mut().find(|t| t.topic_id == topic_id) {
+                        topic.is_muted = is_muted;
+                        self.store.set_open_chat_topics(open_topics);
+                        outcome
+                            .notifications
+                            .push(Notification::OpenChatTopicsChanged);
+                    }
                 }
             }
             EngineUpdate::ChatDraft {

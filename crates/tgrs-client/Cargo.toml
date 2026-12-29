@@ -17,6 +17,8 @@ grammers = ["dep:tgrs-engine"]
 sqlite = ["tgrs-engine?/sqlite"]
 # Enable experimental Turso storage inside `tgrs-engine` when `grammers` is enabled.
 turso = ["tgrs-engine?/turso"]
+# Enable SHA-256 verified Telegram CDN file downloads inside `tgrs-engine` when `grammers` is enabled.
+cdn = ["tgrs-engine?/cdn"]
 # Show official Telegram sponsored messages in public channels (required by Telegram API terms §3.3).
 sponsored-messages = [
     "tgrs-tdlib?/sponsored-messages",

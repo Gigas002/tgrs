@@ -15,7 +15,11 @@ use base64::{
     Engine as _,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
-use grammers_client::client::PasswordToken;
+use grammers_client::client::{
+    ChatAvailableReactions, InlineResultKind as GrammersInlineKind, PasswordToken, ReactionKind,
+    classify_inline_result, merge_chosen_reactions,
+};
+use grammers_client::parsers::entities::{EntityKind, decode_entities, parse_telegram_markdown};
 use grammers_client::{Client as GrammersClient, SignInError};
 use grammers_mtsender::{
     ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle, UpdatesReceiver,
@@ -35,15 +39,16 @@ use tgrs_core::client::{ClientParams, CodeSent, LoginDetails, Proxy, ProxyKind};
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    Audience, BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatPeerKind, ChatPosition,
-    ChatRecord, ClientError, Destination, ForwardOrigin, InlineBotResult, InlineQueryResponse,
-    InlineResultKind, LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry,
-    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
-    NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
-    ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
-    TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan,
-    TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
+    ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, DeviceKind,
+    ForwardOrigin, InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, Media,
+    MediaFile, MediaKind, MessageContentType, MessageEntry, MessageTopicRef, NotificationOption,
+    NotificationScope, NotificationSettings, NotificationTarget, OtherPrivacyRule, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, Reaction, ReportOption, ReportStep,
+    ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage,
+    TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind,
+    UserRecord, UserStatusKind, session::join_non_empty,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -392,6 +397,25 @@ struct RegisteredFile {
     message_id: i32,
 }
 
+#[derive(Clone, Debug)]
+struct DialogCursor {
+    offset_date: i32,
+    offset_id: i32,
+    offset_peer: tl::enums::InputPeer,
+    exhausted: bool,
+}
+
+impl Default for DialogCursor {
+    fn default() -> Self {
+        Self {
+            offset_date: 0,
+            offset_id: 0,
+            offset_peer: tl::enums::InputPeer::Empty,
+            exhausted: false,
+        }
+    }
+}
+
 #[derive(Default)]
 struct PeerCache {
     /// `chat_id -> InputPeer` (for users, chats, and channels/supergroups).
@@ -407,6 +431,23 @@ struct PeerCache {
     files: HashMap<i32, RegisteredFile>,
     /// Stable string key -> assigned positive `file_id`.
     file_ids: HashMap<String, i32>,
+    /// Per-list pagination cursor for `messages.getDialogs` (>100 chats).
+    dialog_cursors: HashMap<TdChatList, DialogCursor>,
+    /// Basic group summaries discovered during the last `get_dialogs` call.
+    discovered_basic_groups: Vec<BasicGroupRecord>,
+    /// Supergroup/channel summaries (including `is_forum`) discovered during `get_dialogs`.
+    discovered_supergroups: Vec<SupergroupRecord>,
+    /// `sticker_set_id -> access_hash` populated by `get_sticker_sets`.
+    sticker_set_hashes: HashMap<i64, i64>,
+    /// `sticker_doc_id -> InputDocument` for real `send_sticker` media sends.
+    sticker_docs: HashMap<i64, tl::types::InputDocument>,
+    /// Cached global active emoji reactions from `messages.getAvailableReactions`.
+    global_reactions: Vec<String>,
+    /// `(chat_id, msg_id) -> own chosen reactions` so per-emoji unreact preserves others.
+    chosen_reactions: HashMap<(i64, i64), Vec<ReactionKind>>,
+    /// Client-side notification overrides for options without dedicated MTProto flags
+    /// (`Mentions` and `PinnedMessages`), keyed by `(target, option)`.
+    local_notify_overrides: HashMap<(NotificationTarget, NotificationOption), bool>,
 }
 
 impl PeerCache {
@@ -539,6 +580,16 @@ impl GrammersTransport {
     fn set_my_user_id(&self, id: i64) {
         if id != 0 {
             self.my_user_id.store(id, Ordering::Release);
+        }
+    }
+
+    fn infer_notification_scope(&self, chat_id: i64) -> NotificationScope {
+        if chat_id > 0 {
+            NotificationScope::PrivateChats
+        } else if self.resolve_input_channel(chat_id).is_some() {
+            NotificationScope::Channels
+        } else {
+            NotificationScope::Groups
         }
     }
 
@@ -1264,6 +1315,7 @@ impl MtprotoTransport for GrammersTransport {
             // Another account may sign in, with updates of its own
             *self.receiver.lock().await = None;
             *self.pool.lock().await = None;
+            self.peers.lock().unwrap().dialog_cursors.clear();
             let nowhere = SessionUpdateState::All(UpdatesState::default());
             self.session
                 .set_update_state(nowhere)
@@ -1288,6 +1340,17 @@ impl MtprotoTransport for GrammersTransport {
         limit: i32,
     ) -> BoxFuture<'_, Result<(Vec<ChatRecord>, Vec<UserRecord>), ClientError>> {
         Box::pin(async move {
+            let cursor = self
+                .peers
+                .lock()
+                .unwrap()
+                .dialog_cursors
+                .get(&chat_list)
+                .cloned()
+                .unwrap_or_default();
+            if cursor.exhausted {
+                return Ok((Vec::new(), Vec::new()));
+            }
             let client = self.ensure_client().await?;
             let folder_id = match chat_list {
                 TdChatList::Main => Some(0),
@@ -1295,27 +1358,59 @@ impl MtprotoTransport for GrammersTransport {
                 TdChatList::Folder(id) => Some(id),
             };
             let req = tl::functions::messages::GetDialogs {
-                exclude_pinned: false,
+                exclude_pinned: cursor.offset_id != 0,
                 folder_id,
-                offset_date: 0,
-                offset_id: 0,
-                offset_peer: tl::enums::InputPeer::Empty,
+                offset_date: cursor.offset_date,
+                offset_id: cursor.offset_id,
+                offset_peer: cursor.offset_peer,
                 limit: limit.clamp(1, 100),
                 hash: 0,
             };
             let resp = client.invoke(&req).await.map_err(map_invocation_error)?;
-            let (dialogs, messages, chats, users) = match resp {
+            let (is_slice, dialogs, messages, chats, users) = match resp {
                 tl::enums::messages::Dialogs::Dialogs(d) => {
-                    (d.dialogs, d.messages, d.chats, d.users)
+                    (false, d.dialogs, d.messages, d.chats, d.users)
                 }
-                tl::enums::messages::Dialogs::Slice(d) => (d.dialogs, d.messages, d.chats, d.users),
+                tl::enums::messages::Dialogs::Slice(d) => {
+                    (true, d.dialogs, d.messages, d.chats, d.users)
+                }
                 tl::enums::messages::Dialogs::NotModified(_) => {
+                    self.peers
+                        .lock()
+                        .unwrap()
+                        .dialog_cursors
+                        .entry(chat_list)
+                        .or_default()
+                        .exhausted = true;
                     return Ok((Vec::new(), Vec::new()));
                 }
             };
 
             let user_records = self.remember_users(&users);
             self.remember_chats(&chats);
+
+            // Populate BasicGroupRecord and SupergroupRecord (including `is_forum`) upfront
+            // so the UI immediately detects forum chats before `load_profile` is called.
+            {
+                let mut cache = self.peers.lock().unwrap();
+                for c in &chats {
+                    match c {
+                        tl::enums::Chat::Chat(g) => {
+                            cache.discovered_basic_groups.push(BasicGroupRecord {
+                                id: g.id,
+                                member_count: g.participants_count,
+                            });
+                        }
+                        tl::enums::Chat::Channel(ch) => {
+                            cache.discovered_supergroups.push(supergroup_record_from_tl(
+                                ch,
+                                ch.participants_count.unwrap_or(0),
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+            }
 
             let user_by_id: HashMap<i64, &UserRecord> =
                 user_records.iter().map(|u| (u.id, u)).collect();
@@ -1493,8 +1588,25 @@ impl MtprotoTransport for GrammersTransport {
                 }
             }
 
+            let next_cursor = compute_next_dialog_cursor(is_slice, &out_chats, |cid| {
+                self.resolve_input_peer(cid)
+            });
+            self.peers
+                .lock()
+                .unwrap()
+                .dialog_cursors
+                .insert(chat_list, next_cursor);
+
             Ok((out_chats, user_records))
         })
+    }
+
+    fn drain_discovered_groups(&self) -> (Vec<BasicGroupRecord>, Vec<SupergroupRecord>) {
+        let mut cache = self.peers.lock().unwrap();
+        (
+            std::mem::take(&mut cache.discovered_basic_groups),
+            std::mem::take(&mut cache.discovered_supergroups),
+        )
     }
 
     fn get_history(
@@ -1690,9 +1802,10 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let reply_to = build_input_reply_to(&to);
+            let (plain, entities) = parse_outgoing_markdown(&text);
             let req = tl::functions::messages::SendMessage {
                 no_webpage: false,
-                silent: false,
+                silent: to.silent,
                 background: false,
                 clear_draft: true,
                 noforwards: false,
@@ -1701,10 +1814,10 @@ impl MtprotoTransport for GrammersTransport {
                 allow_paid_floodskip: false,
                 peer: self.resolve_input_peer(to.chat_id),
                 reply_to,
-                message: text.clone(),
+                message: plain.clone(),
                 random_id: random_i64(),
                 reply_markup: None,
-                entities: None,
+                entities: entities.clone(),
                 schedule_date: None,
                 schedule_repeat_period: None,
                 send_as: None,
@@ -1716,11 +1829,23 @@ impl MtprotoTransport for GrammersTransport {
             };
             let updates = client.invoke(&req).await.map_err(map_invocation_error)?;
             let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
-            Ok(MessageEntry::plain(
+            let lines = format_tl_entities(&plain, entities.as_deref());
+            Ok(MessageEntry::from_parts(
                 id,
                 TdMessageSender::User(self.my_user_id()),
-                &text,
+                if lines.is_empty() {
+                    vec![vec![TextSpan::plain("")]]
+                } else {
+                    lines
+                },
+                MessageContentType::Text,
+                None,
+                None,
                 unix_now() as i32,
+                false,
+                false,
+                Vec::new(),
+                true,
             ))
         })
     }
@@ -1735,77 +1860,169 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let peer = self.resolve_input_peer(to.chat_id);
+            let groups = tgrs_core::model::send_groups(&file_paths, send_as);
+            let (plain_caption, caption_entities) = parse_outgoing_markdown(&caption);
+            let caption_lines = format_tl_entities(&plain_caption, caption_entities.as_deref());
             let mut sent = Vec::with_capacity(file_paths.len());
-            for (idx, path) in file_paths.into_iter().enumerate() {
-                let uploaded = client
-                    .upload_file(&path)
-                    .await
-                    .map_err(|e| ClientError::new(500, e.to_string()))?;
-                let media = match send_as {
-                    SendAs::Photos => {
-                        tl::enums::InputMedia::UploadedPhoto(tl::types::InputMediaUploadedPhoto {
-                            spoiler: false,
-                            live_photo: false,
-                            file: uploaded.raw,
-                            stickers: None,
-                            ttl_seconds: None,
-                            video: None,
+            let mut caption_used = false;
+
+            for group in groups {
+                if group.len() == 1 {
+                    let path = &group[0];
+                    let as_photo =
+                        send_as == SendAs::Photos && tgrs_core::model::is_photo(path.as_str());
+                    let uploaded = client
+                        .upload_file(path)
+                        .await
+                        .map_err(|e| ClientError::new(500, e.to_string()))?;
+                    let media = build_uploaded_input_media(path, uploaded, as_photo);
+                    let (msg_text, msg_entities, msg_lines) = if !caption_used {
+                        caption_used = true;
+                        (
+                            plain_caption.clone(),
+                            caption_entities.clone(),
+                            caption_lines.clone(),
+                        )
+                    } else {
+                        (String::new(), None, Vec::new())
+                    };
+                    let updates = client
+                        .invoke(&tl::functions::messages::SendMedia {
+                            silent: to.silent,
+                            background: false,
+                            clear_draft: true,
+                            noforwards: false,
+                            update_stickersets_order: false,
+                            invert_media: false,
+                            allow_paid_floodskip: false,
+                            peer: peer.clone(),
+                            reply_to: build_input_reply_to(&to),
+                            media,
+                            message: msg_text,
+                            random_id: random_i64(),
+                            reply_markup: None,
+                            entities: msg_entities,
+                            schedule_date: None,
+                            schedule_repeat_period: None,
+                            send_as: None,
+                            quick_reply_shortcut: None,
+                            effect: None,
+                            allow_paid_stars: None,
+                            suggested_post: None,
                         })
-                    }
-                    SendAs::Files => tl::enums::InputMedia::UploadedDocument(
-                        tl::types::InputMediaUploadedDocument {
-                            nosound_video: false,
-                            force_file: true,
-                            spoiler: false,
-                            file: uploaded.raw,
-                            thumb: None,
-                            mime_type: "application/octet-stream".into(),
-                            attributes: Vec::new(),
-                            stickers: None,
-                            video_cover: None,
-                            video_timestamp: None,
-                            ttl_seconds: None,
+                        .await
+                        .map_err(map_invocation_error)?;
+                    let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+                    sent.push(MessageEntry::from_parts(
+                        id,
+                        TdMessageSender::User(self.my_user_id()),
+                        if msg_lines.is_empty() {
+                            vec![vec![TextSpan::plain("")]]
+                        } else {
+                            msg_lines
                         },
-                    ),
-                };
-                let msg_caption = if idx == 0 {
-                    caption.clone()
+                        MessageContentType::Text,
+                        None,
+                        None,
+                        unix_now() as i32,
+                        false,
+                        false,
+                        Vec::new(),
+                        true,
+                    ));
                 } else {
-                    String::new()
-                };
-                let updates = client
-                    .invoke(&tl::functions::messages::SendMedia {
-                        silent: false,
-                        background: false,
-                        clear_draft: true,
-                        noforwards: false,
-                        update_stickersets_order: false,
-                        invert_media: false,
-                        allow_paid_floodskip: false,
-                        peer: peer.clone(),
-                        reply_to: build_input_reply_to(&to),
-                        media,
-                        message: msg_caption.clone(),
-                        random_id: random_i64(),
-                        reply_markup: None,
-                        entities: None,
-                        schedule_date: None,
-                        schedule_repeat_period: None,
-                        send_as: None,
-                        quick_reply_shortcut: None,
-                        effect: None,
-                        allow_paid_stars: None,
-                        suggested_post: None,
-                    })
-                    .await
-                    .map_err(map_invocation_error)?;
-                let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
-                sent.push(MessageEntry::plain(
-                    id,
-                    TdMessageSender::User(self.my_user_id()),
-                    &msg_caption,
-                    unix_now() as i32,
-                ));
+                    let mut random_ids = Vec::with_capacity(group.len());
+                    let mut multi_media = Vec::with_capacity(group.len());
+                    let mut item_lines = Vec::with_capacity(group.len());
+
+                    for path in &group {
+                        let as_photo =
+                            send_as == SendAs::Photos && tgrs_core::model::is_photo(path.as_str());
+                        let uploaded = client
+                            .upload_file(path)
+                            .await
+                            .map_err(|e| ClientError::new(500, e.to_string()))?;
+                        let raw_uploaded = build_uploaded_input_media(path, uploaded, as_photo);
+                        // Telegram's `messages.sendMultiMedia` expects uploaded media to be
+                        // promoted via `messages.uploadMedia` first.
+                        let uploaded_msg_media = client
+                            .invoke(&tl::functions::messages::UploadMedia {
+                                business_connection_id: None,
+                                peer: peer.clone(),
+                                media: raw_uploaded.clone(),
+                            })
+                            .await
+                            .map_err(map_invocation_error)?;
+                        let resolved_media =
+                            grammers_client::media::Media::from_raw(uploaded_msg_media)
+                                .and_then(|m| m.to_raw_input_media())
+                                .unwrap_or(raw_uploaded);
+
+                        let (msg_text, msg_entities, lines) = if !caption_used {
+                            caption_used = true;
+                            (
+                                plain_caption.clone(),
+                                caption_entities.clone(),
+                                caption_lines.clone(),
+                            )
+                        } else {
+                            (String::new(), None, Vec::new())
+                        };
+                        let rid = random_i64();
+                        random_ids.push(rid);
+                        item_lines.push(lines);
+                        multi_media.push(tl::enums::InputSingleMedia::Media(
+                            tl::types::InputSingleMedia {
+                                media: resolved_media,
+                                random_id: rid,
+                                message: msg_text,
+                                entities: msg_entities,
+                            },
+                        ));
+                    }
+
+                    let updates = client
+                        .invoke(&tl::functions::messages::SendMultiMedia {
+                            silent: to.silent,
+                            background: false,
+                            clear_draft: true,
+                            noforwards: false,
+                            update_stickersets_order: false,
+                            invert_media: false,
+                            allow_paid_floodskip: false,
+                            peer: peer.clone(),
+                            reply_to: build_input_reply_to(&to),
+                            multi_media,
+                            schedule_date: None,
+                            send_as: None,
+                            quick_reply_shortcut: None,
+                            effect: None,
+                            allow_paid_stars: None,
+                        })
+                        .await
+                        .map_err(map_invocation_error)?;
+                    let ids = extract_sent_message_ids(&updates, &random_ids);
+                    let now = unix_now() as i32;
+                    for (id_opt, lines) in ids.into_iter().zip(item_lines) {
+                        sent.push(MessageEntry::from_parts(
+                            id_opt.unwrap_or_else(unix_now),
+                            TdMessageSender::User(self.my_user_id()),
+                            if lines.is_empty() {
+                                vec![vec![TextSpan::plain("")]]
+                            } else {
+                                lines
+                            },
+                            MessageContentType::Text,
+                            None,
+                            None,
+                            now,
+                            false,
+                            false,
+                            Vec::new(),
+                            true,
+                        ));
+                    }
+                }
             }
             Ok(sent)
         })
@@ -1816,7 +2033,60 @@ impl MtprotoTransport for GrammersTransport {
         to: Destination,
         sticker: StickerEntry,
     ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
-        self.send_message(to, sticker.emoji)
+        Box::pin(async move {
+            let cached_doc = self
+                .peers
+                .lock()
+                .unwrap()
+                .sticker_docs
+                .get(&sticker.id)
+                .cloned();
+            let Some(input_doc) = cached_doc else {
+                return self.send_message(to, sticker.emoji).await;
+            };
+            let client = self.ensure_client().await?;
+            let media = tl::enums::InputMedia::Document(tl::types::InputMediaDocument {
+                spoiler: false,
+                id: tl::enums::InputDocument::Document(input_doc),
+                video_cover: None,
+                video_timestamp: None,
+                ttl_seconds: None,
+                query: None,
+            });
+            let updates = client
+                .invoke(&tl::functions::messages::SendMedia {
+                    silent: to.silent,
+                    background: false,
+                    clear_draft: true,
+                    noforwards: false,
+                    update_stickersets_order: false,
+                    invert_media: false,
+                    allow_paid_floodskip: false,
+                    peer: self.resolve_input_peer(to.chat_id),
+                    reply_to: build_input_reply_to(&to),
+                    media,
+                    message: String::new(),
+                    random_id: random_i64(),
+                    reply_markup: None,
+                    entities: None,
+                    schedule_date: None,
+                    schedule_repeat_period: None,
+                    send_as: None,
+                    quick_reply_shortcut: None,
+                    effect: None,
+                    allow_paid_stars: None,
+                    suggested_post: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            Ok(MessageEntry::plain(
+                id,
+                TdMessageSender::User(self.my_user_id()),
+                &sticker.emoji,
+                unix_now() as i32,
+            ))
+        })
     }
 
     fn edit_message(
@@ -1827,16 +2097,17 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let (plain, entities) = parse_outgoing_markdown(&text);
             client
                 .invoke(&tl::functions::messages::EditMessage {
                     no_webpage: false,
                     invert_media: false,
                     peer: self.resolve_input_peer(chat_id),
                     id: message_id as i32,
-                    message: Some(text),
+                    message: Some(plain),
                     media: None,
                     reply_markup: None,
-                    entities: None,
+                    entities,
                     schedule_date: None,
                     schedule_repeat_period: None,
                     quick_reply_shortcut_id: None,
@@ -1945,44 +2216,109 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let resp = client
-                .invoke(&tl::functions::messages::Search {
-                    peer: self.resolve_input_peer(chat_id),
-                    q: String::new(),
-                    from_id: None,
-                    saved_peer_id: None,
-                    saved_reaction: None,
-                    top_msg_id: topic.map(topic_top_msg_id),
-                    filter: tl::enums::MessagesFilter::InputMessagesFilterPinned,
-                    min_date: 0,
-                    max_date: 0,
-                    offset_id: 0,
-                    add_offset: 0,
-                    limit: 50,
-                    max_id: 0,
-                    min_id: 0,
-                    hash: 0,
-                })
-                .await
-                .map_err(map_invocation_error)?;
-            Ok(extract_messages(resp, chat_id, self))
+            let peer = self.resolve_input_peer(chat_id);
+            let top_msg_id = topic.map(topic_top_msg_id);
+            let mut out = Vec::new();
+            let mut offset_id = 0i32;
+
+            // Paginate pinned messages (>50) up to 20 pages / 2000 messages.
+            for _ in 0..20 {
+                let resp = client
+                    .invoke(&tl::functions::messages::Search {
+                        peer: peer.clone(),
+                        q: String::new(),
+                        from_id: None,
+                        saved_peer_id: None,
+                        saved_reaction: None,
+                        top_msg_id,
+                        filter: tl::enums::MessagesFilter::InputMessagesFilterPinned,
+                        min_date: 0,
+                        max_date: 0,
+                        offset_id,
+                        add_offset: 0,
+                        limit: 100,
+                        max_id: 0,
+                        min_id: 0,
+                        hash: 0,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let page = extract_messages(resp, chat_id, self);
+                if page.is_empty() {
+                    break;
+                }
+                let page_len = page.len();
+                let lowest_id = page.iter().map(|m| m.id() as i32).min().unwrap_or(0);
+                out.extend(page);
+                if page_len < 100 || lowest_id <= 1 || lowest_id == offset_id {
+                    break;
+                }
+                offset_id = lowest_id;
+            }
+            Ok(out)
         })
     }
 
     fn available_reactions(
         &self,
-        _chat_id: i64,
+        chat_id: i64,
         _message_id: i64,
     ) -> BoxFuture<'_, Result<Vec<String>, ClientError>> {
-        Box::pin(async {
-            Ok(vec![
-                "👍".into(),
-                "❤".into(),
-                "🔥".into(),
-                "😂".into(),
-                "😮".into(),
-                "😢".into(),
-            ])
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let mut global = self.peers.lock().unwrap().global_reactions.clone();
+            if global.is_empty()
+                && let Ok(list) = client.available_reactions().await
+            {
+                global = list
+                    .into_iter()
+                    .filter(|r| !r.inactive && !r.premium)
+                    .map(|r| r.reaction)
+                    .collect();
+                if !global.is_empty() {
+                    self.peers.lock().unwrap().global_reactions = global.clone();
+                }
+            }
+            if global.is_empty() {
+                global = vec![
+                    "👍".into(),
+                    "❤".into(),
+                    "🔥".into(),
+                    "😂".into(),
+                    "😮".into(),
+                    "😢".into(),
+                ];
+            }
+
+            // Respect chat-level allowed reactions for channels/supergroups and basic groups.
+            let chat_allowed: Option<ChatAvailableReactions> =
+                if let Some(channel) = self.resolve_input_channel(chat_id) {
+                    client
+                        .invoke(&tl::functions::channels::GetFullChannel { channel })
+                        .await
+                        .ok()
+                        .and_then(|tl::enums::messages::ChatFull::Full(f)| match f.full_chat {
+                            tl::enums::ChatFull::ChannelFull(cf) => {
+                                cf.available_reactions.map(ChatAvailableReactions::from)
+                            }
+                            _ => None,
+                        })
+                } else if chat_id < 0 {
+                    client
+                        .invoke(&tl::functions::messages::GetFullChat { chat_id: -chat_id })
+                        .await
+                        .ok()
+                        .and_then(|tl::enums::messages::ChatFull::Full(f)| match f.full_chat {
+                            tl::enums::ChatFull::Full(bf) => {
+                                bf.available_reactions.map(ChatAvailableReactions::from)
+                            }
+                            _ => None,
+                        })
+                } else {
+                    None
+                };
+
+            Ok(filter_chat_reactions(global, chat_allowed))
         })
     }
 
@@ -1995,23 +2331,33 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let reaction = if add {
-                Some(vec![tl::enums::Reaction::Emoji(tl::types::ReactionEmoji {
-                    emoticon: emoji,
-                })])
-            } else {
-                Some(Vec::new())
-            };
+            let current = self
+                .peers
+                .lock()
+                .unwrap()
+                .chosen_reactions
+                .get(&(chat_id, message_id))
+                .cloned()
+                .unwrap_or_default();
+            let target = ReactionKind::Emoji(emoji);
+            let next = merge_chosen_reactions(&current, &target, add);
+            let raw_list: Vec<tl::enums::Reaction> =
+                next.iter().cloned().map(ReactionKind::into_raw).collect();
             client
                 .invoke(&tl::functions::messages::SendReaction {
                     big: false,
                     add_to_recent: add,
                     peer: self.resolve_input_peer(chat_id),
                     msg_id: message_id as i32,
-                    reaction,
+                    reaction: Some(raw_list),
                 })
                 .await
                 .map_err(map_invocation_error)?;
+            self.peers
+                .lock()
+                .unwrap()
+                .chosen_reactions
+                .insert((chat_id, message_id), next);
             Ok(())
         })
     }
@@ -2339,42 +2685,47 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<Vec<TopicEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let tl::enums::messages::ForumTopics::Topics(res) = client
-                .invoke(&tl::functions::messages::GetForumTopics {
-                    peer: self.resolve_input_peer(chat_id),
-                    q: None,
-                    icon_emoji_id: None,
-                    closed: None,
-                    offset_date: 0,
-                    offset_id: 0,
-                    offset_topic: 0,
-                    limit: 100,
-                })
-                .await
-                .map_err(map_invocation_error)?;
-            let mut out = Vec::with_capacity(res.topics.len());
-            for topic in res.topics {
-                if let tl::enums::ForumTopic::Topic(t) = topic {
-                    out.push(TopicEntry {
-                        chat_id,
-                        topic_id: t.id,
-                        name: t.title,
-                        is_general: t.id == 1,
-                        is_pinned: t.pinned,
-                        is_closed: t.closed,
-                        is_hidden: t.hidden,
-                        is_muted: match t.notify_settings {
-                            tl::enums::PeerNotifySettings::Settings(s) => is_muted(&s),
-                        },
-                        order: i64::from(t.date),
-                        unread_count: t.unread_count,
-                        unread_mention_count: t.unread_mentions_count,
-                        last_read_inbox_message_id: i64::from(t.read_inbox_max_id),
-                        last_read_outbox_message_id: i64::from(t.read_outbox_max_id),
-                        last_message: None,
-                        draft: String::new(),
-                    });
+            let peer = self.resolve_input_peer(chat_id);
+            let mut out = Vec::new();
+            let mut offset_date = 0i32;
+            let mut offset_id = 0i32;
+            let mut offset_topic = 0i32;
+
+            // Paginate through all forum topics (bounded to 20 pages / 2000 topics).
+            for _ in 0..20 {
+                let tl::enums::messages::ForumTopics::Topics(res) = client
+                    .invoke(&tl::functions::messages::GetForumTopics {
+                        peer: peer.clone(),
+                        q: None,
+                        icon_emoji_id: None,
+                        closed: None,
+                        offset_date,
+                        offset_id,
+                        offset_topic,
+                        limit: 100,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                self.remember_users(&res.users);
+                self.remember_chats(&res.chats);
+                let total_count = res.count.max(0) as usize;
+                let (page_topics, next_cursor) = decode_forum_topics_page(chat_id, res, Some(self));
+                if page_topics.is_empty() {
+                    break;
                 }
+                out.extend(page_topics);
+                if out.len() >= total_count {
+                    break;
+                }
+                let Some((next_date, next_id, next_topic)) = next_cursor else {
+                    break;
+                };
+                if (next_date, next_id, next_topic) == (offset_date, offset_id, offset_topic) {
+                    break;
+                }
+                offset_date = next_date;
+                offset_id = next_id;
+                offset_topic = next_topic;
             }
             Ok(out)
         })
@@ -2546,24 +2897,7 @@ impl MtprotoTransport for GrammersTransport {
             let results = res
                 .results
                 .into_iter()
-                .map(|r| match r {
-                    tl::enums::BotInlineResult::Result(b) => InlineBotResult {
-                        id: b.id,
-                        title: b.title.unwrap_or_default(),
-                        description: b.description.unwrap_or_default(),
-                        kind: InlineResultKind::Article,
-                        preview: None,
-                        animation: None,
-                    },
-                    tl::enums::BotInlineResult::BotInlineMediaResult(b) => InlineBotResult {
-                        id: b.id,
-                        title: b.title.unwrap_or_default(),
-                        description: b.description.unwrap_or_default(),
-                        kind: InlineResultKind::Photo,
-                        preview: None,
-                        animation: None,
-                    },
-                })
+                .map(|r| inline_bot_result_from_tl(r, chat_id, Some(self)))
                 .collect();
             Ok(InlineQueryResponse {
                 query_id: res.query_id,
@@ -2585,7 +2919,7 @@ impl MtprotoTransport for GrammersTransport {
             let client = self.ensure_client().await?;
             let updates = client
                 .invoke(&tl::functions::messages::SendInlineBotResult {
-                    silent: false,
+                    silent: to.silent,
                     background: false,
                     clear_draft: true,
                     hide_via: false,
@@ -2614,6 +2948,31 @@ impl MtprotoTransport for GrammersTransport {
     fn get_sticker_sets(&self) -> BoxFuture<'_, Result<Vec<StickerSetEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let mut out = Vec::new();
+
+            // Prepend recently used stickers if available (matches TDLib's `StickerSetEntry::RECENT`).
+            if let Ok(tl::enums::messages::RecentStickers::Stickers(recent)) = client
+                .invoke(&tl::functions::messages::GetRecentStickers {
+                    attached: false,
+                    hash: 0,
+                })
+                .await
+            {
+                let stickers: Vec<StickerEntry> = recent
+                    .stickers
+                    .iter()
+                    .filter_map(|doc| match doc {
+                        tl::enums::Document::Document(d) => {
+                            Some(sticker_entry_from_doc(d, Some(self)))
+                        }
+                        tl::enums::Document::Empty(_) => None,
+                    })
+                    .collect();
+                if !stickers.is_empty() {
+                    out.push(StickerSetEntry::recent(stickers));
+                }
+            }
+
             let resp = client
                 .invoke(&tl::functions::messages::GetAllStickers { hash: 0 })
                 .await
@@ -2622,26 +2981,76 @@ impl MtprotoTransport for GrammersTransport {
                 tl::enums::messages::AllStickers::Stickers(s) => s.sets,
                 tl::enums::messages::AllStickers::NotModified => Vec::new(),
             };
-            Ok(sets
-                .into_iter()
-                .map(|tl::enums::StickerSet::Set(s)| StickerSetEntry {
-                    id: s.id,
-                    title: s.title,
-                    stickers: Vec::new(),
-                    size: s.count.max(0) as usize,
-                })
-                .collect())
+            {
+                let mut cache = self.peers.lock().unwrap();
+                for tl::enums::StickerSet::Set(s) in &sets {
+                    cache.sticker_set_hashes.insert(s.id, s.access_hash);
+                }
+            }
+            out.extend(
+                sets.into_iter()
+                    .map(|tl::enums::StickerSet::Set(s)| StickerSetEntry {
+                        id: s.id,
+                        title: s.title,
+                        stickers: Vec::new(),
+                        size: s.count.max(0) as usize,
+                    }),
+            );
+            Ok(out)
         })
     }
 
     fn get_sticker_set(&self, set_id: i64) -> BoxFuture<'_, Result<StickerSetEntry, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            if set_id == StickerSetEntry::RECENT {
+                let resp = client
+                    .invoke(&tl::functions::messages::GetRecentStickers {
+                        attached: false,
+                        hash: 0,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let docs = match resp {
+                    tl::enums::messages::RecentStickers::Stickers(r) => r.stickers,
+                    tl::enums::messages::RecentStickers::NotModified => Vec::new(),
+                };
+                let stickers = docs
+                    .iter()
+                    .filter_map(|doc| match doc {
+                        tl::enums::Document::Document(d) => {
+                            Some(sticker_entry_from_doc(d, Some(self)))
+                        }
+                        tl::enums::Document::Empty(_) => None,
+                    })
+                    .collect();
+                return Ok(StickerSetEntry::recent(stickers));
+            }
+
+            let mut access_hash = self
+                .peers
+                .lock()
+                .unwrap()
+                .sticker_set_hashes
+                .get(&set_id)
+                .copied();
+            if access_hash.is_none()
+                && let Ok(tl::enums::messages::AllStickers::Stickers(all)) = client
+                    .invoke(&tl::functions::messages::GetAllStickers { hash: 0 })
+                    .await
+            {
+                let mut cache = self.peers.lock().unwrap();
+                for tl::enums::StickerSet::Set(s) in all.sets {
+                    cache.sticker_set_hashes.insert(s.id, s.access_hash);
+                }
+                access_hash = cache.sticker_set_hashes.get(&set_id).copied();
+            }
+
             let resp = client
                 .invoke(&tl::functions::messages::GetStickerSet {
                     stickerset: tl::enums::InputStickerSet::Id(tl::types::InputStickerSetId {
                         id: set_id,
-                        access_hash: 0,
+                        access_hash: access_hash.unwrap_or(0),
                     }),
                     hash: 0,
                 })
@@ -2650,11 +3059,22 @@ impl MtprotoTransport for GrammersTransport {
             match resp {
                 tl::enums::messages::StickerSet::Set(s) => {
                     let tl::enums::StickerSet::Set(meta) = s.set;
+                    let stickers: Vec<StickerEntry> = s
+                        .documents
+                        .iter()
+                        .filter_map(|doc| match doc {
+                            tl::enums::Document::Document(d) => {
+                                Some(sticker_entry_from_doc(d, Some(self)))
+                            }
+                            tl::enums::Document::Empty(_) => None,
+                        })
+                        .collect();
+                    let size = stickers.len().max(meta.count.max(0) as usize);
                     Ok(StickerSetEntry {
                         id: meta.id,
                         title: meta.title,
-                        stickers: Vec::new(),
-                        size: meta.count.max(0) as usize,
+                        stickers,
+                        size,
                     })
                 }
                 tl::enums::messages::StickerSet::NotModified => {
@@ -2692,10 +3112,11 @@ impl MtprotoTransport for GrammersTransport {
 
     fn notification_settings(
         &self,
-        _chat_id: Option<i64>,
+        chat_id: Option<i64>,
     ) -> BoxFuture<'_, Result<NotificationSettings, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let local = self.peers.lock().unwrap().local_notify_overrides.clone();
             let mut scopes = Vec::with_capacity(NotificationScope::ALL.len());
             for &scope in &NotificationScope::ALL {
                 let peer = match scope {
@@ -2710,15 +3131,47 @@ impl MtprotoTransport for GrammersTransport {
                     .await
                     .map_err(map_invocation_error)?;
                 let muted = is_muted(&s);
+                let target = NotificationTarget::Scope(scope);
                 scopes.push(ScopeSettings {
                     scope,
                     alerts: !muted,
                     preview: s.show_previews.unwrap_or(true),
-                    mentions: true,
-                    pinned_messages: true,
+                    mentions: local
+                        .get(&(target, NotificationOption::Mentions))
+                        .copied()
+                        .unwrap_or(true),
+                    pinned_messages: local
+                        .get(&(target, NotificationOption::PinnedMessages))
+                        .copied()
+                        .unwrap_or(true),
                 });
             }
-            Ok(NotificationSettings { scopes, chat: None })
+
+            let chat = if let Some(cid) = chat_id {
+                let peer = tl::enums::InputNotifyPeer::Peer(tl::types::InputNotifyPeer {
+                    peer: self.resolve_input_peer(cid),
+                });
+                let tl::enums::PeerNotifySettings::Settings(s) = client
+                    .invoke(&tl::functions::account::GetNotifySettings { peer })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let scope = self.infer_notification_scope(cid);
+                let target = NotificationTarget::Chat(cid);
+                Some(chat_settings_from_tl(
+                    cid,
+                    String::new(),
+                    scope,
+                    &s,
+                    local.get(&(target, NotificationOption::Mentions)).copied(),
+                    local
+                        .get(&(target, NotificationOption::PinnedMessages))
+                        .copied(),
+                ))
+            } else {
+                None
+            };
+
+            Ok(NotificationSettings { scopes, chat })
         })
     }
 
@@ -2729,6 +3182,22 @@ impl MtprotoTransport for GrammersTransport {
         value: Option<bool>,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
+            if matches!(
+                option,
+                NotificationOption::Mentions | NotificationOption::PinnedMessages
+            ) {
+                let mut cache = self.peers.lock().unwrap();
+                match value {
+                    Some(v) => {
+                        cache.local_notify_overrides.insert((target, option), v);
+                    }
+                    None => {
+                        cache.local_notify_overrides.remove(&(target, option));
+                    }
+                }
+                return Ok(());
+            }
+
             let client = self.ensure_client().await?;
             let peer = match target {
                 NotificationTarget::Scope(NotificationScope::PrivateChats) => {
@@ -2746,27 +3215,13 @@ impl MtprotoTransport for GrammersTransport {
                     })
                 }
             };
-            let mut settings = tl::types::InputPeerNotifySettings {
-                show_previews: None,
-                silent: None,
-                mute_until: None,
-                sound: None,
-                stories_muted: None,
-                stories_hide_sender: None,
-                stories_sound: None,
-            };
-            match option {
-                NotificationOption::Alerts => {
-                    if let Some(enabled) = value {
-                        settings.silent = Some(!enabled);
-                        settings.mute_until = Some(if enabled { 0 } else { i32::MAX });
-                    }
-                }
-                NotificationOption::Preview => {
-                    settings.show_previews = value;
-                }
-                NotificationOption::Mentions | NotificationOption::PinnedMessages => {}
-            }
+            // Fetch existing settings first so changing one option preserves the other fields.
+            let existing = client
+                .invoke(&tl::functions::account::GetNotifySettings { peer: peer.clone() })
+                .await
+                .ok()
+                .map(|tl::enums::PeerNotifySettings::Settings(s)| s);
+            let settings = build_updated_notify_settings(existing.as_ref(), option, value);
             client
                 .invoke(&tl::functions::account::UpdateNotifySettings {
                     peer,
@@ -2880,37 +3335,52 @@ impl MtprotoTransport for GrammersTransport {
     fn blocked_senders(&self) -> BoxFuture<'_, Result<Vec<BlockedSender>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let resp = client
-                .invoke(&tl::functions::contacts::GetBlocked {
-                    my_stories_from: false,
-                    offset: 0,
-                    limit: 100,
-                })
-                .await
-                .map_err(map_invocation_error)?;
-            let (blocked, users, chats) = match resp {
-                tl::enums::contacts::Blocked::Blocked(b) => (b.blocked, b.users, b.chats),
-                tl::enums::contacts::Blocked::Slice(b) => (b.blocked, b.users, b.chats),
-            };
-            let user_records = self.remember_users(&users);
-            self.remember_chats(&chats);
-            let user_map: HashMap<i64, String> =
-                user_records.iter().map(|u| (u.id, u.full_name())).collect();
-            Ok(blocked
-                .into_iter()
-                .map(|tl::enums::PeerBlocked::Blocked(b)| {
+            let mut out = Vec::new();
+            let mut offset = 0i32;
+
+            // Paginate blocked senders (>100) and resolve both user names and chat/channel titles.
+            for _ in 0..50 {
+                let resp = client
+                    .invoke(&tl::functions::contacts::GetBlocked {
+                        my_stories_from: false,
+                        offset,
+                        limit: 100,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+                let (is_slice, total_count, blocked, users, chats) = match resp {
+                    tl::enums::contacts::Blocked::Blocked(b) => {
+                        (false, b.blocked.len(), b.blocked, b.users, b.chats)
+                    }
+                    tl::enums::contacts::Blocked::Slice(b) => {
+                        (true, b.count.max(0) as usize, b.blocked, b.users, b.chats)
+                    }
+                };
+                if blocked.is_empty() {
+                    break;
+                }
+                let page_len = blocked.len();
+                let user_records = self.remember_users(&users);
+                self.remember_chats(&chats);
+                let names = blocked_peer_names(&user_records, &chats);
+                for tl::enums::PeerBlocked::Blocked(b) in blocked {
                     let cid = peer_to_chat_id(&b.peer_id);
                     let sender = match b.peer_id {
                         tl::enums::Peer::User(u) => TdMessageSender::User(u.user_id),
                         _ => TdMessageSender::Chat(cid),
                     };
-                    let name = user_map
+                    let name = names
                         .get(&cid)
                         .cloned()
                         .unwrap_or_else(|| format!("Peer {cid}"));
-                    BlockedSender { sender, name }
-                })
-                .collect())
+                    out.push(BlockedSender { sender, name });
+                }
+                offset += page_len as i32;
+                if !is_slice || out.len() >= total_count || page_len < 100 {
+                    break;
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -2956,21 +3426,7 @@ impl MtprotoTransport for GrammersTransport {
             Ok(auths
                 .authorizations
                 .into_iter()
-                .map(|tl::enums::Authorization::Authorization(a)| SessionEntry {
-                    id: a.hash,
-                    is_current: a.current,
-                    is_unconfirmed: a.unconfirmed,
-                    application: format!("{} {}", a.app_name, a.app_version)
-                        .trim()
-                        .to_owned(),
-                    device: format!("{} {}", a.device_model, a.platform)
-                        .trim()
-                        .to_owned(),
-                    location: a.country,
-                    ip_address: a.ip,
-                    last_active: tgrs_core::model::format_timestamp(a.date_active),
-                    ..SessionEntry::default()
-                })
+                .map(|tl::enums::Authorization::Authorization(a)| session_entry_from_tl(a))
                 .collect())
         })
     }
@@ -3075,13 +3531,20 @@ impl MtprotoTransport for GrammersTransport {
                 let users = self.remember_users(&full.users);
                 let user = users.into_iter().find(|u| u.id == chat_id);
                 let tl::enums::UserFull::Full(uf) = full.full_user;
+                let bot_description = uf
+                    .bot_info
+                    .as_ref()
+                    .and_then(|tl::enums::BotInfo::Info(b)| b.description.clone())
+                    .unwrap_or_default();
+                let birthdate = uf.birthday.as_ref().map(format_tl_birthday);
                 Ok(LoadedProfile {
                     user,
                     user_full: Some((
                         chat_id,
                         UserFullRecord {
                             bio: uf.about.unwrap_or_default(),
-                            ..UserFullRecord::default()
+                            bot_description,
+                            birthdate,
                         },
                     )),
                     ..LoadedProfile::default()
@@ -3093,16 +3556,6 @@ impl MtprotoTransport for GrammersTransport {
                     .map_err(map_invocation_error)?;
                 self.remember_chats(&full.chats);
                 let group_id = bot_api_channel_id(chat_id).unwrap_or(-chat_id);
-                let (is_channel, username) = full
-                    .chats
-                    .iter()
-                    .find_map(|c| match c {
-                        tl::enums::Chat::Channel(ch) if ch.id == group_id => {
-                            Some((ch.broadcast, ch.username.clone().unwrap_or_default()))
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or((false, String::new()));
                 let (description, member_count) = match full.full_chat {
                     tl::enums::ChatFull::ChannelFull(cf) => {
                         (cf.about, cf.participants_count.unwrap_or(0))
@@ -3110,18 +3563,22 @@ impl MtprotoTransport for GrammersTransport {
                     tl::enums::ChatFull::Full(bf) => (bf.about, 0),
                     tl::enums::ChatFull::CommunityFull(_) => (String::new(), 0),
                 };
-                Ok(LoadedProfile {
-                    supergroup: Some(SupergroupRecord {
+                let supergroup = full
+                    .chats
+                    .iter()
+                    .find_map(|c| match c {
+                        tl::enums::Chat::Channel(ch) if ch.id == group_id => {
+                            Some(supergroup_record_from_tl(ch, member_count))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| SupergroupRecord {
                         id: group_id,
-                        is_channel,
                         member_count,
-                        active_usernames: if username.is_empty() {
-                            Vec::new()
-                        } else {
-                            vec![username]
-                        },
                         ..SupergroupRecord::default()
-                    }),
+                    });
+                Ok(LoadedProfile {
+                    supergroup: Some(supergroup),
                     supergroup_full: Some((
                         group_id,
                         SupergroupFullRecord {
@@ -3137,21 +3594,39 @@ impl MtprotoTransport for GrammersTransport {
                     .invoke(&tl::functions::messages::GetFullChat { chat_id: group_id })
                     .await
                     .map_err(map_invocation_error)?;
-                let description = match full.full_chat {
-                    tl::enums::ChatFull::Full(bf) => bf.about,
-                    tl::enums::ChatFull::ChannelFull(cf) => cf.about,
-                    tl::enums::ChatFull::CommunityFull(_) => String::new(),
+                self.remember_users(&full.users);
+                self.remember_chats(&full.chats);
+                let member_count = full
+                    .chats
+                    .iter()
+                    .find_map(|c| match c {
+                        tl::enums::Chat::Chat(g) if g.id == group_id => Some(g.participants_count),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                let (description, members) = match full.full_chat {
+                    tl::enums::ChatFull::Full(bf) => {
+                        let members = basic_group_members_from_tl(&bf.participants);
+                        (bf.about, members)
+                    }
+                    tl::enums::ChatFull::ChannelFull(cf) => (cf.about, Vec::new()),
+                    tl::enums::ChatFull::CommunityFull(_) => (String::new(), Vec::new()),
+                };
+                let effective_count = if member_count > 0 {
+                    member_count
+                } else {
+                    members.len() as i32
                 };
                 Ok(LoadedProfile {
                     basic_group: Some(BasicGroupRecord {
                         id: group_id,
-                        ..BasicGroupRecord::default()
+                        member_count: effective_count,
                     }),
                     basic_group_full: Some((
                         group_id,
                         BasicGroupFullRecord {
                             description,
-                            ..BasicGroupFullRecord::default()
+                            members,
                         },
                     )),
                     ..LoadedProfile::default()
@@ -3274,25 +3749,28 @@ impl MtprotoTransport for GrammersTransport {
             let chunk_limit = (limit as i32).clamp(4096, 512 * 1024);
             let req = tl::functions::upload::GetFile {
                 precise: true,
-                cdn_supported: false,
+                cdn_supported: cfg!(feature = "cdn"),
                 location: reg.location,
                 offset,
                 limit: chunk_limit,
             };
-            let resp = match client.invoke_in_dc(reg.dc_id, &req).await {
-                Ok(r) => r,
+            let (resp, active_dc) = match client.invoke_in_dc(reg.dc_id, &req).await {
+                Ok(r) => (r, reg.dc_id),
                 Err(InvocationError::Rpc(ref rpc)) if rpc.code == 303 && rpc.value.is_some() => {
                     let new_dc = rpc.value.unwrap() as i32;
                     if let Some(entry) = self.peers.lock().unwrap().files.get_mut(&file_id) {
                         entry.dc_id = new_dc;
                     }
-                    client
+                    let r = client
                         .invoke_in_dc(new_dc, &req)
                         .await
-                        .map_err(map_invocation_error)?
+                        .map_err(map_invocation_error)?;
+                    (r, new_dc)
                 }
                 Err(err) => return Err(map_invocation_error(err)),
             };
+            #[cfg(not(feature = "cdn"))]
+            let _ = active_dc;
             match resp {
                 tl::enums::upload::File::File(f) => {
                     let eof = f.bytes.len() < chunk_limit as usize
@@ -3303,6 +3781,20 @@ impl MtprotoTransport for GrammersTransport {
                         eof,
                     })
                 }
+                #[cfg(feature = "cdn")]
+                tl::enums::upload::File::CdnRedirect(redirect) => {
+                    let bytes =
+                        download_cdn_chunk(&client, active_dc, &redirect, offset, chunk_limit)
+                            .await?;
+                    let eof = bytes.len() < chunk_limit as usize
+                        || (reg.total_size > 0 && offset + bytes.len() as i64 >= reg.total_size);
+                    Ok(FileChunk {
+                        bytes,
+                        total_size: reg.total_size,
+                        eof,
+                    })
+                }
+                #[cfg(not(feature = "cdn"))]
                 tl::enums::upload::File::CdnRedirect(_) => {
                     Err(ClientError::new(501, "CDN_REDIRECT_UNSUPPORTED"))
                 }
@@ -3341,10 +3833,361 @@ impl MtprotoTransport for GrammersTransport {
     }
 }
 
+fn compute_next_dialog_cursor(
+    is_slice: bool,
+    chats: &[ChatRecord],
+    resolve_peer: impl Fn(i64) -> tl::enums::InputPeer,
+) -> DialogCursor {
+    if !is_slice || chats.is_empty() {
+        return DialogCursor {
+            exhausted: true,
+            ..DialogCursor::default()
+        };
+    }
+    let anchor = chats
+        .iter()
+        .rev()
+        .find(|c| !c.positions.iter().any(|p| p.is_pinned))
+        .or_else(|| chats.last());
+    let Some(chat) = anchor else {
+        return DialogCursor {
+            exhausted: true,
+            ..DialogCursor::default()
+        };
+    };
+    let (offset_date, offset_id) = chat
+        .last_message
+        .as_ref()
+        .map_or((0, 0), |m| (m.timestamp(), m.id() as i32));
+    DialogCursor {
+        offset_date,
+        offset_id,
+        offset_peer: resolve_peer(chat.id),
+        exhausted: false,
+    }
+}
+
+fn supergroup_record_from_tl(ch: &tl::types::Channel, member_count: i32) -> SupergroupRecord {
+    let mut active_usernames = Vec::new();
+    if let Some(u) = ch.username.as_ref().filter(|u| !u.is_empty()) {
+        active_usernames.push(u.clone());
+    }
+    if let Some(list) = &ch.usernames {
+        for tl::enums::Username::Username(item) in list {
+            if item.active
+                && !item.username.is_empty()
+                && !active_usernames.contains(&item.username)
+            {
+                active_usernames.push(item.username.clone());
+            }
+        }
+    }
+    SupergroupRecord {
+        id: ch.id,
+        active_usernames,
+        member_count,
+        is_forum: ch.forum,
+        is_channel: ch.broadcast,
+    }
+}
+
+fn basic_group_members_from_tl(
+    participants: &tl::enums::ChatParticipants,
+) -> Vec<BasicGroupMemberRecord> {
+    let tl::enums::ChatParticipants::Participants(p) = participants else {
+        return Vec::new();
+    };
+    p.participants
+        .iter()
+        .map(|entry| match entry {
+            tl::enums::ChatParticipant::Creator(c) => BasicGroupMemberRecord {
+                user_id: c.user_id,
+                role: Some(t!("store-owner").to_owned()),
+            },
+            tl::enums::ChatParticipant::Admin(a) => BasicGroupMemberRecord {
+                user_id: a.user_id,
+                role: Some(t!("store-admin").to_owned()),
+            },
+            tl::enums::ChatParticipant::Participant(m) => BasicGroupMemberRecord {
+                user_id: m.user_id,
+                role: None,
+            },
+        })
+        .collect()
+}
+
+fn format_tl_birthday(birthday: &tl::enums::Birthday) -> String {
+    let tl::enums::Birthday::Birthday(b) = birthday;
+    match b.year {
+        Some(year) if year > 0 => format!("{:02}.{:02}.{year:04}", b.day, b.month),
+        _ => format!("{:02}.{:02}", b.day, b.month),
+    }
+}
+
+fn decode_forum_topics_page(
+    chat_id: i64,
+    res: tl::types::messages::ForumTopics,
+    transport: Option<&GrammersTransport>,
+) -> (Vec<TopicEntry>, Option<(i32, i32, i32)>) {
+    let mut msg_by_id: HashMap<i32, MessageEntry> = HashMap::with_capacity(res.messages.len());
+    for m in &res.messages {
+        if let Some((_, entry)) = message_from_tl(m, Some(chat_id), transport) {
+            msg_by_id.insert(entry.id() as i32, entry);
+        }
+    }
+
+    let mut out = Vec::with_capacity(res.topics.len());
+    let mut last_cursor: Option<(i32, i32, i32)> = None;
+    for topic in res.topics {
+        if let tl::enums::ForumTopic::Topic(t) = topic {
+            let last_message = msg_by_id.get(&t.top_message).cloned();
+            let draft = match t.draft {
+                Some(tl::enums::DraftMessage::Message(d)) => d.message,
+                _ => String::new(),
+            };
+            let order_date = last_message
+                .as_ref()
+                .map_or(t.date, MessageEntry::timestamp);
+            last_cursor = Some((order_date, t.top_message, t.id));
+            out.push(TopicEntry {
+                chat_id,
+                topic_id: t.id,
+                name: t.title,
+                is_general: t.id == 1,
+                is_pinned: t.pinned,
+                is_closed: t.closed,
+                is_hidden: t.hidden,
+                is_muted: match t.notify_settings {
+                    tl::enums::PeerNotifySettings::Settings(s) => is_muted(&s),
+                },
+                order: i64::from(order_date),
+                unread_count: t.unread_count,
+                unread_mention_count: t.unread_mentions_count,
+                last_read_inbox_message_id: i64::from(t.read_inbox_max_id),
+                last_read_outbox_message_id: i64::from(t.read_outbox_max_id),
+                last_message,
+                draft,
+            });
+        }
+    }
+    (out, last_cursor)
+}
+
+fn chat_settings_from_tl(
+    chat_id: i64,
+    title: String,
+    scope: NotificationScope,
+    settings: &tl::types::PeerNotifySettings,
+    mentions: Option<bool>,
+    pinned_messages: Option<bool>,
+) -> ChatSettings {
+    let alerts = if settings.silent.is_some() || settings.mute_until.is_some() {
+        Some(!is_muted(settings))
+    } else {
+        None
+    };
+    ChatSettings {
+        chat_id,
+        title,
+        scope,
+        alerts,
+        preview: settings.show_previews,
+        mentions,
+        pinned_messages,
+    }
+}
+
+fn build_updated_notify_settings(
+    existing: Option<&tl::types::PeerNotifySettings>,
+    option: NotificationOption,
+    value: Option<bool>,
+) -> tl::types::InputPeerNotifySettings {
+    let mut settings = tl::types::InputPeerNotifySettings {
+        show_previews: existing.and_then(|s| s.show_previews),
+        silent: existing.and_then(|s| s.silent),
+        mute_until: existing.and_then(|s| s.mute_until),
+        sound: None,
+        stories_muted: existing.and_then(|s| s.stories_muted),
+        stories_hide_sender: existing.and_then(|s| s.stories_hide_sender),
+        stories_sound: None,
+    };
+    match option {
+        NotificationOption::Alerts => match value {
+            Some(enabled) => {
+                settings.silent = Some(!enabled);
+                settings.mute_until = Some(if enabled { 0 } else { i32::MAX });
+            }
+            None => {
+                settings.silent = None;
+                settings.mute_until = None;
+            }
+        },
+        NotificationOption::Preview => {
+            settings.show_previews = value;
+        }
+        NotificationOption::Mentions | NotificationOption::PinnedMessages => {}
+    }
+    settings
+}
+
+fn blocked_peer_names(users: &[UserRecord], chats: &[tl::enums::Chat]) -> HashMap<i64, String> {
+    let mut names: HashMap<i64, String> = users.iter().map(|u| (u.id, u.full_name())).collect();
+    for chat in chats {
+        match chat {
+            tl::enums::Chat::Chat(g) if !g.title.is_empty() => {
+                names.insert(-g.id, g.title.clone());
+            }
+            tl::enums::Chat::Channel(ch) if !ch.title.is_empty() => {
+                names.insert(channel_to_bot_api_id(ch.id), ch.title.clone());
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+fn classify_session_device_kind(platform: &str, device_model: &str, app_name: &str) -> DeviceKind {
+    let combined = format!("{platform} {device_model} {app_name}").to_ascii_lowercase();
+    if combined.contains("android")
+        || combined.contains("ios")
+        || combined.contains("iphone")
+        || combined.contains("ipad")
+    {
+        DeviceKind::Phone
+    } else if combined.contains("web")
+        || combined.contains("chrome")
+        || combined.contains("firefox")
+        || combined.contains("safari")
+        || combined.contains("edge")
+        || combined.contains("opera")
+        || combined.contains("brave")
+        || combined.contains("vivaldi")
+    {
+        DeviceKind::Browser
+    } else {
+        DeviceKind::Computer
+    }
+}
+
+fn session_entry_from_tl(a: tl::types::Authorization) -> SessionEntry {
+    let system = join_non_empty(&[&a.platform, &a.system_version], " ");
+    let device_kind = classify_session_device_kind(&a.platform, &a.device_model, &a.app_name);
+    SessionEntry {
+        id: a.hash,
+        is_current: a.current,
+        is_unconfirmed: a.unconfirmed,
+        is_password_pending: a.password_pending,
+        application: join_non_empty(&[&a.app_name, &a.app_version], " "),
+        device: join_non_empty(&[&a.device_model, &system], " · "),
+        location: join_non_empty(&[&a.region, &a.country], ", "),
+        ip_address: a.ip.trim().to_owned(),
+        last_active: if a.current {
+            t!("status-online").to_owned()
+        } else {
+            tgrs_core::model::format_timestamp(a.date_active)
+        },
+        device_kind,
+    }
+}
+
 fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
+}
+
+#[cfg(feature = "cdn")]
+async fn download_cdn_chunk(
+    client: &GrammersClient,
+    main_dc: i32,
+    redirect: &tl::types::upload::FileCdnRedirect,
+    offset: i64,
+    limit: i32,
+) -> Result<Vec<u8>, ClientError> {
+    let mut hashes = redirect.file_hashes.clone();
+    let mut reuploaded = false;
+    let encrypted = loop {
+        let cdn_resp = client
+            .invoke_in_dc(
+                redirect.dc_id,
+                &tl::functions::upload::GetCdnFile {
+                    file_token: redirect.file_token.clone(),
+                    offset,
+                    limit,
+                },
+            )
+            .await
+            .map_err(map_invocation_error)?;
+        match cdn_resp {
+            tl::enums::upload::CdnFile::File(file) => break file.bytes,
+            tl::enums::upload::CdnFile::ReuploadNeeded(reupload) => {
+                if reuploaded {
+                    return Err(ClientError::new(
+                        502,
+                        "CDN server repeatedly requested reupload",
+                    ));
+                }
+                reuploaded = true;
+                hashes = client
+                    .invoke_in_dc(
+                        main_dc,
+                        &tl::functions::upload::ReuploadCdnFile {
+                            file_token: redirect.file_token.clone(),
+                            request_token: reupload.request_token,
+                        },
+                    )
+                    .await
+                    .map_err(map_invocation_error)?;
+            }
+        }
+    };
+
+    let to_cdn_hashes = |raw: &[tl::enums::FileHash]| -> Result<Vec<grammers_crypto::cdn::CdnFileHash>, ClientError> {
+        raw.iter()
+            .map(|tl::enums::FileHash::Hash(h)| {
+                let hash: [u8; grammers_crypto::cdn::CDN_HASH_LEN] = h
+                    .hash
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| ClientError::new(502, "CDN_HASH_LEN_INVALID"))?;
+                Ok(grammers_crypto::cdn::CdnFileHash {
+                    offset: h.offset,
+                    limit: h.limit,
+                    hash,
+                })
+            })
+            .collect()
+    };
+
+    let mut parsed_hashes = to_cdn_hashes(&hashes)?;
+    let end = offset.saturating_add(encrypted.len() as i64);
+    let covered = parsed_hashes
+        .iter()
+        .any(|h| h.offset <= offset && h.offset.saturating_add(i64::from(h.limit)) >= end);
+    if !covered {
+        hashes = client
+            .invoke_in_dc(
+                main_dc,
+                &tl::functions::upload::GetCdnFileHashes {
+                    file_token: redirect.file_token.clone(),
+                    offset,
+                },
+            )
+            .await
+            .map_err(map_invocation_error)?;
+        parsed_hashes = to_cdn_hashes(&hashes)?;
+    }
+
+    let mut buf = encrypted;
+    grammers_crypto::cdn::decrypt_and_verify_cdn_chunk(
+        &redirect.encryption_key,
+        &redirect.encryption_iv,
+        offset,
+        &mut buf,
+        &parsed_hashes,
+    )
+    .map_err(|e| ClientError::new(502, format!("CDN_VERIFY_FAILED: {e}")))?;
+    Ok(buf)
 }
 
 fn random_i64() -> i64 {
@@ -3796,13 +4639,131 @@ fn media_from_document(
     }
 }
 
-fn text_lines(text: &str) -> Vec<TextLine> {
+/// Parses Telegram-flavor Markdown for outgoing sends/edits/captions.
+pub(crate) fn parse_outgoing_markdown(
+    input: &str,
+) -> (String, Option<Vec<tl::enums::MessageEntity>>) {
+    let (plain, entities) = parse_telegram_markdown(input);
+    let entities = (!entities.is_empty()).then_some(entities);
+    (plain, entities)
+}
+
+/// Maps a decoded Layer 237 [`EntityKind`] to `tgrs-core` [`TextStyle`] and optional URL,
+/// matching `tgrs-tdlib`'s `entity_style` mapping 1:1.
+fn entity_kind_style(kind: &EntityKind) -> Option<(TextStyle, Option<String>)> {
+    let style = match kind {
+        EntityKind::Italic => TextStyle::ITALIC,
+        EntityKind::Bold | EntityKind::Hashtag | EntityKind::Cashtag => TextStyle::BOLD,
+        EntityKind::Mention
+        | EntityKind::MentionName { .. }
+        | EntityKind::InputMentionName { .. } => TextStyle::MENTION,
+        EntityKind::Url | EntityKind::Email | EntityKind::Phone => TextStyle::LINK,
+        EntityKind::TextUrl { url } => return Some((TextStyle::LINK, Some(url.clone()))),
+        EntityKind::Underline | EntityKind::TonAddress | EntityKind::BankCard => {
+            TextStyle::UNDERLINE
+        }
+        EntityKind::Strike => TextStyle::STRIKETHROUGH,
+        EntityKind::Code | EntityKind::Pre { .. } => TextStyle::CODE,
+        EntityKind::Blockquote { .. } => TextStyle::DIM,
+        EntityKind::Spoiler => TextStyle::SPOILER,
+        EntityKind::Unknown
+        | EntityKind::BotCommand
+        | EntityKind::CustomEmoji { .. }
+        | EntityKind::FormattedDate { .. }
+        | EntityKind::DiffInsert
+        | EntityKind::DiffReplace { .. }
+        | EntityKind::DiffDelete => return None,
+    };
+    Some((style, None))
+}
+
+/// Converts Telegram plain text and optional Layer 237 [`tl::enums::MessageEntity`] list into
+/// styled [`TextLine`] spans matching `tgrs-tdlib`'s `format_message_content`.
+pub(crate) fn format_tl_entities(
+    text: &str,
+    entities: Option<&[tl::enums::MessageEntity]>,
+) -> Vec<TextLine> {
     if text.is_empty() {
         return Vec::new();
     }
-    text.split('\n')
-        .map(|line| vec![TextSpan::plain(line)])
-        .collect()
+    let Some(raw_entities) = entities.filter(|e| !e.is_empty()) else {
+        return vec![vec![TextSpan::plain(text)]];
+    };
+
+    let decoded = decode_entities(text, raw_entities);
+    let mut code_blocks: Vec<(usize, usize)> = Vec::new();
+    let mut segments: Vec<(usize, usize, TextStyle, Option<String>)> = Vec::new();
+
+    for entity in &decoded {
+        if matches!(entity.kind, EntityKind::Pre { .. }) {
+            code_blocks.push((entity.range.start, entity.range.end));
+        }
+        if let Some((style, url)) = entity_kind_style(&entity.kind) {
+            segments.push((entity.range.start, entity.range.end, style, url));
+        }
+    }
+
+    if segments.is_empty() {
+        return vec![vec![TextSpan::plain(text)]];
+    }
+
+    // Sort by byte start; trim earlier overlapping segments so later segment wins (matches TDLib).
+    segments.sort_by_key(|(start, _, _, _)| *start);
+    let mut disjoint: Vec<(usize, usize, TextStyle, Option<String>)> =
+        Vec::with_capacity(segments.len());
+    for (start, end, style, url) in segments {
+        if start >= end {
+            continue;
+        }
+        if let Some(last) = disjoint.last_mut()
+            && start < last.1
+        {
+            last.1 = start;
+        }
+        disjoint.push((start, end, style, url));
+    }
+
+    let mut spans: Vec<TextSpan> = Vec::new();
+    let mut prev_end = 0usize;
+    for (start, end, style, url) in disjoint {
+        if start >= end {
+            continue;
+        }
+        if start > prev_end {
+            let raw = &text[prev_end..start];
+            if !raw.is_empty() {
+                spans.push(TextSpan::plain(raw));
+            }
+        }
+        let mut content = text[start..end].to_owned();
+        if code_blocks.contains(&(start, end)) {
+            if !spans.is_empty() {
+                content = format!("\n{content}");
+            }
+            if end < text.len() {
+                content = format!("{content}\n");
+            }
+        }
+        if !content.is_empty() {
+            spans.push(TextSpan {
+                url,
+                ..TextSpan::styled(content, style)
+            });
+        }
+        prev_end = end;
+    }
+    if prev_end < text.len() {
+        let tail = &text[prev_end..];
+        if !tail.is_empty() {
+            spans.push(TextSpan::plain(tail));
+        }
+    }
+
+    if spans.is_empty() {
+        vec![vec![TextSpan::plain(text)]]
+    } else {
+        vec![spans]
+    }
 }
 
 fn reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
@@ -3810,15 +4771,161 @@ fn reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
     reactions
         .results
         .iter()
-        .filter_map(|tl::enums::ReactionCount::Count(rc)| match &rc.reaction {
-            tl::enums::Reaction::Emoji(e) => Some(Reaction {
-                emoji: e.emoticon.clone(),
+        .filter_map(|tl::enums::ReactionCount::Count(rc)| {
+            let emoji = match &rc.reaction {
+                tl::enums::Reaction::Emoji(e) => e.emoticon.clone(),
+                tl::enums::Reaction::CustomEmoji(_) => "✨".to_owned(),
+                tl::enums::Reaction::Paid => "⭐".to_owned(),
+                tl::enums::Reaction::Empty => return None,
+            };
+            Some(Reaction {
+                emoji,
                 count: rc.count,
                 chosen: rc.chosen_order.is_some(),
-            }),
-            _ => None,
+            })
         })
         .collect()
+}
+
+fn chosen_reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<ReactionKind> {
+    let tl::enums::MessageReactions::Reactions(reactions) = reactions;
+    reactions
+        .results
+        .iter()
+        .filter(|tl::enums::ReactionCount::Count(rc)| rc.chosen_order.is_some())
+        .filter_map(|tl::enums::ReactionCount::Count(rc)| {
+            ReactionKind::from_raw(rc.reaction.clone())
+        })
+        .collect()
+}
+
+fn filter_chat_reactions(
+    global: Vec<String>,
+    allowed: Option<ChatAvailableReactions>,
+) -> Vec<String> {
+    match allowed {
+        None | Some(ChatAvailableReactions::All { .. }) => global,
+        Some(ChatAvailableReactions::None) => Vec::new(),
+        Some(ChatAvailableReactions::Some(list)) => list
+            .into_iter()
+            .filter_map(|kind| match kind {
+                ReactionKind::Emoji(e) => Some(e),
+                ReactionKind::CustomEmoji(_) | ReactionKind::Paid => None,
+            })
+            .collect(),
+    }
+}
+
+fn map_inline_result_kind(kind: GrammersInlineKind) -> InlineResultKind {
+    match kind {
+        GrammersInlineKind::Article | GrammersInlineKind::Other(_) => InlineResultKind::Article,
+        GrammersInlineKind::Gif | GrammersInlineKind::Mpeg4Gif => InlineResultKind::Gif,
+        GrammersInlineKind::Photo => InlineResultKind::Photo,
+        GrammersInlineKind::Video => InlineResultKind::Video,
+        GrammersInlineKind::Sticker => InlineResultKind::Sticker,
+        GrammersInlineKind::Document => InlineResultKind::Document,
+        GrammersInlineKind::Audio => InlineResultKind::Audio,
+        GrammersInlineKind::Voice => InlineResultKind::Voice,
+        GrammersInlineKind::Contact => InlineResultKind::Contact,
+        GrammersInlineKind::Location => InlineResultKind::Location,
+        GrammersInlineKind::Venue => InlineResultKind::Venue,
+        GrammersInlineKind::Game => InlineResultKind::Game,
+    }
+}
+
+fn inline_bot_result_from_tl(
+    raw: tl::enums::BotInlineResult,
+    chat_id: i64,
+    transport: Option<&GrammersTransport>,
+) -> InlineBotResult {
+    match raw {
+        tl::enums::BotInlineResult::Result(b) => {
+            let kind = map_inline_result_kind(classify_inline_result(&b.r#type, false, None));
+            InlineBotResult {
+                id: b.id,
+                title: b.title.unwrap_or_default(),
+                description: b.description.unwrap_or_default(),
+                kind,
+                preview: None,
+                animation: None,
+            }
+        }
+        tl::enums::BotInlineResult::BotInlineMediaResult(b) => {
+            let doc = match b.document.as_ref() {
+                Some(tl::enums::Document::Document(d)) => Some(d),
+                _ => None,
+            };
+            let kind =
+                map_inline_result_kind(classify_inline_result(&b.r#type, b.photo.is_some(), doc));
+            let mut preview = None;
+            let mut animation = None;
+            if let Some(tl::enums::Photo::Photo(p)) = b.photo.as_ref()
+                && let Some(m) = media_from_photo(p, chat_id, 0, transport)
+            {
+                preview = m.thumbnail.or(m.preview);
+            }
+            if let Some(d) = doc {
+                let m = media_from_document(d, chat_id, 0, transport);
+                if preview.is_none() {
+                    preview = m.thumbnail.or(m.preview);
+                }
+                if kind == InlineResultKind::Gif {
+                    animation = Some(m.file);
+                }
+            }
+            InlineBotResult {
+                id: b.id,
+                title: b.title.unwrap_or_default(),
+                description: b.description.unwrap_or_default(),
+                kind,
+                preview,
+                animation,
+            }
+        }
+    }
+}
+
+fn sticker_entry_from_doc(
+    doc: &tl::types::Document,
+    transport: Option<&GrammersTransport>,
+) -> StickerEntry {
+    let media = media_from_document(doc, 0, 0, transport);
+    let emoji = doc
+        .attributes
+        .iter()
+        .find_map(|attr| match attr {
+            tl::enums::DocumentAttribute::Sticker(s) if !s.alt.is_empty() => Some(s.alt.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    if let Some(t) = transport {
+        t.peers.lock().unwrap().sticker_docs.insert(
+            doc.id,
+            tl::types::InputDocument {
+                id: doc.id,
+                access_hash: doc.access_hash,
+                file_reference: doc.file_reference.clone(),
+            },
+        );
+    }
+
+    let is_webp = doc.mime_type.eq_ignore_ascii_case("image/webp");
+    let preview = media
+        .thumbnail
+        .clone()
+        .or_else(|| is_webp.then(|| media.file.clone()));
+    let preview_fallback = is_webp.then(|| media.file.clone());
+
+    StickerEntry {
+        id: doc.id,
+        file_id: media.file.id,
+        width: media.width,
+        height: media.height,
+        emoji,
+        preview,
+        preview_fallback,
+    }
 }
 
 /// What to show in place of media with a self-destruct timer (`ttl_seconds`), or `None` for
@@ -3918,7 +5025,7 @@ fn message_from_tl(
 
             let mut entry = if let Some(label) = self_destructing {
                 let mut lines = vec![vec![TextSpan::plain(label)]];
-                lines.extend(text_lines(&m.message));
+                lines.extend(format_tl_entities(&m.message, m.entities.as_deref()));
                 MessageEntry::from_parts(
                     i64::from(m.id),
                     sender,
@@ -3934,7 +5041,7 @@ fn message_from_tl(
                 )
             } else if let Some(media) = parsed_media {
                 let mut lines = vec![vec![TextSpan::plain(media.summary())]];
-                lines.extend(text_lines(&m.message));
+                lines.extend(format_tl_entities(&m.message, m.entities.as_deref()));
                 MessageEntry::from_parts(
                     i64::from(m.id),
                     sender,
@@ -3949,13 +5056,14 @@ fn message_from_tl(
                     !m.noforwards,
                 )
             } else {
+                let styled = format_tl_entities(&m.message, m.entities.as_deref());
                 let mut e = MessageEntry::from_parts(
                     i64::from(m.id),
                     sender,
-                    if m.message.is_empty() {
+                    if styled.is_empty() {
                         vec![vec![TextSpan::plain("")]]
                     } else {
-                        text_lines(&m.message)
+                        styled
                     },
                     MessageContentType::Text,
                     link_preview,
@@ -3996,6 +5104,15 @@ fn message_from_tl(
                 entry = entry.with_forward_origin(origin);
             }
             if let Some(reactions) = &m.reactions {
+                if let Some(t) = transport {
+                    let tl::enums::MessageReactions::Reactions(raw) = reactions;
+                    if !raw.min {
+                        t.peers.lock().unwrap().chosen_reactions.insert(
+                            (chat_id, i64::from(m.id)),
+                            chosen_reactions_from_tl(reactions),
+                        );
+                    }
+                }
                 entry.set_reactions(reactions_from_tl(reactions));
             }
             let expires_at = m.ttl_period.map(|period| m.date.saturating_add(period));
@@ -4059,6 +5176,91 @@ fn extract_global_messages(
         .iter()
         .filter_map(|m| message_from_tl(m, None, Some(transport)))
         .collect()
+}
+
+fn guess_mime_type(path: &std::path::Path) -> &'static str {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return "application/octet-stream";
+    };
+    match ext.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "mp3" => "audio/mpeg",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/opus",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "rs" | "toml" => "text/plain",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "tar" => "application/x-tar",
+        "gz" => "application/gzip",
+        "zst" => "application/zstd",
+        "7z" => "application/x-7z-compressed",
+        _ => "application/octet-stream",
+    }
+}
+
+fn build_uploaded_input_media(
+    path: &str,
+    uploaded: grammers_client::media::Uploaded,
+    as_photo: bool,
+) -> tl::enums::InputMedia {
+    if as_photo {
+        tl::enums::InputMedia::UploadedPhoto(tl::types::InputMediaUploadedPhoto {
+            spoiler: false,
+            live_photo: false,
+            file: uploaded.raw,
+            stickers: None,
+            ttl_seconds: None,
+            video: None,
+        })
+    } else {
+        let p = std::path::Path::new(path);
+        let file_name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .unwrap_or("file")
+            .to_owned();
+        let mime_type = guess_mime_type(p).to_owned();
+        tl::enums::InputMedia::UploadedDocument(tl::types::InputMediaUploadedDocument {
+            nosound_video: false,
+            force_file: true,
+            spoiler: false,
+            file: uploaded.raw,
+            thumb: None,
+            mime_type,
+            attributes: vec![tl::types::DocumentAttributeFilename { file_name }.into()],
+            stickers: None,
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+        })
+    }
+}
+
+fn extract_sent_message_ids(updates: &tl::enums::Updates, random_ids: &[i64]) -> Vec<Option<i64>> {
+    if let tl::enums::Updates::Updates(u) = updates {
+        let map: HashMap<i64, i64> = u
+            .updates
+            .iter()
+            .filter_map(|upd| match upd {
+                tl::enums::Update::MessageId(m) => Some((m.random_id, i64::from(m.id))),
+                _ => None,
+            })
+            .collect();
+        return random_ids.iter().map(|rid| map.get(rid).copied()).collect();
+    }
+    vec![extract_sent_message_id(updates); random_ids.len()]
 }
 
 fn extract_sent_message_id(updates: &tl::enums::Updates) -> Option<i64> {
@@ -5101,5 +6303,471 @@ mod tests {
             auth_challenge_for_sent_code(&app),
             (AuthChallenge::NeedCode, None)
         );
+    }
+
+    #[test]
+    fn format_tl_entities_matches_tdlib_styles_and_utf16_emoji_offsets() {
+        let text = "Hi 🦀 bold italic strike secret link @alice";
+        // "Hi " = 3 u16, "🦀" = 2 u16, " " = 1 u16 -> "bold" at u16 6..10
+        let entities: Vec<tl::enums::MessageEntity> = vec![
+            tl::types::MessageEntityBold {
+                offset: 6,
+                length: 4,
+            }
+            .into(),
+            tl::types::MessageEntityItalic {
+                offset: 11,
+                length: 6,
+            }
+            .into(),
+            tl::types::MessageEntityStrike {
+                offset: 18,
+                length: 6,
+            }
+            .into(),
+            tl::types::MessageEntitySpoiler {
+                offset: 25,
+                length: 6,
+            }
+            .into(),
+            tl::types::MessageEntityTextUrl {
+                offset: 32,
+                length: 4,
+                url: "https://example.com".into(),
+            }
+            .into(),
+            tl::types::MessageEntityMention {
+                offset: 37,
+                length: 6,
+            }
+            .into(),
+        ];
+
+        let lines = format_tl_entities(text, Some(&entities));
+        assert_eq!(lines.len(), 1);
+        let spans = &lines[0];
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "bold" && s.style == TextStyle::BOLD)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "italic" && s.style == TextStyle::ITALIC)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "strike" && s.style == TextStyle::STRIKETHROUGH)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "secret" && s.style == TextStyle::SPOILER)
+        );
+        assert!(spans.iter().any(|s| {
+            s.text == "link"
+                && s.style == TextStyle::LINK
+                && s.url.as_deref() == Some("https://example.com")
+        }));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "@alice" && s.style == TextStyle::MENTION)
+        );
+    }
+
+    #[test]
+    fn parse_outgoing_markdown_and_format_roundtrip() {
+        let (plain, entities) =
+            parse_outgoing_markdown("Hello **🦀** __em__ `code` [site](https://t.me) ||shh||");
+        assert_eq!(plain, "Hello 🦀 em code site shh");
+        let entities = entities.expect("expected entities");
+        let lines = format_tl_entities(&plain, Some(&entities));
+        let spans = &lines[0];
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "🦀" && s.style == TextStyle::BOLD)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "em" && s.style == TextStyle::ITALIC)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "code" && s.style == TextStyle::CODE)
+        );
+        assert!(spans.iter().any(|s| {
+            s.text == "site"
+                && s.style == TextStyle::LINK
+                && s.url.as_deref() == Some("https://t.me")
+        }));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "shh" && s.style == TextStyle::SPOILER)
+        );
+    }
+
+    #[test]
+    fn mime_type_and_album_message_id_extraction() {
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("pic.JPG")),
+            "image/jpeg"
+        );
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("clip.mp4")),
+            "video/mp4"
+        );
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("doc.pdf")),
+            "application/pdf"
+        );
+        assert_eq!(
+            guess_mime_type(std::path::Path::new("noext")),
+            "application/octet-stream"
+        );
+
+        let updates = tl::enums::Updates::Updates(tl::types::Updates {
+            updates: vec![
+                tl::types::UpdateMessageId {
+                    id: 101,
+                    random_id: 1,
+                }
+                .into(),
+                tl::types::UpdateMessageId {
+                    id: 102,
+                    random_id: 2,
+                }
+                .into(),
+            ],
+            users: vec![],
+            chats: vec![],
+            date: 0,
+            seq: 0,
+        });
+        assert_eq!(
+            extract_sent_message_ids(&updates, &[2, 1, 99]),
+            vec![Some(102), Some(101), None]
+        );
+    }
+
+    #[test]
+    fn birthday_basic_group_members_and_dialog_cursor_pagination() {
+        let b_no_year: tl::enums::Birthday = tl::types::Birthday {
+            day: 5,
+            month: 9,
+            year: None,
+        }
+        .into();
+        assert_eq!(format_tl_birthday(&b_no_year), "05.09");
+        let b_year: tl::enums::Birthday = tl::types::Birthday {
+            day: 12,
+            month: 3,
+            year: Some(1995),
+        }
+        .into();
+        assert_eq!(format_tl_birthday(&b_year), "12.03.1995");
+
+        let participants = tl::enums::ChatParticipants::Participants(tl::types::ChatParticipants {
+            chat_id: 1,
+            participants: vec![
+                tl::types::ChatParticipantCreator {
+                    user_id: 10,
+                    rank: None,
+                }
+                .into(),
+                tl::types::ChatParticipantAdmin {
+                    user_id: 20,
+                    inviter_id: 10,
+                    date: 0,
+                    rank: None,
+                }
+                .into(),
+                tl::types::ChatParticipant {
+                    user_id: 30,
+                    inviter_id: 10,
+                    date: 0,
+                    rank: None,
+                }
+                .into(),
+            ],
+            version: 1,
+        });
+        let members = basic_group_members_from_tl(&participants);
+        assert_eq!(members.len(), 3);
+        assert_eq!(members[0].user_id, 10);
+        assert!(members[0].role.is_some());
+        assert_eq!(members[1].user_id, 20);
+        assert!(members[1].role.is_some());
+        assert_eq!(members[2].user_id, 30);
+        assert!(members[2].role.is_none());
+
+        let msg = MessageEntry::plain(55, TdMessageSender::User(1), "hi", 1_700_000_000);
+        let chat = ChatRecord {
+            id: 42,
+            title: "Alice".into(),
+            peer: ChatPeerKind::Private { user_id: 42 },
+            last_message: Some(msg),
+            ..ChatRecord::default()
+        };
+        let slice_cursor = compute_next_dialog_cursor(true, std::slice::from_ref(&chat), |_| {
+            tl::enums::InputPeer::Empty
+        });
+        assert!(!slice_cursor.exhausted);
+        assert_eq!(slice_cursor.offset_date, 1_700_000_000);
+        assert_eq!(slice_cursor.offset_id, 55);
+
+        let done_cursor = compute_next_dialog_cursor(false, std::slice::from_ref(&chat), |_| {
+            tl::enums::InputPeer::Empty
+        });
+        assert!(done_cursor.exhausted);
+    }
+
+    #[test]
+    fn reactions_custom_paid_and_chat_allowed_filter() {
+        let raw = tl::enums::MessageReactions::Reactions(tl::types::MessageReactions {
+            min: false,
+            can_see_list: true,
+            reactions_as_tags: false,
+            results: vec![
+                tl::types::ReactionCount {
+                    chosen_order: Some(0),
+                    reaction: tl::types::ReactionEmoji {
+                        emoticon: "👍".into(),
+                    }
+                    .into(),
+                    count: 3,
+                }
+                .into(),
+                tl::types::ReactionCount {
+                    chosen_order: Some(1),
+                    reaction: tl::types::ReactionCustomEmoji { document_id: 999 }.into(),
+                    count: 2,
+                }
+                .into(),
+                tl::types::ReactionCount {
+                    chosen_order: None,
+                    reaction: tl::enums::Reaction::Paid,
+                    count: 5,
+                }
+                .into(),
+            ],
+            recent_reactions: None,
+            top_reactors: None,
+        });
+
+        let decoded = reactions_from_tl(&raw);
+        assert_eq!(decoded.len(), 3);
+        assert_eq!(decoded[0].emoji, "👍");
+        assert!(decoded[0].chosen);
+        assert_eq!(decoded[1].emoji, "✨");
+        assert!(decoded[1].chosen);
+        assert_eq!(decoded[2].emoji, "⭐");
+        assert!(!decoded[2].chosen);
+
+        let chosen = chosen_reactions_from_tl(&raw);
+        assert_eq!(
+            chosen,
+            vec![
+                ReactionKind::Emoji("👍".into()),
+                ReactionKind::CustomEmoji(999)
+            ]
+        );
+        // Removing just "👍" preserves the custom emoji reaction!
+        let remaining = merge_chosen_reactions(&chosen, &ReactionKind::Emoji("👍".into()), false);
+        assert_eq!(remaining, vec![ReactionKind::CustomEmoji(999)]);
+
+        assert!(
+            filter_chat_reactions(vec!["👍".into()], Some(ChatAvailableReactions::None)).is_empty()
+        );
+        assert_eq!(
+            filter_chat_reactions(
+                vec!["👍".into(), "🔥".into()],
+                Some(ChatAvailableReactions::Some(vec![ReactionKind::Emoji(
+                    "🔥".into()
+                )]))
+            ),
+            vec!["🔥".to_owned()]
+        );
+    }
+
+    #[test]
+    fn inline_result_maps_all_12_kinds_and_sticker_doc_extracts_metadata() {
+        let cases = [
+            ("article", InlineResultKind::Article),
+            ("gif", InlineResultKind::Gif),
+            ("mpeg4_gif", InlineResultKind::Gif),
+            ("photo", InlineResultKind::Photo),
+            ("video", InlineResultKind::Video),
+            ("sticker", InlineResultKind::Sticker),
+            ("file", InlineResultKind::Document),
+            ("audio", InlineResultKind::Audio),
+            ("voice", InlineResultKind::Voice),
+            ("contact", InlineResultKind::Contact),
+            ("geo", InlineResultKind::Location),
+            ("venue", InlineResultKind::Venue),
+            ("game", InlineResultKind::Game),
+        ];
+        for (raw_ty, expected) in cases {
+            let res = inline_bot_result_from_tl(
+                tl::types::BotInlineResult {
+                    id: "1".into(),
+                    r#type: raw_ty.into(),
+                    title: Some("t".into()),
+                    description: None,
+                    url: None,
+                    thumb: None,
+                    content: None,
+                    send_message: tl::types::BotInlineMessageText {
+                        no_webpage: false,
+                        invert_media: false,
+                        message: "hi".into(),
+                        entities: None,
+                        reply_markup: None,
+                    }
+                    .into(),
+                }
+                .into(),
+                100,
+                None,
+            );
+            assert_eq!(res.kind, expected, "failed for {raw_ty}");
+        }
+
+        let sticker_doc = tl::types::Document {
+            id: 777,
+            access_hash: 888,
+            file_reference: vec![9, 8, 7],
+            date: 100,
+            mime_type: "image/webp".into(),
+            size: 2048,
+            thumbs: None,
+            video_thumbs: None,
+            dc_id: 2,
+            attributes: vec![
+                tl::types::DocumentAttributeImageSize { w: 512, h: 512 }.into(),
+                tl::types::DocumentAttributeSticker {
+                    mask: false,
+                    alt: "🎉".into(),
+                    stickerset: tl::enums::InputStickerSet::Empty,
+                    mask_coords: None,
+                }
+                .into(),
+            ],
+        };
+        let entry = sticker_entry_from_doc(&sticker_doc, None);
+        assert_eq!(entry.id, 777);
+        assert_eq!(entry.emoji, "🎉");
+        assert_eq!((entry.width, entry.height), (512, 512));
+        assert!(entry.preview.is_some());
+    }
+
+    #[test]
+    fn notification_settings_preserve_existing_fields_and_support_reset() {
+        let existing = tl::types::PeerNotifySettings {
+            show_previews: Some(false),
+            silent: Some(true),
+            mute_until: Some(i32::MAX),
+            ios_sound: None,
+            android_sound: None,
+            other_sound: None,
+            stories_muted: None,
+            stories_hide_sender: None,
+            stories_ios_sound: None,
+            stories_android_sound: None,
+            stories_other_sound: None,
+        };
+        let chat = chat_settings_from_tl(
+            42,
+            "Alice".into(),
+            NotificationScope::PrivateChats,
+            &existing,
+            Some(false),
+            None,
+        );
+        assert_eq!(chat.alerts, Some(false));
+        assert_eq!(chat.preview, Some(false));
+        assert_eq!(chat.mentions, Some(false));
+        assert_eq!(chat.pinned_messages, None);
+
+        // Changing preview preserves existing mute state; resetting alerts clears mute/silent.
+        let keep_mute =
+            build_updated_notify_settings(Some(&existing), NotificationOption::Preview, Some(true));
+        assert_eq!(keep_mute.show_previews, Some(true));
+        assert_eq!(keep_mute.mute_until, Some(i32::MAX));
+
+        let reset_alerts =
+            build_updated_notify_settings(Some(&existing), NotificationOption::Alerts, None);
+        assert_eq!(reset_alerts.silent, None);
+        assert_eq!(reset_alerts.mute_until, None);
+        assert_eq!(reset_alerts.show_previews, Some(false));
+    }
+
+    #[test]
+    fn active_session_maps_device_kind_password_pending_and_blocked_channel_names() {
+        assert_eq!(
+            classify_session_device_kind("Android", "Pixel 9", "Telegram Android"),
+            DeviceKind::Phone
+        );
+        assert_eq!(
+            classify_session_device_kind("Linux", "Chrome 130", "Telegram Web"),
+            DeviceKind::Browser
+        );
+        assert_eq!(
+            classify_session_device_kind("Linux", "ThinkPad", "tgrs"),
+            DeviceKind::Computer
+        );
+
+        let entry = session_entry_from_tl(tl::types::Authorization {
+            current: false,
+            official_app: true,
+            password_pending: true,
+            encrypted_requests_disabled: false,
+            call_requests_disabled: false,
+            unconfirmed: false,
+            sim_bind_primary: false,
+            hash: 123,
+            device_model: "iPhone 16".into(),
+            platform: "iOS".into(),
+            system_version: "18.1".into(),
+            api_id: 1,
+            app_name: "Telegram iOS".into(),
+            app_version: "11.0".into(),
+            date_created: 1_700_000_000,
+            date_active: 1_700_000_500,
+            ip: "1.2.3.4".into(),
+            country: "Germany".into(),
+            region: "Berlin".into(),
+        });
+        assert!(entry.is_password_pending);
+        assert_eq!(entry.device_kind, DeviceKind::Phone);
+        assert_eq!(entry.location, "Berlin, Germany");
+        assert_eq!(entry.device, "iPhone 16 · iOS 18.1");
+
+        let ch: tl::enums::Chat = tl::types::Chat {
+            creator: false,
+            left: false,
+            deactivated: false,
+            call_active: false,
+            call_not_empty: false,
+            noforwards: false,
+            id: 55,
+            title: "Spam Group".into(),
+            photo: tl::enums::ChatPhoto::Empty,
+            participants_count: 10,
+            date: 0,
+            version: 1,
+            migrated_to: None,
+            admin_rights: None,
+            default_banned_rights: None,
+        }
+        .into();
+        let names = blocked_peer_names(&[], &[ch]);
+        assert_eq!(names.get(&-55).map(String::as_str), Some("Spam Group"));
     }
 }

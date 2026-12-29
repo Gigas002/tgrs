@@ -314,3 +314,113 @@ fn a_partial_user_changes_nothing_known() {
     assert!(updates.is_empty(), "{updates:?}");
     assert_eq!(transport.peers.lock().unwrap().user_hashes[&9], 1);
 }
+
+#[test]
+fn desktop_updates_cover_drafts_pins_folders_blocks_and_forum_topics() {
+    let draft = convert_one(tl::types::UpdateDraftMessage {
+        peer: channel(5),
+        top_msg_id: Some(12),
+        saved_peer_id: None,
+        draft: tl::types::DraftMessage {
+            no_webpage: false,
+            invert_media: false,
+            reply_to: None,
+            message: "work in progress".into(),
+            entities: None,
+            date: 100,
+            media: None,
+            effect: None,
+            suggested_post: None,
+            ai_style: None,
+            rich_message: None,
+        }
+        .into(),
+    });
+    assert!(matches!(
+        draft,
+        Some(EngineUpdate::ChatDraft {
+            chat_id: -1_000_000_000_005,
+            topic_id: Some(12),
+            ref draft,
+        }) if draft == "work in progress"
+    ));
+
+    let pinned = convert_one(tl::types::UpdateDialogPinned {
+        pinned: true,
+        folder_id: Some(0),
+        peer: tl::types::DialogPeer { peer: user(9) }.into(),
+    });
+    assert!(matches!(
+        pinned,
+        Some(EngineUpdate::ChatPinned {
+            chat_id: 9,
+            list: TdChatList::Main,
+            is_pinned: true,
+        })
+    ));
+
+    let moved = convert_one(tl::types::UpdateFolderPeers {
+        folder_peers: vec![
+            tl::types::FolderPeer {
+                peer: user(9),
+                folder_id: 1,
+            }
+            .into(),
+        ],
+        pts: 1,
+        pts_count: 1,
+    });
+    assert!(matches!(
+        moved,
+        Some(EngineUpdate::ChatFolderMoved {
+            chat_id: 9,
+            list: TdChatList::Archive,
+        })
+    ));
+
+    let blocked = convert_one(tl::types::UpdatePeerBlocked {
+        blocked: true,
+        blocked_my_stories_from: false,
+        peer_id: user(9),
+    });
+    assert!(matches!(
+        blocked,
+        Some(EngineUpdate::ChatBlocked {
+            chat_id: 9,
+            is_blocked: true,
+        })
+    ));
+
+    let topic_read = convert_one(tl::types::UpdateReadHistoryInbox {
+        folder_id: None,
+        peer: channel(5),
+        max_id: 99,
+        still_unread_count: 0,
+        top_msg_id: Some(12),
+        pts: 1,
+        pts_count: 0,
+    });
+    assert!(matches!(
+        topic_read,
+        Some(EngineUpdate::TopicReadInbox {
+            chat_id: -1_000_000_000_005,
+            topic_id: 12,
+            last_read_inbox_message_id: 99,
+            unread_count: 0,
+        })
+    ));
+
+    let topic_pin = convert_one(tl::types::UpdatePinnedForumTopic {
+        pinned: true,
+        peer: channel(5),
+        topic_id: 12,
+    });
+    assert!(matches!(
+        topic_pin,
+        Some(EngineUpdate::TopicPinned {
+            chat_id: -1_000_000_000_005,
+            topic_id: 12,
+            is_pinned: true,
+        })
+    ));
+}

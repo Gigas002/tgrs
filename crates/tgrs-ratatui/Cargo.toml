@@ -46,6 +46,8 @@ grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
 sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 # Enable experimental Turso storage inside `tgrs-engine`.
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
+# Enable SHA-256 verified Telegram CDN file downloads inside `tgrs-engine`.
+cdn = ["tgrs-app/cdn", "tgrs-client/cdn"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }

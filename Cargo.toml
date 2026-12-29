@@ -64,18 +64,31 @@ futures = { version = "0.3", default-features = false, features = [
     "async-await",
 ] }
 getrandom = "0.4"
-grammers-client = { git = "https://github.com/Gigas002/grammers", rev = "4e8199b4c2cb3bc4460e157937592f07934f7f36", default-features = false, features = [
+grammers-client = { git = "https://github.com/Gigas002/grammers", rev = "ca2563fb86c99cf591ca349ed7b0721dda21fdf2", default-features = false, features = [
+    "account-settings",
+    "auth-extended",
+    "desktop-updates",
+    "entities",
+    "folders",
     "fs",
+    "inline-bots",
+    "mime-guess",
     "proxy",
+    "reactions",
+    "scheduler",
+    "stickers",
+    "topics",
+    "transfers",
 ] }
-grammers-crypto = { git = "https://github.com/Gigas002/grammers", rev = "4e8199b4c2cb3bc4460e157937592f07934f7f36", features = [
+grammers-crypto = { git = "https://github.com/Gigas002/grammers", rev = "ca2563fb86c99cf591ca349ed7b0721dda21fdf2", features = [
     "aead",
 ] }
-grammers-mtsender = { git = "https://github.com/Gigas002/grammers", rev = "4e8199b4c2cb3bc4460e157937592f07934f7f36", default-features = false, features = [
+grammers-mtsender = { git = "https://github.com/Gigas002/grammers", rev = "ca2563fb86c99cf591ca349ed7b0721dda21fdf2", default-features = false, features = [
     "proxy",
+    "scheduler",
 ] }
-grammers-session = { git = "https://github.com/Gigas002/grammers", rev = "4e8199b4c2cb3bc4460e157937592f07934f7f36", default-features = false }
-grammers-tl-types = { git = "https://github.com/Gigas002/grammers", rev = "4e8199b4c2cb3bc4460e157937592f07934f7f36", features = [
+grammers-session = { git = "https://github.com/Gigas002/grammers", rev = "ca2563fb86c99cf591ca349ed7b0721dda21fdf2", default-features = false }
+grammers-tl-types = { git = "https://github.com/Gigas002/grammers", rev = "ca2563fb86c99cf591ca349ed7b0721dda21fdf2", features = [
     "tl-mtproto",
 ] }
 gpui = "0.3"
