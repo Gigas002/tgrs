@@ -28,6 +28,7 @@ tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
 grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
 sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
+cdn = ["tgrs-app/cdn", "tgrs-client/cdn"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4", features = ["fonts"] }

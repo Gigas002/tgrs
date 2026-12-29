@@ -3274,25 +3274,28 @@ impl MtprotoTransport for GrammersTransport {
             let chunk_limit = (limit as i32).clamp(4096, 512 * 1024);
             let req = tl::functions::upload::GetFile {
                 precise: true,
-                cdn_supported: false,
+                cdn_supported: cfg!(feature = "cdn"),
                 location: reg.location,
                 offset,
                 limit: chunk_limit,
             };
-            let resp = match client.invoke_in_dc(reg.dc_id, &req).await {
-                Ok(r) => r,
+            let (resp, active_dc) = match client.invoke_in_dc(reg.dc_id, &req).await {
+                Ok(r) => (r, reg.dc_id),
                 Err(InvocationError::Rpc(ref rpc)) if rpc.code == 303 && rpc.value.is_some() => {
                     let new_dc = rpc.value.unwrap() as i32;
                     if let Some(entry) = self.peers.lock().unwrap().files.get_mut(&file_id) {
                         entry.dc_id = new_dc;
                     }
-                    client
+                    let r = client
                         .invoke_in_dc(new_dc, &req)
                         .await
-                        .map_err(map_invocation_error)?
+                        .map_err(map_invocation_error)?;
+                    (r, new_dc)
                 }
                 Err(err) => return Err(map_invocation_error(err)),
             };
+            #[cfg(not(feature = "cdn"))]
+            let _ = active_dc;
             match resp {
                 tl::enums::upload::File::File(f) => {
                     let eof = f.bytes.len() < chunk_limit as usize
@@ -3303,6 +3306,20 @@ impl MtprotoTransport for GrammersTransport {
                         eof,
                     })
                 }
+                #[cfg(feature = "cdn")]
+                tl::enums::upload::File::CdnRedirect(redirect) => {
+                    let bytes =
+                        download_cdn_chunk(&client, active_dc, &redirect, offset, chunk_limit)
+                            .await?;
+                    let eof = bytes.len() < chunk_limit as usize
+                        || (reg.total_size > 0 && offset + bytes.len() as i64 >= reg.total_size);
+                    Ok(FileChunk {
+                        bytes,
+                        total_size: reg.total_size,
+                        eof,
+                    })
+                }
+                #[cfg(not(feature = "cdn"))]
                 tl::enums::upload::File::CdnRedirect(_) => {
                     Err(ClientError::new(501, "CDN_REDIRECT_UNSUPPORTED"))
                 }
@@ -3345,6 +3362,100 @@ fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
+}
+
+#[cfg(feature = "cdn")]
+async fn download_cdn_chunk(
+    client: &GrammersClient,
+    main_dc: i32,
+    redirect: &tl::types::upload::FileCdnRedirect,
+    offset: i64,
+    limit: i32,
+) -> Result<Vec<u8>, ClientError> {
+    let mut hashes = redirect.file_hashes.clone();
+    let mut reuploaded = false;
+    let encrypted = loop {
+        let cdn_resp = client
+            .invoke_in_dc(
+                redirect.dc_id,
+                &tl::functions::upload::GetCdnFile {
+                    file_token: redirect.file_token.clone(),
+                    offset,
+                    limit,
+                },
+            )
+            .await
+            .map_err(map_invocation_error)?;
+        match cdn_resp {
+            tl::enums::upload::CdnFile::File(file) => break file.bytes,
+            tl::enums::upload::CdnFile::ReuploadNeeded(reupload) => {
+                if reuploaded {
+                    return Err(ClientError::new(
+                        502,
+                        "CDN server repeatedly requested reupload",
+                    ));
+                }
+                reuploaded = true;
+                hashes = client
+                    .invoke_in_dc(
+                        main_dc,
+                        &tl::functions::upload::ReuploadCdnFile {
+                            file_token: redirect.file_token.clone(),
+                            request_token: reupload.request_token,
+                        },
+                    )
+                    .await
+                    .map_err(map_invocation_error)?;
+            }
+        }
+    };
+
+    let to_cdn_hashes = |raw: &[tl::enums::FileHash]| -> Result<Vec<grammers_crypto::cdn::CdnFileHash>, ClientError> {
+        raw.iter()
+            .map(|tl::enums::FileHash::Hash(h)| {
+                let hash: [u8; grammers_crypto::cdn::CDN_HASH_LEN] = h
+                    .hash
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| ClientError::new(502, "CDN_HASH_LEN_INVALID"))?;
+                Ok(grammers_crypto::cdn::CdnFileHash {
+                    offset: h.offset,
+                    limit: h.limit,
+                    hash,
+                })
+            })
+            .collect()
+    };
+
+    let mut parsed_hashes = to_cdn_hashes(&hashes)?;
+    let end = offset.saturating_add(encrypted.len() as i64);
+    let covered = parsed_hashes
+        .iter()
+        .any(|h| h.offset <= offset && h.offset.saturating_add(i64::from(h.limit)) >= end);
+    if !covered {
+        hashes = client
+            .invoke_in_dc(
+                main_dc,
+                &tl::functions::upload::GetCdnFileHashes {
+                    file_token: redirect.file_token.clone(),
+                    offset,
+                },
+            )
+            .await
+            .map_err(map_invocation_error)?;
+        parsed_hashes = to_cdn_hashes(&hashes)?;
+    }
+
+    let mut buf = encrypted;
+    grammers_crypto::cdn::decrypt_and_verify_cdn_chunk(
+        &redirect.encryption_key,
+        &redirect.encryption_iv,
+        offset,
+        &mut buf,
+        &parsed_hashes,
+    )
+    .map_err(|e| ClientError::new(502, format!("CDN_VERIFY_FAILED: {e}")))?;
+    Ok(buf)
 }
 
 fn random_i64() -> i64 {

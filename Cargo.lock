@@ -299,6 +299,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -2296,7 +2297,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3569,7 +3570,7 @@ dependencies = [
 [[package]]
 name = "grammers-client"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "futures-util",
  "grammers-crypto",
@@ -3578,6 +3579,7 @@ dependencies = [
  "grammers-tl-types",
  "jiff 1.1.1",
  "md5",
+ "mime_guess",
  "pin-project-lite",
  "tokio",
  "tracing",
@@ -3586,7 +3588,7 @@ dependencies = [
 [[package]]
 name = "grammers-crypto"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "aes 0.9.4",
  "chacha20poly1305",
@@ -3604,7 +3606,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtproto"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -3619,7 +3621,7 @@ dependencies = [
 [[package]]
 name = "grammers-mtsender"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -3635,7 +3637,7 @@ dependencies = [
 [[package]]
 name = "grammers-session"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "grammers-tl-types",
  "tracing",
@@ -3644,7 +3646,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-gen"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "grammers-tl-parser",
 ]
@@ -3652,7 +3654,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-parser"
 version = "2.0.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "crc32fast",
 ]
@@ -3660,7 +3662,7 @@ dependencies = [
 [[package]]
 name = "grammers-tl-types"
 version = "0.12.0"
-source = "git+https://github.com/Gigas002/grammers?rev=4e8199b4c2cb3bc4460e157937592f07934f7f36#4e8199b4c2cb3bc4460e157937592f07934f7f36"
+source = "git+https://github.com/Gigas002/grammers?rev=ca2563fb86c99cf591ca349ed7b0721dda21fdf2#ca2563fb86c99cf591ca349ed7b0721dda21fdf2"
 dependencies = [
  "grammers-tl-gen",
  "grammers-tl-parser",
@@ -5401,6 +5403,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "mime"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+
+[[package]]
+name = "mime_guess"
+version = "2.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
+dependencies = [
+ "mime",
+ "unicase",
+]
+
+[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5720,7 +5738,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8672,7 +8690,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -9530,10 +9548,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9553,7 +9571,7 @@ version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -10627,6 +10645,12 @@ checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
 dependencies = [
  "tinystr",
 ]
+
+[[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
 name = "unicode-bidi"
@@ -11849,7 +11873,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -12409,7 +12433,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

@@ -14,6 +14,8 @@ sqlite = ["dep:rusqlite"]
 turso = ["dep:turso"]
 # Fetch and report official Telegram sponsored messages in public channels (terms §3.3).
 sponsored-messages = []
+# Enable SHA-256 verified Telegram CDN file downloads (`upload.File::CdnRedirect`).
+cdn = ["grammers-client/cdn", "grammers-crypto/cdn"]
 
 [dependencies]
 base64.workspace = true
