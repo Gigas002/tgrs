@@ -16,6 +16,7 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use grammers_client::client::PasswordToken;
+use grammers_client::parsers::entities::{EntityKind, decode_entities, parse_telegram_markdown};
 use grammers_client::{Client as GrammersClient, SignInError};
 use grammers_mtsender::{
     ConnectionParams, InvocationError, SenderPool, SenderPoolFatHandle, UpdatesReceiver,
@@ -43,7 +44,7 @@ use tgrs_core::model::{
     ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
     SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
     TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan,
-    TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -1690,9 +1691,10 @@ impl MtprotoTransport for GrammersTransport {
         Box::pin(async move {
             let client = self.ensure_client().await?;
             let reply_to = build_input_reply_to(&to);
+            let (plain, entities) = parse_outgoing_markdown(&text);
             let req = tl::functions::messages::SendMessage {
                 no_webpage: false,
-                silent: false,
+                silent: to.silent,
                 background: false,
                 clear_draft: true,
                 noforwards: false,
@@ -1701,10 +1703,10 @@ impl MtprotoTransport for GrammersTransport {
                 allow_paid_floodskip: false,
                 peer: self.resolve_input_peer(to.chat_id),
                 reply_to,
-                message: text.clone(),
+                message: plain.clone(),
                 random_id: random_i64(),
                 reply_markup: None,
-                entities: None,
+                entities: entities.clone(),
                 schedule_date: None,
                 schedule_repeat_period: None,
                 send_as: None,
@@ -1716,11 +1718,23 @@ impl MtprotoTransport for GrammersTransport {
             };
             let updates = client.invoke(&req).await.map_err(map_invocation_error)?;
             let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
-            Ok(MessageEntry::plain(
+            let lines = format_tl_entities(&plain, entities.as_deref());
+            Ok(MessageEntry::from_parts(
                 id,
                 TdMessageSender::User(self.my_user_id()),
-                &text,
+                if lines.is_empty() {
+                    vec![vec![TextSpan::plain("")]]
+                } else {
+                    lines
+                },
+                MessageContentType::Text,
+                None,
+                None,
                 unix_now() as i32,
+                false,
+                false,
+                Vec::new(),
+                true,
             ))
         })
     }
@@ -1773,9 +1787,10 @@ impl MtprotoTransport for GrammersTransport {
                 } else {
                     String::new()
                 };
+                let (plain_caption, caption_entities) = parse_outgoing_markdown(&msg_caption);
                 let updates = client
                     .invoke(&tl::functions::messages::SendMedia {
-                        silent: false,
+                        silent: to.silent,
                         background: false,
                         clear_draft: true,
                         noforwards: false,
@@ -1785,10 +1800,10 @@ impl MtprotoTransport for GrammersTransport {
                         peer: peer.clone(),
                         reply_to: build_input_reply_to(&to),
                         media,
-                        message: msg_caption.clone(),
+                        message: plain_caption.clone(),
                         random_id: random_i64(),
                         reply_markup: None,
-                        entities: None,
+                        entities: caption_entities.clone(),
                         schedule_date: None,
                         schedule_repeat_period: None,
                         send_as: None,
@@ -1800,11 +1815,23 @@ impl MtprotoTransport for GrammersTransport {
                     .await
                     .map_err(map_invocation_error)?;
                 let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
-                sent.push(MessageEntry::plain(
+                let caption_lines = format_tl_entities(&plain_caption, caption_entities.as_deref());
+                sent.push(MessageEntry::from_parts(
                     id,
                     TdMessageSender::User(self.my_user_id()),
-                    &msg_caption,
+                    if caption_lines.is_empty() {
+                        vec![vec![TextSpan::plain("")]]
+                    } else {
+                        caption_lines
+                    },
+                    MessageContentType::Text,
+                    None,
+                    None,
                     unix_now() as i32,
+                    false,
+                    false,
+                    Vec::new(),
+                    true,
                 ));
             }
             Ok(sent)
@@ -1827,16 +1854,17 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
+            let (plain, entities) = parse_outgoing_markdown(&text);
             client
                 .invoke(&tl::functions::messages::EditMessage {
                     no_webpage: false,
                     invert_media: false,
                     peer: self.resolve_input_peer(chat_id),
                     id: message_id as i32,
-                    message: Some(text),
+                    message: Some(plain),
                     media: None,
                     reply_markup: None,
-                    entities: None,
+                    entities,
                     schedule_date: None,
                     schedule_repeat_period: None,
                     quick_reply_shortcut_id: None,
@@ -3907,13 +3935,131 @@ fn media_from_document(
     }
 }
 
-fn text_lines(text: &str) -> Vec<TextLine> {
+/// Parses Telegram-flavor Markdown for outgoing sends/edits/captions.
+pub(crate) fn parse_outgoing_markdown(
+    input: &str,
+) -> (String, Option<Vec<tl::enums::MessageEntity>>) {
+    let (plain, entities) = parse_telegram_markdown(input);
+    let entities = (!entities.is_empty()).then_some(entities);
+    (plain, entities)
+}
+
+/// Maps a decoded Layer 237 [`EntityKind`] to `tgrs-core` [`TextStyle`] and optional URL,
+/// matching `tgrs-tdlib`'s `entity_style` mapping 1:1.
+fn entity_kind_style(kind: &EntityKind) -> Option<(TextStyle, Option<String>)> {
+    let style = match kind {
+        EntityKind::Italic => TextStyle::ITALIC,
+        EntityKind::Bold | EntityKind::Hashtag | EntityKind::Cashtag => TextStyle::BOLD,
+        EntityKind::Mention
+        | EntityKind::MentionName { .. }
+        | EntityKind::InputMentionName { .. } => TextStyle::MENTION,
+        EntityKind::Url | EntityKind::Email | EntityKind::Phone => TextStyle::LINK,
+        EntityKind::TextUrl { url } => return Some((TextStyle::LINK, Some(url.clone()))),
+        EntityKind::Underline | EntityKind::TonAddress | EntityKind::BankCard => {
+            TextStyle::UNDERLINE
+        }
+        EntityKind::Strike => TextStyle::STRIKETHROUGH,
+        EntityKind::Code | EntityKind::Pre { .. } => TextStyle::CODE,
+        EntityKind::Blockquote { .. } => TextStyle::DIM,
+        EntityKind::Spoiler => TextStyle::SPOILER,
+        EntityKind::Unknown
+        | EntityKind::BotCommand
+        | EntityKind::CustomEmoji { .. }
+        | EntityKind::FormattedDate { .. }
+        | EntityKind::DiffInsert
+        | EntityKind::DiffReplace { .. }
+        | EntityKind::DiffDelete => return None,
+    };
+    Some((style, None))
+}
+
+/// Converts Telegram plain text and optional Layer 237 [`tl::enums::MessageEntity`] list into
+/// styled [`TextLine`] spans matching `tgrs-tdlib`'s `format_message_content`.
+pub(crate) fn format_tl_entities(
+    text: &str,
+    entities: Option<&[tl::enums::MessageEntity]>,
+) -> Vec<TextLine> {
     if text.is_empty() {
         return Vec::new();
     }
-    text.split('\n')
-        .map(|line| vec![TextSpan::plain(line)])
-        .collect()
+    let Some(raw_entities) = entities.filter(|e| !e.is_empty()) else {
+        return vec![vec![TextSpan::plain(text)]];
+    };
+
+    let decoded = decode_entities(text, raw_entities);
+    let mut code_blocks: Vec<(usize, usize)> = Vec::new();
+    let mut segments: Vec<(usize, usize, TextStyle, Option<String>)> = Vec::new();
+
+    for entity in &decoded {
+        if matches!(entity.kind, EntityKind::Pre { .. }) {
+            code_blocks.push((entity.range.start, entity.range.end));
+        }
+        if let Some((style, url)) = entity_kind_style(&entity.kind) {
+            segments.push((entity.range.start, entity.range.end, style, url));
+        }
+    }
+
+    if segments.is_empty() {
+        return vec![vec![TextSpan::plain(text)]];
+    }
+
+    // Sort by byte start; trim earlier overlapping segments so later segment wins (matches TDLib).
+    segments.sort_by_key(|(start, _, _, _)| *start);
+    let mut disjoint: Vec<(usize, usize, TextStyle, Option<String>)> =
+        Vec::with_capacity(segments.len());
+    for (start, end, style, url) in segments {
+        if start >= end {
+            continue;
+        }
+        if let Some(last) = disjoint.last_mut()
+            && start < last.1
+        {
+            last.1 = start;
+        }
+        disjoint.push((start, end, style, url));
+    }
+
+    let mut spans: Vec<TextSpan> = Vec::new();
+    let mut prev_end = 0usize;
+    for (start, end, style, url) in disjoint {
+        if start >= end {
+            continue;
+        }
+        if start > prev_end {
+            let raw = &text[prev_end..start];
+            if !raw.is_empty() {
+                spans.push(TextSpan::plain(raw));
+            }
+        }
+        let mut content = text[start..end].to_owned();
+        if code_blocks.contains(&(start, end)) {
+            if !spans.is_empty() {
+                content = format!("\n{content}");
+            }
+            if end < text.len() {
+                content = format!("{content}\n");
+            }
+        }
+        if !content.is_empty() {
+            spans.push(TextSpan {
+                url,
+                ..TextSpan::styled(content, style)
+            });
+        }
+        prev_end = end;
+    }
+    if prev_end < text.len() {
+        let tail = &text[prev_end..];
+        if !tail.is_empty() {
+            spans.push(TextSpan::plain(tail));
+        }
+    }
+
+    if spans.is_empty() {
+        vec![vec![TextSpan::plain(text)]]
+    } else {
+        vec![spans]
+    }
 }
 
 fn reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
@@ -4029,7 +4175,7 @@ fn message_from_tl(
 
             let mut entry = if let Some(label) = self_destructing {
                 let mut lines = vec![vec![TextSpan::plain(label)]];
-                lines.extend(text_lines(&m.message));
+                lines.extend(format_tl_entities(&m.message, m.entities.as_deref()));
                 MessageEntry::from_parts(
                     i64::from(m.id),
                     sender,
@@ -4045,7 +4191,7 @@ fn message_from_tl(
                 )
             } else if let Some(media) = parsed_media {
                 let mut lines = vec![vec![TextSpan::plain(media.summary())]];
-                lines.extend(text_lines(&m.message));
+                lines.extend(format_tl_entities(&m.message, m.entities.as_deref()));
                 MessageEntry::from_parts(
                     i64::from(m.id),
                     sender,
@@ -4060,13 +4206,14 @@ fn message_from_tl(
                     !m.noforwards,
                 )
             } else {
+                let styled = format_tl_entities(&m.message, m.entities.as_deref());
                 let mut e = MessageEntry::from_parts(
                     i64::from(m.id),
                     sender,
-                    if m.message.is_empty() {
+                    if styled.is_empty() {
                         vec![vec![TextSpan::plain("")]]
                     } else {
-                        text_lines(&m.message)
+                        styled
                     },
                     MessageContentType::Text,
                     link_preview,
@@ -5211,6 +5358,114 @@ mod tests {
         assert_eq!(
             auth_challenge_for_sent_code(&app),
             (AuthChallenge::NeedCode, None)
+        );
+    }
+
+    #[test]
+    fn format_tl_entities_matches_tdlib_styles_and_utf16_emoji_offsets() {
+        let text = "Hi 🦀 bold italic strike secret link @alice";
+        // "Hi " = 3 u16, "🦀" = 2 u16, " " = 1 u16 -> "bold" at u16 6..10
+        let entities: Vec<tl::enums::MessageEntity> = vec![
+            tl::types::MessageEntityBold {
+                offset: 6,
+                length: 4,
+            }
+            .into(),
+            tl::types::MessageEntityItalic {
+                offset: 11,
+                length: 6,
+            }
+            .into(),
+            tl::types::MessageEntityStrike {
+                offset: 18,
+                length: 6,
+            }
+            .into(),
+            tl::types::MessageEntitySpoiler {
+                offset: 25,
+                length: 6,
+            }
+            .into(),
+            tl::types::MessageEntityTextUrl {
+                offset: 32,
+                length: 4,
+                url: "https://example.com".into(),
+            }
+            .into(),
+            tl::types::MessageEntityMention {
+                offset: 37,
+                length: 6,
+            }
+            .into(),
+        ];
+
+        let lines = format_tl_entities(text, Some(&entities));
+        assert_eq!(lines.len(), 1);
+        let spans = &lines[0];
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "bold" && s.style == TextStyle::BOLD)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "italic" && s.style == TextStyle::ITALIC)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "strike" && s.style == TextStyle::STRIKETHROUGH)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "secret" && s.style == TextStyle::SPOILER)
+        );
+        assert!(spans.iter().any(|s| {
+            s.text == "link"
+                && s.style == TextStyle::LINK
+                && s.url.as_deref() == Some("https://example.com")
+        }));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "@alice" && s.style == TextStyle::MENTION)
+        );
+    }
+
+    #[test]
+    fn parse_outgoing_markdown_and_format_roundtrip() {
+        let (plain, entities) =
+            parse_outgoing_markdown("Hello **🦀** __em__ `code` [site](https://t.me) ||shh||");
+        assert_eq!(plain, "Hello 🦀 em code site shh");
+        let entities = entities.expect("expected entities");
+        let lines = format_tl_entities(&plain, Some(&entities));
+        let spans = &lines[0];
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "🦀" && s.style == TextStyle::BOLD)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "em" && s.style == TextStyle::ITALIC)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "code" && s.style == TextStyle::CODE)
+        );
+        assert!(spans.iter().any(|s| {
+            s.text == "site"
+                && s.style == TextStyle::LINK
+                && s.url.as_deref() == Some("https://t.me")
+        }));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "shh" && s.style == TextStyle::SPOILER)
         );
     }
 }
