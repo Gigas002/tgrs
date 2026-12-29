@@ -10,6 +10,9 @@ use crossterm::{
 use qrcode::{QrCode, render::unicode::Dense1x2};
 use tgrs_client::{Authenticator, Login};
 
+#[cfg(test)]
+mod tests;
+
 /// Prompts on stdout and reads answers from stdin.
 #[derive(Default)]
 pub struct StdinAuthenticator {
@@ -17,25 +20,35 @@ pub struct StdinAuthenticator {
     qr_code_shown: bool,
     /// The unofficial client notice was printed already.
     notice_shown: bool,
+    /// Stdin reached EOF, errored, or was interrupted with Ctrl+C; stop asking
+    /// so the backend can shut down cleanly before the process exits.
+    closed: bool,
+    /// The user pressed Ctrl+C during masked password entry.
+    interrupted: bool,
 }
 
 impl StdinAuthenticator {
+    /// Whether the user cancelled sign-in with Ctrl+C during masked input.
+    pub(crate) fn was_interrupted(&self) -> bool {
+        self.interrupted
+    }
+
     fn show_notice(&mut self) {
         if !std::mem::replace(&mut self.notice_shown, true) {
             println!("{}", t!("cli-sign-in-notice"));
         }
     }
 
-    fn ask(prompt: &str) -> String {
+    fn ask(&mut self, prompt: &str) -> String {
         print!("{prompt} ");
         let _ = io::stdout().flush();
-        Self::ask_after_prompt()
+        self.ask_after_prompt()
     }
 
     /// Like [`Self::ask`], but echoes `*` for every typed character.
-    fn ask_secret(prompt: &str) -> String {
+    fn ask_secret(&mut self, prompt: &str) -> String {
         if !io::stdin().is_terminal() {
-            return Self::ask(prompt);
+            return self.ask(prompt);
         }
         print!("{prompt} ");
         let _ = io::stdout().flush();
@@ -43,7 +56,7 @@ impl StdinAuthenticator {
             Ok(raw) => raw,
             Err(err) => {
                 tracing::error!("failed to hide the input: {err}");
-                return Self::ask_after_prompt();
+                return self.ask_after_prompt();
             }
         };
         let keys = std::iter::from_fn(|| match event::read() {
@@ -57,25 +70,41 @@ impl StdinAuthenticator {
         .flatten();
         let secret = read_masked(keys, &mut io::stdout());
         drop(raw);
-        secret.unwrap_or_else(|| {
-            // Ctrl+C: raw mode swallows SIGINT, so quit as the signal would
-            std::process::exit(130)
-        })
+        match secret {
+            Some(secret) => secret,
+            None => {
+                // Ctrl+C: raw mode swallows SIGINT; close the backend cleanly
+                // and let the caller return exit code 130.
+                self.closed = true;
+                self.interrupted = true;
+                String::new()
+            }
+        }
     }
 
-    fn ask_after_prompt() -> String {
+    fn ask_after_prompt(&mut self) -> String {
+        let stdin = io::stdin();
+        let mut reader = stdin.lock();
+        let stdout = io::stdout();
+        let mut out = stdout.lock();
+        self.read_line_from(&mut reader, &mut out)
+    }
+
+    fn read_line_from(&mut self, reader: &mut impl BufRead, out: &mut impl Write) -> String {
         let mut input = String::new();
-        match io::stdin().lock().read_line(&mut input) {
+        match reader.read_line(&mut input) {
             Ok(0) => {
-                // End of input (Ctrl+D): asking again would loop forever
-                println!();
-                std::process::exit(1)
+                // End of input (Ctrl+D): stop asking so TDLib closes cleanly
+                let _ = writeln!(out);
+                self.closed = true;
+                String::new()
             }
             Ok(_) => input.trim().to_owned(),
             Err(err) => {
                 tracing::error!("failed to read from stdin: {err}");
                 eprintln!("tgrs: failed to read from stdin: {err}");
-                std::process::exit(1)
+                self.closed = true;
+                String::new()
             }
         }
     }
@@ -168,32 +197,39 @@ pub(crate) fn read_masked(
 }
 
 impl Authenticator for StdinAuthenticator {
+    fn can_answer(&self) -> bool {
+        !self.closed
+    }
+
     fn login(&mut self) -> Login {
         self.show_notice();
-        parse_login(&Self::ask(t!("cli-sign-in-phone")))
+        let answer = self.ask(t!("cli-sign-in-phone"));
+        parse_login(&answer)
     }
 
     fn code(&mut self) -> String {
-        Self::ask(t!("cli-sign-in-code"))
+        self.ask(t!("cli-sign-in-code"))
     }
 
     fn email_address(&mut self) -> String {
-        Self::ask(t!("cli-sign-in-email"))
+        self.ask(t!("cli-sign-in-email"))
     }
 
     fn email_code(&mut self) -> String {
-        Self::ask(t!("cli-sign-in-email-code"))
+        self.ask(t!("cli-sign-in-email-code"))
     }
 
     fn password(&mut self) -> String {
-        Self::ask_secret(t!("cli-sign-in-password"))
+        self.ask_secret(t!("cli-sign-in-password"))
     }
 
     fn registration(&mut self) -> (String, String) {
-        (
-            Self::ask(t!("cli-sign-in-first-name")),
-            Self::ask(t!("cli-sign-in-last-name")),
-        )
+        let first = self.ask(t!("cli-sign-in-first-name"));
+        if !self.can_answer() {
+            return (String::new(), String::new());
+        }
+        let last = self.ask(t!("cli-sign-in-last-name"));
+        (first, last)
     }
 
     fn confirm_link(&mut self, link: &str) {

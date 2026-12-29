@@ -184,7 +184,20 @@ impl Client {
     }
 
     /// Waits for the update loop to finish after the client was closed.
+    ///
+    /// If TDLib has not yet reached `AuthorizationState::Closed`, closes it
+    /// and drains remaining authorization updates first so TDLib's background
+    /// threads stop cleanly before process exit.
     pub async fn join(&mut self) {
+        if !self.can_quit.load(Ordering::Acquire) && self.updates.is_some() {
+            self.close().await;
+            while let Some(state) = self.auth_rx.recv().await {
+                if matches!(state, AuthorizationState::Closed) {
+                    self.can_quit.store(true, Ordering::Release);
+                    break;
+                }
+            }
+        }
         if let Some(handle) = self.updates.take()
             && let Err(e) = handle.await
         {
@@ -228,9 +241,18 @@ impl Client {
                 if !auth.can_answer() {
                     tracing::info!("Nobody to sign in: closing");
                     self.close().await;
-                } else if let Err(e) = self.answer(&state, auth).await {
-                    auth.report_error(&e.message);
-                    again = Some(state);
+                } else {
+                    match self.answer(&state, auth).await {
+                        Ok(()) if !auth.can_answer() => {
+                            tracing::info!("Sign-in stopped while answering: closing");
+                            self.close().await;
+                        }
+                        Ok(()) => {}
+                        Err(e) => {
+                            auth.report_error(&e.message);
+                            again = Some(state);
+                        }
+                    }
                 }
                 continue;
             }
@@ -314,6 +336,9 @@ impl Client {
             AuthorizationState::WaitPassword(_) => Typed::Text(auth.password()),
             _ => return Ok(()),
         };
+        if !auth.can_answer() {
+            return Ok(());
+        }
         let typed = match auth.detour() {
             Some(Detour::Login(login)) => Typed::Login(login),
             Some(Detour::ResendCode) => {
@@ -419,6 +444,9 @@ impl Client {
     /// Closes the TDLib instance; [`Client::authorize`] then observes `Closed`.
     pub async fn close(&mut self) {
         self.have_authorization = false;
+        if self.can_quit.load(Ordering::Acquire) {
+            return;
+        }
         match functions::close(self.client_id).await {
             Ok(()) => tracing::info!("TDLib client closed"),
             Err(e) => tracing::error!("Error closing TDLib client: {e:?}"),

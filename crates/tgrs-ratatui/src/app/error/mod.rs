@@ -36,6 +36,10 @@ pub enum AppError {
     /// A command failed; the message says why.
     #[error("{0}")]
     Command(String),
+
+    /// Sign-in was interrupted by Ctrl+C; exit with 130 after clean shutdown.
+    #[error("interrupted")]
+    Interrupted,
 }
 
 impl<T> From<SendError<T>> for AppError {
