@@ -20,12 +20,14 @@ use tgrs_app::{
     qr::Qr,
     session::{
         Action, Effects, Input, Menu, Session, SessionConfig, SystemClock,
+        auth::AuthStep,
         timeline::{TimelineRow, TimelineScroll},
         view_model::decode_base64,
     },
     settings::SharedSettings,
     theme::{
         Theme,
+        motion::Pages,
         panels::{Panel, Side},
         watch::{Change, Watch},
     },
@@ -41,6 +43,7 @@ use tgrs_rune_ui::{
         spinner::{spinner_around, waiting},
         text_box::{Look, composer, text_box, underlined},
     },
+    molecules::pages::Turn,
     tokens::{NightPalette, Size},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -116,6 +119,10 @@ pub struct TelegramApp {
     connection_pointed: bool,
     /// The field of a form that is typed in; only fields with a line under them tell.
     typed_in: Option<Input>,
+    /// How the open page of signing in took the place of the one before it.
+    pub(crate) turn: Turn,
+    /// It has just done so, and is to be seen to.
+    turned: bool,
     /// Active panel splitter drag `(panel, side, start_x, start_width)`.
     pub(crate) drag_resize: Option<(Panel, Side, f32, f32)>,
     window_title: String,
@@ -198,6 +205,8 @@ impl TelegramApp {
             show_secret: false,
             connection_pointed: false,
             typed_in: None,
+            turn: Turn::Ahead,
+            turned: false,
             drag_resize: None,
             window_title: String::new(),
         }
@@ -212,7 +221,7 @@ impl TelegramApp {
             media_evicted,
             quit,
             ..
-        } = self.session.update(action);
+        } = self.update(action);
         for command in commands {
             let _ = self.commands.send(command);
         }
@@ -233,6 +242,28 @@ impl TelegramApp {
                 (edit.anchor, edit.focus) = (caret, caret);
             }
         }
+    }
+
+    /// Runs `action` through the session, and sees which page of signing in follows which.
+    fn update(&mut self, action: Action) -> Effects {
+        let goes_back = matches!(action, Action::AuthBack);
+        let before = self.session.auth.step();
+        let effects = self.session.update(action);
+        let after = self.session.auth.step();
+        let sliding = self.settings.theme.motion.pages == Pages::Slide;
+        // Neither the program's start nor its chats are pages of it
+        let pages = before != AuthStep::Connecting && after != AuthStep::Ready;
+        if sliding && pages && before != after {
+            let covers = self.settings.theme.sign_in.cover;
+            self.turn = match (before, after) {
+                (AuthStep::Welcome, _) if covers => Turn::Uncover,
+                (_, AuthStep::Welcome) if covers => Turn::Cover,
+                _ if goes_back => Turn::Back,
+                _ => Turn::Ahead,
+            };
+            self.turned = true;
+        }
+        effects
     }
 
     /// Runs `actions` in the next [`poll`].
@@ -630,7 +661,11 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
         tx.set_title(title.clone());
         app.window_title = title;
     }
-    if changed {
+    if std::mem::take(&mut app.turned) {
+        // Though nobody may have pressed anything
+        tx.animated();
+        changed = true;
+    } else if changed {
         tx.instant();
     }
     changed

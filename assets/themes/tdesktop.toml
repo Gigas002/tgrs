@@ -38,4 +38,5 @@ margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
 
 [motion]
+pages = "slide"                       # Ui::SlideAnimation (intro_step.cpp)
 spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.style)

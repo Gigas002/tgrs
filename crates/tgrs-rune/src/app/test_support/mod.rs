@@ -37,6 +37,9 @@ const SIZE: Place = (1100.0, 800.0);
 /// A place in the window.
 pub(crate) type Place = (f32, f32);
 
+/// How far from its place something is, and whether it leaves; `None` if it isn't there.
+pub(crate) type Way = Option<(Place, bool)>;
+
 /// The app as it runs, over the demo's chats: Alice, a forum about Rust, a group about design
 /// and an archived channel.
 pub(crate) struct DemoApp {
@@ -124,6 +127,26 @@ impl DemoApp {
     pub(crate) fn backend_says(&mut self, event: BackendEvent) {
         self.to_app.send(event).unwrap();
         self.settle();
+    }
+
+    /// The backend says `event`, and a moment later the window is as this gives it: how far
+    /// what says `text` is from its place, if it is there, and whether it leaves.
+    pub(crate) fn meanwhile(&mut self, event: BackendEvent, texts: [&str; 2]) -> [Way; 2] {
+        self.to_app.send(event).unwrap();
+        for _ in 0..4 {
+            self.runtime.frame(FRAME);
+        }
+        let elements = self.runtime.elements();
+        let ways = texts.map(|text| {
+            let mut said = elements.iter().filter(|e| e.text.as_deref() == Some(text));
+            said.next().map(|element| {
+                let [x, y, ..] = element.rect;
+                let [to_x, to_y, ..] = element.target;
+                ((x - to_x, y - to_y), element.exiting)
+            })
+        });
+        self.settle();
+        ways
     }
 
     /// `theme.toml` holds `file` now.

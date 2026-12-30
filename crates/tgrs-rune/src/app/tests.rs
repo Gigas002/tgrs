@@ -286,6 +286,42 @@ fn a_theme_lays_signing_in_out_over_the_window() {
 }
 
 #[test]
+fn a_theme_slides_from_page_to_page() {
+    let mut app = DemoApp::new();
+    let phone = "Your Phone Number";
+    let password = "Two-Step Verification";
+    let ask = |prompt| BackendEvent::AuthPrompt(prompt);
+    app.theme_is("[sign_in]\nlayout = 'page'");
+    app.backend_says(ask(AuthPrompt::Login));
+    app.click("Start Messaging");
+    let ways = app.meanwhile(ask(AuthPrompt::Password), [phone, password]);
+    assert_eq!(ways, [None, Some(((0.0, 0.0), false))], "at once");
+
+    app.theme_is("[sign_in]\nlayout = 'page'\ncover = true\n[motion]\npages = 'slide'");
+    app.backend_says(ask(AuthPrompt::Login));
+    let [before, after] = app.meanwhile(ask(AuthPrompt::Password), [phone, password]);
+    let (Some(((left, _), true)), Some(((right, _), false))) = (before, after) else {
+        panic!("{before:?} should leave, and {after:?} come");
+    };
+    assert!(left < 0.0 && right > 0.0, "{left} {right}");
+    app.shows(&[password]);
+    app.hides(phone);
+
+    // Back to the start page, whose cover goes away over the window
+    app.click_at((30.0, 30.0));
+    app.shows(&[phone]);
+    app.click_at((30.0, 30.0));
+    assert_eq!(app.rect_of("cover"), [0.0, 0.0, 1100.0, 208.0]);
+    app.backend_says(ask(AuthPrompt::Login));
+    app.shows(&["tgrs"]);
+    let [before, after] = app.meanwhile(ask(AuthPrompt::Password), ["tgrs", password]);
+    let (Some((_, true)), Some(((x, y), false))) = (before, after) else {
+        panic!("{before:?} should leave, and {after:?} come");
+    };
+    assert!(x == 0.0 && y > 0.0, "{x} {y}");
+}
+
+#[test]
 fn a_theme_starts_signing_in_without_a_connection() {
     let mut app = DemoApp::new();
     app.theme_is("[sign_in]\nstart_at_once = true\ncover = true");

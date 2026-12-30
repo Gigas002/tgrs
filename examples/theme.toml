@@ -226,6 +226,9 @@
 
 # What moves (tgrs-rune only).
 # [motion]
+# How a page of signing in takes the place of another: fade or slide (from the side, and the
+# start page's cover goes up).
+# pages = "fade"
 # The ring that turns while something is waited for: steady (always as long) or breathing (it
 # grows and shrinks).
 # spinner = "steady"

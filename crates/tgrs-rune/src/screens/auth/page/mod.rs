@@ -2,10 +2,17 @@
 //! are from the top of a step, which is in the middle of the window (`intro.style`).
 
 use rune::{Align, El, ScrollSpec, col, row};
-use tgrs_app::session::{auth::AuthStep, view_model::auth::AuthVm};
+use tgrs_app::{
+    session::{auth::AuthStep, view_model::auth::AuthVm},
+    theme::motion::Pages,
+};
 use tgrs_rune_ui::{
     atoms::label::{paragraph, strong, strong_paragraph},
-    molecules::steps::numbered_steps,
+    molecules::{
+        cover,
+        pages::{covering, staying, turning},
+        steps::numbered_steps,
+    },
     tokens::{NightPalette as P, Size, Typeface},
 };
 
@@ -59,7 +66,21 @@ impl TelegramApp {
             .self_center()
             .pt(top(height, cover.is_some()) + above)
             .children(step);
-        let cover = cover.map(|cover| cover.pin(Some(0.0), Some(0.0), Some(0.0), None));
+        let slides = self.settings.theme.motion.pages == Pages::Slide;
+        let pages = col().w_full();
+        let pages = if slides {
+            turning(pages, step, self.turn)
+        } else {
+            pages.child(step)
+        };
+        let cover = cover.map(|cover| {
+            let cover = cover.pin(Some(0.0), Some(0.0), Some(0.0), None);
+            if slides {
+                covering(cover.key("cover"), cover::HEIGHT)
+            } else {
+                cover
+            }
+        });
         let notice = paragraph(vm.notice, Size::small(), P::sign_in_text()).align(Align::Center);
         let back = Self::back_button(&vm);
         col()
@@ -72,7 +93,7 @@ impl TelegramApp {
                     .grow(1.0)
                     .min_h(0.0)
                     .scroll(ScrollSpec::default())
-                    .child(col().w_full().child(step).children(cover)),
+                    .child(col().w_full().child(pages).children(cover)),
             )
             .child(col().w_full().px(16.0).pt(8.0).pb(20.0).child(notice))
             .children(back.map(|back| back.pin(Some(11.0), Some(11.0), None, None)))
@@ -95,7 +116,7 @@ impl TelegramApp {
             band(0.0, 136.0, []),
             band(136.0, 174.0, [title.align(Align::Center)]),
             band(174.0, BUTTON, [hint.align(Align::Center)]).children(error),
-            col().w_full().children(self.main_button(vm)),
+            col().w_full().children(self.page_button(vm)),
         ]
     }
 
@@ -117,7 +138,7 @@ impl TelegramApp {
             .child(row().grow(1.0))
             .children(self.page_error(vm))
             .pb(5.0);
-        let main = self.main_button(vm);
+        let main = self.page_button(vm);
         vec![
             band(1.0, 34.0, [title]).pl(TEXT_INDENT),
             band(34.0, 96.0, [hint]).pl(TEXT_INDENT),
@@ -159,6 +180,15 @@ impl TelegramApp {
             .children(error),
             col().w_full().gap(12.0).children(self.other_buttons(vm)),
         ]
+    }
+
+    /// The main button, which stays where it is from one page to the next.
+    fn page_button(&self, vm: &AuthVm) -> Option<El> {
+        let button = self.main_button(vm)?;
+        Some(match self.settings.theme.motion.pages {
+            Pages::Fade => button,
+            Pages::Slide => staying(button, "auth-main"),
+        })
     }
 
     fn page_error(&self, vm: &AuthVm) -> Option<El> {
