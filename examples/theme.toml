@@ -486,12 +486,15 @@
 # global_search, find_chat, saved_messages, toggle_archive, next_chat, previous_chat,
 # next_folder, previous_folder, mark_read, next_mention, next_reaction, scroll_down, downloads,
 # sessions, storage, privacy, blocked, edit_profile, notification_settings, shortcuts.
+# when is always, channel (only there in channels) or typed (the button to send has its color
+# only once something is written).
 #   [buttons.archive]
 #   icon = "folder_archive"
 #   text = "Archive"
 #   action = "toggle_archive"
 #   [buttons.send]
 #   text = "Send"
+#   when = "typed"
 
 ## The terminal
 #

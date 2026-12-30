@@ -213,6 +213,16 @@ foreground = "#e4ecf2"                # historyTextOutFg
 [controls.badge]
 padding = [5, 2]                      # dialogsUnreadPadding
 
+[controls.icon_button]
+foreground = "#6c7883"                # menuIconFg, historyComposeIconFg
+hover = "#00000000"
+
+[buttons.send]
+when = "typed"                        # computeSendButtonType
+
+[buttons.silent]
+when = "channel"                      # hasSilentToggle
+
 [panels.folders]
 size = 72                             # windowFiltersWidth (window.style)
 

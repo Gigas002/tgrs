@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    bridge::demo::CHAT_ALICE,
+    bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE},
     session::test_support::Harness,
     theme::{
         Theme,
@@ -45,6 +45,7 @@ fn a_theme_changes_what_a_button_shows() {
         kind: Kind::BuiltIn(BuiltIn::Silent),
         icon,
         text: text.map(str::to_owned),
+        when: When::Always,
     };
     let own = h.session.button_vm(&button(None, None)).unwrap();
     assert_eq!((own.icon, own.active), (Some(Icon::Bell), false));
@@ -66,8 +67,30 @@ fn a_button_of_the_user_runs_its_action() {
         kind: Kind::Action(Box::new(Action::ToggleArchiveFolder)),
         icon: Some(Icon::FolderArchive),
         text: None,
+        when: When::Always,
     };
     let vm = h.session.button_vm(&button).unwrap();
     assert_eq!(vm.press, Press::Do(Box::new(Action::ToggleArchiveFolder)));
     assert!(!vm.main);
+}
+
+#[test]
+fn a_button_waits_until_it_is_time() {
+    let mut h = Harness::new();
+    let button = |kind, when| Button {
+        kind: Kind::BuiltIn(kind),
+        icon: None,
+        text: None,
+        when,
+    };
+    let send = button(BuiltIn::Send, When::Typed);
+    let main = |h: &Harness| h.session.button_vm(&send).unwrap().main;
+    assert!(!main(&h));
+    h.act(Action::SetComposerText("Hello".to_owned()));
+    assert!(main(&h));
+
+    let silent = button(BuiltIn::Silent, When::Channel);
+    assert_eq!(h.session.button_vm(&silent), None);
+    h.backend_opens(CHAT_ARCHIVE);
+    assert!(h.session.button_vm(&silent).is_some());
 }
