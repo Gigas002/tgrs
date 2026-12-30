@@ -403,6 +403,35 @@ pub enum BackendCommand {
         /// Contact card to send.
         contact: tgrs_core::model::MessageContact,
     },
+    /// Send a scheduled message into `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    SendScheduledMessage {
+        /// Target chat id.
+        chat_id: i64,
+        /// Message text.
+        text: String,
+        /// Schedule time or when-online.
+        spec: tgrs_core::model::ScheduleSpec,
+    },
+    /// Load pending scheduled messages for `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    LoadScheduledMessages(i64),
+    /// Immediately send pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    SendScheduledNow {
+        /// Chat id.
+        chat_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
+    },
+    /// Delete pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    DeleteScheduledMessages {
+        /// Chat id.
+        chat_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
+    },
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -631,4 +660,12 @@ pub enum BackendEvent {
     /// User's Telegram contacts book loaded.
     #[cfg(feature = "contacts")]
     ContactsLoaded(Vec<tgrs_core::model::ContactRecord>),
+    /// Pending scheduled messages loaded for a chat.
+    #[cfg(feature = "scheduled-messages")]
+    ScheduledMessagesLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Loaded scheduled messages.
+        messages: Vec<tgrs_core::model::ScheduledMessageEntry>,
+    },
 }

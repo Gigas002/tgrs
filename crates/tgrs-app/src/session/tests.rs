@@ -1206,3 +1206,67 @@ fn contacts_book_filters_adds_shares_and_binds_ctrl_j() {
         }] if phone == "+15550303" && first_name == "Carol" && last_name == "Danvers"
     ));
 }
+
+#[cfg(feature = "scheduled-messages")]
+#[test]
+fn scheduled_messages_prompt_list_and_local_stash_work() {
+    let mut h = Harness::new();
+
+    // Schedule prompt parses "+15m" and emits SendScheduledMessage.
+    h.act(Action::SetComposerText("Deploy at 10:15".to_owned()));
+    h.act(Action::Open(Open::SchedulePrompt));
+    h.act(Action::SetOverlayInput("+15m".to_owned()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendScheduledMessage {
+            chat_id: CHAT_ALICE,
+            text,
+            spec: tgrs_core::model::ScheduleSpec::At(_),
+        }] if text == "Deploy at 10:15"
+    ));
+    assert!(h.session.composer.text.is_empty());
+
+    // ScheduledMessages drawer lists items with Send now & Delete side buttons.
+    let fx = h.act(Action::Open(Open::ScheduledMessages));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadScheduledMessages(CHAT_ALICE)]
+    ));
+    h.act(Action::Backend(BackendEvent::ScheduledMessagesLoaded {
+        chat_id: CHAT_ALICE,
+        messages: vec![tgrs_core::model::ScheduledMessageEntry {
+            message: MessageEntry::plain(
+                77,
+                TdMessageSender::User(crate::bridge::demo::ME_ID),
+                "Queued note",
+                tgrs_core::model::SEND_WHEN_ONLINE,
+            ),
+            schedule_date: tgrs_core::model::SEND_WHEN_ONLINE,
+        }],
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    let fx = h.act(d.rows[0].sides[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendScheduledNow {
+            chat_id: CHAT_ALICE,
+            message_ids,
+        }] if message_ids == &[77]
+    ));
+
+    // Ctrl+S stashes composer text locally and restores it from the Stash drawer.
+    assert_eq!(
+        crate::session::shortcuts::shortcut("ctrl-s"),
+        Some(Action::StashComposer)
+    );
+    h.act(Action::SetComposerText("Draft to stash".to_owned()));
+    h.act(Action::StashComposer);
+    assert!(h.session.composer.text.is_empty());
+    h.act(Action::Open(Open::Stash));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    h.act(d.rows[0].action.clone().unwrap());
+    assert_eq!(h.session.composer.text, "Draft to stash");
+}

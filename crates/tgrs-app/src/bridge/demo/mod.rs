@@ -705,6 +705,13 @@ pub async fn run_demo_backend(
                     true,
                 ));
             }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::LoadScheduledMessages(chat_id) => {
+                let _ = ev_tx.send(BackendEvent::ScheduledMessagesLoaded {
+                    chat_id,
+                    messages: Vec::new(),
+                });
+            }
             #[cfg(feature = "contacts")]
             BackendCommand::LoadContacts => {
                 let _ = ev_tx.send(BackendEvent::ContactsLoaded(vec![

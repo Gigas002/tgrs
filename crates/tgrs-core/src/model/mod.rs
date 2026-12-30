@@ -20,6 +20,8 @@ pub mod notification_settings;
 pub mod privacy;
 pub mod profile;
 pub mod profile_edit;
+/// Scheduled messages and local message stash.
+pub mod schedule;
 /// Sending options and album grouping rules.
 pub mod send;
 pub mod session;
@@ -73,6 +75,9 @@ pub use privacy::{
 };
 pub use profile::{MemberPreview, Profile, ProfileSource};
 pub use profile_edit::{ProfileChange, ProfileEdit, ProfileField, profile_change_failure};
+pub use schedule::{
+    SEND_WHEN_ONLINE, ScheduleSpec, ScheduledMessageEntry, StashedMessage, parse_schedule_input,
+};
 pub use send::{
     ALBUM_SIZE, Destination, ForwardOptions, LinkPreviewOptions, PinOptions, SendAs, TextQuote,
     album_groups, is_photo, send_groups,

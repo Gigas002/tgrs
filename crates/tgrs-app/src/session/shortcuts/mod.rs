@@ -40,6 +40,8 @@ pub fn shortcuts() -> Vec<(&'static str, Action)> {
     ];
     #[cfg(feature = "contacts")]
     list.push(("ctrl-j", Action::Open(Open::Contacts)));
+    #[cfg(feature = "scheduled-messages")]
+    list.push(("ctrl-s", Action::StashComposer));
     list
 }
 

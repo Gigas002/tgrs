@@ -31,6 +31,7 @@ turso = ["tgrs-app/turso", "tgrs-client/turso"]
 cdn = ["tgrs-app/cdn", "tgrs-client/cdn"]
 timed-ttl = ["tgrs-app/timed-ttl", "tgrs-client/timed-ttl"]
 contacts = ["tgrs-app/contacts", "tgrs-client/contacts"]
+scheduled-messages = ["tgrs-app/scheduled-messages", "tgrs-client/scheduled-messages"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4", features = ["fonts"] }

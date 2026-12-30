@@ -293,6 +293,27 @@ pub enum Overlay {
         /// Input string to parse.
         query: String,
     },
+    /// Prompt to enter a schedule time (`+15m`, `14:30`, `YYYY-MM-DD HH:MM`, or `online`).
+    #[cfg(feature = "scheduled-messages")]
+    SchedulePrompt {
+        /// Target chat id.
+        chat_id: i64,
+        /// Composer text captured for scheduling.
+        text: String,
+        /// User schedule specification input.
+        input: String,
+    },
+    /// Pending scheduled messages in a chat.
+    #[cfg(feature = "scheduled-messages")]
+    ScheduledMessages {
+        /// Chat id.
+        chat_id: i64,
+        /// Loaded scheduled messages; `None` while loading.
+        messages: Option<Vec<tgrs_core::model::ScheduledMessageEntry>>,
+    },
+    /// Locally stashed drafts ready to restore into the composer.
+    #[cfg(feature = "scheduled-messages")]
+    Stash,
 }
 
 impl Overlay {
@@ -309,6 +330,8 @@ impl Overlay {
             Self::Contacts { filter, .. } => Some(filter),
             #[cfg(feature = "contacts")]
             Self::AddContact { query } => Some(query),
+            #[cfg(feature = "scheduled-messages")]
+            Self::SchedulePrompt { input, .. } => Some(input),
             Self::SendAsPrompt { caption, .. } => Some(caption),
             Self::SearchMessages { query, .. }
             | Self::GlobalSearch { query, .. }
@@ -333,6 +356,8 @@ impl Overlay {
             | Self::Report { comment: s, .. } => *s = text,
             #[cfg(feature = "contacts")]
             Self::Contacts { filter: s, .. } | Self::AddContact { query: s } => *s = text,
+            #[cfg(feature = "scheduled-messages")]
+            Self::SchedulePrompt { input: s, .. } => *s = text,
             Self::FindChat { query, lookup } => {
                 *query = text;
                 *lookup = Lookup::Typing;

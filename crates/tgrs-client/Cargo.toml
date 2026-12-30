@@ -34,6 +34,11 @@ contacts = [
     "tgrs-tdlib?/contacts",
     "tgrs-engine?/contacts",
 ]
+# Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
+scheduled-messages = [
+    "tgrs-tdlib?/scheduled-messages",
+    "tgrs-engine?/scheduled-messages",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.4" }

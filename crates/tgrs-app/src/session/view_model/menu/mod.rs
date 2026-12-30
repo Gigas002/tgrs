@@ -90,14 +90,36 @@ impl Session {
                 let msg = self.timeline.message(message_id)?;
                 self.message_menu_vm(msg)
             }
-            Menu::Send => MenuVm {
-                reactions: Vec::new(),
-                items: vec![item(
+            Menu::Send => {
+                #[allow(unused_mut)]
+                let mut items = vec![item(
                     Some(Icon::BellOff),
                     t!("composer-send-silent"),
                     Action::SendComposerSilent,
-                )],
-            },
+                )];
+                #[cfg(feature = "scheduled-messages")]
+                {
+                    items.push(item(
+                        Some(Icon::Return),
+                        t!("composer-schedule-message"),
+                        Action::Open(crate::session::Open::SchedulePrompt),
+                    ));
+                    items.push(item(
+                        Some(Icon::Info),
+                        t!("composer-view-scheduled"),
+                        Action::Open(crate::session::Open::ScheduledMessages),
+                    ));
+                    items.push(item(
+                        Some(Icon::Pin),
+                        t!("composer-stash-draft"),
+                        Action::StashComposer,
+                    ));
+                }
+                MenuVm {
+                    reactions: Vec::new(),
+                    items,
+                }
+            }
         })
     }
 

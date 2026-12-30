@@ -45,6 +45,8 @@ cdn = ["tgrs-client/cdn"]
 timed-ttl = ["tgrs-client/timed-ttl"]
 # Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
 contacts = ["tgrs-client/contacts"]
+# Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
+scheduled-messages = ["tgrs-client/scheduled-messages"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }

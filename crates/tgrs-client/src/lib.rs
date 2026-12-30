@@ -975,6 +975,46 @@ impl Requests {
     ) -> Result<MessageEntry, ClientError> {
         delegate_req_result!(self, share_contact(to, contact))
     }
+
+    /// Sends a scheduled message to `to`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> Result<MessageEntry, ClientError> {
+        delegate_req_result!(self, send_scheduled_message(to, text, spec))
+    }
+
+    /// Lists pending scheduled messages in `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError> {
+        delegate_req_result!(self, get_scheduled_messages(chat_id))
+    }
+
+    /// Immediately dispatches scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, send_scheduled_now(chat_id, message_ids))
+    }
+
+    /// Deletes pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, delete_scheduled_messages(chat_id, message_ids))
+    }
 }
 
 #[derive(Debug, Clone)]

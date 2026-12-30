@@ -2496,6 +2496,90 @@ impl Requests {
             })
             .await
     }
+
+    /// Sends a scheduled message to `to`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> Result<MessageEntry, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("messages.sendMessage", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = to.clone();
+                let txt = text.clone();
+                async move { t.send_scheduled_message(d, txt, spec).await }
+            })
+            .await
+    }
+
+    /// Lists pending scheduled messages for `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getScheduledHistory",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_scheduled_messages(chat_id).await }
+                },
+            )
+            .await
+    }
+
+    /// Immediately dispatches pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.sendScheduledMessages",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    let ids = message_ids.clone();
+                    async move { t.send_scheduled_now(chat_id, ids).await }
+                },
+            )
+            .await
+    }
+
+    /// Deletes pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.deleteScheduledMessages",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    let ids = message_ids.clone();
+                    async move { t.delete_scheduled_messages(chat_id, ids).await }
+                },
+            )
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

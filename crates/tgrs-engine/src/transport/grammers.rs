@@ -4177,6 +4177,136 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let reply_to = build_input_reply_to(&to);
+            let (plain, entities) = parse_outgoing_markdown(&text);
+            let req = tl::functions::messages::SendMessage {
+                no_webpage: to.link_preview.is_disabled,
+                silent: to.silent,
+                background: false,
+                clear_draft: true,
+                noforwards: false,
+                update_stickersets_order: false,
+                invert_media: to.link_preview.show_above_text,
+                allow_paid_floodskip: false,
+                peer: self.resolve_input_peer(to.chat_id),
+                reply_to,
+                message: plain.clone(),
+                random_id: random_i64(),
+                reply_markup: None,
+                entities: entities.clone(),
+                schedule_date: Some(spec.tl_schedule_date()),
+                schedule_repeat_period: None,
+                send_as: None,
+                quick_reply_shortcut: None,
+                effect: None,
+                allow_paid_stars: None,
+                suggested_post: None,
+                rich_message: None,
+            };
+            let updates = client.invoke(&req).await.map_err(map_invocation_error)?;
+            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let lines = format_tl_entities(&plain, entities.as_deref());
+            Ok(MessageEntry::from_parts(
+                id,
+                TdMessageSender::User(self.my_user_id()),
+                if lines.is_empty() {
+                    vec![vec![TextSpan::plain("")]]
+                } else {
+                    lines
+                },
+                MessageContentType::Text,
+                None,
+                None,
+                spec.tl_schedule_date(),
+                false,
+                false,
+                Vec::new(),
+                true,
+            ))
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let res = client
+                .invoke(&tl::functions::messages::GetScheduledHistory {
+                    peer: self.resolve_input_peer(chat_id),
+                    hash: 0,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let messages = match res {
+                tl::enums::messages::Messages::Messages(m) => m.messages,
+                tl::enums::messages::Messages::Slice(m) => m.messages,
+                tl::enums::messages::Messages::ChannelMessages(m) => m.messages,
+                tl::enums::messages::Messages::NotModified(_) => Vec::new(),
+            };
+            Ok(messages
+                .iter()
+                .filter_map(|m| message_from_tl(m, Some(chat_id), Some(self)))
+                .map(|(_, entry)| {
+                    let schedule_date = entry.timestamp();
+                    tgrs_core::model::ScheduledMessageEntry {
+                        message: entry,
+                        schedule_date,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::SendScheduledMessages {
+                    peer: self.resolve_input_peer(chat_id),
+                    id: message_ids.into_iter().map(|id| id as i32).collect(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::DeleteScheduledMessages {
+                    peer: self.resolve_input_peer(chat_id),
+                    id: message_ids.into_iter().map(|id| id as i32).collect(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

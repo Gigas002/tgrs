@@ -288,6 +288,15 @@ pub enum Open {
     /// Add a new contact by name + phone number.
     #[cfg(feature = "contacts")]
     AddContact,
+    /// Open the schedule-message prompt for the current composer text.
+    #[cfg(feature = "scheduled-messages")]
+    SchedulePrompt,
+    /// Open the list of pending scheduled messages in the open chat.
+    #[cfg(feature = "scheduled-messages")]
+    ScheduledMessages,
+    /// Open the local Message Stash drawer.
+    #[cfg(feature = "scheduled-messages")]
+    Stash,
     /// Notification settings (of a chat, or the defaults).
     NotificationSettings(Option<i64>),
     /// Open a chat by `@username`.
@@ -327,6 +336,15 @@ pub enum Action {
     UseQrLogin,
     /// Sign in with this phone number, whatever step is asked for now.
     SignInWithPhone(String),
+    /// Save the current composer draft into the local Message Stash (`Ctrl+S`).
+    #[cfg(feature = "scheduled-messages")]
+    StashComposer,
+    /// Restore stashed draft at `index` back into the composer.
+    #[cfg(feature = "scheduled-messages")]
+    RestoreStashed(usize),
+    /// Remove stashed draft at `index` from the local Message Stash.
+    #[cfg(feature = "scheduled-messages")]
+    DeleteStashed(usize),
     /// Ask for the login code again, sent another way.
     ResendCode,
 
@@ -678,6 +696,9 @@ pub struct Session {
     pending_replace_media: Option<i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
+    /// Locally stashed drafts for quick recall (`Ctrl+S`).
+    #[cfg(feature = "scheduled-messages")]
+    pub stashed: Vec<tgrs_core::model::StashedMessage>,
 }
 
 impl std::fmt::Debug for Session {
@@ -710,6 +731,8 @@ impl Session {
             layout: PanelLayout::default(),
             pending_replace_media: None,
             armed: None,
+            #[cfg(feature = "scheduled-messages")]
+            stashed: Vec::new(),
         }
     }
 
@@ -1229,6 +1252,41 @@ impl Session {
             Action::SendComposerSilent => {
                 self.menu = None;
                 self.send_composer(true, &mut fx);
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Action::StashComposer => {
+                self.menu = None;
+                let text = self.composer.text.trim().to_owned();
+                if !text.is_empty() {
+                    self.stashed.insert(
+                        0,
+                        tgrs_core::model::StashedMessage {
+                            chat_id: self.open_chat_id(),
+                            text,
+                            created_at: self.clock.now_unix() as i32,
+                        },
+                    );
+                    self.composer.text.clear();
+                    fx.set_input(Input::Composer, "");
+                    self.set_status(t!("stash-saved"), false);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Action::RestoreStashed(idx) => {
+                if idx < self.stashed.len() {
+                    let entry = self.stashed.remove(idx);
+                    self.composer.text.clone_from(&entry.text);
+                    fx.set_input(Input::Composer, entry.text);
+                    fx.focus = Some(Input::Composer);
+                    self.overlay = Overlay::None;
+                    self.set_status(t!("stash-restored"), false);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Action::DeleteStashed(idx) => {
+                if idx < self.stashed.len() {
+                    self.stashed.remove(idx);
+                }
             }
             Action::EditLastOwn => {
                 let me = self.store.me();
@@ -1882,6 +1940,17 @@ impl Session {
             BackendEvent::ContactsLoaded(loaded) => {
                 if let Overlay::Contacts { contacts, .. } = &mut self.overlay {
                     *contacts = Some(loaded);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendEvent::ScheduledMessagesLoaded { chat_id, messages } => {
+                if let Overlay::ScheduledMessages {
+                    chat_id: cid,
+                    messages: slot,
+                } = &mut self.overlay
+                    && *cid == chat_id
+                {
+                    *slot = Some(messages);
                 }
             }
         }
@@ -2868,6 +2937,33 @@ impl Session {
                 fx.set_input(Input::Overlay, "");
                 fx.focus = Some(Input::Overlay);
             }
+            #[cfg(feature = "scheduled-messages")]
+            Open::SchedulePrompt => {
+                let text = self.composer.text.trim().to_owned();
+                if chat_id != 0 && !text.is_empty() {
+                    self.overlay = Overlay::SchedulePrompt {
+                        chat_id,
+                        text,
+                        input: String::new(),
+                    };
+                    fx.set_input(Input::Overlay, "");
+                    fx.focus = Some(Input::Overlay);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Open::ScheduledMessages => {
+                if chat_id != 0 {
+                    self.overlay = Overlay::ScheduledMessages {
+                        chat_id,
+                        messages: None,
+                    };
+                    fx.send(BackendCommand::LoadScheduledMessages(chat_id));
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Open::Stash => {
+                self.overlay = Overlay::Stash;
+            }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
                 fx.send(BackendCommand::LoadNotificationSettings(chat));
@@ -3026,6 +3122,30 @@ impl Session {
                     });
                 } else {
                     self.set_status(t!("contacts-invalid-input"), true);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::SchedulePrompt {
+                chat_id,
+                text,
+                input,
+            } => {
+                let cid = *chat_id;
+                let msg_text = text.clone();
+                let raw = input.clone();
+                if let Some(spec) =
+                    tgrs_core::model::parse_schedule_input(&raw, self.clock.now_unix())
+                {
+                    self.overlay = Overlay::None;
+                    self.composer.text.clear();
+                    fx.set_input(Input::Composer, "");
+                    fx.send(BackendCommand::SendScheduledMessage {
+                        chat_id: cid,
+                        text: msg_text,
+                        spec,
+                    });
+                } else {
+                    self.set_status(t!("schedule-invalid-input"), true);
                 }
             }
             _ => {}

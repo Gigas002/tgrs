@@ -13,6 +13,7 @@ default = ["sponsored-messages"]
 sponsored-messages = []
 timed-ttl = []
 contacts = []
+scheduled-messages = []
 
 [dependencies]
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }

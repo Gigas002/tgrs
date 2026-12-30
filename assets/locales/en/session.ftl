@@ -342,6 +342,21 @@ menu-show-in-folder = Show in folder
 menu-report = Report
 menu-delete-for-me = Delete for me
 menu-delete-for-everyone = Delete for everyone
+composer-schedule-message = Schedule message…
+composer-view-scheduled = Scheduled messages
+composer-stash-draft = Stash draft
+drawer-schedule-message = Schedule message
+drawer-schedule-placeholder = +15m, +2h, 14:30, 2026-01-02 10:00, or online
+drawer-schedule-hint = Press Enter to schedule
+drawer-scheduled-messages = Scheduled messages
+drawer-no-scheduled = No scheduled messages
+drawer-send-now = Send now
+drawer-delete-scheduled = Delete
+drawer-when-online = When online
+drawer-stash = Message Stash
+drawer-stash-hint = Saved local drafts ready to restore
+drawer-stash-empty = No stashed drafts
+drawer-stash-delete = Remove
 
 ## message
 

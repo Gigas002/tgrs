@@ -38,6 +38,13 @@ contacts-deleted = Contact removed
 contacts-shared = Shared contact { $name }
 contacts-failed = Contacts error: { $error }
 contacts-invalid-input = Enter “First [Last] +1234567890”
+schedule-sent = Message scheduled
+schedule-sent-now = Scheduled message sent now
+schedule-deleted = Scheduled message deleted
+schedule-failed = Schedule error: { $error }
+schedule-invalid-input = Enter +15m, +2h, HH:MM, YYYY-MM-DD HH:MM, or online
+stash-saved = Draft saved to stash
+stash-restored = Draft restored from stash
 
 ## chats
 

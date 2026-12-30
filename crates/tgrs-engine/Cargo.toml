@@ -20,6 +20,8 @@ cdn = ["grammers-client/cdn", "grammers-crypto/cdn"]
 timed-ttl = []
 # Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
 contacts = []
+# Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
+scheduled-messages = []
 
 [dependencies]
 base64.workspace = true

@@ -1452,6 +1452,58 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { res })
     }
 
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state.next_message_id += 1;
+            let entry = MessageEntry::plain(
+                state.next_message_id,
+                TdMessageSender::User(state.me.id),
+                &text,
+                spec.tl_schedule_date(),
+            );
+            state
+                .messages
+                .entry(to.chat_id)
+                .or_default()
+                .push(entry.clone());
+            entry
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn get_scheduled_messages(
+        &self,
+        _chat_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_now(
+        &self,
+        _chat_id: i64,
+        _message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn delete_scheduled_messages(
+        &self,
+        _chat_id: i64,
+        _message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

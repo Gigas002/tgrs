@@ -626,6 +626,38 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         contact: tgrs_core::model::MessageContact,
     ) -> BoxFuture<'_, Result<MessageEntry, ClientError>>;
 
+    /// Sends a scheduled text message (at timestamp or when peer is online).
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>>;
+
+    /// Lists pending scheduled messages in `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError>>;
+
+    /// Immediately dispatches scheduled messages `message_ids` in `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Deletes pending scheduled messages `message_ids` in `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
     /// Downloads one chunk of `file_id` starting at `offset`.
     fn download_file_chunk(
         &self,
@@ -1137,6 +1169,38 @@ impl MtprotoTransport for UnwiredTransport {
         _to: Destination,
         _contact: tgrs_core::model::MessageContact,
     ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_message(
+        &self,
+        _to: Destination,
+        _text: String,
+        _spec: tgrs_core::model::ScheduleSpec,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "scheduled-messages")]
+    fn get_scheduled_messages(
+        &self,
+        _chat_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_now(
+        &self,
+        _chat_id: i64,
+        _message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "scheduled-messages")]
+    fn delete_scheduled_messages(
+        &self,
+        _chat_id: i64,
+        _message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn download_file_chunk(

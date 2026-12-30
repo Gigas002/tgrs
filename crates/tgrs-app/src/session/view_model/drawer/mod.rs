@@ -1195,6 +1195,96 @@ impl Session {
                 ));
                 d
             }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::SchedulePrompt { text, .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-schedule-message"));
+                d.subtitle = text.clone();
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-schedule-placeholder"),
+                    hint: t!("drawer-schedule-hint"),
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-schedule-message"),
+                    t!("drawer-schedule-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::ScheduledMessages { chat_id, messages } => {
+                let mut d = DrawerVm::titled(t!("drawer-scheduled-messages"));
+                match messages {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-no-scheduled").to_owned());
+                    }
+                    Some(list) => {
+                        d.rows = list
+                            .iter()
+                            .map(|item| {
+                                let when =
+                                    if item.schedule_date == tgrs_core::model::SEND_WHEN_ONLINE {
+                                        t!("drawer-when-online").to_owned()
+                                    } else {
+                                        format_short_timestamp(item.schedule_date)
+                                    };
+                                let msg_id = item.message.id();
+                                DrawerRow {
+                                    sides: vec![
+                                        side(
+                                            t!("drawer-send-now"),
+                                            Action::Command(BackendCommand::SendScheduledNow {
+                                                chat_id: *chat_id,
+                                                message_ids: vec![msg_id],
+                                            }),
+                                        ),
+                                        side(
+                                            t!("drawer-delete-scheduled"),
+                                            Action::Command(
+                                                BackendCommand::DeleteScheduledMessages {
+                                                    chat_id: *chat_id,
+                                                    message_ids: vec![msg_id],
+                                                },
+                                            ),
+                                        ),
+                                    ],
+                                    ..DrawerRow::new(
+                                        item.message.pinned_strip_preview(64),
+                                        when,
+                                        None,
+                                    )
+                                }
+                            })
+                            .collect();
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::Stash => {
+                let mut d = DrawerVm::titled(t!("drawer-stash"));
+                if self.stashed.is_empty() {
+                    d.notice = Some(t!("drawer-stash-empty").to_owned());
+                } else {
+                    d.rows = self
+                        .stashed
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, s)| DrawerRow {
+                            sides: vec![side(
+                                t!("drawer-stash-delete"),
+                                Action::DeleteStashed(idx),
+                            )],
+                            ..DrawerRow::new(
+                                s.text.clone(),
+                                format_short_timestamp(s.created_at),
+                                Some(Action::RestoreStashed(idx)),
+                            )
+                        })
+                        .collect();
+                }
+                d
+            }
         })
     }
 
@@ -1221,6 +1311,13 @@ impl Session {
                 t!("drawer-contacts"),
                 t!("drawer-contacts-hint"),
                 open(Open::Contacts),
+            ),
+            #[cfg(feature = "scheduled-messages")]
+            DrawerRow::with_icon(
+                Icon::Pin,
+                t!("drawer-stash"),
+                t!("drawer-stash-hint"),
+                open(Open::Stash),
             ),
             DrawerRow::with_icon(
                 Icon::Search,

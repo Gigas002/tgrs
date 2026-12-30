@@ -313,6 +313,66 @@ impl Backend {
                     Err(e) => self.error(t!("contacts-failed", error = e.message)),
                 }
             }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::SendScheduledMessage {
+                chat_id,
+                text,
+                spec,
+            } => {
+                match requests
+                    .send_scheduled_message(
+                        tgrs_core::model::Destination {
+                            chat_id,
+                            ..Default::default()
+                        },
+                        text,
+                        spec,
+                    )
+                    .await
+                {
+                    Ok(_) => self.status(t!("schedule-sent")),
+                    Err(e) => self.error(t!("schedule-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::LoadScheduledMessages(chat_id) => {
+                match requests.get_scheduled_messages(chat_id).await {
+                    Ok(messages) => {
+                        self.emit(BackendEvent::ScheduledMessagesLoaded { chat_id, messages })
+                    }
+                    Err(e) => self.error(t!("schedule-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::SendScheduledNow {
+                chat_id,
+                message_ids,
+            } => match requests.send_scheduled_now(chat_id, message_ids).await {
+                Ok(()) => {
+                    self.status(t!("schedule-sent-now"));
+                    if let Ok(messages) = requests.get_scheduled_messages(chat_id).await {
+                        self.emit(BackendEvent::ScheduledMessagesLoaded { chat_id, messages });
+                    }
+                    self.changed(true, true);
+                }
+                Err(e) => self.error(t!("schedule-failed", error = e.message)),
+            },
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::DeleteScheduledMessages {
+                chat_id,
+                message_ids,
+            } => match requests
+                .delete_scheduled_messages(chat_id, message_ids)
+                .await
+            {
+                Ok(()) => {
+                    self.status(t!("schedule-deleted"));
+                    if let Ok(messages) = requests.get_scheduled_messages(chat_id).await {
+                        self.emit(BackendEvent::ScheduledMessagesLoaded { chat_id, messages });
+                    }
+                }
+                Err(e) => self.error(t!("schedule-failed", error = e.message)),
+            },
             other => tracing::error!("no request for {other:?}"),
         }
     }

@@ -2181,6 +2181,105 @@ impl Requests {
             });
         self.send_content(to, content, "contact").await
     }
+
+    /// Sends a scheduled text message to `to`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> Result<MessageEntry, TdError> {
+        let formatted = self.parse_formatted_text(text).await;
+        let content = InputMessageContent::InputMessageText(tdlib_rs::types::InputMessageText {
+            text: formatted,
+            link_preview_options: None,
+            clear_draft: true,
+        });
+        let scheduling_state = match spec {
+            tgrs_core::model::ScheduleSpec::At(ts) => {
+                tdlib_rs::enums::MessageSchedulingState::SendAtDate(
+                    tdlib_rs::types::MessageSchedulingStateSendAtDate {
+                        send_date: ts,
+                        repeat_period: 0,
+                    },
+                )
+            }
+            tgrs_core::model::ScheduleSpec::WhenOnline => {
+                tdlib_rs::enums::MessageSchedulingState::SendWhenOnline
+            }
+        };
+        let options = Some(tdlib_rs::types::MessageSendOptions {
+            disable_notification: to.silent,
+            scheduling_state: Some(scheduling_state),
+            ..Default::default()
+        });
+        let reply_to = td_reply(&to);
+        match functions::send_message(
+            to.chat_id,
+            to.topic.map(message_topic_to_td),
+            reply_to,
+            options,
+            content,
+            self.client_id,
+        )
+        .await
+        {
+            Ok(enums::Message::Message(message)) => Ok(message_entry_from_td(&message)),
+            Err(e) => Err(client_error_from_td(e)),
+        }
+    }
+
+    /// Lists pending scheduled messages for `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ScheduledMessageEntry>, TdError> {
+        let enums::Messages::Messages(list) =
+            functions::get_chat_scheduled_messages(chat_id, self.client_id)
+                .await
+                .client_err()?;
+        Ok(list
+            .messages
+            .into_iter()
+            .flatten()
+            .map(|m| {
+                let schedule_date = m.date;
+                tgrs_core::model::ScheduledMessageEntry {
+                    message: message_entry_from_td(&m),
+                    schedule_date,
+                }
+            })
+            .collect())
+    }
+
+    /// Immediately dispatches scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), TdError> {
+        for id in message_ids {
+            functions::edit_message_scheduling_state(chat_id, id, None, self.client_id)
+                .await
+                .client_err()?;
+        }
+        Ok(())
+    }
+
+    /// Deletes pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), TdError> {
+        functions::delete_messages(chat_id, message_ids, true, self.client_id)
+            .await
+            .client_err()
+    }
 }
 
 /// Whether `state` waits for something only the user knows.
