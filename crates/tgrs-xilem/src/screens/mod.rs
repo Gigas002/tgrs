@@ -4,6 +4,7 @@
 pub mod auth;
 mod buttons;
 pub mod chat;
+mod fields;
 pub mod overlays;
 pub mod sidebar;
 

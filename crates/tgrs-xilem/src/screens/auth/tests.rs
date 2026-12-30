@@ -3,6 +3,8 @@ use tgrs_app::{
     session::Action,
 };
 
+use xilem::masonry::kurbo::Point;
+
 use crate::test_support::Window;
 
 #[test]
@@ -61,4 +63,39 @@ fn a_password_can_not_be_read() {
     let same = |prompt: AuthPrompt| looks(prompt.clone(), "iii") == looks(prompt, "WWW");
     assert!(same(AuthPrompt::Password));
     assert!(!same(AuthPrompt::EmailAddress));
+}
+
+#[test]
+fn the_eye_shows_the_password_and_hides_it() {
+    let mut window = Window::signing_in(AuthPrompt::Password);
+    let field = window.place("Password").unwrap();
+    let card = window.as_wide_as(440.0).unwrap();
+    let eye = Point::new(card.x1 - 41.0, field.center().y);
+    window.types("secret");
+    let hidden = window.picture();
+    window.clicks_at(eye);
+    assert!(window.state.show_secret);
+    assert_ne!(window.picture(), hidden);
+    window.clicks_at(eye);
+    assert!(!window.state.show_secret);
+    window.theme_is("[forms]\nreveal = false");
+    window.clicks_at(eye);
+    assert!(!window.state.show_secret);
+}
+
+#[test]
+fn a_field_over_a_line_says_above_what_it_is_for() {
+    let mut window = Window::signing_in(AuthPrompt::Registration);
+    window.theme_is("[forms]\nfields = \"underlined\"\ntext_size = 16");
+    let place = |window: &Window, text| window.place(text).unwrap();
+    // The first one has the focus
+    let (first, last) = (place(&window, "First name"), place(&window, "Last name"));
+    assert!(first.height() < last.height());
+    window.clicks("Last name");
+    assert!(place(&window, "First name").height() > first.height());
+    assert!(place(&window, "Last name").height() < last.height());
+    window.types("Lee");
+    assert_eq!(window.state.session.auth.secondary, "Lee");
+    let (above, typed) = (place(&window, "Last name"), place(&window, "Lee"));
+    assert!(above.y1 < typed.center().y);
 }

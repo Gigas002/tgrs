@@ -36,6 +36,12 @@ impl Face {
         }
     }
 
+    /// The same font, `size` logical pixels big.
+    #[must_use]
+    pub const fn sized(self, size: f32) -> Self {
+        Self { size, ..self }
+    }
+
     /// The families it is drawn with, the first that has a character first.
     pub fn family(&self) -> FontFamily<'static> {
         own_family(self.own)

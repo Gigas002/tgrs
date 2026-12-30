@@ -14,6 +14,6 @@ pub use control::{Control, Controls, Style, sides};
 pub use palette::Palette;
 pub use properties::default_properties;
 pub use spacing::Spacing;
-pub use theme::Theme;
+pub use theme::{Form, Theme};
 pub use typeface::{Face, Faces};
 pub use typography::Typography;

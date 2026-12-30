@@ -591,7 +591,7 @@ fn composer_view(
             .with_class("composer")
             // Only as high as its text, to be in the middle
             .height(Dim::MaxContent),
-            |s: &mut AppState, focused| s.composer_focused = focused,
+            |s: &mut AppState, focused| s.focus_moved(Input::Composer, focused),
         )
         .flex(1.0),
         right,

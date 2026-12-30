@@ -5,6 +5,15 @@ use super::{
 };
 use crate::icons::Icons;
 
+/// How the text boxes of forms look.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Form {
+    /// They have a line under them, and no box.
+    pub underlined: bool,
+    /// The size of what is typed, if it isn't that of other text boxes.
+    pub text_size: Option<f32>,
+}
+
 /// Complete visual theme passed into `tgrs-xilem-ui` views.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Theme {
@@ -18,6 +27,8 @@ pub struct Theme {
     pub faces: Faces,
     /// What the theme sets for each kind of control.
     pub controls: Controls,
+    /// The text boxes of forms.
+    pub form: Form,
     /// The icons the design system draws by itself.
     pub icons: Icons,
     /// Whether circular avatars are shown.

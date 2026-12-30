@@ -12,6 +12,7 @@ use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent},
     session::Action,
     settings::{SharedCliOverrides, SharedSettings},
+    theme::watch::Watch,
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::tokens::{default_properties, font::DOTS_FILE};
@@ -36,7 +37,7 @@ use xilem::{
 
 use crate::{
     screens::app_logic,
-    state::{AppState, Outgoing},
+    state::{AppState, Outgoing, XEvent},
 };
 
 type Root = Box<AnyWidgetView<AppState>>;
@@ -132,6 +133,18 @@ impl Window {
         self.settle();
     }
 
+    /// `theme.toml` holds `file` now.
+    pub(crate) fn theme_is(&mut self, file: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("theme.toml");
+        let mut watch = Watch::new(path.clone(), dir.path().to_owned());
+        std::fs::write(path, file).unwrap();
+        let change = watch.look().expect("the file is new");
+        self.state.handle(XEvent::Theme(change));
+        self.rebuild();
+        self.settle();
+    }
+
     fn rebuild(&mut self) {
         let next = app_logic(&mut self.state).boxed();
         self.harness.edit_root_widget(|mut root| {
@@ -178,7 +191,12 @@ impl Window {
     pub(crate) fn clicks(&mut self, text: &str) {
         let place = self.place(text);
         let place = place.unwrap_or_else(|| panic!("{text:?} isn't in {:#?}", self.texts()));
-        self.harness.mouse_move(place.center());
+        self.clicks_at(place.center());
+    }
+
+    /// Clicks at `place` in the window.
+    pub(crate) fn clicks_at(&mut self, place: Point) {
+        self.harness.mouse_move(place);
         self.harness.mouse_button_press(None);
         self.harness.mouse_button_release(None);
         self.settle();

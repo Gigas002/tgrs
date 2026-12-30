@@ -22,10 +22,9 @@ use tgrs_xilem_ui::{
         button::{chip, text_button},
         label::{heading_label, label, lettered, muted_label},
         tab::tab,
-        text_box::text_box,
+        text_box::Look,
     },
     classes::ClassExt,
-    focus::focus_on,
     icons::{qr_code_card, svg_icon},
     molecules::{action_row::action_row, modal_shell::modal_shell},
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
@@ -44,7 +43,7 @@ use xilem::{
     view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box, zstack},
 };
 
-use super::Any;
+use super::{Any, fields::text_field};
 use crate::state::AppState;
 
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
@@ -362,18 +361,9 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .gap(Length::px(4.0))
     });
-    let focus = state.focus_request(Input::Overlay);
     let input = d.input.map(|i| {
-        let value = state.session.overlay.input().unwrap_or_default().to_owned();
         flex_col((
-            focus_on(
-                focus,
-                text_box(value, i.placeholder, theme, |s: &mut AppState, val| {
-                    s.dispatch(Action::SetOverlayInput(val));
-                })
-                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitOverlay)),
-                |_: &mut AppState, _| (),
-            ),
+            text_field(state, Input::Overlay, i.placeholder, Look::Field),
             (!i.hint.is_empty()).then(|| muted_label(i.hint.to_owned(), theme)),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)

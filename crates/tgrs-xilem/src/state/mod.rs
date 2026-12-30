@@ -130,8 +130,12 @@ pub struct AppState {
     focus: (Option<Input>, u64),
     /// The newest row is in view.
     pub at_bottom: bool,
-    /// The composer has the focus.
-    pub composer_focused: bool,
+    /// The text box that is typed in.
+    pub focused: Option<Input>,
+    /// Where the caret goes in a text box whose text the session made another of.
+    pub caret: Option<usize>,
+    /// The password that is typed can be read.
+    pub show_secret: bool,
     /// Where the fonts of a theme go.
     fonts: Sender<FontContext>,
     tx: UnboundedSender<Outgoing>,
@@ -186,7 +190,9 @@ impl AppState {
             anim_tick: 0,
             focus: (None, 0),
             at_bottom: true,
-            composer_focused: false,
+            focused: None,
+            caret: None,
+            show_secret: false,
             fonts,
             tx,
             previews: HashMap::new(),
@@ -209,6 +215,7 @@ impl AppState {
     /// Runs `action` through the session and applies what it asks for. Text boxes read
     /// the session's text, so the new texts in the effects need nothing here.
     pub fn dispatch(&mut self, action: Action) {
+        self.caret = None;
         let fx = self.session.update(action);
         if fx.quit {
             self.running = false;
@@ -280,6 +287,20 @@ impl AppState {
         }
     }
 
+    /// `input` got (`gained`) or lost the focus.
+    pub fn focus_moved(&mut self, input: Input, gained: bool) {
+        if gained {
+            self.focused = Some(input);
+        } else if self.focused == Some(input) {
+            self.focused = None;
+        }
+    }
+
+    /// The composer has the focus.
+    fn is_composing(&self) -> bool {
+        self.focused == Some(Input::Composer)
+    }
+
     /// The focus request of `input`'s text box, for `focus_on`: 0 when another has it.
     pub fn focus_request(&self, input: Input) -> u64 {
         if self.focus.0 == Some(input) {
@@ -316,19 +337,19 @@ impl AppState {
                 }
             }
             XEvent::Shortcut(KeyPress::Shortcut(action)) => self.dispatch(action),
-            XEvent::Shortcut(KeyPress::Composer(key)) if self.composer_focused => {
+            XEvent::Shortcut(KeyPress::Composer(key)) if self.is_composing() => {
                 self.composer_key(key);
             }
             XEvent::Shortcut(KeyPress::Composer(_)) => {}
             XEvent::Shortcut(KeyPress::CtrlK) => {
-                if self.composer_focused && !self.session.composer.text.trim().is_empty() {
+                if self.is_composing() && !self.session.composer.text.trim().is_empty() {
                     self.composer_key(ComposerKey::InsertLink);
                 } else {
                     self.dispatch(Action::FocusChatFilter);
                 }
             }
             XEvent::Shortcut(KeyPress::CtrlEnter) => {
-                if self.composer_focused && self.session.send_with_ctrl_enter() {
+                if self.is_composing() && self.session.send_with_ctrl_enter() {
                     self.dispatch(Action::SendComposer);
                 }
             }

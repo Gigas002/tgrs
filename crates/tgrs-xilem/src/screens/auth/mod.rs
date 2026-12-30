@@ -1,18 +1,20 @@
 //! The multi-step sign-in screen, drawn from the session's
 //! [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
-use tgrs_app::session::{Action, Input, view_model::auth::CountryPickerVm};
+use tgrs_app::session::{
+    Action, Input,
+    view_model::auth::{AuthVm, CountryPickerVm},
+};
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         button::{svg_icon_button, text_button},
         label::{breakable, heading_label, label, muted_paragraph},
-        text_box::text_box,
+        text_box::Look,
     },
-    focus::focus_on,
     icons::{qr_code_card, svg_icon},
-    tokens::{Theme, font::dots},
+    tokens::Theme,
 };
 use xilem::{
     WidgetView,
@@ -27,6 +29,7 @@ use xilem::{
     view::{FlexExt, button, flex_col, flex_row, portal, sized_box},
 };
 
+use super::{Any, fields::text_field};
 use crate::state::AppState;
 
 pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
@@ -35,11 +38,15 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         .qr
         .as_ref()
         .map(|qr| (state.qr_tree(qr), qr.link().to_owned()));
-    let input = state.session.auth.input.clone();
-    let secondary = state.session.auth.secondary.clone();
-    let country_query = state.session.auth.country_query.clone();
-    let focus = state.focus_request(Input::Auth);
-    let focus_country = state.focus_request(Input::AuthCountrySearch);
+    let field = main_field(state, &vm);
+    let second = vm.show_secondary.then(|| {
+        text_field(
+            state,
+            Input::AuthSecondary,
+            vm.secondary_placeholder,
+            Look::Field,
+        )
+    });
 
     let header = flex_row((
         vm.can_go_back.then(|| {
@@ -52,9 +59,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
     .cross_axis_alignment(CrossAxisAlignment::Center)
     .gap(Length::px(theme.spacing.sm));
 
-    let country_view = vm
-        .country
-        .map(|country| country_picker(country, country_query, focus_country, theme));
+    let country_view = vm.country.map(|country| country_picker(country, state));
 
     let card = flex_col((
         header,
@@ -89,22 +94,8 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
             })
         }),
         country_view,
-        vm.show_input.then(|| {
-            let typed = |s: &mut AppState, val| s.dispatch(Action::SetAuthInput(val));
-            let field = text_box(input, vm.placeholder, theme, typed)
-                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth));
-            let field = if vm.secret { field.font(dots()) } else { field };
-            focus_on(focus, field, |_: &mut AppState, _| ())
-        }),
-        vm.show_secondary.then(|| {
-            text_box(
-                secondary,
-                vm.secondary_placeholder,
-                theme,
-                |s: &mut AppState, val| s.dispatch(Action::SetAuthSecondary(val)),
-            )
-            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth))
-        }),
+        field,
+        second,
         vm.show_input.then(|| {
             flex_row((
                 text_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
@@ -139,12 +130,40 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         .cross_axis_alignment(CrossAxisAlignment::Center)
 }
 
-fn country_picker(
-    country: CountryPickerVm,
-    query: String,
-    focus: u64,
-    theme: Theme,
-) -> impl WidgetView<AppState> + use<> {
+/// What the step is there to type in, if anything.
+fn main_field(state: &AppState, vm: &AuthVm) -> Option<Any> {
+    let reveal = state.settings.theme.forms.reveal;
+    let look = if vm.secret {
+        Look::Secret {
+            shown: state.show_secret && reveal,
+        }
+    } else if vm.example {
+        Look::Example
+    } else {
+        Look::Field
+    };
+    let field = vm
+        .show_input
+        .then(|| text_field(state, Input::Auth, vm.placeholder, look))?;
+    if !vm.secret || !reveal {
+        return Some(field);
+    }
+    let eye = if state.show_secret {
+        Icon::EyeOff
+    } else {
+        Icon::Eye
+    };
+    let eye = svg_icon_button(eye.svg(), false, state.theme, |s: &mut AppState| {
+        s.show_secret = !s.show_secret;
+    });
+    let line = flex_row((field.flex(1.0), eye))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(4.0));
+    Some(line.boxed())
+}
+
+fn country_picker(country: CountryPickerVm, state: &AppState) -> impl WidgetView<AppState> + use<> {
+    let theme = state.theme;
     let list = country.open.then(|| {
         let rows: Vec<_> = country
             .matches
@@ -174,15 +193,11 @@ fn country_picker(
             })
             .collect();
         flex_col((
-            focus_on(
-                focus,
-                text_box(
-                    query,
-                    country.search_placeholder,
-                    theme,
-                    |s: &mut AppState, val| s.dispatch(Action::SetAuthCountryQuery(val)),
-                ),
-                |_: &mut AppState, _| (),
+            text_field(
+                state,
+                Input::AuthCountrySearch,
+                country.search_placeholder,
+                Look::Search,
             ),
             sized_box(
                 portal(

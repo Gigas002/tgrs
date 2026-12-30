@@ -2,12 +2,13 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use tgrs_app::theme::{Theme as Shared, controls::Control, fonts::Element};
+use tgrs_app::theme::{Theme as Shared, controls::Control, fonts::Element, forms::Fields};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
     icons::Icons,
     tokens::{
-        Controls, Face, Faces, Palette, Spacing, Style, Theme, Typography, default_properties,
+        Controls, Face, Faces, Form, Palette, Spacing, Style, Theme, Typography,
+        default_properties,
         font::{font_context, install_fonts},
     },
 };
@@ -63,6 +64,10 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         typography: Typography::new(|name| tokens.size(name)),
         faces: Faces::new(|name| faces[name]),
         controls: Controls::new(|name| style(theme, name)),
+        form: Form {
+            underlined: theme.forms.fields == Fields::Underlined,
+            text_size: theme.forms.text_size,
+        },
         icons: Icons {
             back: Icon::Back.svg(),
             close: Icon::Close.svg(),

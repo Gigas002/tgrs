@@ -61,6 +61,8 @@ palette! {
     text_primary = "text.primary",
     /// Less important text, and icons.
     text_secondary = "text.secondary",
+    /// What an empty text box is for.
+    placeholder = "text.placeholder",
     /// Times in the chat list.
     text_date = "text.date",
     /// A folder's icon and name.
@@ -113,6 +115,10 @@ palette! {
     draft = "accent.draft",
     /// Someone online.
     online = "accent.online",
+    /// Under a field of a form.
+    field_line = "field.line",
+    /// Under the field that is typed in.
+    field_line_active = "field.lineActive",
 }
 
 impl Palette {

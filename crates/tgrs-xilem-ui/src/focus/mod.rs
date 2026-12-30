@@ -3,7 +3,8 @@
 //! [`focus_on`] wraps a text box and asks for the focus each time its request number
 //! changes. Only a widget handling an event or an action may move the focus in Masonry, so
 //! it asks with an action, which [`focus_scope`], once around the whole window, carries out.
-//! It also tells the app when the text box gets and loses the focus.
+//! It also tells the app when the text box gets and loses the focus, and sets of its text what
+//! Xilem's own view of it can't.
 
 use std::marker::PhantomData;
 
@@ -20,7 +21,8 @@ use xilem::{
         imaging::Painter,
         kurbo::{Axis, Point, Size},
         layout::{LayoutSize, LenReq, Length, SizeDef},
-        widgets::TextInput,
+        parley::{LineHeight, StyleProperty},
+        widgets::{TextArea, TextInput},
     },
 };
 
@@ -39,6 +41,8 @@ pub struct FocusWidget {
     asks: Option<WidgetId>,
     /// Tell when the focus comes and goes.
     tells: bool,
+    /// Lines are as high as the letters need once it is in the window.
+    tight: bool,
 }
 
 impl FocusWidget {
@@ -47,6 +51,7 @@ impl FocusWidget {
             child: child.erased().to_pod(),
             asks: None,
             tells: false,
+            tight: false,
         }
     }
 
@@ -76,6 +81,11 @@ impl Widget for FocusWidget {
             Update::WidgetAdded => {
                 if let Some(target) = self.asks.take() {
                     ctx.submit_action::<FocusRequest>(FocusRequest(target));
+                }
+                if self.tight {
+                    ctx.mutate_child_later(&mut self.child, |mut input| {
+                        set_tight(&mut input.downcast(), true);
+                    });
                 }
             }
             Update::ChildFocusChanged(focused) if self.tells => {
@@ -211,6 +221,17 @@ where
     }
 }
 
+/// Whether the lines of `input` are only as high as its letters need, in every font of a size.
+fn set_tight(input: &mut WidgetMut<'_, TextInput>, tight: bool) {
+    let mut area = TextInput::text_mut(input);
+    let line = if tight {
+        LineHeight::FontSizeRelative(1.25)
+    } else {
+        LineHeight::NORMAL
+    };
+    TextArea::insert_style(&mut area, StyleProperty::LineHeight(line));
+}
+
 /// The text box, in the path of a message to it.
 const CHILD: ViewId = ViewId::new(0);
 
@@ -220,7 +241,25 @@ pub struct FocusOn<V, F, State, Action> {
     request: u64,
     child: V,
     moved: F,
+    tight: bool,
+    caret: Option<usize>,
     phantom: PhantomData<fn() -> (State, Action)>,
+}
+
+impl<V, F, State, Action> FocusOn<V, F, State, Action> {
+    /// The lines of its text are only as high as the letters need, in every font of a size.
+    pub fn tight(self) -> Self {
+        Self {
+            tight: true,
+            ..self
+        }
+    }
+
+    /// Where the caret goes, in bytes, whenever the text it gets isn't the one that was
+    /// typed; at the end without it.
+    pub fn caret(self, caret: Option<usize>) -> Self {
+        Self { caret, ..self }
+    }
 }
 
 /// Gives the text box `child` the focus each time `request` changes to a new number other
@@ -241,6 +280,8 @@ where
         request,
         child,
         moved,
+        tight: false,
+        caret: None,
         phantom: PhantomData,
     }
 }
@@ -248,6 +289,10 @@ where
 /// The part of `input` that takes the focus: its text area, its only child.
 fn text_area(input: &TextInput) -> Option<WidgetId> {
     input.children_ids().first().copied()
+}
+
+fn text_of(input: &mut WidgetMut<'_, TextInput>) -> String {
+    TextInput::text_mut(input).widget.text().to_string()
 }
 
 impl<V, F, State: 'static, Action> ViewMarker for FocusOn<V, F, State, Action> {}
@@ -270,6 +315,7 @@ where
         let mut widget = FocusWidget::new(child.new_widget);
         widget.asks = asks;
         widget.tells = true;
+        widget.tight = self.tight;
         let pod = ctx.with_action_widget(|ctx| ctx.create_pod(widget));
         (pod, state)
     }
@@ -285,11 +331,23 @@ where
         let target = {
             let mut child = FocusWidget::child_mut(&mut element);
             let mut input = child.downcast::<TextInput>();
+            let typed = text_of(&mut input);
             ctx.with_id(CHILD, |ctx| {
                 let input = input.reborrow_mut();
                 self.child
                     .rebuild(&prev.child, view_state, ctx, input, app_state);
             });
+            if self.tight != prev.tight {
+                set_tight(&mut input, self.tight);
+            }
+            let text = text_of(&mut input);
+            if let Some(caret) = self.caret
+                && text != typed
+                && text.is_char_boundary(caret)
+            {
+                let mut area = TextInput::text_mut(&mut input);
+                TextArea::select_byte_range(&mut area, caret, caret);
+            }
             text_area(input.widget)
         };
         if let Some(target) = target

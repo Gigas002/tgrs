@@ -215,7 +215,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     properties.insert::<TextInput, _>(BorderColor { color });
     let behind = input.background.unwrap_or(p.surface_elevated);
     properties.insert::<TextInput, _>(fill(behind));
-    properties.insert::<TextInput, _>(PlaceholderColor::new(p.text_secondary));
+    properties.insert::<TextInput, _>(PlaceholderColor::new(p.placeholder));
     properties.insert::<TextInput, _>(CaretColor {
         color: p.accent_text,
     });

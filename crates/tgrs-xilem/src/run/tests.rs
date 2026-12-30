@@ -2,6 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use tgrs_app::{
     bridge::BackendEvent,
+    session::Input,
     settings::{SharedCliOverrides, SharedSettings},
 };
 use tgrs_client::store::Store;
@@ -89,7 +90,7 @@ fn quit_action_sets_running_false() {
     assert!(!state.running, "Action::Quit must set running = false");
 
     // Context-aware Ctrl+K: inserts link when composer is focused & non-empty.
-    state.composer_focused = true;
+    state.focus_moved(Input::Composer, true);
     state.dispatch(Action::SetComposerText("click here".into()));
     state.handle(XEvent::Shortcut(KeyPress::CtrlK));
     assert_eq!(state.session.composer.text, "[click here](https://)");
