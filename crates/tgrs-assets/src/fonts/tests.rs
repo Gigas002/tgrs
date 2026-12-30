@@ -53,6 +53,14 @@ fn only_the_fonts_asked_for_are_used() {
 }
 
 #[test]
+fn system_is_any_other_font() {
+    assert!(!fonts("sans-serif", &["emoji"]).any_other());
+    let mut fonts = fonts("sans-serif", &["system", "emoji"]);
+    assert!(fonts.any_other());
+    assert_eq!(fonts.families(), ["Some Sans", "Some Emoji"]);
+}
+
+#[test]
 fn emoji_come_right_after_text() {
     let mut fonts = fonts("sans-serif", &["sans-serif", "monospace", "emoji"]);
     assert_eq!(fonts.families(), ["Some Sans", "Some Emoji", "Some Mono"]);

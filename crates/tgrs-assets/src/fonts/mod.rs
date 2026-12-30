@@ -1,6 +1,7 @@
-//! The fonts of the system that the settings name, and no others: a character none of them
-//! has is drawn as an empty box. Names may be generic, as in CSS: `sans-serif`,
-//! `monospace` and `emoji` are what the system has for them.
+//! The fonts of the system that the settings name. Names may be generic, as in CSS:
+//! `sans-serif`, `monospace` and `emoji` are what the system has for them. A character none
+//! of them has is drawn with any other font of the system if [`SYSTEM`] is among the names,
+//! and as an empty box otherwise.
 
 use std::sync::Arc;
 
@@ -16,6 +17,9 @@ const WEIGHTS: [FontWeight; 4] = [
     FontWeight::SEMI_BOLD,
     FontWeight::BOLD,
 ];
+
+/// The name that stands for all other fonts of the system.
+const SYSTEM: &str = "system";
 
 /// The generic family called `name`, as in CSS; nothing is `sans-serif`.
 fn generic(name: &str) -> Option<GenericFamily> {
@@ -47,6 +51,7 @@ pub struct Fonts {
     families: Vec<FamilyId>,
     code: Option<FamilyId>,
     emoji: Option<FamilyId>,
+    any_other: bool,
     /// The families of single elements.
     found: Vec<FamilyId>,
 }
@@ -66,7 +71,11 @@ impl Fonts {
     fn from_collection(mut collection: Collection, text: &str, fallback: &[String]) -> Self {
         let mut families = Vec::new();
         let (mut code, mut emoji) = (None, None);
-        for name in std::iter::once(text).chain(fallback.iter().map(String::as_str)) {
+        let is_system = |name: &str| name.trim() == SYSTEM;
+        let any_other = fallback.iter().any(|name| is_system(name));
+        let named = fallback.iter().map(String::as_str);
+        let named = named.filter(|name| !is_system(name));
+        for name in std::iter::once(text).chain(named) {
             let family = generic(name);
             let id = match family {
                 Some(family) => collection.generic_families(family).next(),
@@ -102,6 +111,7 @@ impl Fonts {
             families,
             code,
             emoji,
+            any_other,
             found: Vec::new(),
         }
     }
@@ -123,6 +133,11 @@ impl Fonts {
     /// The family of emoji, if one was asked for.
     pub fn emoji(&mut self) -> Option<String> {
         self.name(self.emoji)
+    }
+
+    /// Whether any other font of the system may be used for what these lack.
+    pub fn any_other(&self) -> bool {
+        self.any_other
     }
 
     fn all(&self) -> Vec<FamilyId> {

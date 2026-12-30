@@ -112,11 +112,12 @@
 
 # [fonts]
 # family = "sans-serif"
-# The fonts for what a family has no character for, in this order; no other font of the
-# system is looked at, and a character none of these has is an empty box. "monospace" is
-# what code is written in. Add a family for each script you read, e.g. "Noto Sans CJK JP".
+# The fonts for what a family has no character for, in this order. "monospace" is what code
+# is written in, and "system" any other font of the system that has the character, after all
+# of the list; without it, no other is looked at, and what none has is an empty box. For a
+# certain font for a script, name it, e.g. "Noto Sans CJK JP".
 # tgrs-xilem can't draw fonts whose signs are pictures, such as "Noto Color Emoji".
-# fallback = ["sans-serif", "monospace", "emoji"]
+# fallback = ["sans-serif", "monospace", "emoji", "system"]
 # The size of messages, from 10 to 28; the other texts follow it.
 # size = 14
 

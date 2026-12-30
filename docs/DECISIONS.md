@@ -474,6 +474,8 @@ own.
 
 **Partly superseded** by "No bundled `signs.ttf`: SVG icons for read receipts and custom reactions"
 (2026-12-28): `assets/fonts/signs.ttf` is removed.
+**Partly superseded** by "`"system"` in `[fonts] fallback`" (2026-12-31): by default no box is empty
+any more.
 
 **Decision** (the user, QA selector: "Empty box"): the GUIs draw text with `gui.font_family`
 and the families of `gui.fonts_fallback`, by default the system's `sans-serif`, `monospace`
@@ -981,3 +983,17 @@ belongs to the layout too: on the page it is number, code, start page, as they c
 `start_at_once` the engine tells that its database holds no session before it reaches Telegram
 (`Authenticator::sign_in_needed`); without that, everybody who is signed in would see the start
 page for a moment at each start.
+
+## 2026-12-31 `"system"` in `[fonts] fallback`: letters nobody named a font for (`#98`)
+
+**Partly supersedes** "`gui.fonts_fallback`: only the fonts the settings name" (2026-12-23).
+
+**Decision**: `system` among the names of `[fonts] fallback` stands for any other font of the
+system, looked for only when a character is in none of the named ones. It is in the default list,
+so Japanese or mathematical letters are no longer empty boxes; a theme that lists the names
+without it has what was decided on 2026-12-23. **Why**: the empty boxes were reported as a
+defect (`#98`), and what was to be saved with them is little when a font is only loaded for a
+character that needs it. In `tgrs-rune` with a chat that has both kinds of letters: 36 instead of
+35 MB of its own memory, 232 instead of 225 MB of mapped files, 1.0 instead of 0.9 seconds of
+CPU time until 4 seconds after the start (debug build, 1494 fonts installed). **Alternatives**: a
+list of fonts for each script in the default theme, which would name fonts most systems lack.

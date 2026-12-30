@@ -84,7 +84,8 @@ pub struct Font {
 pub struct Fonts {
     /// The family of what has none of its own.
     pub family: String,
-    /// The fonts for what a family has no character for; no others are used.
+    /// The fonts for what a family has no character for; no others are used, unless `system`
+    /// is among them.
     pub fallback: Vec<String>,
     /// The size of a message, which the `text` tokens follow.
     pub size: f32,
@@ -101,7 +102,7 @@ impl Fonts {
         };
         Self {
             family: "sans-serif".to_owned(),
-            fallback: ["sans-serif", "monospace", "emoji"]
+            fallback: ["sans-serif", "monospace", "emoji", "system"]
                 .map(str::to_owned)
                 .to_vec(),
             size: tokens.size("text.body"),

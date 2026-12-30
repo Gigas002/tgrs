@@ -83,7 +83,6 @@ fn main() -> ExitCode {
         events,
         thread,
     } = spawn_backend(settings.clone(), Arc::clone(&store), cli.demo);
-    rune::text::set_system_fonts(false);
     let families = Families::new(&settings.theme, &Families::default());
     design::install(&settings.theme, Some(&families));
     let files = families.files.clone().leak();
