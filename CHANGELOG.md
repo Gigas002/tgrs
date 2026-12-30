@@ -58,6 +58,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - The system keychain is opened with [`keyring`](https://github.com/open-source-cooperative/keyring-rs) (5.0 alpha, from git) in place of `keyring-core` and a store for each system. Saved keys stay valid.
 - What only Linux has (clipboard, file dialog, opening files, directories, notifications) is a crate of its own, `tgrs-linux`, next to `tgrs-windows`; `tgrs-app` is a layer above both.
 - A relative `XDG_CACHE_HOME` is ignored, as the other XDG directories are and the specification says.
+- Unknown keys and sections in `config.toml` now log a warning naming the file and key/section and are skipped instead of being silently dropped or blocking startup, matching `theme.toml`.
+- `tgrs-xilem` CLI now reports its command name as `tgrs-xilem` (was `tgrs-gui`), and all three GUI binaries return exit code `2` on invalid configuration (matching `tgrs-ratatui`).
 
 ### Fixed
 
@@ -78,6 +80,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - `tgrs-ratatui` CLI sign-in now closes TDLib cleanly on stdin EOF or Ctrl+C instead of calling `std::process::exit` while TDLib's background threads are still active, eliminating the exit crash race (`SIGSEGV`/`SIGABRT`) under load.
 - On Linux, quitting while the XDG Desktop Portal file chooser is open now invokes `org.freedesktop.portal.Request.Close` directly via `ashpd::zbus` instead of blocking inside `ashpd`'s high-level `send()`.
 - With `grammers`, editing a media message's caption no longer clobbers `MessageContentType::Media` locally before server confirmation; pinned messages (>50) and blocked senders (>100, with group/channel title lookup) now paginate cleanly; and active sessions now populate `device_kind` and `is_password_pending`.
+- **Audit 3 security, correctness, and performance hardening across all 18 crates:**
+  - Hardened `tgrs-tdesktop-theme` `.tdesktop-palette` / `.tdesktop-theme` parsing and ZIP handling (16 MiB regular-file limit on `spawn_blocking`, atomic theme save, non-overwriting export, and iterative memoized alias resolution cutting 4,000-alias chain resolution from 1.584 s to 5.22 ms).
+  - Hardened desktop platform and media paths: `tgrs-windows` URL scheme allowlist (`http`/`https`/`mailto`/`tel`/`tg`) and filename sanitization, `tgrs-linux` 64 MiB clipboard cap, pre-allocation JXL decode bounds, dangling-symlink-safe downloads, private `0700`/`0600` cache directories, regular-file & 64 MiB checks on `CopyImage`, FIFO-safe theme loading, and bounded `ffmpeg` thumbnailing (30 s timeout, `Stdio::null()`, 128-file LRU cache).
+  - Fixed `tgrs-engine` CDN 128 KiB block alignment and per-file download serialization, preserved `reply_quote`/`link_preview`/`contact`/`reply_markup` across sends and DB restarts, hardened key rotation with rollback and Turso transaction locking, wiped all local DB/store/cache state on `log_out`, and fixed TL integer overflows, timed-mute expiry, `Reaction::CUSTOM`, `get_difference` updates, and `tgrs-tdlib` `Client::join` deadlock.
+  - Fixed `tgrs-core` arithmetic/date panics and `Store` `sender_photo` lock-order inversion, `OrderedChat` `Ord`/`Eq` mismatch, and `replace_message` drops.
+  - Fixed `tgrs-app` media caption clearing, session reset leaks on chat switch/logout, `Esc` modal overlay priority, `SendAsPrompt` photo checks, password spaces, UTF-8 autocomplete slicing, year display in `day_label`, and `Debug` secret redaction on auth/config structs.
+  - Sanitized untrusted remote strings against ANSI/OSC/CSI terminal escape injection across `tgrs-ratatui` (messages, authors, titles, pins, sponsored cards, window title, auth errors, pasted text), removed the multi-key `todo!()` panic and EOF busy-loop, stopped clearing `stdout` on TUI exit, and guarded `u16` popup sizing overflows.
+  - Wired `Ctrl+Q`/`Ctrl+W` quit in `tgrs-rune` and `tgrs-xilem`, wired `[app] send_with_ctrl_enter` across all 4 frontends, stopped duplicating fenced code blocks and expandable blockquotes in GUI message bubbles, rendered `ProfileQr` lines in monospace font, fixed GPUI `ElementId` overflows/collisions, autocomplete keys, splitter drag release, and UTF-8 `SelectableText` slicing, and guarded Rune negative-width/div-by-zero layouts.
 
 ### Security
 
