@@ -155,3 +155,53 @@ async fn rejects_download_exceeding_max_file_bytes_and_restricts_unix_permission
         assert_eq!(dir_mode, 0o700);
     }
 }
+
+#[tokio::test]
+async fn default_chunk_size_matches_cdn_128kib_and_concurrent_downloads_do_not_corrupt() {
+    assert_eq!(DEFAULT_CHUNK_SIZE, 128 * 1024);
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+    let payload: Vec<u8> = (0..2048u32).map(|i| (i % 251) as u8).collect();
+    transport.state().files.insert(88, payload.clone());
+
+    let manager = FileManager::new(
+        dir.path().to_path_buf(),
+        store,
+        db,
+        transport,
+        RequestScheduler::new(),
+    )
+    .with_chunk_size(128);
+
+    let (a, b) = tokio::join!(manager.download(88), manager.download(88));
+    let path_a = a.expect("first concurrent download should succeed");
+    let path_b = b.expect("second concurrent download should succeed");
+    assert_eq!(path_a, path_b);
+    assert_eq!(std::fs::read(&path_a).unwrap(), payload);
+
+    // Unaligned partial resume (e.g. 7 bytes when chunk_size = 5) truncates to block boundary 5.
+    let resume_payload = b"0123456789abcdefghij".to_vec();
+    let dir2 = tempfile::tempdir().unwrap();
+    let store2 = Arc::new(Store::default());
+    let db2 = EngineDb::memory();
+    let transport2 = Arc::new(FakeTransport::new());
+    transport2.state().files.insert(99, resume_payload.clone());
+    let mgr2 = FileManager::new(
+        dir2.path().to_path_buf(),
+        store2,
+        db2,
+        transport2,
+        RequestScheduler::new(),
+    )
+    .with_chunk_size(5);
+    std::fs::create_dir_all(dir2.path().join("files")).unwrap();
+    // Corrupt trailing 2 bytes at offset 5..7 simulate torn partial write.
+    let mut torn = resume_payload[..5].to_vec();
+    torn.extend_from_slice(b"XX");
+    std::fs::write(dir2.path().join("files/file_99.part"), &torn).unwrap();
+    let p99 = mgr2.download(99).await.unwrap();
+    assert_eq!(std::fs::read(&p99).unwrap(), resume_payload);
+}

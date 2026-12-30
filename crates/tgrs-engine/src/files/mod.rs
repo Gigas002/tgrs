@@ -19,8 +19,9 @@ use crate::transport::MtprotoTransport;
 #[cfg(test)]
 mod tests;
 
-/// Default download chunk size (64 KiB, aligned with Telegram's 4 KiB/64 KiB rules).
-pub const DEFAULT_CHUNK_SIZE: usize = 64 * 1024;
+/// Default download chunk size (128 KiB, matching Telegram's `upload.getFile`
+/// power-of-two rules AND CDN `FileHash.limit` 128 KiB block boundary).
+pub const DEFAULT_CHUNK_SIZE: usize = 128 * 1024;
 /// Upper bound on a single downloaded file (4 GiB Telegram Premium limit) to
 /// guard against malformed transports that never signal EOF.
 pub const MAX_DOWNLOAD_BYTES: i64 = 4 * 1024 * 1024 * 1024;
@@ -44,6 +45,7 @@ pub struct FileManager {
     transport: Arc<dyn MtprotoTransport>,
     scheduler: RequestScheduler,
     controls: Arc<Mutex<HashMap<i32, DownloadControl>>>,
+    in_flight: Arc<Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>>,
     notify: Arc<Mutex<Option<UnboundedSender<Notification>>>>,
 }
 
@@ -67,8 +69,17 @@ impl FileManager {
             transport,
             scheduler,
             controls: Arc::new(Mutex::new(HashMap::new())),
+            in_flight: Arc::new(Mutex::new(HashMap::new())),
             notify: Arc::new(Mutex::new(None)),
         }
+    }
+
+    fn file_lock(&self, file_id: i32) -> Arc<tokio::sync::Mutex<()>> {
+        let mut map = self.in_flight.lock().unwrap();
+        Arc::clone(
+            map.entry(file_id)
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
+        )
     }
 
     /// Overrides the chunk size (useful in tests to verify multi-chunk resume/pause).
@@ -153,6 +164,11 @@ impl FileManager {
     /// refreshing an expired `file_reference` once if Telegram returns
     /// `FILE_REFERENCE_EXPIRED`.
     pub async fn download(&self, file_id: i32) -> Result<String, ClientError> {
+        // Serialize concurrent downloads of the same file_id so `.part` writes
+        // and finalization never race or corrupt the downloaded bytes.
+        let lock = self.file_lock(file_id);
+        let _download_guard = lock.lock().await;
+
         if let Some(record) = self.db.load_file(file_id).await?
             && record.completed
             && Path::new(&record.local_path).is_file()
@@ -183,6 +199,16 @@ impl FileManager {
 
         let part_path = self.part_path(file_id);
         let mut offset = fs::metadata(&part_path).map_or(0i64, |m| m.len() as i64);
+        let block = self.chunk_size as i64;
+        if offset > 0 && block > 0 {
+            let aligned = offset - (offset % block);
+            if aligned < offset {
+                if let Ok(f) = OpenOptions::new().write(true).open(&part_path) {
+                    let _ = f.set_len(aligned as u64);
+                }
+                offset = aligned;
+            }
+        }
         let mut refreshed_once = false;
         let mut total_size = 0i64;
         let chat_id = self.db.load_file(file_id).await?.map_or(0, |r| r.chat_id);
@@ -259,9 +285,14 @@ impl FileManager {
                     }
                     return Err(err);
                 }
-                let mut file = OpenOptions::new()
-                    .create(true)
-                    .append(true)
+                let mut opts = OpenOptions::new();
+                opts.create(true).append(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    opts.mode(0o600);
+                }
+                let mut file = opts
                     .open(&part_path)
                     .map_err(|e| ClientError::new(0, format!("opening partial file: {e}")))?;
                 #[cfg(unix)]
@@ -277,7 +308,15 @@ impl FileManager {
             let now = unix_now();
             if chunk.eof || chunk.bytes.is_empty() {
                 if !part_path.exists() {
-                    fs::write(&part_path, b"")
+                    let mut opts = OpenOptions::new();
+                    opts.create(true).write(true);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::OpenOptionsExt;
+                        opts.mode(0o600);
+                    }
+                    let _ = opts
+                        .open(&part_path)
                         .map_err(|e| ClientError::new(0, format!("creating empty file: {e}")))?;
                 }
                 let ext = sniff_file_extension(&part_path);
