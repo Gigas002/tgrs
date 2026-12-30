@@ -242,14 +242,8 @@ pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, dang
         .focus_highlight(hovered)
         .hover_fill(hovered);
     if let Some(path) = icon_path {
-        let own = P::menu_icon();
-        let shown = if danger || own.a == 0.0 {
-            icon(path, Size::menu_icon_size(), color)
-        } else {
-            entry = entry.hover_group();
-            icon(path, Size::menu_icon_size(), own).group_color(P::icon_hover())
-        };
-        entry = entry.child(shown);
+        let own = Some(P::menu_icon()).filter(|own| own.a > 0.0 && !danger);
+        entry = entry.child(icon(path, Size::menu_icon_size(), own.unwrap_or(color)));
     }
     entry.child(text(label, Typeface::button(), color))
 }

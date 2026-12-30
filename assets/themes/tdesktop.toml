@@ -39,7 +39,7 @@
 "field.lineActive" = "#6396cb"        # activeLineFg
 "iconButton.activeBg" = "#00000000"
 "iconButton.hoverIcon" = "#dcdcdc"    # menuIconFgOver
-"menu.icon" = "#6c7883"               # menuIconFg
+"menu.icon" = "#e9e8e8"               # menuIconColor
 "message.codeBg" = "#00000000"         # none
 "message.inCode" = "#5a8cb7"          # msgInMonoFg
 "message.inFrom" = "#71bafa"          # msgInServiceFg
