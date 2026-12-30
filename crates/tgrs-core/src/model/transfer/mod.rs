@@ -93,7 +93,10 @@ impl Transfer {
         if self.state == TransferState::Done {
             return Some(100);
         }
-        (self.size > 0).then(|| (self.downloaded.clamp(0, self.size) * 100 / self.size) as u8)
+        (self.size > 0).then(|| {
+            let pct = i128::from(self.downloaded.clamp(0, self.size)) * 100 / i128::from(self.size);
+            pct.clamp(0, 100) as u8
+        })
     }
 
     /// The progress and state, e.g. `1.0 MiB / 4.0 MiB · 25% · paused`.

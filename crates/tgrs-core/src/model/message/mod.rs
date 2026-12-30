@@ -436,14 +436,15 @@ pub fn format_duration(secs: i32) -> String {
 /// Byte count with a binary unit, e.g. `1.5 MiB`.
 pub fn format_size(bytes: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut value = bytes.max(0) as f64;
+    let clamped = bytes.max(0);
+    let mut value = clamped as f64;
     let mut unit = 0;
     while value >= 1024.0 && unit < UNITS.len() - 1 {
         value /= 1024.0;
         unit += 1;
     }
     if unit == 0 {
-        format!("{bytes} B")
+        format!("{clamped} B")
     } else {
         format!("{value:.1} {}", UNITS[unit])
     }
@@ -551,6 +552,9 @@ impl SharedMediaFilter {
 
 /// `text` without line breaks and other runs of spaces, cut to `max_chars`.
 pub fn one_line(text: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
     let words: Vec<&str> = text.split_whitespace().collect();
     let line = words.join(" ");
     if line.chars().count() <= max_chars {
@@ -719,7 +723,10 @@ fn parse_iso_day_bounds(input: &str) -> Option<(i32, i32)> {
     let end = jiff::tz::Offset::UTC
         .to_timestamp(date.at(23, 59, 59, 0))
         .ok()?;
-    Some((start.as_second() as i32, end.as_second() as i32))
+    Some((
+        i32::try_from(start.as_second()).ok()?,
+        i32::try_from(end.as_second()).ok()?,
+    ))
 }
 
 /// One message hit returned by a cross-chat global message search.
@@ -1072,7 +1079,7 @@ impl MessageEntry {
             return text;
         }
         match self.content_type() {
-            MessageContentType::Media(media) => media.summary(),
+            MessageContentType::Media(media) => one_line(&media.summary(), max_chars),
             MessageContentType::Text => t!("message-empty").to_string(),
             MessageContentType::Other => t!("message-attachment").to_string(),
         }

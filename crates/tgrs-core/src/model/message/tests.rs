@@ -14,3 +14,13 @@ fn time_zones_are_known_on_every_system() {
     let zone = jiff::tz::db().get("Asia/Baku");
     assert!(zone.is_ok(), "{zone:?}");
 }
+
+#[test]
+fn format_size_and_search_date_and_one_line_handle_edge_cases() {
+    // Regression: `format_size(-5)` returned `"-5 B"`, `parse_search_tokens` truncated
+    // post-2038 dates to negative i32, and `one_line("abc", 0)` returned `"…"`.
+    assert_eq!(format_size(-5), "0 B");
+    let (_, _, min_date, _) = parse_search_tokens("after:2050-01-01");
+    assert_eq!(min_date, None);
+    assert_eq!(one_line("abc", 0), "");
+}

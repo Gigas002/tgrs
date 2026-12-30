@@ -60,8 +60,10 @@ pub fn parse_schedule_input(input: &str, now_unix: i64) -> Option<ScheduleSpec> 
     }
     if let Some(rest) = lower.strip_prefix('+')
         && rest.len() >= 2
+        && let Some(last_ch) = rest.chars().next_back()
     {
-        let (num_str, unit) = rest.split_at(rest.len() - 1);
+        let split_at = rest.len() - last_ch.len_utf8();
+        let (num_str, unit) = rest.split_at(split_at);
         let value: i64 = num_str.parse().ok()?;
         if value <= 0 {
             return None;
@@ -104,6 +106,9 @@ pub fn parse_schedule_input(input: &str, now_unix: i64) -> Option<ScheduleSpec> 
         let (hh, mm) = time_part.split_once(':')?;
         let hour: i8 = hh.parse().ok()?;
         let minute: i8 = mm.parse().ok()?;
+        if !(0..=23).contains(&hour) || !(0..=59).contains(&minute) {
+            return None;
+        }
         let dt = jiff::civil::Date::new(year, month, day)
             .ok()?
             .at(hour, minute, 0, 0);

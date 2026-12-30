@@ -52,3 +52,15 @@ fn schedule_parser_handles_online_relative_time_and_datetime() {
     assert_eq!(parse_schedule_input("25:99", now), None);
     assert_eq!(parse_schedule_input("nonsense", now), None);
 }
+
+#[test]
+fn schedule_parser_does_not_panic_on_multibyte_or_bad_datetime_time() {
+    // Regression: `rest.split_at(rest.len() - 1)` panicked on multi-byte UTF-8 suffix
+    // and `Date::at(hour, minute, 0, 0)` panicked on out-of-range hour/minute in YYYY-MM-DD HH:MM.
+    let now = 1_767_261_600i64;
+    assert_eq!(parse_schedule_input("+5😀", now), None);
+    assert_eq!(parse_schedule_input("+é", now), None);
+    assert_eq!(parse_schedule_input("2026-05-01 25:00", now), None);
+    assert_eq!(parse_schedule_input("2026-05-01 -1:00", now), None);
+    assert_eq!(parse_schedule_input("2026-05-01 12:60", now), None);
+}
