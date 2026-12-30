@@ -280,6 +280,8 @@ fn code_step_offers_sms_resend_and_back_to_phone() {
     assert!(vm.can_go_back);
     assert_eq!(vm.resend_button, Some("Send code via SMS"));
     assert!(vm.hint.contains("5-digit") && vm.hint.contains("+1 555 123 4567"));
+    s.update(Action::SetAuthInput("4477".into()));
+    assert_eq!(s.auth_vm().hint, vm.hint, "the code isn't the number");
 
     let fx = s.update(Action::ResendCode);
     assert!(matches!(

@@ -123,9 +123,7 @@ impl Session {
                 (title.to_owned(), t!("auth-qr-hint").to_owned())
             }
             AuthStep::Code => {
-                let phone = self.auth.formatted_phone().or_else(|| {
-                    (!self.auth.last_phone.is_empty()).then(|| self.auth.last_phone.clone())
-                });
+                let phone = Some(self.auth.last_phone.clone()).filter(|phone| !phone.is_empty());
                 let length = details.code.as_ref().map_or(0, |c| c.length);
                 let hint = match (phone, length) {
                     (Some(phone), n) if n > 0 => {
