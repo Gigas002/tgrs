@@ -3,6 +3,7 @@
 pub mod avatar;
 pub mod button;
 pub mod dust;
+pub mod frame;
 pub mod label;
 pub mod message_time;
 pub mod notice;

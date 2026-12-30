@@ -13,9 +13,9 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding,
-    ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful, UniformListScrollHandle,
-    Window, div, img, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat,
+    KeyBinding, ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful,
+    UniformListScrollHandle, Window, div, img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
 use gpui_component::input::{InputEvent, InputState, TextareaState};
@@ -96,6 +96,17 @@ fn app_keys() -> impl Iterator<Item = KeyBinding> {
             other => Some(KeyBinding::new(chord, FormatText(other), TEXT_BOX)),
         });
     shortcuts.chain([link]).chain(format).chain(menu::keys())
+}
+
+/// What a click on something that does `action` does.
+pub(crate) fn run(
+    action: Action,
+    cx: &Context<TelegramApp>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+    let app = cx.weak_entity();
+    move |_, _, cx| {
+        let _ = app.update(cx, |this, cx| this.dispatch(action.clone(), cx));
+    }
 }
 
 /// Decoded minithumbnails kept before the cache starts over.

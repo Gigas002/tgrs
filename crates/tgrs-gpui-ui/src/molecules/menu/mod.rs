@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use crate::{
-    atoms::{button::icon, label::text},
+    atoms::{button::icon, frame::frame, label::text},
     tokens::{Control, NightPalette as P, Outlined, Size, Typeface, faded},
 };
 
@@ -150,14 +150,6 @@ pub fn menu(
         spread_radius: px(0.0),
         inset: false,
     };
-    // Over the menu, which has its measures without it
-    let border = div()
-        .absolute()
-        .inset_0()
-        .rounded(radius)
-        .border_1()
-        .border_color(P::popover_border())
-        .outlined(&style);
     div()
         .id(id)
         .role(Role::Menu)
@@ -171,7 +163,7 @@ pub fn menu(
         .bg(style.background.unwrap_or_else(P::surface))
         .shadow(vec![shadow])
         .children(entries)
-        .child(border)
+        .child(frame(radius, P::popover_border()).outlined(&style))
 }
 
 /// What an entry of a menu says.
