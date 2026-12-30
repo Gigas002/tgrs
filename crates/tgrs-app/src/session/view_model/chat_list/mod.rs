@@ -1,6 +1,6 @@
 //! The chat list: the folder rail, the chat rows and a forum's topics.
 
-use std::path::PathBuf;
+use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::model::{
@@ -12,7 +12,7 @@ use tgrs_assets::Icon;
 
 use crate::{
     session::Session,
-    theme::chat_list::{ChatList, Media},
+    theme::chat_list::{Archive, ChatList, Media},
 };
 
 /// One folder tab of the rail.
@@ -104,11 +104,28 @@ pub struct TopicListVm {
     pub topics: Vec<TopicRowVm>,
 }
 
+/// The archive, as a row over the chats.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveVm {
+    /// What it is called.
+    pub name: &'static str,
+    /// The names of the last chats in it.
+    pub chats: String,
+    /// Where in `chats` those with unread messages are.
+    pub unread_names: Vec<Range<usize>>,
+    /// Chats in it with unread messages.
+    pub unread: usize,
+}
+
 /// The chat list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatListVm {
     /// The folder rail.
     pub folders: Vec<FolderVm>,
+    /// The archive over the chats, if the theme has it there.
+    pub archive: Option<ArchiveVm>,
+    /// What is shown instead of all chats, and left for them.
+    pub inside: Option<&'static str>,
     /// The chats.
     pub chats: Vec<ChatRowVm>,
     /// A forum's topics instead of the chats.
@@ -138,14 +155,45 @@ fn kind_icon(kind: ChatKind) -> Option<Icon> {
     }
 }
 
+/// Whether `chat` counts as unread.
+fn is_unread(chat: &ChatListEntry) -> bool {
+    chat.unread_count > 0 || chat.is_marked_as_unread
+}
+
+/// The row for the archive with these chats, the last one first.
+fn archive_vm(archived: &[ChatListEntry]) -> ArchiveVm {
+    /// The most names it tells.
+    const NAMES: usize = 8;
+
+    let (mut chats, mut unread_names) = (String::new(), Vec::new());
+    for chat in archived.iter().take(NAMES) {
+        if !chats.is_empty() {
+            chats.push_str(", ");
+        }
+        let start = chats.len();
+        chats.push_str(&one_line(&chat.chat_name, usize::MAX));
+        if is_unread(chat) {
+            unread_names.push(start..chats.len());
+        }
+    }
+    ArchiveVm {
+        name: t!("chat-list-archive"),
+        chats,
+        unread_names,
+        unread: archived.iter().filter(|chat| is_unread(chat)).count(),
+    }
+}
+
 impl Session {
     /// The chat list as drawn.
     pub fn chat_list_vm(&self) -> ChatListVm {
         let open = self.open_chat_id();
         let main = self.store.chat_list();
         let archived = self.store.archived_chat_list();
+        let row = self.config.chat_list.archive == Archive::Row;
         let folders = ChatFolderFilter::ALL
             .into_iter()
+            .filter(|folder| !row || *folder != ChatFolderFilter::Archived)
             .map(|folder| {
                 let list = if folder == ChatFolderFilter::Archived {
                     &archived
@@ -155,7 +203,7 @@ impl Session {
                 let unread = list
                     .iter()
                     .filter(|c| folder == ChatFolderFilter::Archived || folder.matches(c))
-                    .filter(|c| c.unread_count > 0 || c.is_marked_as_unread)
+                    .filter(|c| is_unread(c))
                     .count();
                 FolderVm {
                     folder,
@@ -178,8 +226,13 @@ impl Session {
             .forum_chat_id
             .filter(|&id| id == open && id != 0 && self.store.open_chat_is_forum())
             .map(|id| self.topic_list_vm(id));
+        let searched = !self.sidebar.filter.trim().is_empty();
+        let over_chats = row && self.sidebar.folder == ChatFolderFilter::All && !searched;
+        let in_archive = row && self.sidebar.folder == ChatFolderFilter::Archived;
         ChatListVm {
             folders,
+            archive: (over_chats && !archived.is_empty()).then(|| archive_vm(&archived)),
+            inside: in_archive.then(|| t!("chat-list-archive")),
             chats,
             topics,
         }

@@ -101,6 +101,7 @@
 # "avatar.6" = "#ff5694"                    # the top of a picture without a photo, for the color 6; peer.6 unless set
 # "avatar.7" = "#62d4e3"                    # the top of a picture without a photo, for the color 7; peer.7 unless set
 # "avatar.8" = "#faa357"                    # the top of a picture without a photo, for the color 8; peer.8 unless set
+# "avatar.archive" = "#3e546a"              # behind the icon of the archive, as a row over the chats; accent.unreadMuted unless set
 # "avatarEnd.1" = "#fb6169"                 # its bottom, for the color 1; avatar.1 unless set
 # "avatarEnd.2" = "#85de85"                 # its bottom, for the color 2; avatar.2 unless set
 # "avatarEnd.3" = "#f3bc5c"                 # its bottom, for the color 3; avatar.3 unless set
@@ -193,6 +194,8 @@
 # "search.paddingY" = 7           # over and under it
 # "search.marginLeft" = 12        # from the search box of the chat list to its edge
 # "search.marginRight" = 12       # the same at its right
+# "search.buttonGap" = 2          # between it and the buttons beside it
+# "search.buttonPadding" = 7      # around the icons of those
 # "splitter.width" = 4            # between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is
 # "service.textSize" = 12.5       # the text of days between messages; text.small unless set
 # "service.paddingX" = 12         # at the sides of that text
@@ -294,8 +297,8 @@
 # folder_all_filled, folder_archive, folder_archive_filled, folder_channels,
 # folder_channels_filled, folder_groups, folder_groups_filled, folder_personal,
 # folder_personal_filled, folder_unread, folder_unread_filled, forward, info, link, lock, mark,
-# marker, menu, more, more_horizontal, more_large, online, paste, pause, pin, pin_filled, return,
-# search, search_light, send, star, topics.
+# marker, menu, menu_light, more, more_horizontal, more_large, online, paste, pause, pin,
+# pin_filled, return, search, search_light, send, star, topics.
 # [icons]
 #   pin = "pin_filled"
 #   send = "~/Pictures/plane.svg"
@@ -369,6 +372,9 @@
 # media = "emoji"
 # The most letters of a last message, from 8 to 400; it is cut where the row ends as well.
 # snippet = 32
+# Where the archive is: folder (among the folders) or row (over the chats, while there is
+# something in it; tgrs-rune only).
+# archive = "folder"
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
 # chat_row, menu. What isn't set follows the colors and the sizes above, whose names these

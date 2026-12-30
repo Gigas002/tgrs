@@ -259,6 +259,8 @@ palette! {
     icon_active = "iconButton.activeBg",
     /// The button that sends.
     send = "composer.send",
+    /// Behind the icon of the archive, as a row over the chats.
+    archive = "avatar.archive",
 }
 
 impl NightPalette {

@@ -1,5 +1,7 @@
 //! Rows of a list.
 
+use std::ops::Range;
+
 use rune::{Color, Cursor, El, Span, col, el, rich, row};
 
 use crate::{
@@ -37,6 +39,8 @@ pub struct ChatRow<'a> {
     pub lead: &'a str,
     /// The last message.
     pub snippet: &'a str,
+    /// The parts of it that have the color of the name.
+    pub bright: &'a [Range<usize>],
     /// The word before a draft.
     pub draft: Option<&'a str>,
     /// Someone mentioned the user.
@@ -86,12 +90,26 @@ const ACTIVE: Colors = Colors {
 /// The last message in one line, after what is before it.
 fn last_message(chat: &ChatRow<'_>, colors: &Colors) -> El {
     let (lead, words) = (chat.lead, chat.snippet);
-    if lead.is_empty() {
+    if lead.is_empty() && chat.bright.is_empty() {
         return line(words, Typeface::chat_preview(), (colors.text)());
     }
-    let mut span = Span::new(0, lead.len());
-    span.color = Some((colors.lead)());
-    rich(format!("{lead} {words}"), vec![span])
+    let span = |part: Range<usize>, color| {
+        let mut span = Span::new(part.start, part.end);
+        span.color = Some(color);
+        span
+    };
+    let (words, before) = if lead.is_empty() {
+        (words.to_owned(), 0)
+    } else {
+        (format!("{lead} {words}"), lead.len() + 1)
+    };
+    let bright = chat.bright.iter();
+    let bright = bright.map(|part| {
+        let part = part.start + before..part.end + before;
+        span(part, (colors.name)())
+    });
+    let lead = (!lead.is_empty()).then(|| span(0..lead.len(), (colors.lead)()));
+    rich(words, lead.into_iter().chain(bright).collect())
         .font(Typeface::chat_preview())
         .color((colors.text)())
         .truncate()

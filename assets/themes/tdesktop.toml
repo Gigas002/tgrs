@@ -11,6 +11,7 @@
 "avatar.6" = "#ff8aac"                # historyPeer6UserpicBg
 "avatar.7" = "#5bcbe3"                # historyPeer7UserpicBg
 "avatar.8" = "#febb5b"                # historyPeer8UserpicBg
+"avatar.archive" = "#3e546a"          # historyPeerArchiveUserpicBg
 "avatarEnd.1" = "#d45246"             # historyPeer1UserpicBg2
 "avatarEnd.2" = "#46ba43"             # historyPeer2UserpicBg2
 "avatarEnd.3" = "#e5ca77"             # historyPeer3UserpicBg2
@@ -127,6 +128,8 @@
 "radius.control" = 6                  # introNextButton (intro.style)
 "reaction.inset" = 3                  # reactionInlineInBubbleLeft
 "reaction.margin" = 5                 # mediaInBubbleSkip
+"search.buttonGap" = 7                # dialogsFilterPadding
+"search.buttonPadding" = 10           # dialogsMenuToggle
 "search.marginLeft" = 7               # dialogsFilterPadding
 "search.marginRight" = 11             # dialogsFilterSkip
 "search.paddingX" = 17                # dialogsFilter (dialogs.style)
@@ -202,6 +205,7 @@ folder_channels = "folder_channels_filled"
 folder_groups = "folder_groups_filled"
 folder_personal = "folder_personal_filled"
 folder_unread = "folder_unread_filled"
+menu = "menu_light"
 more = "more_large"
 pin = "pin_filled"
 search = "search_light"
@@ -227,6 +231,7 @@ kinds = true                          # Dialogs::Ui::ChatTypeIcon
 authors = true                        # HistoryItem::toPreview
 media = "colored"
 snippet = 200
+archive = "row"                       # Data::Folder
 
 [controls.bubble_out]
 foreground = "#e4ecf2"                # historyTextOutFg
@@ -245,7 +250,11 @@ when = "typed"                        # computeSendButtonType
 when = "channel"                      # hasSilentToggle
 
 [panels.folders]
+visible = false                       # it is there with folders of one's own
 size = 72                             # windowFiltersWidth (window.style)
+
+[panels.chats]
+left = ["main_menu"]
 
 [panels.header]
 size = 54                             # topBarHeight (info.style)

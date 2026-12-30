@@ -7,7 +7,7 @@ use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, r
 use tgrs_app::{
     session::{
         Action, Input, Menu,
-        view_model::chat_list::{ChatRowVm, FolderVm, TopicListVm},
+        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, TopicListVm},
     },
     theme::panels::{Panel, Side},
 };
@@ -190,12 +190,19 @@ impl TelegramApp {
             .h(54.0)
             .pl(Size::search_left())
             .pr(Size::search_right())
-            .gap(2.0)
+            .gap(Size::search_gap())
             .items_center()
             .children(before)
             .child(filter.grow(1.0).shrink())
             .children(after);
-        place.child(filter).child(chats(vm.chats))
+        let head = match vm.inside {
+            Some(title) => {
+                let title = titles(title, "", P::text_secondary());
+                head(title, 54.0, Action::ToggleArchiveFolder)
+            }
+            None => filter,
+        };
+        place.child(head).child(chats(vm.archive, vm.chats))
     }
 
     fn avatar_strip(&self, chats: &[ChatRowVm]) -> El {
@@ -266,6 +273,7 @@ impl TelegramApp {
             time: &chat.time,
             lead: &chat.lead,
             snippet: &chat.snippet,
+            bright: &[],
             draft: chat.has_draft.then(|| t!("gui-draft")),
             mentioned: chat.unread_mentions > 0,
             unread: chat.unread,
@@ -280,36 +288,67 @@ impl TelegramApp {
     }
 }
 
-/// The chat list, of which only what is in view is built.
-fn chats(chats: Vec<ChatRowVm>) -> El {
+/// The archive as a row over the chats.
+fn archive_row(archive: &ArchiveVm) -> El {
+    let row = chat_row(&ChatRow {
+        avatar: Some(Avatar {
+            face: Face::Icon(Icon::FolderArchive.path(), P::on_accent()),
+            colors: [P::archive(); 2],
+            dot: None,
+        }),
+        title: archive.name,
+        snippet: &archive.chats,
+        bright: &archive.unread_names,
+        unread: i32::try_from(archive.unread).unwrap_or(i32::MAX),
+        muted: true,
+        ..ChatRow::default()
+    });
+    row.on_press(run(Action::ToggleArchiveFolder))
+}
+
+/// The chat list, of which only what is in view is built; the archive over it.
+fn chats(archive: Option<ArchiveVm>, chats: Vec<ChatRowVm>) -> El {
+    let over = usize::from(archive.is_some());
     let chats: Rc<[ChatRowVm]> = chats.into();
     let keys = Rc::clone(&chats);
     let rows = col()
         .growth(GrowthSpec::default())
         .virtual_rows(
-            chats.len(),
+            chats.len() + over,
             chat_row_height(),
-            move |_: &TelegramApp, i| Cow::Owned(keys[i].chat_id.to_string()),
-            move |app: &TelegramApp, i| app.chat_row(&chats[i]),
+            move |_: &TelegramApp, i| match i.checked_sub(over) {
+                Some(i) => Cow::Owned(keys[i].chat_id.to_string()),
+                None => Cow::Borrowed("archive"),
+            },
+            move |app: &TelegramApp, i| match (i.checked_sub(over), &archive) {
+                (None, Some(archive)) => archive_row(archive),
+                (i, _) => app.chat_row(&chats[i.unwrap_or_default()]),
+            },
         )
-        .on_visible_rows(|app: &mut TelegramApp, rows| {
-            let more = app.session.chat_shown(rows.end);
+        .on_visible_rows(move |app: &mut TelegramApp, rows| {
+            let more = app.session.chat_shown(rows.end.saturating_sub(over));
             app.dispatch_later(more);
             false
         });
     list("chats").child(rows)
 }
 
-fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
+/// Over a list that is shown instead of the chats: its `title`, after the button that does
+/// `leave`.
+fn head(title: El, height: f32, leave: Action) -> El {
     let back = icon_button(Icon::Back.path(), false);
-    let title = titles(vm.title, vm.subtitle, P::text_secondary());
-    let head = row()
+    row()
         .h(height)
         .px(10.0)
         .gap(Size::sm())
         .items_center()
-        .child(back.on_press(run(Action::CloseForumTopics)))
-        .child(title);
+        .child(back.on_press(run(leave)))
+        .child(title)
+}
+
+fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
+    let title = titles(vm.title, vm.subtitle, P::text_secondary());
+    let head = head(title, height, Action::CloseForumTopics);
     let all = chat_row(&ChatRow {
         avatar: Some(Avatar {
             face: Face::Icon(Icon::Topics.path(), P::accent_text()),

@@ -225,6 +225,10 @@ sizes! {
     composer_gap = "composer.buttonGap",
     /// Beside the text.
     composer_text = "composer.textPadding",
+    /// Between it and the buttons beside it.
+    search_gap = "search.buttonGap",
+    /// Around the icons of those.
+    search_button = "search.buttonPadding",
 }
 
 fn sizes() -> Sizes {

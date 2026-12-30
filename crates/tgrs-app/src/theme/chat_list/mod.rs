@@ -19,7 +19,21 @@ pub struct ChatList {
     pub media: Media,
     /// The most letters of a last message.
     pub snippet: usize,
+    /// Where the archive is.
+    pub archive: Archive,
 }
+
+/// Where the archive is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Archive {
+    /// Among the folders.
+    #[default]
+    Folder,
+    /// A row over the chats, as long as there is something in it.
+    Row,
+}
+
+const ARCHIVES: [(&str, Archive); 2] = [("folder", Archive::Folder), ("row", Archive::Row)];
 
 /// How a photo, a video and the like is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -40,6 +54,7 @@ impl Default for ChatList {
             authors: false,
             media: Media::default(),
             snippet: 32,
+            archive: Archive::default(),
         }
     }
 }
@@ -59,6 +74,10 @@ impl ChatList {
                     if let Some(letters) = reader.number(&entry, value, SNIPPETS.0, SNIPPETS.1) {
                         self.snippet = letters as usize;
                     }
+                }
+                "archive" => {
+                    let archive = reader.choice(&entry, value, &ARCHIVES);
+                    self.archive = archive.unwrap_or(self.archive);
                 }
                 _ => reader.skip(&entry, "is unknown"),
             }

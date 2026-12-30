@@ -5,7 +5,7 @@ use tgrs_core::model::{
 use super::*;
 use crate::{
     bridge::demo::{CHAT_ALICE, CHAT_RUST},
-    session::test_support::Harness,
+    session::{Action, test_support::Harness},
 };
 
 #[test]
@@ -48,6 +48,7 @@ fn a_theme_has_who_wrote_the_last_message_and_what_kind_of_chat_it_is() {
         authors: true,
         media: Media::Colored,
         snippet: 200,
+        ..ChatList::default()
     };
     let (kind, lead, snippet) = told(&h, 1);
     assert_eq!((kind, lead.as_str()), (Some(Icon::FolderGroups), "You:"));
@@ -91,4 +92,27 @@ fn a_photo_is_told_with_its_caption_after_it() {
     };
     assert_eq!(told(""), ("Photo".to_owned(), String::new()));
     assert_eq!(told("the sea"), ("Photo,".to_owned(), "the sea".to_owned()));
+}
+
+#[test]
+fn the_archive_can_be_a_row_over_the_chats() {
+    let mut h = Harness::new();
+    assert_eq!(h.session.chat_list_vm().archive, None);
+    h.session.config.chat_list.archive = Archive::Row;
+    let vm = h.session.chat_list_vm();
+    assert_eq!(vm.folders.len(), ChatFolderFilter::ALL.len() - 1);
+    let archive = vm.archive.unwrap();
+    assert_eq!(
+        (archive.chats.as_str(), archive.unread),
+        ("Old Releases", 1)
+    );
+    assert_eq!(archive.unread_names, vec![0..12]);
+
+    h.act(Action::SetChatFilter("a".to_owned()));
+    assert_eq!(h.session.chat_list_vm().archive, None);
+    h.act(Action::SetChatFilter(String::new()));
+    h.act(Action::ToggleArchiveFolder);
+    let vm = h.session.chat_list_vm();
+    assert_eq!((vm.archive, vm.inside), (None, Some("Archived chats")));
+    assert_eq!(vm.chats.len(), 1);
 }

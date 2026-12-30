@@ -111,6 +111,10 @@ fn look(panel: Panel, press: &Press) -> PanelLook {
             icon: Size::composer_icon(),
             padding: [Size::composer_button(); 2],
         },
+        (Panel::Chats, _) => PanelLook {
+            padding: [Size::search_button(); 2],
+            ..PanelLook::default()
+        },
         _ => PanelLook::default(),
     }
 }

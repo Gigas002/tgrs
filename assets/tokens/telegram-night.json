@@ -103,7 +103,8 @@
       "5": { "$type": "color", "$value": "{color.peer.5}", "$description": "the top of a picture without a photo, for the color 5" },
       "6": { "$type": "color", "$value": "{color.peer.6}", "$description": "the top of a picture without a photo, for the color 6" },
       "7": { "$type": "color", "$value": "{color.peer.7}", "$description": "the top of a picture without a photo, for the color 7" },
-      "8": { "$type": "color", "$value": "{color.peer.8}", "$description": "the top of a picture without a photo, for the color 8" }
+      "8": { "$type": "color", "$value": "{color.peer.8}", "$description": "the top of a picture without a photo, for the color 8" },
+      "archive": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind the icon of the archive, as a row over the chats" }
     },
     "avatarEnd": {
       "1": { "$type": "color", "$value": "{color.avatar.1}", "$description": "its bottom, for the color 1" },
@@ -234,7 +235,9 @@
       "paddingX": { "$type": "dimension", "$value": "14px", "$description": "at the sides of the text in the search box" },
       "paddingY": { "$type": "dimension", "$value": "7px", "$description": "over and under it" },
       "marginLeft": { "$type": "dimension", "$value": "12px", "$description": "from the search box of the chat list to its edge" },
-      "marginRight": { "$type": "dimension", "$value": "12px", "$description": "the same at its right" }
+      "marginRight": { "$type": "dimension", "$value": "12px", "$description": "the same at its right" },
+      "buttonGap": { "$type": "dimension", "$value": "2px", "$description": "between it and the buttons beside it" },
+      "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around the icons of those" }
     },
     "splitter": {
       "width": { "$type": "dimension", "$value": "4px", "$description": "between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is" }

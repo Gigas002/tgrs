@@ -130,6 +130,8 @@ icons! {
     Marker = "marker",
     /// The main menu.
     Menu = "menu",
+    /// A thinner, wider [`Self::Menu`].
+    MenuLight = "menu_light",
     /// More actions of a chat.
     More = "more",
     /// More actions of a message.

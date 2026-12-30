@@ -13,7 +13,10 @@ fn themed(file: &str) -> DemoApp {
 /// The numbers are those of Telegram Desktop's `.style` files.
 #[test]
 fn a_theme_measures_the_chat_list() {
-    let app = themed("base = 'tdesktop'");
+    let app = themed(
+        "base = 'tdesktop'\n[panels.folders]\nvisible = true\n[panels.chats]\nleft = []\n\
+         [chat_list]\narchive = 'folder'",
+    );
     // windowFiltersWidth
     let left = 72.0;
     // dialogsFilterPadding, 35 high in the middle of 54
@@ -36,4 +39,20 @@ fn a_panel_without_a_splitter_is_sized_at_its_edge() {
     let edge = x + width;
     app.drag((edge - 1.0, 400.0), (edge + 59.0, 400.0));
     assert_eq!(app.rect_of(ROW)[2], width + 60.0);
+}
+
+/// Regression: the archive was a folder in every theme.
+#[test]
+fn a_theme_puts_the_archive_over_the_chats() {
+    let mut app = themed("base = 'tdesktop'");
+    // dialogsMenuToggle, 40 wide between two dialogsFilterPadding, and then the search box
+    assert_eq!(app.rect_of("chats left 0"), [7.0, 7.0, 40.0, 40.0]);
+    assert_eq!(app.rect_of("input-chat-filter")[0], 54.0);
+    assert_eq!(app.rect_of("archive"), [0.0, 54.0, 300.0, 62.0]);
+    assert_eq!(app.rect_of(ROW)[1], 54.0 + 62.0);
+    app.click("Archived chats");
+    app.shows(&["Archived chats", "Archived release notes."]);
+    app.hides("You: Shared");
+    app.click_at((25.0, 27.0));
+    app.shows(&["You: Shared"]);
 }
