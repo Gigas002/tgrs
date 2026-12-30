@@ -9,6 +9,7 @@ use tgrs_i18n::t;
 use std::{
     collections::HashMap,
     sync::{Arc, mpsc::Receiver},
+    time::Duration,
 };
 
 use gpui::{
@@ -91,7 +92,7 @@ pub fn bind_app_keys(cx: &mut App) {
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// How often backend events are drained.
-const EVENT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
+const EVENT_POLL: Duration = Duration::from_millis(16);
 
 /// The text boxes, one per session [`Input`].
 pub(crate) struct Inputs {
@@ -267,14 +268,21 @@ impl TelegramApp {
             loop {
                 let mut batch = Vec::new();
                 while let Ok(ev) = ev_rx.try_recv() {
-                    batch.push(ev);
+                    batch.push(Action::Backend(ev));
                 }
                 let theme = themes.try_recv().ok();
+                let due = |this: &Self, _: &App| this.session.next_change() == Some(Duration::ZERO);
+                let Ok(due) = weak.read_with(cx, due) else {
+                    break;
+                };
+                if due {
+                    batch.push(Action::TimePassed);
+                }
                 if !batch.is_empty() || theme.is_some() {
                     let alive = weak
                         .update_in(cx, |this, window, cx| {
-                            for ev in batch {
-                                this.dispatch(Action::Backend(ev), cx);
+                            for action in batch {
+                                this.dispatch(action, cx);
                             }
                             if let Some(change) = theme {
                                 this.follow_theme(change, window, cx);

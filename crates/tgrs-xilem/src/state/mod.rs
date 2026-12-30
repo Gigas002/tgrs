@@ -5,6 +5,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, mpsc::Sender},
+    time::Duration,
 };
 
 use tgrs_app::{
@@ -82,8 +83,8 @@ pub enum XEvent {
     Background(PathBuf, ImageBrush),
     /// A keyboard shortcut was pressed.
     Shortcut(KeyPress),
-    /// Time to show an animation's next frame.
-    AnimationTick,
+    /// Time to show an animation's next frame, and to look what is over.
+    Tick,
     /// `theme.toml` was saved.
     Theme(Change),
 }
@@ -332,7 +333,10 @@ impl AppState {
                 }
             }
             XEvent::Theme(change) => self.follow_theme(change),
-            XEvent::AnimationTick => {
+            XEvent::Tick => {
+                if self.session.next_change() == Some(Duration::ZERO) {
+                    self.dispatch(Action::TimePassed);
+                }
                 if self.previews.values().any(|f| f.len() > 1) {
                     self.anim_tick = self.anim_tick.wrapping_add(1);
                 }

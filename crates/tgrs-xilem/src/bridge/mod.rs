@@ -12,8 +12,8 @@ use xilem::{ImageBrush, core::MessageProxy};
 
 use crate::state::{BackendChannels, Outgoing, XEvent};
 
-/// How often animations advance.
-const ANIMATION_TICK: std::time::Duration = std::time::Duration::from_millis(120);
+/// How often animations advance, and what goes away by itself is looked at.
+const TICK: std::time::Duration = std::time::Duration::from_millis(120);
 
 /// Passes commands and events between the app and the backend until the app goes away.
 pub async fn run_backend(
@@ -28,10 +28,10 @@ pub async fn run_backend(
 ) {
     let tick_proxy = proxy.clone();
     let tick_task = tokio::spawn(async move {
-        let mut interval = tokio::time::interval(ANIMATION_TICK);
+        let mut interval = tokio::time::interval(TICK);
         loop {
             interval.tick().await;
-            if tick_proxy.message(XEvent::AnimationTick).is_err() {
+            if tick_proxy.message(XEvent::Tick).is_err() {
                 break;
             }
         }
