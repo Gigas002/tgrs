@@ -2,10 +2,13 @@
 //! a popup in the TUI.
 
 use tgrs_assets::Icon;
-use tgrs_core::model::{ChatCommand, MessageEntry};
+use tgrs_core::model::{ChatCommand, ChatKind, ChatState, MessageEntry};
 use tgrs_i18n::t;
 
-use crate::session::{Action, ChatOp, Menu, MessageOp, Session, text_selection::TextSelection};
+use crate::{
+    session::{Action, ChatOp, Menu, MessageOp, Session, text_selection::TextSelection},
+    theme::icons::shared,
+};
 
 /// Reactions offered at the top of a message's menu.
 pub const QUICK_REACTIONS: [&str; 5] = ["👍", "❤️", "🔥", "🎉", "😂"];
@@ -51,24 +54,24 @@ fn danger(icon: Option<Icon>, label: impl Into<String>, action: Action) -> MenuI
     }
 }
 
-fn chat_command_icon(command: ChatCommand, muted: bool) -> Option<Icon> {
-    Some(match command {
-        ChatCommand::ToggleMute => {
-            if muted {
-                Icon::Bell
-            } else {
-                Icon::BellOff
-            }
-        }
+/// The icon of what `command` does to a chat in `state`.
+fn chat_command_icon(command: ChatCommand, state: &ChatState) -> Icon {
+    match command {
+        ChatCommand::ToggleMute if state.is_muted => Icon::Bell,
+        ChatCommand::ToggleMute => Icon::BellOff,
+        ChatCommand::TogglePin if state.is_pinned => Icon::Unpin,
         ChatCommand::TogglePin => Icon::Pin,
         ChatCommand::ToggleArchive => Icon::FolderArchive,
-        ChatCommand::ToggleRead => Icon::CheckDouble,
-        ChatCommand::ToggleBlock => Icon::Lock,
-        ChatCommand::Remove | ChatCommand::ClearHistory | ChatCommand::ClearHistoryForEveryone => {
-            Icon::Close
+        ChatCommand::ToggleRead if state.is_unread => Icon::Read,
+        ChatCommand::ToggleRead => Icon::Unread,
+        ChatCommand::ToggleBlock => Icon::Block,
+        ChatCommand::Remove if matches!(state.kind, ChatKind::Channel | ChatKind::Group) => {
+            Icon::Leave
         }
-        ChatCommand::Report => Icon::Info,
-    })
+        ChatCommand::Remove => Icon::Delete,
+        ChatCommand::ClearHistory | ChatCommand::ClearHistoryForEveryone => Icon::Clear,
+        ChatCommand::Report => Icon::Report,
+    }
 }
 
 /// `text` with its first letter in upper case.
@@ -84,7 +87,7 @@ impl Session {
     /// The open menu as drawn. Text selected with the mouse in the message it is of can be
     /// copied and quoted.
     pub fn menu_vm(&self) -> Option<MenuVm> {
-        Some(match self.menu? {
+        let mut vm = match self.menu? {
             Menu::Chat { chat_id } => self.chat_menu_vm(chat_id),
             Menu::Message { message_id, .. } => {
                 let msg = self.timeline.message(message_id)?;
@@ -100,17 +103,17 @@ impl Session {
                 #[cfg(feature = "scheduled-messages")]
                 {
                     items.push(item(
-                        Some(Icon::Return),
+                        Some(Icon::Schedule),
                         t!("composer-schedule-message"),
                         Action::Open(crate::session::Open::SchedulePrompt),
                     ));
                     items.push(item(
-                        Some(Icon::Info),
+                        Some(Icon::Calendar),
                         t!("composer-view-scheduled"),
                         Action::Open(crate::session::Open::ScheduledMessages),
                     ));
                     items.push(item(
-                        Some(Icon::Pin),
+                        Some(Icon::Stash),
                         t!("composer-stash-draft"),
                         Action::StashComposer,
                     ));
@@ -120,7 +123,21 @@ impl Session {
                     items,
                 }
             }
-        })
+        };
+        for item in &mut vm.items {
+            item.icon = item.icon.map(|icon| self.icon(icon));
+        }
+        Some(vm)
+    }
+
+    /// `icon`, or the one that stands for its thing while not each has its own.
+    pub(super) fn icon(&self, icon: Icon) -> Icon {
+        self.icon_or(icon, shared(icon))
+    }
+
+    /// `own` where each thing has an icon of its own, and `shared` elsewhere.
+    pub(super) const fn icon_or(&self, own: Icon, shared: Icon) -> Icon {
+        if self.config.own_icons { own } else { shared }
     }
 
     fn chat_menu_vm(&self, chat_id: i64) -> MenuVm {
@@ -128,17 +145,17 @@ impl Session {
         let op = |op: ChatOp| Action::Chat(op, chat_id);
         let mut items = Vec::new();
         if let Some(profile) = (chat_id != 0).then(|| op(ChatOp::Profile)) {
-            items.push(item(Some(Icon::Info), t!("menu-view-profile"), profile));
+            items.push(item(Some(Icon::About), t!("menu-view-profile"), profile));
         }
         #[cfg(feature = "timed-ttl")]
         if chat_id != 0 {
             items.push(item(
-                Some(Icon::BellOff),
+                Some(Icon::MuteFor),
                 t!("menu-mute-for"),
                 op(ChatOp::TimedMute),
             ));
             items.push(item(
-                Some(Icon::Lock),
+                Some(Icon::Timer),
                 t!("menu-auto-delete"),
                 op(ChatOp::AutoDelete),
             ));
@@ -149,7 +166,7 @@ impl Session {
             }
             let label = capitalized(command.label(&st));
             let action = Self::chat_command(chat_id, command);
-            let icon = chat_command_icon(command, st.is_muted);
+            let icon = Some(chat_command_icon(command, &st));
             items.push(match &action {
                 Action::Confirm { key, .. } if self.is_armed(key) => {
                     let label = t!("menu-once-more-to-confirm", label = command.label(&st));
@@ -163,12 +180,12 @@ impl Session {
             });
             if command == ChatCommand::TogglePin && st.is_pinned {
                 items.push(item(
-                    Some(Icon::Pin),
+                    Some(Icon::MoveUp),
                     t!("menu-move-pinned-up"),
                     op(ChatOp::MovePin(true)),
                 ));
                 items.push(item(
-                    Some(Icon::Pin),
+                    Some(Icon::MoveDown),
                     t!("menu-move-pinned-down"),
                     op(ChatOp::MovePin(false)),
                 ));
@@ -189,13 +206,13 @@ impl Session {
             .and_then(TextSelection::selected)
             .filter(|s| !s.trim().is_empty());
         let mut items = vec![item(
-            Some(Icon::Return),
+            Some(Icon::Reply),
             t!("menu-reply"),
             op(MessageOp::Reply),
         )];
         if let Some(sel) = selected {
             items.push(item(
-                Some(Icon::Return),
+                Some(Icon::Quote),
                 t!("menu-quote-reply"),
                 op(MessageOp::QuoteReply(sel.to_owned())),
             ));
@@ -203,12 +220,12 @@ impl Session {
         let full = msg.message_content_to_string();
         match selected {
             Some(sel) => items.push(item(
-                Some(Icon::Paste),
+                Some(Icon::Copy),
                 t!("menu-copy-selected-text"),
                 op(MessageOp::CopyText(sel.to_owned())),
             )),
             None if !full.is_empty() => items.push(item(
-                Some(Icon::Paste),
+                Some(Icon::Copy),
                 t!("menu-copy-text"),
                 op(MessageOp::Copy),
             )),
@@ -216,7 +233,7 @@ impl Session {
         }
         if msg.code_blocks_text().is_some() {
             items.push(item(
-                Some(Icon::Paste),
+                Some(Icon::Code),
                 t!("menu-copy-code"),
                 op(MessageOp::CopyCode),
             ));
@@ -237,7 +254,7 @@ impl Session {
             items.push(item(Some(Icon::Edit), t!("menu-edit"), op(MessageOp::Edit)));
             if msg.media().is_some() {
                 items.push(item(
-                    Some(Icon::Attach),
+                    Some(Icon::Replace),
                     t!("menu-replace-media"),
                     op(MessageOp::ReplaceMedia),
                 ));
@@ -252,7 +269,7 @@ impl Session {
         }
         if self.replied_here(msg).is_some() {
             items.push(item(
-                Some(Icon::Return),
+                Some(Icon::Jump),
                 t!("menu-go-to-replied-message"),
                 op(MessageOp::GoToReply),
             ));
@@ -266,7 +283,11 @@ impl Session {
         }
         items.extend([
             item(
-                Some(Icon::Pin),
+                Some(if msg.is_pinned() {
+                    Icon::Unpin
+                } else {
+                    Icon::Pin
+                }),
                 if msg.is_pinned() {
                     t!("menu-unpin")
                 } else {
@@ -278,7 +299,7 @@ impl Session {
                     op(MessageOp::PinPrompt)
                 },
             ),
-            item(Some(Icon::Check), t!("menu-select"), op(MessageOp::Select)),
+            item(Some(Icon::Select), t!("menu-select"), op(MessageOp::Select)),
             item(
                 Some(Icon::Link),
                 t!("menu-copy-message-link"),
@@ -292,7 +313,7 @@ impl Session {
         ]);
         if let Some(media) = msg.media() {
             items.push(item(
-                Some(Icon::Link),
+                Some(Icon::Photo),
                 t!("menu-open-media"),
                 op(MessageOp::OpenMedia),
             ));
@@ -308,27 +329,27 @@ impl Session {
                     | tgrs_core::model::MediaKind::Animation
             ) {
                 items.push(item(
-                    Some(Icon::Paste),
+                    Some(Icon::Copy),
                     t!("menu-copy-image"),
                     op(MessageOp::CopyImage),
                 ));
             }
             if !media.suggested_file_name().is_empty() {
                 items.push(item(
-                    Some(Icon::Paste),
+                    Some(Icon::Copy),
                     t!("menu-copy-filename"),
                     op(MessageOp::CopyFilename),
                 ));
             }
             items.push(item(
-                Some(Icon::FolderAll),
+                Some(Icon::Folder),
                 t!("menu-show-in-folder"),
                 op(MessageOp::ShowInFolder),
             ));
         }
         if !self.is_own(msg) {
             items.push(item(
-                Some(Icon::Info),
+                Some(Icon::Report),
                 t!("menu-report"),
                 op(MessageOp::Report),
             ));
@@ -345,25 +366,25 @@ impl Session {
         if let Some(contact) = msg.contact() {
             if contact.user_id != 0 {
                 items.push(item(
-                    Some(Icon::FolderPersonal),
+                    Some(Icon::Chat),
                     t!("menu-open-contact-chat"),
                     op(MessageOp::OpenContactChat),
                 ));
             }
             items.push(item(
-                Some(Icon::FolderPersonal),
+                Some(Icon::AddContact),
                 t!("menu-add-contact"),
                 op(MessageOp::AddContactFromMessage),
             ));
         }
         items.extend([
             danger(
-                Some(Icon::Close),
+                Some(Icon::Delete),
                 t!("menu-delete-for-me"),
                 op(MessageOp::Delete(false)),
             ),
             danger(
-                Some(Icon::Close),
+                Some(Icon::Delete),
                 t!("menu-delete-for-everyone"),
                 op(MessageOp::Delete(true)),
             ),

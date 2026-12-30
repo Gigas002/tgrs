@@ -1,6 +1,6 @@
 //! `[icons]`: other pictures for the icons.
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, path::Path, sync::Arc};
 
 use tgrs_assets::Icon;
 
@@ -14,8 +14,17 @@ mod tests;
 const MAX_SVG: u64 = 64 * 1024;
 
 /// `[icons]`: the drawing of each icon.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Icons(HashMap<Icon, Drawing>);
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Icons {
+    /// The icons drawn in another way.
+    drawings: HashMap<Icon, Drawing>,
+    /// `own`: in menus and drawers each thing has an icon of its own; without it, some share
+    /// one ([`shared`]).
+    pub own: bool,
+    /// `line_width`: how wide the lines of the other icons are, in one 24 wide; as drawn if
+    /// `None`.
+    line_width: Option<f32>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Drawing {
@@ -27,11 +36,12 @@ enum Drawing {
 
 impl Icons {
     /// The SVG of `icon`.
-    pub fn svg(&self, icon: Icon) -> &str {
-        match self.0.get(&icon) {
-            None => icon.svg(),
-            Some(Drawing::Of(other)) => other.svg(),
-            Some(Drawing::Own(svg)) => svg,
+    pub fn svg(&self, icon: Icon) -> Cow<'_, str> {
+        match (self.drawings.get(&icon), self.line_width) {
+            (Some(Drawing::Of(other)), _) => Cow::Borrowed(other.svg()),
+            (Some(Drawing::Own(svg)), _) => Cow::Borrowed(svg),
+            (None, Some(width)) => with_lines(icon.svg(), width),
+            (None, None) => Cow::Borrowed(icon.svg()),
         }
     }
 
@@ -46,6 +56,18 @@ impl Icons {
         let named = |name: &str| Icon::ALL.iter().copied().find(|icon| icon.name() == name);
         for (name, value) in fields {
             let entry = format!("[icons] {name}");
+            match name.as_str() {
+                "own" => {
+                    self.own = reader.flag(&entry, value).unwrap_or(self.own);
+                    continue;
+                }
+                "line_width" => {
+                    let width = reader.number(&entry, value, 0.5, 4.0);
+                    self.line_width = width.or(self.line_width);
+                    continue;
+                }
+                _ => {}
+            }
             let Some(icon) = named(name) else {
                 reader.skip(&entry, "is unknown");
                 continue;
@@ -63,11 +85,49 @@ impl Icons {
             };
             match drawing {
                 Ok(drawing) => {
-                    self.0.insert(icon, drawing);
+                    self.drawings.insert(icon, drawing);
                 }
                 Err(why) => reader.skip(&entry, &why),
             }
         }
+    }
+}
+
+/// The icon that stands for the thing of `icon` as long as not each has its own.
+pub const fn shared(icon: Icon) -> Icon {
+    match icon {
+        Icon::Reply | Icon::Quote | Icon::Jump | Icon::Schedule => Icon::Return,
+        Icon::Copy | Icon::Code => Icon::Paste,
+        Icon::Replace => Icon::Attach,
+        Icon::Photo | Icon::Username | Icon::Globe => Icon::Link,
+        Icon::Folder => Icon::FolderAll,
+        Icon::Select => Icon::Check,
+        Icon::About | Icon::Report | Icon::Calendar | Icon::Keyboard => Icon::Info,
+        Icon::Unpin | Icon::MoveUp | Icon::MoveDown | Icon::Saved | Icon::Stash => Icon::Pin,
+        Icon::Profile | Icon::Contacts | Icon::AddContact | Icon::Chat => Icon::FolderPersonal,
+        Icon::Delete | Icon::Leave | Icon::Clear => Icon::Close,
+        Icon::MuteFor => Icon::BellOff,
+        Icon::Read | Icon::Unread => Icon::CheckDouble,
+        Icon::Timer => Icon::Lock,
+        Icon::Settings | Icon::Advanced => Icon::More,
+        Icon::Birthday | Icon::Palette => Icon::Edit,
+        Icon::Question => Icon::Topics,
+        Icon::Devices => Icon::Online,
+        Icon::Storage => Icon::FolderArchive,
+        other => other,
+    }
+}
+
+/// `svg` with the lines it is drawn in `width` wide; one of areas is as it was.
+fn with_lines(svg: &str, width: f32) -> Cow<'_, str> {
+    const ATTRIBUTE: &str = "stroke-width=\"";
+    let place = svg.find(ATTRIBUTE).and_then(|at| {
+        let start = at + ATTRIBUTE.len();
+        Some(start..start + svg[start..].find('"')?)
+    });
+    match place {
+        Some(place) => format!("{}{width}{}", &svg[..place.start], &svg[place.end..]).into(),
+        None => Cow::Borrowed(svg),
     }
 }
 

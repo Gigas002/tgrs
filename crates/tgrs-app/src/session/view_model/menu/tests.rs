@@ -93,3 +93,23 @@ fn send_menu_sends_silently_without_toggling_persistent_silent_mode() {
     assert!(!h.session.composer.silent);
     assert!(h.session.menu.is_none());
 }
+
+#[test]
+fn a_theme_gives_each_thing_in_a_menu_its_own_icon() {
+    let icons = |own: bool| {
+        let mut h = Harness::new();
+        h.session.config.own_icons = own;
+        h.act(Action::OpenMenu(Menu::Chat {
+            chat_id: CHAT_ALICE,
+        }));
+        let items = h.session.menu_vm().unwrap().items;
+        let icons: Vec<_> = items.iter().filter_map(|item| item.icon).collect();
+        icons
+    };
+    let (usual, own) = (icons(false), icons(true));
+    assert!(usual.iter().all(|&icon| shared(icon) == icon), "{usual:?}");
+    assert!(own.contains(&Icon::Delete) && !usual.contains(&Icon::Delete));
+    for (at, icon) in own.iter().enumerate() {
+        assert!(!own[..at].contains(icon), "{icon:?} in {own:?}");
+    }
+}

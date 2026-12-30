@@ -291,15 +291,25 @@
 
 # Other pictures for the icons (tgrs-rune only): the name of another one, or an SVG file whose
 # parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
-# directory. The names are those of assets/icons, without .svg: attach, attach_light, back, bell,
-# bell_off, bot, check, check_double, check_double_light, check_light, checkbox_off, checkbox_on,
-# circle, close, down, download, edit, emoji, emoji_light, expand, eye, eye_off, folder_all,
-# folder_all_filled, folder_archive, folder_archive_filled, folder_channels,
-# folder_channels_filled, folder_groups, folder_groups_filled, folder_personal,
-# folder_personal_filled, folder_unread, folder_unread_filled, forward, info, link, lock, mark,
-# marker, menu, menu_light, more, more_horizontal, more_large, online, paste, pause, pin,
-# pin_filled, return, search, search_light, send, star, topics.
+# directory. The names are those of assets/icons, without .svg: about, add_contact, advanced,
+# attach, attach_light, back, bell, bell_off, birthday, block, bot, calendar, chat, check,
+# check_double, check_double_light, check_light, checkbox_off, checkbox_on, circle, clear,
+# close, code, contacts, copy, delete, devices, down, download, edit, emoji, emoji_light,
+# expand, eye, eye_off, file, folder, folder_all, folder_all_filled, folder_archive,
+# folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
+# folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
+# folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock, mark,
+# marker, menu, menu_light, more, more_horizontal, more_large, move_down, move_up, music,
+# mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, profile, qr_code,
+# question, quote, read, replace, reply, report, return, saved, schedule, search, search_light,
+# select, send, settings, star, stash, storage, timer, topics, unpin, unread, username, video,
+# voice.
 # [icons]
+# Each thing in a menu has an icon of its own; without it some share one, such as the pin for
+# saved messages.
+# own = false
+# How wide the lines of the icons without an entry here are, in one 24 wide (drawn: about 1.9).
+#   line_width = 1.5
 #   pin = "pin_filled"
 #   send = "~/Pictures/plane.svg"
 

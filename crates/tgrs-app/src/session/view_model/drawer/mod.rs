@@ -370,6 +370,14 @@ impl Session {
 
     /// The open overlay as drawn; `None` when no overlay is open.
     pub fn drawer_vm(&self) -> Option<DrawerVm> {
+        let mut vm = self.overlay_vm()?;
+        for row in vm.bulk.iter_mut().chain(&mut vm.rows) {
+            row.icon = row.icon.map(|icon| self.icon(icon));
+        }
+        Some(vm)
+    }
+
+    fn overlay_vm(&self) -> Option<DrawerVm> {
         Some(match &self.overlay {
             Overlay::None => return None,
             Overlay::MainMenu => self.main_menu_vm(),
@@ -1125,7 +1133,7 @@ impl Session {
                     hint: "",
                 });
                 d.bulk = Some(DrawerRow::with_icon(
-                    Icon::FolderPersonal,
+                    Icon::AddContact,
                     t!("drawer-add-contact"),
                     t!("drawer-add-contact-hint"),
                     Some(Action::Open(Open::AddContact)),
@@ -1311,7 +1319,7 @@ impl Session {
                         d.bulk = Some(self.confirmed(
                             "disconnect-all-web",
                             DrawerRow::with_icon(
-                                Icon::Close,
+                                self.icon_or(Icon::Block, Icon::Close),
                                 t!("drawer-disconnect-all-websites"),
                                 "",
                                 cmd(BackendCommand::DisconnectAllWebSessions),
@@ -1347,7 +1355,7 @@ impl Session {
                 d.subtitle = link.clone();
                 d.qr = self.qr().cloned();
                 d.rows.push(DrawerRow::with_icon(
-                    Icon::Link,
+                    self.icon_or(Icon::Copy, Icon::Link),
                     t!("drawer-profile-qr-copy"),
                     link.clone(),
                     cmd(BackendCommand::CopyText(link.clone())),
@@ -1395,7 +1403,7 @@ impl Session {
                 let mut d = DrawerVm::titled(t!("drawer-cloud-themes"));
                 d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
                 d.bulk = Some(DrawerRow::with_icon(
-                    Icon::Edit,
+                    Icon::Palette,
                     t!("drawer-create-cloud-theme"),
                     t!("drawer-create-cloud-theme-hint"),
                     Some(Action::Open(Open::CloudThemeEditor(None))),
@@ -1504,27 +1512,27 @@ impl Session {
         let open = |o: Open| Some(Action::Open(o));
         d.rows = vec![
             DrawerRow::with_icon(
-                Icon::FolderPersonal,
+                Icon::Profile,
                 t!("drawer-my-profile"),
                 t!("drawer-how-others-see-you"),
                 open(Open::Profile(self.store.me())),
             ),
             DrawerRow::with_icon(
-                Icon::Pin,
+                Icon::Saved,
                 t!("drawer-saved-messages"),
                 t!("drawer-your-cloud-notes"),
                 Some(Action::OpenSavedMessages),
             ),
             #[cfg(feature = "contacts")]
             DrawerRow::with_icon(
-                Icon::FolderPersonal,
+                Icon::Contacts,
                 t!("drawer-contacts"),
                 t!("drawer-contacts-hint"),
                 open(Open::Contacts),
             ),
             #[cfg(feature = "scheduled-messages")]
             DrawerRow::with_icon(
-                Icon::Pin,
+                Icon::Stash,
                 t!("drawer-stash"),
                 t!("drawer-stash-hint"),
                 open(Open::Stash),
@@ -1536,7 +1544,7 @@ impl Session {
                 open(Open::GlobalSearch),
             ),
             DrawerRow::with_icon(
-                Icon::Link,
+                Icon::Username,
                 t!("drawer-find-username"),
                 t!("drawer-open-a-public-chat-or"),
                 open(Open::FindChat),
@@ -1548,7 +1556,7 @@ impl Session {
                 open(Open::Downloads),
             ),
             DrawerRow::with_icon(
-                Icon::More,
+                Icon::Settings,
                 t!("drawer-settings"),
                 t!("drawer-settings-hint"),
                 open(Open::Settings(SettingsPage::Root)),
@@ -1573,7 +1581,7 @@ impl Session {
                     ),
                     #[cfg(feature = "extended-profile")]
                     DrawerRow::with_icon(
-                        Icon::Edit,
+                        Icon::Birthday,
                         t!("drawer-extended-profile"),
                         t!("drawer-extended-profile-hint"),
                         open(Open::ExtendedProfileEditor),
@@ -1591,14 +1599,14 @@ impl Session {
                         open(Open::Settings(SettingsPage::PrivacyAndSecurity)),
                     ),
                     DrawerRow::with_icon(
-                        Icon::More,
+                        Icon::Advanced,
                         t!("drawer-advanced"),
                         t!("drawer-advanced-hint"),
                         open(Open::Settings(SettingsPage::Advanced)),
                     ),
                     #[cfg(feature = "tdesktop-theme")]
                     DrawerRow::with_icon(
-                        Icon::Edit,
+                        Icon::Palette,
                         t!("drawer-cloud-themes"),
                         t!("drawer-cloud-themes-hint"),
                         open(Open::CloudThemes),
@@ -1610,7 +1618,7 @@ impl Session {
                         Action::ToggleSendWithCtrlEnter,
                     ),
                     DrawerRow::with_icon(
-                        Icon::Info,
+                        Icon::Keyboard,
                         t!("drawer-shortcuts-guide"),
                         t!("drawer-keyboard-and-mouse-reference"),
                         open(Open::CommandGuide),
@@ -1618,7 +1626,7 @@ impl Session {
                     self.confirmed(
                         "log-out",
                         DrawerRow::with_icon(
-                            Icon::Close,
+                            Icon::Leave,
                             t!("drawer-log-out"),
                             t!("drawer-log-out-hint"),
                             Some(Action::Command(BackendCommand::LogOut)),
@@ -1637,25 +1645,25 @@ impl Session {
                 let mut d = DrawerVm::titled(t!("drawer-settings"));
                 d.rows = vec![
                     DrawerRow::with_icon(
-                        Icon::Link,
+                        Icon::Globe,
                         t!("drawer-connection"),
                         connection,
                         command(BackendCommand::OpenOwnFile(OwnFile::Config)),
                     ),
                     DrawerRow::with_icon(
-                        Icon::Edit,
+                        Icon::Palette,
                         t!("drawer-theme"),
                         t!("drawer-theme-hint"),
                         command(BackendCommand::OpenOwnFile(OwnFile::Theme)),
                     ),
                     DrawerRow::with_icon(
-                        Icon::Info,
+                        Icon::Keyboard,
                         t!("drawer-shortcuts-guide"),
                         t!("drawer-keyboard-and-mouse-reference"),
                         open(Open::CommandGuide),
                     ),
                     DrawerRow::with_icon(
-                        Icon::Topics,
+                        Icon::Question,
                         t!("drawer-faq"),
                         FAQ,
                         command(BackendCommand::OpenUrl(FAQ.to_owned())),
@@ -1674,27 +1682,27 @@ impl Session {
                         open(Open::Privacy),
                     ),
                     DrawerRow::with_icon(
-                        Icon::Close,
+                        self.icon_or(Icon::Block, Icon::Close),
                         t!("drawer-blocked-users"),
                         t!("drawer-manage-blocked-senders"),
                         open(Open::BlockedList),
                     ),
                     DrawerRow::with_icon(
-                        Icon::Online,
+                        Icon::Devices,
                         t!("drawer-active-sessions"),
                         t!("drawer-view-and-terminate-devices"),
                         open(Open::Sessions),
                     ),
                     #[cfg(feature = "timed-ttl")]
                     DrawerRow::with_icon(
-                        Icon::Lock,
+                        Icon::Timer,
                         t!("drawer-ttl-settings"),
                         t!("drawer-ttl-settings-hint"),
                         open(Open::TtlSettings),
                     ),
                     #[cfg(feature = "extended-profile")]
                     DrawerRow::with_icon(
-                        Icon::Link,
+                        Icon::Globe,
                         t!("drawer-web-sessions"),
                         t!("drawer-web-sessions-hint"),
                         open(Open::WebSessions),
@@ -1714,7 +1722,7 @@ impl Session {
                 d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
                 d.rows = vec![
                     DrawerRow::with_icon(
-                        Icon::FolderArchive,
+                        Icon::Storage,
                         t!("drawer-storage-cache"),
                         t!("drawer-inspect-and-clear-the-tdlib"),
                         open(Open::Storage),

@@ -174,6 +174,8 @@ pub struct SessionConfig {
     pub statuses: Statuses,
     /// What the rows of the chat list tell: the theme's `[chat_list]`.
     pub chat_list: ChatList,
+    /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
+    pub own_icons: bool,
 }
 
 impl SessionConfig {
@@ -197,6 +199,7 @@ impl SessionConfig {
             self.sender_names = theme.chat.sender_names;
             self.statuses = theme.chat.statuses;
             self.chat_list = theme.chat_list;
+            self.own_icons = theme.icons.own;
         }
     }
 }

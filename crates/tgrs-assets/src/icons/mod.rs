@@ -48,6 +48,12 @@ macro_rules! icons {
 }
 
 icons! {
+    /// What there is to know about a chat.
+    About = "about",
+    /// Add someone to the contacts.
+    AddContact = "add_contact",
+    /// More settings.
+    Advanced = "advanced",
     /// Attach a file.
     Attach = "attach",
     /// A thinner [`Self::Attach`].
@@ -58,8 +64,16 @@ icons! {
     Bell = "bell",
     /// Muted, or the next message is silent.
     BellOff = "bell_off",
+    /// A birthday, and the rest of a profile.
+    Birthday = "birthday",
+    /// Block someone.
+    Block = "block",
     /// A bot.
     Bot = "bot",
+    /// What will be sent later.
+    Calendar = "calendar",
+    /// To the messages.
+    Chat = "chat",
     /// Done, or chosen.
     Check = "check",
     /// Read by the recipient.
@@ -74,8 +88,20 @@ icons! {
     CheckboxOn = "checkbox_on",
     /// A message that can be selected.
     Circle = "circle",
+    /// Clear a chat.
+    Clear = "clear",
     /// Close or cancel.
     Close = "close",
+    /// Code.
+    Code = "code",
+    /// The contacts.
+    Contacts = "contacts",
+    /// Copy.
+    Copy = "copy",
+    /// Delete.
+    Delete = "delete",
+    /// The devices tgrs and others are signed in on.
+    Devices = "devices",
     /// To the latest messages.
     Down = "down",
     /// Downloading.
@@ -92,6 +118,10 @@ icons! {
     Eye = "eye",
     /// Hide a password.
     EyeOff = "eye_off",
+    /// A file.
+    File = "file",
+    /// A folder of files.
+    Folder = "folder",
     /// All chats.
     FolderAll = "folder_all",
     /// All chats, filled.
@@ -118,8 +148,18 @@ icons! {
     FolderUnreadFilled = "folder_unread_filled",
     /// Forwarded, or a quoted reply.
     Forward = "forward",
+    /// A GIF.
+    Gif = "gif",
+    /// The web.
+    Globe = "globe",
     /// The panel about the chat.
     Info = "info",
+    /// To a message further up.
+    Jump = "jump",
+    /// The keyboard.
+    Keyboard = "keyboard",
+    /// Leave, or sign out.
+    Leave = "leave",
     /// A link.
     Link = "link",
     /// Closed: nothing can be written.
@@ -138,28 +178,82 @@ icons! {
     MoreHorizontal = "more_horizontal",
     /// A larger [`Self::More`].
     MoreLarge = "more_large",
+    /// Further down.
+    MoveDown = "move_down",
+    /// Further up.
+    MoveUp = "move_up",
+    /// Music.
+    Music = "music",
+    /// No sound for a while.
+    MuteFor = "mute_for",
+    /// Dark colors.
+    Night = "night",
     /// Online.
     Online = "online",
+    /// Colors.
+    Palette = "palette",
     /// Attach what is on the clipboard.
     Paste = "paste",
     /// Paused.
     Pause = "pause",
+    /// A photo.
+    Photo = "photo",
     /// Pinned.
     Pin = "pin",
     /// Pinned, filled.
     PinFilled = "pin_filled",
+    /// A profile.
+    Profile = "profile",
+    /// A QR code.
+    QrCode = "qr_code",
+    /// Questions and answers.
+    Question = "question",
+    /// Quote a part of a message.
+    Quote = "quote",
+    /// Mark as read.
+    Read = "read",
+    /// Put something else in its place.
+    Replace = "replace",
+    /// Reply.
+    Reply = "reply",
+    /// Report to Telegram.
+    Report = "report",
     /// Back to where a jump started.
     Return = "return",
+    /// Saved messages.
+    Saved = "saved",
+    /// Send later.
+    Schedule = "schedule",
     /// Search.
     Search = "search",
     /// A [`Self::Search`] with a longer handle.
     SearchLight = "search_light",
+    /// Select.
+    Select = "select",
     /// Send.
     Send = "send",
+    /// Settings.
+    Settings = "settings",
     /// Custom-emoji reaction mark.
     Star = "star",
+    /// Drafts put aside.
+    Stash = "stash",
+    /// What is kept on this computer.
+    Storage = "storage",
+    /// Messages that go away.
+    Timer = "timer",
     /// Topics of a forum.
     Topics = "topics",
+    /// No longer pinned.
+    Unpin = "unpin",
+    /// Mark as unread.
+    Unread = "unread",
+    /// A username.
+    Username = "username",
+    /// A video.
+    Video = "video",
+    /// A voice message.
+    Voice = "voice",
 }
 
 impl Icon {

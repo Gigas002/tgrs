@@ -28,3 +28,28 @@ fn a_wrong_icon_keeps_its_drawing() {
     assert_eq!(theme.icons, Icons::default());
     assert_eq!(warnings.len(), 5, "{warnings:?}");
 }
+
+#[test]
+fn lines_are_as_wide_as_the_theme_says() {
+    let dir = tempfile::tempdir().unwrap();
+    let mine = r#"<svg stroke-width="3"/>"#;
+    std::fs::write(dir.path().join("my.svg"), mine).unwrap();
+    let file = "[icons]\nown = true\nline_width = 1.5\nbell = 'my.svg'\npin = 'back'";
+    let (theme, warnings) = read(file, dir.path());
+    assert_eq!(warnings, [""; 0]);
+    assert!(theme.icons.own);
+    let lock = theme.icons.svg(Icon::Lock);
+    assert!(lock.contains(r#"stroke-width="1.5""#), "{lock}");
+    assert_eq!(lock.matches("stroke-width").count(), 1);
+    // Areas have no lines, and a drawing that was chosen is as it is
+    assert_eq!(theme.icons.svg(Icon::Pin), Icon::Back.svg());
+    assert_eq!(theme.icons.svg(Icon::PinFilled), Icon::PinFilled.svg());
+    assert_eq!(theme.icons.svg(Icon::Bell), mine);
+}
+
+#[test]
+fn a_shared_icon_stands_for_itself() {
+    for icon in Icon::ALL {
+        assert_eq!(shared(shared(*icon)), shared(*icon), "{icon:?}");
+    }
+}

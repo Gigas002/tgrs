@@ -195,6 +195,8 @@ margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
 
 [icons]
+own = true
+line_width = 1.5                      # Resources/icons/menu
 attach = "attach_light"               # tgrs's own drawings in their manner
 check = "check_light"
 check_double = "check_double_light"

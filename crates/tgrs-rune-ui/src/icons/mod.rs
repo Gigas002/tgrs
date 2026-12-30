@@ -16,9 +16,10 @@ thread_local! {
 /// Takes the icons: a path like `icons/send.svg` and the SVG of each. Has to run before any
 /// is drawn, on the same thread; what is drawn after another call has its icons. One that
 /// can't be drawn is as it was.
-pub fn install_icons<'a>(icons: impl IntoIterator<Item = (&'static str, &'a str)>) {
+pub fn install_icons<S: AsRef<str>>(icons: impl IntoIterator<Item = (&'static str, S)>) {
     ICONS.with_borrow_mut(|installed| {
         for (path, svg) in icons {
+            let svg = svg.as_ref();
             if installed.get(path).is_some_and(|(before, _)| before == svg) {
                 continue;
             }
