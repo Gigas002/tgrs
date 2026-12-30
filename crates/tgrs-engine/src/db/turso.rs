@@ -916,6 +916,9 @@ impl TursoStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let key = self.key();
         let needle = query.to_lowercase();
         let mut rows = match chat_id {

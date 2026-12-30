@@ -117,7 +117,7 @@ pub struct Client {
     requests: Requests,
     params: TdParams,
     auth_rx: UnboundedReceiver<AuthorizationState>,
-    auth_tx: UnboundedSender<AuthorizationState>,
+    auth_tx: Option<UnboundedSender<AuthorizationState>>,
     have_authorization: bool,
     /// Whether the database was opened with [`TdParams::database_encryption_key`].
     database_encrypted: bool,
@@ -137,7 +137,7 @@ impl Client {
             requests: Requests { client_id, store },
             params,
             auth_rx,
-            auth_tx,
+            auth_tx: Some(auth_tx),
             have_authorization: false,
             database_encrypted: false,
             can_quit: Arc::new(AtomicBool::new(false)),
@@ -178,12 +178,14 @@ impl Client {
 
     /// Starts the TDLib update loop; changes are announced on `notify`.
     pub fn start(&mut self, notify: UnboundedSender<Notification>) {
-        self.updates = Some(tokio::spawn(updates::run(
-            Arc::clone(&self.store),
-            self.auth_tx.clone(),
-            Arc::clone(&self.can_quit),
-            notify,
-        )));
+        if let Some(auth_tx) = self.auth_tx.take() {
+            self.updates = Some(tokio::spawn(updates::run(
+                Arc::clone(&self.store),
+                auth_tx,
+                Arc::clone(&self.can_quit),
+                notify,
+            )));
+        }
     }
 
     /// Waits for the update loop to finish after the client was closed.
@@ -192,6 +194,8 @@ impl Client {
     /// and drains remaining authorization updates first so TDLib's background
     /// threads stop cleanly before process exit.
     pub async fn join(&mut self) {
+        // Drop any unstarted sender so `auth_rx.recv()` can never hang forever.
+        self.auth_tx = None;
         if !self.can_quit.load(Ordering::Acquire) && self.updates.is_some() {
             self.close().await;
             while let Some(state) = self.auth_rx.recv().await {
@@ -2191,11 +2195,7 @@ impl Requests {
         spec: tgrs_core::model::ScheduleSpec,
     ) -> Result<MessageEntry, TdError> {
         let formatted = self.parse_formatted_text(text).await;
-        let content = InputMessageContent::InputMessageText(tdlib_rs::types::InputMessageText {
-            text: formatted,
-            link_preview_options: None,
-            clear_draft: true,
-        });
+        let content = text_content_with_preview(formatted, to.link_preview);
         let scheduling_state = match spec {
             tgrs_core::model::ScheduleSpec::At(ts) => {
                 tdlib_rs::enums::MessageSchedulingState::SendAtDate(
@@ -2245,7 +2245,13 @@ impl Requests {
             .into_iter()
             .flatten()
             .map(|m| {
-                let schedule_date = m.date;
+                let schedule_date = match &m.scheduling_state {
+                    Some(tdlib_rs::enums::MessageSchedulingState::SendAtDate(d)) => d.send_date,
+                    Some(tdlib_rs::enums::MessageSchedulingState::SendWhenOnline) => {
+                        tgrs_core::model::SEND_WHEN_ONLINE
+                    }
+                    _ => m.date,
+                };
                 tgrs_core::model::ScheduledMessageEntry {
                     message: message_entry_from_td(&m),
                     schedule_date,
@@ -2371,7 +2377,7 @@ impl Requests {
     /// Sets or clears the user's profile accent color.
     #[cfg(feature = "extended-profile")]
     pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), TdError> {
-        functions::set_accent_color(color_id.unwrap_or(0), 0, self.client_id)
+        functions::set_profile_accent_color(color_id.unwrap_or(-1), 0, self.client_id)
             .await
             .client_err()
     }

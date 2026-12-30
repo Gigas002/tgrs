@@ -124,3 +124,13 @@ fn tdlib_capabilities_do_not_advertise_secret_chats() {
     assert!(!caps.secret_chats);
     assert!(caps.tdlib_logging);
 }
+
+#[test]
+fn custom_emoji_reaction_uses_core_placeholder_constant() {
+    let emoji = crate::convert::reaction_emoji(&tdlib_rs::enums::ReactionType::CustomEmoji(
+        tdlib_rs::types::ReactionTypeCustomEmoji {
+            custom_emoji_id: 42,
+        },
+    ));
+    assert_eq!(emoji, tgrs_core::model::Reaction::CUSTOM);
+}

@@ -264,6 +264,9 @@ impl MemoryStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let needle = query.to_lowercase();
         let inner = self.inner.lock().unwrap();
         let mut out = Vec::new();

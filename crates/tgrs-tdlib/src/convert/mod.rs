@@ -6,7 +6,6 @@ pub mod inline_query;
 pub mod message;
 pub mod moderation;
 pub mod notification_settings;
-pub mod ordered_chat;
 pub mod privacy;
 pub mod profile;
 pub mod records;
@@ -30,7 +29,6 @@ pub use notification_settings::{
     apply_chat_option, apply_scope_option, chat_settings_from_td, scope_settings_from_td,
     scope_to_td,
 };
-pub use ordered_chat::OrderedChat;
 pub use privacy::{privacy_rules_from_td, privacy_rules_to_td, privacy_setting_to_td};
 pub use profile::{birthdate_text, user_status_text};
 pub use records::{

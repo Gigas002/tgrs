@@ -33,7 +33,7 @@ pub fn media_file_from_td(file: &tdlib_rs::types::File) -> MediaFile {
 pub fn reaction_emoji(reaction: &ReactionType) -> String {
     match reaction {
         ReactionType::Emoji(e) => e.emoji.clone(),
-        ReactionType::CustomEmoji(_) => "✨".to_owned(),
+        ReactionType::CustomEmoji(_) => Reaction::CUSTOM.to_owned(),
         ReactionType::Paid => "⭐".to_owned(),
     }
 }

@@ -115,7 +115,7 @@ impl GrammersTransport {
             .map_err(|err| ClientError::new(500, err.to_string()))
     }
 
-    fn convert(
+    pub(super) fn convert(
         &self,
         updates: Vec<tl::enums::Update>,
         users: &[tl::enums::User],

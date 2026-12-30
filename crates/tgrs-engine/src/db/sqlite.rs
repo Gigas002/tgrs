@@ -758,6 +758,9 @@ impl SqliteStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let key = self.key();
         let needle = query.to_lowercase();
         let conn = self.conn.lock().unwrap();

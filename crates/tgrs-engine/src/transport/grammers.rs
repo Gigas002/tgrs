@@ -206,10 +206,12 @@ impl EngineSessionAdapter {
     }
 
     /// Seeds a decrypted 256-byte MTProto auth key into `dc_id`'s cached [`DcOption`].
-    pub async fn seed_auth_key(
+    /// When `set_home` is true, also updates the session's `home_dc_id` to `dc_id`.
+    pub async fn seed_auth_key_ex(
         &self,
         dc_id: i32,
         auth_key: &[u8],
+        set_home: bool,
     ) -> Result<(), EngineSessionError> {
         let key: [u8; 256] = auth_key.try_into().map_err(|_| {
             EngineSessionError(format!("invalid auth key length: {}", auth_key.len()))
@@ -222,8 +224,19 @@ impl EngineSessionAdapter {
         });
         opt.auth_key = Some(key);
         self.memory.set_dc_option(&opt).await?;
-        self.memory.set_home_dc_id(dc_id).await?;
+        if set_home {
+            self.memory.set_home_dc_id(dc_id).await?;
+        }
         Ok(())
+    }
+
+    /// Seeds a decrypted 256-byte MTProto auth key into `dc_id` and marks it as home DC.
+    pub async fn seed_auth_key(
+        &self,
+        dc_id: i32,
+        auth_key: &[u8],
+    ) -> Result<(), EngineSessionError> {
+        self.seed_auth_key_ex(dc_id, auth_key, true).await
     }
 
     /// Clears any cached auth key for `dc_id` (used when Telegram rejects a stale key with `-404`).
@@ -915,7 +928,14 @@ impl GrammersTransport {
         client: &GrammersClient,
         auth: tl::types::auth::Authorization,
     ) -> Result<AuthChallenge, ClientError> {
-        let user_enum = auth.user;
+        self.finish_authorized_user(client, auth.user).await
+    }
+
+    async fn finish_authorized_user(
+        &self,
+        client: &GrammersClient,
+        user_enum: tl::enums::User,
+    ) -> Result<AuthChallenge, ClientError> {
         self.remember_users(std::slice::from_ref(&user_enum));
         if let tl::enums::User::User(ref u) = user_enum {
             let _ = self
@@ -1042,7 +1062,7 @@ impl MtprotoTransport for GrammersTransport {
                             self.session.db.load_auth_key(other_dc, &current_key).await
                         && key.len() == 256
                     {
-                        let _ = self.session.seed_auth_key(other_dc, &key).await;
+                        let _ = self.session.seed_auth_key_ex(other_dc, &key, false).await;
                     }
                 }
             }
@@ -1050,8 +1070,10 @@ impl MtprotoTransport for GrammersTransport {
             if let Some(key) = existing_key
                 && key.len() == 256
             {
-                let _ = self.session.seed_auth_key(dc_id, key).await;
+                let _ = self.session.seed_auth_key_ex(dc_id, key, true).await;
                 seeded = true;
+            } else {
+                let _ = self.session.set_home_dc_id(dc_id).await;
             }
             let client = self.ensure_client().await?;
             match client.is_authorized().await {
@@ -1346,7 +1368,7 @@ impl MtprotoTransport for GrammersTransport {
                 .take()
                 .ok_or_else(|| ClientError::new(400, "PASSWORD_TOKEN_MISSING"))?;
             match client.check_password(token, password).await {
-                Ok(user) => Ok(self.build_authorized_challenge(user_enum_from_tl(&user.raw))),
+                Ok(user) => self.finish_authorized_user(&client, user.raw).await,
                 Err(SignInError::InvalidPassword(pw)) => {
                     *self.password_token.lock().unwrap() = Some(pw);
                     Err(ClientError::new(400, "PASSWORD_HASH_INVALID"))
@@ -1793,13 +1815,17 @@ impl MtprotoTransport for GrammersTransport {
                                 chat_id,
                                 topic: None,
                                 message,
-                                pts: Some(next.pts),
-                                pts_count: 1,
+                                // `Client::sync_difference` advances `applier` to `next` after
+                                // applying the full batch, so individual entries must not claim
+                                // `next.pts` (which would cause entries 2..N to be dropped).
+                                pts: None,
+                                pts_count: 0,
                                 silent: false,
                                 chat_order: None,
                             });
                         }
                     }
+                    events.extend(self.convert(d.other_updates, &d.users, &d.chats));
                 }
                 tl::enums::updates::Difference::Slice(d) => {
                     self.remember_users(&d.users);
@@ -1815,13 +1841,14 @@ impl MtprotoTransport for GrammersTransport {
                                 chat_id,
                                 topic: None,
                                 message,
-                                pts: Some(next.pts),
-                                pts_count: 1,
+                                pts: None,
+                                pts_count: 0,
                                 silent: false,
                                 chat_order: None,
                             });
                         }
                     }
+                    events.extend(self.convert(d.other_updates, &d.users, &d.chats));
                 }
                 tl::enums::updates::Difference::TooLong(t) => {
                     next.pts = t.pts;
@@ -1931,7 +1958,7 @@ impl MtprotoTransport for GrammersTransport {
                 rich_message: None,
             };
             let updates = client.invoke(&req).await.map_err(map_invocation_error)?;
-            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let id = extract_sent_message_id(&updates).unwrap_or_else(next_fallback_message_id);
             let lines = format_tl_entities(&plain, entities.as_deref());
             Ok(MessageEntry::from_parts(
                 id,
@@ -2016,7 +2043,8 @@ impl MtprotoTransport for GrammersTransport {
                         })
                         .await
                         .map_err(map_invocation_error)?;
-                    let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+                    let id =
+                        extract_sent_message_id(&updates).unwrap_or_else(next_fallback_message_id);
                     sent.push(MessageEntry::from_parts(
                         id,
                         TdMessageSender::User(self.my_user_id()),
@@ -2110,7 +2138,7 @@ impl MtprotoTransport for GrammersTransport {
                     let now = unix_now() as i32;
                     for (id_opt, lines) in ids.into_iter().zip(item_lines) {
                         sent.push(MessageEntry::from_parts(
-                            id_opt.unwrap_or_else(unix_now),
+                            id_opt.unwrap_or_else(next_fallback_message_id),
                             TdMessageSender::User(self.my_user_id()),
                             if lines.is_empty() {
                                 vec![vec![TextSpan::plain("")]]
@@ -2184,7 +2212,7 @@ impl MtprotoTransport for GrammersTransport {
                 })
                 .await
                 .map_err(map_invocation_error)?;
-            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let id = extract_sent_message_id(&updates).unwrap_or_else(next_fallback_message_id);
             Ok(MessageEntry::plain(
                 id,
                 TdMessageSender::User(self.my_user_id()),
@@ -3112,7 +3140,7 @@ impl MtprotoTransport for GrammersTransport {
                 })
                 .await
                 .map_err(map_invocation_error)?;
-            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let id = extract_sent_message_id(&updates).unwrap_or_else(next_fallback_message_id);
             Ok(MessageEntry::plain(
                 id,
                 TdMessageSender::User(self.my_user_id()),
@@ -3917,12 +3945,16 @@ impl MtprotoTransport for GrammersTransport {
             let peer = tl::enums::InputNotifyPeer::Peer(tl::types::InputNotifyPeer {
                 peer: self.resolve_input_peer(chat_id),
             });
-            let mute_until = if duration_secs <= 0 {
-                0
+            let (silent, mute_until) = if duration_secs <= 0 {
+                (Some(false), 0)
             } else if duration_secs == tgrs_core::model::MUTE_FOREVER {
-                i32::MAX
+                (Some(true), i32::MAX)
             } else {
-                (unix_now() as i32).saturating_add(duration_secs)
+                // Timed mute: clear any permanent `silent` flag so mute expires at `mute_until`.
+                (
+                    Some(false),
+                    (unix_now() as i32).saturating_add(duration_secs),
+                )
             };
             client
                 .invoke(&tl::functions::account::UpdateNotifySettings {
@@ -3930,7 +3962,7 @@ impl MtprotoTransport for GrammersTransport {
                     settings: tl::enums::InputPeerNotifySettings::Settings(
                         tl::types::InputPeerNotifySettings {
                             show_previews: None,
-                            silent: Some(duration_secs > 0),
+                            silent,
                             mute_until: Some(mute_until),
                             sound: None,
                             stories_muted: None,
@@ -4178,7 +4210,7 @@ impl MtprotoTransport for GrammersTransport {
                 })
                 .await
                 .map_err(map_invocation_error)?;
-            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let id = extract_sent_message_id(&updates).unwrap_or_else(next_fallback_message_id);
             let label = if contact.phone_number.is_empty() {
                 format!("👤 {}", contact.full_name())
             } else {
@@ -4237,7 +4269,7 @@ impl MtprotoTransport for GrammersTransport {
                 rich_message: None,
             };
             let updates = client.invoke(&req).await.map_err(map_invocation_error)?;
-            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let id = extract_sent_message_id(&updates).unwrap_or_else(next_fallback_message_id);
             let lines = format_tl_entities(&plain, entities.as_deref());
             Ok(MessageEntry::from_parts(
                 id,
@@ -4439,9 +4471,12 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let channel = channel_id
-                .and_then(|cid| self.resolve_input_channel(cid))
-                .unwrap_or(tl::enums::InputChannel::Empty);
+            let channel = match channel_id {
+                None => tl::enums::InputChannel::Empty,
+                Some(cid) => self.resolve_input_channel(cid).ok_or_else(|| {
+                    ClientError::new(400, format!("channel {cid} is not in peer cache"))
+                })?,
+            };
             client
                 .invoke(&tl::functions::account::UpdatePersonalChannel { channel })
                 .await
@@ -5278,7 +5313,7 @@ fn user_enum_from_tl(user: &tl::enums::User) -> UserRecord {
 }
 
 fn is_muted(settings: &tl::types::PeerNotifySettings) -> bool {
-    settings.silent.unwrap_or(false) || settings.mute_until.unwrap_or(0) > 0
+    settings.silent.unwrap_or(false) || i64::from(settings.mute_until.unwrap_or(0)) > unix_now()
 }
 
 fn user_status_from_tl(status: Option<&tl::enums::UserStatus>) -> UserStatusKind {
@@ -5393,6 +5428,19 @@ struct PhotoSizeChoice<'a> {
     size: i64,
 }
 
+fn photo_area(choice: &PhotoSizeChoice<'_>) -> i64 {
+    i64::from(choice.width) * i64::from(choice.height)
+}
+
+fn positive_fallback_file_id(id: i64) -> i32 {
+    (((id as u32) & 0x7fff_ffff) as i32).max(1)
+}
+
+fn next_fallback_message_id() -> i64 {
+    static NEXT: AtomicI64 = AtomicI64::new(-100_000);
+    NEXT.fetch_sub(1, Ordering::Relaxed)
+}
+
 fn inspect_photo_sizes(
     sizes: &[tl::enums::PhotoSize],
 ) -> (
@@ -5415,14 +5463,14 @@ fn inspect_photo_sizes(
                 };
                 if largest
                     .as_ref()
-                    .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                    .is_none_or(|cur| photo_area(&choice) >= photo_area(cur))
                 {
                     largest = Some(PhotoSizeChoice { ..choice });
                 }
                 if choice.width <= 800
                     && medium
                         .as_ref()
-                        .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                        .is_none_or(|cur| photo_area(&choice) >= photo_area(cur))
                 {
                     medium = Some(choice);
                 }
@@ -5437,14 +5485,14 @@ fn inspect_photo_sizes(
                 };
                 if largest
                     .as_ref()
-                    .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                    .is_none_or(|cur| photo_area(&choice) >= photo_area(cur))
                 {
                     largest = Some(PhotoSizeChoice { ..choice });
                 }
                 if choice.width <= 800
                     && medium
                         .as_ref()
-                        .is_none_or(|cur| choice.width * choice.height >= cur.width * cur.height)
+                        .is_none_or(|cur| photo_area(&choice) >= photo_area(cur))
                 {
                     medium = Some(choice);
                 }
@@ -5484,7 +5532,7 @@ fn register_photo_file(
         t.register_file(&key, reg)
     } else {
         MediaFile {
-            id: (photo.id as i32).abs().max(1),
+            id: positive_fallback_file_id(photo.id),
             local_path: String::new(),
             is_downloaded: false,
             size: choice.size,
@@ -5598,7 +5646,7 @@ fn media_from_document(
         t.register_file(&doc_key, doc_reg)
     } else {
         MediaFile {
-            id: (doc.id as i32).abs().max(1),
+            id: positive_fallback_file_id(doc.id),
             local_path: String::new(),
             is_downloaded: false,
             size: doc.size,
@@ -5631,7 +5679,7 @@ fn media_from_document(
             t.register_file(&key, reg)
         } else {
             MediaFile {
-                id: ((doc.id ^ 0x5a5a) as i32).abs().max(1),
+                id: positive_fallback_file_id(doc.id ^ 0x5a5a),
                 local_path: String::new(),
                 is_downloaded: false,
                 size: choice.size,
@@ -5867,7 +5915,7 @@ fn reactions_from_tl(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
         .filter_map(|tl::enums::ReactionCount::Count(rc)| {
             let emoji = match &rc.reaction {
                 tl::enums::Reaction::Emoji(e) => e.emoticon.clone(),
-                tl::enums::Reaction::CustomEmoji(_) => "✨".to_owned(),
+                tl::enums::Reaction::CustomEmoji(_) => Reaction::CUSTOM.to_owned(),
                 tl::enums::Reaction::Paid => "⭐".to_owned(),
                 tl::enums::Reaction::Empty => return None,
             };
@@ -7760,10 +7808,56 @@ mod tests {
         assert_eq!(decoded.len(), 3);
         assert_eq!(decoded[0].emoji, "👍");
         assert!(decoded[0].chosen);
-        assert_eq!(decoded[1].emoji, "✨");
+        assert_eq!(decoded[1].emoji, tgrs_core::model::Reaction::CUSTOM);
         assert!(decoded[1].chosen);
         assert_eq!(decoded[2].emoji, "⭐");
         assert!(!decoded[2].chosen);
+
+        // Regression: expired `mute_until` must not stay muted forever.
+        let expired = tl::types::PeerNotifySettings {
+            show_previews: None,
+            silent: Some(false),
+            mute_until: Some(1_000_000),
+            ios_sound: None,
+            android_sound: None,
+            other_sound: None,
+            stories_muted: None,
+            stories_hide_sender: None,
+            stories_ios_sound: None,
+            stories_android_sound: None,
+            stories_other_sound: None,
+        };
+        assert!(!is_muted(&expired));
+
+        // Regression: huge PhotoSize dimensions and i32::MIN photo ids must not overflow/panic.
+        let huge_sizes = vec![
+            tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                r#type: "a".into(),
+                w: 50_000,
+                h: 50_000,
+                size: 100,
+            }),
+            tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                r#type: "b".into(),
+                w: 60_000,
+                h: 60_000,
+                size: 200,
+            }),
+        ];
+        let (largest, _, _) = inspect_photo_sizes(&huge_sizes);
+        assert_eq!(largest.unwrap().thumb_type, "b");
+        let min_photo = tl::types::Photo {
+            has_stickers: false,
+            id: i64::from(i32::MIN),
+            access_hash: 0,
+            file_reference: Vec::new(),
+            date: 0,
+            sizes: huge_sizes,
+            video_sizes: None,
+            dc_id: 2,
+        };
+        let media = media_from_photo(&min_photo, 1, 1, None).unwrap();
+        assert!(media.file.id >= 1);
 
         let chosen = chosen_reactions_from_tl(&raw);
         assert_eq!(

@@ -730,3 +730,49 @@ async fn delete_chat_and_clear_chat_messages_remove_orphan_expiry_and_send_queue
         "delete_chat must remove queued sends for the deleted chat"
     );
 }
+
+#[tokio::test]
+async fn search_messages_limit_zero_returns_empty() {
+    let mem = EngineDb::memory();
+    mem.upsert_messages(
+        1,
+        None,
+        &[MessageEntry::plain(
+            1,
+            TdMessageSender::User(2),
+            "hello world",
+            1_700_000_000,
+        )],
+    )
+    .await
+    .unwrap();
+    assert!(
+        mem.search_messages(Some(1), "hello", 0)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    #[cfg(feature = "sqlite")]
+    {
+        let sq = EngineDb::open_sqlite_in_memory().unwrap();
+        sq.upsert_messages(
+            1,
+            None,
+            &[MessageEntry::plain(
+                1,
+                TdMessageSender::User(2),
+                "hello world",
+                1_700_000_000,
+            )],
+        )
+        .await
+        .unwrap();
+        assert!(
+            sq.search_messages(Some(1), "hello", 0)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
