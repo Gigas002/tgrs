@@ -78,13 +78,18 @@ pub(crate) struct Window {
 impl Window {
     /// The window while the backend asks `prompt` of who signs in.
     pub(crate) fn signing_in(prompt: AuthPrompt) -> Self {
-        let mut window = Self::new();
+        Self::signing_in_at(1.0, prompt)
+    }
+
+    /// [`Self::signing_in`] on a screen with `scale` pixels for each logical one.
+    pub(crate) fn signing_in_at(scale: f64, prompt: AuthPrompt) -> Self {
+        let mut window = Self::new(scale);
         window.act(Action::Backend(BackendEvent::AuthPrompt(prompt)));
         window
     }
 
     /// The window just after it opened.
-    pub(crate) fn new() -> Self {
+    fn new(scale: f64) -> Self {
         let dir = if cfg!(windows) {
             "C:/nonexistent"
         } else {
@@ -111,7 +116,9 @@ impl Window {
         let view = app_logic(&mut state).boxed();
         let (root, view_state) = view.build(&mut ctx, &mut state);
         let size = LogicalSize::new(SIZE.0, SIZE.1);
-        let params = TestHarnessParams::default().with_size(size);
+        let params = TestHarnessParams::default()
+            .with_size(size)
+            .with_scale(scale);
         let properties = default_properties(state.theme);
         let mut harness = TestHarness::create_with(properties, root.new_widget, params);
         let dots = Blob::new(Arc::new(DOTS_FILE));
@@ -205,6 +212,16 @@ impl Window {
     /// What the window looks like, pixel after pixel.
     pub(crate) fn picture(&mut self) -> Vec<u8> {
         self.harness.render().into_raw()
+    }
+
+    /// The brightness of the pixels through the middle of `place`, from its left to its right.
+    pub(crate) fn row(&mut self, place: Rect) -> Vec<u8> {
+        let scale = self.harness.render_root().scale_factor();
+        let picture = self.harness.render();
+        let at = |logical: f64| (logical * scale).round() as u32;
+        let row = at(place.center().y);
+        let pixels = (at(place.x0)..at(place.x1)).map(|x| picture.get_pixel(x, row));
+        pixels.map(|pixel| pixel.0[1]).collect()
     }
 
     /// Everything that can be read, and where it is.

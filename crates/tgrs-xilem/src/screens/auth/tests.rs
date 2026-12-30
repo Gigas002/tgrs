@@ -115,3 +115,15 @@ fn a_code_is_as_large_as_the_theme_wants() {
     assert_eq!((plate.picture, plate.mark.is_some()), (164.0, true));
     assert!(window.as_wide_as(188.0).is_some());
 }
+
+#[test]
+fn a_code_is_sharp_on_a_dense_screen() {
+    let mut window = Window::signing_in_at(2.0, code());
+    let place = window.as_wide_as(220.0).unwrap();
+    let row = window.row(place);
+    assert_eq!(row.len(), 440);
+    // Between a dark and a light module there is one pixel that has some of both at most
+    let gray = |pixel: &u8| (0x40..0xe0).contains(pixel);
+    assert!(row.contains(&0xff) && row.iter().any(|pixel| *pixel < 0x40));
+    assert!(!row.windows(2).any(|two| two.iter().all(gray)), "{row:?}");
+}

@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use xilem::{
     AnyWidgetView, Color, WidgetView,
-    masonry::{layout::Length, properties::Padding},
+    masonry::{kurbo::Size, layout::Length, properties::Padding},
     style::Style,
-    view::{ObjectFit, sized_box, svg, zstack},
+    view::{sized_box, zstack},
 };
 
 use crate::{
-    icons::{QrTree, svg_icon},
+    icons::{Drawing, drawing, svg_icon},
     tokens::Theme,
 };
 
@@ -28,17 +28,13 @@ pub struct Plate {
 /// `code`, a picture called `name`, on its plate with the `mark` over its middle; an empty
 /// plate until it is there. It stays white in every theme, as scanners expect it.
 pub fn qr_code<State: 'static>(
-    code: Option<Arc<QrTree>>,
+    code: Option<Arc<Drawing>>,
     name: &str,
     plate: Plate,
     mark: Option<Box<AnyWidgetView<State>>>,
 ) -> impl WidgetView<State> + use<State> {
-    let code = code.map(|code| {
-        svg(code)
-            .decorative(false)
-            .with_alt_text(name)
-            .fit(ObjectFit::Contain)
-    });
+    let size = Size::new(plate.picture, plate.picture);
+    let code = code.map(|code| drawing(code, Some(name), size));
     let side = Length::px(plate.picture);
     let whole = Length::px(plate.picture + 2.0 * plate.padding);
     sized_box(zstack((code, mark)).dims((side, side)))

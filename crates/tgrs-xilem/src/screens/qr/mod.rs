@@ -31,7 +31,7 @@ pub(super) fn code(state: &mut AppState, qr: Option<&Qr>) -> Any {
     let size = of.mark.map(f64::from);
     let mark = size.map(|size| logo(state, size).unwrap_or_else(|| own(size)));
     match qr {
-        Some(qr) => qr_code(state.qr_tree(qr), t!("gui-qr-code"), plate, mark).boxed(),
+        Some(qr) => qr_code(state.qr_picture(qr), t!("gui-qr-code"), plate, mark).boxed(),
         None => {
             let waits = spinner_around(mark, size.unwrap_or(INSIDE), theme.palette.qr_mark);
             let mark = Some(waits.boxed());

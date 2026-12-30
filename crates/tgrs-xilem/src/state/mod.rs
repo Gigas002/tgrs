@@ -21,7 +21,7 @@ use tgrs_app::{
     theme::watch::Change,
 };
 use tgrs_client::store::Store;
-use tgrs_xilem_ui::{atoms::picture::Logo, icons::QrTree, tokens::Theme};
+use tgrs_xilem_ui::{atoms::picture::Logo, icons::Drawing, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{
     ImageBrush, WindowId,
@@ -153,7 +153,7 @@ pub struct AppState {
     pub background: Option<ImageBrush>,
     /// The picture instead of the app's mark, once it is decoded.
     pub logo: Option<Logo>,
-    qr: Option<(Qr, Arc<QrTree>)>,
+    qr: Option<(Qr, Arc<Drawing>)>,
 }
 
 impl xilem::AppState for AppState {
@@ -413,11 +413,11 @@ impl AppState {
     }
 
     /// The picture of `qr`, made once.
-    pub fn qr_tree(&mut self, qr: &Qr) -> Option<Arc<QrTree>> {
+    pub fn qr_picture(&mut self, qr: &Qr) -> Option<Arc<Drawing>> {
         if self.qr.as_ref().is_none_or(|(of, _)| of != qr) {
-            let tree = tgrs_xilem_ui::icons::parse_svg_tree(&qr.svg())?;
-            self.qr = Some((qr.clone(), tree));
+            let picture = Drawing::parse(&qr.svg())?;
+            self.qr = Some((qr.clone(), Arc::new(picture)));
         }
-        self.qr.as_ref().map(|(_, t)| Arc::clone(t))
+        self.qr.as_ref().map(|(_, picture)| Arc::clone(picture))
     }
 }

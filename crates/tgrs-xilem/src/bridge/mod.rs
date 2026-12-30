@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use tgrs_xilem_ui::{atoms::picture::Logo, icons::parse_svg_tree};
+use tgrs_xilem_ui::atoms::picture::Logo;
 use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 #[cfg(feature = "media-preview")]
 use xilem::{Blob, ImageFormat, peniko::ImageData};
@@ -101,8 +101,8 @@ fn decode_whole(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
 fn decode_logo(path: PathBuf, proxy: MessageProxy<XEvent>) {
     tokio::task::spawn_blocking(move || {
         let drawing = std::fs::read_to_string(&path).ok();
-        let drawing = drawing.and_then(|svg| parse_svg_tree(&svg));
-        if let Some(logo) = drawing.map(Logo::Drawing).or_else(|| logo_pixels(&path)) {
+        let drawing = drawing.and_then(|svg| Logo::drawing(&svg));
+        if let Some(logo) = drawing.or_else(|| logo_pixels(&path)) {
             let _ = proxy.message(XEvent::Logo(path, logo));
         }
     });

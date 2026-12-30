@@ -21,8 +21,6 @@ use xilem::{
     view::{ObjectFit, image, svg},
 };
 
-use crate::icons::QrTree;
-
 #[cfg(test)]
 mod tests;
 
@@ -45,9 +43,18 @@ pub enum Fit {
 #[derive(Debug, Clone)]
 pub enum Logo {
     /// An SVG.
-    Drawing(Arc<QrTree>),
+    Drawing(Arc<usvg::Tree>),
     /// Any other picture.
     Pixels(ImageBrush),
+}
+
+impl Logo {
+    /// Reads the SVG `markup`; `None` if it isn't one. Unlike an icon it may have gradients
+    /// and pictures.
+    pub fn drawing(markup: &str) -> Option<Self> {
+        let tree = usvg::Tree::from_str(markup, &usvg::Options::default()).ok()?;
+        Some(Self::Drawing(Arc::new(tree)))
+    }
 }
 
 /// All of `picture` in a square `size` wide.
