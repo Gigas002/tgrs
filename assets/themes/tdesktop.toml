@@ -10,13 +10,21 @@
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
-"signIn.title" = "#eeeeee"            # introTitleFg
 "signIn.text" = "#72879b"             # introDescriptionFg
+"signIn.title" = "#eeeeee"            # introTitleFg
 "surface.dim" = "#0000007f"           # layerBg
 "text.placeholder" = "#6d7883"        # placeholderFg
+"toast.bg" = "#000000b2"              # toastBg
+"toast.border" = "#00000000"
+"toast.errorBg" = "#000000b2"         # they are all alike
+"toast.shadow" = "#00000000"
+"toast.text" = "#ffffff"              # toastFg
 
 [sizes]
 "radius.control" = 6                  # introNextButton (intro.style)
+"toast.paddingX" = 19
+"toast.paddingY" = 12.5
+"toast.radius" = 8                    # defaultToast (widgets.style)
 
 [fonts]
 family = "Open Sans"                  # its own copy of it
@@ -46,7 +54,9 @@ radius = 8                            # introQrBackgroundRadius
 
 [panels.status]
 seconds = 1.5                         # Ui::Toast::kDefaultDuration
+place = "middle"                      # RectPart::None (toast.h)
 
 [motion]
 pages = "slide"                       # Ui::SlideAnimation (intro_step.cpp)
 spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.style)
+notices = "fade"                      # defaultToast (widgets.style)

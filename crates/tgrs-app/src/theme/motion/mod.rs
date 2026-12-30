@@ -12,6 +12,8 @@ pub struct Motion {
     pub pages: Pages,
     /// The ring that turns while something is waited for.
     pub spinner: Spinner,
+    /// Floating notices.
+    pub notices: Notices,
 }
 
 /// How one page of signing in takes the place of another.
@@ -41,6 +43,18 @@ const SPINNERS: [(&str, Spinner); 2] = [
     ("breathing", Spinner::Breathing),
 ];
 
+/// How floating notices come and go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Notices {
+    /// At once.
+    #[default]
+    Pop,
+    /// They fade in, and out more slowly, as in Telegram Desktop.
+    Fade,
+}
+
+const NOTICES: [(&str, Notices); 2] = [("pop", Notices::Pop), ("fade", Notices::Fade)];
+
 impl Motion {
     /// Lays `[motion]` over these.
     pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
@@ -53,6 +67,10 @@ impl Motion {
                 "spinner" => {
                     let spinner = reader.choice(&entry, value, &SPINNERS);
                     self.spinner = spinner.unwrap_or(self.spinner);
+                }
+                "notices" => {
+                    let notices = reader.choice(&entry, value, &NOTICES);
+                    self.notices = notices.unwrap_or(self.notices);
                 }
                 _ => reader.skip(&entry, "is unknown"),
             }

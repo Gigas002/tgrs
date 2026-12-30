@@ -235,6 +235,26 @@ fn a_notice_goes_away_by_itself() {
 }
 
 #[test]
+fn a_theme_has_notices_in_the_middle_that_fade() {
+    let mut app = DemoApp::in_chat("Alice");
+    let nothing = || BackendEvent::UnreadCount(0);
+    let sent = || BackendEvent::Status("Sent".to_owned(), false);
+    app.backend_says(sent());
+    app.time_flies(Duration::from_secs(5));
+    assert_eq!(app.meanwhile(nothing(), ["Sent", ""])[0], None);
+    app.theme_is("[panels.status]\nplace = 'middle'\n[motion]\nnotices = 'fade'");
+    app.backend_says(sent());
+    assert_eq!(app.place("Sent"), (550.0, 400.0));
+    app.time_flies(Duration::from_secs(5));
+    let leaves = true;
+    assert_eq!(
+        app.meanwhile(nothing(), ["Sent", ""])[0],
+        Some(((0.0, 0.0), leaves))
+    );
+    app.hides("Sent");
+}
+
+#[test]
 fn a_theme_puts_a_line_under_the_fields_of_forms() {
     let mut app = DemoApp::new();
     app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Registration));

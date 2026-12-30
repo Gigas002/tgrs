@@ -157,6 +157,18 @@ palette! {
     online = "accent.online",
     /// Selected text.
     text_selection = "message.textSelection",
+    /// A floating notice.
+    toast = "toast.bg",
+    /// Its text.
+    toast_text = "toast.text",
+    /// One that tells what went wrong.
+    toast_error = "toast.errorBg",
+    /// Its text.
+    toast_error_text = "toast.errorText",
+    /// Around a notice.
+    toast_border = "toast.border",
+    /// Behind it.
+    toast_shadow = "toast.shadow",
 }
 
 impl NightPalette {

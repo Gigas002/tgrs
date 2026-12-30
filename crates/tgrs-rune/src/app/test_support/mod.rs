@@ -156,9 +156,14 @@ impl DemoApp {
 
     /// Lets `time` pass, in which nobody does anything.
     pub(crate) fn wait(&mut self, time: Duration) {
-        *self.clock.passed.lock().unwrap() += time;
+        self.time_flies(time);
         self.runtime.frame(time.as_secs_f64());
         self.settle();
+    }
+
+    /// Lets `time` pass without a look at the window.
+    pub(crate) fn time_flies(&mut self, time: Duration) {
+        *self.clock.passed.lock().unwrap() += time;
     }
 
     /// The backend says `event`.

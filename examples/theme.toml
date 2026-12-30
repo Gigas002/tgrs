@@ -80,6 +80,12 @@
 # "peer.6" = "#ff5694"                      # historyPeer6NameFg
 # "peer.7" = "#62d4e3"                      # historyPeer7NameFg
 # "peer.8" = "#faa357"                      # historyPeer8NameFg
+# "toast.bg" = "#232e3c"                    # a floating notice; surface.elevated unless set
+# "toast.text" = "#f5f5f5"                  # its text; text.primary unless set
+# "toast.errorBg" = "#ec3942"               # one that tells what went wrong; accent.danger unless set
+# "toast.errorText" = "#ffffff"             # its text; text.onAccent unless set
+# "toast.border" = "#2b3948"                # around a notice; surface.popoverBorder unless set
+# "toast.shadow" = "#0e162180"              # behind it; surface.bg unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -100,6 +106,9 @@
 # "text.body" = 14                # messages and names; [fonts] size sets it and scales the others
 # "text.heading" = 16             # titles of panes and panels
 # "text.title" = 22               # the sign-in screen
+# "toast.radius" = 18             # corners of a floating notice
+# "toast.paddingX" = 14           # at the sides of its text
+# "toast.paddingY" = 8            # over and under its text
 
 # [fonts]
 # family = "sans-serif"
@@ -244,6 +253,8 @@
 # The ring that turns while something is waited for: steady (always as long) or breathing (it
 # grows and shrinks).
 # spinner = "steady"
+# How floating notices come and go: pop (at once) or fade.
+# notices = "pop"
 
 # The panels. side is left or right for folders, chats and info, and top or bottom for the
 # others, which are over or under the messages; status is over or under everything. Of the
@@ -296,6 +307,8 @@
 # size = 24
 # toast shows floating transient notices; bar shows a full-width status bar.
 # style = "toast"
+# Where a floating one is: bottom (over the last messages) or middle (of the window).
+# place = "bottom"
 # For how many seconds, from 0.5 to 60.
 # seconds = 5
 

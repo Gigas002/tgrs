@@ -79,6 +79,14 @@
       "6": { "$type": "color", "$value": "#ff5694", "$description": "historyPeer6NameFg" },
       "7": { "$type": "color", "$value": "#62d4e3", "$description": "historyPeer7NameFg" },
       "8": { "$type": "color", "$value": "#faa357", "$description": "historyPeer8NameFg" }
+    },
+    "toast": {
+      "bg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a floating notice" },
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "its text" },
+      "errorBg": { "$type": "color", "$value": "{color.accent.danger}", "$description": "one that tells what went wrong" },
+      "errorText": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "its text" },
+      "border": { "$type": "color", "$value": "{color.surface.popoverBorder}", "$description": "around a notice" },
+      "shadow": { "$type": "color", "$value": "{color.surface.bg}80", "$description": "behind it" }
     }
   },
   "dimension": {
@@ -112,6 +120,11 @@
       "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; [fonts] size of theme.toml sets it and scales the others" },
       "heading": { "$type": "dimension", "$value": "16px", "$description": "titles of panes and panels" },
       "title": { "$type": "dimension", "$value": "22px", "$description": "the sign-in screen" }
+    },
+    "toast": {
+      "radius": { "$type": "dimension", "$value": "18px", "$description": "corners of a floating notice" },
+      "paddingX": { "$type": "dimension", "$value": "14px", "$description": "at the sides of its text" },
+      "paddingY": { "$type": "dimension", "$value": "8px", "$description": "over and under its text" }
     }
   }
 }

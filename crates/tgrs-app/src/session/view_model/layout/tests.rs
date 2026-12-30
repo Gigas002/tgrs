@@ -72,6 +72,9 @@ fn a_floating_notice_is_over_the_messages_if_they_are_in_view() {
     h.act(Action::Open(Open::MainMenu));
     assert_eq!(at(&h, 1000.0), ToastAt::Window);
     h.act(Action::CloseOverlay);
+    let middle = panels("[panels.status]\nplace = 'middle'");
+    let (at_middle, _) = h.session.status_toast(&middle, 1000.0).unwrap();
+    assert_eq!(at_middle, ToastAt::Middle);
     h.session.store.set_open_chat_id_i64(0);
     assert_eq!(at(&h, 1000.0), ToastAt::Window);
 }

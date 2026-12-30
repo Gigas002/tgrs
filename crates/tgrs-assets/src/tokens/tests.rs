@@ -120,6 +120,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "signIn.",
                 "surface.dim",
                 "text.placeholder",
+                "toast.",
             ];
             if design != "tgrs-rune-ui" && later.iter().any(|name_of| name.starts_with(name_of)) {
                 continue;

@@ -537,6 +537,8 @@ impl TelegramApp {
                     .bottom(px(18.))
                     .left_0()
                     .right_0()
+                    .when(there == ToastAt::Middle, |toast| toast.top_0().bottom_0())
+                    .items_center()
                     .flex()
                     .justify_center()
                     .child(
@@ -610,7 +612,8 @@ impl Render for TelegramApp {
         } else {
             None
         };
-        let toast = self.render_status_toast(ToastAt::Window, viewport_width);
+        let toasts = [ToastAt::Window, ToastAt::Middle]
+            .map(|there| self.render_status_toast(there, viewport_width));
         let ctx_menu = self.render_context_menu(cx);
         let connection = self.render_connection_banner();
         let status = self.render_status();
@@ -663,7 +666,7 @@ impl Render for TelegramApp {
             .child(main_body)
             .children(under)
             .children(modal)
-            .children(toast)
+            .children(toasts.into_iter().flatten())
             .children(ctx_menu)
     }
 }

@@ -4,6 +4,7 @@ pub mod avatar;
 pub mod button;
 pub mod label;
 pub mod message_text;
+pub mod notice;
 pub mod picture;
 pub mod qr_code;
 pub mod spinner;

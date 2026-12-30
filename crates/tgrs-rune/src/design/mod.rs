@@ -3,7 +3,12 @@
 use std::collections::HashMap;
 
 use rune::Tx;
-use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields, motion::Spinner};
+use tgrs_app::theme::{
+    self, Theme,
+    fonts::Element,
+    forms::Fields,
+    motion::{Notices, Spinner},
+};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_rune_ui::{
     icons::install_icons,
@@ -54,6 +59,7 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
     form.install();
     let motion = Motion {
         breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+        fading_notices: theme.motion.notices == Notices::Fade,
     };
     motion.install();
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));

@@ -114,7 +114,8 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         .background_color(theme.palette.bg);
     let toast = status_toast(state, ToastAt::Window, theme);
     let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
-    let layered = zstack((main_col, modal, toast));
+    let middle = status_toast(state, ToastAt::Middle, theme);
+    let layered = zstack((main_col, modal, toast, middle));
     let ui = focus_scope(layered);
     xilem::core::fork(ui, backend_task)
 }
@@ -141,8 +142,9 @@ fn status_toast(
         .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
         .background_color(bg)
         .corner_radius(Length::px(18.0));
+    let under = if there == ToastAt::Middle { 0.0 } else { 20.0 };
     Some(sized_box(pill).padding(Padding {
-        bottom: Length::px(20.0),
+        bottom: Length::px(under),
         ..Padding::ZERO
     }))
 }

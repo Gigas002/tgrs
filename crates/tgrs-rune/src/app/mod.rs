@@ -28,7 +28,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::{
         Theme,
-        motion::Pages,
+        motion::{Notices, Pages},
         panels::{Panel, Side},
         watch::{Change, Watch},
     },
@@ -39,6 +39,7 @@ use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
+        notice::notice,
         picture::contain,
         qr_code::{Plate, disc, qr_code},
         spinner::{spinner_around, waiting},
@@ -126,6 +127,8 @@ pub struct TelegramApp {
     pub(crate) turn: Turn,
     /// It has just done so, and is to be seen to.
     turned: bool,
+    /// A notice was shown the last time it was looked at.
+    noticed: bool,
     /// Active panel splitter drag `(panel, side, start_x, start_width)`.
     pub(crate) drag_resize: Option<(Panel, Side, f32, f32)>,
     window_title: String,
@@ -211,6 +214,7 @@ impl TelegramApp {
             typed_in: None,
             turn: Turn::Ahead,
             turned: false,
+            noticed: false,
             drag_resize: None,
             window_title: String::new(),
         }
@@ -540,29 +544,19 @@ impl TelegramApp {
     fn status_toast(&self, window_width: f32) -> Option<(ToastAt, El)> {
         let panels = &self.settings.theme.panels;
         let (at, status) = self.session.status_toast(panels, window_width)?;
-        let (bg, fg) = if status.is_error {
-            (NightPalette::danger(), NightPalette::on_accent())
+        let words = notice(&status.text, status.is_error);
+        let (top, bottom) = if at == ToastAt::Middle {
+            (Some(0.0), 0.0)
         } else {
-            (
-                NightPalette::surface_elevated(),
-                NightPalette::text_primary(),
-            )
+            (None, 18.0)
         };
-        let pill = rune::el()
-            .key("status-toast")
-            .px(14.0)
-            .py(8.0)
-            .radius(Size::pill())
-            .fill(bg)
-            .border(1.0, NightPalette::popover_border())
-            .shadow(2.0, 12.0, NightPalette::bg().alpha(0.5))
-            .child(line(&status.text, Size::small(), fg));
         // What is behind it can still be pressed
         let toast = row()
             .inert()
-            .pin(Some(0.0), None, Some(0.0), Some(18.0))
-            .justify_center()
-            .child(pill);
+            .pin(Some(0.0), top, Some(0.0), Some(bottom))
+            .px(13.0)
+            .center()
+            .child(words.key("status-toast"));
         Some((at, toast))
     }
 
@@ -684,7 +678,10 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
         tx.set_title(title.clone());
         app.window_title = title;
     }
-    if std::mem::take(&mut app.turned) {
+    let noticed = app.session.status.is_some();
+    let fades = app.settings.theme.motion.notices == Notices::Fade;
+    let fades = noticed != std::mem::replace(&mut app.noticed, noticed) && fades;
+    if std::mem::take(&mut app.turned) || fades {
         // Though nobody may have pressed anything
         tx.animated();
         changed = true;

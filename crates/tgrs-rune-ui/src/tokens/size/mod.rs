@@ -67,6 +67,12 @@ sizes! {
     heading = "text.heading",
     /// The sign-in screen's title.
     title = "text.title",
+    /// Corners of a floating notice.
+    toast_radius = "toast.radius",
+    /// At the sides of its text.
+    toast_x = "toast.paddingX",
+    /// Over and under its text.
+    toast_y = "toast.paddingY",
 }
 
 fn sizes() -> Sizes {

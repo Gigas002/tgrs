@@ -101,6 +101,15 @@ pub enum StatusStyle {
     Toast,
 }
 
+/// Where a floating notice is (`[panels.status] place`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusPlace {
+    /// Over the last messages, or at the bottom of the window.
+    Bottom,
+    /// In the middle of the window.
+    Middle,
+}
+
 /// How overlays (Settings, Main Menu, Pickers, Search) are presented (`[panels.info] mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InfoMode {
@@ -112,6 +121,10 @@ pub enum InfoMode {
 
 const STATUS_STYLES: &[(&str, StatusStyle)] =
     &[("bar", StatusStyle::Bar), ("toast", StatusStyle::Toast)];
+const STATUS_PLACES: &[(&str, StatusPlace)] = &[
+    ("bottom", StatusPlace::Bottom),
+    ("middle", StatusPlace::Middle),
+];
 const INFO_MODES: &[(&str, InfoMode)] = &[("panel", InfoMode::Panel), ("modal", InfoMode::Modal)];
 
 /// The place of every panel.
@@ -120,6 +133,8 @@ pub struct Panels {
     places: Vec<Place>,
     /// How status notices are shown (`[panels.status] style`).
     pub status_style: StatusStyle,
+    /// Where a floating one is (`[panels.status] place`).
+    pub status_place: StatusPlace,
     /// For how long each of them is (`[panels.status] seconds`).
     pub status_time: Duration,
     /// How non-profile overlays are shown (`[panels.info] mode`).
@@ -167,6 +182,7 @@ impl Panels {
         Self {
             places: Panel::ALL.iter().enumerate().map(place).collect(),
             status_style: StatusStyle::Toast,
+            status_place: StatusPlace::Bottom,
             status_time: Duration::from_secs(5),
             info_mode: InfoMode::Modal,
             topics_avatar_strip: true,
@@ -215,6 +231,11 @@ impl Panels {
                     self.status_style = reader
                         .choice(&entry, value, STATUS_STYLES)
                         .unwrap_or(self.status_style);
+                }
+                (Panel::Status, "place") => {
+                    self.status_place = reader
+                        .choice(&entry, value, STATUS_PLACES)
+                        .unwrap_or(self.status_place);
                 }
                 (Panel::Status, "seconds") => {
                     if let Some(seconds) = reader.number(&entry, value, 0.5, 60.0) {

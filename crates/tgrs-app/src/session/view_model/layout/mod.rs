@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::{
     session::{Overlay, Session, Status},
-    theme::panels::{InfoMode, Panel, Panels, Side, StatusStyle},
+    theme::panels::{InfoMode, Panel, Panels, Side, StatusPlace, StatusStyle},
 };
 
 #[cfg(test)]
@@ -70,6 +70,8 @@ pub enum ToastAt {
     Messages,
     /// At the bottom of the window: no messages are in view.
     Window,
+    /// In the middle of the window, over everything.
+    Middle,
 }
 
 impl Session {
@@ -173,7 +175,9 @@ impl Session {
             && self.open_chat_id() != 0
             && self.show_chat_pane(window_width)
             && !self.modal_overlay(panels);
-        let at = if messages_shown {
+        let at = if panels.status_place == StatusPlace::Middle {
+            ToastAt::Middle
+        } else if messages_shown {
             ToastAt::Messages
         } else {
             ToastAt::Window
