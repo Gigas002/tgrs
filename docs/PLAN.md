@@ -498,8 +498,46 @@ the spinner.
 - [x] 30.6 `tgrs-rune` draws the page, the cover and the box of countries; the profile's QR code is a picture.
 - [x] 30.7 Compared side by side with Telegram Desktop 7.5.4; the default look unchanged to the pixel.
 
-Left for later: `#86` (digit cells, the password's and the name's pages; until then they have the
-page's layout and fields), `#87` (Settings before signing in), GPUI and Xilem.
+Left for later: M31.
+
+### M31. True 1:1 look: the rest of signing in (`feat/m9-ui-parity`, `#82`, `#86`, `#87`)
+
+Asked for by the user (2026-12-30): what M30 left out, except Telegram's plane in the QR code.
+Every new part is an entry of `theme.toml` as well, and the default look stays the same to the
+pixel.
+
+```toml
+[sign_in]
+code = "cells"           # a cell for each digit; or "field"
+settings = true          # Settings in the corner of every page after the first
+
+[motion]
+pages = "slide"          # from one page of signing in to the next; or "none"
+spinner = "breathing"    # the ring's length changes while it turns; or "steady"
+```
+
+- [x] 31.1 Whoever signs out can sign in again without starting tgrs anew.
+- [ ] 31.2 `[motion]`: the pages slide, the ring's length changes.
+- [ ] 31.3 `#86` The code in cells, the password's and the name's page.
+- [ ] 31.4 `#87` Settings before signing in: what works without an account.
+- [ ] 31.5 `[sign_in]`, `[forms]` and `[qr]` in GPUI, then in Xilem.
+
+### M32. True 1:1 look: the main window (`feat/m9-ui-parity`, `#88`-`#105`)
+
+The same rule: a difference between the looks is an entry of `theme.toml`, and
+`assets/themes/tdesktop.toml` holds nothing else. Measured against the sources of Telegram
+Desktop, for there is no screenshot of its chats. Rune first.
+
+- [ ] 32.1 Bugs of both looks: a message that never goes away (`#96`), letters without a font (`#98`).
+- [ ] 32.2 `#89` The sizes and fonts of the chat list, the header, the pinned message and the composer.
+- [ ] 32.3 `#90` The chat list: what kind of chat it is, who wrote, the colors of the open one.
+- [ ] 32.4 `#91` `#92` `#93` `#97` Messages: the time on the last line, no names in private chats, tails, dates.
+- [ ] 32.5 `#95` `#103` The buttons of the composer and the header.
+- [ ] 32.6 `#99` `#100` `#101` `#102` The main menu, menu icons, the folders and the archive, profiles.
+- [ ] 32.7 `#88` `#105` Rows of Settings, moving dots over spoilers.
+
+`#94` asks for a pattern behind the messages, which the Night theme has none of: its picture is
+one pixel of `#0e1621`, the color tgrs has there already.
 
 ## Progress
 
