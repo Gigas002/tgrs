@@ -3,6 +3,9 @@
 
 [colors]
 "accent.buttonHover" = "#3476ab"      # activeButtonBgOver
+"field.cellActive" = "#6ab3f3"        # windowActiveTextFg
+"field.cellLine" = "#24303d"          # windowBgRipple
+"field.error" = "#ef5959"             # activeLineFgError
 "field.lineActive" = "#6396cb"        # activeLineFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
@@ -25,6 +28,7 @@ cover = true
 start_at_once = true
 phone = "split"
 countries = "box"
+code = "cells"
 wide_buttons = true
 numbered_steps = true
 

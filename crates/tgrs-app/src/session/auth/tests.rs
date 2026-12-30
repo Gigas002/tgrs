@@ -1,3 +1,5 @@
+use tgrs_client::CodeSent;
+
 use super::*;
 
 fn state(prompt: AuthPrompt, input: &str, secondary: &str) -> AuthState {
@@ -218,4 +220,28 @@ fn password_preserves_spaces_and_auth_debug_redacts_secrets() {
         !qr_dbg.contains("SECRET_QR_TOKEN"),
         "leaked QR token: {qr_dbg}"
     );
+}
+
+#[test]
+fn only_a_code_of_digits_has_cells() {
+    let cells = |code, length, prompt| {
+        let mut auth = AuthState::new(SignIn {
+            code,
+            ..SignIn::default()
+        });
+        auth.details.code = Some(CodeSent {
+            length,
+            ..CodeSent::default()
+        });
+        auth.set_prompt(prompt);
+        auth.set_input("12 34-56".into());
+        (auth.cells(), auth.input)
+    };
+    let typed = |text: &str| text.to_owned();
+    let by_cells = |length, prompt| cells(Code::Cells, length, prompt);
+    assert_eq!(by_cells(5, AuthPrompt::Code), (Some(5), typed("12345")));
+    assert_eq!(by_cells(6, AuthPrompt::EmailCode).0, Some(6));
+    assert_eq!(by_cells(0, AuthPrompt::Code), (None, typed("12 34-56")));
+    assert_eq!(by_cells(5, AuthPrompt::Password).0, None);
+    assert_eq!(cells(Code::Field, 5, AuthPrompt::Code).0, None);
 }

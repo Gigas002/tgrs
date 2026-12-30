@@ -48,6 +48,10 @@
 # "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
 # "field.line" = "#313c49"                  # inputBorderFg: under a field of a form
 # "field.lineActive" = "#5288c1"            # under the field typed in; accent.primary unless set
+# "field.cell" = "#232e3c"                  # a cell for a digit of a code; surface.elevated unless set
+# "field.cellLine" = "#313c49"              # around it; field.line unless set
+# "field.cellActive" = "#5288c1"            # around the one that is typed in; field.lineActive unless set
+# "field.error" = "#ec3942"                 # around those of a wrong code; accent.danger unless set
 # "signIn.title" = "#f5f5f5"                # titles of the screens to sign in with; text.primary unless set
 # "signIn.text" = "#7f91a4"                 # the text under them; text.secondary unless set
 # "signIn.error" = "#ec3942"                # what went wrong there; accent.danger unless set
@@ -202,6 +206,8 @@
 # phone = "joined"
 # The countries to choose from: list (under what opens it) or box (over the window).
 # countries = "list"
+# How a code is typed: field (a text box) or cells (one for each digit; the last one sends it).
+# code = "field"
 # The main button is as wide as the form, and the other things to do are links under it.
 # wide_buttons = false
 # What to do with a QR code is a numbered list.

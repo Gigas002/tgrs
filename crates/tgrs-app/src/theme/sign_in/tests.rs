@@ -17,8 +17,8 @@ fn every_part_can_be_taken_from_either_look() {
     assert_eq!(warnings, [] as [&str; 0]);
     assert_eq!((theirs.layout, theirs.width()), (Layout::Page, 300.0));
     assert_eq!(
-        (theirs.phone, theirs.countries),
-        (Phone::Split, Countries::Box)
+        (theirs.phone, theirs.countries, theirs.code),
+        (Phone::Split, Countries::Box, Code::Cells)
     );
     assert!(theirs.cover && theirs.wide_buttons && theirs.numbered_steps && theirs.start_at_once);
     let (mixed, _) = read("base = 'tdesktop'\n[sign_in]\nlayout = 'card'\nnumbered_steps = false");
@@ -50,8 +50,8 @@ fn a_logo_is_a_file_beside_the_theme() {
 #[test]
 fn a_wrong_entry_keeps_the_bases() {
     let (sign_in, warnings) = read(
-        "base = 'tdesktop'\n[sign_in]\nlayout = 'tab'\nwidth = 5\nwide_buttons = 1\nphone = 2\ncountries = 'map'\nx = 2",
+        "base = 'tdesktop'\n[sign_in]\nlayout = 'tab'\nwidth = 5\nwide_buttons = 1\nphone = 2\ncountries = 'map'\ncode = 5\nx = 2",
     );
     assert_eq!(sign_in, read("base = 'tdesktop'").0);
-    assert_eq!(warnings.len(), 6);
+    assert_eq!(warnings.len(), 7);
 }

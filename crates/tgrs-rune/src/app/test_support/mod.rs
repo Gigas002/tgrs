@@ -276,6 +276,7 @@ impl DemoApp {
             let key = match name {
                 "Enter" => Key::Enter,
                 "Escape" => Key::Escape,
+                "Backspace" => Key::Backspace,
                 "Up" => Key::Up,
                 "Down" => Key::Down,
                 "Left" => Key::Left,

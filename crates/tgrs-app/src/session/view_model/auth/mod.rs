@@ -6,7 +6,10 @@ use tgrs_i18n::t;
 use crate::{
     bridge::AuthPrompt,
     qr::Qr,
-    session::{Session, auth::AuthStep},
+    session::{
+        Session,
+        auth::{AuthStep, Shaken},
+    },
     theme::sign_in::Layout,
 };
 
@@ -41,6 +44,19 @@ pub struct CountryPickerVm {
     pub matches: Vec<CountryRowVm>,
 }
 
+/// A code that is typed into cells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellsVm {
+    /// The digits that are there, from the first cell on.
+    pub digits: String,
+    /// How many cells there are.
+    pub count: usize,
+    /// The code before was wrong, and no other is typed yet.
+    pub wrong: bool,
+    /// They tell that something is wrong.
+    pub shaken: Shaken,
+}
+
 /// The sign-in screen as drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthVm {
@@ -60,6 +76,8 @@ pub struct AuthVm {
     pub welcome: bool,
     /// Show the text field (and the submit button).
     pub show_input: bool,
+    /// Cells for the code instead of the field.
+    pub cells: Option<CellsVm>,
     /// The field holds a secret (the password).
     pub secret: bool,
     /// The field's placeholder.
@@ -242,6 +260,13 @@ impl Session {
         let note =
             password_hint.filter(|hint| page && step == AuthStep::Password && !hint.is_empty());
 
+        let cells = self.auth.cells().map(|count| CellsVm {
+            digits: self.auth.input.clone(),
+            count,
+            wrong: self.auth.error.is_some() && self.auth.input.is_empty(),
+            shaken: self.auth.shaken,
+        });
+
         AuthVm {
             step,
             title,
@@ -251,6 +276,7 @@ impl Session {
             can_go_back: self.auth.can_go_back(),
             welcome: step == AuthStep::Welcome,
             show_input,
+            cells,
             secret: step == AuthStep::Password,
             placeholder,
             example: !matches!(step, AuthStep::Password | AuthStep::Registration),

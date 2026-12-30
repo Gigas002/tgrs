@@ -34,6 +34,8 @@ pub enum Look {
     Search,
     /// Only the text, on what the caller draws.
     Bare,
+    /// Nothing at all: the caller shows what is typed.
+    Unseen,
     /// A field for a secret, which can't be copied from it.
     Secret {
         /// What is typed can be read.
@@ -44,7 +46,7 @@ pub enum Look {
 impl Look {
     /// It has a line under it, which [`underlined`] draws.
     pub fn is_underlined(self) -> bool {
-        !matches!(self, Self::Search | Self::Bare) && Form::get().underlined
+        !matches!(self, Self::Search | Self::Bare | Self::Unseen) && Form::get().underlined
     }
 }
 
@@ -57,6 +59,18 @@ pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
             .w_full()
             .shrink()
             .no_focus_ring(),
+        Look::Unseen => {
+            let nothing = P::text_primary().alpha(0.0);
+            field(edit, "")
+                .label(placeholder)
+                .single_line()
+                .w_full()
+                .shrink()
+                .no_focus_ring()
+                .color(nothing)
+                .caret_color(nothing)
+                .selection_color(nothing)
+        }
         _ if look.is_underlined() => field(edit, "")
             .label(placeholder)
             .font(form_font())
@@ -73,7 +87,12 @@ pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
     match look {
         Look::Secret { shown } => input.secure().revealed(shown),
         Look::Short => input.align(Align::Center),
-        Look::Field | Look::Example | Look::AfterShort | Look::Search | Look::Bare => input,
+        Look::Field
+        | Look::Example
+        | Look::AfterShort
+        | Look::Search
+        | Look::Bare
+        | Look::Unseen => input,
     }
 }
 
@@ -121,7 +140,7 @@ pub fn underlined(field: El, placeholder: &str, look: Look, empty: bool, active:
     let shown = match look {
         Look::Short | Look::AfterShort => false,
         Look::Example => waits,
-        Look::Field | Look::Search | Look::Bare | Look::Secret { .. } => true,
+        Look::Field | Look::Search | Look::Bare | Look::Unseen | Look::Secret { .. } => true,
     };
     let field = over_line(field, active).children(shown.then_some(purpose));
     match look {

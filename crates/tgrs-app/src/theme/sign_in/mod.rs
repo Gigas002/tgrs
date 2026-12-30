@@ -19,6 +19,8 @@ pub struct SignIn {
     pub phone: Phone,
     /// Where the countries to choose from are.
     pub countries: Countries,
+    /// How a code is typed.
+    pub code: Code,
     /// The start page has a colored cover.
     pub cover: bool,
     /// Who has to sign in can start before there is a connection.
@@ -63,6 +65,19 @@ pub enum Countries {
 
 const COUNTRIES: [(&str, Countries); 2] = [("list", Countries::List), ("box", Countries::Box)];
 
+/// How a code is typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Code {
+    /// In a text box.
+    #[default]
+    Field,
+    /// Every digit in a cell of its own; the last one sends them. A code that isn't made of
+    /// digits, or nobody knows of how many, still has a text box.
+    Cells,
+}
+
+const CODES: [(&str, Code); 2] = [("field", Code::Field), ("cells", Code::Cells)];
+
 const LAYOUTS: [(&str, Layout); 2] = [("card", Layout::Card), ("page", Layout::Page)];
 
 impl SignIn {
@@ -91,6 +106,10 @@ impl SignIn {
                 "countries" => {
                     let countries = reader.choice(&entry, value, &COUNTRIES);
                     self.countries = countries.unwrap_or(self.countries);
+                    continue;
+                }
+                "code" => {
+                    self.code = reader.choice(&entry, value, &CODES).unwrap_or(self.code);
                     continue;
                 }
                 "width" => {

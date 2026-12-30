@@ -151,15 +151,18 @@ impl TelegramApp {
             true => told.align(Align::Center),
             false => row().w_full().pl(TEXT_INDENT).child(told),
         });
-        let fields = band(
-            top,
-            BUTTON,
-            [col().w_full().gap(6.0).children(self.form(vm))],
-        )
-        .children(under)
-        .child(row().grow(1.0))
-        .children(told)
-        .pb(BUTTON - error - font.line_height);
+        let form = col().w_full().gap(6.0).children(self.form(vm));
+        // Before the cells is the space they are shaken in
+        let form = if vm.cells.is_some() {
+            form.pt(18.0).pl(5.0)
+        } else {
+            form
+        };
+        let fields = band(top, BUTTON, [form])
+            .children(under)
+            .child(row().grow(1.0))
+            .children(told)
+            .pb(BUTTON - error - font.line_height);
         let main = self.page_button(vm);
         vec![
             band(1.0, 34.0, [title]).pl(TEXT_INDENT),

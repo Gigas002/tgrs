@@ -396,6 +396,8 @@ pub enum Action {
     SetAuthCallingCode(String),
     /// The sign-in form's second field changed.
     SetAuthSecondary(String),
+    /// A key that is no digit was pressed in this cell of a code.
+    ShakeAuthCell(usize),
     /// Submit the sign-in form.
     SubmitAuth,
     /// Advance past the initial sign-in welcome screen.
@@ -1025,7 +1027,14 @@ impl Session {
                 }
                 fx.send(cmd);
             }
-            Action::SetAuthInput(text) => self.auth.set_input(text),
+            Action::SetAuthInput(text) => {
+                let was_full = self.auth.fills_cells();
+                self.auth.set_input(text);
+                if self.auth.fills_cells() && !was_full {
+                    return self.apply(Action::SubmitAuth);
+                }
+            }
+            Action::ShakeAuthCell(cell) => self.auth.shake(Some(cell)),
             Action::SetAuthCallingCode(text) => {
                 if self.auth.set_calling_code(&text) {
                     fx.focus = Some(Input::Auth);
@@ -1090,6 +1099,8 @@ impl Session {
                     self.auth.error = None;
                     let answer = self.auth.give(answer);
                     fx.commands.extend(answer.map(BackendCommand::Auth));
+                } else if self.auth.cells().is_some() {
+                    self.auth.shake(Some(self.auth.input.len()));
                 } else if self.auth.is_split() {
                     // `Enter` after the calling code
                     fx.focus = Some(Input::Auth);

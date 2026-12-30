@@ -201,7 +201,7 @@ fn the_example_shows_every_default() {
         }
     }
     let count = |section: &str| file[section].as_table().unwrap().len();
-    assert_eq!((count("colors"), count("sizes")), (59, 17));
+    assert_eq!((count("colors"), count("sizes")), (63, 17));
     for name in ["fonts", "sign_in", "forms", "qr", "motion", "panels"] {
         assert!(file.contains_key(name), "{name}");
     }

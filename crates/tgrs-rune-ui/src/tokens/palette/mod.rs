@@ -81,6 +81,14 @@ palette! {
     field_line = "field.line",
     /// Under the field that is typed in.
     field_line_active = "field.lineActive",
+    /// A cell for a digit of a code.
+    field_cell = "field.cell",
+    /// Around it.
+    field_cell_line = "field.cellLine",
+    /// Around the one that is typed in.
+    field_cell_active = "field.cellActive",
+    /// Around those of a wrong code.
+    field_error = "field.error",
     /// Titles of the screens to sign in with.
     sign_in_title = "signIn.title",
     /// The text under them.

@@ -3,6 +3,7 @@
 //! where the parts are and which they are; here are those that every layout has.
 
 mod card;
+mod cells;
 mod countries;
 mod page;
 
@@ -132,6 +133,8 @@ impl TelegramApp {
             let number = self.text_box(Input::Auth, vm.placeholder, Look::AfterShort);
             let code = col().w(CODE.0).shrink_by(0.0).child(code);
             form.push(row().gap(CODE.1).child(code).child(number.grow(1.0)));
+        } else if let Some(cells) = &vm.cells {
+            form.push(self.code_cells(cells, &vm.title));
         } else if vm.show_input {
             let look = if vm.secret {
                 Look::Secret {

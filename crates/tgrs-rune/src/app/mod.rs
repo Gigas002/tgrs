@@ -117,8 +117,8 @@ pub struct TelegramApp {
     pub(crate) show_secret: bool,
     /// The pointer is over what tells of the connection while somebody signs in.
     connection_pointed: bool,
-    /// The field of a form that is typed in; only fields with a line under them tell.
-    typed_in: Option<Input>,
+    /// The field of a form that is typed in; only those that show it tell.
+    pub(crate) typed_in: Option<Input>,
     /// How the open page of signing in took the place of the one before it.
     pub(crate) turn: Turn,
     /// It has just done so, and is to be seen to.
@@ -296,21 +296,20 @@ impl TelegramApp {
         &mut self.edits[input as usize]
     }
 
+    /// The same, only to look at.
+    pub(crate) fn edit_of(&self, input: Input) -> &TextEdit {
+        &self.edits[input as usize]
+    }
+
     /// The text box of `input` in one line. Typing in it and `Enter` are the session's to
     /// handle.
     pub(crate) fn text_box(&self, input: Input, placeholder: &str, look: Look) -> El {
-        let edit = &self.edits[input as usize];
+        let edit = self.edit_of(input);
         let field = self.bind(input, text_box(edit, placeholder, look));
         if !look.is_underlined() {
             return field;
         }
-        let field = field.on_focus_change(move |app: &mut Self, focused, _: &mut Tx| {
-            if focused {
-                app.typed_in = Some(input);
-            } else if app.typed_in == Some(input) {
-                app.typed_in = None;
-            }
-        });
+        let field = self.followed(input, field);
         let active = self.typed_in == Some(input);
         // Beside the text it is a field as well
         underlined(field, placeholder, look, edit.text.is_empty(), active).on_background_press(
@@ -318,9 +317,20 @@ impl TelegramApp {
         )
     }
 
+    /// The text box of `input`, which tells in `typed_in` whether it is that.
+    pub(crate) fn followed(&self, input: Input, field: El) -> El {
+        field.on_focus_change(move |app: &mut Self, focused, _: &mut Tx| {
+            if focused {
+                app.typed_in = Some(input);
+            } else if app.typed_in == Some(input) {
+                app.typed_in = None;
+            }
+        })
+    }
+
     /// The box a message is written in.
     pub(crate) fn message_box(&self, placeholder: &str) -> El {
-        let edit = &self.edits[Input::Composer as usize];
+        let edit = self.edit_of(Input::Composer);
         self.bind(Input::Composer, composer(edit, placeholder))
     }
 

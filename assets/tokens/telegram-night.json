@@ -38,7 +38,11 @@
     },
     "field": {
       "line": { "$type": "color", "$value": "#313c49", "$description": "inputBorderFg: under a field of a form" },
-      "lineActive": { "$type": "color", "$value": "{color.accent.primary}", "$description": "under the field that is typed in" }
+      "lineActive": { "$type": "color", "$value": "{color.accent.primary}", "$description": "under the field that is typed in" },
+      "cell": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a cell for a digit of a code" },
+      "cellLine": { "$type": "color", "$value": "{color.field.line}", "$description": "around it" },
+      "cellActive": { "$type": "color", "$value": "{color.field.lineActive}", "$description": "around the one that is typed in" },
+      "error": { "$type": "color", "$value": "{color.accent.danger}", "$description": "around those of a wrong code" }
     },
     "signIn": {
       "title": { "$type": "color", "$value": "{color.text.primary}", "$description": "titles of the screens to sign in with" },

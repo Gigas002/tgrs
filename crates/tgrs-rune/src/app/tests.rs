@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rune::ImageCache;
 use tgrs_app::{
-    bridge::{AuthPrompt, BackendCommand, BackendEvent},
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
     session::{Action, Input},
     theme::Theme,
 };
@@ -313,6 +313,55 @@ fn a_page_has_what_helps_with_its_field_under_it() {
     assert_eq!(app.rect("Wrong")[..2], [404.0, 197.0 + 220.0]);
     app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Registration));
     app.shows(&["Your Info", "Sign Up"]);
+}
+
+#[test]
+fn a_theme_has_a_cell_for_each_digit_of_a_code() {
+    let mut app = DemoApp::new();
+    app.theme_is("[sign_in]\nlayout = 'page'\nwide_buttons = true\ncode = 'cells'");
+    let details = LoginDetails {
+        code: Some(CodeSent {
+            length: 5,
+            by_app: true,
+            ..CodeSent::default()
+        }),
+        ..LoginDetails::default()
+    };
+    app.backend_says(BackendEvent::AuthDetails(details));
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Code));
+    // Where Telegram Desktop has them: the step begins at 197, and its left at 400
+    let top = 197.0 + 96.0 + 18.0;
+    assert_eq!(app.rect_of("cell 0"), [405.0, top, 40.0, 50.0]);
+    assert_eq!(app.rect_of("cell 4"), [605.0, top, 40.0, 50.0]);
+    assert_eq!(app.rect("Send code via SMS")[1], top + 50.0 + 24.0);
+
+    let code = |app: &DemoApp| app.runtime.state.session.auth.input.clone();
+    let shaken = |app: &DemoApp| app.runtime.state.session.auth.shaken;
+    app.type_text("12x");
+    assert_eq!(code(&app), "12");
+    assert_eq!((shaken(&app).times, shaken(&app).cell), (1, Some(2)));
+    app.press("Enter");
+    assert_eq!((shaken(&app).times, app.sent().len()), (2, 0), "too short");
+    // Another digit takes the place of the one in the cell
+    app.runtime.click("cell 0");
+    app.type_text("34");
+    assert_eq!(code(&app), "34");
+    app.press("Backspace");
+    app.type_text("567");
+    assert_eq!(code(&app), "3567");
+    assert!(app.sent().is_empty());
+    app.type_text("8");
+    let given = |code: &str| BackendCommand::Auth(AuthAnswer::Text(code.into()));
+    assert_eq!(app.sent(), [given("35678")], "the last digit sends them");
+
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Code));
+    app.backend_says(BackendEvent::AuthError("Wrong".into()));
+    assert_eq!((code(&app).as_str(), shaken(&app).cell), ("", None));
+    app.runtime.paste("Login code: 24680. Don't share it");
+    app.settle();
+    assert_eq!(app.sent(), [given("24680")]);
+    app.theme_is("");
+    assert_eq!(app.rect_of(input_key(Input::Auth))[2], 420.0 - 2.0 * 28.0);
 }
 
 #[test]

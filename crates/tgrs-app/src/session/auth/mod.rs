@@ -5,11 +5,23 @@ use tgrs_core::countries::{self, Country};
 
 use crate::{
     bridge::{AuthAnswer, AuthPrompt},
-    theme::sign_in::{Layout, Phone, SignIn},
+    theme::sign_in::{Code, Layout, Phone, SignIn},
 };
 
 /// Whose calling code is there before anybody has chosen a country, as in Telegram Desktop.
 const FIRST_COUNTRY: &str = "US";
+
+/// The most digits a code can have in cells.
+const MAX_CELLS: usize = 32;
+
+/// The cells of a code tell that something is wrong with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shaken {
+    /// How often they have done so.
+    pub times: u32,
+    /// Which one it was the last time; `None` for all of them.
+    pub cell: Option<usize>,
+}
 
 /// Which step of the sign-in flow is currently shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +88,8 @@ pub struct AuthState {
     pub details: LoginDetails,
     /// How often a step was asked for: the same one may be asked for again.
     pub asked: u32,
+    /// What was wrong with a code in cells.
+    pub shaken: Shaken,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -120,6 +134,7 @@ impl Default for AuthState {
             error: None,
             details: LoginDetails::default(),
             asked: 0,
+            shaken: Shaken::default(),
         }
     }
 }
@@ -246,7 +261,9 @@ impl AuthState {
 
     /// Updates the main input text and auto-detects the country on the Phone step.
     pub fn set_input(&mut self, text: String) {
-        if self.step() != AuthStep::Phone {
+        if let Some(cells) = self.cells() {
+            self.input = digits_only(&text).chars().take(cells).collect();
+        } else if self.step() != AuthStep::Phone {
             self.input = text;
         } else if self.is_split() && !text.contains('+') {
             self.input = text;
@@ -254,6 +271,25 @@ impl AuthState {
         } else {
             self.set_number(&text);
         }
+    }
+
+    /// How many cells there are for the code that is asked for, if it has any.
+    pub fn cells(&self) -> Option<usize> {
+        let is_code = matches!(self.step(), AuthStep::Code | AuthStep::EmailCode);
+        let length = self.details.code.as_ref().map_or(0, |code| code.length);
+        let is_wanted = self.style.code == Code::Cells && is_code && length > 0;
+        is_wanted.then_some(length.min(MAX_CELLS))
+    }
+
+    /// Whether there are cells, and a digit in each.
+    pub fn fills_cells(&self) -> bool {
+        self.cells() == Some(self.input.len())
+    }
+
+    /// `cell`, or all of them, shall tell that something is wrong.
+    pub fn shake(&mut self, cell: Option<usize>) {
+        let times = self.shaken.times.wrapping_add(1);
+        self.shaken = Shaken { times, cell };
     }
 
     /// The calling code is typed: `text`. What can't be a part of it goes into the number;
@@ -471,6 +507,9 @@ impl AuthState {
     pub fn refuse(&mut self, message: String) {
         self.error = Some(message);
         self.answered = None;
+        if self.cells().is_some() {
+            self.shake(None);
+        }
     }
 
     /// What was given before Telegram asked, if it is still what the open page is for: they may
@@ -505,6 +544,7 @@ impl AuthState {
             AuthStep::Password => {
                 (!self.input.is_empty()).then(|| AuthAnswer::Text(self.input.clone()))
             }
+            _ if self.cells().is_some_and(|cells| self.input.len() < cells) => None,
             step => {
                 let primary = self.input.trim().to_owned();
                 let secondary = self.secondary.trim().to_owned();
