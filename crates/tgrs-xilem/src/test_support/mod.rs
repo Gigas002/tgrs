@@ -184,6 +184,12 @@ impl Window {
 
     /// `theme.toml` holds `file` now.
     pub(crate) fn theme_is(&mut self, file: &str) {
+        self.takes(file);
+        self.settle();
+    }
+
+    /// The same, and nothing that this asks for happens yet.
+    pub(crate) fn takes(&mut self, file: &str) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("theme.toml");
         let mut watch = Watch::new(path.clone(), dir.path().to_owned());
@@ -193,7 +199,6 @@ impl Window {
         let properties = Arc::clone(&self.state.properties);
         self.harness.set_default_properties(properties);
         self.rebuild();
-        self.settle();
     }
 
     fn rebuild(&mut self) {

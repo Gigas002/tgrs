@@ -147,3 +147,15 @@ fn what_is_unread_is_told_in_the_corner() {
     window.clicks_at((down.x0 - 3.0, down.center().y).into());
     assert!(window.asked().is_empty());
 }
+
+/// Masonry's list lays out a message that it hides itself, until it hears that it is gone.
+#[test]
+fn a_message_that_leaves_the_list_does_not_stop_the_app() {
+    let mut window = Window::with_chats();
+    window.clicks("Alice");
+    for size in [90, 96] {
+        window.takes(&format!("[fonts.message]\nsize = {size}"));
+    }
+    window.theme_is("");
+    assert!(window.place("render cleanly").is_some());
+}

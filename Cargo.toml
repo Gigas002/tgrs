@@ -217,8 +217,6 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.masonry]
 opt-level = 2
-[profile.dev.package.masonry_core]
-opt-level = 2
 [profile.dev.package.xilem]
 opt-level = 2
 [profile.dev.package.xilem_masonry]
@@ -229,6 +227,12 @@ opt-level = 2
 # Rune checks that what it copies from the last frame matches what it would draw now,
 # and panics ("clean span own mismatch") over unchanged virtual lists in debug builds.
 [profile.dev.package.rune-runtime-paint]
+debug-assertions = false
+
+# Masonry's list lays out an item that it has hidden itself, if the app does something before it
+# takes that away, and panics ("layout of stashed widget") over that in debug builds only.
+[profile.dev.package.masonry_core]
+opt-level = 2
 debug-assertions = false
 
 [profile.release]
