@@ -15,7 +15,7 @@ use tgrs_app::{
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
-        avatar::{Avatar, Face, avatar},
+        avatar::{Avatar, Face, avatar, dot},
         button::{ButtonKind, chip, icon_button, text_button},
         label::{paragraph, strong, strong_paragraph, text, titles},
         text_box::Look,
@@ -146,7 +146,7 @@ impl TelegramApp {
                 let face = Avatar {
                     face: Face::Text(&m.initials),
                     colors: P::picture(m.user_id),
-                    online: m.online,
+                    dot: dot(m.online),
                 };
                 let person = person_row(face, &m.name, &m.status, m.role.as_deref());
                 body = body.child(person.key(m.user_id.to_string()));
@@ -164,7 +164,7 @@ impl TelegramApp {
                 None => Face::Text(&p.initials),
             },
             colors: P::picture(color_seed(p.chat_id)),
-            online: false,
+            dot: None,
         };
         let name = strong_paragraph(p.name, Size::heading(), P::text_primary());
         let mut who = col()

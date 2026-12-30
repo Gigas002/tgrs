@@ -29,8 +29,13 @@ pub struct Avatar<'a> {
     pub face: Face<'a>,
     /// The circle's colors at its top and its bottom.
     pub colors: [Color; 2],
-    /// It has the dot of someone online.
-    pub online: bool,
+    /// The dot of someone online and the ring around it, if they are.
+    pub dot: Option<[Color; 2]>,
+}
+
+/// The usual dot of someone who is `online`.
+pub fn dot(online: bool) -> Option<[Color; 2]> {
+    online.then(|| [P::online(), P::surface()])
 }
 
 /// An avatar `size` wide.
@@ -52,16 +57,16 @@ pub fn avatar(avatar: Avatar<'_>, size: f32) -> El {
         Face::Icon(path, color) => filled(circle).child(icon(path, size / 2.0, color)),
     };
     let shown = shown.a11y_hidden();
-    if !avatar.online {
+    let Some([dot_color, ring]) = avatar.dot else {
         return shown;
-    }
+    };
     let dot = Size::online_size() + 2.0 * RING;
     let at = size - Size::online_size() - RING;
     let dot = el()
         .size(dot, dot)
         .radius(dot / 2.0)
-        .fill(P::online())
-        .border(RING, P::surface())
+        .fill(dot_color)
+        .border(RING, ring)
         .absolute(at - Size::online_right(), at - 2.0);
     shown.child(dot)
 }

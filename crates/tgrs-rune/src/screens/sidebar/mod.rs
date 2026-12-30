@@ -15,7 +15,7 @@ use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
-        avatar::{Avatar, Face},
+        avatar::{Avatar, Face, dot},
         button::{icon_button, pressable},
         label::{strong, text, titles},
         tag::badge,
@@ -210,7 +210,7 @@ impl TelegramApp {
                     None => Face::Text(&chat.initials),
                 },
                 colors: P::picture(chat.avatar_seed),
-                online: chat.online,
+                dot: dot(chat.online),
             };
             let bg = if chat.selected {
                 P::surface_selected()
@@ -255,14 +255,16 @@ impl TelegramApp {
                 None => Face::Text(&chat.initials),
             },
             colors: P::picture(chat.avatar_seed),
-            online: chat.online,
+            dot: dot(chat.online),
         });
         let chat_id = chat.chat_id;
         chat_row(&ChatRow {
             avatar,
             title: &chat.name,
+            kind: chat.kind.map(Icon::path),
             read_icon: chat.read.icon().map(Icon::path),
             time: &chat.time,
+            lead: &chat.lead,
             snippet: &chat.snippet,
             draft: chat.has_draft.then(|| t!("gui-draft")),
             mentioned: chat.unread_mentions > 0,
@@ -312,7 +314,7 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
         avatar: Some(Avatar {
             face: Face::Icon(Icon::Topics.path(), P::accent_text()),
             colors: [P::surface_elevated(); 2],
-            online: false,
+            dot: None,
         }),
         title: t!("gui-all-messages"),
         snippet: t!("gui-all-messages-hint"),
@@ -324,7 +326,7 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
             avatar: Some(Avatar {
                 face: Face::Text("#"),
                 colors: P::picture(i64::from(topic.topic_id)),
-                online: false,
+                dot: None,
             }),
             title: &topic.name,
             time: &topic.time,

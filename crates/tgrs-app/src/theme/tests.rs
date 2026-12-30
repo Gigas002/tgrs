@@ -176,6 +176,7 @@ fn the_example_shows_every_default() {
     assert_eq!(theme.icons, night.icons);
     assert_eq!(theme.background, night.background);
     assert_eq!(theme.chat, night.chat);
+    assert_eq!(theme.chat_list, night.chat_list);
     assert_eq!(theme.sign_in, night.sign_in);
     assert_eq!(theme.forms, night.forms);
     assert_eq!(theme.qr, night.qr);
@@ -190,8 +191,16 @@ fn the_example_shows_every_default() {
         }
     }
     let count = |section: &str| file[section].as_table().unwrap().len();
-    assert_eq!((count("colors"), count("sizes")), (85, 34));
-    for name in ["fonts", "sign_in", "forms", "qr", "motion", "panels"] {
+    assert_eq!((count("colors"), count("sizes")), (97, 36));
+    for name in [
+        "fonts",
+        "chat_list",
+        "sign_in",
+        "forms",
+        "qr",
+        "motion",
+        "panels",
+    ] {
         assert!(file.contains_key(name), "{name}");
     }
     for icon in Icon::ALL {

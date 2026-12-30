@@ -19,6 +19,18 @@
 "avatarEnd.6" = "#d95574"             # historyPeer6UserpicBg2
 "avatarEnd.7" = "#359ad4"             # historyPeer7UserpicBg2
 "avatarEnd.8" = "#f68136"             # historyPeer8UserpicBg2
+"chatList.activeDate" = "#ffffff"     # dialogsDateFgActive
+"chatList.activeDraft" = "#a9caf0"    # dialogsDraftFgActive
+"chatList.activeName" = "#ffffff"     # dialogsNameFgActive
+"chatList.activeOnline" = "#ffffff"   # dialogsOnlineBadgeFgActive
+"chatList.activePin" = "#7aa3ca"      # dialogsUnreadBgMutedActive
+"chatList.activeRing" = "#2b5278"     # dialogsBgActive
+"chatList.activeSent" = "#ffffff"     # dialogsSentIconFgActive
+"chatList.activeText" = "#ffffff"     # dialogsTextFgActive
+"chatList.activeUnreadMuted" = "#7aa3ca" # dialogsUnreadBgMutedActive
+"chatList.author" = "#73b9f5"         # dialogsTextFgService
+"chatList.pin" = "#3e546a"            # dialogsUnreadBgMuted
+"chatList.sent" = "#72bcfd"           # dialogsSentIconFg
 "field.cellActive" = "#6ab3f3"        # windowActiveTextFg
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
@@ -44,9 +56,11 @@
 "badge.minWidth" = 19                 # dialogsUnreadHeight
 "chatList.avatarSize" = 46            # defaultDialogRow (dialogs.style)
 "chatList.gap" = 12                   # its nameLeft
+"chatList.kindSize" = 17              # dialogsChatIcon
 "chatList.lineGap" = 4                # its nameTop and textTop
 "chatList.markGap" = 1                # dialogsDateSkip
 "chatList.markSize" = 16              # dialogsSentIcon
+"chatList.pinSize" = 16               # dialogsPinnedIcon
 "radius.control" = 6                  # introNextButton (intro.style)
 "search.marginLeft" = 7               # dialogsFilterPadding
 "search.marginRight" = 11             # dialogsFilterSkip
@@ -115,6 +129,12 @@ pin = "pin_filled"
 dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
 initials = "first_and_last"           # Ui::EmptyUserpic
 peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
+
+[chat_list]
+kinds = true                          # Dialogs::Ui::ChatTypeIcon
+authors = true                        # HistoryItem::toPreview
+media = "colored"
+snippet = 200
 
 [controls.badge]
 padding = [5, 2]                      # dialogsUnreadPadding

@@ -107,6 +107,20 @@
       "6": { "$type": "color", "$value": "{color.avatar.6}", "$description": "its bottom, for the color 6" },
       "7": { "$type": "color", "$value": "{color.avatar.7}", "$description": "its bottom, for the color 7" },
       "8": { "$type": "color", "$value": "{color.avatar.8}", "$description": "its bottom, for the color 8" }
+    },
+    "chatList": {
+      "sent": { "$type": "color", "$value": "{color.text.date}", "$description": "the check marks of the last message" },
+      "pin": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the mark of a pinned chat" },
+      "author": { "$type": "color", "$value": "{color.text.accent}", "$description": "who wrote it, or what kind of media it is" },
+      "activeName": { "$type": "color", "$value": "{color.text.primary}", "$description": "the open chat's name" },
+      "activeText": { "$type": "color", "$value": "{color.text.primary}", "$description": "its last message, and who wrote it" },
+      "activeDate": { "$type": "color", "$value": "{color.message.outDate}", "$description": "the time of that" },
+      "activeSent": { "$type": "color", "$value": "{color.message.outDate}", "$description": "its check marks" },
+      "activePin": { "$type": "color", "$value": "{color.message.outDate}", "$description": "its mark if it is pinned" },
+      "activeDraft": { "$type": "color", "$value": "{color.accent.draft}", "$description": "the word before its draft" },
+      "activeUnreadMuted": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "behind its count of unread messages when it is muted" },
+      "activeOnline": { "$type": "color", "$value": "{color.accent.online}", "$description": "the dot when its person is online" },
+      "activeRing": { "$type": "color", "$value": "{color.surface.window}", "$description": "around that dot" }
     }
   },
   "dimension": {
@@ -159,7 +173,9 @@
       "gap": { "$type": "dimension", "$value": "11px", "$description": "between it and the text beside it" },
       "lineGap": { "$type": "dimension", "$value": "2px", "$description": "between a name and the last message" },
       "markSize": { "$type": "dimension", "$value": "13px", "$description": "the check marks before the time" },
-      "markGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the time" }
+      "markGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the time" },
+      "kindSize": { "$type": "dimension", "$value": "16px", "$description": "the icon before the names of groups, channels and bots" },
+      "pinSize": { "$type": "dimension", "$value": "14px", "$description": "the mark of a pinned chat" }
     },
     "search": {
       "paddingX": { "$type": "dimension", "$value": "14px", "$description": "at the sides of the text in the search box" },

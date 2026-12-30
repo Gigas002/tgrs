@@ -101,6 +101,10 @@ sizes! {
     search_right = "search.marginRight",
     /// Between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is.
     splitter = "splitter.width",
+    /// The icon before the names of groups, channels and bots.
+    chat_kind = "chatList.kindSize",
+    /// The mark of a pinned chat.
+    chat_pin_size = "chatList.pinSize",
 }
 
 fn sizes() -> Sizes {

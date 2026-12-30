@@ -102,6 +102,18 @@
 # "avatarEnd.6" = "#ff5694"                 # its bottom, for the color 6; avatar.6 unless set
 # "avatarEnd.7" = "#62d4e3"                 # its bottom, for the color 7; avatar.7 unless set
 # "avatarEnd.8" = "#faa357"                 # its bottom, for the color 8; avatar.8 unless set
+# "chatList.sent" = "#8696a8"               # the check marks of the last message; text.date unless set
+# "chatList.pin" = "#7f91a4"                # the mark of a pinned chat; text.secondary unless set
+# "chatList.author" = "#6ab3f3"             # who wrote it, or what kind of media it is; text.accent unless set
+# "chatList.activeName" = "#f5f5f5"         # the open chat's name; text.primary unless set
+# "chatList.activeText" = "#f5f5f5"         # its last message, and who wrote it; text.primary unless set
+# "chatList.activeDate" = "#7da8d3"         # the time of that; message.outDate unless set
+# "chatList.activeSent" = "#7da8d3"         # its check marks; message.outDate unless set
+# "chatList.activePin" = "#7da8d3"          # its mark if it is pinned; message.outDate unless set
+# "chatList.activeDraft" = "#ff525d"        # the word before its draft; accent.draft unless set
+# "chatList.activeUnreadMuted" = "#ffffff"  # behind its count of unread messages when it is muted; text.onAccent unless set
+# "chatList.activeOnline" = "#63b6ff"       # the dot when its person is online; accent.online unless set
+# "chatList.activeRing" = "#17212b"         # around that dot; surface.window unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -134,6 +146,8 @@
 # "chatList.lineGap" = 2          # between a name and the last message
 # "chatList.markSize" = 13        # the check marks before the time
 # "chatList.markGap" = 4          # between them and the time
+# "chatList.kindSize" = 16        # the icon before the names of groups, channels and bots
+# "chatList.pinSize" = 14         # the mark of a pinned chat
 # "search.paddingX" = 14          # at the sides of the text in the search box
 # "search.paddingY" = 7           # over and under it
 # "search.marginLeft" = 12        # from the search box of the chat list to its edge
@@ -233,6 +247,18 @@
 # Which of the colors peer.* and avatar.* people and chats have: a list of their numbers, which
 # their IDs go through again and again (tgrs-rune only).
 # peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
+
+# What the rows of the chat list tell.
+# [chat_list]
+# An icon before the names of groups, channels and bots (tgrs-rune only).
+# kinds = false
+# Who wrote the last message of a group (tgrs-rune only).
+# authors = false
+# What stands for a photo, a video and the like: emoji (📷 Photo) or colored (Photo, in the
+# color chatList.author; tgrs-rune only).
+# media = "emoji"
+# The most letters of a last message, from 8 to 400; it is cut where the row ends as well.
+# snippet = 32
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
 # chat_row, menu. What isn't set follows the colors and the sizes above, whose names these

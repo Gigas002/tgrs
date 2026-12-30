@@ -193,6 +193,30 @@ palette! {
     toast_border = "toast.border",
     /// Behind it.
     toast_shadow = "toast.shadow",
+    /// The check marks of the last message.
+    chat_sent = "chatList.sent",
+    /// The mark of a pinned chat.
+    chat_pin = "chatList.pin",
+    /// Who wrote it, or what kind of media it is.
+    chat_author = "chatList.author",
+    /// The open chat's name.
+    active_name = "chatList.activeName",
+    /// Its last message, and who wrote it.
+    active_text = "chatList.activeText",
+    /// The time of that.
+    active_date = "chatList.activeDate",
+    /// Its check marks.
+    active_sent = "chatList.activeSent",
+    /// Its mark if it is pinned.
+    active_pin = "chatList.activePin",
+    /// The word before its draft.
+    active_draft = "chatList.activeDraft",
+    /// Behind its count of unread messages when it is muted.
+    active_unread_muted = "chatList.activeUnreadMuted",
+    /// The dot when its person is online.
+    active_online = "chatList.activeOnline",
+    /// Around that dot.
+    active_ring = "chatList.activeRing",
 }
 
 impl NightPalette {

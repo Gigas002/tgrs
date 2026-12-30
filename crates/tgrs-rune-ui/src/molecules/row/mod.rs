@@ -1,6 +1,6 @@
 //! Rows of a list.
 
-use rune::{Cursor, El, col, el, row};
+use rune::{Color, Cursor, El, Span, col, el, rich, row};
 
 use crate::{
     atoms::{
@@ -26,10 +26,14 @@ pub struct ChatRow<'a> {
     pub avatar: Option<Avatar<'a>>,
     /// Its name.
     pub title: &'a str,
+    /// The SVG before its name, for what kind of chat it is.
+    pub kind: Option<&'static str>,
     /// The read-receipt SVG drawn before the time.
     pub read_icon: Option<&'static str>,
     /// The time of the last message.
     pub time: &'a str,
+    /// What is before the last message in a color of its own; may be empty.
+    pub lead: &'a str,
     /// The last message.
     pub snippet: &'a str,
     /// The word before a draft.
@@ -46,6 +50,52 @@ pub struct ChatRow<'a> {
     pub selected: bool,
 }
 
+/// The colors of what is on a [`chat_row`].
+struct Colors {
+    name: fn() -> Color,
+    date: fn() -> Color,
+    sent: fn() -> Color,
+    lead: fn() -> Color,
+    text: fn() -> Color,
+    draft: fn() -> Color,
+    icon: fn() -> Color,
+}
+
+const USUAL: Colors = Colors {
+    name: P::text_primary,
+    date: P::text_date,
+    sent: P::chat_sent,
+    lead: P::chat_author,
+    text: P::text_secondary,
+    draft: P::draft,
+    icon: P::chat_pin,
+};
+
+/// Those of the open one.
+const ACTIVE: Colors = Colors {
+    name: P::active_name,
+    date: P::active_date,
+    sent: P::active_sent,
+    lead: P::active_text,
+    text: P::active_text,
+    draft: P::active_draft,
+    icon: P::active_pin,
+};
+
+/// The last message in one line, after what is before it.
+fn last_message(chat: &ChatRow<'_>, colors: &Colors) -> El {
+    let (lead, words) = (chat.lead, chat.snippet);
+    if lead.is_empty() {
+        return line(words, Typeface::chat_preview(), (colors.text)());
+    }
+    let mut span = Span::new(0, lead.len());
+    span.color = Some((colors.lead)());
+    rich(format!("{lead} {words}"), vec![span])
+        .font(Typeface::chat_preview())
+        .color((colors.text)())
+        .truncate()
+}
+
 /// A row for `chat`, as wide as there is space.
 pub fn chat_row(chat: &ChatRow<'_>) -> El {
     let (bg, hovered) = if chat.selected {
@@ -53,27 +103,25 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     } else {
         (P::surface(), P::surface_hover())
     };
-    let (meta, snippet) = if chat.selected {
-        (P::meta_out(), P::text_primary())
-    } else {
-        (P::text_secondary(), P::text_secondary())
-    };
+    let colors = if chat.selected { ACTIVE } else { USUAL };
     let style = Control::ChatRow.style_unless(chat.selected);
-    let name = style.foreground.unwrap_or_else(P::text_primary);
-    let title = line(chat.title, Typeface::chat_name(), name).grow(1.0);
-    let date = if chat.selected { meta } else { P::text_date() };
+    let name = style.foreground.unwrap_or_else(colors.name);
+    let name_line = line(chat.title, Typeface::chat_name(), name).grow(1.0);
     let mut when = row().items_center().gap(Size::chat_mark_gap());
     if let Some(path) = chat.read_icon {
-        when = when.child(icon(path, Size::chat_mark(), date));
+        when = when.child(icon(path, Size::chat_mark(), (colors.sent)()));
     }
-    let when = when.child(text(chat.time, Typeface::time(), date));
+    let when = when.child(text(chat.time, Typeface::time(), (colors.date)()));
     let top = row().items_center().gap(4.0).h(20.0);
+    let kind = chat.kind.map(|path| icon(path, Size::chat_kind(), name));
+    let title = row().grow(1.0).shrink().items_center().gap(3.0);
+    let title = title.children(kind).child(name_line);
     let top = top.child(title).child(when);
     let mut under = row().items_center().gap(6.0).h(20.0);
     if let Some(draft) = chat.draft {
-        under = under.child(text(draft, Typeface::chat_preview(), P::draft()));
+        under = under.child(text(draft, Typeface::chat_preview(), (colors.draft)()));
     }
-    under = under.child(line(chat.snippet, Typeface::chat_preview(), snippet).grow(1.0));
+    under = under.child(last_message(chat, &colors).grow(1.0));
     if chat.mentioned {
         under = under.child(badge("@", P::badge_unread(), P::on_accent()));
     }
@@ -81,7 +129,7 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
         let (bg, fg) = unread_colors(chat.selected, chat.muted);
         under = under.child(badge(chat.unread.to_string(), bg, fg));
     } else if let Some(path) = chat.icon {
-        under = under.child(icon(path, 14.0, meta));
+        under = under.child(icon(path, Size::chat_pin_size(), (colors.icon)()));
     }
     let words = col()
         .grow(1.0)
@@ -96,6 +144,13 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
         .gap(Size::chat_gap())
         .items_center();
     let line = match chat.avatar {
+        Some(face) if chat.selected => {
+            let face = Avatar {
+                dot: face.dot.map(|_| [P::active_online(), P::active_ring()]),
+                ..face
+            };
+            line.child(avatar(face, Size::chat_avatar()))
+        }
         Some(face) => line.child(avatar(face, Size::chat_avatar())),
         None => line,
     };
@@ -141,7 +196,7 @@ pub fn two_line_row(
 
 /// A person: the avatar, the name over the status, and what they are in the group.
 pub fn person_row(face: Avatar<'_>, name: &str, status: &str, role: Option<&str>) -> El {
-    let color = if face.online {
+    let color = if face.dot.is_some() {
         P::accent_text()
     } else {
         P::text_secondary()

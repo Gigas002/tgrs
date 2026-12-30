@@ -517,6 +517,17 @@ impl Store {
         }
     }
 
+    /// Who `sender` is in a few letters: a person's first name if they have one, or a chat's
+    /// title.
+    pub fn sender_first_name(&self, sender: TdMessageSender) -> Option<String> {
+        let first = match sender {
+            TdMessageSender::User(id) => self.users().get(&id).map(|user| user.first_name.clone()),
+            TdMessageSender::Chat(_) => None,
+        };
+        let first = first.filter(|name| !name.is_empty());
+        first.or_else(|| self.sender_name(sender))
+    }
+
     /// A user's or chat's small profile photo, for incoming message avatars.
     pub fn sender_photo(&self, sender: TdMessageSender) -> Option<MediaFile> {
         match sender {

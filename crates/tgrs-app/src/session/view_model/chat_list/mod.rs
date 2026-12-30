@@ -3,15 +3,17 @@
 use std::path::PathBuf;
 use tgrs_i18n::t;
 
-use tgrs_core::model::{ChatFolderFilter, ChatListEntry, TdMessageSender, one_line};
+use tgrs_core::model::{
+    ChatFolderFilter, ChatKind, ChatListEntry, MessageEntry, TdMessageSender, one_line,
+};
 
 use super::{ReadMark, color_seed, initials};
 use tgrs_assets::Icon;
 
-use crate::session::Session;
-
-/// Characters of the last message shown in a row.
-const SNIPPET: usize = 32;
+use crate::{
+    session::Session,
+    theme::chat_list::{ChatList, Media},
+};
 
 /// One folder tab of the rail.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +37,8 @@ pub struct ChatRowVm {
     pub chat_id: i64,
     /// Its name.
     pub name: String,
+    /// What kind of chat it is, if the theme wants to know and it is no person's.
+    pub kind: Option<Icon>,
     /// The initials for the avatar placeholder.
     pub initials: String,
     /// Seeds the avatar colour.
@@ -49,6 +53,9 @@ pub struct ChatRowVm {
     pub time: String,
     /// The last outgoing message's read state.
     pub read: ReadMark,
+    /// What is before the last message in a color of its own: who wrote it, and what kind of
+    /// media it has, as far as the theme wants to know.
+    pub lead: String,
     /// The draft, or the last message.
     pub snippet: String,
     /// `snippet` is a draft.
@@ -120,6 +127,17 @@ pub fn folder_icon(folder: ChatFolderFilter) -> Icon {
     }
 }
 
+/// The icon of a kind of chat that isn't a person's.
+fn kind_icon(kind: ChatKind) -> Option<Icon> {
+    match kind {
+        ChatKind::Group => Some(Icon::FolderGroups),
+        ChatKind::Channel => Some(Icon::FolderChannels),
+        ChatKind::Bot => Some(Icon::Bot),
+        ChatKind::Secret => Some(Icon::Lock),
+        ChatKind::Private | ChatKind::Saved | ChatKind::Archive => None,
+    }
+}
+
 impl Session {
     /// The chat list as drawn.
     pub fn chat_list_vm(&self) -> ChatListVm {
@@ -168,8 +186,9 @@ impl Session {
     }
 
     fn chat_row_vm(&self, c: &ChatListEntry, open: i64, me: i64) -> ChatRowVm {
-        let draft = one_line(&self.store.draft(c.chat_id, None), SNIPPET);
-        let (snippet, time, read) = c
+        let letters = self.config.chat_list.snippet;
+        let draft = one_line(&self.store.draft(c.chat_id, None), letters);
+        let (told, time, read) = c
             .last_message
             .as_ref()
             .map(|m| {
@@ -181,17 +200,25 @@ impl Session {
                 } else {
                     ReadMark::Sent
                 };
-                (
-                    m.pinned_strip_preview(SNIPPET),
-                    self.format_short_timestamp(m.timestamp()),
-                    read,
-                )
+                let time = self.format_short_timestamp(m.timestamp());
+                (self.told(c, m, outgoing), time, read)
             })
-            .unwrap_or((String::new(), String::new(), ReadMark::None));
+            .unwrap_or((Default::default(), String::new(), ReadMark::None));
         let has_draft = !draft.is_empty();
+        let (lead, snippet) = if has_draft {
+            (String::new(), draft)
+        } else {
+            told
+        };
         ChatRowVm {
             chat_id: c.chat_id,
             name: c.chat_name.clone(),
+            kind: self
+                .config
+                .chat_list
+                .kinds
+                .then(|| kind_icon(c.kind))
+                .flatten(),
             initials: initials(&c.chat_name, self.config.initials),
             avatar_seed: color_seed(c.chat_id),
             avatar: c
@@ -202,13 +229,44 @@ impl Session {
             selected: c.chat_id == open,
             time,
             read,
-            snippet: if has_draft { draft } else { snippet },
+            lead,
+            snippet,
             has_draft,
             unread: c.unread_count,
             unread_mentions: c.unread_mention_count,
             muted: c.is_muted,
             pinned: c.is_pinned,
         }
+    }
+
+    /// The last message `m` of `chat`: what is before it in a color of its own, and its text.
+    fn told(&self, chat: &ChatListEntry, m: &MessageEntry, outgoing: bool) -> (String, String) {
+        let ChatList {
+            authors,
+            media,
+            snippet: letters,
+            ..
+        } = self.config.chat_list;
+        let mut lead = Vec::new();
+        if authors && chat.kind.is_group() {
+            let name = if outgoing {
+                Some(t!("bubble-you").to_owned())
+            } else {
+                self.store.sender_first_name(m.sender())
+            };
+            lead.extend(name.map(|name| format!("{name}:")));
+        }
+        let kind = m.media().filter(|_| media == Media::Colored);
+        let snippet = match kind {
+            None => m.pinned_strip_preview(letters),
+            Some(kind) => {
+                let caption = one_line(&m.caption().unwrap_or_default(), letters);
+                let comma = if caption.is_empty() { "" } else { "," };
+                lead.push(format!("{}{comma}", kind.name()));
+                caption
+            }
+        };
+        (lead.join(" "), snippet)
     }
 
     fn topic_list_vm(&self, chat_id: i64) -> TopicListVm {
@@ -223,7 +281,7 @@ impl Session {
                     .as_ref()
                     .map(|m| {
                         (
-                            m.pinned_strip_preview(SNIPPET),
+                            m.pinned_strip_preview(self.config.chat_list.snippet),
                             self.format_short_timestamp(m.timestamp()),
                         )
                     })

@@ -21,7 +21,9 @@ fn a_theme_measures_the_chat_list() {
     assert_eq!(search, [left + 7.0, 9.5, 300.0 - 18.0, 35.0]);
     // defaultDialogRow: its height, and nameLeft
     assert_eq!(app.rect_of(ROW), [left, 54.0, 300.0, 62.0]);
-    assert_eq!(app.rect("Linebender & GPUI")[0], left + 68.0);
+    assert_eq!(app.rect("You: Shared")[0], left + 68.0);
+    // dialogsChatIcon and dialogsChatTypeSkip before the name
+    assert_eq!(app.rect("Linebender & GPUI")[0], left + 68.0 + 17.0 + 3.0);
     // topBarHeight, and nothing between it and the list
     let header = app.rect_of("header");
     assert_eq!((header[0], header[3]), (left + 300.0, 54.0));

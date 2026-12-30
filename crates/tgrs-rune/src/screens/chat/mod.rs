@@ -278,7 +278,7 @@ impl TelegramApp {
                     None => Face::Text(&m.initials),
                 },
                 colors: P::picture(m.sender_seed),
-                online: false,
+                dot: None,
             };
             let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));
             line = line.child(el().w(column).children(shown));

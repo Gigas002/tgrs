@@ -389,6 +389,14 @@ impl Media {
         }
     }
 
+    /// What it is called: a file's name, or what kind of media it is.
+    pub fn name(&self) -> &str {
+        match self.kind {
+            MediaKind::Audio | MediaKind::Document if !self.file_name.is_empty() => &self.file_name,
+            kind => kind.label(),
+        }
+    }
+
     /// One-line description for the chat, e.g. `🎥 Video (0:12)`.
     pub fn summary(&self) -> String {
         let icon = match self.kind {
@@ -401,13 +409,7 @@ impl Media {
             MediaKind::Sticker => "🎨",
             MediaKind::Document => "📄",
         };
-        let name = match self.kind {
-            MediaKind::Audio | MediaKind::Document if !self.file_name.is_empty() => {
-                self.file_name.as_str()
-            }
-            kind => kind.label(),
-        };
-        let mut summary = format!("{icon} {name}");
+        let mut summary = format!("{icon} {}", self.name());
         if self.duration_secs > 0 {
             summary.push_str(&format!(" ({})", format_duration(self.duration_secs)));
         } else if self.kind == MediaKind::Document && self.file.size > 0 {

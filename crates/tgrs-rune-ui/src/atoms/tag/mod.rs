@@ -24,7 +24,12 @@ pub fn badge(label: impl Into<String>, bg: Color, fg: Color) -> El {
 /// the open chat's row.
 pub fn unread_colors(selected: bool, muted: bool) -> (Color, Color) {
     if selected {
-        (P::on_accent(), P::surface_selected())
+        let behind = if muted {
+            P::active_unread_muted
+        } else {
+            P::on_accent
+        };
+        (behind(), P::surface_selected())
     } else if muted {
         (P::badge_muted(), P::on_accent())
     } else {

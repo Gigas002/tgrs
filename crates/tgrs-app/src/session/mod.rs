@@ -54,6 +54,7 @@ use crate::{
     theme::{
         Theme,
         chat::{Dates, Initials},
+        chat_list::ChatList,
         panels::Panel as ThemePanel,
         sign_in::SignIn,
         watch::Change,
@@ -167,6 +168,8 @@ pub struct SessionConfig {
     pub dates: Dates,
     /// The letters in a picture without a photo: the theme's `[chat] initials`.
     pub initials: Initials,
+    /// What the rows of the chat list tell: the theme's `[chat_list]`.
+    pub chat_list: ChatList,
 }
 
 impl SessionConfig {
@@ -187,6 +190,7 @@ impl SessionConfig {
             self.qr = theme.qr.style(&theme.tokens);
             self.dates = theme.chat.dates;
             self.initials = theme.chat.initials;
+            self.chat_list = theme.chat_list;
         }
     }
 }
