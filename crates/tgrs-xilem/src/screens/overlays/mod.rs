@@ -191,10 +191,12 @@ pub fn modal_overlay(state: &mut AppState) -> Option<Any> {
                 s.dispatch(Action::CloseOverlay);
             }
         },
-    );
+    )
+    .dims((Dim::Stretch, Dim::Stretch));
     Some(
         zstack((backdrop, card))
             .alignment(UnitPoint::CENTER)
+            .dims((Dim::Stretch, Dim::Stretch))
             .boxed(),
     )
 }
@@ -499,3 +501,6 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
     )
     .boxed()
 }
+
+#[cfg(test)]
+mod tests;
