@@ -114,6 +114,9 @@
 # "chatList.activeUnreadMuted" = "#ffffff"  # behind its count of unread messages when it is muted; text.onAccent unless set
 # "chatList.activeOnline" = "#63b6ff"       # the dot when its person is online; accent.online unless set
 # "chatList.activeRing" = "#17212b"         # around that dot; surface.window unless set
+# "service.text" = "#f5f5f5"                # days between messages; text.primary unless set
+# "unreadBar.text" = "#6ab3f3"              # its text; text.accent unless set
+# "unreadBar.bg" = "#17212b"                # behind it; surface.window unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -123,6 +126,16 @@
 # "message.paddingY" = 8          # st::msgPadding vertical (chat.style)
 # "message.radiusLarge" = 16      # st::bubbleRadiusLarge (chat.style)
 # "message.radiusSmall" = 6       # grouped / tail corner radius
+# "message.gap" = 8               # over the first message of a group; space.sm unless set
+# "message.groupGap" = 2          # over the others of a group
+# "message.gapBelow" = 1          # under each message
+# "message.listBottom" = 6        # under the last message of a chat
+# "message.margin" = 16           # at the side of a message where it stands; space.lg unless set
+# "message.farMargin" = 16        # at its other side, the least there is; space.lg unless set
+# "message.avatarGap" = 8         # between the picture of a person and a message
+# "message.lineHeight" = 1.43     # a line of its text, for each pixel of the text
+# "message.nameHeight" = 1.25     # the line of its name, for each pixel of that
+# "message.partGap" = 3           # between what is in a message
 # "space.xs" = 4                  # inside a control
 # "space.sm" = 8                  # between related items
 # "space.md" = 12                 # padding of a panel
@@ -153,6 +166,16 @@
 # "search.marginLeft" = 12        # from the search box of the chat list to its edge
 # "search.marginRight" = 12       # the same at its right
 # "splitter.width" = 4            # between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is
+# "service.textSize" = 12.5       # the text of days between messages; text.small unless set
+# "service.paddingX" = 12         # at the sides of that text
+# "service.paddingTop" = 3        # over it
+# "service.paddingBottom" = 3     # under it
+# "service.marginTop" = 8         # over a day between messages
+# "service.marginBottom" = 8      # under it
+# "unreadBar.textSize" = 12.5     # the text of the line over new messages; text.small unless set
+# "unreadBar.paddingY" = 5        # over and under it
+# "unreadBar.marginTop" = 6       # over that line
+# "unreadBar.marginBottom" = 6    # under it
 
 # [fonts]
 # family = "sans-serif"

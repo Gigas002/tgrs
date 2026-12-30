@@ -37,6 +37,7 @@
 "field.lineActive" = "#6396cb"        # activeLineFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
+"service.text" = "#ffffff"            # msgServiceFg
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.text" = "#72879b"             # introDescriptionFg
 "signIn.title" = "#eeeeee"            # introTitleFg
@@ -48,6 +49,8 @@
 "toast.errorBg" = "#000000b2"         # they are all alike
 "toast.shadow" = "#00000000"
 "toast.text" = "#ffffff"              # toastFg
+"unreadBar.bg" = "#182433"            # historyUnreadBarBg
+"unreadBar.text" = "#ffffff"          # historyUnreadBarFg
 
 [sizes]
 "avatar.letters" = 0.394              # fsize of 33 (ui/empty_userpic.cpp)
@@ -61,15 +64,35 @@
 "chatList.markGap" = 1                # dialogsDateSkip
 "chatList.markSize" = 16              # dialogsSentIcon
 "chatList.pinSize" = 16               # dialogsPinnedIcon
+"message.avatarGap" = 7               # msgPhotoSkip
+"message.farMargin" = 56              # msgMargin
+"message.gap" = 6                     # msgMargin
+"message.gapBelow" = 2                # msgMargin
+"message.groupGap" = 0                # msgMarginTopAttached
+"message.lineHeight" = 1.385          # normalFont: 18 for 13
+"message.listBottom" = 8              # historyPaddingBottom
+"message.margin" = 16                 # msgMargin
+"message.nameHeight" = 1.385          # semiboldFont
+"message.partGap" = 0
 "radius.control" = 6                  # introNextButton (intro.style)
 "search.marginLeft" = 7               # dialogsFilterPadding
 "search.marginRight" = 11             # dialogsFilterSkip
 "search.paddingX" = 17                # dialogsFilter (dialogs.style)
 "search.paddingY" = 9.375             # 35 high
+"service.marginBottom" = 2            # msgServiceMargin
+"service.marginTop" = 10              # msgServiceMargin
+"service.paddingBottom" = 4.875
+"service.paddingTop" = 3.875          # msgServicePadding, in a line of 18
+"service.paddingX" = 12               # msgServicePadding
+"service.textSize" = 13               # msgServiceFont
 "splitter.width" = 0                  # its edge is dragged
 "toast.paddingX" = 19
 "toast.paddingY" = 12.5
 "toast.radius" = 8                    # defaultToast (widgets.style)
+"unreadBar.marginBottom" = 1          # its border
+"unreadBar.marginTop" = 9             # historyUnreadBarMargin
+"unreadBar.paddingY" = 6.875          # historyUnreadBarHeight
+"unreadBar.textSize" = 13             # historyUnreadBarFont
 
 [fonts]
 family = "Open Sans"                  # its own copy of it

@@ -43,10 +43,21 @@ pub fn unread_colors(selected: bool, muted: bool) -> (Color, Color) {
 
 /// A day between messages, or a notice over the chat's background.
 pub fn date_pill(label: impl Into<String>) -> El {
-    el().px(12.0)
-        .py(3.0)
+    el().px(Size::service_x())
+        .pt(Size::service_top())
+        .pb(Size::service_bottom())
         .center()
         .radius(Size::pill())
         .fill(P::date_pill())
-        .child(strong(label, Size::small(), P::text_primary()))
+        .child(strong(label, Size::service_text(), P::service_color()))
+}
+
+/// The line over new messages, from side to side.
+pub fn unread_bar(label: impl Into<String>) -> El {
+    let label = strong(label, Size::unread_bar_text(), P::unread_bar_color());
+    el().w_full()
+        .py(Size::unread_bar_y())
+        .center()
+        .fill(P::unread_bar_bg())
+        .child(label)
 }

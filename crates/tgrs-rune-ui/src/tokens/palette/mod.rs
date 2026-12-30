@@ -217,6 +217,12 @@ palette! {
     active_online = "chatList.activeOnline",
     /// Around that dot.
     active_ring = "chatList.activeRing",
+    /// Days between messages.
+    service_color = "service.text",
+    /// Its text.
+    unread_bar_color = "unreadBar.text",
+    /// Behind it.
+    unread_bar_bg = "unreadBar.bg",
 }
 
 impl NightPalette {

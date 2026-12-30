@@ -121,6 +121,13 @@
       "activeUnreadMuted": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "behind its count of unread messages when it is muted" },
       "activeOnline": { "$type": "color", "$value": "{color.accent.online}", "$description": "the dot when its person is online" },
       "activeRing": { "$type": "color", "$value": "{color.surface.window}", "$description": "around that dot" }
+    },
+    "service": {
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "days between messages" }
+    },
+    "unreadBar": {
+      "text": { "$type": "color", "$value": "{color.text.accent}", "$description": "its text" },
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "behind it" }
     }
   },
   "dimension": {
@@ -130,7 +137,17 @@
       "paddingX": { "$type": "dimension", "$value": "11px", "$description": "st::msgPadding horizontal (chat.style)" },
       "paddingY": { "$type": "dimension", "$value": "8px", "$description": "st::msgPadding vertical (chat.style)" },
       "radiusLarge": { "$type": "dimension", "$value": "16px", "$description": "st::bubbleRadiusLarge (chat.style)" },
-      "radiusSmall": { "$type": "dimension", "$value": "6px", "$description": "grouped / tail corner radius" }
+      "radiusSmall": { "$type": "dimension", "$value": "6px", "$description": "grouped / tail corner radius" },
+      "gap": { "$type": "dimension", "$value": "{dimension.space.sm}", "$description": "over the first message of a group" },
+      "groupGap": { "$type": "dimension", "$value": "2px", "$description": "over the others of a group" },
+      "gapBelow": { "$type": "dimension", "$value": "1px", "$description": "under each message" },
+      "listBottom": { "$type": "dimension", "$value": "6px", "$description": "under the last message of a chat" },
+      "margin": { "$type": "dimension", "$value": "{dimension.space.lg}", "$description": "at the side of a message where it stands" },
+      "farMargin": { "$type": "dimension", "$value": "{dimension.space.lg}", "$description": "at its other side, the least there is" },
+      "avatarGap": { "$type": "dimension", "$value": "8px", "$description": "between the picture of a person and a message" },
+      "lineHeight": { "$type": "dimension", "$value": "1.43px", "$description": "a line of its text, for each pixel of the text" },
+      "nameHeight": { "$type": "dimension", "$value": "1.25px", "$description": "the line of its name, for each pixel of that" },
+      "partGap": { "$type": "dimension", "$value": "3px", "$description": "between what is in a message" }
     },
     "space": {
       "xs": { "$type": "dimension", "$value": "4px", "$description": "inside a control" },
@@ -185,6 +202,20 @@
     },
     "splitter": {
       "width": { "$type": "dimension", "$value": "4px", "$description": "between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is" }
+    },
+    "service": {
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of days between messages" },
+      "paddingX": { "$type": "dimension", "$value": "12px", "$description": "at the sides of that text" },
+      "paddingTop": { "$type": "dimension", "$value": "3px", "$description": "over it" },
+      "paddingBottom": { "$type": "dimension", "$value": "3px", "$description": "under it" },
+      "marginTop": { "$type": "dimension", "$value": "8px", "$description": "over a day between messages" },
+      "marginBottom": { "$type": "dimension", "$value": "8px", "$description": "under it" }
+    },
+    "unreadBar": {
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of the line over new messages" },
+      "paddingY": { "$type": "dimension", "$value": "5px", "$description": "over and under it" },
+      "marginTop": { "$type": "dimension", "$value": "6px", "$description": "over that line" },
+      "marginBottom": { "$type": "dimension", "$value": "6px", "$description": "under it" }
     }
   }
 }

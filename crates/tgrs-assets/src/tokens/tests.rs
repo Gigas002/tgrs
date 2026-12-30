@@ -48,6 +48,25 @@ fn an_own_value_replaces_the_token() {
 }
 
 #[test]
+fn a_size_like_another_follows_it() {
+    let compact = Tokens::new(28.0, true);
+    assert_eq!(compact.size("message.gap"), compact.size("space.sm"));
+    assert_eq!(compact.size("service.textSize"), compact.size("text.small"));
+    let mut tokens = Tokens::new(14.0, false);
+    tokens.set_size("space.sm", 3.0);
+    assert_eq!(tokens.size("message.gap"), 3.0);
+    tokens.set_size("message.gap", 5.0);
+    assert_eq!(
+        (tokens.size("message.gap"), tokens.size("space.sm")),
+        (5.0, 3.0)
+    );
+    // None leads nowhere, or to itself
+    for name in NIGHT.sizes.keys() {
+        assert!(tokens.find_size(name).is_some(), "{name}");
+    }
+}
+
+#[test]
 fn a_color_like_another_follows_it() {
     let mut tokens = Tokens::new(14.0, false);
     let same = |tokens: &Tokens| {
@@ -120,13 +139,24 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "badge.",
                 "chatList.",
                 "field.",
+                "message.avatarGap",
+                "message.farMargin",
+                "message.gap",
+                "message.groupGap",
+                "message.lineHeight",
+                "message.listBottom",
+                "message.margin",
+                "message.nameHeight",
+                "message.partGap",
                 "qr.",
                 "search.",
+                "service.",
                 "signIn.",
                 "splitter.",
                 "surface.dim",
                 "text.placeholder",
                 "toast.",
+                "unreadBar.",
             ];
             if design != "tgrs-rune-ui" && later.iter().any(|name_of| name.starts_with(name_of)) {
                 continue;

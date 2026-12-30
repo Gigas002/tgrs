@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use rune::{Color, Cursor, El, Span, TextHighlight, rich};
 
-use crate::tokens::{NightPalette as P, Typeface, bold};
+use crate::tokens::{NightPalette as P, Size, Typeface, bold};
 
 /// How a stretch of the text looks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -95,7 +95,7 @@ pub fn message_text(props: &MessageText<'_>) -> El {
         .map(|run| (run.range.start, run.range.end, None));
     let selected = props.selection.clone().filter(|range| !range.is_empty());
     let mut style = Typeface::message();
-    style.line_height = (style.size * 1.43).round();
+    style.line_height = (style.size * Size::message_line()).round();
     rich(props.text.to_owned(), spans)
         .strikes(strikes)
         .text_highlights(selected.map(|range| TextHighlight::new(range, P::text_selection())))

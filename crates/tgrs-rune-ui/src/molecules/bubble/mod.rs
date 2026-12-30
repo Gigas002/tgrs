@@ -39,7 +39,7 @@ impl Bubble {
 
 /// `content` under each other in `bubble`, to put in a row.
 pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
-    let column = col().max_w(bubble.max_width).shrink().gap(3.0);
+    let column = col().max_w(bubble.max_width).shrink().gap(Size::part_gap());
     if bubble.bare {
         return column.padding(2.0).children(content);
     }

@@ -105,6 +105,46 @@ sizes! {
     chat_kind = "chatList.kindSize",
     /// The mark of a pinned chat.
     chat_pin_size = "chatList.pinSize",
+    /// Over the first message of a group.
+    message_gap = "message.gap",
+    /// Over the others of a group.
+    group_gap = "message.groupGap",
+    /// Under each message.
+    message_gap_below = "message.gapBelow",
+    /// Under the last message of a chat.
+    list_bottom = "message.listBottom",
+    /// At the side of a message where it stands.
+    message_margin = "message.margin",
+    /// At its other side, the least there is.
+    message_far_margin = "message.farMargin",
+    /// Between the picture of a person and a message.
+    message_avatar_gap = "message.avatarGap",
+    /// A line of its text, for each pixel of the text.
+    message_line = "message.lineHeight",
+    /// The line of its name, for each pixel of that.
+    name_line = "message.nameHeight",
+    /// Between what is in a message.
+    part_gap = "message.partGap",
+    /// The text of days between messages.
+    service_text = "service.textSize",
+    /// At the sides of that text.
+    service_x = "service.paddingX",
+    /// Over it.
+    service_top = "service.paddingTop",
+    /// Under it.
+    service_bottom = "service.paddingBottom",
+    /// Over a day between messages.
+    service_margin_top = "service.marginTop",
+    /// Under it.
+    service_margin_bottom = "service.marginBottom",
+    /// The text of the line over new messages.
+    unread_bar_text = "unreadBar.textSize",
+    /// Over and under it.
+    unread_bar_y = "unreadBar.paddingY",
+    /// Over that line.
+    unread_bar_top = "unreadBar.marginTop",
+    /// Under it.
+    unread_bar_bottom = "unreadBar.marginBottom",
 }
 
 fn sizes() -> Sizes {

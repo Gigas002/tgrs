@@ -34,7 +34,7 @@ use tgrs_rune_ui::{
         label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
         message_text::{MessageText, StyledRun, message_text},
         picture::{Fit, background, contain, cover},
-        tag::{badge, date_pill},
+        tag::{badge, date_pill, unread_bar},
     },
     icons::icon,
     molecules::bubble::{Bubble, bubble, quote},
@@ -139,7 +139,7 @@ impl TelegramApp {
             .on_scroll_tail_gap(NEAR_BOTTOM, |app: &mut Self, away| app.at_bottom = !away)
             // Few messages are at the bottom
             .child(el().grow(1.0))
-            .child(rows.pb(6.0));
+            .child(rows.pb(Size::list_bottom()));
         // Another chat's list isn't this one scrolled
         let space = col().key(chat_id.to_string()).w_full().grow(1.0).min_h(0.0);
         let space = space
@@ -167,11 +167,16 @@ impl TelegramApp {
     fn timeline_row(&self, chat_id: i64, row: usize, is_group: bool, width: f32) -> El {
         match self.session.row_vm(row, is_group) {
             None => el(),
-            Some(RowVm::Day(day)) => col().w_full().py(8.0).items_center().child(date_pill(day)),
+            Some(RowVm::Day(day)) => {
+                let place = el().w_full().justify_center();
+                let place = place.pt(Size::service_margin_top());
+                place
+                    .pb(Size::service_margin_bottom())
+                    .child(date_pill(day))
+            }
             Some(RowVm::Unread(label)) => {
-                let label = strong(label, Size::small(), P::accent_text());
-                let band = col().w_full().py(5.0).items_center().fill(P::surface());
-                el().w_full().py(6.0).child(band.child(label))
+                let place = el().w_full().pt(Size::unread_bar_top());
+                place.pb(Size::unread_bar_bottom()).child(unread_bar(label))
             }
             Some(RowVm::Message(m)) => self.message_row(chat_id, &m, width),
             Some(RowVm::Sponsored(s)) => self.sponsored_row(&s, width),
@@ -226,13 +231,18 @@ impl TelegramApp {
     }
 
     fn message_row(&self, chat_id: i64, m: &MessageVm, width: f32) -> El {
-        let above = if m.grouped { 2.0 } else { Size::sm() };
+        let above = if m.grouped {
+            Size::group_gap()
+        } else {
+            Size::message_gap()
+        };
         let column = if m.avatar_column {
-            Size::message_avatar() + 8.0
+            Size::message_avatar() + Size::message_avatar_gap()
         } else {
             0.0
         };
-        let max_width = (width - 2.0 * Size::lg() - column).clamp(80.0, Size::bubble_width());
+        let [near, far] = [Size::message_margin(), Size::message_far_margin()];
+        let max_width = (width - near - far - column).clamp(80.0, Size::bubble_width());
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
@@ -244,9 +254,10 @@ impl TelegramApp {
         let message_id = m.id;
         let mut line = row()
             .w_full()
-            .px(Size::lg())
+            .pl(if m.outgoing { far } else { near })
+            .pr(if m.outgoing { near } else { far })
             .pt(above)
-            .pb(1.0)
+            .pb(Size::message_gap_below())
             .items_end()
             .data(MessageId(message_id))
             .on_drag(move |app: &mut Self, drag, tx| app.drag_message(message_id, drag, tx))
@@ -349,7 +360,9 @@ impl TelegramApp {
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
-            parts.push(line(&*m.sender, Typeface::sender(), color).key("sender"));
+            let mut font = Typeface::sender();
+            font.line_height = font.size * Size::name_line();
+            parts.push(line(&*m.sender, font, color).key("sender"));
         }
         if let Some(from) = &m.forwarded {
             let from = strong_line(&**from, Size::small(), P::accent_text());
@@ -829,3 +842,6 @@ fn meta(m: &MessageVm) -> El {
         line.self_end()
     }
 }
+
+#[cfg(test)]
+mod tests;

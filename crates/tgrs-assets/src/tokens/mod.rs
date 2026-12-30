@@ -16,8 +16,15 @@ static NIGHT: LazyLock<Values> = LazyLock::new(|| {
 #[derive(Debug, Default)]
 struct Values {
     colors: HashMap<String, Color>,
+    sizes: HashMap<String, Length>,
+}
+
+#[derive(Debug)]
+enum Length {
     /// Logical pixels.
-    sizes: HashMap<String, f32>,
+    Is(f32),
+    /// The size of the token called so, also when the theme gives that another.
+    Like(String),
 }
 
 #[derive(Debug)]
@@ -32,7 +39,8 @@ enum Color {
 impl Values {
     /// Reads W3C design tokens: a token is an object with a `$value`, and is called by the
     /// path to it inside `color` or `dimension`. `{color.accent.primary}` is the value of
-    /// another color, and `{color.accent.primary}80` half of it.
+    /// another color, and `{color.accent.primary}80` half of it; `{dimension.space.sm}` that
+    /// of another size.
     fn parse(json: &str) -> Result<Self, String> {
         let root: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
         let mut values = Self::default();
@@ -75,7 +83,14 @@ impl Values {
             };
             self.colors.insert(path.to_owned(), Color::Is(color));
         } else {
-            let size = value.strip_suffix("px").and_then(|px| px.parse().ok());
+            let other = value.strip_prefix("{dimension.");
+            let size = match other.and_then(|rest| rest.strip_suffix('}')) {
+                Some(other) => Some(Length::Like(other.to_owned())),
+                None => value
+                    .strip_suffix("px")
+                    .and_then(|px| px.parse().ok())
+                    .map(Length::Is),
+            };
             self.sizes
                 .insert(path.to_owned(), size.ok_or_else(unknown)?);
         }
@@ -138,11 +153,11 @@ impl Tokens {
             Some(step) => NIGHT.sizes.get(&format!("spaceCompact.{step}")),
             None => NIGHT.sizes.get(name),
         }?;
-        Some(if name.starts_with("text.") {
-            size * self.text_scale
-        } else {
-            *size
-        })
+        match size {
+            Length::Is(size) if name.starts_with("text.") => Some(size * self.text_scale),
+            Length::Is(size) => Some(*size),
+            Length::Like(other) => self.find_size(other),
+        }
     }
 
     /// The color called `name`, as `0xRRGGBBAA`.
