@@ -82,7 +82,7 @@ pub fn cover(width: f32, picture: El, icons: [[&str; 4]; 2]) -> El {
         let puff = |[x, y, r]: &Puff| at(*x, *y, r * 2.0, disc(*r, art));
         cover = cover.children(cloud.iter().map(puff));
         let icon = |([x, y, turn], path): (&[f32; 3], &str)| {
-            at(*x, *y, ICON, icon(path, ICON, art).rotate(*turn))
+            at(*x, *y, ICON, icon(path, ICON, art).icon_rotation(*turn))
         };
         cover = cover.children(places.iter().zip(icons).map(icon));
     }
@@ -97,3 +97,6 @@ fn disc(radius: f32, color: Color) -> El {
     let side = radius * 2.0;
     el().size(side, side).radius(radius).fill(color)
 }
+
+#[cfg(test)]
+mod tests;
