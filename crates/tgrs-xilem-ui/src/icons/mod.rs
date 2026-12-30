@@ -6,7 +6,7 @@ use xilem::{Color, WidgetView, masonry::kurbo::Size};
 
 mod drawing;
 
-pub use drawing::{Drawing, drawing};
+pub use drawing::{Drawing, DrawingWidget, drawing};
 
 thread_local! {
     /// Xilem builds what it draws on one thread.

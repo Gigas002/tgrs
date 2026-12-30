@@ -15,7 +15,10 @@ use tgrs_app::{
     theme::watch::Watch,
 };
 use tgrs_client::store::Store;
-use tgrs_xilem_ui::tokens::{default_properties, font::DOTS_FILE};
+use tgrs_xilem_ui::{
+    icons::DrawingWidget,
+    tokens::{default_properties, font::DOTS_FILE},
+};
 use tokio::{
     runtime::Runtime,
     sync::mpsc::{UnboundedReceiver, unbounded_channel},
@@ -254,6 +257,17 @@ impl Window {
             }
         });
         texts
+    }
+
+    /// Whether something is there for every icon that is shown, and at least one is.
+    pub(crate) fn has_its_icons(&self) -> bool {
+        let mut shapes = Vec::new();
+        self.each(&mut |widget| {
+            if let Some(icon) = widget.downcast::<DrawingWidget>() {
+                shapes.push(icon.inner().drawing().shapes());
+            }
+        });
+        !shapes.is_empty() && !shapes.contains(&0)
     }
 
     /// Where the first thing is that is `wide`.

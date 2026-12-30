@@ -382,7 +382,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
             let secondary = (!r.subtitle.is_empty()).then_some(r.subtitle);
             let action = r.action;
             let main = action_row(
-                r.icon.map(Icon::svg),
+                r.icon.map(Icon::path),
                 r.title,
                 secondary,
                 theme,

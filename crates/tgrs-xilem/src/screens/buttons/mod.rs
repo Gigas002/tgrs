@@ -30,7 +30,7 @@ pub(super) fn buttons(state: &AppState, panel: Panel, theme: Theme) -> (Vec<Any>
 
 fn button(vm: ButtonVm, theme: Theme) -> Any {
     let look = PanelButton {
-        icon: vm.icon.map(Icon::svg),
+        icon: vm.icon.map(Icon::path),
         text: vm.text,
         active: vm.active,
         main: vm.main,
@@ -56,3 +56,6 @@ fn button(vm: ButtonVm, theme: Theme) -> Any {
         btn.boxed()
     }
 }
+
+#[cfg(test)]
+mod tests;

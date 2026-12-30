@@ -157,6 +157,13 @@ pub struct DrawingWidget {
     name: Option<Arc<str>>,
 }
 
+impl DrawingWidget {
+    /// What it shows.
+    pub fn drawing(&self) -> &Drawing {
+        &self.drawing
+    }
+}
+
 impl Widget for DrawingWidget {
     type Action = NoAction;
 

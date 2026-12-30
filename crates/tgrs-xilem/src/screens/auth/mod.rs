@@ -92,7 +92,7 @@ fn start_cover(state: &AppState, vm: &AuthVm) -> Option<Any> {
         let theme = state.theme;
         let own = || svg_icon(Icon::Mark.path(), theme.palette.accent_fg, MARK).boxed();
         let mark = qr::logo(state, MARK).unwrap_or_else(own);
-        let icons = ICONS.map(|side| side.map(Icon::svg));
+        let icons = ICONS.map(|side| side.map(Icon::path));
         cover(state.size.width, mark, icons, theme).boxed()
     })
 }
