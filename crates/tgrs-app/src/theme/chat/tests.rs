@@ -69,9 +69,12 @@ fn people_have_the_colors_a_theme_lists() {
 
 #[test]
 fn a_theme_says_how_days_and_names_are_written() {
-    let (theme, warnings) =
-        read("[chat]\ndates = 'long'\ninitials = 'first_and_last'\nsender_names = 'groups'");
+    let (theme, warnings) = read(
+        "[chat]\ndates = 'long'\ninitials = 'first_and_last'\nsender_names = 'groups'\n\
+         statuses = 'small'",
+    );
     assert_eq!(warnings, [""; 0]);
+    assert_eq!(theme.chat.statuses, Statuses::Small);
     assert_eq!(theme.chat.sender_names, SenderNames::Groups);
     let written = (theme.chat.dates, theme.chat.initials);
     assert_eq!(written, (Dates::Long, Initials::FirstAndLast));

@@ -24,6 +24,20 @@ fn header_names_the_open_chat() {
 }
 
 #[test]
+fn a_theme_says_how_a_status_begins() {
+    let mut h = Harness::new();
+    let status = |h: &Harness| h.session.chat_vm(true).unwrap().header.subtitle;
+    assert_eq!(status(&h), "Online");
+    let (theme, _) = parse(
+        &"[chat]\nstatuses = 'small'".parse().unwrap(),
+        Path::new(""),
+        Path::new(""),
+    );
+    h.session.config = h.session.config.with_full_theme(&theme);
+    assert_eq!(status(&h), "online");
+}
+
+#[test]
 fn selection_replaces_the_header_actions() {
     let mut h = Harness::new();
     h.act(Action::ToggleSelect(1));

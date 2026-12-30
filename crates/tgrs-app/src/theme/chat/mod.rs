@@ -28,6 +28,8 @@ pub struct Chat {
     pub peer_colors: PeerColors,
     /// Where a message tells who it is from.
     pub sender_names: SenderNames,
+    /// How the status of the other side of a chat begins.
+    pub statuses: Statuses,
     /// Where the time of a message is.
     pub time: Time,
     /// A bubble is as wide as the longest line in it.
@@ -133,6 +135,19 @@ const SENDER_NAMES: [(&str, SenderNames); 2] = [
     ("groups", SenderNames::Groups),
 ];
 
+/// How the status of the other side of a chat begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Statuses {
+    /// With a capital: `Online`.
+    #[default]
+    Capital,
+    /// Without: `online`.
+    Small,
+}
+
+const STATUSES: [(&str, Statuses); 2] =
+    [("capital", Statuses::Capital), ("small", Statuses::Small)];
+
 /// How days are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Dates {
@@ -218,6 +233,7 @@ impl Default for Chat {
             initials: Initials::default(),
             peer_colors: PeerColors::default(),
             sender_names: SenderNames::default(),
+            statuses: Statuses::default(),
             time: Time::default(),
             fit_text: false,
             links: Links::default(),
@@ -269,6 +285,10 @@ impl Chat {
                 "sender_names" => {
                     let names = reader.choice(&entry, value, &SENDER_NAMES);
                     self.sender_names = names.unwrap_or(self.sender_names);
+                }
+                "statuses" => {
+                    let statuses = reader.choice(&entry, value, &STATUSES);
+                    self.statuses = statuses.unwrap_or(self.statuses);
                 }
                 "time" => self.time = reader.choice(&entry, value, &TIMES).unwrap_or(self.time),
                 "links" => {

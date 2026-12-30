@@ -200,6 +200,7 @@ time = "inline"                       # Message::skipBlockWidth
 fit_text = true                       # Message::resizeContentGetHeight
 sender_names = "groups"               # Message::displayFromName
 reactions = "pills"                   # history_view_reactions.cpp
+statuses = "small"                    # lng_status_online
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

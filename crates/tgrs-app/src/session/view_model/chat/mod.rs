@@ -7,7 +7,7 @@ use tgrs_i18n::t;
 use super::message::MessageVm;
 use crate::{
     session::{Session, timeline::TimelineRow},
-    theme::chat::Dates,
+    theme::chat::{Dates, Statuses},
 };
 
 /// Characters of a pinned message shown in the strip.
@@ -141,7 +141,12 @@ impl Session {
         let tz = self.clock.time_zone();
         let today = self.today();
         let activity = store.open_chat_activity(self.clock.now_instant());
-        let user_status = store.open_chat_user_status(today, &tz);
+        let mut user_status = store.open_chat_user_status(today, &tz);
+        if self.config.statuses == Statuses::Small {
+            let mut letters = user_status.chars();
+            let first = letters.next().map(char::to_lowercase);
+            user_status = first.into_iter().flatten().chain(letters).collect();
+        }
         let subtitle_active = activity.is_some() || store.open_chat_user_is_online();
         let subtitle = activity
             .or_else(|| {
