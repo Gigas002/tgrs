@@ -154,7 +154,7 @@ pub fn text_button(
 ) -> Button {
     let raised = (P::surface_elevated(), P::surface_elevated_hover());
     let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::button(), P::accent())),
+        ButtonKind::Primary => (P::on_accent(), (P::button(), P::button_hover())),
         ButtonKind::Plain => (P::text_primary(), raised),
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (clear(), raised.0)),

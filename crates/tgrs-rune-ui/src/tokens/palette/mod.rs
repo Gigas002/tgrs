@@ -91,6 +91,8 @@ palette! {
     accent_hover = "accent.primaryHover",
     /// The button for the main thing to do.
     button = "accent.button",
+    /// That button, hovered.
+    button_hover = "accent.buttonHover",
     /// Links, active tabs and the send icon.
     accent_text = "text.accent",
     /// Incoming bubble.

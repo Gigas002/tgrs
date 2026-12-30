@@ -26,6 +26,7 @@
     "accent": {
       "primary": { "$type": "color", "$value": "#5288c1", "$description": "windowBgActive / historySendIconFg" },
       "button": { "$type": "color", "$value": "#2f6ea5", "$description": "activeButtonBg" },
+      "buttonHover": { "$type": "color", "$value": "{color.accent.primary}", "$description": "hover of accent.button" },
       "unread": { "$type": "color", "$value": "#4082bc", "$description": "dialogsUnreadBg" },
       "unreadMuted": { "$type": "color", "$value": "#3e546a", "$description": "dialogsUnreadBgMuted" },
       "online": { "$type": "color", "$value": "#63b6ff", "$description": "dialogsOnlineBadgeFg" },

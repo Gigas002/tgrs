@@ -33,6 +33,7 @@
 # "text.onAccent" = "#ffffff"               # windowFgActive / dialogsUnreadFg
 # "accent.primary" = "#5288c1"              # windowBgActive / historySendIconFg
 # "accent.button" = "#2f6ea5"               # activeButtonBg
+# "accent.buttonHover" = "#5288c1"          # hover of accent.button; accent.primary unless set
 # "accent.unread" = "#4082bc"               # dialogsUnreadBg
 # "accent.unreadMuted" = "#3e546a"          # dialogsUnreadBgMuted
 # "accent.online" = "#63b6ff"               # dialogsOnlineBadgeFg

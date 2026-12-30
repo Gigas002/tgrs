@@ -118,7 +118,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 16] {
         (
             "button-primary",
             button
-                .filled([p.button, p.accent, p.accent])
+                .filled([p.button, p.button_hover, p.button_hover])
                 .themed(style(Control::Button).shape()),
         ),
         ("chip", chip.filled(raised).themed(style(Control::Chip))),

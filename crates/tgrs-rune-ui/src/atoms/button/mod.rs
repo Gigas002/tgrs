@@ -104,7 +104,7 @@ pub fn panel_button(button: PanelButton) -> El {
 pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
     let raised = (P::surface_elevated(), P::surface_elevated_hover());
     let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::button(), P::accent())),
+        ButtonKind::Primary => (P::on_accent(), (P::button(), P::button_hover())),
         ButtonKind::Plain => (P::text_primary(), raised),
         ButtonKind::Danger => (P::danger(), raised),
         ButtonKind::Quiet => (P::accent_text(), (raised.0.alpha(0.0), raised.0)),

@@ -15,15 +15,23 @@ static NIGHT: LazyLock<Values> = LazyLock::new(|| {
 
 #[derive(Debug, Default)]
 struct Values {
-    /// `0xRRGGBBAA`.
-    colors: HashMap<String, u32>,
+    colors: HashMap<String, Color>,
     /// Logical pixels.
     sizes: HashMap<String, f32>,
 }
 
+#[derive(Debug)]
+enum Color {
+    /// `0xRRGGBBAA`.
+    Is(u32),
+    /// The color of the token called so, also when the theme gives that another.
+    Like(String),
+}
+
 impl Values {
     /// Reads W3C design tokens: a token is an object with a `$value`, and is called by the
-    /// path to it inside `color` or `dimension`.
+    /// path to it inside `color` or `dimension`. `{color.accent.primary}` is the value of
+    /// another color.
     fn parse(json: &str) -> Result<Self, String> {
         let root: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
         let mut values = Self::default();
@@ -49,14 +57,18 @@ impl Values {
         };
         let value = value.as_str().ok_or(format!("{path}: not a string"))?;
         let unknown = || format!("{path}: {value:?}");
-        if let Some(hex) = value.strip_prefix('#') {
+        let other = value.strip_prefix("{color.");
+        if let Some(name) = other.and_then(|rest| rest.strip_suffix('}')) {
+            let like = Color::Like(name.to_owned());
+            self.colors.insert(path.to_owned(), like);
+        } else if let Some(hex) = value.strip_prefix('#') {
             let rgb = u32::from_str_radix(hex, 16).map_err(|_| unknown())?;
             let color = match hex.len() {
                 6 => rgb << 8 | 0xff,
                 8 => rgb,
                 _ => return Err(unknown()),
             };
-            self.colors.insert(path.to_owned(), color);
+            self.colors.insert(path.to_owned(), Color::Is(color));
         } else {
             let size = value.strip_suffix("px").and_then(|px| px.parse().ok());
             self.sizes
@@ -99,8 +111,13 @@ impl Tokens {
 
     /// The color called `name`, if there is one.
     pub fn find_color(&self, name: &str) -> Option<u32> {
-        let own = self.own_colors.get(name);
-        own.or_else(|| NIGHT.colors.get(name)).copied()
+        if let Some(color) = self.own_colors.get(name) {
+            return Some(*color);
+        }
+        match NIGHT.colors.get(name)? {
+            Color::Is(color) => Some(*color),
+            Color::Like(other) => self.find_color(other),
+        }
     }
 
     /// The size called `name`, if there is one.

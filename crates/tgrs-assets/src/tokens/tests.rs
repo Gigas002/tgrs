@@ -47,6 +47,26 @@ fn an_own_value_replaces_the_token() {
     assert_eq!(tokens.find_size("no.such"), None);
 }
 
+#[test]
+fn a_color_like_another_follows_it() {
+    let mut tokens = Tokens::new(14.0, false);
+    let same = |tokens: &Tokens| {
+        assert_eq!(
+            tokens.color("accent.buttonHover"),
+            tokens.color("accent.primary")
+        );
+    };
+    same(&tokens);
+    tokens.set_color("accent.primary", 0x0102_03ff);
+    same(&tokens);
+    tokens.set_color("accent.buttonHover", 0x0405_06ff);
+    assert_eq!(tokens.color("accent.buttonHover"), 0x0405_06ff);
+    // None leads nowhere, or to itself
+    for name in NIGHT.colors.keys() {
+        assert!(tokens.find_color(name).is_some(), "{name}");
+    }
+}
+
 /// Everything in the folders `names` of `crates/`.
 fn sources(names: &[&str]) -> String {
     fn read(dir: &std::path::Path, all: &mut String) {
