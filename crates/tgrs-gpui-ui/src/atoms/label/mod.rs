@@ -1,6 +1,8 @@
 //! Text.
 
-use gpui::{Div, Rgba, SharedString, div, prelude::*, px};
+use gpui::{
+    App, AvailableSpace, Div, Pixels, Rgba, SharedString, Window, div, prelude::*, px, size,
+};
 
 use crate::tokens::{Face, Lettered, NightPalette as P, Typeface};
 
@@ -41,4 +43,12 @@ pub fn titles(
         .gap(px(1.0))
         .child(title)
         .children(subtitle)
+}
+
+/// How wide `element` is where it is given as much room as it wants. Only while a window lays
+/// out what is in it.
+pub fn width_of(element: impl IntoElement, window: &mut Window, cx: &mut App) -> Pixels {
+    let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+    let mut element = element.into_any_element();
+    element.layout_as_root(room, window, cx).width
 }

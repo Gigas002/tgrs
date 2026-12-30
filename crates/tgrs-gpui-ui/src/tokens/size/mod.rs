@@ -301,6 +301,16 @@ sizes! {
     reaction_inset = "reaction.inset",
     /// A line of its text, for each pixel of the text.
     message_line = "message.lineHeight",
+    /// Between a picture from edge to edge of its bubble and what is over or under it.
+    picture_gap = "picture.gap",
+    /// Between the pictures of an album from edge to edge.
+    picture_tile_gap = "picture.tileGap",
+    /// Between the edges of such a picture and the time on it.
+    picture_time_margin = "picture.timeMargin",
+    /// At the sides of that time.
+    picture_time_x = "picture.timePaddingX",
+    /// Over and under it.
+    picture_time_y = "picture.timePaddingY",
 }
 
 fn sizes() -> Sizes {

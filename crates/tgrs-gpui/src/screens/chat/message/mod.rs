@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, Context, Div, ElementId, Focusable, Img, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ObjectFit, Pixels, Rgba, Stateful, div, img, prelude::*, px,
+    MouseMoveEvent, ObjectFit, Pixels, Rgba, Stateful, Window, div, img, prelude::*, px,
 };
 use tgrs_app::{
     bridge::BackendCommand,
@@ -12,7 +12,7 @@ use tgrs_app::{
         Action, Menu, MessageOp,
         view_model::message::{
             ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm,
-            ReplyVm,
+            ReplyVm, picture::Place,
         },
     },
     theme::chat::{Links, Quotes, Reactions, Spoilers, TailShape, Time},
@@ -36,6 +36,8 @@ use tgrs_i18n::t;
 
 use super::super::marks;
 use crate::app::TelegramApp;
+
+mod pictures;
 
 /// Corners of what is in a bubble.
 const CORNER: Pixels = px(6.0);
@@ -129,6 +131,7 @@ impl TelegramApp {
         chat_id: i64,
         m: &MessageVm,
         width: f32,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let mid = m.id;
@@ -149,7 +152,7 @@ impl TelegramApp {
             TailShape::Corner => Tail::Corner,
             TailShape::Curve => Tail::Curve,
         });
-        let look = Bubble {
+        let mut look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
             covered: false,
@@ -158,6 +161,11 @@ impl TelegramApp {
             tail,
             max_width: max_width.min(Size::bubble_width()).max(px(80.0)),
         };
+        let pictures = self.picture_place(m, &look, window, cx);
+        if let Some(place) = pictures {
+            look.max_width = px(place.size.0);
+            look.covered = !m.has_more_over_media() && !self.has_more_under_media(m);
+        }
         let picture = m.avatar_column.then(|| {
             let face = m.show_avatar.then(|| Avatar {
                 face: Picture::of(m.sender_avatar.clone(), m.initials.clone()),
@@ -167,7 +175,7 @@ impl TelegramApp {
             let shown = face.map(|face| avatar(face, Size::message_avatar().into()));
             div().w(column).flex_shrink_0().children(shown)
         });
-        let parts = self.message_parts(m, &look, cx);
+        let parts = self.message_parts(m, &look, pictures, cx);
         div()
             .w_full()
             .pl(if m.outgoing { far } else { near })
@@ -218,11 +226,16 @@ impl TelegramApp {
         m.bare_link.as_ref().filter(|_| shown)
     }
 
-    /// What is in the bubble with this `look`.
+    fn has_more_under_media(&self, m: &MessageVm) -> bool {
+        m.has_more_under_media() || self.link_row(m).is_some()
+    }
+
+    /// What is in the bubble with this `look`; the place of `pictures` that go to its edges.
     fn message_parts(
         &mut self,
         m: &MessageVm,
         look: &Bubble,
+        pictures: Option<Place>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
@@ -250,7 +263,15 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(self.reply_quote(m, reply, cx));
         }
-        if !m.album.is_empty() {
+        if let Some(place) = pictures {
+            let last = !self.has_more_under_media(m);
+            let edges = [parts.is_empty(), last];
+            parts.push(self.pictures(m, look, place, edges, cx).into_any_element());
+            if last {
+                // The time is on them
+                return parts;
+            }
+        } else if !m.album.is_empty() {
             parts.push(self.album(&m.album, look.content_width(), cx));
         } else if let Some(media) = &m.media {
             self.media(m.id, media, &mut parts, cx);

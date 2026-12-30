@@ -191,7 +191,7 @@ impl TelegramApp {
 
         let timeline = list(
             self.timeline_list.clone(),
-            cx.processor(move |this, ix, _window, cx| {
+            cx.processor(move |this, ix, window, cx| {
                 if let Some(action) = this.session.row_shown(ix) {
                     let entity = cx.entity();
                     cx.defer(move |cx| entity.update(cx, |this, cx| this.dispatch(action, cx)));
@@ -213,7 +213,7 @@ impl TelegramApp {
                         .child(unread_bar(label))
                         .into_any_element(),
                     Some(RowVm::Message(m)) => this
-                        .render_message_row(chat_id, &m, width, cx)
+                        .render_message_row(chat_id, &m, width, window, cx)
                         .into_any_element(),
                     Some(RowVm::Sponsored(s)) => {
                         this.render_sponsored_row(&s, cx).into_any_element()

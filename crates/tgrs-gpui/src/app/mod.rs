@@ -111,6 +111,7 @@ const PARTS: &[Part] = &[
     Part::ChatList,
     Part::OwnIcons,
     Part::SenderNames,
+    Part::Pictures,
 ];
 /// How often backend events are drained.
 const EVENT_POLL: Duration = Duration::from_millis(16);

@@ -118,7 +118,7 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// What tgrs-gpui doesn't draw yet (M9).
-const GPUI_LATER: &[&str] = &["drawer.", "menu.", "option.", "picture.", "profile."];
+const GPUI_LATER: &[&str] = &["drawer.", "menu.", "option.", "profile."];
 
 /// What tgrs-xilem doesn't draw yet (M9).
 const XILEM_LATER: &[&str] = &[

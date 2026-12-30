@@ -15,12 +15,17 @@ pub struct Marks {
 }
 
 /// The font of the time.
-pub(crate) fn time_face() -> Face {
+fn time_face() -> Face {
     let face = Typeface::time();
     Face {
         line_height: Some(face.size * f32::from(Size::time_line())),
         ..face
     }
+}
+
+/// How long a video is, on it.
+pub fn length_on_picture(length: impl Into<SharedString>) -> Div {
+    on_picture(text(length, time_face(), P::picture_time()))
 }
 
 /// The time of a message in `color`, with its check marks.
@@ -50,6 +55,27 @@ fn room(marks: Marks) -> Pixels {
     } else {
         Size::sent_room()
     }
+}
+
+/// The same on a picture.
+pub fn time_on_picture(time: impl Into<SharedString>, marks: Option<Marks>) -> Div {
+    let color = P::picture_time();
+    on_picture(message_time(time, marks, color, color))
+}
+
+/// Something written on a picture.
+fn on_picture(words: impl IntoElement) -> Div {
+    let line = Typeface::time().size * f32::from(Size::time_line());
+    let height = line + Size::picture_time_y() * 2.0;
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .h(height)
+        .px(Size::picture_time_x())
+        .rounded(height / 2.0)
+        .bg(P::picture_time_bg())
+        .child(words)
 }
 
 /// The same for the end of a text: a part of it is out of what else is in the message, by

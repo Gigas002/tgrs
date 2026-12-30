@@ -294,6 +294,10 @@ palette! {
     reaction_out_chosen = "reaction.outChosen",
     /// How many chose what the user did.
     reaction_chosen_text = "reaction.chosenText",
+    /// Behind the time on a picture and the button that plays a video.
+    picture_time_bg = "picture.timeBg",
+    /// That time and that button.
+    picture_time = "picture.timeText",
 }
 
 impl NightPalette {
