@@ -9,6 +9,7 @@ use rune::{El, ScrollSpec, col, row};
 use tgrs_app::{
     session::{
         Action, Input,
+        auth::AuthStep,
         view_model::auth::{AuthVm, CountryPickerVm},
     },
     theme::sign_in::Layout,
@@ -20,7 +21,8 @@ use tgrs_rune_ui::{
         label::paragraph,
         text_box::Look,
     },
-    molecules::row::two_line_row,
+    icons::icon,
+    molecules::{cover::cover, row::two_line_row},
     tokens::{NightPalette as P, Size},
 };
 
@@ -30,13 +32,36 @@ use crate::app::{TelegramApp, run};
 const COUNTRIES_MAX_HEIGHT: f32 = 200.0;
 
 impl TelegramApp {
-    /// What is shown until somebody is signed in, in a window `height` high.
-    pub(crate) fn sign_in(&self, height: f32) -> El {
+    /// What is shown until somebody is signed in, in a window of this width and height.
+    pub(crate) fn sign_in(&self, (width, height): (f32, f32)) -> El {
         let vm = self.session.auth_vm();
+        let cover = self.cover(&vm, width);
         match self.settings.theme.sign_in.layout {
-            Layout::Card => self.sign_in_card(vm),
-            Layout::Page => self.sign_in_page(vm, height),
+            Layout::Card => self.sign_in_card(vm, cover),
+            Layout::Page => self.sign_in_page(vm, cover, height),
         }
+    }
+
+    /// The top of the start page in a window `width` wide.
+    fn cover(&self, vm: &AuthVm, width: f32) -> Option<El> {
+        /// Width of the mark.
+        const MARK: f32 = 104.0;
+        /// What the client is for: people and chats at the left, what they have at the right.
+        const ICONS: [[Icon; 4]; 2] = [
+            [
+                Icon::FolderGroups,
+                Icon::Emoji,
+                Icon::FolderChannels,
+                Icon::Attach,
+            ],
+            [Icon::Bell, Icon::Lock, Icon::Star, Icon::Topics],
+        ];
+        let starts = matches!(vm.step, AuthStep::Welcome | AuthStep::Connecting);
+        (starts && self.settings.theme.sign_in.cover).then(|| {
+            let mark = || icon(Icon::Mark.path(), MARK, P::on_accent());
+            let mark = self.logo(MARK).unwrap_or_else(mark);
+            cover(width, mark, ICONS.map(|side| side.map(Icon::path)))
+        })
     }
 
     /// To the step before.

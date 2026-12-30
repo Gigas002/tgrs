@@ -36,6 +36,7 @@ use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
+        picture::contain,
         qr_code::{Plate, disc, qr_code},
         text_box::{Look, composer, text_box, underlined},
     },
@@ -55,6 +56,8 @@ const MINITHUMBNAILS: usize = 48;
 pub(crate) const TIMELINE: &str = "timeline";
 /// How wide a drawing (SVG) behind the messages is made.
 const BACKGROUND: f32 = 1920.0;
+/// How wide the theme's logo is made: as wide as it is shown at most.
+const LOGO: f32 = 104.0;
 /// Every text box, in the order of [`Input`].
 const INPUTS: [Input; 6] = [
     Input::Auth,
@@ -93,6 +96,8 @@ pub struct TelegramApp {
     images: Option<ImageCache>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
     minithumbnails: RefCell<HashMap<i64, Arc<[u8]>>>,
+    /// The theme's picture instead of tgrs's mark.
+    logo: Option<Image>,
     /// The theme's picture behind the messages.
     pub(crate) background: Option<Image>,
     /// It is decoded and drawn.
@@ -161,6 +166,7 @@ impl TelegramApp {
             waker: None,
             images: None,
             minithumbnails: RefCell::new(HashMap::new()),
+            logo: None,
             background: None,
             background_shown: false,
             at_bottom: true,
@@ -309,8 +315,17 @@ impl TelegramApp {
             padding: of.padding,
             radius: of.radius,
         };
-        let mark = of.mark.map(|size| disc(Icon::Mark.path(), size));
+        let own = |size| disc(Icon::Mark.path(), size);
+        let mark = of
+            .mark
+            .map(|size| self.logo(size).unwrap_or_else(|| own(size)));
         qr_code(picture.as_ref().map(Image::pixels), plate, mark).label(t!("gui-qr-code"))
+    }
+
+    /// The theme's picture instead of tgrs's mark, if it has one.
+    pub(crate) fn logo(&self, size: f32) -> Option<El> {
+        let logo = self.logo.as_ref()?;
+        Some(contain(logo.pixels(), size, size, 0.0))
     }
 
     /// The tiny picture that came with the message (decoded once and cached).
@@ -344,6 +359,7 @@ impl TelegramApp {
         design::install(&theme, self.families.as_ref());
         self.settings.theme = theme;
         self.load_background();
+        self.load_logo();
     }
 
     /// Reads the theme's picture behind the messages, again if it was read before: another
@@ -360,6 +376,18 @@ impl TelegramApp {
         // Only a drawing is made to a size
         self.background = Some(images.file(path, BACKGROUND, 1.0));
         self.background_shown = false;
+    }
+
+    /// Reads the theme's logo, again if it was read before.
+    fn load_logo(&mut self) {
+        let before = self.logo.take();
+        let (Some(images), Some(path)) = (&self.images, &self.settings.theme.logo) else {
+            return;
+        };
+        if let Some(before) = before {
+            images.evict(before.id());
+        }
+        self.logo = Some(images.file(path, LOGO, 2.0));
     }
 
     /// Loads more when what is in view is near an end of the loaded messages.
@@ -455,6 +483,7 @@ impl TelegramApp {
 pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     app.images = Some(ImageCache::new(Arc::clone(&waker)));
     app.load_background();
+    app.load_logo();
     app.waker = Some(Arc::clone(&waker));
     let (sender, themes) = channel();
     app.themes = themes;
@@ -571,7 +600,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             .children(chat)
             .children(right.into_iter().rev().map(|(_, panel)| panel))
     } else {
-        app.sign_in(cx.window_size().1)
+        app.sign_in(cx.window_size())
     };
     let status = app.status_bar();
     let (over, under) = match app.settings.theme.panels.get(Panel::Status).side {

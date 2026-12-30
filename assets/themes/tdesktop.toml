@@ -19,6 +19,7 @@ size = 13                             # fsize (basic.style)
 
 [sign_in]
 layout = "page"
+cover = true
 wide_buttons = true
 numbered_steps = true
 

@@ -16,10 +16,31 @@ fn every_part_can_be_taken_from_either_look() {
     let (theirs, warnings) = read("base = 'tdesktop'");
     assert_eq!(warnings, [] as [&str; 0]);
     assert_eq!((theirs.layout, theirs.width()), (Layout::Page, 300.0));
-    assert!(theirs.wide_buttons && theirs.numbered_steps);
+    assert!(theirs.cover && theirs.wide_buttons && theirs.numbered_steps);
     let (mixed, _) = read("base = 'tdesktop'\n[sign_in]\nlayout = 'card'\nnumbered_steps = false");
     assert_eq!(mixed.width(), 420.0);
     assert!(mixed.wide_buttons && !mixed.numbered_steps);
+}
+
+#[test]
+fn a_logo_is_a_file_beside_the_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("mine.SVG"), "<svg/>").unwrap();
+    std::fs::write(dir.path().join("not.png"), "text").unwrap();
+    let logo = |name: &str| {
+        let file = format!("[sign_in]\nlogo = '{name}'").parse().unwrap();
+        let (theme, warnings) = parse(&file, dir.path(), Path::new(""));
+        (theme.logo, warnings)
+    };
+    assert_eq!(
+        logo("mine.SVG"),
+        (Some(dir.path().join("mine.SVG")), vec![])
+    );
+    for wrong in ["gone.svg", "not.png", "."] {
+        let (found, warnings) = logo(wrong);
+        assert_eq!(found, None);
+        assert!(warnings[0].starts_with("[sign_in] logo"), "{warnings:?}");
+    }
 }
 
 #[test]

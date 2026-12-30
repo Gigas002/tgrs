@@ -83,6 +83,12 @@ palette! {
     sign_in_title = "signIn.title",
     /// The text under them.
     sign_in_text = "signIn.text",
+    /// The top of the start page's cover.
+    sign_in_cover_top = "signIn.coverTop",
+    /// Its bottom.
+    sign_in_cover_bottom = "signIn.coverBottom",
+    /// The clouds on it.
+    sign_in_cover_art = "signIn.coverArt",
     /// Behind tgrs's mark in the middle of a QR code.
     qr_mark = "qr.mark",
     /// Times in the chat list.

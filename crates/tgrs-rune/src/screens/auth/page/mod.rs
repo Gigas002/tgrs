@@ -20,9 +20,20 @@ const BUTTON: f32 = 266.0;
 /// Width of what tells what to do with a QR code.
 const STEPS_WIDTH: f32 = 292.0;
 
-/// Where a step begins in a window `height` high.
-fn top(height: f32) -> f32 {
-    ((height - STEP) / 2.0).max(MIN_TOP)
+/// Where a step begins in a window `height` high; further down where it is `covered` and
+/// there is space.
+fn top(height: f32, covered: bool) -> f32 {
+    /// How much further down at most, and how high a window has to be for any and all of it.
+    const MORE: f32 = 30.0;
+    const FROM: f32 = 480.0;
+    const FULL: f32 = 590.0;
+
+    let top = ((height - STEP) / 2.0).max(MIN_TOP);
+    if !covered {
+        return top;
+    }
+    let left = (top + BUTTON + MORE - FROM) / (FULL - FROM);
+    top + ((1.0 - left.clamp(0.0, 1.0)) * MORE).round()
 }
 
 /// What is `from` a height `to` another, with `content` at its top; longer if it has to be.
@@ -31,7 +42,7 @@ fn band(from: f32, to: f32, content: impl IntoIterator<Item = El>) -> El {
 }
 
 impl TelegramApp {
-    pub(super) fn sign_in_page(&self, vm: AuthVm, height: f32) -> El {
+    pub(super) fn sign_in_page(&self, vm: AuthVm, cover: Option<El>, height: f32) -> El {
         let (above, step) = match vm.step {
             AuthStep::Qr => (-18.0, self.code_step(&vm)),
             AuthStep::Welcome | AuthStep::Connecting | AuthStep::Ready => {
@@ -44,8 +55,9 @@ impl TelegramApp {
             .w(self.settings.theme.sign_in.width())
             .shrink_by(0.0)
             .self_center()
-            .pt(top(height) + above)
+            .pt(top(height, cover.is_some()) + above)
             .children(step);
+        let cover = cover.map(|cover| cover.pin(Some(0.0), Some(0.0), Some(0.0), None));
         let notice = paragraph(vm.notice, Size::small(), P::sign_in_text()).align(Align::Center);
         let back = Self::back_button(&vm);
         col()
@@ -58,7 +70,7 @@ impl TelegramApp {
                     .grow(1.0)
                     .min_h(0.0)
                     .scroll(ScrollSpec::default())
-                    .child(step),
+                    .child(col().w_full().child(step).children(cover)),
             )
             .child(col().w_full().px(16.0).pt(8.0).pb(20.0).child(notice))
             .children(back.map(|back| back.pin(Some(11.0), Some(11.0), None, None)))

@@ -11,7 +11,7 @@ use tgrs_rune_ui::{
 use crate::app::TelegramApp;
 
 impl TelegramApp {
-    pub(super) fn sign_in_card(&self, vm: AuthVm) -> El {
+    pub(super) fn sign_in_card(&self, vm: AuthVm, cover: Option<El>) -> El {
         let style = &self.settings.theme.sign_in;
         let title = strong(vm.title.clone(), Size::title(), P::sign_in_title());
         let header = row().items_center().gap(Size::sm());
@@ -44,6 +44,10 @@ impl TelegramApp {
             card.children(main).children(others)
         };
         card = card.child(paragraph(vm.notice, Size::small(), P::text_secondary()));
-        col().center().px(16.0).child(card)
+        let middle = col().center().px(16.0).child(card);
+        match cover {
+            Some(cover) => col().child(cover).child(middle.w_full().grow(1.0)),
+            None => middle,
+        }
     }
 }

@@ -15,6 +15,8 @@ pub struct SignIn {
     pub layout: Layout,
     /// The form's width; `None` for the layout's own.
     pub width: Option<f32>,
+    /// The start page has a colored cover.
+    pub cover: bool,
     /// The main button is as wide as the form, and the other things to do are links under it.
     pub wide_buttons: bool,
     /// What to do with a QR code is a list.
@@ -57,6 +59,9 @@ impl SignIn {
                     self.width = width.or(self.width);
                     continue;
                 }
+                "cover" => &mut self.cover,
+                // A path is the theme's to read
+                "logo" => continue,
                 "wide_buttons" => &mut self.wide_buttons,
                 "numbered_steps" => &mut self.numbered_steps,
                 _ => {

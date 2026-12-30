@@ -41,7 +41,10 @@
     },
     "signIn": {
       "title": { "$type": "color", "$value": "{color.text.primary}", "$description": "titles of the screens to sign in with" },
-      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the text under them" }
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the text under them" },
+      "coverTop": { "$type": "color", "$value": "#124a82", "$description": "introCoverTopBg" },
+      "coverBottom": { "$type": "color", "$value": "#23659f", "$description": "introCoverBottomBg" },
+      "coverArt": { "$type": "color", "$value": "#3b7cbd", "$description": "introCoverIconsFg" }
     },
     "qr": {
       "code": { "$type": "color", "$value": "#0e1621", "$description": "a QR code, on white" },

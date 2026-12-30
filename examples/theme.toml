@@ -49,6 +49,9 @@
 # "field.lineActive" = "#5288c1"            # under the field typed in; accent.primary unless set
 # "signIn.title" = "#f5f5f5"                # titles of the screens to sign in with; text.primary unless set
 # "signIn.text" = "#7f91a4"                 # the text under them; text.secondary unless set
+# "signIn.coverTop" = "#124a82"             # introCoverTopBg: the top of the start page's cover
+# "signIn.coverBottom" = "#23659f"          # introCoverBottomBg: its bottom
+# "signIn.coverArt" = "#3b7cbd"             # introCoverIconsFg: the clouds on it
 # "qr.code" = "#0e1621"                     # a QR code, on white
 # "qr.mark" = "#5288c1"                     # behind the mark in it; accent.primary unless set
 # "message.inBg" = "#182533"                # msgInBg
@@ -182,6 +185,11 @@
 # layout = "card"
 # The form's width; without it 420 on the card and 300 on the page.
 #   width = 420
+# A colored cover at the top of the start page, with tgrs's mark.
+# cover = false
+# A picture (SVG, PNG, JPEG...) instead of that mark, on the cover and in QR codes; ~ is your
+# home, and a relative path is from this file's directory.
+#   logo = "~/Pictures/logo.svg"
 # The main button is as wide as the form, and the other things to do are links under it.
 # wide_buttons = false
 # What to do with a QR code is a numbered list.

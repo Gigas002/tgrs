@@ -89,6 +89,8 @@ pub struct Theme {
     pub controls: Controls,
     /// The screens to sign in with.
     pub sign_in: SignIn,
+    /// The picture instead of tgrs's mark.
+    pub logo: Option<PathBuf>,
     /// The text boxes of forms.
     pub forms: Forms,
     /// The QR codes.
@@ -160,6 +162,7 @@ impl Default for Theme {
             fonts: Fonts::new(&tokens),
             controls: Controls::default(),
             sign_in: SignIn::default(),
+            logo: None,
             forms: Forms::default(),
             qr: QrCodes::default(),
             background: Background {
@@ -236,6 +239,17 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     for fields in section(&mut reader, "sign_in") {
         theme.sign_in.read(&mut reader, fields);
+        let logo = fields.get("logo").and_then(|value| {
+            let unusable = |path: &Path| {
+                if is_svg(path) {
+                    unreadable(path)
+                } else {
+                    unusable(path)
+                }
+            };
+            read_path(&mut reader, "[sign_in] logo", value, dir, home, unusable)
+        });
+        theme.logo = logo.or(theme.logo);
     }
     for fields in section(&mut reader, "forms") {
         theme.forms.read(&mut reader, fields);
@@ -286,15 +300,48 @@ impl Chat {
     }
 }
 
+/// The path `value` holds, from `dir` or, with `~`, from `home`; skipped if there is a reason
+/// why what is there is `unusable`.
+fn read_path(
+    reader: &mut Reader,
+    entry: &str,
+    value: &toml::Value,
+    dir: &Path,
+    home: &Path,
+    unusable: impl Fn(&Path) -> Option<String>,
+) -> Option<PathBuf> {
+    let path = reader.text(entry, value)?;
+    let path = dir.join(expand_tilde(Path::new(&path), home));
+    match unusable(&path) {
+        None => Some(path),
+        Some(why) => {
+            reader.skip(entry, &why);
+            None
+        }
+    }
+}
+
+/// Whether `path` is that of a drawing, by its name.
+fn is_svg(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("svg"))
+}
+
+/// Why nothing can be read from `path`, if so.
+fn unreadable(path: &Path) -> Option<String> {
+    match std::fs::metadata(path) {
+        Err(error) => Some(format!("can't be read from {}: {error}", path.display())),
+        Ok(meta) if !meta.is_file() => Some(format!("{} is not a regular file", path.display())),
+        Ok(_) => None,
+    }
+}
+
 /// Why the picture at `path` can't be drawn, if so.
 #[cfg(feature = "media-preview")]
 fn unusable(path: &Path) -> Option<String> {
-    match std::fs::metadata(path) {
-        Err(error) => return Some(format!("can't be read from {}: {error}", path.display())),
-        Ok(meta) if !meta.is_file() => {
-            return Some(format!("{} is not a regular file", path.display()));
-        }
-        Ok(_) => {}
+    let unreadable = unreadable(path);
+    if unreadable.is_some() {
+        return unreadable;
     }
     let size = image::ImageReader::open(path)
         .and_then(image::ImageReader::with_guessed_format)
@@ -320,14 +367,8 @@ impl Background {
             let entry = format!("[background] {name}");
             match name.as_str() {
                 "image" => {
-                    let Some(path) = reader.text(&entry, value) else {
-                        continue;
-                    };
-                    let path = dir.join(expand_tilde(Path::new(&path), home));
-                    match unusable(&path) {
-                        None => self.image = Some(path),
-                        Some(why) => reader.skip(&entry, &why),
-                    }
+                    let image = read_path(reader, &entry, value, dir, home, unusable);
+                    self.image = image.or(self.image.take());
                 }
                 "fit" => self.fit = reader.choice(&entry, value, &FITS).unwrap_or(self.fit),
                 "opacity" => {

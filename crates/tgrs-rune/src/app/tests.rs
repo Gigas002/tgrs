@@ -263,6 +263,12 @@ fn a_theme_lays_signing_in_out_over_the_window() {
     app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Password));
     let [x, y, width, _] = app.rect_of("submit");
     assert_eq!([x, y, width], [400.0, 463.0, 300.0]);
+    // A cover needs space at the top, and goes with the card as well
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
+    app.theme_is(&format!("{theme}\ncover = true"));
+    assert_eq!(app.rect_of("auth-start")[1], 463.0 + 26.0);
+    app.theme_is("[sign_in]\ncover = true");
+    assert_eq!(app.rect("Start Messaging")[1], button[1] + 104.0);
     // Each part is for itself: the card with the list
     app.theme_is("[sign_in]\nnumbered_steps = true");
     app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
