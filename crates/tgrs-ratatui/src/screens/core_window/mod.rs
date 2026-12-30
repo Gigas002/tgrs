@@ -782,9 +782,9 @@ impl Component for CoreWindow {
                 }
                 ActionBinding::Multiple(_map_event_action) => {
                     tracing::warn!(
-                        "Multiple action bindings are not supported yet. They are supported only for default key bindings because there are not the app context to handle them here."
+                        "Multiple action bindings are handled by the run loop, not CoreWindow::handle_events."
                     );
-                    todo!();
+                    return Ok(Some(Action::Unknown));
                 }
             }
         }

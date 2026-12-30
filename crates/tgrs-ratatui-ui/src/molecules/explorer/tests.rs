@@ -85,3 +85,11 @@ fn it_shows_the_folder_and_how_many_entries() {
     };
     assert!(row(5).contains(count), "{}", row(5));
 }
+
+#[test]
+fn falls_back_when_starting_dir_does_not_exist() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("definitely-missing");
+    let explorer = Explorer::new(missing, &Theme::default(), |n| format!("[{n}]")).unwrap();
+    assert!(!explorer.current().name.is_empty());
+}

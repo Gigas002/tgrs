@@ -12,6 +12,7 @@ use tgrs_ratatui_ui::atoms::pane;
 use super::view_model::{ChatVm, Title};
 use crate::{
     settings::{HighlightGroup, Theme},
+    ui::terminal::sanitize_terminal_line,
     widgets::message,
 };
 
@@ -64,19 +65,19 @@ fn title_line(title: &Title, theme: &Theme) -> Line<'static> {
     if let Some(icon) = icon {
         spans.push(Span::styled(format!("{icon} "), marker));
     }
-    spans.push(Span::raw(name.clone()));
+    spans.push(Span::raw(sanitize_terminal_line(name)));
     if let Some((icon, name)) = topic {
         spans.push(Span::styled(format!(" › {icon} "), marker));
-        spans.push(Span::raw(name.clone()));
+        spans.push(Span::raw(sanitize_terminal_line(name)));
     }
     if let Some(activity) = activity {
         spans.push(Span::styled(
-            format!(" · {activity}"),
+            format!(" · {}", sanitize_terminal_line(activity)),
             theme.style(HighlightGroup::Shortcut),
         ));
     } else if let Some(status) = status {
         spans.push(Span::styled(
-            format!(" · {status}"),
+            format!(" · {}", sanitize_terminal_line(status)),
             theme.style(HighlightGroup::Description),
         ));
     }
@@ -125,30 +126,30 @@ pub fn draw(
     if let Some(sponsored) = &vm.sponsored {
         let mut lines = Vec::new();
         let mut header = vec![Span::styled(
-            format!("  [{}] ", sponsored.badge),
+            format!("  [{}] ", sanitize_terminal_line(&sponsored.badge)),
             theme.style(HighlightGroup::PinnedBadge),
         )];
         if !sponsored.title.is_empty() {
             header.push(Span::styled(
-                sponsored.title.clone(),
+                sanitize_terminal_line(&sponsored.title),
                 theme.style(HighlightGroup::Shortcut),
             ));
         }
         lines.push(Line::from(header));
         if !sponsored.body.is_empty() {
             lines.push(Line::from(Span::styled(
-                format!("  {}", sponsored.body),
+                format!("  {}", sanitize_terminal_line(&sponsored.body)),
                 theme.style(HighlightGroup::ChatPreview),
             )));
         }
         if !sponsored.action.is_empty() || !sponsored.hint.is_empty() {
             let mut action_line = vec![Span::styled(
-                format!("  {}", sponsored.action),
+                format!("  {}", sanitize_terminal_line(&sponsored.action)),
                 theme.style(HighlightGroup::MessageLink),
             )];
             if !sponsored.hint.is_empty() {
                 action_line.push(Span::styled(
-                    format!("  ({})", sponsored.hint),
+                    format!("  ({})", sanitize_terminal_line(&sponsored.hint)),
                     theme.style(HighlightGroup::Hint),
                 ));
             }
@@ -183,7 +184,7 @@ pub fn draw(
             Span::styled(pins.hint.clone(), theme.style(HighlightGroup::Hint)),
         ]));
         let pin_line = Line::from(Span::styled(
-            pins.preview.clone(),
+            sanitize_terminal_line(&pins.preview),
             theme.style(HighlightGroup::ChatPreview),
         ));
         frame.render_widget(pin_title, pin_rows[0]);

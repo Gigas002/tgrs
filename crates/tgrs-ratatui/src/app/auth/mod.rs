@@ -242,10 +242,20 @@ impl Authenticator for StdinAuthenticator {
             Some(code) => println!("{code}"),
             None => tracing::error!("the login link doesn't fit in a QR code"),
         }
-        println!("{}", t!("cli-sign-in-link", link = link));
+        let safe_link = crate::ui::terminal::sanitize_terminal_line(link);
+        println!("{}", t!("cli-sign-in-link", link = safe_link));
     }
 
     fn report_error(&mut self, message: &str) {
-        eprintln!("tgrs: {message}");
+        eprintln!("{}", format_error(message));
     }
+}
+
+/// Formats an authentication error from the backend after stripping terminal
+/// escape sequences and control characters.
+pub(crate) fn format_error(message: &str) -> String {
+    format!(
+        "tgrs: {}",
+        crate::ui::terminal::sanitize_terminal_line(message)
+    )
 }

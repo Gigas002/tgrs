@@ -228,8 +228,6 @@ async fn run_tui(
     }
     tui_backend.exit();
     tracing::info!("quitting");
-    // Clear the terminal and move the cursor to the top left corner.
-    let _ = io::Write::write_all(&mut io::stdout().lock(), b"\x1b[2J\x1b[1;1H");
     result
 }
 
@@ -330,10 +328,11 @@ async fn consume_until_single_action(
 ) {
     let start = app_context.now();
     loop {
-        if let Some(event) = events.next().await
-            && let Some(ActionBinding::Single { action, .. }) = map_event_action.get(&event)
-        {
-            app_context.action_tx().send(action.clone()).unwrap();
+        let Some(event) = events.next().await else {
+            break;
+        };
+        if let Some(ActionBinding::Single { action, .. }) = map_event_action.get(&event) {
+            let _ = app_context.action_tx().send(action.clone());
             break;
         }
         if app_context.now().duration_since(start).as_secs() > 1 {

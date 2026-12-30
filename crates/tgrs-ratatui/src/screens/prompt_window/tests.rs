@@ -303,3 +303,12 @@ fn up_in_empty_prompt_edits_last_own_message() {
         "editing the last own message should populate the prompt"
     );
 }
+
+#[test]
+fn paste_strips_terminal_escape_sequences_and_control_chars() {
+    let mut window = create_test_prompt_window();
+    window
+        .input
+        .paste("hello\x1b]0;pwned\x07\x1b[31mworld\u{009b}2J\x00\x07\r\nline2".to_owned());
+    assert_eq!(window.input.text_to_string(), "helloworld\nline2");
+}

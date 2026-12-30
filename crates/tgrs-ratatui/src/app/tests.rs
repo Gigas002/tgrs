@@ -369,4 +369,37 @@ mod key_sequences {
         assert!(sent(&context).is_empty());
         assert_eq!(events.left(), 1, "the next key is left for the loop");
     }
+
+    #[tokio::test]
+    async fn eof_in_key_sequence_exits_without_hanging() {
+        struct EofEvents {
+            calls: usize,
+        }
+        impl Events for EofEvents {
+            async fn next(&mut self) -> Option<Event> {
+                self.calls += 1;
+                None
+            }
+            fn try_next(&mut self) -> Option<Event> {
+                None
+            }
+        }
+
+        let clock = Arc::new(ManualClock::default());
+        let context = context(&clock);
+        let mut events = EofEvents { calls: 0 };
+        let mut tui = Tui::new(Arc::clone(&context));
+        context.set_focused_component(Some(ComponentName::Chat));
+        let finished = tokio::time::timeout(
+            Duration::from_millis(200),
+            handle_tui_backend_one_event(Arc::clone(&context), &mut tui, &mut events, key('w')),
+        )
+        .await;
+        assert!(
+            finished.is_ok(),
+            "EOF on event stream must terminate multi-key sequence wait"
+        );
+        assert_eq!(events.calls, 1);
+        assert!(sent(&context).is_empty());
+    }
 }

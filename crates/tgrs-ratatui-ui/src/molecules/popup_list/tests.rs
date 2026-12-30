@@ -94,3 +94,18 @@ fn render_draws_the_props_as_draw_does() {
     };
     assert_eq!(frame_of(true), frame_of(false));
 }
+
+#[test]
+fn oversized_title_and_lines_do_not_overflow_u16() {
+    let theme = Theme::default();
+    let title = "a".repeat(65_532);
+    let long_line = Line::from("b".repeat(65_534));
+    let mut terminal = Terminal::new(TestBackend::new(30, 7)).unwrap();
+    terminal
+        .draw(|frame| {
+            let rect = draw_lines(frame, frame.area(), &theme, &title, vec![long_line], 0, 0);
+            assert!(rect.width <= 30);
+            assert!(rect.height <= 7);
+        })
+        .unwrap();
+}

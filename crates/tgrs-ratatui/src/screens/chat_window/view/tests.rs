@@ -86,3 +86,42 @@ fn without_a_chat_only_the_placeholder_shows() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn title_and_pins_strip_escape_sequences() {
+    let malicious = ChatVm {
+        title: Title::Chat {
+            icon: Some("👤".to_owned()),
+            name: "Alice\x1b]0;pwn\x07".to_owned(),
+            topic: Some(("💬".to_owned(), "General\x1b[31m".to_owned())),
+            activity: None,
+            status: Some("online\x07".to_owned()),
+        },
+        pins: Some(Pins {
+            label: "📌 Pinned".to_owned(),
+            hint: String::new(),
+            preview: "secret\x1b[2Jpin".to_owned(),
+        }),
+        ..vm()
+    };
+    let area = Rect::new(0, 0, 50, 10);
+    let mut terminal = Terminal::new(TestBackend::new(50, 10)).unwrap();
+    terminal
+        .draw(|frame| {
+            draw(
+                frame,
+                &areas(area, true),
+                &Theme::default(),
+                &malicious,
+                &mut ListState::default(),
+            );
+        })
+        .unwrap();
+    let lines = buffer_lines(terminal.backend().buffer());
+    let joined = lines.join("\n");
+    assert!(!joined.contains('\x1b'), "ESC leaked: {joined:?}");
+    assert!(!joined.contains('\x07'), "BEL leaked: {joined:?}");
+    assert!(!joined.contains("pwn"), "OSC payload leaked: {joined:?}");
+    assert!(lines[0].contains("Alice"), "{lines:?}");
+    assert!(lines[3].contains("secretpin"), "{lines:?}");
+}
