@@ -1488,7 +1488,8 @@ fn cloud_themes_editor_and_tdesktop_theme_import_export_work() {
         }] if draft.title == "Ocean v2" && draft.accent_color == 0x006a_b3f3
     ));
 
-    // ImportTdesktopTheme submits ImportTdesktopTheme command.
+    // ImportTdesktopTheme submits ImportTdesktopTheme command and closes the overlay
+    // instead of leaving an unloaded spinner behind.
     h.act(Action::Open(Open::ImportTdesktopTheme));
     h.act(Action::SetOverlayInput(
         "/tmp/custom.tdesktop-theme".to_owned(),
@@ -1498,4 +1499,5 @@ fn cloud_themes_editor_and_tdesktop_theme_import_export_work() {
         fx.commands.as_slice(),
         [BackendCommand::ImportTdesktopTheme(p)] if p == "/tmp/custom.tdesktop-theme"
     ));
+    assert!(h.session.drawer_vm().is_none());
 }

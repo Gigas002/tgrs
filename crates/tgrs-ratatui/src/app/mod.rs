@@ -98,6 +98,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         notifications: settings.notifications.clone(),
         media: settings.media,
         download_dir: settings.app.download_dir.clone(),
+        config_dir: settings.config_dir.clone(),
     };
     if let Err(e) = connection.sign_in(&mut auth, &config).await {
         connection.close(&mut auth).await;

@@ -59,15 +59,21 @@ pub fn crc32_ieee(data: &[u8]) -> u32 {
 }
 
 fn read_u16(buf: &[u8], offset: usize) -> Result<u16, ThemeError> {
+    let end = offset
+        .checked_add(2)
+        .ok_or_else(|| ThemeError::InvalidArchive("u16 offset overflow".to_owned()))?;
     let slice = buf
-        .get(offset..offset + 2)
+        .get(offset..end)
         .ok_or_else(|| ThemeError::InvalidArchive("truncated u16".to_owned()))?;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
 
 fn read_u32(buf: &[u8], offset: usize) -> Result<u32, ThemeError> {
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| ThemeError::InvalidArchive("u32 offset overflow".to_owned()))?;
     let slice = buf
-        .get(offset..offset + 4)
+        .get(offset..end)
         .ok_or_else(|| ThemeError::InvalidArchive("truncated u32".to_owned()))?;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
@@ -83,7 +89,7 @@ fn find_eocd(data: &[u8]) -> Result<usize, ThemeError> {
     loop {
         if read_u32(data, pos)? == SIG_EOCD {
             let comment_len = usize::from(read_u16(data, pos + 20)?);
-            if pos + 22 + comment_len == data.len() {
+            if pos.checked_add(22).and_then(|v| v.checked_add(comment_len)) == Some(data.len()) {
                 return Ok(pos);
             }
         }
@@ -97,12 +103,14 @@ fn find_eocd(data: &[u8]) -> Result<usize, ThemeError> {
     ))
 }
 
+/// Only flat file names are permitted inside `.tdesktop-theme` archives.
 fn is_safe_entry_name(name: &str) -> bool {
     !name.is_empty()
-        && !name.starts_with('/')
-        && !name.starts_with('\\')
-        && !name.contains("..")
-        && !name.contains('\0')
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.chars().any(char::is_control)
 }
 
 /// Reads and validates a `.tdesktop-theme` ZIP archive from `data`.
@@ -127,7 +135,12 @@ pub fn read_tdesktop_theme(data: &[u8]) -> Result<TdesktopThemeArchive, ThemeErr
     let mut cursor = cd_offset;
 
     for _ in 0..entry_count {
-        if cursor + 46 > cd_end || read_u32(data, cursor)? != SIG_CENTRAL_DIR {
+        let Some(header_end) = cursor.checked_add(46) else {
+            return Err(ThemeError::InvalidArchive(
+                "central directory offset overflow".to_owned(),
+            ));
+        };
+        if header_end > cd_end || read_u32(data, cursor)? != SIG_CENTRAL_DIR {
             return Err(ThemeError::InvalidArchive(
                 "corrupt central directory header".to_owned(),
             ));
@@ -141,14 +154,25 @@ pub fn read_tdesktop_theme(data: &[u8]) -> Result<TdesktopThemeArchive, ThemeErr
         let comment_len = usize::from(read_u16(data, cursor + 32)?);
         let local_offset = read_u32(data, cursor + 42)? as usize;
 
-        let name_end = cursor + 46 + name_len;
-        let next_cursor = name_end + extra_len + comment_len;
+        let Some(name_end) = header_end.checked_add(name_len) else {
+            return Err(ThemeError::InvalidArchive(
+                "central directory name overflow".to_owned(),
+            ));
+        };
+        let Some(next_cursor) = name_end
+            .checked_add(extra_len)
+            .and_then(|v| v.checked_add(comment_len))
+        else {
+            return Err(ThemeError::InvalidArchive(
+                "central directory entry overflow".to_owned(),
+            ));
+        };
         if next_cursor > cd_end {
             return Err(ThemeError::InvalidArchive(
                 "central directory entry truncated".to_owned(),
             ));
         }
-        let name = std::str::from_utf8(&data[cursor + 46..name_end])
+        let name = std::str::from_utf8(&data[header_end..name_end])
             .map_err(|_| ThemeError::InvalidArchive("non-UTF-8 entry name".to_owned()))?;
         cursor = next_cursor;
 
@@ -182,14 +206,26 @@ pub fn read_tdesktop_theme(data: &[u8]) -> Result<TdesktopThemeArchive, ThemeErr
             )));
         }
 
-        if local_offset + 30 > data.len() || read_u32(data, local_offset)? != SIG_LOCAL_HEADER {
+        let Some(local_header_end) = local_offset.checked_add(30) else {
+            return Err(ThemeError::InvalidArchive(format!(
+                "local file header overflow for `{name}`"
+            )));
+        };
+        if local_header_end > data.len() || read_u32(data, local_offset)? != SIG_LOCAL_HEADER {
             return Err(ThemeError::InvalidArchive(format!(
                 "corrupt local file header for `{name}`"
             )));
         }
         let l_name_len = usize::from(read_u16(data, local_offset + 26)?);
         let l_extra_len = usize::from(read_u16(data, local_offset + 28)?);
-        let data_start = local_offset + 30 + l_name_len + l_extra_len;
+        let Some(data_start) = local_header_end
+            .checked_add(l_name_len)
+            .and_then(|v| v.checked_add(l_extra_len))
+        else {
+            return Err(ThemeError::InvalidArchive(format!(
+                "local payload offset overflow for `{name}`"
+            )));
+        };
         let data_end = data_start
             .checked_add(comp_size)
             .filter(|&end| end <= data.len())
@@ -209,7 +245,8 @@ pub fn read_tdesktop_theme(data: &[u8]) -> Result<TdesktopThemeArchive, ThemeErr
             }
             8 => {
                 let mut decoder = DeflateDecoder::new(payload).take((entry_limit + 1) as u64);
-                let mut out = Vec::with_capacity(uncomp_size.min(entry_limit));
+                // Cap initial pre-allocation so a forged header cannot force a 16 MiB alloc.
+                let mut out = Vec::with_capacity(uncomp_size.min(entry_limit).min(64 * 1024));
                 decoder.read_to_end(&mut out).map_err(|e| {
                     ThemeError::InvalidArchive(format!("deflate decode failed for `{name}`: {e}"))
                 })?;
@@ -262,8 +299,14 @@ pub fn read_tdesktop_theme(data: &[u8]) -> Result<TdesktopThemeArchive, ThemeErr
 
 /// Writes a [`TdesktopThemeArchive`] into a valid Deflate-compressed `.tdesktop-theme` ZIP byte buffer.
 pub fn write_tdesktop_theme(archive: &TdesktopThemeArchive) -> Result<Vec<u8>, ThemeError> {
+    if archive.colors_palette.len() > MAX_PALETTE_BYTES {
+        return Err(ThemeError::ArchiveLimitExceeded(format!(
+            "`colors.tdesktop-theme` exceeds max palette size ({MAX_PALETTE_BYTES} bytes)"
+        )));
+    }
     let mut entries: Vec<(&str, &[u8])> =
         vec![("colors.tdesktop-theme", archive.colors_palette.as_bytes())];
+    let mut total_uncompressed = archive.colors_palette.len();
     if let Some(wp) = &archive.wallpaper {
         if !is_safe_entry_name(&wp.file_name) {
             return Err(ThemeError::InvalidArchive(format!(
@@ -271,18 +314,19 @@ pub fn write_tdesktop_theme(archive: &TdesktopThemeArchive) -> Result<Vec<u8>, T
                 wp.file_name
             )));
         }
+        total_uncompressed = total_uncompressed.saturating_add(wp.bytes.len());
         entries.push((&wp.file_name, &wp.bytes));
+    }
+    if total_uncompressed > MAX_TOTAL_UNCOMPRESSED {
+        return Err(ThemeError::ArchiveLimitExceeded(format!(
+            "total uncompressed bytes ({total_uncompressed}) exceeds {MAX_TOTAL_UNCOMPRESSED}"
+        )));
     }
 
     let mut out = Vec::new();
     let mut central = Vec::new();
 
     for (name, raw) in &entries {
-        if raw.len() > MAX_TOTAL_UNCOMPRESSED {
-            return Err(ThemeError::ArchiveLimitExceeded(format!(
-                "entry `{name}` exceeds max size"
-            )));
-        }
         let crc = crc32_ieee(raw);
         let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
         encoder
@@ -297,8 +341,16 @@ pub fn write_tdesktop_theme(archive: &TdesktopThemeArchive) -> Result<Vec<u8>, T
             (0, raw)
         };
 
-        let local_offset = out.len() as u32;
+        let local_offset = u32::try_from(out.len())
+            .map_err(|_| ThemeError::ArchiveLimitExceeded("archive offset overflow".to_owned()))?;
+        let payload_len = u32::try_from(payload.len())
+            .map_err(|_| ThemeError::ArchiveLimitExceeded("payload size overflow".to_owned()))?;
+        let raw_len = u32::try_from(raw.len())
+            .map_err(|_| ThemeError::ArchiveLimitExceeded("entry size overflow".to_owned()))?;
         let name_bytes = name.as_bytes();
+        let name_len = u16::try_from(name_bytes.len())
+            .map_err(|_| ThemeError::InvalidArchive(format!("entry name too long: `{name}`")))?;
+
         // Local file header
         out.extend_from_slice(&SIG_LOCAL_HEADER.to_le_bytes());
         out.extend_from_slice(&20u16.to_le_bytes()); // version needed
@@ -307,9 +359,9 @@ pub fn write_tdesktop_theme(archive: &TdesktopThemeArchive) -> Result<Vec<u8>, T
         out.extend_from_slice(&0u16.to_le_bytes()); // mod time
         out.extend_from_slice(&0u16.to_le_bytes()); // mod date
         out.extend_from_slice(&crc.to_le_bytes());
-        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        out.extend_from_slice(&payload_len.to_le_bytes());
+        out.extend_from_slice(&raw_len.to_le_bytes());
+        out.extend_from_slice(&name_len.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes()); // extra len
         out.extend_from_slice(name_bytes);
         out.extend_from_slice(payload);
@@ -323,9 +375,9 @@ pub fn write_tdesktop_theme(archive: &TdesktopThemeArchive) -> Result<Vec<u8>, T
         central.extend_from_slice(&0u16.to_le_bytes()); // mod time
         central.extend_from_slice(&0u16.to_le_bytes()); // mod date
         central.extend_from_slice(&crc.to_le_bytes());
-        central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        central.extend_from_slice(&(raw.len() as u32).to_le_bytes());
-        central.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        central.extend_from_slice(&payload_len.to_le_bytes());
+        central.extend_from_slice(&raw_len.to_le_bytes());
+        central.extend_from_slice(&name_len.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes()); // extra len
         central.extend_from_slice(&0u16.to_le_bytes()); // comment len
         central.extend_from_slice(&0u16.to_le_bytes()); // disk number
@@ -335,16 +387,21 @@ pub fn write_tdesktop_theme(archive: &TdesktopThemeArchive) -> Result<Vec<u8>, T
         central.extend_from_slice(name_bytes);
     }
 
-    let cd_offset = out.len() as u32;
-    let cd_size = central.len() as u32;
+    let cd_offset = u32::try_from(out.len()).map_err(|_| {
+        ThemeError::ArchiveLimitExceeded("central directory offset overflow".into())
+    })?;
+    let cd_size = u32::try_from(central.len())
+        .map_err(|_| ThemeError::ArchiveLimitExceeded("central directory size overflow".into()))?;
+    let entry_count = u16::try_from(entries.len())
+        .map_err(|_| ThemeError::ArchiveLimitExceeded("entry count overflow".into()))?;
     out.extend_from_slice(&central);
 
     // End of central directory
     out.extend_from_slice(&SIG_EOCD.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes()); // disk
     out.extend_from_slice(&0u16.to_le_bytes()); // cd start disk
-    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&entry_count.to_le_bytes());
+    out.extend_from_slice(&entry_count.to_le_bytes());
     out.extend_from_slice(&cd_size.to_le_bytes());
     out.extend_from_slice(&cd_offset.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes()); // comment len

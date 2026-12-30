@@ -67,6 +67,8 @@ pub enum Command {
 pub struct Settings {
     /// The directories files are kept in.
     pub dirs: Dirs,
+    /// Resolved default config directory (`$XDG_CONFIG_HOME/tgrs`).
+    pub config_dir: PathBuf,
     /// `[app]` + `[tui]`.
     pub app: App,
     /// `[logger]`.
@@ -194,6 +196,7 @@ impl Settings {
 
         Ok(Self {
             dirs: shared.dirs,
+            config_dir: shared.config_dir,
             app: shared.app,
             logging: shared.logging,
             telegram: shared.telegram,

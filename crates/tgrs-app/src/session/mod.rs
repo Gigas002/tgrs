@@ -3401,7 +3401,7 @@ impl Session {
             Overlay::ImportTdesktopTheme { path } => {
                 let trimmed = path.trim().to_owned();
                 if !trimmed.is_empty() {
-                    self.overlay = Overlay::CloudThemes { themes: None };
+                    self.overlay = Overlay::None;
                     fx.set_input(Input::Overlay, "");
                     fx.send(BackendCommand::ImportTdesktopTheme(trimmed));
                 }
