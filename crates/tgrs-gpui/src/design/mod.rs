@@ -22,6 +22,8 @@ const BODY_REMS: f32 = 0.875;
 fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
+    let peers = theme.chat.peer_colors;
+    NightPalette::install_peers(|name| tokens.color(name), peers.numbers());
     Size::install(|name| tokens.size(name));
     let faces: HashMap<&str, Face> = Element::ALL
         .iter()

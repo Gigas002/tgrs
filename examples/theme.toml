@@ -422,7 +422,7 @@
 # The letters in a picture without a photo, of the words of a name: first_two or first_and_last.
 # initials = "first_two"
 # Which of the colors peer.* and avatar.* people and chats have: a list of their numbers, which
-# their IDs go through again and again (tgrs-rune only).
+# their IDs go through again and again (not in tgrs-xilem).
 # peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
 # Where a message tells who it is from: always, or only in groups (tgrs-rune only).
 # sender_names = "always"
@@ -457,17 +457,17 @@
 
 # What the rows of the chat list tell.
 # [chat_list]
-# An icon before the names of groups, channels and bots (tgrs-rune only).
+# An icon before the names of groups, channels and bots (not in tgrs-xilem).
 # kinds = false
-# Who wrote the last message of a group (tgrs-rune only).
+# Who wrote the last message of a group (not in tgrs-xilem).
 # authors = false
 # What stands for a photo, a video and the like: emoji (📷 Photo) or colored (Photo, in the
-# color chatList.author; tgrs-rune only).
+# color chatList.author; not in tgrs-xilem).
 # media = "emoji"
 # The most letters of a last message, from 8 to 400; it is cut where the row ends as well.
 # snippet = 32
 # Where the archive is: folder (among the folders) or row (over the chats, while there is
-# something in it; tgrs-rune only).
+# something in it; not in tgrs-xilem).
 # archive = "folder"
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,

@@ -12,9 +12,6 @@ use crate::{
     tokens::{Control, Face, Lettered, NightPalette as P, Outlined, Size, Style, Typeface, clear},
 };
 
-/// Width and height of the icon in an [`icon_button`].
-const ICON: f32 = 20.0;
-
 /// What a [`text_button`] is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -82,11 +79,6 @@ impl Look {
     }
 }
 
-/// `style`, without its colors if the control's own ones are `telling`.
-fn unless(telling: bool, style: Style) -> Style {
-    if telling { style.shape() } else { style }
-}
-
 /// `label` in `face`; gpui-component's own label has a fixed size.
 fn words(label: SharedString, face: Face) -> Div {
     div().whitespace_nowrap().face(face).child(label)
@@ -103,6 +95,26 @@ pub struct PanelButton {
     pub active: bool,
     /// It is the main thing to do.
     pub main: bool,
+    /// The color of what is on it; `None` for that of other such buttons.
+    pub color: Option<Rgba>,
+}
+
+/// How large the buttons of a panel are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanelLook {
+    /// Width and height of an icon.
+    pub icon: Pixels,
+    /// Around it: at its sides, and over and under it.
+    pub padding: [Pixels; 2],
+}
+
+impl Default for PanelLook {
+    fn default() -> Self {
+        Self {
+            icon: px(20.0),
+            padding: [px(7.0); 2],
+        }
+    }
 }
 
 /// A round button with the SVG at `path`; `active` while what it opens is open.
@@ -112,36 +124,65 @@ pub fn icon_button(id: impl Into<ElementId>, path: &'static str, active: bool, c
         active,
         ..PanelButton::default()
     };
-    panel_button(id, button, cx)
+    panel_button(id, button, PanelLook::default(), cx)
 }
 
-/// `button`, with round ends.
-pub fn panel_button(id: impl Into<ElementId>, button: PanelButton, cx: &App) -> Button {
-    let mut look = Look {
-        fg: P::text_secondary(),
-        fill: clear(),
+/// `button`, for a panel whose buttons have this `look`.
+pub fn panel_button(
+    id: impl Into<ElementId>,
+    button: PanelButton,
+    panel: PanelLook,
+    cx: &App,
+) -> Button {
+    /// The button, for what is on it.
+    const GROUP: &str = "panel-button";
+
+    let PanelButton { active, main, .. } = button;
+    let style = Control::IconButton.style_unless(active);
+    let color = if main {
+        P::send()
+    } else if active {
+        P::accent_text()
+    } else {
+        let usual = || style.foreground.unwrap_or_else(P::text_secondary);
+        button.color.unwrap_or_else(usual)
+    };
+    let look = Look {
+        fg: color,
+        fill: if active { P::icon_active() } else { clear() },
         hovered: P::surface_elevated(),
-        padding: [px(7.0); 2],
-        radius: px(ICON),
+        padding: panel.padding,
+        radius: panel.icon,
         style: Style::default(),
     }
-    .themed(Control::IconButton.style());
-    if button.active || button.main {
-        look.fg = P::accent_text();
-    }
-    if button.active {
-        look.fill = look.hovered;
-    }
+    .themed(Style {
+        foreground: None,
+        ..style
+    });
+    let hovered = if active || main || P::icon_hover().a == 0.0 {
+        color
+    } else {
+        P::icon_hover()
+    };
     let name = button.text.clone();
+    let icon = button.icon.map(|path| {
+        let icon = icon(path, panel.icon.into(), color);
+        icon.group_hover(GROUP, move |icon| icon.text_color(hovered))
+    });
+    let words = button.text.map(|text| {
+        let words = words(text, Typeface::button()).text_color(color);
+        words.group_hover(GROUP, move |words| words.text_color(hovered))
+    });
     let inside = div()
-        .h(px(ICON))
+        .h(panel.icon)
         .flex()
         .items_center()
         .gap(px(6.0))
-        .children(button.icon.map(|path| icon(path, ICON, look.fg)))
-        .children(button.text.map(|text| words(text, Typeface::button())));
+        .children(icon)
+        .children(words);
     look.button(id, cx)
-        .selected(button.active)
+        .group(GROUP)
+        .selected(active)
         .when_some(name, Button::accessibility_label)
         .child(inside)
 }
@@ -168,7 +209,7 @@ pub fn text_button(
         radius: Size::radius(),
         style: Style::default(),
     };
-    let style = unless(kind != ButtonKind::Plain, Control::Button.style());
+    let style = Control::Button.style_unless(kind != ButtonKind::Plain);
     let label = label.into();
     look.themed(style)
         .button(id, cx)
@@ -270,7 +311,7 @@ pub fn chip(
         style: Style::default(),
     };
     let label = label.into();
-    look.themed(unless(active, Control::Chip.style()))
+    look.themed(Control::Chip.style_unless(active))
         .button(id, cx)
         .accessibility_label(label.clone())
         .child(words(label, small_button_font()))
@@ -297,7 +338,7 @@ pub fn tab(
     };
     let label = label.into();
     let line = if active { P::accent_text() } else { clear() };
-    look.themed(unless(active, Control::Tab.style()))
+    look.themed(Control::Tab.style_unless(active))
         .button(id, cx)
         .accessibility_label(label.clone())
         .child(

@@ -117,6 +117,96 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
         .find_map(|line| line.trim().strip_suffix(&end))
 }
 
+/// What tgrs-gpui doesn't draw yet (M9).
+const GPUI_LATER: &[&str] = &[
+    "banner.",
+    "composer.buttonGap",
+    "composer.padding",
+    "composer.textPadding",
+    "drawer.",
+    "edge.",
+    "header.buttonGap",
+    "header.lineGap",
+    "header.padding",
+    "menu.",
+    "message.avatarGap",
+    "message.farMargin",
+    "message.gap",
+    "message.groupGap",
+    "message.inCode",
+    "message.inFrom",
+    "message.inLink",
+    "message.lineHeight",
+    "message.listBottom",
+    "message.margin",
+    "message.mark",
+    "message.nameHeight",
+    "message.outCode",
+    "message.outFrom",
+    "message.outLink",
+    "message.partGap",
+    "message.readRoom",
+    "message.sent",
+    "message.time",
+    "option.",
+    "picture.",
+    "pinned.",
+    "profile.",
+    "quote.",
+    "reaction.",
+    "service.",
+    "strip.",
+    "toast.",
+    "unreadBar.",
+];
+
+/// What tgrs-xilem doesn't draw yet (M9).
+const XILEM_LATER: &[&str] = &[
+    "avatar.",
+    "avatarEnd.",
+    "badge.",
+    "banner.",
+    "chatList.",
+    "composer.",
+    "drawer.",
+    "edge.",
+    "folder.",
+    "header.",
+    "iconButton.",
+    "menu.",
+    "message.avatarGap",
+    "message.farMargin",
+    "message.gap",
+    "message.groupGap",
+    "message.inCode",
+    "message.inFrom",
+    "message.inLink",
+    "message.lineHeight",
+    "message.listBottom",
+    "message.margin",
+    "message.mark",
+    "message.nameHeight",
+    "message.outCode",
+    "message.outFrom",
+    "message.outLink",
+    "message.partGap",
+    "message.readRoom",
+    "message.sent",
+    "message.time",
+    "option.",
+    "picture.",
+    "pinned.",
+    "profile.",
+    "quote.",
+    "reaction.",
+    "search.",
+    "service.",
+    "splitter.",
+    "strip.",
+    "toast.",
+    "unreadBar.",
+];
+
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {
     // The elements of `[fonts]` have these, and the pictures of QR codes
@@ -124,61 +214,15 @@ fn a_theme_offers_nothing_that_does_nothing() {
     // How the design systems name the groups of roles
     let functions = ["P::", "NightPalette::", "Size::"].as_slice();
     let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
-    for (design, frontend, groups) in [
-        ("tgrs-gpui-ui", "tgrs-gpui", functions),
-        ("tgrs-xilem-ui", "tgrs-xilem", fields),
-        ("tgrs-rune-ui", "tgrs-rune", functions),
+    for (design, frontend, groups, later) in [
+        ("tgrs-gpui-ui", "tgrs-gpui", functions, GPUI_LATER),
+        ("tgrs-xilem-ui", "tgrs-xilem", fields, XILEM_LATER),
+        ("tgrs-rune-ui", "tgrs-rune", functions, &[]),
     ] {
         let roles = sources(&[&format!("{design}/src/tokens")]);
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
-            // These two don't draw the parts of `theme.toml` yet that need them (M9)
-            let later = [
-                "avatar.",
-                "avatarEnd.",
-                "badge.",
-                "banner.",
-                "chatList.",
-                "composer.",
-                "drawer.",
-                "edge.",
-                "folder.",
-                "header.",
-                "iconButton.",
-                "menu.",
-                "message.avatarGap",
-                "message.farMargin",
-                "message.gap",
-                "message.groupGap",
-                "message.inCode",
-                "message.inFrom",
-                "message.inLink",
-                "message.lineHeight",
-                "message.listBottom",
-                "message.margin",
-                "message.mark",
-                "message.nameHeight",
-                "message.outCode",
-                "message.outFrom",
-                "message.outLink",
-                "message.partGap",
-                "message.readRoom",
-                "message.sent",
-                "message.time",
-                "option.",
-                "picture.",
-                "pinned.",
-                "profile.",
-                "quote.",
-                "reaction.",
-                "search.",
-                "service.",
-                "splitter.",
-                "strip.",
-                "toast.",
-                "unreadBar.",
-            ];
-            if design != "tgrs-rune-ui" && later.iter().any(|of| name.starts_with(of)) {
+            if later.iter().any(|of| name.starts_with(of)) {
                 continue;
             }
             // The compact mode's are chosen by `Tokens::size`

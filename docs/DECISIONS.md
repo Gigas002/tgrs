@@ -1052,3 +1052,14 @@ own SVG widget is a picture with one pixel for each logical one, which is blurry
 that has more. **Alternatives**: that widget with a picture of twice the size, which takes
 four times the memory and is only right for one scale. **Cost**: gradients, pictures and masks in
 an SVG aren't drawn; only a theme's `logo` can have them, and it keeps Masonry's widget.
+
+## 2026-12-31 One set of sizes for the main window of every GUI (`#89`-`#105`)
+
+**Decision**: the main window of `tgrs-gpui` and `tgrs-xilem` takes its sizes from the tokens
+`tgrs-rune` has, also where their default look was a few pixels different: lines as high as
+the font has them, rows, folders, buttons, margins and what is in a message. **Why**: a
+`theme.toml` then means the same in each GUI, and its defaults, which `examples/theme.toml`
+lists, are true for all of them. **Alternatives**: defaults for each frontend, which keep these
+pixels and need a second set of tokens; sizes of their own in the code, which no theme can
+change. **Cost**: the default look of these two moves by some pixels, towards that of
+`tgrs-rune`.

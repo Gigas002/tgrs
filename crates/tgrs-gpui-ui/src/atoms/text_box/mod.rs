@@ -71,8 +71,9 @@ fn form_font() -> Face {
     }
 }
 
-/// `input` in `face` in a frame with `radius` and `padding`, unless the theme has others.
-fn framed(input: Input, face: Face, radius: Pixels, padding: [Pixels; 2]) -> Div {
+/// `input` in `face`, in lines `line` high, in a frame with `radius` and `padding`, unless the
+/// theme has others.
+fn framed(input: Input, face: Face, line: Pixels, radius: Pixels, padding: [Pixels; 2]) -> Div {
     let style = Control::Input.style();
     let [x, y] = style.padding.unwrap_or(padding);
     let input = input
@@ -80,8 +81,7 @@ fn framed(input: Input, face: Face, radius: Pixels, padding: [Pixels; 2]) -> Div
         .text_color(style.foreground.unwrap_or_else(P::text_primary))
         .px(x)
         .py(y)
-        .line_height(line_of(&face))
-        .h(line_of(&face) + y * 2.0)
+        .line_height(line)
         .face(face);
     div()
         .rounded(style.radius.unwrap_or(radius))
@@ -90,7 +90,8 @@ fn framed(input: Input, face: Face, radius: Pixels, padding: [Pixels; 2]) -> Div
         .when_some(style.hover, |frame, color| {
             frame.hover(move |frame| frame.bg(color))
         })
-        .child(input)
+        // Its own `h` is for several lines only
+        .child(Styled::h(input, line + y * 2.0))
 }
 
 /// One line of text, in which `purpose` says what to type.
@@ -111,7 +112,9 @@ pub fn text_box(
         Look::Field | Look::Example | Look::AfterShort | Look::Secret { reveal: false } => input,
     };
     if !look.tells_purpose() {
-        return framed(input, form_font(), Size::radius(), [px(10.0), px(8.0)]);
+        let face = form_font();
+        let line = line_of(&face);
+        return framed(input, face, line, Size::radius(), [px(10.0), px(6.0)]);
     }
     let typed = state.read(cx);
     let empty = typed.value().is_empty();
@@ -257,8 +260,10 @@ pub fn search_box(state: &Entity<InputState>) -> Div {
 }
 
 fn framed_search(input: Input) -> Div {
-    let padding = [px(14.0), px(6.0)];
-    framed(input, Typeface::input(), Size::pill(), padding)
+    let padding = [Size::search_x(), Size::search_y()];
+    let face = Typeface::input();
+    let line = tight_line_of(&face);
+    framed(input, face, line, Size::pill(), padding)
 }
 
 /// `input` with nothing around it.

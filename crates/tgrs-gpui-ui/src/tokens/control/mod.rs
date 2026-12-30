@@ -132,6 +132,13 @@ impl Control {
         }
     }
 
+    /// What the theme sets for it; without its colors if the control's own ones are
+    /// `telling` something.
+    pub fn style_unless(self, telling: bool) -> Style {
+        let style = self.style();
+        if telling { style.shape() } else { style }
+    }
+
     /// What the theme sets for it.
     pub fn style(self) -> Style {
         STYLES.get()[self as usize]

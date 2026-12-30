@@ -13,8 +13,8 @@ use tgrs_app::{
     theme::panels::{Panel, Side},
 };
 use tgrs_gpui_ui::{
-    atoms::button::{PanelButton, panel_button},
-    tokens::{Control, Outlined},
+    atoms::button::{PanelButton, PanelLook, panel_button},
+    tokens::{Control, NightPalette as P, Outlined, Size},
 };
 
 use crate::app::TelegramApp;
@@ -30,30 +30,33 @@ impl TelegramApp {
             let buttons = self.session.buttons_vm(buttons).into_iter().enumerate();
             let draw = |(at, vm): (usize, ButtonVm)| {
                 let id = (panel.name(), 2 * at + usize::from(last));
-                self.button(id, vm, picker_corner(panel, place.side, last), cx)
+                let own = (panel == Panel::Folders).then(P::folder_button);
+                let button = PanelButton {
+                    icon: vm.icon.map(|icon| icon.path()),
+                    text: vm.text.map(Into::into),
+                    active: vm.active,
+                    main: vm.main,
+                    color: own.filter(|color| color.a > 0.0),
+                };
+                let button = panel_button(id, button, look(panel, &vm.press), cx);
+                let corner = picker_corner(panel, place.side, last);
+                self.button(id.into(), button, vm.press, corner, cx)
             };
             buttons.map(draw).collect()
         };
         (drawn(&place.left, false), drawn(&place.right, true))
     }
 
-    /// The picker opens at `corner` of its button.
+    /// `button`, which does `press`; the picker opens at `corner` of it.
     fn button(
         &self,
-        id: impl Into<ElementId>,
-        vm: ButtonVm,
+        id: ElementId,
+        button: Button,
+        press: Press,
         corner: Anchor,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id = id.into();
-        let look = PanelButton {
-            icon: vm.icon.map(|icon| icon.path()),
-            text: vm.text.map(Into::into),
-            active: vm.active,
-            main: vm.main,
-        };
-        let button = panel_button(id.clone(), look, cx);
-        match vm.press {
+        match press {
             Press::Do(action) => {
                 let is_send = matches!(action.as_ref(), Action::SendComposer);
                 let button = button.on_click(cx.listener(move |this, _, _, cx| {
@@ -113,6 +116,32 @@ impl TelegramApp {
                 .unwrap_or_else(div)
             })
             .into_any_element()
+    }
+}
+
+/// How large a button of `panel` is that does this with a `press`.
+fn look(panel: Panel, press: &Press) -> PanelLook {
+    match (panel, press) {
+        (Panel::Header, press) => {
+            let around = Size::header_button();
+            let beside = match press {
+                Press::Menu(_) => Size::header_menu(),
+                _ => around,
+            };
+            PanelLook {
+                icon: Size::header_icon(),
+                padding: [beside, around],
+            }
+        }
+        (Panel::Composer, _) => PanelLook {
+            icon: Size::composer_icon(),
+            padding: [Size::composer_button(); 2],
+        },
+        (Panel::Chats, _) => PanelLook {
+            padding: [Size::search_button(); 2],
+            ..PanelLook::default()
+        },
+        _ => PanelLook::default(),
     }
 }
 

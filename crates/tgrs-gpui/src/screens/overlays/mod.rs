@@ -13,7 +13,7 @@ use tgrs_app::session::{
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
-        avatar::avatar_circle,
+        avatar::{Avatar, Face, avatar, dot},
         button::{ButtonKind, chip, icon_button, text_button},
         text_box::Look,
     },
@@ -85,13 +85,10 @@ impl TelegramApp {
     }
 
     fn profile_header(&self, p: ProfileHeaderVm, cx: &mut Context<Self>) -> Div {
-        let avatar = match p.avatar {
-            Some(path) => div()
-                .size(px(72.))
-                .rounded_full()
-                .overflow_hidden()
-                .child(img(path).size(px(72.)).object_fit(ObjectFit::Cover)),
-            None => avatar_circle(p.initials, NightPalette::peer(p.chat_id), px(72.0), false),
+        let face = Avatar {
+            face: Face::of(p.avatar, p.initials),
+            colors: NightPalette::picture(p.chat_id),
+            dot: None,
         };
         div()
             .flex()
@@ -99,7 +96,7 @@ impl TelegramApp {
             .items_center()
             .gap(px(4.))
             .pb(px(8.))
-            .child(avatar)
+            .child(avatar(face, 72.0))
             .child(
                 div()
                     .text_size(Size::heading())
@@ -250,11 +247,13 @@ impl TelegramApp {
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .child(avatar_circle(
-                                m.initials,
-                                NightPalette::peer(m.user_id),
-                                px(34.0),
-                                m.online,
+                            .child(avatar(
+                                Avatar {
+                                    face: Face::Text(m.initials.into()),
+                                    colors: NightPalette::picture(m.user_id),
+                                    dot: dot(m.online),
+                                },
+                                34.0,
                             ))
                             .child(
                                 div()

@@ -1,9 +1,9 @@
 //! gpui-component's theme in the colors of [`NightPalette`], so its widgets look like the
 //! rest of the app.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
-use gpui::{App, Font, FontFallbacks, Hsla, SharedString, font, px};
+use gpui::{App, DefiniteLength, Font, FontFallbacks, Hsla, SharedString, font, px, relative};
 use gpui_component::{Theme, ThemeMode, scroll::ScrollbarMode};
 
 use super::{Control, NightPalette as P};
@@ -14,6 +14,7 @@ const RADIUS_LARGE: f32 = 10.0;
 thread_local! {
     /// GPUI draws on one thread.
     static FALLBACK: RefCell<Option<FontFallbacks>> = const { RefCell::new(None) };
+    static LINE: Cell<f32> = const { Cell::new(1.362) };
 }
 
 /// The font families for what the text's lacks, in this order. What is drawn
@@ -30,6 +31,11 @@ pub fn text_font(family: SharedString) -> Font {
     }
 }
 
+/// The height of a line as the font of text has it, for each pixel of the text.
+pub fn natural_line() -> DefiniteLength {
+    relative(LINE.get())
+}
+
 /// Makes gpui-component's widgets use the palette, the font families and `font_size`. Has to
 /// run after `gpui_component::init`, and after each [`NightPalette::install`](P::install) and
 /// [`Control::install`].
@@ -42,6 +48,10 @@ pub fn install_theme(
     Theme::change(ThemeMode::Dark, None, cx);
     let menu = Control::Menu.style();
     let (font_family, code_family) = (font_family.into(), code_family.into());
+    let fonts = cx.text_system();
+    let font = fonts.resolve_font(&text_font(SharedString::clone(&font_family)));
+    let line = fonts.ascent(font, px(1.0)) + fonts.descent(font, px(1.0)).abs();
+    LINE.set(line.into());
     Theme::update(cx, |theme| {
         theme.font_family = font_family;
         theme.mono_font_family = code_family;

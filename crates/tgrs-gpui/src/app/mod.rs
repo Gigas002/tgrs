@@ -48,7 +48,7 @@ use tgrs_gpui_ui::{
         spinner::{spinner_around, waiting},
         text_box::{Look, composer_state, text_box},
     },
-    tokens::{NightPalette, Size, text_font},
+    tokens::{NightPalette, Size, natural_line, text_font},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -100,7 +100,14 @@ pub fn bind_app_keys(cx: &mut App) {
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// What of `theme.toml` it draws that the session has to know.
-const PARTS: &[Part] = &[Part::SignIn, Part::Qr, Part::OwnIcons];
+const PARTS: &[Part] = &[
+    Part::SignIn,
+    Part::Qr,
+    Part::Dates,
+    Part::Initials,
+    Part::ChatList,
+    Part::OwnIcons,
+];
 /// How often backend events are drained.
 const EVENT_POLL: Duration = Duration::from_millis(16);
 
@@ -728,13 +735,17 @@ impl Render for TelegramApp {
                 .session
                 .show_chat_pane(viewport_width)
                 .then(|| self.render_chat_pane(viewport_width, window, cx));
+            let mut lines = self.lines_beside(Side::Left, viewport_width, &left);
+            lines.extend(self.lines_beside(Side::Right, viewport_width, &right));
             div()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .children(left)
+                .children(left.into_iter().map(|beside| beside.panel))
                 .children(chat)
-                .children(right.into_iter().rev())
+                .children(right.into_iter().rev().map(|beside| beside.panel))
+                .children(lines)
         } else {
             self.render_auth_screen(window, cx)
         };
@@ -762,6 +773,9 @@ impl Render for TelegramApp {
             .flex()
             .flex_col()
             .font(text_font(font_family))
+            .when(self.session.auth.is_ready(), |window| {
+                window.line_height(natural_line())
+            })
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {

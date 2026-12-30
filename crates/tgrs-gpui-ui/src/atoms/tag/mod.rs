@@ -7,12 +7,15 @@ use crate::tokens::{Control, Lettered, NightPalette as P, Outlined, Size, Typefa
 /// A count or a sign in a colored pill.
 pub fn badge(text: impl Into<SharedString>, (bg, fg): (Rgba, Rgba)) -> Div {
     let style = Control::Badge.style();
-    let [x, y] = style.padding.unwrap_or([px(6.), px(1.)]);
+    let [x, y] = style.padding.unwrap_or([px(6.0), px(1.0)]);
     div()
         .flex_shrink_0()
+        .flex()
+        .justify_center()
+        .min_w(Size::badge_width())
         .px(x)
         .py(y)
-        .rounded(style.radius.unwrap_or(px(10.)))
+        .rounded(style.radius.unwrap_or_else(Size::pill))
         .outlined(&style)
         .bg(bg)
         .face(Typeface::badge())
@@ -24,7 +27,12 @@ pub fn badge(text: impl Into<SharedString>, (bg, fg): (Rgba, Rgba)) -> Div {
 /// the open chat's row.
 pub fn unread_colors(selected: bool, muted: bool) -> (Rgba, Rgba) {
     if selected {
-        (P::on_accent(), P::surface_selected())
+        let behind = if muted {
+            P::active_unread_muted
+        } else {
+            P::on_accent
+        };
+        (behind(), P::surface_selected())
     } else if muted {
         (P::badge_muted(), P::on_accent())
     } else {

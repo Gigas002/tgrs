@@ -24,7 +24,7 @@ use tgrs_assets::Icon;
 use tgrs_core::{model::TextStyle, syntax::SyntaxTokenKind};
 use tgrs_gpui_ui::{
     atoms::{
-        avatar::avatar_circle,
+        avatar::{Avatar, Face, avatar},
         button::{ButtonKind, icon, icon_button, text_button},
         picture::{self, Fit},
         selectable_text::{SelectableText, StyledRun},
@@ -1093,25 +1093,12 @@ impl TelegramApp {
                     .when(!outgoing, |d| d.justify_start())
                     .when(m.avatar_column, |d| {
                         if m.show_avatar {
-                            let avatar = match &m.sender_avatar {
-                                Some(path) => div()
-                                    .size(Size::message_avatar())
-                                    .rounded_full()
-                                    .overflow_hidden()
-                                    .flex_shrink_0()
-                                    .child(
-                                        img(path.clone())
-                                            .size(Size::message_avatar())
-                                            .object_fit(ObjectFit::Cover),
-                                    ),
-                                None => avatar_circle(
-                                    m.initials.clone(),
-                                    NightPalette::peer(m.sender_seed),
-                                    Size::message_avatar(),
-                                    false,
-                                ),
+                            let face = Avatar {
+                                face: Face::of(m.sender_avatar.clone(), m.initials.clone()),
+                                colors: NightPalette::picture(m.sender_seed),
+                                dot: None,
                             };
-                            d.child(avatar)
+                            d.child(avatar(face, Size::message_avatar().into()))
                         } else {
                             d.child(div().w(Size::message_avatar()).flex_shrink_0())
                         }
