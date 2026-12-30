@@ -142,7 +142,8 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "composer.",
                 "drawer.",
                 "edge.",
-                "field.",
+                "field.cell",
+                "field.error",
                 "folder.",
                 "header.",
                 "iconButton.",
@@ -179,11 +180,17 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "splitter.",
                 "strip.",
                 "surface.dim",
-                "text.placeholder",
                 "toast.",
                 "unreadBar.",
             ];
-            if design != "tgrs-rune-ui" && later.iter().any(|name_of| name.starts_with(name_of)) {
+            let last = ["field.", "text.placeholder"];
+            let missing = match design {
+                "tgrs-rune-ui" => [].as_slice(),
+                "tgrs-gpui-ui" => &[later.as_slice()],
+                _ => &[later.as_slice(), &last],
+            };
+            let mut missing = missing.iter().flat_map(|names| names.iter());
+            if missing.any(|name_of| name.starts_with(name_of)) {
                 continue;
             }
             // The compact mode's are chosen by `Tokens::size`

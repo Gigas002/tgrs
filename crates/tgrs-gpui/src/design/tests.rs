@@ -8,11 +8,12 @@ fn another_theme_replaces_the_tokens_and_the_text_size() {
     let mut fonts = Fonts::load(&night.fonts.family, &night.fonts.fallback);
     install_tokens(&night, &mut fonts);
     assert_eq!(Typeface::sender().size, px(12.5));
+    assert_eq!(Form::get(), Form::default());
     let before = NightPalette::bg();
     assert_ne!(NightPalette::peer(1), NightPalette::peer(2));
     assert_eq!(rem_size(&night), px(16.0));
 
-    let text = "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21\n[fonts.sender]\nsize = 9\nbold = false";
+    let text = "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21\n[fonts.sender]\nsize = 9\nbold = false\n[forms]\nfields = \"underlined\"\ntext_size = 16";
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
     std::fs::write(&path, text).unwrap();
@@ -24,4 +25,9 @@ fn another_theme_replaces_the_tokens_and_the_text_size() {
     assert_eq!(rem_size(&theme), px(24.0));
     assert_eq!(Typeface::sender(), Face::new(None, 9.0, false));
     assert_eq!(Typeface::message().size, px(21.0));
+    let form = Form {
+        underlined: true,
+        text_size: Some(px(16.0)),
+    };
+    assert_eq!(Form::get(), form);
 }

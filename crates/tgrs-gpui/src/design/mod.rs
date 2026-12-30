@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 
 use gpui::{App, Pixels, Window, px, rgba};
-use tgrs_app::theme::{self, Theme, fonts::Element};
+use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields};
 use tgrs_assets::fonts::Fonts;
 use tgrs_gpui_ui::tokens::{
-    Control, Face, NightPalette, Size, Style, Typeface, install_fallback, install_theme,
+    Control, Face, Form, NightPalette, Size, Style, Typeface, install_fallback, install_theme,
 };
 
 #[cfg(test)]
@@ -15,7 +15,7 @@ mod tests;
 /// The size of a message's text in rems (`text_sm`).
 const BODY_REMS: f32 = 0.875;
 
-/// The colors, sizes, fonts and control styles of `theme` from now on.
+/// The colors, sizes, fonts, control styles and form fields of `theme` from now on.
 fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
@@ -49,6 +49,11 @@ fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
             border_width: style.border_width.map(px),
         }
     });
+    let form = Form {
+        underlined: theme.forms.fields == Fields::Underlined,
+        text_size: theme.forms.text_size.map(px),
+    };
+    form.install();
 }
 
 /// Draws with `theme` from now on. Has to run after `gpui_component::init`.

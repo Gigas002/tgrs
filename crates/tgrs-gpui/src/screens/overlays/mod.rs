@@ -15,7 +15,7 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::avatar_circle,
         button::{ButtonKind, chip, icon_button, text_button},
-        text_box::text_box,
+        text_box::Look,
     },
     molecules::row::two_line_row,
     tokens::{Lettered, NightPalette, Size, Typeface},
@@ -140,9 +140,6 @@ impl TelegramApp {
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let d = self.session.drawer_vm()?;
-        if let Some(input) = &d.input {
-            self.set_placeholder(Input::Overlay, input.placeholder, window, cx);
-        }
 
         let mut body = div().flex().flex_col().gap(Size::xs());
         if let Some(p) = d.profile {
@@ -173,7 +170,7 @@ impl TelegramApp {
         }
         if let Some(input) = d.input {
             body = body
-                .child(text_box(&self.inputs.overlay))
+                .children(self.text_box(Input::Overlay, input.placeholder, Look::Field, window, cx))
                 .when(!input.hint.is_empty(), |b| b.child(secondary(input.hint)));
         }
         if let Some(notice) = d.notice {

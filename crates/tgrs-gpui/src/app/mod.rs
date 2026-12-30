@@ -39,7 +39,10 @@ use tgrs_app::{
 };
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
-    atoms::{picture, text_box::composer_state},
+    atoms::{
+        picture,
+        text_box::{Look, composer_state, text_box},
+    },
     tokens::{NightPalette, Size, text_font},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -105,49 +108,43 @@ pub(crate) struct Inputs {
 }
 
 impl Inputs {
-    fn focus_handle(&self, input: Input, cx: &App) -> FocusHandle {
-        match input {
+    /// The box of `input`, unless it has more than one line.
+    fn one_line(&self, input: Input) -> Option<&Entity<InputState>> {
+        Some(match input {
             // The number is in one field here
-            Input::Auth | Input::AuthCallingCode => self.auth.focus_handle(cx),
-            Input::AuthSecondary => self.auth_secondary.focus_handle(cx),
-            Input::AuthCountrySearch => self.auth_country_search.focus_handle(cx),
-            Input::ChatFilter => self.chat_filter.focus_handle(cx),
-            Input::Composer => self.composer.focus_handle(cx),
-            Input::Overlay => self.overlay.focus_handle(cx),
+            Input::Auth | Input::AuthCallingCode => &self.auth,
+            Input::AuthSecondary => &self.auth_secondary,
+            Input::AuthCountrySearch => &self.auth_country_search,
+            Input::ChatFilter => &self.chat_filter,
+            Input::Overlay => &self.overlay,
+            Input::Composer => return None,
+        })
+    }
+
+    fn focus_handle(&self, input: Input, cx: &App) -> FocusHandle {
+        match self.one_line(input) {
+            Some(state) => state.focus_handle(cx),
+            None => self.composer.focus_handle(cx),
         }
     }
 
     /// Replaces the text of `input` and puts the cursor after it.
     fn set_value(&self, input: Input, text: String, window: &mut Window, cx: &mut App) {
-        let state = match input {
-            Input::Auth | Input::AuthCallingCode => &self.auth,
-            Input::AuthSecondary => &self.auth_secondary,
-            Input::AuthCountrySearch => &self.auth_country_search,
-            Input::ChatFilter => &self.chat_filter,
-            Input::Overlay => &self.overlay,
-            Input::Composer => {
-                return self.composer.update(cx, |state, cx| {
-                    let end = text.len();
-                    state.set_value(text, window, cx);
-                    state.set_selected_range(end..end, cx);
-                });
-            }
+        let Some(state) = self.one_line(input) else {
+            return self.composer.update(cx, |state, cx| {
+                let end = text.len();
+                state.set_value(text, window, cx);
+                state.set_selected_range(end..end, cx);
+            });
         };
         state.update(cx, |state, cx| state.set_value(text, window, cx));
     }
 
     fn set_placeholder(&self, input: Input, text: String, window: &mut Window, cx: &mut App) {
-        let state = match input {
-            Input::Auth | Input::AuthCallingCode => &self.auth,
-            Input::AuthSecondary => &self.auth_secondary,
-            Input::AuthCountrySearch => &self.auth_country_search,
-            Input::ChatFilter => &self.chat_filter,
-            Input::Overlay => &self.overlay,
-            Input::Composer => {
-                return self
-                    .composer
-                    .update(cx, |state, cx| state.set_placeholder(text, window, cx));
-            }
+        let Some(state) = self.one_line(input) else {
+            return self
+                .composer
+                .update(cx, |state, cx| state.set_placeholder(text, window, cx));
         };
         state.update(cx, |state, cx| state.set_placeholder(text, window, cx));
     }
@@ -383,6 +380,21 @@ impl TelegramApp {
         if self.session.menu.is_none() {
             self.menu = None;
         }
+    }
+
+    /// The text box of `input`, if it has one line, in which `purpose` says what to type.
+    pub(crate) fn text_box(
+        &mut self,
+        input: Input,
+        purpose: &str,
+        look: Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let placeholder = if look.tells_purpose() { "" } else { purpose };
+        self.set_placeholder(input, placeholder, window, cx);
+        let state = self.inputs.one_line(input)?;
+        Some(text_box(state, purpose.to_owned(), look, window, cx))
     }
 
     /// Says what `input` is for, when that changed.

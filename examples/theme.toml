@@ -513,7 +513,7 @@
 # in: where config.toml and this file are, the shortcuts and Telegram's FAQ.
 # settings = false
 
-# The text boxes of forms, such as signing in and editing the profile (tgrs-rune only).
+# The text boxes of forms, such as signing in and editing the profile (tgrs-rune and tgrs-gpui).
 # [forms]
 # filled (a box of another color) or underlined (a line under the text; what the field is
 # for moves over it once something is there).

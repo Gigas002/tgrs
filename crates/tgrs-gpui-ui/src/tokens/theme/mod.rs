@@ -61,7 +61,7 @@ pub fn install_theme(
             (&mut c.caret, P::accent_text()),
             (&mut c.selection, P::text_selection()),
             (&mut c.muted, P::surface_elevated()),
-            (&mut c.muted_foreground, P::text_secondary()),
+            (&mut c.muted_foreground, P::placeholder()),
             (&mut c.accent, menu.hover.unwrap_or_else(P::surface_hover)),
             (&mut c.accent_foreground, P::text_primary()),
             (&mut c.popover, menu.background.unwrap_or_else(P::surface)),

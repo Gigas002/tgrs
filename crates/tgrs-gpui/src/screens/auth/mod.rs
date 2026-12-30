@@ -8,7 +8,7 @@ use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
         button::{ButtonKind, icon, icon_button, text_button},
-        text_box::{search_box, sign_in_box, text_box},
+        text_box::{Look, search_box},
     },
     tokens::{NightPalette, Size},
 };
@@ -22,8 +22,6 @@ impl TelegramApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let vm = self.session.auth_vm();
-        self.set_placeholder(Input::Auth, vm.placeholder, window, cx);
-        self.set_placeholder(Input::AuthSecondary, vm.secondary_placeholder, window, cx);
         if let Some(country) = &vm.country {
             self.set_placeholder(
                 Input::AuthCountrySearch,
@@ -33,6 +31,28 @@ impl TelegramApp {
             );
         }
         self.set_auth_secret(vm.secret, window, cx);
+        let look = if vm.secret {
+            Look::Secret {
+                reveal: self.settings.theme.forms.reveal,
+            }
+        } else if vm.example {
+            Look::Example
+        } else {
+            Look::Field
+        };
+        let mut field = |shown: bool, input, purpose, look| {
+            let field = shown.then(|| self.text_box(input, purpose, look, window, cx));
+            field.flatten()
+        };
+        let fields = [
+            field(vm.show_input, Input::Auth, vm.placeholder, look),
+            field(
+                vm.show_secondary,
+                Input::AuthSecondary,
+                vm.secondary_placeholder,
+                Look::Field,
+            ),
+        ];
         let qr = vm.qr.as_ref().map(|qr| self.qr_code(qr));
 
         div()
@@ -109,12 +129,7 @@ impl TelegramApp {
                     .when_some(vm.country, |this, country| {
                         this.child(self.render_country_picker(country, cx))
                     })
-                    .when(vm.show_input, |this| {
-                        this.child(sign_in_box(&self.inputs.auth, vm.secret))
-                    })
-                    .when(vm.show_secondary, |this| {
-                        this.child(text_box(&self.inputs.auth_secondary))
-                    })
+                    .children(fields.into_iter().flatten())
                     .when(vm.show_input, |this| {
                         this.child(
                             div()
