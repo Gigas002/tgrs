@@ -7,7 +7,10 @@ pub mod chat;
 pub mod overlays;
 pub mod sidebar;
 
-use tgrs_app::theme::panels::{Panel, Side};
+use tgrs_app::{
+    session::view_model::layout::ToastAt,
+    theme::panels::{Panel, Side},
+};
 use tgrs_xilem_ui::{
     atoms::{
         divider::{h_divider, v_divider},
@@ -24,7 +27,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, flex_col, flex_row, sized_box, task, zstack},
+    view::{FlexExt, ZStackExt, flex_col, flex_row, sized_box, task, zstack},
 };
 
 use crate::{
@@ -100,27 +103,6 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         let status = status_banner(status.text.clone(), status.is_error, theme);
         across(status, Some(place.size), place.side, theme)
     });
-    let toast = state.session.status_toast(panels).map(|status| {
-        let (bg, fg) = if status.is_error {
-            (theme.palette.danger, theme.palette.accent_fg)
-        } else {
-            (theme.palette.surface_elevated, theme.palette.text_primary)
-        };
-        sized_box(
-            sized_box(
-                label(status.text.clone())
-                    .text_size(theme.typography.small)
-                    .color(fg),
-            )
-            .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
-            .background_color(bg)
-            .corner_radius(Length::px(18.0)),
-        )
-        .padding(Padding {
-            bottom: Length::px(20.0),
-            ..Padding::ZERO
-        })
-    });
     let (over, under) = match place.side {
         Side::Top => (status, None),
         _ => (None, status),
@@ -130,13 +112,39 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
         .background_color(theme.palette.bg);
-    let layered = zstack((
-        main_col,
-        modal,
-        toast.map(|t| zstack((t,)).alignment(UnitPoint::BOTTOM)),
-    ));
+    let toast = status_toast(state, ToastAt::Window, theme);
+    let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
+    let layered = zstack((main_col, modal, toast));
     let ui = focus_scope(layered);
     xilem::core::fork(ui, backend_task)
+}
+
+/// The floating notice if it is `there`.
+fn status_toast(
+    state: &AppState,
+    there: ToastAt,
+    theme: Theme,
+) -> Option<impl WidgetView<AppState> + use<>> {
+    let panels = &state.settings.theme.panels;
+    // The chat is beside its list however wide the window is
+    let toast = state.session.status_toast(panels, f32::INFINITY);
+    let (_, status) = toast.filter(|(at, _)| *at == there)?;
+    let (bg, fg) = if status.is_error {
+        (theme.palette.danger, theme.palette.accent_fg)
+    } else {
+        (theme.palette.surface_elevated, theme.palette.text_primary)
+    };
+    let text = label(status.text.clone())
+        .text_size(theme.typography.small)
+        .color(fg);
+    let pill = sized_box(text)
+        .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
+        .background_color(bg)
+        .corner_radius(Length::px(18.0));
+    Some(sized_box(pill).padding(Padding {
+        bottom: Length::px(20.0),
+        ..Padding::ZERO
+    }))
 }
 
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {

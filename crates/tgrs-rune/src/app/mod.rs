@@ -23,7 +23,7 @@ use tgrs_app::{
         Action, Clock, Effects, Input, Menu, Session, SessionConfig,
         auth::AuthStep,
         timeline::{TimelineRow, TimelineScroll},
-        view_model::decode_base64,
+        view_model::{decode_base64, layout::ToastAt},
     },
     settings::SharedSettings,
     theme::{
@@ -536,10 +536,10 @@ impl TelegramApp {
         Some(bar.child(line(&status.text, Size::small(), color)))
     }
 
-    /// Floating transient status toast when `[panels.status] style = "toast"`.
-    fn status_toast(&self) -> Option<El> {
+    /// The floating notice, and where it is in a window that wide.
+    fn status_toast(&self, window_width: f32) -> Option<(ToastAt, El)> {
         let panels = &self.settings.theme.panels;
-        let status = self.session.status_toast(panels)?;
+        let (at, status) = self.session.status_toast(panels, window_width)?;
         let (bg, fg) = if status.is_error {
             (NightPalette::danger(), NightPalette::on_accent())
         } else {
@@ -557,12 +557,13 @@ impl TelegramApp {
             .border(1.0, NightPalette::popover_border())
             .shadow(2.0, 12.0, NightPalette::bg().alpha(0.5))
             .child(line(&status.text, Size::small(), fg));
-        Some(
-            row()
-                .pin(Some(0.0), None, Some(0.0), Some(18.0))
-                .justify_center()
-                .child(pill),
-        )
+        // What is behind it can still be pressed
+        let toast = row()
+            .inert()
+            .pin(Some(0.0), None, Some(0.0), Some(18.0))
+            .justify_center()
+            .child(pill);
+        Some((at, toast))
     }
 
     /// The key of row `row` of the timeline, which stays with what it shows.
@@ -697,8 +698,10 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
 pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
+    let (width, height) = cx.window_size();
+    let mut toast = app.status_toast(width);
+    let over_messages = toast.take_if(|(at, _)| *at == ToastAt::Messages);
     let main = if app.session.auth.is_ready() {
-        let (width, _) = cx.window_size();
         let (left, right) = (
             app.beside(Side::Left, width),
             app.beside(Side::Right, width),
@@ -708,6 +711,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             app.chat(
                 (width - taken).max(200.0),
                 app.session.show_narrow_back(width),
+                over_messages.map(|(_, toast)| toast),
             )
         });
         row()
@@ -715,7 +719,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             .children(chat)
             .children(right.into_iter().rev().map(|(_, panel)| panel))
     } else {
-        app.sign_in(cx.window_size())
+        app.sign_in((width, height))
     };
     let status = app.status_bar();
     let (over, under) = match app.settings.theme.panels.get(Panel::Status).side {
@@ -741,11 +745,11 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
     root.children(corner)
-        .children(app.status_toast())
-        .children(app.country_box(cx.window_size().1))
+        .children(app.country_box(height))
         .children(app.modal_overlay())
         .children(app.picker())
         .children(app.context_menu())
+        .children(toast.map(|(_, toast)| toast))
 }
 
 #[cfg(test)]

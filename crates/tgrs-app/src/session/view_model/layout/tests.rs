@@ -56,7 +56,24 @@ fn a_hidden_status_bar_still_tells_what_went_wrong() {
     // Default style is toast: status_shown is None and status_toast carries the notice.
     let toast = panels("");
     assert!(h.session.status_shown(&toast).is_none());
-    assert!(h.session.status_toast(&toast).is_some());
+    assert!(h.session.status_toast(&toast, 1000.0).is_some());
+}
+
+#[test]
+fn a_floating_notice_is_over_the_messages_if_they_are_in_view() {
+    let mut h = Harness::new();
+    let usual = panels("");
+    h.session.set_status("Sent", false);
+    let at = |h: &Harness, width| h.session.status_toast(&usual, width).unwrap().0;
+    assert_eq!(at(&h, 1000.0), ToastAt::Messages);
+    // Only the list of chats has the place
+    assert_eq!(at(&h, 400.0), ToastAt::Window);
+    // They are behind Settings
+    h.act(Action::Open(Open::MainMenu));
+    assert_eq!(at(&h, 1000.0), ToastAt::Window);
+    h.act(Action::CloseOverlay);
+    h.session.store.set_open_chat_id_i64(0);
+    assert_eq!(at(&h, 1000.0), ToastAt::Window);
 }
 
 #[test]

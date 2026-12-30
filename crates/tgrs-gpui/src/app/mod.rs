@@ -29,7 +29,7 @@ use tgrs_app::{
         Action, Effects, Input, Session, SessionConfig, SystemClock,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
-        view_model::decode_base64,
+        view_model::{decode_base64, layout::ToastAt},
     },
     settings::SharedSettings,
     theme::{
@@ -513,10 +513,15 @@ impl TelegramApp {
         Some(bar.child(words.child(status.text.clone())))
     }
 
-    /// Floating transient status toast when `[panels.status] style = "toast"`.
-    fn render_status_toast(&self) -> Option<gpui::AnyElement> {
+    /// The floating notice if it is there in a window that wide.
+    pub(crate) fn render_status_toast(
+        &self,
+        there: ToastAt,
+        window_width: f32,
+    ) -> Option<gpui::AnyElement> {
         let panels = &self.settings.theme.panels;
-        let status = self.session.status_toast(panels)?;
+        let toast = self.session.status_toast(panels, window_width);
+        let (_, status) = toast.filter(|(at, _)| *at == there)?;
         let (bg, fg) = if status.is_error {
             (NightPalette::danger(), NightPalette::on_accent())
         } else {
@@ -605,7 +610,7 @@ impl Render for TelegramApp {
         } else {
             None
         };
-        let toast = self.render_status_toast();
+        let toast = self.render_status_toast(ToastAt::Window, viewport_width);
         let ctx_menu = self.render_context_menu(cx);
         let connection = self.render_connection_banner();
         let status = self.render_status();

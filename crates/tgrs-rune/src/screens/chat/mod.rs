@@ -75,16 +75,23 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
 
 impl TelegramApp {
     /// The chat in `width` of space.
-    pub(crate) fn chat(&self, width: f32, narrow_back: bool) -> El {
+    pub(crate) fn chat(&self, width: f32, narrow_back: bool, notice: Option<El>) -> El {
         let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
         let Some(vm) = self.session.chat_vm(self.at_bottom) else {
             let pane = pane.children(self.background());
             return pane.center().child(date_pill(no_chat()));
         };
-        self.open_chat(pane, vm, width, narrow_back)
+        self.open_chat(pane, vm, width, narrow_back, notice)
     }
 
-    fn open_chat(&self, pane: El, vm: ChatVm, width: f32, narrow_back: bool) -> El {
+    fn open_chat(
+        &self,
+        pane: El,
+        vm: ChatVm,
+        width: f32,
+        narrow_back: bool,
+        notice: Option<El>,
+    ) -> El {
         let chat_id = vm.header.chat_id;
         let mut header = Some((vm.selection, vm.header));
         let mut pinned = vm.pinned;
@@ -138,7 +145,8 @@ impl TelegramApp {
         let space = space
             .children(self.background())
             .child(list)
-            .children(corner(&vm.corner));
+            .children(corner(&vm.corner))
+            .children(notice);
         pane.children(over).child(space).children(under)
     }
 

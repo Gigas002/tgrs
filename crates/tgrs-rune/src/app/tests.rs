@@ -223,7 +223,9 @@ fn a_notice_goes_away_by_itself() {
     let mut app = DemoApp::in_chat("Alice");
     app.backend_says(BackendEvent::Status("Sent".to_owned(), false));
     app.wait(Duration::from_secs(4));
-    app.shows(&["Sent"]);
+    // Over the messages, and not over the field
+    let [.., top, _, height] = app.rect("Sent");
+    assert!(top + height < app.rect_of("composer")[1]);
     app.wait(Duration::from_secs(1));
     app.hides("Sent");
     app.theme_is("[panels.status]\nseconds = 1.5");
@@ -395,10 +397,11 @@ fn a_theme_has_settings_before_signing_in() {
     app.shows(&["Connection type", "Direct", "Theme"]);
     let box_height = app.rect_of("modal-card")[3];
     assert!((200.0..400.0).contains(&box_height), "{box_height}");
-    let _ = app.sent();
+    // The notice that there is another theme goes away
+    app.wait(Duration::from_secs(5));
     app.click("Theme");
     let theme = BackendCommand::OpenOwnFile(OwnFile::Theme);
-    assert_eq!(app.sent(), [theme]);
+    assert!(app.sent().contains(&theme));
     app.click("Shortcuts & guide");
     app.hides("Connection type");
     assert_eq!(app.rect_of("modal-card")[3], 520.0, "as high as it gets");

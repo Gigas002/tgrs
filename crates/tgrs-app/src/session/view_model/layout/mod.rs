@@ -63,6 +63,15 @@ impl PanelLayout {
     }
 }
 
+/// Where a floating notice is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastAt {
+    /// Over the last messages of the open chat, for it must not cover what is written.
+    Messages,
+    /// At the bottom of the window: no messages are in view.
+    Window,
+}
+
 impl Session {
     /// Effective width of `panel` in logical pixels: runtime splitter override when set,
     /// otherwise `theme.toml`'s `[panels.<name>] size`.
@@ -152,12 +161,23 @@ impl Session {
         self.status.as_ref().filter(|s| visible || s.is_error)
     }
 
-    /// The floating toast notice (only when `[panels.status] style = "toast"`).
-    pub fn status_toast(&self, panels: &Panels) -> Option<&Status> {
+    /// The floating notice (only when `[panels.status] style = "toast"`), and where it is in a
+    /// window that wide.
+    pub fn status_toast(&self, panels: &Panels, window_width: f32) -> Option<(ToastAt, &Status)> {
         if panels.status_style != StatusStyle::Toast {
             return None;
         }
         let visible = panels.get(Panel::Status).visible;
-        self.status.as_ref().filter(|s| visible || s.is_error)
+        let status = self.status.as_ref().filter(|s| visible || s.is_error)?;
+        let messages_shown = self.auth.is_ready()
+            && self.open_chat_id() != 0
+            && self.show_chat_pane(window_width)
+            && !self.modal_overlay(panels);
+        let at = if messages_shown {
+            ToastAt::Messages
+        } else {
+            ToastAt::Window
+        };
+        Some((at, status))
     }
 }

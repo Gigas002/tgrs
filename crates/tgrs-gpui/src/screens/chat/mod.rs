@@ -11,6 +11,7 @@ use tgrs_app::{
         Action, Menu, MessageOp, Open,
         view_model::{
             chat::{ChatVm, RowVm, SponsoredVm, no_chat},
+            layout::ToastAt,
             message::{ALBUM_TILE_GAP, MessageVm},
         },
     },
@@ -340,6 +341,7 @@ impl TelegramApp {
             .flex()
             .flex_col()
             .children(self.background())
+            .children(self.render_status_toast(ToastAt::Messages, viewport_width))
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
             .when(corner.reactions > 0, |w| {

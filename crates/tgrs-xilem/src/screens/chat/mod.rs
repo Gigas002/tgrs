@@ -8,6 +8,7 @@ use tgrs_app::{
         Action, Input, Menu, MessageOp, Open,
         view_model::{
             chat::{ChatVm, RowVm, SponsoredVm, no_chat},
+            layout::ToastAt,
             message::MessageVm,
         },
     },
@@ -49,11 +50,12 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, flex_col, flex_row, portal, sized_box, virtual_scroll, zstack,
+        FlexExt, ScrollDirection, ZStackExt, flex_col, flex_row, portal, sized_box, virtual_scroll,
+        zstack,
     },
 };
 
-use super::{Any, across, buttons::buttons};
+use super::{Any, across, buttons::buttons, status_toast};
 use crate::state::AppState;
 
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
@@ -233,7 +235,9 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let over = bars(state, Side::Top);
     let mut under = bars(state, Side::Bottom);
     under.reverse();
-    let messages = zstack((background(state), timeline, mention_btn, down_btn))
+    let notice = status_toast(state, ToastAt::Messages, theme);
+    let notice = notice.map(|toast| toast.alignment(UnitPoint::BOTTOM));
+    let messages = zstack((background(state), timeline, mention_btn, down_btn, notice))
         .alignment(UnitPoint::BOTTOM_RIGHT);
 
     flex_col((over, messages.flex(1.0), under))
