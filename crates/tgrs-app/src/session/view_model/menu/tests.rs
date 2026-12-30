@@ -79,6 +79,9 @@ fn send_menu_sends_silently_without_toggling_persistent_silent_mode() {
     h.act(Action::SetComposerText("quiet note".into()));
     h.act(Action::OpenMenu(Menu::Send));
     let m = h.session.menu_vm().unwrap();
+    #[cfg(feature = "scheduled-messages")]
+    assert_eq!(m.items.len(), 4);
+    #[cfg(not(feature = "scheduled-messages"))]
     assert_eq!(m.items.len(), 1);
     assert_eq!(m.items[0].icon, Some(Icon::BellOff));
     assert_eq!(m.items[0].label, "Send without sound");
