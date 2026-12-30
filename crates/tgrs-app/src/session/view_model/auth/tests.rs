@@ -373,6 +373,26 @@ fn connecting_shows_no_field() {
 }
 
 #[test]
+fn an_answer_is_given_once() {
+    let mut s = session_at(AuthPrompt::Login);
+    s.update(Action::AuthStart);
+    let answers = |s: &mut Session, text: &str| {
+        s.update(Action::SetAuthInput(text.into()));
+        // As in a double click
+        let mut give = || s.update(Action::SubmitAuth).commands.len();
+        [give(), give()]
+    };
+    assert_eq!(answers(&mut s, "+15551234567"), [1, 0]);
+    assert_eq!(answers(&mut s, "+15551234568"), [1, 0], "another number");
+    s.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    assert_eq!(answers(&mut s, "12345"), [1, 0]);
+    assert_eq!(answers(&mut s, "12346"), [0, 0], "it would be the password");
+    s.update(Action::Backend(BackendEvent::AuthError("wrong".into())));
+    s.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    assert_eq!(answers(&mut s, "12346"), [1, 0]);
+}
+
+#[test]
 fn errors_show_until_the_next_step() {
     let mut s = session_at(AuthPrompt::Code);
     s.update(Action::Backend(BackendEvent::AuthError("bad code".into())));

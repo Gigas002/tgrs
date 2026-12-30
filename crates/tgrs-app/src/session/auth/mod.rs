@@ -49,6 +49,8 @@ pub struct AuthState {
     pub needed: bool,
     /// Answered before Telegram asked.
     given: Option<AuthAnswer>,
+    /// What was typed for the question that was asked last, and is looked at.
+    answered: Option<AuthAnswer>,
     /// How the theme wants it.
     pub style: SignIn,
     /// A plus and the calling code, where that has a field of its own; `input` has the rest of
@@ -84,6 +86,7 @@ impl std::fmt::Debug for AuthState {
             .field("welcome_dismissed", &self.welcome_dismissed)
             .field("needed", &self.needed)
             .field("given", &self.given)
+            .field("answered", &self.answered)
             .field("calling_code", &"<redacted>")
             .field("input", &"<redacted>")
             .field("secondary", &"<redacted>")
@@ -104,6 +107,7 @@ impl Default for AuthState {
             welcome_dismissed: false,
             needed: false,
             given: None,
+            answered: None,
             style: SignIn::default(),
             calling_code: String::new(),
             input: String::new(),
@@ -222,6 +226,7 @@ impl AuthState {
         let number_refused =
             !changed && prompt == AuthPrompt::Login && self.step() == AuthStep::Phone;
         self.asked = self.asked.wrapping_add(1);
+        self.answered = None;
         self.prompt = prompt;
         if stays {
             return false;
@@ -443,13 +448,29 @@ impl AuthState {
         self.give(AuthAnswer::QrCode)
     }
 
-    /// `answer` if Telegram has asked; if not, it is given as soon as it does.
+    /// `answer` if Telegram has asked; if not, it is given as soon as it does. While it looks
+    /// at one, another would answer its next question.
     pub fn give(&mut self, answer: AuthAnswer) -> Option<AuthAnswer> {
         if self.is_early() {
             self.given = Some(answer);
             return None;
         }
+        let is_too_much = match &answer {
+            AuthAnswer::Text(_) | AuthAnswer::Registration(..) => self.answered.is_some(),
+            AuthAnswer::Phone(_) => self.answered.as_ref() == Some(&answer),
+            AuthAnswer::QrCode | AuthAnswer::ResendCode => return Some(answer),
+        };
+        if is_too_much {
+            return None;
+        }
+        self.answered = Some(answer.clone());
         Some(answer)
+    }
+
+    /// The answer was wrong, or something else went wrong: this `message` tells.
+    pub fn refuse(&mut self, message: String) {
+        self.error = Some(message);
+        self.answered = None;
     }
 
     /// What was given before Telegram asked, if it is still what the open page is for: they may

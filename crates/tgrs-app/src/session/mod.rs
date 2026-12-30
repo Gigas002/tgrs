@@ -1842,7 +1842,7 @@ impl Session {
                     fx.commands.extend(given.map(BackendCommand::Auth));
                 }
             }
-            BackendEvent::AuthError(message) => self.auth.error = Some(message),
+            BackendEvent::AuthError(message) => self.auth.refuse(message),
             BackendEvent::AuthDetails(details) => {
                 if let Some(iso2) = &details.country {
                     self.auth.guess_country(iso2);
