@@ -76,6 +76,7 @@
 "strip.icon" = "#5288c1"              # historyReplyIconFg
 "strip.text" = "#f5f5f5"              # historyComposeAreaFg
 "surface.activeHover" = "#2b5278"     # dialogsBgActive
+"surface.border" = "#04080e56"        # shadowFg
 "surface.dim" = "#0000007f"           # layerBg
 "text.placeholder" = "#6d7883"        # placeholderFg
 "toast.bg" = "#000000b2"              # toastBg
@@ -118,6 +119,7 @@
 "drawer.radius" = 8                   # boxRadius
 "drawer.top" = 33                     # infoLayerTopMinimal: 1/24 of the window
 "drawer.width" = 392                  # boxWideWidth
+"edge.out" = 1                        # historyScroll (chat.style): bottomsh
 "header.buttonGap" = 0
 "header.buttonPadding" = 9.5          # topBarSearch, 40 wide
 "header.iconSize" = 21                # topBarSearch

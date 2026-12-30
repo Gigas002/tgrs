@@ -28,7 +28,7 @@ use tgrs_rune_ui::{
     tokens::{NightPalette as P, Size},
 };
 
-use super::{context_menu::popup, edged};
+use super::{chat_bar, context_menu::popup};
 use crate::app::{TelegramApp, run};
 
 #[cfg(test)]
@@ -171,7 +171,7 @@ impl TelegramApp {
             .py(around)
             .gap(Size::composer_gap())
             .items_end();
-        let line = edged(line, side)
+        let line = chat_bar(line, side)
             .child(row_of(before))
             .child(text)
             .child(row_of(after));

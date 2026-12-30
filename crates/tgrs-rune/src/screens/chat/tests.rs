@@ -131,3 +131,12 @@ fn a_theme_measures_the_header_and_the_composer() {
     assert_eq!(button("composer right 0"), edge - 68.0);
     assert_eq!(button("composer right 1"), edge - 24.0);
 }
+
+/// As Telegram Desktop's `PlainShadow`, and `bottomsh` of its `historyScroll`.
+#[test]
+fn a_theme_puts_the_lines_of_the_bars_over_the_messages() {
+    let app = themed("base = 'tdesktop'");
+    let [left, _, width, _] = app.rect_of("header");
+    assert_eq!(app.rect_of("edge Top"), [left, 54.0, width, 1.0]);
+    assert_eq!(app.rect_of("edge Bottom"), [left, 753.0, width, 1.0]);
+}

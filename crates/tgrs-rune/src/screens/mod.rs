@@ -9,7 +9,7 @@ mod main_menu;
 mod overlays;
 mod sidebar;
 
-use rune::{El, col, row};
+use rune::{El, col, el, row};
 use tgrs_app::{session::view_model::ReadMark, theme::panels::Side};
 use tgrs_rune_ui::{
     atoms::message_time::Marks,
@@ -46,7 +46,33 @@ fn beside(size: f32, side: Side) -> El {
     }
 }
 
+/// A bar of a chat at the top or bottom `side` of it, with a line at its edge unless
+/// [`outer_line`] is there.
+fn chat_bar(bar: El, side: Side) -> El {
+    if Size::edge_out() > 0.0 {
+        bar.fill(P::surface())
+    } else {
+        edged(bar, side)
+    }
+}
+
+/// The line of the bar beyond the top or the bottom `side` of what this is for, where the theme
+/// has it out of the bar.
+fn outer_line(side: Side) -> Option<El> {
+    let [top, bottom] = match side {
+        Side::Top => [Some(0.0), None],
+        _ => [None, Some(0.0)],
+    };
+    let line = el().h(Size::edge_out()).fill(P::border()).inert();
+    let line = line.pin(Some(0.0), top, Some(0.0), bottom);
+    (Size::edge_out() > 0.0).then(|| line.key(format!("edge {side:?}")))
+}
+
 /// A bar `size` high at the top or bottom `side` of what it is on.
 pub(crate) fn across(size: f32, side: Side) -> El {
-    edged(row().w_full().h(size).shrink_by(0.0).items_center(), side)
+    edged(bar(size), side)
+}
+
+fn bar(size: f32) -> El {
+    row().w_full().h(size).shrink_by(0.0).items_center()
 }

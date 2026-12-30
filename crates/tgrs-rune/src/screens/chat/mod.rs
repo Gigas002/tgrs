@@ -44,7 +44,7 @@ use tgrs_rune_ui::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
-use super::{across, marks};
+use super::{bar, chat_bar, marks, outer_line};
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
 
 /// Width of a corner button.
@@ -101,7 +101,7 @@ impl TelegramApp {
         let panels = &self.settings.theme.panels;
         let mut bars = |side| -> Vec<El> {
             let drawn = |panel: Panel| {
-                let place = across(panels.get(panel).size, side);
+                let place = chat_bar(bar(panels.get(panel).size), side);
                 match panel {
                     Panel::Header => header.take().map(|vm| match vm {
                         (Some(selection), _) => selection_bar(place, selection),
@@ -115,7 +115,13 @@ impl TelegramApp {
                 }
             };
             let shown = self.session.panels_at(panels, side);
-            shown.into_iter().filter_map(drawn).collect()
+            let shown = shown.into_iter().filter_map(drawn).enumerate();
+            let shown = shown.map(|(at, bar)| {
+                // The first is at the edge of the chat
+                let next = (at > 0).then(|| outer_line(side)).flatten();
+                bar.children(next)
+            });
+            shown.collect()
         };
         let over = bars(Side::Top);
         let mut under = bars(Side::Bottom);
@@ -145,9 +151,13 @@ impl TelegramApp {
             .child(rows.pb(Size::list_bottom()));
         // Another chat's list isn't this one scrolled
         let space = col().key(chat_id.to_string()).w_full().grow(1.0).min_h(0.0);
+        let bars = [(Side::Top, &over), (Side::Bottom, &under)];
+        let bars = bars.into_iter().filter(|(_, bars)| !bars.is_empty());
+        let lines = bars.filter_map(|(side, _)| outer_line(side));
         let space = space
             .children(self.background())
             .child(list)
+            .children(lines)
             .children(corner(&vm.corner))
             .children(notice);
         pane.children(over).child(space).children(under)

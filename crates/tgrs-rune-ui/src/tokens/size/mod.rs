@@ -273,6 +273,8 @@ sizes! {
     banner_line_gap = "banner.lineGap",
     /// Between the icon and the text.
     banner_icon_gap = "banner.iconGap",
+    /// How far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1.
+    edge_out = "edge.out",
 }
 
 fn sizes() -> Sizes {

@@ -347,6 +347,9 @@
       "gap": { "$type": "dimension", "$value": "8px", "$description": "between the text and the button" },
       "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between whom it is to and what they said" },
       "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between the icon and the text" }
+    },
+    "edge": {
+      "out": { "$type": "dimension", "$value": "0px", "$description": "how far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1" }
     }
   }
 }

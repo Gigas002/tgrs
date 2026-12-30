@@ -141,6 +141,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "chatList.",
                 "composer.",
                 "drawer.",
+                "edge.",
                 "field.",
                 "header.",
                 "iconButton.",

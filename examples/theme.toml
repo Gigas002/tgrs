@@ -273,6 +273,7 @@
 # "banner.gap" = 8                # between the text and the button
 # "banner.lineGap" = 1            # between whom it is to and what they said
 # "banner.iconGap" = 8            # between the icon and the text
+# "edge.out" = 0                  # how far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1
 
 # [fonts]
 # family = "sans-serif"
