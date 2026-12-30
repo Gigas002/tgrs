@@ -3,8 +3,8 @@
 use std::{path::Path, sync::Arc};
 
 use gpui::{
-    App, Bounds, Corners, DevicePixels, Div, ImageSource, ImgResourceLoader, Pixels, RenderImage,
-    Resource, Size, SvgSize, canvas, div, point, prelude::*, px, size,
+    App, Bounds, Corners, DevicePixels, Div, ImageSource, Img, ImgResourceLoader, ObjectFit,
+    Pixels, RenderImage, Resource, Size, SvgSize, canvas, div, point, prelude::*, px, size,
 };
 
 #[cfg(test)]
@@ -86,6 +86,19 @@ pub fn background(path: &Path, fit: Fit, opacity: f32) -> Div {
         .inset_0()
         .opacity(opacity)
         .child(picture.size_full())
+}
+
+/// `picture` over all of what it is put in, which has to be `relative`. With a size of its own
+/// it would still be as high as all of it is.
+pub(crate) fn over(picture: Img) -> Img {
+    picture.absolute().size_full()
+}
+
+/// `picture` over all of a box, cut where it is longer.
+pub fn cover(picture: Img, width: Pixels, height: Pixels, radius: Pixels) -> Div {
+    let picture = over(picture).rounded(radius).object_fit(ObjectFit::Cover);
+    let space = div().relative().flex_shrink_0();
+    space.w(width).h(height).child(picture)
 }
 
 /// The drawing (SVG) in the file at `path`, made `width` pixels wide: `img` makes it as large as

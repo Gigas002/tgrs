@@ -25,6 +25,7 @@ use tgrs_gpui_ui::{
         button::{ButtonKind, icon, text_button},
         label::line,
         message_time::{message_time, time_at_end},
+        picture::cover,
         reaction::{Reaction, reaction},
         selectable_text::{End, MessageText, SelectableText, StyledRun},
     },
@@ -271,7 +272,7 @@ impl TelegramApp {
             parts.push(self.quote_card(m, quoted, cx));
         }
         if let Some(card) = &m.link_card {
-            parts.push(self.link_card(m, card, cx));
+            parts.push(self.link_card(m, card, look.content_width(), cx));
         }
         if let Some((url, label)) = link_row {
             let link = div()
@@ -327,10 +328,7 @@ impl TelegramApp {
                 let message_id = tile.message_id;
                 let (wide, high) = (px(tile.width * scale), px(tile.height * scale));
                 let tile = match self.small_picture(message_id, &tile.media) {
-                    Some(picture) => {
-                        let picture = picture.w(wide).h(high).rounded(CORNER);
-                        div().child(picture.object_fit(ObjectFit::Cover))
-                    }
+                    Some(picture) => cover(picture, wide, high, CORNER),
                     None => div()
                         .w(wide)
                         .h(high)
@@ -570,7 +568,14 @@ impl TelegramApp {
         on_click(quoted, toggle, cx).into_any_element()
     }
 
-    fn link_card(&self, m: &MessageVm, card: &LinkCardVm, cx: &Context<Self>) -> AnyElement {
+    /// The preview of a link of `m` in a text `width` wide at most.
+    fn link_card(
+        &self,
+        m: &MessageVm,
+        card: &LinkCardVm,
+        width: Pixels,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let face = Face::from(Size::quote_text());
         let words = [
             (
@@ -591,12 +596,14 @@ impl TelegramApp {
             .gap(px(1.0))
             .children(words);
         let picture = card.thumbnail.clone().map(|path| {
-            let picture = img(path).rounded(CORNER).object_fit(ObjectFit::Cover);
-            if card.large {
-                picture.w_full().max_h(LARGE_THUMBNAIL)
+            let [width, height] = if card.large {
+                let beside = Size::quote_bar() + Size::quote_left() + Size::quote_right();
+                let width = (width - beside).max(px(1.0));
+                [width, LARGE_THUMBNAIL.min(width * 0.55)]
             } else {
-                picture.size(SMALL_THUMBNAIL).flex_shrink_0()
-            }
+                [SMALL_THUMBNAIL; 2]
+            };
+            cover(img(path), width, height, CORNER)
         });
         let content = if card.large {
             let content = div().flex().flex_col().gap(px(4.0));
