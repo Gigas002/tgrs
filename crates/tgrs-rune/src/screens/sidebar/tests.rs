@@ -1,0 +1,37 @@
+use crate::app::test_support::DemoApp;
+
+/// The row of the first chat.
+const ROW: &str = "101";
+
+/// The app with this theme.
+fn themed(file: &str) -> DemoApp {
+    let mut app = DemoApp::new();
+    app.theme_is(file);
+    app
+}
+
+/// The numbers are those of Telegram Desktop's `.style` files.
+#[test]
+fn a_theme_measures_the_chat_list() {
+    let app = themed("base = 'tdesktop'");
+    // windowFiltersWidth
+    let left = 72.0;
+    // dialogsFilterPadding, 35 high in the middle of 54
+    let search = app.rect_of("input-chat-filter");
+    assert_eq!(search, [left + 7.0, 9.5, 300.0 - 18.0, 35.0]);
+    // defaultDialogRow: its height, and nameLeft
+    assert_eq!(app.rect_of(ROW), [left, 54.0, 300.0, 62.0]);
+    assert_eq!(app.rect("Linebender & GPUI")[0], left + 68.0);
+    // topBarHeight, and nothing between it and the list
+    let header = app.rect_of("header");
+    assert_eq!((header[0], header[3]), (left + 300.0, 54.0));
+}
+
+#[test]
+fn a_panel_without_a_splitter_is_sized_at_its_edge() {
+    let mut app = themed("[sizes]\n'splitter.width' = 0");
+    let [x, _, width, _] = app.rect_of(ROW);
+    let edge = x + width;
+    app.drag((edge - 1.0, 400.0), (edge + 59.0, 400.0));
+    assert_eq!(app.rect_of(ROW)[2], width + 60.0);
+}

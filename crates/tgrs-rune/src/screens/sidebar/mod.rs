@@ -38,10 +38,14 @@ fn list(key: &'static str) -> El {
         .scroll(ScrollSpec::default())
 }
 
-/// Interactive 4px drag splitter between side panels and the main chat column.
-fn panel_splitter(panel: Panel, side: Side) -> El {
+/// Where the splitter is over the panel, for no width of its own is left for it, it is as wide
+/// as this for the mouse.
+const EDGE: f32 = 4.0;
+
+/// What is dragged to size a side panel, `width` wide between it and the main chat column.
+fn panel_splitter(panel: Panel, side: Side, width: f32) -> El {
     el().key(format!("splitter-{}-{side:?}", panel.name()))
-        .w(4.0)
+        .w(width)
         .h_full()
         .shrink_by(0.0)
         .fill(P::surface())
@@ -110,7 +114,19 @@ impl TelegramApp {
             if narrow {
                 Some((size, drawn_panel))
             } else {
-                let handle = panel_splitter(panel, side);
+                let width = Size::splitter();
+                if width <= 0.0 {
+                    let clear = P::surface().alpha(0.0);
+                    let handle = panel_splitter(panel, side, EDGE);
+                    let handle = handle.fill(clear).hover_fill(clear);
+                    let handle = match side {
+                        Side::Right => handle.pin(Some(0.0), Some(0.0), None, Some(0.0)),
+                        _ => handle.pin(None, Some(0.0), Some(0.0), Some(0.0)),
+                    };
+                    let panel = row().h_full().shrink_by(0.0).child(drawn_panel);
+                    return Some((size, panel.child(handle)));
+                }
+                let handle = panel_splitter(panel, side, width);
                 let combined = match side {
                     Side::Left => row()
                         .h_full()
@@ -124,7 +140,7 @@ impl TelegramApp {
                         .child(drawn_panel),
                     Side::Top | Side::Bottom => drawn_panel,
                 };
-                Some((size + 4.0, combined))
+                Some((size + width, combined))
             }
         };
         list.into_iter().filter_map(drawn).collect()
@@ -172,7 +188,8 @@ impl TelegramApp {
         let [before, after] = self.buttons(Panel::Chats);
         let filter = row()
             .h(54.0)
-            .px(12.0)
+            .pl(Size::search_left())
+            .pr(Size::search_right())
             .gap(2.0)
             .items_center()
             .children(before)
@@ -231,7 +248,7 @@ impl TelegramApp {
     fn chat_row(&self, chat: &ChatRowVm) -> El {
         let show = self.settings.theme.chat.avatars;
         let picture = chat.avatar.as_deref().filter(|_| show);
-        let picture = picture.and_then(|path| self.picture(path, 44.0));
+        let picture = picture.and_then(|path| self.picture(path, Size::chat_avatar()));
         let avatar = show.then(|| Avatar {
             face: match &picture {
                 Some(picture) => Face::Picture(picture.pixels()),
@@ -363,3 +380,6 @@ fn folder_tab(folder: &FolderVm) -> El {
     }
     tab.on_press(run(Action::SetFolder(folder.folder)))
 }
+
+#[cfg(test)]
+mod tests;

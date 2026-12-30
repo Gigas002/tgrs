@@ -12,6 +12,7 @@
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.text" = "#72879b"             # introDescriptionFg
 "signIn.title" = "#eeeeee"            # introTitleFg
+"surface.activeHover" = "#2b5278"     # dialogsBgActive
 "surface.dim" = "#0000007f"           # layerBg
 "text.placeholder" = "#6d7883"        # placeholderFg
 "toast.bg" = "#000000b2"              # toastBg
@@ -21,7 +22,21 @@
 "toast.text" = "#ffffff"              # toastFg
 
 [sizes]
+"avatar.letters" = 0.394              # fsize of 33 (ui/empty_userpic.cpp)
+"avatar.onlineRight" = 0              # dialogsOnlineBadgeSkip
+"avatar.onlineSize" = 10              # dialogsOnlineBadgeSize
+"badge.minWidth" = 19                 # dialogsUnreadHeight
+"chatList.avatarSize" = 46            # defaultDialogRow (dialogs.style)
+"chatList.gap" = 12                   # its nameLeft
+"chatList.lineGap" = 4                # its nameTop and textTop
+"chatList.markGap" = 1                # dialogsDateSkip
+"chatList.markSize" = 16              # dialogsSentIcon
 "radius.control" = 6                  # introNextButton (intro.style)
+"search.marginLeft" = 7               # dialogsFilterPadding
+"search.marginRight" = 11             # dialogsFilterSkip
+"search.paddingX" = 17                # dialogsFilter (dialogs.style)
+"search.paddingY" = 9.375             # 35 high
+"splitter.width" = 0                  # its edge is dragged
 "toast.paddingX" = 19
 "toast.paddingY" = 12.5
 "toast.radius" = 8                    # defaultToast (widgets.style)
@@ -29,6 +44,25 @@
 [fonts]
 family = "Open Sans"                  # its own copy of it
 size = 13                             # fsize (basic.style)
+
+[fonts.sender]
+size = 13                             # msgNameStyle (chat.style)
+
+[fonts.time]
+size = 13                             # normalFont
+
+[fonts.chat_preview]
+size = 13                             # dialogsTextFont
+
+[fonts.panel_subtitle]
+size = 13                             # normalFont
+
+[fonts.folder]
+size = 11                             # defaultSideBarButton (widgets.style)
+bold = true
+
+[fonts.badge]
+size = 12                             # dialogsUnreadFont
 
 [sign_in]
 layout = "page"
@@ -51,6 +85,21 @@ mark = true
 size = 180                            # introQrMaxSize
 margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
+
+[controls.badge]
+padding = [5, 2]                      # dialogsUnreadPadding
+
+[panels.folders]
+size = 72                             # windowFiltersWidth (window.style)
+
+[panels.header]
+size = 54                             # topBarHeight (chat.style)
+
+[panels.pinned]
+size = 49                             # historyReplyHeight
+
+[panels.composer]
+size = 46                             # historySendSize
 
 [panels.status]
 seconds = 1.5                         # Ui::Toast::kDefaultDuration

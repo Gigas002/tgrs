@@ -109,6 +109,20 @@
 # "toast.radius" = 18             # corners of a floating notice
 # "toast.paddingX" = 14           # at the sides of its text
 # "toast.paddingY" = 8            # over and under its text
+# "avatar.letters" = 0.36         # the letters in a picture, as a part of its width
+# "avatar.onlineSize" = 7         # the dot of someone online, without the ring around it
+# "avatar.onlineRight" = 2        # from the dot to the picture's right
+# "badge.minWidth" = 18           # the narrowest a count gets
+# "chatList.avatarSize" = 44      # a picture in the chat list
+# "chatList.gap" = 11             # between it and the text beside it
+# "chatList.lineGap" = 2          # between a name and the last message
+# "chatList.markSize" = 13        # the check marks before the time
+# "chatList.markGap" = 4          # between them and the time
+# "search.paddingX" = 14          # at the sides of the text in the search box
+# "search.paddingY" = 7           # over and under it
+# "search.marginLeft" = 12        # from the search box of the chat list to its edge
+# "search.marginRight" = 12       # the same at its right
+# "splitter.width" = 4            # between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is
 
 # [fonts]
 # family = "sans-serif"

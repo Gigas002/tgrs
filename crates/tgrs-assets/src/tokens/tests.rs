@@ -115,9 +115,14 @@ fn a_theme_offers_nothing_that_does_nothing() {
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
             // These two don't draw the parts of `theme.toml` yet that need them (M9)
             let later = [
+                "avatar.",
+                "badge.",
+                "chatList.",
                 "field.",
                 "qr.",
+                "search.",
                 "signIn.",
+                "splitter.",
                 "surface.dim",
                 "text.placeholder",
                 "toast.",

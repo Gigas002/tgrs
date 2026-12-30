@@ -53,7 +53,11 @@ impl Look {
 /// One line of text, as wide as there is space.
 pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
     let input = match look {
-        Look::Search => boxed(field(edit, placeholder), Size::pill(), [14.0, 7.0]),
+        Look::Search => boxed(
+            field(edit, placeholder),
+            Size::pill(),
+            [Size::search_x(), Size::search_y()],
+        ),
         Look::Bare => field(edit, placeholder)
             .single_line()
             .w_full()

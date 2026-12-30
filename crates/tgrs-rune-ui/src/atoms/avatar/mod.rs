@@ -3,10 +3,13 @@
 use rune::{Color, El, Pixels, el};
 
 use super::{label::strong, picture::cover};
-use crate::{icons::icon, tokens::NightPalette as P};
+use crate::{
+    icons::icon,
+    tokens::{NightPalette as P, Size},
+};
 
-/// Width of the dot of someone online.
-const DOT: f32 = 11.0;
+/// Width of the ring around the dot of someone online.
+const RING: f32 = 2.0;
 
 /// What the circle shows.
 #[derive(Clone, Copy)]
@@ -34,11 +37,11 @@ pub struct Avatar<'a> {
 pub fn avatar(avatar: Avatar<'_>, size: f32) -> El {
     let circle = el().size(size, size).radius(size / 2.0).center();
     let shown = match avatar.face {
-        Face::Text(words) => {
-            circle
-                .fill(avatar.color)
-                .child(strong(words, size * 0.36, P::on_accent()))
-        }
+        Face::Text(words) => circle.fill(avatar.color).child(strong(
+            words,
+            size * Size::avatar_letters(),
+            P::on_accent(),
+        )),
         Face::Picture(pixels) => cover(pixels, size, size, size / 2.0),
         Face::Icon(path, color) => circle
             .fill(avatar.color)
@@ -48,11 +51,13 @@ pub fn avatar(avatar: Avatar<'_>, size: f32) -> El {
     if !avatar.online {
         return shown;
     }
+    let dot = Size::online_size() + 2.0 * RING;
+    let at = size - Size::online_size() - RING;
     let dot = el()
-        .size(DOT, DOT)
-        .radius(DOT / 2.0)
+        .size(dot, dot)
+        .radius(dot / 2.0)
         .fill(P::online())
-        .border(2.0, P::surface())
-        .absolute(size - DOT, size - DOT);
+        .border(RING, P::surface())
+        .absolute(at - Size::online_right(), at - 2.0);
     shown.child(dot)
 }

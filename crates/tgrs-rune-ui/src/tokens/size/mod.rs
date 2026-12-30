@@ -73,6 +73,34 @@ sizes! {
     toast_x = "toast.paddingX",
     /// Over and under its text.
     toast_y = "toast.paddingY",
+    /// The letters in a picture, as a part of its width.
+    avatar_letters = "avatar.letters",
+    /// The dot of someone online, without the ring around it.
+    online_size = "avatar.onlineSize",
+    /// From the dot to the picture's right.
+    online_right = "avatar.onlineRight",
+    /// The narrowest a count gets.
+    badge_width = "badge.minWidth",
+    /// A picture in the chat list.
+    chat_avatar = "chatList.avatarSize",
+    /// Between it and the text beside it.
+    chat_gap = "chatList.gap",
+    /// Between a name and the last message.
+    chat_line_gap = "chatList.lineGap",
+    /// The check marks before the time.
+    chat_mark = "chatList.markSize",
+    /// Between them and the time.
+    chat_mark_gap = "chatList.markGap",
+    /// At the sides of the text in the search box.
+    search_x = "search.paddingX",
+    /// Over and under it.
+    search_y = "search.paddingY",
+    /// From the search box of the chat list to its edge.
+    search_left = "search.marginLeft",
+    /// The same at its right.
+    search_right = "search.marginRight",
+    /// Between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is.
+    splitter = "splitter.width",
 }
 
 fn sizes() -> Sizes {

@@ -13,9 +13,6 @@ use crate::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
-/// Width of an avatar in a [`chat_row`].
-const AVATAR: f32 = 44.0;
-
 /// Height of a [`chat_row`].
 pub fn chat_row_height() -> f32 {
     let padding = Control::ChatRow.style().padding;
@@ -65,11 +62,13 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     let name = style.foreground.unwrap_or_else(P::text_primary);
     let title = line(chat.title, Typeface::chat_name(), name).grow(1.0);
     let date = if chat.selected { meta } else { P::text_date() };
-    let mut top = row().items_center().gap(4.0).h(20.0).child(title);
+    let mut when = row().items_center().gap(Size::chat_mark_gap());
     if let Some(path) = chat.read_icon {
-        top = top.child(icon(path, 13.0, date));
+        when = when.child(icon(path, Size::chat_mark(), date));
     }
-    top = top.child(text(chat.time, Typeface::time(), date));
+    let when = when.child(text(chat.time, Typeface::time(), date));
+    let top = row().items_center().gap(4.0).h(20.0);
+    let top = top.child(title).child(when);
     let mut under = row().items_center().gap(6.0).h(20.0);
     if let Some(draft) = chat.draft {
         under = under.child(text(draft, Typeface::chat_preview(), P::draft()));
@@ -84,15 +83,20 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     } else if let Some(path) = chat.icon {
         under = under.child(icon(path, 14.0, meta));
     }
-    let words = col().grow(1.0).shrink().gap(2.0).child(top).child(under);
+    let words = col()
+        .grow(1.0)
+        .shrink()
+        .gap(Size::chat_line_gap())
+        .child(top)
+        .child(under);
     let line = row()
         .w_full()
         .h(chat_row_height())
         .px(10.0)
-        .gap(11.0)
+        .gap(Size::chat_gap())
         .items_center();
     let line = match chat.avatar {
-        Some(face) => line.child(avatar(face, AVATAR)),
+        Some(face) => line.child(avatar(face, Size::chat_avatar())),
         None => line,
     };
     let line = pressable(line)

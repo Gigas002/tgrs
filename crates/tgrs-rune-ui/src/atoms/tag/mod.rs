@@ -10,7 +10,7 @@ pub fn badge(label: impl Into<String>, bg: Color, fg: Color) -> El {
     let badge = el()
         .px(6.0)
         .py(1.0)
-        .min_w(18.0)
+        .min_w(Size::badge_width())
         .center()
         .radius(Size::pill());
     let shape = Control::Badge.style().shape();
