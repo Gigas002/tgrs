@@ -5,6 +5,7 @@ mod buttons;
 mod chat;
 mod composer;
 mod context_menu;
+mod main_menu;
 mod overlays;
 mod sidebar;
 

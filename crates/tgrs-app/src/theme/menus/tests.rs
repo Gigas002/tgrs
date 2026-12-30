@@ -7,9 +7,13 @@ use crate::theme::parse;
 fn a_theme_says_what_is_in_the_menus() {
     let read = |file: &str| parse(&file.parse().unwrap(), Path::new(""), Path::new(""));
     assert_eq!(read("").0.menus, Menus::default());
-    let (theme, warnings) = read("[menus]\nmute = \"together\"");
+    let (theme, warnings) = read("[menus]\nmain = \"drawer\"\nmute = \"together\"");
     assert_eq!(warnings, [""; 0]);
-    assert_eq!(theme.menus.mute, Mute::Together);
+    let menus = Menus {
+        main: Main::Drawer,
+        mute: Mute::Together,
+    };
+    assert_eq!(theme.menus, menus);
     let (theme, warnings) = read("[menus]\nmute = \"loud\"\nunmute = 1");
     assert_eq!(theme.menus, Menus::default());
     assert_eq!(warnings.len(), 2, "{warnings:?}");

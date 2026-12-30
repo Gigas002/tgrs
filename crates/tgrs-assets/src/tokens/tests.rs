@@ -162,6 +162,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "message.readRoom",
                 "message.sent",
                 "message.time",
+                "option.",
                 "qr.",
                 "quote.",
                 "reaction.",

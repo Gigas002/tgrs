@@ -302,6 +302,7 @@ drawer-remove-contact = Delete
 drawer-show-read-date = Show read date
 drawer-notifications = Notifications
 drawer-menu = Menu
+main-menu-version = Version { $version }
 drawer-settings = Settings
 drawer-connection = Connection type
 drawer-connection-direct = Direct; [telegram.proxy] of config.toml sets a proxy

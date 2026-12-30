@@ -155,9 +155,10 @@ impl TelegramApp {
         body
     }
 
-    fn profile_header(&self, p: ProfileHeaderVm) -> El {
+    /// The picture of a profile, `size` wide.
+    pub(super) fn face(&self, p: &ProfileHeaderVm, size: f32) -> El {
         let picture = p.avatar.as_deref();
-        let picture = picture.and_then(|path| self.picture(path, 72.0));
+        let picture = picture.and_then(|path| self.picture(path, size));
         let face = Avatar {
             face: match &picture {
                 Some(picture) => Face::Picture(picture.pixels()),
@@ -166,12 +167,13 @@ impl TelegramApp {
             colors: P::picture(color_seed(p.chat_id)),
             dot: None,
         };
+        avatar(face, size)
+    }
+
+    fn profile_header(&self, p: ProfileHeaderVm) -> El {
+        let face = self.face(&p, 72.0);
         let name = strong_paragraph(p.name, Size::heading(), P::text_primary());
-        let mut who = col()
-            .items_center()
-            .gap(Size::xs())
-            .child(avatar(face, 72.0))
-            .child(name);
+        let mut who = col().items_center().gap(Size::xs()).child(face).child(name);
         if !p.status.is_empty() {
             who = who.child(paragraph(p.status, Size::small(), P::text_secondary()));
         }

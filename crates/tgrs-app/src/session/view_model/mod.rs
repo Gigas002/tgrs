@@ -9,6 +9,7 @@ pub mod chat_list;
 pub mod composer;
 pub mod drawer;
 pub mod layout;
+pub mod main_menu;
 pub mod menu;
 pub mod message;
 

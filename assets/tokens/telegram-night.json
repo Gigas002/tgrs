@@ -158,6 +158,11 @@
     },
     "menu": {
       "icon": { "$type": "color", "$value": "#00000000", "$description": "the icons in a menu; as the text if transparent" }
+    },
+    "option": {
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "a line of the main menu, of Settings or of a profile" },
+      "icon": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the icon before it" },
+      "hint": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what explains it" }
     }
   },
   "dimension": {

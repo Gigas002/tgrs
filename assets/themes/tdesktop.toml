@@ -48,6 +48,9 @@
 "message.outFrom" = "#90caff"         # msgOutServiceFg
 "message.outLink" = "#83caff"         # historyLinkOutFg
 "message.sent" = "#6bbfff"            # historyOutIconFg
+"option.hint" = "#708499"             # windowSubTextFg
+"option.icon" = "#e9e8e8"             # menuIconColor
+"option.text" = "#e9e8e8"             # windowBoldFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "quote.text" = "#f5f5f5"              # historyTextInFg
@@ -243,6 +246,7 @@ snippet = 200
 archive = "row"                       # Data::Folder
 
 [menus]
+main = "drawer"                       # Window::MainMenu
 mute = "together"                     # MuteMenu::FillMuteMenu
 
 [controls.bubble_out]

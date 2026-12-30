@@ -79,6 +79,8 @@ pub struct DrawerRow {
     pub icon: Option<Icon>,
     /// More actions, as small buttons (`Cancel` on a download).
     pub sides: Vec<DrawerTab>,
+    /// It is the first of another kind than those before it.
+    pub divided: bool,
 }
 
 impl DrawerRow {
@@ -89,6 +91,7 @@ impl DrawerRow {
             action,
             icon: None,
             sides: Vec::new(),
+            divided: false,
         }
     }
 
@@ -380,7 +383,7 @@ impl Session {
     fn overlay_vm(&self) -> Option<DrawerVm> {
         Some(match &self.overlay {
             Overlay::None => return None,
-            Overlay::MainMenu => self.main_menu_vm(),
+            Overlay::MainMenu => self.main_menu_page(),
             Overlay::Settings(page) => self.settings_vm(*page),
             Overlay::Report {
                 message_ids, stage, ..
@@ -1506,7 +1509,7 @@ impl Session {
         })
     }
 
-    fn main_menu_vm(&self) -> DrawerVm {
+    fn main_menu_page(&self) -> DrawerVm {
         let mut d = DrawerVm::titled(t!("drawer-menu"));
         d.subtitle = self.store.my_name().unwrap_or_default();
         let open = |o: Open| Some(Action::Open(o));

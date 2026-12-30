@@ -263,6 +263,12 @@ palette! {
     archive = "avatar.archive",
     /// The icons in a menu; as the text if transparent.
     menu_icon = "menu.icon",
+    /// A line of the main menu, of Settings or of a profile.
+    option_text = "option.text",
+    /// The icon before it.
+    option_icon = "option.icon",
+    /// What explains it.
+    option_hint = "option.hint",
 }
 
 impl NightPalette {

@@ -131,6 +131,7 @@ impl Session {
         let topics = self.sidebar.forum_chat_id.is_some();
         let info_in_side = match (&self.overlay, panels.info_mode) {
             (Overlay::None, _) => false,
+            _ if self.main_menu_slides() => false,
             (_, InfoMode::Panel) => true,
             (Overlay::Profile { .. }, InfoMode::Modal) => true,
             (_, InfoMode::Modal) => false,
@@ -151,6 +152,7 @@ impl Session {
     pub fn modal_overlay(&self, panels: &Panels) -> bool {
         (panels.info_mode == InfoMode::Modal || !self.auth.is_ready())
             && !matches!(self.overlay, Overlay::None | Overlay::Profile { .. })
+            && !self.main_menu_slides()
     }
 
     /// The status bar's line (only when `[panels.status] style = "bar"`); of a hidden status
