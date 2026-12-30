@@ -80,6 +80,8 @@ spacing! {
     search_gap = "search.buttonGap",
     /// Around the icons of those.
     search_button = "search.buttonPadding",
+    /// Between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is.
+    splitter = "splitter.width",
     /// A folder in the rail.
     folder_height = "folder.height",
     /// Between two of them.

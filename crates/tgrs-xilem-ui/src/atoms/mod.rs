@@ -13,6 +13,7 @@ pub mod picture;
 pub mod pointed;
 pub mod qr_code;
 pub mod spinner;
+pub mod splitter;
 pub mod status_banner;
 pub mod tab;
 pub mod text_box;

@@ -140,6 +140,8 @@ pub struct AppState {
     pub window: WindowId,
     /// The size of what is drawn in it.
     pub size: Size,
+    /// How wide the panel was whose splitter is dragged, when that was taken.
+    pub panel_was: f32,
     /// The window is open.
     pub running: bool,
     /// The channels of the backend task, taken when it starts.
@@ -212,6 +214,7 @@ impl AppState {
             session,
             window: WindowId::next(),
             size,
+            panel_was: 0.0,
             running: true,
             backend: Some(BackendChannels {
                 requests,

@@ -22,6 +22,7 @@ use tgrs_xilem_ui::{
         label::label,
         line::line,
         message_time::Marks,
+        splitter::{SplitterEvent, splitter},
         status_banner::status_banner,
     },
     focus::focus_scope,
@@ -34,7 +35,10 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, ZStackExt, flex_col, flex_row, resize_observer, sized_box, task, zstack},
+    view::{
+        FlexExt, ZStackExt, ZStackItem, flex_col, flex_row, resize_observer, sized_box, task,
+        transformed, zstack,
+    },
 };
 
 use crate::{
@@ -75,19 +79,102 @@ fn titles(
         .height(Dim::MaxContent)
 }
 
-/// `view` as a panel `size` wide at the left or right `side` of the window, with a line to
-/// the rest of it.
-fn beside(
-    view: impl WidgetView<AppState>,
-    size: f32,
-    side: Side,
-    theme: Theme,
-) -> impl WidgetView<AppState> {
-    let line = |shown: bool| shown.then(|| v_divider(theme));
-    let view = sized_box(view).width(Length::px(f64::from(size)));
-    flex_row((line(side == Side::Right), view, line(side != Side::Right)))
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO)
+/// A panel beside the chat.
+struct Beside {
+    view: Any,
+    /// How wide it is, with what sizes it.
+    width: f64,
+    /// A line is between it and what is next to it, where there is no space for it.
+    lined: bool,
+}
+
+/// `view` as a panel at the left or right `side` of the window, with what is dragged to size it.
+fn beside(state: &AppState, view: Any, panel: Panel, side: Side, theme: Theme) -> Beside {
+    /// Where no width of its own is left for the splitter, it is over the panel, as wide as this
+    /// for the mouse.
+    const EDGE: f64 = 4.0;
+
+    let palette = theme.palette;
+    let size = state
+        .session
+        .panel_width(&state.settings.theme.panels, panel);
+    let own = theme.spacing.splitter;
+    let (width, fills) = if own > 0.0 {
+        (own, [palette.surface, palette.accent])
+    } else {
+        (EDGE, [Color::TRANSPARENT; 2])
+    };
+    let handle = splitter(
+        width,
+        fills,
+        move |state: &mut AppState, event| match event {
+            SplitterEvent::Taken => {
+                let panels = &state.settings.theme.panels;
+                state.panel_was = state.session.panel_width(panels, panel);
+            }
+            SplitterEvent::Dragged(by) => {
+                let by = if side == Side::Right { -by } else { by };
+                let width = state.panel_was + by as f32;
+                state.dispatch(Action::ResizePanel { panel, width });
+            }
+            SplitterEvent::Reset => state.dispatch(Action::ResetPanelSizes),
+        },
+    );
+    let size = f64::from(size);
+    let view = view.dims((Length::px(size), Dim::Stretch));
+    let view = if own > 0.0 {
+        let line = v_divider(theme);
+        let (before, after) = if side == Side::Right {
+            (Some(handle), None)
+        } else {
+            (None, Some(handle))
+        };
+        // The line is a part of the panel
+        let at = if side == Side::Right {
+            UnitPoint::LEFT
+        } else {
+            UnitPoint::RIGHT
+        };
+        flex_row((before, zstack((view, line.alignment(at))), after))
+            .cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .gap(Length::ZERO)
+            .boxed()
+    } else {
+        let at = if side == Side::Right {
+            UnitPoint::LEFT
+        } else {
+            UnitPoint::RIGHT
+        };
+        zstack((view, handle.alignment(at))).boxed()
+    };
+    Beside {
+        view,
+        width: size + own,
+        // The rail has another color
+        lined: panel != Panel::Folders,
+    }
+}
+
+/// The lines between the `panels` at `side` and what is next to them, over that, where the
+/// theme has no space between them.
+fn lines_beside(panels: &[Beside], side: Side, theme: Theme) -> Vec<ZStackItem<Any, AppState, ()>> {
+    if theme.spacing.splitter > 0.0 {
+        return Vec::new();
+    }
+    let mut end = 0.0;
+    let mut lines = Vec::new();
+    for panel in panels {
+        end += panel.width;
+        if panel.lined {
+            let (at, x) = match side {
+                Side::Right => (UnitPoint::RIGHT, -end),
+                _ => (UnitPoint::LEFT, end),
+            };
+            let line = transformed(v_divider(theme)).translate((x, 0.0));
+            lines.push(line.boxed().alignment(at));
+        }
+    }
+    lines
 }
 
 /// `view` as a bar at the top or bottom `side`, with a line to the rest; `size` high if it
@@ -187,16 +274,22 @@ fn status_toast(
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
     state.chat_list = Some(state.session.chat_list_vm());
     let left = panels_beside(state, Side::Left, theme);
-    let mut right = panels_beside(state, Side::Right, theme);
-    right.reverse();
+    let right = panels_beside(state, Side::Right, theme);
+    let lines = [(&left, Side::Left), (&right, Side::Right)];
+    let lines = lines.map(|(panels, side)| lines_beside(panels, side, theme));
+    let views = |panels: Vec<Beside>| panels.into_iter().map(|panel| panel.view);
+    let left: Vec<_> = views(left).collect();
+    let right: Vec<_> = views(right).rev().collect();
     let chat = chat::chat_pane_view(state, theme);
-    flex_row((left, chat.flex(1.0), right))
+    let panels = flex_row((left, chat.flex(1.0), right))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO)
+        .gap(Length::ZERO);
+    let [left, right] = lines;
+    zstack((panels, left, right))
 }
 
 /// The panels at the left or right `side` of the window, from its edge inwards.
-fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Any> {
+fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Beside> {
     let places = state.settings.theme.panels.clone();
     let panels = state.session.panels_at(&places, side);
     // Xilem draws no popovers: menus and the picker have the place of the info panel
@@ -205,14 +298,13 @@ fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Any> {
     let panels = places.at(side, shown);
     let mut drawn = Vec::new();
     for panel in panels {
-        let size = places.get(panel).size;
         let view = match panel {
             Panel::Folders => Some(sidebar::folders_rail_view(state, theme).boxed()),
             Panel::Chats => Some(sidebar::sidebar_view(state, theme)),
             Panel::Info => overlays::side_panel(state),
             Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => None,
         };
-        drawn.extend(view.map(|view| beside(view, size, side, theme).boxed()));
+        drawn.extend(view.map(|view| beside(state, view, panel, side, theme)));
     }
     drawn
 }
