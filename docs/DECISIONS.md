@@ -1033,3 +1033,13 @@ headless runtime. The harness's text is in a font that comes with it, so a test 
 every system. **Alternatives**: only testing the functions under the views (they had none of
 the bugs), screenshots (another font moves them). **Cost**: `masonry_testing`, `oxipng` and
 `libdeflate` (which needs a C compiler) when the tests are built; nothing in the program.
+
+## 2026-12-31 A font of dots for passwords in `tgrs-xilem` (`#81`)
+
+**Decision**: a password is typed in a font in which every character is the same dot
+(`crates/tgrs-xilem-ui/assets/dots.ttf`, 712 bytes, made by `dots.py` beside it). **Why**:
+Masonry's text box can't hide what is typed, and showed it. With a font the caret, the
+selection and a long password's end are where they belong, with no code of ours. **Alternatives**:
+dots over a text of no color, which only fit letters of one width; a text box of our own.
+**Cost**: unlike in `tgrs-rune` and `tgrs-gpui`, a password can still be copied out of the field,
+and a screen reader is given its text.

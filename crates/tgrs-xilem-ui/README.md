@@ -11,6 +11,7 @@ May depend on: no workspace crate; restricted libraries: `image`, `masonry`, `xi
 | Level | Module | What |
 | ----- | ------ | ---- |
 | tokens | `tokens` | The design tokens and Masonry's default properties (Telegram Desktop's Night theme) |
+| | `tokens::font` | The fonts of all text, and one of dots for passwords (`assets/dots.ttf`, made by `assets/dots.py`) |
 | | `icons` | Monochrome outline SVG icons |
 | | `classes` | CSS-like class helpers for Masonry |
 | atoms | `atoms` | One view per module, from plain values |

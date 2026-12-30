@@ -60,6 +60,15 @@ pub fn font_family() -> FontFamily<'static> {
     own_family(None)
 }
 
+/// The file of a font in which every character is a dot: Masonry can't hide what is typed
+/// itself. `assets/dots.py` makes it.
+pub const DOTS_FILE: &[u8] = include_bytes!("../../../assets/dots.ttf");
+
+/// The family of [`DOTS_FILE`], for a field that nobody should read, as one of a password.
+pub fn dots() -> FontFamily<'static> {
+    FontFamily::Single(FontFamilyName::Named("tgrs Dots".into()))
+}
+
 /// Whether the glyphs of the font `file` are pictures, as those of Noto Color Emoji:
 /// `vello_gpu` panics when it has to draw one.
 fn only_pictures(file: &[u8]) -> bool {
@@ -81,7 +90,7 @@ fn only_pictures(file: &[u8]) -> bool {
     (has(b"CBDT") || has(b"sbix")) && !has(b"COLR")
 }
 
-/// What Masonry finds fonts with: only those in `files`, whatever text asks for, and none
+/// What Masonry finds fonts with: only those in `files` and [`dots`], whatever text asks for, and none
 /// whose glyphs are pictures. `scripts` are the families for what those of text have no letters
 /// of, by the ISO 15924 code of a script.
 pub fn font_context(files: Vec<FontData>, scripts: &[([u8; 4], String)]) -> FontContext {
@@ -89,6 +98,7 @@ pub fn font_context(files: Vec<FontData>, scripts: &[([u8; 4], String)]) -> Font
         shared: false,
         system_fonts: false,
     });
+    collection.register_fonts(Blob::new(Arc::new(DOTS_FILE)), None);
     for file in files {
         if only_pictures((*file).as_ref()) {
             continue;

@@ -12,7 +12,7 @@ use tgrs_xilem_ui::{
     },
     focus::focus_on,
     icons::{qr_code_card, svg_icon},
-    tokens::Theme,
+    tokens::{Theme, font::dots},
 };
 use xilem::{
     WidgetView,
@@ -90,14 +90,11 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
         }),
         country_view,
         vm.show_input.then(|| {
-            focus_on(
-                focus,
-                text_box(input, vm.placeholder, theme, |s: &mut AppState, val| {
-                    s.dispatch(Action::SetAuthInput(val));
-                })
-                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth)),
-                |_: &mut AppState, _| (),
-            )
+            let typed = |s: &mut AppState, val| s.dispatch(Action::SetAuthInput(val));
+            let field = text_box(input, vm.placeholder, theme, typed)
+                .on_enter(|s: &mut AppState, _| s.dispatch(Action::SubmitAuth));
+            let field = if vm.secret { field.font(dots()) } else { field };
+            focus_on(focus, field, |_: &mut AppState, _| ())
         }),
         vm.show_secondary.then(|| {
             text_box(

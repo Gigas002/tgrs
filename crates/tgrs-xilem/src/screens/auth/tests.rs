@@ -50,3 +50,15 @@ fn the_countries_leave_the_number_in_sight() {
     assert!(after.y0 > before.y0 && after.y1 < 800.0, "{after:?}");
     assert!(window.place("Search country").unwrap().y0 > 0.0);
 }
+
+#[test]
+fn a_password_can_not_be_read() {
+    let looks = |prompt: AuthPrompt, text: &str| {
+        let mut window = Window::signing_in(prompt);
+        window.types(text);
+        window.picture()
+    };
+    let same = |prompt: AuthPrompt| looks(prompt.clone(), "iii") == looks(prompt, "WWW");
+    assert!(same(AuthPrompt::Password));
+    assert!(!same(AuthPrompt::EmailAddress));
+}

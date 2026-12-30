@@ -14,13 +14,13 @@ use tgrs_app::{
     settings::{SharedCliOverrides, SharedSettings},
 };
 use tgrs_client::store::Store;
-use tgrs_xilem_ui::tokens::default_properties;
+use tgrs_xilem_ui::tokens::{default_properties, font::DOTS_FILE};
 use tokio::{
     runtime::Runtime,
     sync::mpsc::{UnboundedReceiver, unbounded_channel},
 };
 use xilem::{
-    AnyWidgetView, ViewCtx, WidgetView,
+    AnyWidgetView, Blob, ViewCtx, WidgetView,
     core::{
         DynMessage, MessageCtx, MessageResult, ProxyError, RawProxy, SendMessage, View, ViewId,
         ViewPathTracker,
@@ -112,7 +112,9 @@ impl Window {
         let size = LogicalSize::new(SIZE.0, SIZE.1);
         let params = TestHarnessParams::default().with_size(size);
         let properties = default_properties(state.theme);
-        let harness = TestHarness::create_with(properties, root.new_widget, params);
+        let mut harness = TestHarness::create_with(properties, root.new_widget, params);
+        let dots = Blob::new(Arc::new(DOTS_FILE));
+        harness.render_root().register_fonts(dots);
         Self {
             state,
             view,
@@ -180,6 +182,11 @@ impl Window {
         self.harness.mouse_button_press(None);
         self.harness.mouse_button_release(None);
         self.settle();
+    }
+
+    /// What the window looks like, pixel after pixel.
+    pub(crate) fn picture(&mut self) -> Vec<u8> {
+        self.harness.render().into_raw()
     }
 
     /// Everything that can be read, and where it is.
