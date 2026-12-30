@@ -50,6 +50,12 @@ Reference geometry from `tdesktop/Telegram/SourceFiles/window/window.style`:
 | **Info Panel / Modal Overlays** | `info/info_wrap_widget.cpp` (`columnMinimalWidthThird = 292px`, `infoMinimalWidth = 324px`) | Default `mode = "modal"`: Profile docks in `292..=540px` drag-resizable 3rd column while Settings/Search/etc. open in centered dimmed modal; `mode = "panel"` docks all overlays in 3rd column | `[panels.info]` (`visible`, `side`, `size`, `order`, `mode = "modal" \| "panel"`) |
 | **Status / Toasts** | `ui/toast/toast.h` | Default `style = "toast"` floating notification pill; `style = "bar"` renders a persistent status strip | `[panels.status]` (`visible`, `side`, `style = "toast" \| "bar"`) |
 
+The third column is what `theme.toml` has by default. `base = "tdesktop"` puts the reference
+itself there: [`assets/themes/tdesktop.toml`](../assets/themes/tdesktop.toml) names each number
+with the entry of Telegram Desktop's `.style` files it comes from. `tgrs-rune` draws all of it;
+an entry that the others can't draw yet says so in
+[`examples/theme.toml`](../examples/theme.toml).
+
 ---
 
 ## 3. Component Visual Anatomy

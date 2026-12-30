@@ -529,12 +529,14 @@ The same rule: a difference between the looks is an entry of `theme.toml`, and
 Desktop, for there is no screenshot of its chats. Rune first.
 
 - [x] 32.1 Bugs of both looks: a message that never goes away (`#96`), letters without a font (`#98`).
-- [ ] 32.2 `#89` The sizes and fonts of the chat list, the header, the pinned message and the composer.
-- [ ] 32.3 `#90` The chat list: what kind of chat it is, who wrote, the colors of the open one.
-- [ ] 32.4 `#91` `#92` `#93` `#97` Messages: the time on the last line, no names in private chats, tails, dates.
-- [ ] 32.5 `#95` `#103` The buttons of the composer and the header.
-- [ ] 32.6 `#99` `#100` `#101` `#102` The main menu, menu icons, the folders and the archive, profiles.
-- [ ] 32.7 `#88` `#105` Rows of Settings, moving dots over spoilers.
+- [x] 32.2 `#89` The sizes and fonts of the chat list, the header, the pinned message and the composer.
+- [x] 32.3 `#90` The chat list: what kind of chat it is, who wrote, the colors of the open one.
+- [x] 32.4 `#91` `#92` `#93` `#97` Messages: the time on the last line, no names in private chats, tails, dates.
+- [x] 32.5 `#95` `#103` The buttons of the composer and the header.
+- [x] 32.6 `#99` `#100` `#101` `#102` The main menu, menu icons, the folders and the archive, profiles.
+- [x] 32.7 `#88` `#105` Rows of Settings, moving dots over spoilers.
+- [x] 32.8 Photos, videos and albums from one edge of their bubble to the other.
+- [ ] 32.9 The same in GPUI and Xilem, which have the sizes, the fonts and the colors of 0.5.0 only.
 
 `#94` asks for a pattern behind the messages, which the Night theme has none of: its picture is
 one pixel of `#0e1621`, the color tgrs has there already.
@@ -578,3 +580,5 @@ one pixel of `#0e1621`, the color tgrs has there already.
 - 29.1–29.6 (`60bd823`..`3ccebf1` on `feat/m5-opt-in-features`): Completed Milestone 5 (`#49`–`#53`, `#75`) with six granular Cargo features (`timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, `extended-profile`, `tdesktop-theme`) and new workspace crate `crates/tgrs-tdesktop-theme` (18 crates total). Not run locally: live Telegram traffic and Windows runtime.
 - Audit 3 & `v0.5.0` release (`c0eaceb`, `#80`): Completed whole-workspace security, correctness, and performance audit (`docs/AUDIT.md`), promoted `cdn` and core M5 features (`timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, `extended-profile`) to `default`, moved `jxl` to opt-in, updated `.github/workflows/deploy.yml` to ship all features except `tdlib`/`turso`, filed `#79` (M6) for `tgrs-ratatui` `Session` view-model migration, and bumped workspace crates to `0.5.0`.
 - 30.1–30.7 (`c036e11`..`2282335` on `feat/m9-ui-parity`, `#81`–`#85`): `base = "tdesktop"` and the entries `[sign_in]`, `[forms]` and `[qr]` of `theme.toml` give `tgrs-rune` Telegram Desktop's screens to sign in with (the start page with its cover, the QR code, the phone number with its countries), whole or part by part, while it runs. The first connection is tried again until there is a network, in the graphical frontends (the terminal says what is wrong and ends, as before); a real process without one was seen to connect a second after there was a listener. Found on the way and fixed: QR codes of profiles that couldn't be scanned, a renewed QR code that changed the open page, a refused number that was lost. Compared with screenshots of Telegram Desktop 7.5.4 (1280×800): within 2 px on the start page, the QR code and the phone number. The default look of seven screens is the same to the pixel as before. Not checked: signing in to the live Telegram. A ring that waits always has the same length, while Telegram Desktop's grows and shrinks, and pages change without its slide.
+- 31.1–31.4 (`fe9a4d7`..`33e93ef`): Signing in again after signing out, `[motion]`, the code in cells, the pages for the password and the name, Settings before signing in. Compared with the sources of Telegram Desktop, for there are no screenshots of these pages. Left out: "Forgot password?", a photo on the page for the name, and the language and the interface scale in Settings. Not checked: signing in to the live Telegram.
+- 32.1–32.8 (`59dd537`..`cf8b657`): Every difference between the two looks of the main window is an entry of `theme.toml`, drawn by `tgrs-rune`. Compared with a picture painted by a script from the numbers and the palette of Telegram Desktop's sources, for there is no screenshot of its chats: positions and colors are the same, the width of a line of text differs by 1 to 2 %, for the text engines differ. After each step 14 scenes of the default look were compared with those of `4fa8704`: the same to the pixel, but for a noise of up to 2 of 255 in two menus. Left different: reactions are in the message's menu and not in a pill over it, a call and voice messages have no buttons (tgrs has neither), and the icons are drawn anew.

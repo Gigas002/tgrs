@@ -999,3 +999,26 @@ CPU time until 4 seconds after the start (debug build, 1494 fonts installed). `t
 gives Masonry every font itself, so that none made of pictures gets there: the system's font for
 each of 34 scripts and the one for mathematics, for 0.05 seconds more. **Alternatives**: a list
 of fonts for each script in the default theme, which would name fonts most systems lack.
+
+## 2026-12-31 What tells the looks apart in the main window (`#88`-`#105`)
+
+**Decision** (the user: "the theme should be controlled wholly by the theme file"): every
+difference is an entry of `theme.toml` that comes together with what it changes, as decided for
+signing in. A number or a color is a token, and `0` or `#00000000` stands for "none" or "as
+usual"; something that is there or not, or in another place, is a word in the section it belongs
+to (`[chat] time = "inline"`, `[menus] main = "page"`, `[chat] media = "edges"`). A token whose
+default is another token follows it, so a theme that changes only that one keeps what it had.
+
+**Decided on the way**:
+- Night has no pattern behind the messages (`#94`): its background is one pixel of `#0e1621`.
+- The icons are drawn for tgrs, in the size and the place of Telegram Desktop's.
+- What costs a request is only asked for where it is shown: the counts of shared media for
+  `[panels.info] profile = "sections"`, a call with a code for `[sign_in] layout = "page"`.
+- Pinned messages that somebody hides stay hidden while tgrs runs. Telegram Desktop keeps that in
+  its own settings; tgrs has no place for what isn't a setting.
+- A picture that goes to the edges of its bubble has no line that says what it is (`📷 Photo`),
+  and the text to select is counted without it.
+- Before anybody has signed in, Settings opens the files of the settings and the theme.
+
+**Alternatives**: one switch for all of a screen, which can't be mixed; checks for the base's
+name, which would make the built-in theme something nobody else can write.
