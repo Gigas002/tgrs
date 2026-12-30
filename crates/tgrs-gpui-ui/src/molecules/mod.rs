@@ -7,6 +7,7 @@ pub mod dialog;
 pub mod menu;
 pub mod option_row;
 pub mod photo;
+pub mod profile;
 pub mod row;
 pub mod steps;
 pub mod strip;

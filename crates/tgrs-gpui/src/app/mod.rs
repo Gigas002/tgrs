@@ -123,6 +123,8 @@ const PARTS: &[Part] = &[
     Part::OwnIcons,
     Part::SenderNames,
     Part::Pictures,
+    Part::Profile,
+    Part::ProfileIds,
 ];
 /// How often backend events are drained.
 const EVENT_POLL: Duration = Duration::from_millis(16);

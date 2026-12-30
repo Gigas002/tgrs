@@ -210,7 +210,7 @@ fn plain_row(at: usize, row: DrawerRow, cx: &Context<TelegramApp>) -> AnyElement
 }
 
 /// `row` as a line that says one thing.
-fn option(
+pub(super) fn option(
     id: (&'static str, usize),
     row: DrawerRow,
     place: Place,

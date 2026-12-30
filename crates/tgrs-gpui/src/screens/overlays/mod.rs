@@ -32,6 +32,7 @@ use tgrs_gpui_ui::{
 use crate::app::{TelegramApp, run};
 
 mod plain;
+mod profile;
 
 #[cfg(test)]
 mod tests;
@@ -309,6 +310,9 @@ impl TelegramApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
+        if let Some(profile) = self.session.profile_page_vm() {
+            return Some(profile::page(profile, place, cx));
+        }
         let vm = self.session.drawer_vm()?;
         Some(match self.settings.theme.panels.info_rows {
             InfoRows::Plain => self.plain_drawer(vm, place, window, cx),

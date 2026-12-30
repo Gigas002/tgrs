@@ -117,9 +117,6 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
         .find_map(|line| line.trim().strip_suffix(&end))
 }
 
-/// What tgrs-gpui doesn't draw yet (M9).
-const GPUI_LATER: &[&str] = &["profile."];
-
 /// What tgrs-xilem doesn't draw yet (M9).
 const XILEM_LATER: &[&str] = &[
     "avatar.",
@@ -175,7 +172,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
     let functions = ["P::", "NightPalette::", "Size::"].as_slice();
     let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
     for (design, frontend, groups, later) in [
-        ("tgrs-gpui-ui", "tgrs-gpui", functions, GPUI_LATER),
+        ("tgrs-gpui-ui", "tgrs-gpui", functions, [].as_slice()),
         ("tgrs-xilem-ui", "tgrs-xilem", fields, XILEM_LATER),
         ("tgrs-rune-ui", "tgrs-rune", functions, &[]),
     ] {
