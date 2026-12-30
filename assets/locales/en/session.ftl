@@ -87,6 +87,9 @@ auth-use-phone = Log in by phone number
 auth-resend-sms = Send code via SMS
 auth-country-search = Search country…
 auth-country-none = Choose country
+auth-country-unknown = Invalid Country Code
+auth-calling-code = Country code
+auth-phone-number = Phone number
 # Those of the page, as in Telegram Desktop.
 auth-page-phone = Your Phone Number
 auth-page-phone-hint = Please confirm your country code

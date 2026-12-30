@@ -76,6 +76,8 @@ icons! {
     Edit = "edit",
     /// Emoji, stickers and GIFs.
     Emoji = "emoji",
+    /// Opens something to choose from.
+    Expand = "expand",
     /// Show a password.
     Eye = "eye",
     /// Hide a password.

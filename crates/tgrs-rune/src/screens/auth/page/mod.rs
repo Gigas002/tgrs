@@ -17,6 +17,8 @@ const STEP: f32 = 406.0;
 const MIN_TOP: f32 = 76.0;
 /// Where the main button is.
 const BUTTON: f32 = 266.0;
+/// How much further to the right than the fields the texts over them begin.
+const TEXT_INDENT: f32 = 4.0;
 /// Width of what tells what to do with a QR code.
 const STEPS_WIDTH: f32 = 292.0;
 
@@ -117,8 +119,8 @@ impl TelegramApp {
             .pb(5.0);
         let main = self.main_button(vm);
         vec![
-            band(1.0, 34.0, [title]),
-            band(34.0, 96.0, [hint]),
+            band(1.0, 34.0, [title]).pl(TEXT_INDENT),
+            band(34.0, 96.0, [hint]).pl(TEXT_INDENT),
             fields,
             band(BUTTON, 368.0, main),
             col().w_full().gap(12.0).children(self.other_buttons(vm)),

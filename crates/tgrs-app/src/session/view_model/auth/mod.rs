@@ -25,8 +25,11 @@ pub struct CountryRowVm {
 /// Country selector and phone formatting preview shown on the Phone step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CountryPickerVm {
-    /// Label on the selector button (e.g. `"USA (+1)"` or `"Choose country"`).
+    /// Label on the selector button (e.g. `"USA (+1)"` or `"Choose country"`); only the name
+    /// where the calling code has a field.
     pub selected_label: String,
+    /// What the field for the calling code is called, if it has its own.
+    pub calling_code: Option<&'static str>,
     /// Formatted phone preview (`"+1 555 123 4567"`), if digits are entered.
     pub formatted_phone: Option<String>,
     /// Whether the searchable list is expanded.
@@ -163,6 +166,7 @@ impl Session {
                 | AuthStep::Registration
         );
         let placeholder = match step {
+            AuthStep::Phone if self.auth.is_split() => t!("auth-phone-number"),
             AuthStep::Phone => "+1 555 123 4567",
             AuthStep::Code | AuthStep::EmailCode => "12345",
             AuthStep::EmailAddress => "name@example.com",
@@ -173,7 +177,12 @@ impl Session {
 
         let country = (step == AuthStep::Phone).then(|| {
             let selected = self.auth.country();
+            let split = self.auth.is_split();
             let selected_label = match selected {
+                Some(c) if split => c.name.to_owned(),
+                None if split && self.auth.calling_code.len() > 1 => {
+                    t!("auth-country-unknown").to_owned()
+                }
                 Some(c) => format!("{} (+{})", c.name, c.code),
                 None => t!("auth-country-none").to_owned(),
             };
@@ -192,7 +201,8 @@ impl Session {
             };
             CountryPickerVm {
                 selected_label,
-                formatted_phone: self.auth.formatted_phone(),
+                calling_code: split.then_some(t!("auth-calling-code")),
+                formatted_phone: self.auth.formatted_phone().filter(|_| !split),
                 open: self.auth.country_picker_open,
                 search_placeholder: t!("auth-country-search"),
                 matches,

@@ -3,7 +3,13 @@
 use tgrs_client::LoginDetails;
 use tgrs_core::countries::{self, Country};
 
-use crate::bridge::{AuthAnswer, AuthPrompt};
+use crate::{
+    bridge::{AuthAnswer, AuthPrompt},
+    theme::sign_in::{Phone, SignIn},
+};
+
+/// Whose calling code is there before anybody has chosen a country, as in Telegram Desktop.
+const FIRST_COUNTRY: &str = "US";
 
 /// Which step of the sign-in flow is currently shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +37,7 @@ pub enum AuthStep {
 }
 
 /// The sign-in screen's state.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct AuthState {
     /// The step the backend last asked for.
     pub prompt: AuthPrompt,
@@ -39,6 +45,11 @@ pub struct AuthState {
     pub override_step: Option<AuthStep>,
     /// Whether the user has passed the initial Welcome screen.
     pub welcome_dismissed: bool,
+    /// How the theme wants it.
+    pub style: SignIn,
+    /// A plus and the calling code, where that has a field of its own; `input` has the rest of
+    /// the number then.
+    pub calling_code: String,
     /// The main field: phone, code, email, password or first name.
     pub input: String,
     /// The second field: the last name when registering.
@@ -47,6 +58,8 @@ pub struct AuthState {
     pub last_phone: String,
     /// Selected or detected country ISO2 code (e.g. `"US"`).
     pub country_iso2: Option<&'static str>,
+    /// Nobody chose that country, nor typed its code: it is the one there is at first.
+    country_unasked: bool,
     /// Whether the searchable country picker is open on the Phone step.
     pub country_picker_open: bool,
     /// Search filter inside the country picker.
@@ -65,6 +78,7 @@ impl std::fmt::Debug for AuthState {
             .field("prompt", &self.prompt)
             .field("override_step", &self.override_step)
             .field("welcome_dismissed", &self.welcome_dismissed)
+            .field("calling_code", &"<redacted>")
             .field("input", &"<redacted>")
             .field("secondary", &"<redacted>")
             .field("last_phone", &"<redacted>")
@@ -82,10 +96,13 @@ impl Default for AuthState {
             prompt: AuthPrompt::Connecting,
             override_step: None,
             welcome_dismissed: false,
+            style: SignIn::default(),
+            calling_code: String::new(),
             input: String::new(),
             secondary: String::new(),
             last_phone: String::new(),
             country_iso2: None,
+            country_unasked: false,
             country_picker_open: false,
             country_query: String::new(),
             error: None,
@@ -100,13 +117,33 @@ pub(crate) fn digits_only(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
 }
 
-/// Normalizes a typed phone string for the backend (`+<digits>`).
-pub(crate) fn normalized_phone(text: &str) -> Option<String> {
-    let digits = digits_only(text);
-    (!digits.is_empty()).then(|| format!("+{digits}"))
-}
-
 impl AuthState {
+    /// Nobody is signed in yet, and the theme wants it like `style`.
+    pub fn new(style: SignIn) -> Self {
+        let mut auth = Self {
+            style,
+            ..Self::default()
+        };
+        auth.set_number("");
+        auth
+    }
+
+    /// The theme wants it like `style` from now on; a number that is typed stays.
+    pub fn restyle(&mut self, style: SignIn) {
+        let number = match self.step() {
+            AuthStep::Phone => self.formatted_phone().unwrap_or_default(),
+            _ => String::new(),
+        };
+        let phone = std::mem::replace(&mut self.style, style).phone;
+        if phone != style.phone {
+            let typed = self.input.clone();
+            self.set_number(&number);
+            if self.step() != AuthStep::Phone {
+                self.input = typed;
+            }
+        }
+    }
+
     /// Signed in.
     pub fn is_ready(&self) -> bool {
         self.prompt == AuthPrompt::Ready
@@ -171,7 +208,7 @@ impl AuthState {
         self.override_step = None;
         self.country_picker_open = false;
         self.country_query.clear();
-        self.input.clear();
+        self.set_number("");
         self.secondary.clear();
         if changed {
             self.error = None;
@@ -180,25 +217,106 @@ impl AuthState {
 
     /// Updates the main input text and auto-detects the country on the Phone step.
     pub fn set_input(&mut self, text: String) {
-        self.input = text;
-        if self.step() == AuthStep::Phone {
-            self.sync_country_from_input();
+        if self.step() != AuthStep::Phone {
+            self.input = text;
+        } else if self.is_split() && !text.contains('+') {
+            self.input = text;
+            self.space_input();
+        } else {
+            self.set_number(&text);
         }
     }
 
-    /// Detects the matching country from the leading calling code in `self.input`.
-    fn sync_country_from_input(&mut self) {
-        let digits = digits_only(&self.input);
-        let code = countries::calling_code(&digits);
-        if code.is_empty() {
-            return;
+    /// The calling code is typed: `text`. What can't be a part of it goes into the number;
+    /// tells whether there was any.
+    pub fn set_calling_code(&mut self, text: &str) -> bool {
+        let digits = digits_only(text);
+        let known = countries::calling_code(&digits).len();
+        let is_begun = countries::all()
+            .iter()
+            .any(|country| country.code.starts_with(&digits));
+        // No code is longer than four digits
+        let (code, rest) = match (is_begun, known) {
+            (true, _) => (digits.as_str(), ""),
+            (false, 0) => (&digits[..digits.len().min(4)], ""),
+            (false, known) => digits.split_at(known),
+        };
+        self.calling_code = format!("+{code}");
+        self.input.insert_str(0, rest);
+        self.space_input();
+        self.follow_code(code);
+        !rest.is_empty()
+    }
+
+    /// Whether the calling code has a field of its own.
+    pub fn is_split(&self) -> bool {
+        self.style.phone == Phone::Split
+    }
+
+    /// Puts `number`, with its calling code, into the field or the fields for it. Without one,
+    /// the country chosen gives the calling code to a field of its own.
+    fn set_number(&mut self, number: &str) {
+        let digits = digits_only(number);
+        let typed = countries::calling_code(&digits);
+        if !self.is_split() {
+            self.calling_code.clear();
+            self.input = number.to_owned();
+            if self.country_unasked {
+                self.country_iso2 = None;
+            }
+        } else {
+            let national = &digits[typed.len()..];
+            let mut code = typed;
+            if code.is_empty() {
+                if self.country_iso2.is_none() {
+                    self.country_iso2 = Some(FIRST_COUNTRY);
+                    self.country_unasked = true;
+                }
+                code = self.country().map_or("", |country| country.code);
+            }
+            self.calling_code = format!("+{code}");
+            self.input = national.to_owned();
+            self.space_input();
         }
-        let current_matches = self
-            .country_iso2
-            .and_then(countries::by_iso2)
-            .is_some_and(|c| c.code == code);
-        if !current_matches {
-            self.country_iso2 = countries::by_code(code).map(|c| c.iso2);
+        if !typed.is_empty() {
+            self.follow_code(typed);
+        }
+    }
+
+    /// The digits of the number, its calling code first.
+    fn number(&self) -> String {
+        digits_only(&self.calling_code) + &digits_only(&self.input)
+    }
+
+    /// Puts the spaces into a number after its calling code as its country writes them.
+    fn space_input(&mut self) {
+        let code = digits_only(&self.calling_code);
+        let whole = countries::format_phone(&self.number());
+        // A code that is still typed can have a space in it
+        let mut digits = whole.char_indices().filter(|(_, c)| c.is_ascii_digit());
+        let rest = digits.nth(code.len()).map(|(at, _)| &whole[at..]);
+        self.input = rest.unwrap_or_default().to_owned();
+    }
+
+    /// The country is one with this calling code, unless it was before.
+    fn follow_code(&mut self, code: &str) {
+        if self.country().is_none_or(|country| country.code != code) {
+            self.country_iso2 = countries::by_code(code).map(|country| country.iso2);
+        }
+        self.country_unasked = false;
+    }
+
+    /// Somebody is in the country `iso2`, as far as Telegram knows; what they chose or typed
+    /// themselves is better known.
+    pub fn guess_country(&mut self, iso2: &str) {
+        let known = self.country_iso2.is_some() && !self.country_unasked;
+        let Some(country) = countries::by_iso2(iso2).filter(|_| !known) else {
+            return;
+        };
+        self.country_iso2 = Some(country.iso2);
+        self.country_unasked = false;
+        if self.is_split() && digits_only(&self.input).is_empty() {
+            self.calling_code = format!("+{}", country.code);
         }
     }
 
@@ -212,24 +330,30 @@ impl AuthState {
         let Some(country) = countries::by_iso2(iso2) else {
             return;
         };
-        let digits = digits_only(&self.input);
-        let old_code = countries::calling_code(&digits);
-        let national = digits.strip_prefix(old_code).unwrap_or(&digits);
-        let combined = format!("{}{national}", country.code);
-        self.input = if national.is_empty() {
-            format!("+{} ", country.code)
+        if self.is_split() {
+            self.calling_code = format!("+{}", country.code);
+            self.space_input();
         } else {
-            countries::format_phone(&combined)
-        };
+            let digits = digits_only(&self.input);
+            let old_code = countries::calling_code(&digits);
+            let national = digits.strip_prefix(old_code).unwrap_or(&digits);
+            let combined = format!("{}{national}", country.code);
+            self.input = if national.is_empty() {
+                format!("+{} ", country.code)
+            } else {
+                countries::format_phone(&combined)
+            };
+        }
         self.country_iso2 = Some(country.iso2);
+        self.country_unasked = false;
         self.country_picker_open = false;
         self.country_query.clear();
     }
 
     /// Formatted phone preview for the Phone step (`+1 555 123 4567`), if any digits are typed.
     pub fn formatted_phone(&self) -> Option<String> {
-        let digits = digits_only(&self.input);
-        (!digits.is_empty()).then(|| countries::format_phone(&digits))
+        let typed = !digits_only(&self.input).is_empty();
+        typed.then(|| countries::format_phone(&self.number()))
     }
 
     /// Navigates back one step in the sign-in flow.
@@ -244,8 +368,7 @@ impl AuthState {
             | AuthStep::Password
             | AuthStep::Registration => {
                 self.override_step = Some(AuthStep::Phone);
-                self.input = self.last_phone.clone();
-                self.sync_country_from_input();
+                self.set_number(&self.last_phone.clone());
             }
             AuthStep::Qr => {
                 self.override_step = Some(if self.details.leaves_qr {
@@ -254,8 +377,7 @@ impl AuthState {
                     AuthStep::Welcome
                 });
                 if self.override_step == Some(AuthStep::Phone) {
-                    self.input = self.last_phone.clone();
-                    self.sync_country_from_input();
+                    self.set_number(&self.last_phone.clone());
                 }
             }
             AuthStep::Phone => {
@@ -271,8 +393,7 @@ impl AuthState {
         self.welcome_dismissed = true;
         self.error = None;
         self.override_step = Some(AuthStep::Phone);
-        self.input = self.last_phone.clone();
-        self.sync_country_from_input();
+        self.set_number(&self.last_phone.clone());
     }
 
     /// The answer to the current step from the typed fields; `None` when the step
@@ -281,7 +402,10 @@ impl AuthState {
     /// Passwords are kept verbatim (leading/trailing spaces may be intentional).
     pub fn answer(&self) -> Option<AuthAnswer> {
         match self.step() {
-            AuthStep::Phone => normalized_phone(&self.input).map(AuthAnswer::Phone),
+            AuthStep::Phone => {
+                let typed = !digits_only(&self.input).is_empty();
+                typed.then(|| AuthAnswer::Phone(format!("+{}", self.number())))
+            }
             AuthStep::Password => {
                 (!self.input.is_empty()).then(|| AuthAnswer::Text(self.input.clone()))
             }

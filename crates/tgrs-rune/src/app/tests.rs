@@ -281,6 +281,39 @@ fn a_theme_lays_signing_in_out_over_the_window() {
 }
 
 #[test]
+fn a_theme_gives_the_calling_code_its_own_field() {
+    let mut app = DemoApp::new();
+    app.theme_is("[sign_in]\nphone = 'split'\n[forms]\nfields = 'underlined'\ntext_size = 16");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
+    app.click("Start Messaging");
+    app.shows(&["USA", "+1"]);
+    let code = input_key(Input::AuthCallingCode);
+    assert_eq!(app.rect_of("country-toggle")[3], 61.0);
+    let number = |app: &DemoApp| app.runtime.state.session.auth.input.clone();
+    app.type_text("5551234");
+    assert_eq!(number(&app), "555 123 4");
+    // In the middle, before the 3, the caret stays behind what was typed
+    app.press("Left Left Left");
+    app.type_text("98");
+    assert_eq!(number(&app), "555 129 834");
+    // Three digits are no code: the third goes on in the number
+    app.runtime.click(code);
+    app.press("End");
+    app.type_text("23");
+    assert_eq!(app.runtime.state.session.auth.calling_code, "+1");
+    assert_eq!(number(&app), "235 551 29834");
+}
+
+#[test]
+fn carets_stay_behind_the_same_letters() {
+    use super::caret_after;
+    assert_eq!(caret_after("5551", 4, "555 1"), 5);
+    assert_eq!(caret_after("555 1234", 5, "555 123 4"), 5);
+    assert_eq!(caret_after("555 1", 0, "5551"), 0);
+    assert_eq!(caret_after("a", 1, "another"), 7);
+}
+
+#[test]
 fn a_theme_puts_the_mark_into_every_qr_code() {
     let mut app = DemoApp::in_chat("Alice");
     app.click("info");

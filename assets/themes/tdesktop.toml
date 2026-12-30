@@ -11,7 +11,7 @@
 "text.placeholder" = "#6d7883"        # placeholderFg
 
 [sizes]
-"radius.control" = 6                  # buttonRadius (basic.style)
+"radius.control" = 6                  # introNextButton (intro.style)
 
 [fonts]
 family = "Open Sans"                  # its own copy of it
@@ -20,6 +20,7 @@ size = 13                             # fsize (basic.style)
 [sign_in]
 layout = "page"
 cover = true
+phone = "split"
 wide_buttons = true
 numbered_steps = true
 

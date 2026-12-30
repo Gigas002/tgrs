@@ -15,6 +15,8 @@ pub struct SignIn {
     pub layout: Layout,
     /// The form's width; `None` for the layout's own.
     pub width: Option<f32>,
+    /// How the phone number is typed.
+    pub phone: Phone,
     /// The start page has a colored cover.
     pub cover: bool,
     /// The main button is as wide as the form, and the other things to do are links under it.
@@ -32,6 +34,18 @@ pub enum Layout {
     /// All over the window, as in Telegram Desktop.
     Page,
 }
+
+/// How the phone number is typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Phone {
+    /// In one field.
+    #[default]
+    Joined,
+    /// The calling code in a field of its own, beside the rest.
+    Split,
+}
+
+const PHONES: [(&str, Phone); 2] = [("joined", Phone::Joined), ("split", Phone::Split)];
 
 const LAYOUTS: [(&str, Layout); 2] = [("card", Layout::Card), ("page", Layout::Page)];
 
@@ -52,6 +66,10 @@ impl SignIn {
                 "layout" => {
                     let layout = reader.choice(&entry, value, &LAYOUTS);
                     self.layout = layout.unwrap_or(self.layout);
+                    continue;
+                }
+                "phone" => {
+                    self.phone = reader.choice(&entry, value, &PHONES).unwrap_or(self.phone);
                     continue;
                 }
                 "width" => {

@@ -249,6 +249,8 @@ impl DemoApp {
                 "Escape" => Key::Escape,
                 "Up" => Key::Up,
                 "Down" => Key::Down,
+                "Left" => Key::Left,
+                "End" => Key::End,
                 _ if mods.ctrl => Key::Command(name.parse().unwrap()),
                 _ => Key::Text(name.to_owned()),
             };

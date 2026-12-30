@@ -198,6 +198,8 @@ pub enum Input {
     Auth,
     /// The sign-in form's second field (last name).
     AuthSecondary,
+    /// The calling code of the phone number, where it has a field of its own.
+    AuthCallingCode,
     /// Search filter inside the sign-in country picker.
     AuthCountrySearch,
     /// The chat list's search box.
@@ -390,6 +392,8 @@ pub enum Action {
 
     /// The sign-in form's main field changed.
     SetAuthInput(String),
+    /// Types the calling code, where it has a field of its own.
+    SetAuthCallingCode(String),
     /// The sign-in form's second field changed.
     SetAuthSecondary(String),
     /// Submit the sign-in form.
@@ -833,7 +837,7 @@ impl Session {
             store,
             config,
             clock,
-            auth: AuthState::default(),
+            auth: AuthState::new(config.sign_in),
             sidebar: SidebarState::default(),
             timeline: TimelineState::default(),
             composer: ComposerState::default(),
@@ -1020,6 +1024,11 @@ impl Session {
                 fx.send(cmd);
             }
             Action::SetAuthInput(text) => self.auth.set_input(text),
+            Action::SetAuthCallingCode(text) => {
+                if self.auth.set_calling_code(&text) {
+                    fx.focus = Some(Input::Auth);
+                }
+            }
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
             Action::AuthStart => {
                 self.auth.welcome_dismissed = true;
@@ -1074,6 +1083,9 @@ impl Session {
                     }
                     self.auth.error = None;
                     fx.send(BackendCommand::Auth(answer));
+                } else if self.auth.is_split() {
+                    // `Enter` after the calling code
+                    fx.focus = Some(Input::Auth);
                 }
             }
             Action::UseQrLogin => {
@@ -1823,11 +1835,8 @@ impl Session {
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
             BackendEvent::AuthDetails(details) => {
-                if self.auth.country_iso2.is_none()
-                    && let Some(iso2) = details.country.as_deref()
-                    && let Some(country) = tgrs_core::countries::by_iso2(iso2)
-                {
-                    self.auth.country_iso2 = Some(country.iso2);
+                if let Some(iso2) = &details.country {
+                    self.auth.guess_country(iso2);
                 }
                 self.auth.details = details;
             }
@@ -1867,7 +1876,7 @@ impl Session {
             BackendEvent::LoggedOut => {
                 self.overlay = Overlay::None;
                 self.menu = None;
-                self.auth = AuthState::default();
+                self.auth = AuthState::new(self.config.sign_in);
                 self.timeline.clear_for_chat_switch();
                 self.sidebar = SidebarState::default();
                 self.composer = ComposerState::default();
@@ -2237,6 +2246,7 @@ impl Session {
         match change {
             Change::Theme(theme, skipped) => {
                 self.config.follow(theme);
+                self.auth.restyle(self.config.sign_in);
                 self.follow_qr();
                 for entry in skipped {
                     tracing::warn!("theme.toml: {entry}");

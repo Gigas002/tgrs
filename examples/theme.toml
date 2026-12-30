@@ -190,6 +190,9 @@
 # A picture (SVG, PNG, JPEG...) instead of that mark, on the cover and in QR codes; ~ is your
 # home, and a relative path is from this file's directory.
 #   logo = "~/Pictures/logo.svg"
+# joined (the phone number in one field) or split (the calling code in its own, with spaces put
+# into the rest while it is typed).
+# phone = "joined"
 # The main button is as wide as the form, and the other things to do are links under it.
 # wide_buttons = false
 # What to do with a QR code is a numbered list.

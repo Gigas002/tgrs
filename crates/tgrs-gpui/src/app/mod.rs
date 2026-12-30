@@ -106,7 +106,8 @@ pub(crate) struct Inputs {
 impl Inputs {
     fn focus_handle(&self, input: Input, cx: &App) -> FocusHandle {
         match input {
-            Input::Auth => self.auth.focus_handle(cx),
+            // The number is in one field here
+            Input::Auth | Input::AuthCallingCode => self.auth.focus_handle(cx),
             Input::AuthSecondary => self.auth_secondary.focus_handle(cx),
             Input::AuthCountrySearch => self.auth_country_search.focus_handle(cx),
             Input::ChatFilter => self.chat_filter.focus_handle(cx),
@@ -118,7 +119,7 @@ impl Inputs {
     /// Replaces the text of `input` and puts the cursor after it.
     fn set_value(&self, input: Input, text: String, window: &mut Window, cx: &mut App) {
         let state = match input {
-            Input::Auth => &self.auth,
+            Input::Auth | Input::AuthCallingCode => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
             Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,
@@ -136,7 +137,7 @@ impl Inputs {
 
     fn set_placeholder(&self, input: Input, text: String, window: &mut Window, cx: &mut App) {
         let state = match input {
-            Input::Auth => &self.auth,
+            Input::Auth | Input::AuthCallingCode => &self.auth,
             Input::AuthSecondary => &self.auth_secondary,
             Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,

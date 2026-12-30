@@ -59,9 +59,10 @@ const BACKGROUND: f32 = 1920.0;
 /// How wide the theme's logo is made: as wide as it is shown at most.
 const LOGO: f32 = 104.0;
 /// Every text box, in the order of [`Input`].
-const INPUTS: [Input; 6] = [
+const INPUTS: [Input; 7] = [
     Input::Auth,
     Input::AuthSecondary,
+    Input::AuthCallingCode,
     Input::AuthCountrySearch,
     Input::ChatFilter,
     Input::Composer,
@@ -122,6 +123,7 @@ pub(crate) const fn input_key(input: Input) -> &'static str {
     match input {
         Input::Auth => "input-auth",
         Input::AuthSecondary => "input-auth-secondary",
+        Input::AuthCallingCode => "input-auth-calling-code",
         Input::AuthCountrySearch => "input-auth-country-search",
         Input::ChatFilter => "input-chat-filter",
         Input::Composer => "input-composer",
@@ -132,6 +134,24 @@ pub(crate) const fn input_key(input: Input) -> &'static str {
 /// What Rune calls the row of a message.
 pub(crate) fn message_key(message_id: i64) -> String {
     format!("message{message_id}")
+}
+
+/// Where the caret goes when `after` takes the place of `before`, in which it was at `caret`:
+/// behind the same letters if only the spaces between them are others, as in a phone number,
+/// and at the end otherwise.
+fn caret_after(before: &str, caret: usize, after: &str) -> usize {
+    fn letters(text: &str) -> impl Iterator<Item = char> {
+        text.chars().filter(|c| *c != ' ')
+    }
+    if !letters(before).eq(letters(after)) {
+        return after.len();
+    }
+    let behind = before.get(..caret).map_or(0, |text| letters(text).count());
+    let mut ends = after.char_indices().filter(|(_, c)| *c != ' ');
+    match behind.checked_sub(1).and_then(|last| ends.nth(last)) {
+        Some((at, letter)) => at + letter.len_utf8(),
+        None => 0,
+    }
 }
 
 /// A press handler that runs `action`.
@@ -203,10 +223,10 @@ impl TelegramApp {
             let text = self.text(input);
             if self.edits[input as usize].text != text {
                 let text = text.to_owned();
-                let end = text.len();
                 let edit = self.edit(input);
+                let caret = caret_after(&edit.text, edit.focus, &text);
                 edit.replace_text(text);
-                (edit.anchor, edit.focus) = (end, end);
+                (edit.anchor, edit.focus) = (caret, caret);
             }
         }
     }
@@ -228,6 +248,7 @@ impl TelegramApp {
         match input {
             Input::Auth => &session.auth.input,
             Input::AuthSecondary => &session.auth.secondary,
+            Input::AuthCallingCode => &session.auth.calling_code,
             Input::AuthCountrySearch => &session.auth.country_query,
             Input::ChatFilter => &session.sidebar.filter,
             Input::Composer => &session.composer.text,
@@ -273,6 +294,7 @@ impl TelegramApp {
         let (typed, enter): (Typed, Option<Action>) = match input {
             Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
             Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
+            Input::AuthCallingCode => (Action::SetAuthCallingCode, Some(Action::SubmitAuth)),
             Input::AuthCountrySearch => (Action::SetAuthCountryQuery, None),
             Input::ChatFilter => (Action::SetChatFilter, None),
             Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),

@@ -19,7 +19,7 @@ use tgrs_rune_ui::{
     atoms::{
         button::{ButtonKind, icon_button, link, text_button, wide_button},
         label::paragraph,
-        text_box::Look,
+        text_box::{Look, select},
     },
     icons::icon,
     molecules::{cover::cover, row::two_line_row},
@@ -117,7 +117,14 @@ impl TelegramApp {
         if let Some(country) = &vm.country {
             self.add_country_picker(&mut form, country);
         }
-        if vm.show_input {
+        if let Some(name) = vm.country.as_ref().and_then(|country| country.calling_code) {
+            /// Width of the calling code, and of the space after it.
+            const CODE: (f32, f32) = (64.0, 11.0);
+            let code = self.text_box(Input::AuthCallingCode, name, Look::Short);
+            let number = self.text_box(Input::Auth, vm.placeholder, Look::AfterShort);
+            let code = col().w(CODE.0).shrink_by(0.0).child(code);
+            form.push(row().gap(CODE.1).child(code).child(number.grow(1.0)));
+        } else if vm.show_input {
             let look = if vm.secret {
                 Look::Secret {
                     shown: self.show_secret,
@@ -150,8 +157,14 @@ impl TelegramApp {
     }
 
     fn add_country_picker(&self, form: &mut Vec<El>, country: &CountryPickerVm) {
+        let chosen = country.selected_label.clone();
+        let button = if country.calling_code.is_some() {
+            select(chosen, Icon::Expand.path())
+        } else {
+            text_button(chosen, ButtonKind::Plain)
+        };
         form.push(
-            text_button(country.selected_label.clone(), ButtonKind::Plain)
+            button
                 .key("country-toggle")
                 .on_press(run(Action::ToggleAuthCountryPicker)),
         );
