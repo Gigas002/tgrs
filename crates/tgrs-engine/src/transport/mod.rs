@@ -557,6 +557,47 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         is_media_click: bool,
     ) -> BoxFuture<'_, Result<(), ClientError>>;
 
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute, `>= MUTE_FOREVER` = mute forever).
+    #[cfg(feature = "timed-ttl")]
+    fn mute_chat_for(
+        &self,
+        chat_id: i64,
+        duration_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Sets a chat's per-chat auto-delete message timer (`0` disables auto-delete).
+    #[cfg(feature = "timed-ttl")]
+    fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Gets the global default auto-delete timer for new chats (seconds).
+    #[cfg(feature = "timed-ttl")]
+    fn get_default_auto_delete_time(&self) -> BoxFuture<'_, Result<i32, ClientError>>;
+
+    /// Sets the global default auto-delete timer for new chats (seconds).
+    #[cfg(feature = "timed-ttl")]
+    fn set_default_auto_delete_time(&self, ttl_secs: i32)
+    -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Gets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    fn get_account_ttl_days(&self) -> BoxFuture<'_, Result<i32, ClientError>>;
+
+    /// Sets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    fn set_account_ttl_days(&self, days: i32) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>>;
+
     /// Downloads one chunk of `file_id` starting at `offset`.
     fn download_file_chunk(
         &self,
@@ -997,6 +1038,49 @@ impl MtprotoTransport for UnwiredTransport {
         _message_id: i64,
         _is_media_click: bool,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn mute_chat_for(
+        &self,
+        _chat_id: i64,
+        _duration_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn set_chat_auto_delete_time(
+        &self,
+        _chat_id: i64,
+        _ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn get_default_auto_delete_time(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn set_default_auto_delete_time(
+        &self,
+        _ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn get_account_ttl_days(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn set_account_ttl_days(&self, _days: i32) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "timed-ttl")]
+    fn get_message_read_participants(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn download_file_chunk(

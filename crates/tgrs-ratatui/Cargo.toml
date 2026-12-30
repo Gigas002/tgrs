@@ -48,6 +48,8 @@ sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
 # Enable SHA-256 verified Telegram CDN file downloads inside `tgrs-engine`.
 cdn = ["tgrs-app/cdn", "tgrs-client/cdn"]
+# Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
+timed-ttl = ["tgrs-app/timed-ttl", "tgrs-client/timed-ttl"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }

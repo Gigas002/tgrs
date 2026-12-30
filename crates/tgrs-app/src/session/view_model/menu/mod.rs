@@ -108,6 +108,19 @@ impl Session {
         if let Some(profile) = (chat_id != 0).then(|| op(ChatOp::Profile)) {
             items.push(item(Some(Icon::Info), t!("menu-view-profile"), profile));
         }
+        #[cfg(feature = "timed-ttl")]
+        if chat_id != 0 {
+            items.push(item(
+                Some(Icon::BellOff),
+                t!("menu-mute-for"),
+                op(ChatOp::TimedMute),
+            ));
+            items.push(item(
+                Some(Icon::Lock),
+                t!("menu-auto-delete"),
+                op(ChatOp::AutoDelete),
+            ));
+        }
         for command in ChatCommand::ALL {
             if command.unavailable(&st).is_some() {
                 continue;
@@ -296,6 +309,14 @@ impl Session {
                 Some(Icon::Info),
                 t!("menu-report"),
                 op(MessageOp::Report),
+            ));
+        }
+        #[cfg(feature = "timed-ttl")]
+        if self.is_own(msg) {
+            items.push(item(
+                Some(Icon::Eye),
+                t!("menu-seen-by"),
+                op(MessageOp::SeenBy),
             ));
         }
         items.extend([

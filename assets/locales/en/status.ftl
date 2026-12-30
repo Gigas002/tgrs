@@ -31,6 +31,8 @@ account-unblocked = { $name }: unblocked
 account-cant-unblock = Can't unblock { $name }: { $error }
 account-cant-change-read-time = Can't change Read time: { $error }
 account-cant-change = Can't change { $setting }: { $error }
+ttl-updated = Timer updated
+ttl-failed = Can't update timer: { $error }
 
 ## chats
 

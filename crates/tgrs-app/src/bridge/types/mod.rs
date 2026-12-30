@@ -344,6 +344,39 @@ pub enum BackendCommand {
     SetPrivacyRules(PrivacySetting, PrivacyRules),
     /// Load notification settings.
     LoadNotificationSettings(Option<i64>),
+    /// Mute `chat_id` for a specific duration (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    MuteChatFor {
+        /// Target chat id.
+        chat_id: i64,
+        /// Mute duration in seconds (`0` = unmute).
+        duration_secs: i32,
+    },
+    /// Set per-chat auto-delete timer in seconds (`0` disables).
+    #[cfg(feature = "timed-ttl")]
+    SetChatAutoDelete {
+        /// Target chat id.
+        chat_id: i64,
+        /// Timer in seconds.
+        ttl_secs: i32,
+    },
+    /// Load global default auto-delete TTL and account self-destruct TTL.
+    #[cfg(feature = "timed-ttl")]
+    LoadTtlSettings,
+    /// Set global default auto-delete TTL in seconds (`0` disables).
+    #[cfg(feature = "timed-ttl")]
+    SetDefaultAutoDelete(i32),
+    /// Set account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    SetAccountTtlDays(i32),
+    /// Fetch members who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    LoadReadParticipants {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+    },
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -550,5 +583,23 @@ pub enum BackendEvent {
         query: String,
         /// Error message.
         message: String,
+    },
+    /// Global auto-delete & account self-destruct TTL settings loaded.
+    #[cfg(feature = "timed-ttl")]
+    TtlSettingsLoaded {
+        /// Default auto-delete timer for new chats, in seconds.
+        default_auto_delete_secs: i32,
+        /// Account self-destruct inactivity period, in days.
+        account_ttl_days: i32,
+    },
+    /// Read-receipt participants loaded for an outgoing message.
+    #[cfg(feature = "timed-ttl")]
+    ReadParticipantsLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Users who read the message and when.
+        participants: Vec<tgrs_core::model::ReadParticipant>,
     },
 }

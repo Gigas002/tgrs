@@ -16,6 +16,8 @@ turso = ["dep:turso"]
 sponsored-messages = []
 # Enable SHA-256 verified Telegram CDN file downloads (`upload.File::CdnRedirect`).
 cdn = ["grammers-client/cdn", "grammers-crypto/cdn"]
+# Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
+timed-ttl = []
 
 [dependencies]
 base64.workspace = true

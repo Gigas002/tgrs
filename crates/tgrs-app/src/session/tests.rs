@@ -1072,3 +1072,67 @@ fn composer_autocomplete_link_preview_send_shortcut_and_send_as_polish_work() {
             if paths == &vec!["/tmp/b.jpg".to_owned(), "/tmp/a.jpg".to_owned()]
     ));
 }
+
+#[cfg(feature = "timed-ttl")]
+#[test]
+fn timed_ttl_feature_wires_mute_auto_delete_account_ttl_and_seen_by() {
+    let mut h = Harness::new();
+
+    // Chat TimedMute & AutoDelete pickers.
+    h.act(Action::Chat(ChatOp::TimedMute, CHAT_ALICE));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 5);
+    let fx = h.act(d.rows[0].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::MuteChatFor {
+            chat_id: CHAT_ALICE,
+            duration_secs: 3_600,
+        }]
+    ));
+
+    h.act(Action::Chat(ChatOp::AutoDelete, CHAT_ALICE));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 4);
+    let fx = h.act(d.rows[1].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SetChatAutoDelete {
+            chat_id: CHAT_ALICE,
+            ttl_secs: 86_400,
+        }]
+    ));
+
+    // Global TTL & Account Self-Destruct settings.
+    let fx = h.act(Action::Open(Open::TtlSettings));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadTtlSettings]
+    ));
+    h.act(Action::Backend(BackendEvent::TtlSettingsLoaded {
+        default_auto_delete_secs: 86_400,
+        account_ttl_days: 365,
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 10);
+
+    // Message Seen-By list.
+    let fx = h.act(Action::Message(MessageOp::SeenBy, 3));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadReadParticipants {
+            chat_id: CHAT_ALICE,
+            message_id: 3,
+        }]
+    ));
+    h.act(Action::Backend(BackendEvent::ReadParticipantsLoaded {
+        chat_id: CHAT_ALICE,
+        message_id: 3,
+        participants: vec![tgrs_core::model::ReadParticipant {
+            user_id: CHAT_ALICE,
+            read_date: 1_797_314_500,
+        }],
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+}

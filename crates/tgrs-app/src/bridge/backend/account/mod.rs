@@ -175,6 +175,81 @@ impl Backend {
                 self.emit(BackendEvent::ProfileSaved);
                 self.changed(true, true);
             }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::MuteChatFor {
+                chat_id,
+                duration_secs,
+            } => {
+                match requests.mute_chat_for(chat_id, duration_secs).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+                self.changed(true, false);
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::SetChatAutoDelete { chat_id, ttl_secs } => {
+                match requests.set_chat_auto_delete_time(chat_id, ttl_secs).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadTtlSettings => {
+                let default_auto_delete_secs =
+                    requests.get_default_auto_delete_time().await.unwrap_or(0);
+                let account_ttl_days = requests.get_account_ttl_days().await.unwrap_or(180);
+                self.emit(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs,
+                    account_ttl_days,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::SetDefaultAutoDelete(ttl_secs) => {
+                match requests.set_default_auto_delete_time(ttl_secs).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+                let default_auto_delete_secs = requests
+                    .get_default_auto_delete_time()
+                    .await
+                    .unwrap_or(ttl_secs);
+                let account_ttl_days = requests.get_account_ttl_days().await.unwrap_or(180);
+                self.emit(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs,
+                    account_ttl_days,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::SetAccountTtlDays(days) => {
+                match requests.set_account_ttl_days(days).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+                let default_auto_delete_secs =
+                    requests.get_default_auto_delete_time().await.unwrap_or(0);
+                let account_ttl_days = requests.get_account_ttl_days().await.unwrap_or(days);
+                self.emit(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs,
+                    account_ttl_days,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadReadParticipants {
+                chat_id,
+                message_id,
+            } => {
+                match requests
+                    .get_message_read_participants(chat_id, message_id)
+                    .await
+                {
+                    Ok(participants) => self.emit(BackendEvent::ReadParticipantsLoaded {
+                        chat_id,
+                        message_id,
+                        participants,
+                    }),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+            }
             other => tracing::error!("no request for {other:?}"),
         }
     }

@@ -3882,6 +3882,148 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "timed-ttl")]
+    fn mute_chat_for(
+        &self,
+        chat_id: i64,
+        duration_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let peer = tl::enums::InputNotifyPeer::Peer(tl::types::InputNotifyPeer {
+                peer: self.resolve_input_peer(chat_id),
+            });
+            let mute_until = if duration_secs <= 0 {
+                0
+            } else if duration_secs == tgrs_core::model::MUTE_FOREVER {
+                i32::MAX
+            } else {
+                (unix_now() as i32).saturating_add(duration_secs)
+            };
+            client
+                .invoke(&tl::functions::account::UpdateNotifySettings {
+                    peer,
+                    settings: tl::enums::InputPeerNotifySettings::Settings(
+                        tl::types::InputPeerNotifySettings {
+                            show_previews: None,
+                            silent: Some(duration_secs > 0),
+                            mute_until: Some(mute_until),
+                            sound: None,
+                            stories_muted: None,
+                            stories_hide_sender: None,
+                            stories_sound: None,
+                        },
+                    ),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::SetHistoryTtl {
+                    peer: self.resolve_input_peer(chat_id),
+                    period: ttl_secs.max(0),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_default_auto_delete_time(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::DefaultHistoryTtl::Ttl(ttl) = client
+                .invoke(&tl::functions::messages::GetDefaultHistoryTtl {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(ttl.period)
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_default_auto_delete_time(
+        &self,
+        ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::SetDefaultHistoryTtl {
+                    period: ttl_secs.max(0),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_account_ttl_days(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::AccountDaysTtl::Ttl(ttl) = client
+                .invoke(&tl::functions::account::GetAccountTtl {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(ttl.days)
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_account_ttl_days(&self, days: i32) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::SetAccountTtl {
+                    ttl: tl::enums::AccountDaysTtl::Ttl(tl::types::AccountDaysTtl {
+                        days: days.max(30),
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let list = client
+                .invoke(&tl::functions::messages::GetMessageReadParticipants {
+                    peer: self.resolve_input_peer(chat_id),
+                    msg_id: message_id as i32,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(list
+                .into_iter()
+                .map(
+                    |tl::enums::ReadParticipantDate::Date(r)| tgrs_core::model::ReadParticipant {
+                        user_id: r.user_id,
+                        read_date: r.date,
+                    },
+                )
+                .collect())
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

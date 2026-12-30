@@ -249,6 +249,36 @@ pub enum Overlay {
         /// The sponsored message.
         message: SponsoredMessage,
     },
+    /// Pick a timed mute duration (`1h`, `8h`, `2d`, `Forever`, `Unmute`).
+    #[cfg(feature = "timed-ttl")]
+    TimedMutePicker {
+        /// Chat to mute/unmute.
+        chat_id: i64,
+    },
+    /// Pick a per-chat auto-delete timer (`Off`, `1d`, `1w`, `1m`).
+    #[cfg(feature = "timed-ttl")]
+    ChatAutoDeletePicker {
+        /// Chat whose history TTL to update.
+        chat_id: i64,
+    },
+    /// Global default auto-delete timer and account self-destruct inactivity TTL.
+    #[cfg(feature = "timed-ttl")]
+    TtlSettings {
+        /// Current default auto-delete timer (seconds); `None` while loading.
+        default_auto_delete_secs: Option<i32>,
+        /// Current account self-destruct inactivity period (days); `None` while loading.
+        account_ttl_days: Option<i32>,
+    },
+    /// List of group members who have read a sent message.
+    #[cfg(feature = "timed-ttl")]
+    ReadBy {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Loaded read participants; `None` while loading.
+        participants: Option<Vec<tgrs_core::model::ReadParticipant>>,
+    },
 }
 
 impl Overlay {

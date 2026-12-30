@@ -24,6 +24,11 @@ sponsored-messages = [
     "tgrs-tdlib?/sponsored-messages",
     "tgrs-engine?/sponsored-messages",
 ]
+# Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
+timed-ttl = [
+    "tgrs-tdlib?/timed-ttl",
+    "tgrs-engine?/timed-ttl",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.4" }

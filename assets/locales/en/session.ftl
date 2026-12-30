@@ -248,6 +248,14 @@ drawer-blocked-users = Blocked users
 drawer-nobody-is-blocked = Nobody is blocked
 drawer-unblock = Unblock
 drawer-privacy-security = Privacy & security
+drawer-ttl-settings = Auto-delete & Account TTL
+drawer-ttl-settings-hint = Global auto-delete timer and account self-destruct inactivity period
+drawer-mute-duration = Mute notifications for…
+drawer-chat-auto-delete = Chat auto-delete timer
+drawer-global-auto-delete = Global auto-delete: { $label }
+drawer-account-ttl = If away for: { $label }
+drawer-seen-by = Seen by
+drawer-seen-by-none = No read receipts yet
 drawer-show-read-date = Show read date
 drawer-notifications = Notifications
 drawer-menu = Menu
@@ -293,6 +301,9 @@ drawer-members = MEMBERS · { $count }
 ## menu
 
 menu-view-profile = View profile
+menu-mute-for = Mute for…
+menu-auto-delete = Auto-delete timer…
+menu-seen-by = Seen by…
 menu-once-more-to-confirm = Once more to confirm: { $label }
 menu-move-pinned-up = Move pinned up
 menu-move-pinned-down = Move pinned down

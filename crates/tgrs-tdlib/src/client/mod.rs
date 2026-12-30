@@ -2021,6 +2021,95 @@ impl Requests {
         .await
         .client_err()
     }
+
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn mute_chat_for(&self, chat_id: i64, duration_secs: i32) -> Result<(), TdError> {
+        let enums::Chat::Chat(chat) = functions::get_chat(chat_id, self.client_id)
+            .await
+            .client_err()?;
+        let mut settings = chat.notification_settings;
+        settings.use_default_mute_for = false;
+        settings.mute_for = duration_secs.max(0);
+        functions::set_chat_notification_settings(chat_id, settings, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Sets per-chat auto-delete TTL (seconds; `0` disables).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> Result<(), TdError> {
+        functions::set_chat_message_auto_delete_time(chat_id, ttl_secs.max(0), self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Gets global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_default_auto_delete_time(&self) -> Result<i32, TdError> {
+        let enums::MessageAutoDeleteTime::MessageAutoDeleteTime(t) =
+            functions::get_default_message_auto_delete_time(self.client_id)
+                .await
+                .client_err()?;
+        Ok(t.time)
+    }
+
+    /// Sets global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_default_auto_delete_time(&self, ttl_secs: i32) -> Result<(), TdError> {
+        functions::set_default_message_auto_delete_time(
+            tdlib_rs::types::MessageAutoDeleteTime {
+                time: ttl_secs.max(0),
+            },
+            self.client_id,
+        )
+        .await
+        .client_err()
+    }
+
+    /// Gets account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_account_ttl_days(&self) -> Result<i32, TdError> {
+        let enums::AccountTtl::AccountTtl(t) = functions::get_account_ttl(self.client_id)
+            .await
+            .client_err()?;
+        Ok(t.days)
+    }
+
+    /// Sets account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_account_ttl_days(&self, days: i32) -> Result<(), TdError> {
+        functions::set_account_ttl(
+            tdlib_rs::types::AccountTtl { days: days.max(30) },
+            self.client_id,
+        )
+        .await
+        .client_err()
+    }
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ReadParticipant>, TdError> {
+        let enums::MessageViewers::MessageViewers(v) =
+            functions::get_message_viewers(chat_id, message_id, self.client_id)
+                .await
+                .client_err()?;
+        Ok(v.viewers
+            .into_iter()
+            .map(|r| tgrs_core::model::ReadParticipant {
+                user_id: r.user_id,
+                read_date: r.view_date,
+            })
+            .collect())
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

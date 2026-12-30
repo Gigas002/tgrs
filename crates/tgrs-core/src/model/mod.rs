@@ -31,6 +31,8 @@ pub mod td_enums;
 /// Forum topics.
 pub mod topic;
 pub mod transfer;
+/// Timed mute, message auto-delete TTL, account self-destruct TTL, and read participants.
+pub mod ttl;
 /// Backend-neutral user and presence types.
 pub mod user;
 pub mod username;
@@ -81,5 +83,6 @@ pub use td_enums::{
 };
 pub use topic::{MessageTopicRef, TopicEntry, TopicInfoUpdate, TopicStateUpdate};
 pub use transfer::{FileProgress, Transfer, TransferPurpose, TransferState};
+pub use ttl::{AccountTtlDays, AutoDeleteTtl, MuteDuration, ReadParticipant};
 pub use user::{UserFullRecord, UserKind, UserRecord, UserStatusKind};
 pub use username::parse_username;

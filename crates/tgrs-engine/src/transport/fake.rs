@@ -1301,6 +1301,74 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { res })
     }
 
+    #[cfg(feature = "timed-ttl")]
+    fn mute_chat_for(
+        &self,
+        chat_id: i64,
+        duration_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            if let Some(chat) = state.chats.get_mut(&chat_id) {
+                chat.is_muted = duration_secs > 0;
+            }
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_chat_auto_delete_time(
+        &self,
+        _chat_id: i64,
+        _ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_default_auto_delete_time(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| 0);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_default_auto_delete_time(
+        &self,
+        _ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_account_ttl_days(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| 180);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_account_ttl_days(&self, _days: i32) -> BoxFuture<'_, Result<(), ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_message_read_participants(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| Vec::new());
+        Box::pin(async move { res })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

@@ -2306,6 +2306,131 @@ impl Requests {
             )
             .await
     }
+
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn mute_chat_for(&self, chat_id: i64, duration_secs: i32) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.updateNotifySettings",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.mute_chat_for(chat_id, duration_secs).await }
+                },
+            )
+            .await?;
+        let outcome = self
+            .shared
+            .applier
+            .apply(EngineUpdate::ChatMuted {
+                chat_id,
+                is_muted: duration_secs > 0,
+            })
+            .await?;
+        self.shared.settle(outcome).await;
+        Ok(())
+    }
+
+    /// Sets per-chat auto-delete TTL (seconds; `0` disables).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("messages.setHistoryTTL", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.set_chat_auto_delete_time(chat_id, ttl_secs).await }
+            })
+            .await
+    }
+
+    /// Gets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_default_auto_delete_time(&self) -> Result<i32, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getDefaultHistoryTTL",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_default_auto_delete_time().await }
+                },
+            )
+            .await
+    }
+
+    /// Sets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_default_auto_delete_time(&self, ttl_secs: i32) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.setDefaultHistoryTTL",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.set_default_auto_delete_time(ttl_secs).await }
+                },
+            )
+            .await
+    }
+
+    /// Gets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_account_ttl_days(&self) -> Result<i32, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.getAccountTTL", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.get_account_ttl_days().await }
+            })
+            .await
+    }
+
+    /// Sets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_account_ttl_days(&self, days: i32) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.setAccountTTL", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.set_account_ttl_days(days).await }
+            })
+            .await
+    }
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ReadParticipant>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getMessageReadParticipants",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_message_read_participants(chat_id, message_id).await }
+                },
+            )
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

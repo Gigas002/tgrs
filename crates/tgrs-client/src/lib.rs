@@ -891,6 +891,56 @@ impl Requests {
             click_sponsored_message(chat_id, message_id, is_media_click)
         )
     }
+
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn mute_chat_for(&self, chat_id: i64, duration_secs: i32) -> Result<(), ClientError> {
+        delegate_req_result!(self, mute_chat_for(chat_id, duration_secs))
+    }
+
+    /// Sets per-chat auto-delete TTL (seconds; `0` disables).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, set_chat_auto_delete_time(chat_id, ttl_secs))
+    }
+
+    /// Gets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_default_auto_delete_time(&self) -> Result<i32, ClientError> {
+        delegate_req_result!(self, get_default_auto_delete_time())
+    }
+
+    /// Sets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_default_auto_delete_time(&self, ttl_secs: i32) -> Result<(), ClientError> {
+        delegate_req_result!(self, set_default_auto_delete_time(ttl_secs))
+    }
+
+    /// Gets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_account_ttl_days(&self) -> Result<i32, ClientError> {
+        delegate_req_result!(self, get_account_ttl_days())
+    }
+
+    /// Sets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_account_ttl_days(&self, days: i32) -> Result<(), ClientError> {
+        delegate_req_result!(self, set_account_ttl_days(days))
+    }
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ReadParticipant>, ClientError> {
+        delegate_req_result!(self, get_message_read_participants(chat_id, message_id))
+    }
 }
 
 #[derive(Debug, Clone)]

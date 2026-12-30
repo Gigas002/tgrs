@@ -1018,6 +1018,94 @@ impl Session {
                 }
                 d
             }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::TimedMutePicker { chat_id } => {
+                let mut d = DrawerVm::titled(t!("drawer-mute-duration"));
+                for preset in tgrs_core::model::MuteDuration::ALL {
+                    d.rows.push(DrawerRow::new(
+                        preset.label(),
+                        "",
+                        cmd(BackendCommand::MuteChatFor {
+                            chat_id: *chat_id,
+                            duration_secs: preset.seconds(),
+                        }),
+                    ));
+                }
+                d
+            }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::ChatAutoDeletePicker { chat_id } => {
+                let mut d = DrawerVm::titled(t!("drawer-chat-auto-delete"));
+                for preset in tgrs_core::model::AutoDeleteTtl::ALL {
+                    d.rows.push(DrawerRow::new(
+                        preset.label(),
+                        "",
+                        cmd(BackendCommand::SetChatAutoDelete {
+                            chat_id: *chat_id,
+                            ttl_secs: preset.seconds(),
+                        }),
+                    ));
+                }
+                d
+            }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::TtlSettings {
+                default_auto_delete_secs,
+                account_ttl_days,
+            } => {
+                let mut d = DrawerVm::titled(t!("drawer-ttl-settings"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
+                match (default_auto_delete_secs, account_ttl_days) {
+                    (None, _) | (_, None) => d.notice = Some(t!("drawer-loading").to_owned()),
+                    (Some(cur_del), Some(cur_days)) => {
+                        for preset in tgrs_core::model::AutoDeleteTtl::ALL {
+                            d.rows.push(DrawerRow::toggle(
+                                t!("drawer-global-auto-delete", label = preset.label()),
+                                "",
+                                *cur_del == preset.seconds(),
+                                Action::Command(BackendCommand::SetDefaultAutoDelete(
+                                    preset.seconds(),
+                                )),
+                            ));
+                        }
+                        for preset in tgrs_core::model::AccountTtlDays::ALL {
+                            d.rows.push(DrawerRow::toggle(
+                                t!("drawer-account-ttl", label = preset.label()),
+                                "",
+                                *cur_days == preset.days(),
+                                Action::Command(BackendCommand::SetAccountTtlDays(preset.days())),
+                            ));
+                        }
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::ReadBy { participants, .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-seen-by"));
+                match participants {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-seen-by-none").to_owned());
+                    }
+                    Some(list) => {
+                        for p in list {
+                            let name = self
+                                .store
+                                .sender_name(tgrs_core::model::TdMessageSender::User(p.user_id))
+                                .unwrap_or_else(|| format!("User #{}", p.user_id));
+                            d.rows.push(DrawerRow::new(
+                                name,
+                                format_short_timestamp(p.read_date),
+                                None,
+                            ));
+                        }
+                    }
+                }
+                d
+            }
         })
     }
 
@@ -1143,6 +1231,13 @@ impl Session {
                         t!("drawer-active-sessions"),
                         t!("drawer-view-and-terminate-devices"),
                         open(Open::Sessions),
+                    ),
+                    #[cfg(feature = "timed-ttl")]
+                    DrawerRow::with_icon(
+                        Icon::Lock,
+                        t!("drawer-ttl-settings"),
+                        t!("drawer-ttl-settings-hint"),
+                        open(Open::TtlSettings),
                     ),
                 ];
                 d

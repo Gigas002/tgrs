@@ -196,6 +196,27 @@ pub async fn run_demo_backend(
             BackendCommand::SaveProfile(_) => {
                 let _ = ev_tx.send(BackendEvent::ProfileSaved);
             }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadTtlSettings => {
+                let _ = ev_tx.send(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs: 0,
+                    account_ttl_days: 180,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadReadParticipants {
+                chat_id,
+                message_id,
+            } => {
+                let _ = ev_tx.send(BackendEvent::ReadParticipantsLoaded {
+                    chat_id,
+                    message_id,
+                    participants: vec![tgrs_core::model::ReadParticipant {
+                        user_id: CHAT_ALICE,
+                        read_date: 1_797_314_500,
+                    }],
+                });
+            }
             BackendCommand::JumpToMessage(message_id) => {
                 let _ = ev_tx.send(BackendEvent::JumpToMessage {
                     chat_id: store.open_chat_id_i64(),

@@ -180,6 +180,12 @@ pub enum ChatOp {
     MovePin(bool),
     /// Open its profile.
     Profile,
+    /// Open the timed mute picker (`1h` / `8h` / `2d` / `Forever` / `Unmute`).
+    #[cfg(feature = "timed-ttl")]
+    TimedMute,
+    /// Open the per-chat auto-delete timer picker.
+    #[cfg(feature = "timed-ttl")]
+    AutoDelete,
 }
 
 /// Something done to a message.
@@ -233,6 +239,9 @@ pub enum MessageOp {
     Report,
     /// Delete it, for everyone too when `true`.
     Delete(bool),
+    /// Inspect members who read this outgoing message.
+    #[cfg(feature = "timed-ttl")]
+    SeenBy,
 }
 
 /// An overlay to open.
@@ -264,6 +273,9 @@ pub enum Open {
     BlockedList,
     /// Privacy settings.
     Privacy,
+    /// Global auto-delete & account self-destruct TTL settings.
+    #[cfg(feature = "timed-ttl")]
+    TtlSettings,
     /// Notification settings (of a chat, or the defaults).
     NotificationSettings(Option<i64>),
     /// Open a chat by `@username`.
@@ -1823,6 +1835,37 @@ impl Session {
                 query,
                 message,
             } => self.composer.inline_failed(&bot_username, &query, message),
+            #[cfg(feature = "timed-ttl")]
+            BackendEvent::TtlSettingsLoaded {
+                default_auto_delete_secs,
+                account_ttl_days,
+            } => {
+                if let Overlay::TtlSettings {
+                    default_auto_delete_secs: d,
+                    account_ttl_days: a,
+                } = &mut self.overlay
+                {
+                    *d = Some(default_auto_delete_secs);
+                    *a = Some(account_ttl_days);
+                }
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendEvent::ReadParticipantsLoaded {
+                chat_id,
+                message_id,
+                participants,
+            } => {
+                if let Overlay::ReadBy {
+                    chat_id: cid,
+                    message_id: mid,
+                    participants: list,
+                } = &mut self.overlay
+                    && *cid == chat_id
+                    && *mid == message_id
+                {
+                    *list = Some(participants);
+                }
+            }
         }
     }
 
@@ -2374,6 +2417,14 @@ impl Session {
             ChatOp::Run(command) => fx.send(BackendCommand::Chat { command, chat_id }),
             ChatOp::MovePin(up) => fx.send(BackendCommand::MovePinnedChat { chat_id, up }),
             ChatOp::Profile => self.open(Open::Profile(chat_id), fx),
+            #[cfg(feature = "timed-ttl")]
+            ChatOp::TimedMute => {
+                self.overlay = Overlay::TimedMutePicker { chat_id };
+            }
+            #[cfg(feature = "timed-ttl")]
+            ChatOp::AutoDelete => {
+                self.overlay = Overlay::ChatAutoDeletePicker { chat_id };
+            }
         }
     }
 
@@ -2579,6 +2630,20 @@ impl Session {
                     });
                 }
             }
+            #[cfg(feature = "timed-ttl")]
+            MessageOp::SeenBy => {
+                if chat_id != 0 {
+                    self.overlay = Overlay::ReadBy {
+                        chat_id,
+                        message_id,
+                        participants: None,
+                    };
+                    fx.send(BackendCommand::LoadReadParticipants {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
         }
     }
 
@@ -2739,6 +2804,14 @@ impl Session {
             Open::Privacy => {
                 self.overlay = Overlay::PrivacySettings { settings: None };
                 fx.send(BackendCommand::LoadPrivacy);
+            }
+            #[cfg(feature = "timed-ttl")]
+            Open::TtlSettings => {
+                self.overlay = Overlay::TtlSettings {
+                    default_auto_delete_secs: None,
+                    account_ttl_days: None,
+                };
+                fx.send(BackendCommand::LoadTtlSettings);
             }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
