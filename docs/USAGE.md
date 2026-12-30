@@ -281,7 +281,9 @@ User keybindings in `keymap.toml` are merged over the defaults: binding a comman
 
 `theme.toml` is the look and the layout of every frontend. [`examples/theme.toml`](../examples/theme.toml) lists every entry with its default; an invalid one is skipped with a warning in the log. Copy a whole theme to `theme.toml`, or name its file with `--theme`. Every frontend applies the file within a second of saving it and says so in the status bar; one that isn't valid TOML changes nothing.
 
-The graphical frontends look like Telegram Desktop's Night theme until it says otherwise:
+`base = "tdesktop"`, on the first line, starts from a look closer to Telegram Desktop's instead of tgrs's own ([`assets/themes/tdesktop.toml`](../assets/themes/tdesktop.toml)). Both are made of the same entries, so everything the file sets after it goes over the base: take all of a look, or only parts.
+
+The graphical frontends have the colors of Telegram Desktop's Night theme until it says otherwise:
 
 ```toml
 [palette]

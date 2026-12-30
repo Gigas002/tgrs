@@ -8,9 +8,12 @@ pub mod panels;
 pub mod reader;
 pub mod watch;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
-use tgrs_assets::Tokens;
+use tgrs_assets::{THEMES, Tokens};
 
 use crate::{
     config::{ConfigError, read_toml},
@@ -43,6 +46,18 @@ const SECTIONS: [&str; 9] = [
     "buttons",
     "panels",
 ];
+
+/// The name of the look that needs no base.
+const OWN: &str = "tgrs";
+
+/// What `base` can name, but for [`OWN`].
+static BASES: LazyLock<Vec<(&str, toml::Table)>> = LazyLock::new(|| {
+    let read = |(name, theme): (&'static str, &str)| {
+        let theme = theme.parse().expect("the built-in themes are tested");
+        (name, theme)
+    };
+    THEMES.into_iter().map(read).collect()
+});
 
 /// The size of a message's text, in logical pixels.
 const FONT_SIZE: f32 = 14.0;
@@ -158,46 +173,61 @@ pub fn load(path: &Path, home: &Path) -> Result<Option<(Theme, Vec<String>)>, Co
 
 /// The theme of a `theme.toml`'s contents, with a warning for each entry skipped. Paths in
 /// it are relative to `dir`, and `~` is `home`.
+///
+/// Its `base` is read first, entry by entry like the file itself: what the file doesn't
+/// say, or says wrong, is as the base has it.
 pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>) {
     let mut reader = Reader::default();
     let mut theme = Theme::default();
-    let section = |reader: &mut Reader, name: &str| {
-        file.get(name).and_then(|value| reader.table(name, value))
+    let base = file.get("base").and_then(|name| {
+        let own = std::iter::once((OWN, None));
+        let bases = BASES.iter().map(|(name, table)| (*name, Some(table)));
+        reader.choice("base", name, &own.chain(bases).collect::<Vec<_>>())?
+    });
+    let layers: Vec<&toml::Table> = base.into_iter().chain([file]).collect();
+    let section = |reader: &mut Reader, name: &str| -> Vec<&toml::Table> {
+        let values = layers.iter().filter_map(|layer| layer.get(name));
+        values
+            .filter_map(|value| reader.table(name, value))
+            .collect()
     };
-    if let Some(fields) = section(&mut reader, "palette") {
+    for fields in section(&mut reader, "palette") {
         reader.read_palette(fields);
     }
-    if let Some(fields) = section(&mut reader, "chat") {
+    for fields in section(&mut reader, "chat") {
         theme.chat.read(&mut reader, fields);
     }
     let fonts = section(&mut reader, "fonts");
-    let size = fonts.and_then(|fields| Fonts::read_size(&mut reader, fields));
-    theme.tokens = Tokens::new(size.unwrap_or(FONT_SIZE), theme.chat.compact);
-    if let Some(fields) = section(&mut reader, "colors") {
+    let mut size = FONT_SIZE;
+    for fields in &fonts {
+        size = Fonts::read_size(&mut reader, fields).unwrap_or(size);
+    }
+    theme.tokens = Tokens::new(size, theme.chat.compact);
+    for fields in section(&mut reader, "colors") {
         read_colors(&mut reader, fields, &mut theme.tokens);
     }
-    if let Some(fields) = section(&mut reader, "sizes") {
+    for fields in section(&mut reader, "sizes") {
         read_sizes(&mut reader, fields, &mut theme.tokens);
     }
     theme.fonts = Fonts::new(&theme.tokens);
-    if let Some(fields) = fonts {
+    for fields in fonts {
         theme.fonts.read(&mut reader, fields);
     }
-    if let Some(fields) = section(&mut reader, "controls") {
+    for fields in section(&mut reader, "controls") {
         theme.controls.read(&mut reader, fields, &theme.tokens);
     }
-    if let Some(fields) = section(&mut reader, "background") {
+    for fields in section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);
     }
-    if let Some(fields) = section(&mut reader, "buttons") {
+    for fields in section(&mut reader, "buttons") {
         theme.buttons.read(&mut reader, fields);
     }
     theme.panels = Panels::new(&theme.buttons);
-    if let Some(fields) = section(&mut reader, "panels") {
+    for fields in section(&mut reader, "panels") {
         theme.panels.read(&mut reader, fields, &theme.buttons);
     }
     for name in file.keys().map(String::as_str) {
-        if !SECTIONS.contains(&name) && !TUI_SECTIONS.contains(&name) {
+        if name != "base" && !SECTIONS.contains(&name) && !TUI_SECTIONS.contains(&name) {
             reader.skip(&format!("[{name}]"), "is unknown");
         }
     }

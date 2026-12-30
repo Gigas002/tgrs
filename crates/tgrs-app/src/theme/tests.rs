@@ -53,6 +53,38 @@ fn a_wrong_entry_costs_only_itself() {
 }
 
 #[test]
+fn a_built_in_base_is_a_theme_like_any_other() {
+    for (name, table) in BASES.iter() {
+        assert!(!table.contains_key("base"), "{name}");
+        let (theme, warnings) = parse(table, Path::new(""), Path::new(""));
+        assert_eq!(warnings, [""; 0], "{name}");
+        assert_ne!(theme, Theme::default(), "{name}");
+        assert_eq!(read(&format!("base = '{name}'")), (theme, Vec::new()));
+    }
+    assert_eq!(read("base = 'tgrs'"), (Theme::default(), Vec::new()));
+}
+
+#[test]
+fn the_file_is_laid_over_its_base() {
+    let hovered = |file: &str| {
+        let (theme, warnings) = read(file);
+        (theme.tokens.color("accent.buttonHover"), warnings.len())
+    };
+    let base = 0x3476_abff;
+    assert_eq!(hovered("base = 'tdesktop'"), (base, 0));
+    let own = "base = 'tdesktop'\n[colors]\n'accent.buttonHover' = '#010203'";
+    assert_eq!(hovered(own), (0x0102_03ff, 0));
+    // Wrong, it is as the base has it
+    let wrong = "base = 'tdesktop'\n[colors]\n'accent.buttonHover' = 'blueish'";
+    assert_eq!(hovered(wrong), (base, 1));
+
+    let (theme, warnings) = read("base = 'ios'\n[chat]\navatars = false");
+    assert!(!theme.chat.avatars);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("tgrs, tdesktop"), "{warnings:?}");
+}
+
+#[test]
 fn the_sections_of_the_tui_are_no_mistake() {
     let (_, warnings) = read("[highlight.Title]\nbold = true\n[ui.border]\npane = 'plain'");
     assert_eq!(warnings, [""; 0]);

@@ -7,6 +7,10 @@
 #
 # A color is "#RRGGBB", "#RRGGBBAA" or a name of [palette]; sizes are in logical pixels.
 
+# The look this file changes: "tgrs", or "tdesktop" for one like Telegram Desktop's. What this
+# file doesn't set is as the base has it. It has to come before every [section].
+# base = "tgrs"
+
 # Names for colors, to use below:
 # [palette]
 #   blue = "#89b4fa"

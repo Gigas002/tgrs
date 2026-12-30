@@ -122,15 +122,16 @@ impl Style {
                 "hover" => &mut self.hover,
                 "border" => &mut self.border,
                 "radius" => {
-                    self.radius = reader.number(&entry, value, 0.0, MAX);
+                    self.radius = reader.number(&entry, value, 0.0, MAX).or(self.radius);
                     continue;
                 }
                 "border_width" => {
-                    self.border_width = reader.number(&entry, value, 0.0, MAX);
+                    let width = reader.number(&entry, value, 0.0, MAX);
+                    self.border_width = width.or(self.border_width);
                     continue;
                 }
                 "padding" => {
-                    self.padding = padding(reader, &entry, value);
+                    self.padding = padding(reader, &entry, value).or(self.padding);
                     continue;
                 }
                 _ => {
@@ -138,7 +139,7 @@ impl Style {
                     continue;
                 }
             };
-            *color = reader.color(&entry, value, Some(tokens));
+            *color = reader.color(&entry, value, Some(tokens)).or(*color);
         }
     }
 }

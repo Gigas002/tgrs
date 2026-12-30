@@ -1,0 +1,5 @@
+# Telegram Desktop's look, which `base = "tdesktop"` of theme.toml lays under the user's
+# own entries. It holds nothing but entries any theme.toml can have; see examples/theme.toml.
+
+[colors]
+"accent.buttonHover" = "#3476ab"      # activeButtonBgOver
