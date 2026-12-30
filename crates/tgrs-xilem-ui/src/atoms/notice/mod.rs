@@ -10,7 +10,7 @@ use xilem::{
 use crate::{
     atoms::label::lettered,
     bubble::{Shape, bubble},
-    tokens::{Face, Theme, sides},
+    tokens::{Theme, sides},
 };
 
 /// The widest it gets.
@@ -36,7 +36,7 @@ pub fn notice<State: 'static>(
         tip: None,
     };
     let size = theme.typography.small;
-    let words = lettered(words, Face::new(None, size, false).in_lines(size * 1.25)).color(color);
+    let words = lettered(words, theme.text(size)).color(color);
     // The line is over it
     let words = sized_box(words).padding(sides([sizes.toast_x, sizes.toast_y]));
     let shadow = BoxShadow::new(palette.toast_shadow, (0.0, 2.0)).blur(Length::px(12.0));

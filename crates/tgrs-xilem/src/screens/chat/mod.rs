@@ -33,7 +33,7 @@ use tgrs_xilem_ui::{
     focus::focus_on,
     icons::svg_icon,
     molecules::{
-        action_row::action_row,
+        action_row::{ActionRow, action_row},
         strip::{Bar, banner, pinned, strip_button},
     },
     tokens::{Face, Theme, sides},
@@ -352,14 +352,13 @@ fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
             .results
             .into_iter()
             .map(|r| {
-                let secondary = (!r.description.is_empty()).then_some(r.description);
-                action_row(
-                    None,
-                    format!("[{}] {}", r.label, r.title),
-                    secondary,
-                    theme,
-                    act(Action::SendInlineResult(r.index)),
-                )
+                let row = ActionRow {
+                    icon: None,
+                    title: format!("[{}] {}", r.label, r.title),
+                    subtitle: r.description,
+                };
+                let send = act(Action::SendInlineResult(r.index));
+                action_row(row, theme, Some(send))
             })
             .collect();
         let body = sized_box(

@@ -298,4 +298,12 @@ spacing! {
     menu_icon_size = "menu.iconSize",
     /// Between an icon and its text.
     menu_icon_gap = "menu.iconGap",
+    /// A box of settings, of a search and of what else opens over the window.
+    drawer_width = "drawer.width",
+    /// Its height; 0 for that of what is in it.
+    drawer_height = "drawer.height",
+    /// Its corners.
+    drawer_radius = "drawer.radius",
+    /// From the top of the window to it; 0 for the middle.
+    drawer_top = "drawer.top",
 }

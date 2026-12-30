@@ -12,7 +12,7 @@ use xilem::{
         properties::{Dimensions, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{ZStackExt, button, flex_row, transformed, zstack},
+    view::{ZStackExt, button, flex_row, sized_box, transformed, zstack},
 };
 
 use crate::{
@@ -123,11 +123,11 @@ pub fn svg_icon_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static
 
 fn lettered_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     text: String,
+    face: Face,
     (class, fg): (&'static str, Color),
-    theme: Theme,
     on_click: F,
 ) -> impl WidgetView<State> + use<State, F> {
-    button(lettered(text, theme.faces.button).color(fg), on_click).with_class(class)
+    button(lettered(text, face).color(fg), on_click).with_class(class)
 }
 
 /// A button saying `text`; `main` for the main thing to do.
@@ -143,7 +143,7 @@ pub fn text_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         let own = theme.controls.get(Control::Button).foreground;
         ("button", own.unwrap_or(theme.palette.text_primary))
     };
-    lettered_button(text, look, theme, on_click)
+    lettered_button(text, theme.faces.button, look, on_click)
 }
 
 /// The main thing to do on a page, as wide as there is space.
@@ -217,6 +217,9 @@ pub fn corner_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     zstack((button, count)).dims(whole())
 }
 
+/// At the sides of the text of a [`chip`], and over and under it.
+pub(crate) const CHIP: [f64; 2] = [12.0, 4.0];
+
 /// A small rounded button of a group, such as a filter.
 pub fn chip<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     text: String,
@@ -224,11 +227,17 @@ pub fn chip<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     theme: Theme,
     on_click: F,
 ) -> impl WidgetView<State> + use<State, F> {
+    let style = theme.controls.get(Control::Chip);
     let look = if active {
         ("chip-active", theme.palette.accent_fg)
     } else {
-        let own = theme.controls.get(Control::Chip).foreground;
+        let own = style.foreground;
         ("chip", own.unwrap_or(theme.palette.text_primary))
     };
-    lettered_button(text, look, theme, on_click)
+    let face = theme.text(theme.typography.small);
+    let [_, around] = style.padding.unwrap_or(CHIP);
+    let line = style.line(&theme.palette).0;
+    // Masonry's buttons are higher than this if they may
+    let height = f64::from(face.line.unwrap_or_default()) + 2.0 * (around + line);
+    sized_box(lettered_button(text, face, look, on_click)).height(Length::px(height))
 }

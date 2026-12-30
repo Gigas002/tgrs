@@ -40,6 +40,11 @@ pub struct Theme {
 }
 
 impl Theme {
+    /// Text of the theme that is `size` high, in lines as high as those of the other GUIs.
+    pub fn text(&self, size: f32) -> Face {
+        Face::new(None, size, false).in_lines(size * 1.25)
+    }
+
     /// Text that is `size` high in Telegram Desktop, in lines `line` high: as much larger or
     /// smaller than normal text here as there.
     pub fn scaled(&self, size: f32, line: f32) -> Face {

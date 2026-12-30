@@ -40,6 +40,8 @@ struct How {
     around: Insets,
     /// All of them are as wide as it needs.
     widens: bool,
+    /// It isn't higher than this.
+    highest: f64,
 }
 
 impl How {
@@ -68,6 +70,7 @@ impl<State: 'static, Action: 'static> Item<State, Action> {
                 place,
                 around: Insets::ZERO,
                 widens: true,
+                highest: f64::INFINITY,
             },
         }
     }
@@ -81,6 +84,12 @@ impl<State: 'static, Action: 'static> Item<State, Action> {
     /// Only as wide as the others of its column need, if `narrow`.
     pub const fn narrowed(mut self, narrow: bool) -> Self {
         self.how.widens = !narrow;
+        self
+    }
+
+    /// Not higher than `most`.
+    pub const fn at_most(mut self, most: f64) -> Self {
+        self.how.highest = most;
         self
     }
 }
@@ -133,7 +142,7 @@ impl ArrangedWidget {
             space => width_in(ctx, child, space),
         };
         let height = ctx.length(child, LenReq::MaxContent, Axis::Vertical, Some(width));
-        Size::new(width.get(), height.get())
+        Size::new(width.get(), height.get().min(how.highest))
     }
 
     /// The same with that.

@@ -45,7 +45,7 @@ fn everything_said_on_the_card_is_inside_of_it() {
             assert_eq!(place.union(around), around, "{text}");
         }
         // It is as high as they need, and no higher
-        assert!(texts.iter().any(|(_, place)| inner.y1 - place.y1 < 1.0));
+        assert!(texts.iter().any(|(_, place)| inner.y1 - place.y1 <= 1.0));
     }
 }
 

@@ -19,7 +19,10 @@ use super::{
     control::{Control, Style, sides},
     theme::Theme,
 };
-use crate::atoms::button::{LINK_LINE, link_face};
+use crate::{
+    atoms::button::{CHIP, LINK_LINE, link_face},
+    molecules::action_row::AROUND,
+};
 
 /// The look of a button.
 #[derive(Debug, Clone, Copy)]
@@ -95,7 +98,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 24] {
         .themed(style(Control::IconButton));
     let round = theme.spacing.radius;
     let button = Look::new([14.0, 6.0], round);
-    let chip = Look::new([14.0, 6.0], theme.spacing.pill);
+    let chip = Look::new(CHIP, theme.spacing.pill);
     let tab = Look::new([10.0, 6.0], 6.0);
     let round_tab = theme.spacing.folder_radius;
     let folder = |rest: Color| {
@@ -157,7 +160,10 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 24] {
         ),
         ("tab", tab.themed(style(Control::Tab))),
         ("tab-active", tab.themed(style(Control::Tab).shape())),
-        ("action-row", Look::new([12.0, 9.0], round).filled(row)),
+        (
+            "action-row",
+            Look::new(AROUND, round).filled([clear, p.surface_hover, p.surface_hover]),
+        ),
         (
             "to-down",
             Look::new([0.0; 2], theme.spacing.pill)

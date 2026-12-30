@@ -1,7 +1,7 @@
 //! Typography label atoms (heading and muted secondary labels).
 
 use xilem::{
-    Color, FontWeight, TextAlign, WidgetView,
+    Color, TextAlign, WidgetView,
     masonry::{core::ArcStr, layout::Dim, parley::LineHeight, properties::LineBreaking},
     style::Style,
     view::{self, Label},
@@ -39,38 +39,12 @@ pub fn paragraph<State: 'static>(
         .width(Dim::Stretch)
 }
 
-/// The title of a panel.
-pub fn panel_title<State: 'static>(
-    text: String,
-    theme: Theme,
-) -> impl WidgetView<State> + use<State> {
-    lettered(text, theme.faces.panel_title)
-        .color(theme.palette.text_primary)
-        .line_break_mode(LineBreaking::Clip)
-}
-
-/// The line under a panel's title; `active` if it says that something happens now.
-pub fn panel_subtitle<State: 'static>(
-    text: String,
-    active: bool,
-    theme: Theme,
-) -> impl WidgetView<State> + use<State> {
-    lettered(text, theme.faces.panel_subtitle)
-        .color(if active {
-            theme.palette.accent_text
-        } else {
-            theme.palette.text_secondary
-        })
-        .line_break_mode(LineBreaking::Clip)
-}
-
 /// Secondary muted label.
 pub fn muted_label<State: 'static>(
     text: String,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
-    label(text)
-        .text_size(theme.typography.small)
+    lettered(text, theme.text(theme.typography.small))
         .color(theme.palette.text_secondary)
         .line_break_mode(LineBreaking::Clip)
 }
@@ -80,8 +54,7 @@ pub fn muted_paragraph<State: 'static>(
     text: String,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
-    label(text)
-        .text_size(theme.typography.small)
+    lettered(text, theme.text(theme.typography.small))
         .color(theme.palette.text_secondary)
         .line_break_mode(LineBreaking::WordWrap)
 }
@@ -102,9 +75,7 @@ pub fn heading_label<State: 'static>(
     text: String,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
-    label(text)
-        .text_size(theme.typography.heading)
-        .weight(FontWeight::SEMI_BOLD)
+    lettered(text, theme.text(theme.typography.heading).bold())
         .color(theme.palette.text_primary)
         .line_break_mode(LineBreaking::Clip)
 }

@@ -312,6 +312,8 @@ palette! {
     picture_time = "picture.timeText",
     /// The icons in a menu; as the text if transparent.
     menu_icon = "menu.icon",
+    /// The line around a box over the window.
+    drawer_border = "drawer.border",
 }
 
 impl Palette {
