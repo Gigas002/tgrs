@@ -67,7 +67,11 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
         fading_notices: theme.motion.notices == Notices::Fade,
     };
     motion.install();
-    install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
+    install_icons(
+        Icon::ALL
+            .iter()
+            .map(|icon| (icon.path(), theme.icons.svg(*icon))),
+    );
 }
 
 /// The fonts of a theme.

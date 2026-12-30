@@ -56,6 +56,8 @@ icons! {
     Bell = "bell",
     /// Muted, or the next message is silent.
     BellOff = "bell_off",
+    /// A bot.
+    Bot = "bot",
     /// Done, or chosen.
     Check = "check",
     /// Read by the recipient.
@@ -84,16 +86,28 @@ icons! {
     EyeOff = "eye_off",
     /// All chats.
     FolderAll = "folder_all",
+    /// All chats, filled.
+    FolderAllFilled = "folder_all_filled",
     /// Archived chats.
     FolderArchive = "folder_archive",
+    /// Archived chats, filled.
+    FolderArchiveFilled = "folder_archive_filled",
     /// Channels.
     FolderChannels = "folder_channels",
+    /// Channels, filled.
+    FolderChannelsFilled = "folder_channels_filled",
     /// Groups.
     FolderGroups = "folder_groups",
+    /// Groups, filled.
+    FolderGroupsFilled = "folder_groups_filled",
     /// People.
     FolderPersonal = "folder_personal",
+    /// People, filled.
+    FolderPersonalFilled = "folder_personal_filled",
     /// Chats with unread messages.
     FolderUnread = "folder_unread",
+    /// Chats with unread messages, filled.
+    FolderUnreadFilled = "folder_unread_filled",
     /// Forwarded, or a quoted reply.
     Forward = "forward",
     /// The panel about the chat.
@@ -120,6 +134,8 @@ icons! {
     Pause = "pause",
     /// Pinned.
     Pin = "pin",
+    /// Pinned, filled.
+    PinFilled = "pin_filled",
     /// Back to where a jump started.
     Return = "return",
     /// Search.

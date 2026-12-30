@@ -1,3 +1,5 @@
+use tgrs_assets::Icon;
+
 use super::*;
 
 pub(super) fn read(toml: &str) -> (Theme, Vec<String>) {
@@ -171,6 +173,7 @@ fn the_example_shows_every_default() {
     assert_eq!(warnings, [""; 0]);
     let night = Theme::default();
     assert_eq!(theme.fonts, night.fonts);
+    assert_eq!(theme.icons, night.icons);
     assert_eq!(theme.background, night.background);
     assert_eq!(theme.chat, night.chat);
     assert_eq!(theme.sign_in, night.sign_in);
@@ -190,6 +193,9 @@ fn the_example_shows_every_default() {
     assert_eq!((count("colors"), count("sizes")), (85, 34));
     for name in ["fonts", "sign_in", "forms", "qr", "motion", "panels"] {
         assert!(file.contains_key(name), "{name}");
+    }
+    for icon in Icon::ALL {
+        assert!(shared.contains(icon.name()), "{}", icon.name());
     }
     for control in controls::Control::ALL {
         assert!(shared.contains(control.name()), "{}", control.name());

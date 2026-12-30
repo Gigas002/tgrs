@@ -102,6 +102,15 @@ size = 180                            # introQrMaxSize
 margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
 
+[icons]
+folder_all = "folder_all_filled"      # tgrs's own drawings in their manner
+folder_archive = "folder_archive_filled"
+folder_channels = "folder_channels_filled"
+folder_groups = "folder_groups_filled"
+folder_personal = "folder_personal_filled"
+folder_unread = "folder_unread_filled"
+pin = "pin_filled"
+
 [chat]
 dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
 initials = "first_and_last"           # Ui::EmptyUserpic

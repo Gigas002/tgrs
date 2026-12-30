@@ -11,3 +11,11 @@ fn other_fonts_are_used_only_if_the_theme_says_so() {
     theme.fonts.fallback.retain(|name| name != "system");
     assert!(!any_other(&theme));
 }
+
+#[test]
+fn every_icon_can_be_drawn() {
+    for icon in Icon::ALL {
+        let drawn = rune::OwnedIcon::from_restricted_svg(icon.path(), icon.svg());
+        assert!(drawn.is_ok(), "{icon:?}: {drawn:?}");
+    }
+}
