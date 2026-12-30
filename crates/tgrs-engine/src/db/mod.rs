@@ -146,6 +146,64 @@ impl SendQueueState {
     }
 }
 
+/// Serializable reply-quote payload persisted inside [`QueuedSend`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedTextQuote {
+    /// Quoted excerpt from the replied-to message.
+    pub text: String,
+    /// UTF-16 code-unit offset of `text` inside the replied-to message.
+    pub position: i32,
+}
+
+impl From<tgrs_core::model::TextQuote> for QueuedTextQuote {
+    fn from(q: tgrs_core::model::TextQuote) -> Self {
+        Self {
+            text: q.text,
+            position: q.position,
+        }
+    }
+}
+
+impl From<QueuedTextQuote> for tgrs_core::model::TextQuote {
+    fn from(q: QueuedTextQuote) -> Self {
+        Self {
+            text: q.text,
+            position: q.position,
+        }
+    }
+}
+
+/// Serializable link-preview options persisted inside [`QueuedSend`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedLinkPreview {
+    /// Suppress the link preview card entirely.
+    pub is_disabled: bool,
+    /// Render the link preview above the message text.
+    pub show_above_text: bool,
+    /// Prefer a compact small thumbnail instead of a large preview.
+    pub prefer_small_media: bool,
+}
+
+impl From<tgrs_core::model::LinkPreviewOptions> for QueuedLinkPreview {
+    fn from(p: tgrs_core::model::LinkPreviewOptions) -> Self {
+        Self {
+            is_disabled: p.is_disabled,
+            show_above_text: p.show_above_text,
+            prefer_small_media: p.prefer_small_media,
+        }
+    }
+}
+
+impl From<QueuedLinkPreview> for tgrs_core::model::LinkPreviewOptions {
+    fn from(p: QueuedLinkPreview) -> Self {
+        Self {
+            is_disabled: p.is_disabled,
+            show_above_text: p.show_above_text,
+            prefer_small_media: p.prefer_small_media,
+        }
+    }
+}
+
 /// Persistent outgoing message awaiting server confirmation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueuedSend {
@@ -157,6 +215,12 @@ pub struct QueuedSend {
     pub topic_id: Option<i32>,
     /// Optional message id being replied to.
     pub reply_to: Option<i64>,
+    /// Optional partial quote attached to `reply_to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_quote: Option<QueuedTextQuote>,
+    /// WebPage link preview options for outgoing messages.
+    #[serde(default)]
+    pub link_preview: QueuedLinkPreview,
     /// Send silently without alerting recipients.
     pub silent: bool,
     /// Plain message text.

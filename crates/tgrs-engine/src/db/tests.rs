@@ -158,6 +158,8 @@ async fn run_shared_storage_suite(db: EngineDb) {
         chat_id: 101,
         topic_id: None,
         reply_to: Some(30),
+        reply_quote: None,
+        link_preview: Default::default(),
         silent: false,
         text: "offline send".into(),
         state: SendQueueState::Pending,
@@ -390,6 +392,8 @@ async fn assert_encrypted_payloads_never_leak_plaintext(db: EngineDb, db_path: &
         chat_id: 501,
         topic_id: None,
         reply_to: None,
+        reply_quote: None,
+        link_preview: Default::default(),
         silent: false,
         text: secret_queue.into(),
         state: SendQueueState::Failed,
@@ -646,4 +650,36 @@ async fn bench_sqlite_vs_turso_storage() {
         .await
         .unwrap();
     bench_one("turso(0.8.4)", turso).await;
+}
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn sqlite_preserves_contact_and_reply_markup_across_round_trip() {
+    use tgrs_core::model::{InlineButton, InlineButtonAction, MessageContact, ReplyMarkup};
+
+    let db = EngineDb::open_sqlite_in_memory().unwrap();
+    let contact = MessageContact {
+        phone_number: "+15550199".into(),
+        first_name: "Ada".into(),
+        last_name: "Lovelace".into(),
+        user_id: 42,
+    };
+    let markup = ReplyMarkup::InlineKeyboard(vec![vec![
+        InlineButton {
+            text: "Confirm".into(),
+            action: InlineButtonAction::Callback(b"ok:1".to_vec()),
+        },
+        InlineButton {
+            text: "Docs".into(),
+            action: InlineButtonAction::Url("https://example.org".into()),
+        },
+    ]]);
+    let msg = MessageEntry::plain(9, TdMessageSender::User(1), "hi", 1_700_000_000)
+        .with_contact(Some(contact.clone()))
+        .with_reply_markup(Some(markup.clone()));
+    db.upsert_messages(10, None, &[msg]).await.unwrap();
+    let loaded = db.load_messages(10, None, 0, 10).await.unwrap();
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].contact(), Some(&contact));
+    assert_eq!(loaded[0].reply_markup(), Some(&markup));
 }

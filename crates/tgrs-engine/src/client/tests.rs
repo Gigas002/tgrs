@@ -893,3 +893,83 @@ async fn edit_message_preserves_media_attachment_and_parses_markdown_caption() {
             .any(|s| { s.text == "new" && s.style == tgrs_core::model::TextStyle::BOLD })
     );
 }
+
+#[tokio::test]
+async fn send_message_preserves_reply_quote_and_avoids_local_id_collision_after_hydrate() {
+    use tgrs_core::model::{LinkPreviewOptions, TdMessageReplyTo, TextQuote};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+    let client = Client::with_components(
+        store,
+        test_params(dir.path(), ""),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::new(),
+    );
+
+    // Pre-seed an existing failed send at local_id = -1 (simulating restart).
+    db.enqueue_send(&QueuedSend {
+        local_id: -1,
+        chat_id: 10,
+        topic_id: None,
+        reply_to: None,
+        reply_quote: None,
+        link_preview: Default::default(),
+        silent: false,
+        text: "earlier failed".into(),
+        state: SendQueueState::Failed,
+        error: "offline".into(),
+        created_at: 1_700_000_000,
+        attempts: 1,
+    })
+    .await
+    .unwrap();
+    client.hydrate_from_db().await.unwrap();
+
+    // 1. Online send preserves reply_quote through QueuedSend -> dispatch_queued_send.
+    let sent = client
+        .requests()
+        .send_message(
+            Destination {
+                chat_id: 10,
+                reply_to: Some(5),
+                reply_quote: Some(TextQuote {
+                    text: "quoted snippet".into(),
+                    position: 3,
+                }),
+                link_preview: LinkPreviewOptions {
+                    is_disabled: true,
+                    show_above_text: true,
+                    prefer_small_media: false,
+                },
+                ..Destination::default()
+            },
+            "replying".into(),
+        )
+        .await
+        .unwrap();
+    match sent.reply_to() {
+        Some(TdMessageReplyTo::Message(r)) => {
+            assert_eq!(r.quote.as_deref(), Some("quoted snippet"));
+        }
+        other => panic!("expected reply_to with quote, got {other:?}"),
+    }
+
+    // 2. A new failed send must not overwrite the pre-existing local_id = -1 row.
+    transport.state().next_send_error = Some(ClientError::new(400, "MESSAGE_TOO_LONG"));
+    let _ = client
+        .requests()
+        .send_message(
+            Destination {
+                chat_id: 10,
+                ..Destination::default()
+            },
+            "second failed".into(),
+        )
+        .await;
+    let queue = db.load_send_queue().await.unwrap();
+    assert_eq!(queue.len(), 2, "must preserve both failed sends: {queue:?}");
+}

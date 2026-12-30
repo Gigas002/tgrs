@@ -400,6 +400,13 @@ impl Client {
         if self.shared.db.has_encrypted_auth_keys().await? {
             self.shared.encrypted.store(true, Ordering::Release);
         }
+        // Ensure new local send-queue ids never collide with persisted pending/failed sends.
+        if let Ok(queued) = self.shared.db.load_send_queue().await
+            && let Some(min_id) = queued.iter().map(|q| q.local_id).min()
+        {
+            let next = min_id.min(0).saturating_sub(1);
+            self.shared.next_local_id.fetch_min(next, Ordering::Relaxed);
+        }
         let expired = self.shared.applier.forget_expired(unix_now()).await?;
         self.shared.settle(expired).await;
         self.shared.emit(vec![Notification::ChatListChanged]);
@@ -1852,6 +1859,8 @@ impl Requests {
             chat_id: to.chat_id,
             topic_id,
             reply_to: to.reply_to,
+            reply_quote: to.reply_quote.map(Into::into),
+            link_preview: to.link_preview.into(),
             silent: to.silent,
             text: message.clone(),
             state: SendQueueState::Pending,
@@ -1891,7 +1900,9 @@ impl Requests {
             chat_id: item.chat_id,
             topic: item.topic_id.map(MessageTopicRef::Forum),
             reply_to: item.reply_to,
+            reply_quote: item.reply_quote.map(Into::into),
             silent: item.silent,
+            link_preview: item.link_preview.into(),
             ..Destination::default()
         };
         let transport = self.shared.transport.clone();
