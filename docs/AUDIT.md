@@ -94,14 +94,14 @@ Not measured: live network/scrolling GPU frame times (no live Telegram account o
 | `tgrs-tdesktop-theme` domain purity | `tgrs-tdesktop-theme` performed direct `std::fs` IO; moved file reading/writing to `tgrs-app` (`spawn_blocking`) and kept `tgrs-tdesktop-theme` pure bytes/strings (`import_tdesktop_bytes`). | Fixed, medium (`7070441`) |
 | Crate rules | `scripts/check_crates.py`: all 18 crates follow `crates/README.md`. | OK |
 | Docs consistency | Reconciled `docs/ARCHITECTURE.md` (§0 18 crates, §2 `crates/<name>/`, §3.3 warn-and-skip), `docs/COMPLIANCE.md` (4 frontends, 18 crates, removed local `/home/gigas/...` path), `docs/TELEGRAM_FEATURE_MATRIX.md`, `docs/USAGE.md`, `examples/theme.toml`, and 7 crate `README.md` files. | Fixed, low (`e69b1aa`) |
-| Legacy `tgrs-ratatui` direct `Store` reads | `tgrs-ratatui` screens still read `Store` directly in places alongside `Session`. | Accepted (user decision; tracked separately from security/correctness audit) |
+| Legacy `tgrs-ratatui` direct `Store` reads | `tgrs-ratatui` screens still read `Store` directly in 12 production modules alongside `Session`. | Accepted (user decision; tracked in `#79`, M6) |
 | `tgrs-xilem` M4/M5 widget deltas (`#34`) | `tgrs-xilem` (3rd-class frontend) does not yet render rich M4/M5 widgets (code block cards, album mosaic, inline/reply keyboards, splitters), though it retains plain-text fallback for code blocks/quotes and received `Ctrl+Q`, `Ctrl+K`, `send_with_ctrl_enter`, monospace QR, and CLI fixes. | Accepted (user decision; tracked in `#34`) |
 
 ### 8. Left open
 
 - **Unapplied major dependency upgrades (`fontique`, `usvg`)**: Both are pinned transitively to `xilem` (`masonry` 0.5). Upgrade when Xilem moves past 0.5.
 - **App credentials & live Telegram verification**: Register production `api_id`/`api_hash` at `my.telegram.org` before release and verify live Telegram traffic (2FA, QR, CDN downloads, media, Windows runtime), none of which were exercised offline in this audit.
-- **Accepted frontend debt**: Legacy `tgrs-ratatui` direct `Store` reads and `tgrs-xilem` M4/M5 widget parity (`#34`).
+- **Accepted frontend debt**: Legacy `tgrs-ratatui` direct `Store` reads (`#79`, M6) and `tgrs-xilem` M4/M5 widget parity (`#34`, M2).
 
 ### 9. Re-running the audit
 

@@ -9,7 +9,14 @@ repository.workspace = true
 
 [features]
 # Show official Telegram sponsored messages in channels (required by Telegram API terms §3.3).
-default = ["sponsored-messages"]
+default = [
+    "bot-keyboards",
+    "contacts",
+    "extended-profile",
+    "scheduled-messages",
+    "sponsored-messages",
+    "timed-ttl",
+]
 sponsored-messages = []
 timed-ttl = []
 contacts = []

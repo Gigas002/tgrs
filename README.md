@@ -47,24 +47,24 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 
 | Feature              | Description                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`            | Enables `file-chooser`, `grammers`, `jxl`, `keychain`, `media-preview`, `notifications`, `sponsored-messages` and `sqlite`.                                                     |
+| `default`            | Enables `bot-keyboards`, `cdn`, `contacts`, `extended-profile`, `file-chooser`, `grammers`, `keychain`, `media-preview`, `notifications`, `scheduled-messages`, `sponsored-messages`, `sqlite`, and `timed-ttl`. |
 | `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`), the backup for the default one: `cargo build --release -p tgrs-rune --features tdlib`, then `[telegram] backend = "tdlib"`. Linux only. |
 | `grammers`           | Compile the native Rust MTProto backend engine (`tgrs-engine` on our independent `grammers` fork), the default. Without any compiled backend (`grammers` or `tdlib`), only `--demo` and tests run. |
 | `sqlite`             | Default persistent SQLite storage (`rusqlite` / system `libsqlite3`) inside `tgrs-engine` when `grammers` is enabled (weak dependency: adds nothing to `tdlib`-only builds).    |
 | `turso`              | Experimental pure-Rust SQLite-compatible storage (`turso`) inside `tgrs-engine`. Can be combined with `grammers` without `sqlite` or `tdlib` for a pure-Rust backend build.     |
 | `file-chooser`       | Pick files to send in the desktop's file dialog, through the XDG desktop portal on D-Bus. See `app.file_chooser` in `config.toml`.                                              |
-| `jxl`                | Send JPEG XL images as photos: Telegram takes none, so they are converted to JPEG first (jxl-rs), as Telegram Desktop does. Adds about 2.6 MB.                                  |
+| `jxl`                | Opt-in (off by default, included in release binaries): send JPEG XL images as photos by converting them to JPEG first (`jxl-rs`), as Telegram Desktop does. Adds about 2.6 MB.  |
 | `keychain`           | Encrypt the database (your login session) with a key kept in the system keychain (Secret Service). See `[credentials]` in `config.toml`.                                  |
 | `media-preview`      | Image previews in the chat: photos, static stickers and the thumbnails of videos, GIFs, video messages and files; a picture behind the messages.                                                             |
 | `notifications`      | Desktop notifications for new messages, following each chat's Telegram notification settings. See `[notifications]` in `config.toml`.                                           |
 | `sponsored-messages` | Show official Telegram sponsored messages in public channels (enabled by default; a build without this feature does not comply with Telegram API terms §3.3).                    |
-| `cdn`                | Opt-in (off by default): SHA-256 & RSA-verified Telegram CDN file downloads inside `tgrs-engine`.                                                                                |
-| `timed-ttl`          | Opt-in (off by default): timed mute durations, per-chat & global auto-delete timers, account self-destruct TTL, and outgoing message `Seen by` list (`#49`).                     |
-| `contacts`           | Opt-in (off by default): searchable Contacts book (`Ctrl+J`), add/delete/share contacts, and shared contact cards (`#50`).                                                       |
-| `scheduled-messages` | Opt-in (off by default): scheduled messages (date/time & send-when-online), scheduled queue management, and local Message Stash (`Ctrl+S`) (`#51`).                              |
-| `bot-keyboards`      | Opt-in (off by default): bot inline keyboards (callback answers, URL, copy text, switch-inline), custom reply keyboards, and `/start` button (`#52`).                            |
-| `extended-profile`   | Opt-in (off by default): connected Login Widget websites, scannable `t.me` profile QR codes, birthday/personal-channel/accent-color editor, and phone privacy mask (`#53`).      |
-| `tdesktop-theme`     | Opt-in (off by default): `tgrs-tdesktop-theme` converter (`.tdesktop-theme` / `.tdesktop-palette` ↔ `theme.toml`) plus Telegram Cloud Themes & Cloud Theme Editor (`#75`).       |
+| `cdn`                | Enabled by default: SHA-256 & RSA-verified Telegram CDN file downloads inside `tgrs-engine` (zero extra dependencies).                                                          |
+| `timed-ttl`          | Enabled by default: timed mute durations, per-chat & global auto-delete timers, account self-destruct TTL, and outgoing message `Seen by` list (`#49`).                         |
+| `contacts`           | Enabled by default: searchable Contacts book (`Ctrl+J`), add/delete/share contacts, and shared contact cards (`#50`).                                                           |
+| `scheduled-messages` | Enabled by default: scheduled messages (date/time & send-when-online), scheduled queue management, and local Message Stash (`Ctrl+S`) (`#51`).                                  |
+| `bot-keyboards`      | Enabled by default: bot inline keyboards (callback answers, URL, copy text, switch-inline), custom reply keyboards, and `/start` button (`#52`).                                |
+| `extended-profile`   | Enabled by default: connected Login Widget websites, scannable `t.me` profile QR codes, birthday/personal-channel/accent-color editor, and phone privacy mask (`#53`).          |
+| `tdesktop-theme`     | Opt-in (off by default, included in release binaries): `tgrs-tdesktop-theme` converter (`.tdesktop-theme` / `.tdesktop-palette` ↔ `theme.toml`) plus Telegram Cloud Themes & Cloud Theme Editor (`#75`). |
 
 ## Documentation
 

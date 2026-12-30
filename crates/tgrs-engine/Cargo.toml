@@ -7,7 +7,16 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-default = ["sqlite", "sponsored-messages"]
+default = [
+    "bot-keyboards",
+    "cdn",
+    "contacts",
+    "extended-profile",
+    "scheduled-messages",
+    "sponsored-messages",
+    "sqlite",
+    "timed-ttl",
+]
 # Default persistent storage backend using system libsqlite3.
 sqlite = ["dep:rusqlite"]
 # Experimental pure-Rust SQLite-compatible storage backend using Turso.

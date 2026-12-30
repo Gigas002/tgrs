@@ -8,7 +8,17 @@ keywords.workspace = true
 repository.workspace = true
 
 [features]
-default = ["grammers", "sqlite", "sponsored-messages"]
+default = [
+    "bot-keyboards",
+    "cdn",
+    "contacts",
+    "extended-profile",
+    "grammers",
+    "scheduled-messages",
+    "sponsored-messages",
+    "sqlite",
+    "timed-ttl",
+]
 # Compile the TDLib backend adapter (`tgrs-tdlib`).
 tdlib = ["dep:tgrs-tdlib"]
 # Compile the native Rust backend engine (`tgrs-engine`).
