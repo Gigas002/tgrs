@@ -199,6 +199,32 @@ sizes! {
     reaction_right = "reaction.paddingRight",
     /// How far the reactions stand out at the left.
     reaction_inset = "reaction.inset",
+    /// Before the open chat's name.
+    header_left = "header.paddingLeft",
+    /// After its last button.
+    header_right = "header.paddingRight",
+    /// Between the name and what is under it.
+    header_line_gap = "header.lineGap",
+    /// The icons of its buttons.
+    header_icon = "header.iconSize",
+    /// Around those.
+    header_button = "header.buttonPadding",
+    /// Beside that of the menu.
+    header_menu = "header.menuPadding",
+    /// Between the buttons.
+    header_gap = "header.buttonGap",
+    /// At the sides of where messages are written.
+    composer_x = "composer.paddingX",
+    /// Over and under it.
+    composer_y = "composer.paddingY",
+    /// The icons of its buttons.
+    composer_icon = "composer.iconSize",
+    /// Around those.
+    composer_button = "composer.buttonPadding",
+    /// Between the buttons.
+    composer_gap = "composer.buttonGap",
+    /// Beside the text.
+    composer_text = "composer.textPadding",
 }
 
 fn sizes() -> Sizes {

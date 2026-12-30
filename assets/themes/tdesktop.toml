@@ -31,10 +31,13 @@
 "chatList.author" = "#73b9f5"         # dialogsTextFgService
 "chatList.pin" = "#3e546a"            # dialogsUnreadBgMuted
 "chatList.sent" = "#72bcfd"           # dialogsSentIconFg
+"composer.send" = "#5288c1"           # historySendIconFg
 "field.cellActive" = "#6ab3f3"        # windowActiveTextFg
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
 "field.lineActive" = "#6396cb"        # activeLineFg
+"iconButton.activeBg" = "#00000000"
+"iconButton.hoverIcon" = "#dcdcdc"    # menuIconFgOver
 "message.codeBg" = "#00000000"         # none
 "message.inCode" = "#5a8cb7"          # msgInMonoFg
 "message.inFrom" = "#71bafa"          # msgInServiceFg
@@ -82,6 +85,19 @@
 "chatList.pinSize" = 16               # dialogsPinnedIcon
 "chatList.readRoom" = 20              # dialogsReceivedIcon
 "chatList.sentRoom" = 15              # dialogsSentIcon
+"composer.buttonGap" = 0
+"composer.buttonPadding" = 10         # historyAttach, 44 wide
+"composer.iconSize" = 24              # historyAttach
+"composer.paddingX" = 2               # historySendRight
+"composer.paddingY" = 1               # historySendSize
+"composer.textPadding" = 0            # historyComposeField
+"header.buttonGap" = 0
+"header.buttonPadding" = 9.5          # topBarSearch, 40 wide
+"header.iconSize" = 21                # topBarSearch
+"header.lineGap" = 3.75               # topBarArrowPadding
+"header.menuPadding" = 4.5            # topBarSkip
+"header.paddingLeft" = 17             # topBarArrowPadding
+"header.paddingRight" = 9             # topBarMenuToggle
 "message.avatarGap" = 7               # msgPhotoSkip
 "message.farMargin" = 56              # msgMargin
 "message.gap" = 6                     # msgMargin
@@ -176,15 +192,19 @@ margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
 
 [icons]
-check = "check_light"                 # tgrs's own drawings in their manner
+attach = "attach_light"               # tgrs's own drawings in their manner
+check = "check_light"
 check_double = "check_double_light"
+emoji = "emoji_light"
 folder_all = "folder_all_filled"
 folder_archive = "folder_archive_filled"
 folder_channels = "folder_channels_filled"
 folder_groups = "folder_groups_filled"
 folder_personal = "folder_personal_filled"
 folder_unread = "folder_unread_filled"
+more = "more_large"
 pin = "pin_filled"
+search = "search_light"
 
 [chat]
 tail_shape = "curve"                  # historyBubbleTailInLeft
@@ -228,13 +248,16 @@ when = "channel"                      # hasSilentToggle
 size = 72                             # windowFiltersWidth (window.style)
 
 [panels.header]
-size = 54                             # topBarHeight (chat.style)
+size = 54                             # topBarHeight (info.style)
+right = ["topics", "search", "info", "menu"]
 
 [panels.pinned]
 size = 49                             # historyReplyHeight
 
 [panels.composer]
 size = 46                             # historySendSize
+left = ["attach"]
+right = ["silent", "picker", "send"]  # HistoryWidget::moveFieldControls
 
 [panels.status]
 seconds = 1.5                         # Ui::Toast::kDefaultDuration

@@ -50,6 +50,8 @@ macro_rules! icons {
 icons! {
     /// Attach a file.
     Attach = "attach",
+    /// A thinner [`Self::Attach`].
+    AttachLight = "attach_light",
     /// Back to the chats.
     Back = "back",
     /// Notifications are on.
@@ -82,6 +84,8 @@ icons! {
     Edit = "edit",
     /// Emoji, stickers and GIFs.
     Emoji = "emoji",
+    /// A larger, thinner [`Self::Emoji`].
+    EmojiLight = "emoji_light",
     /// Opens something to choose from.
     Expand = "expand",
     /// Show a password.
@@ -130,6 +134,8 @@ icons! {
     More = "more",
     /// More actions of a message.
     MoreHorizontal = "more_horizontal",
+    /// A larger [`Self::More`].
+    MoreLarge = "more_large",
     /// Online.
     Online = "online",
     /// Attach what is on the clipboard.
@@ -144,6 +150,8 @@ icons! {
     Return = "return",
     /// Search.
     Search = "search",
+    /// A [`Self::Search`] with a longer handle.
+    SearchLight = "search_light",
     /// Send.
     Send = "send",
     /// Custom-emoji reaction mark.

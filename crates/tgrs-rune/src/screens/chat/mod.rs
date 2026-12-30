@@ -800,11 +800,13 @@ fn chat_header(
         P::text_secondary()
     };
     let gap = if before.is_empty() { 0.0 } else { 8.0 };
-    let title = titles(h.title, h.subtitle, color).ml(gap);
+    let title = titles(h.title, h.subtitle, color);
+    let title = title.gap(Size::header_line_gap()).ml(gap);
     place
         .key("header")
-        .px(14.0)
-        .gap(2.0)
+        .pl(Size::header_left())
+        .pr(Size::header_right())
+        .gap(Size::header_gap())
         .children(before)
         .child(title)
         .children(after)

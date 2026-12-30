@@ -8,8 +8,23 @@ use crate::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
-/// Width and height of the icon on an [`icon_button`].
-const ICON: f32 = 20.0;
+/// How large the buttons of a panel are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanelLook {
+    /// Width and height of an icon.
+    pub icon: f32,
+    /// Around it: at its sides, and over and under it.
+    pub padding: [f32; 2],
+}
+
+impl Default for PanelLook {
+    fn default() -> Self {
+        Self {
+            icon: 20.0,
+            padding: [7.0; 2],
+        }
+    }
+}
 
 /// A button of a panel, with an icon, a text or both.
 #[derive(Debug, Clone, Default)]
@@ -61,11 +76,11 @@ pub fn icon_button(path: &'static str, active: bool) -> El {
         active,
         ..PanelButton::default()
     };
-    panel_button(button).key(name(path))
+    panel_button(button, PanelLook::default()).key(name(path))
 }
 
-/// `button`, for a panel.
-pub fn panel_button(button: PanelButton) -> El {
+/// `button`, for a panel whose buttons have this `look`.
+pub fn panel_button(button: PanelButton, look: PanelLook) -> El {
     let PanelButton {
         icon: path,
         text: words,
@@ -73,31 +88,45 @@ pub fn panel_button(button: PanelButton) -> El {
         main,
     } = button;
     let style = Control::IconButton.style_unless(active);
-    let color = if active || main {
+    let color = if main {
+        P::send()
+    } else if active {
         P::accent_text()
     } else {
         style.foreground.unwrap_or_else(P::text_secondary)
     };
+    let hovered = Some(P::icon_hover()).filter(|hovered| hovered.a > 0.0 && !active && !main);
     let fill = if active {
-        P::surface_elevated()
+        P::icon_active()
     } else {
         P::surface_elevated().alpha(0.0)
     };
     let label = words
         .clone()
         .or_else(|| path.map(|path| name(path).to_owned()));
-    let element = pressable(row().px(7.0).py(7.0).gap(6.0).center().shrink_by(0.0))
+    let PanelLook {
+        icon: size,
+        padding: [x, y],
+    } = look;
+    let element = pressable(row().px(x).py(y).gap(6.0).center().shrink_by(0.0))
         .label(label.unwrap_or_default())
-        .radius(ICON)
+        .radius(size)
         .fill(fill)
         .hover_fill(P::surface_elevated());
     // As high without an icon as with one
     let words = words.map(|words| text(words, Typeface::button(), color));
-    let words = words.map(|words| row().min_h(ICON).items_center().child(words));
-    style
-        .on(element)
-        .children(path.map(|path| icon(path, ICON, color)))
-        .children(words)
+    let words = words.map(|words| row().min_h(size).items_center().child(words));
+    let shown = path.map(|path| icon(path, size, color)).into_iter();
+    let shown = shown.chain(words).map(|part| match hovered {
+        Some(hovered) => part.group_color(hovered),
+        None => part,
+    });
+    let element = style.on(element);
+    match hovered {
+        Some(_) => element.hover_group(),
+        None => element,
+    }
+    .children(shown)
 }
 
 /// A button saying `label`.

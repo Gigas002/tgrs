@@ -208,7 +208,7 @@ pub fn composer(edit: &TextEdit, placeholder: &str) -> El {
     let [x, y] = style
         .padding
         .unwrap_or(match (style.background, style.line()) {
-            (None, None) => [4.0, 6.0],
+            (None, None) => [Size::composer_text(), 6.0],
             _ => [10.0, 6.0],
         });
     let field = field(edit, placeholder)

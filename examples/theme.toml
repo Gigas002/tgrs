@@ -132,6 +132,9 @@
 # "reaction.outText" = "#f5f5f5"            # how many chose that; text.primary unless set
 # "reaction.outChosen" = "#5288c1"          # behind that if the user did; accent.primary unless set
 # "reaction.chosenText" = "#ffffff"         # how many chose what the user did; text.onAccent unless set
+# "iconButton.hoverIcon" = "#00000000"      # the icon of a button under the pointer; clear for its usual color
+# "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
+# "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -218,6 +221,19 @@
 # "reaction.paddingLeft" = 5      # at the left of the emoji
 # "reaction.paddingRight" = 7     # at the right of how many chose it
 # "reaction.inset" = 0            # how far the reactions stand out at the left
+# "header.paddingLeft" = 14       # before the open chat's name
+# "header.paddingRight" = 14      # after its last button
+# "header.lineGap" = 1            # between the name and what is under it
+# "header.iconSize" = 20          # the icons of its buttons
+# "header.buttonPadding" = 7      # around those
+# "header.menuPadding" = 7        # beside that of the menu
+# "header.buttonGap" = 2          # between the buttons
+# "composer.paddingX" = 10        # at the sides of where messages are written
+# "composer.paddingY" = 8         # over and under it
+# "composer.iconSize" = 20        # the icons of its buttons
+# "composer.buttonPadding" = 7    # around those
+# "composer.buttonGap" = 4        # between the buttons; space.xs unless set
+# "composer.textPadding" = 4      # beside the text
 
 # [fonts]
 # family = "sans-serif"
@@ -272,14 +288,14 @@
 
 # Other pictures for the icons (tgrs-rune only): the name of another one, or an SVG file whose
 # parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
-# directory. The names are those of assets/icons, without .svg: attach, back, bell, bell_off,
-# bot, check, check_double, check_double_light, check_light, checkbox_off, checkbox_on, circle,
-# close, down, download, edit, emoji, expand, eye, eye_off, folder_all, folder_all_filled,
-# folder_archive,
-# folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
-# folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
-# folder_unread_filled, forward, info, link, lock, mark, marker, menu, more, more_horizontal,
-# online, paste, pause, pin, pin_filled, return, search, send, star, topics.
+# directory. The names are those of assets/icons, without .svg: attach, attach_light, back, bell,
+# bell_off, bot, check, check_double, check_double_light, check_light, checkbox_off, checkbox_on,
+# circle, close, down, download, edit, emoji, emoji_light, expand, eye, eye_off, folder_all,
+# folder_all_filled, folder_archive, folder_archive_filled, folder_channels,
+# folder_channels_filled, folder_groups, folder_groups_filled, folder_personal,
+# folder_personal_filled, folder_unread, folder_unread_filled, forward, info, link, lock, mark,
+# marker, menu, more, more_horizontal, more_large, online, paste, pause, pin, pin_filled, return,
+# search, search_light, send, star, topics.
 # [icons]
 #   pin = "pin_filled"
 #   send = "~/Pictures/plane.svg"
@@ -335,7 +351,7 @@
 # the text that come and go; they stand still when the system asks for less motion (tgrs-rune
 # only).
 # spoilers = "bar"
-# Reactions to a message: chips, small buttons like others ([components.chip]), or pills, with
+# Reactions to a message: chips, small buttons like others ([controls.chip]), or pills, with
 # larger emoji and the colors and sizes reaction.* (tgrs-rune only).
 # reactions = "chips"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has

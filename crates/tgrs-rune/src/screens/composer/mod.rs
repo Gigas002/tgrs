@@ -155,12 +155,13 @@ impl TelegramApp {
         // As high as the theme says, until the text needs more; the buttons stay in the
         // last row
         let height = self.settings.theme.panels.get(Panel::Composer).size;
-        let space = (height - 16.0).max(0.0);
+        let [beside, around] = [Size::composer_x(), Size::composer_y()];
+        let space = (height - around * 2.0).max(0.0);
         let row_of = |buttons: Vec<El>| {
             let row = row()
                 .min_h(space)
                 .shrink_by(0.0)
-                .gap(Size::xs())
+                .gap(Size::composer_gap())
                 .items_center();
             row.children(buttons)
         };
@@ -169,9 +170,9 @@ impl TelegramApp {
         let text = col().grow(1.0).shrink().min_h(space).center().child(text);
         let line = row()
             .key("line")
-            .px(10.0)
-            .py(8.0)
-            .gap(Size::xs())
+            .px(beside)
+            .py(around)
+            .gap(Size::composer_gap())
             .items_end();
         let line = edged(line, side)
             .child(row_of(before))

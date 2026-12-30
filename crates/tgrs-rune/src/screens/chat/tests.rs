@@ -108,3 +108,26 @@ fn a_theme_makes_reactions_pills_with_the_time_beside_them() {
     assert_eq!(pill[3], 22.0);
     assert!(time[0] >= pill[0] + pill[2] && time[1] + time[3] == pill[1] + pill[3]);
 }
+
+/// The numbers are those of Telegram Desktop's `info.style` and `chat.style`.
+#[test]
+fn a_theme_measures_the_header_and_the_composer() {
+    let middle = |[x, _, width, _]: [f32; 4]| x + width / 2.0;
+    let app = themed("base = 'tdesktop'");
+    let [left, y, width, height] = app.rect_of("header");
+    assert_eq!((y, height), (0.0, 54.0));
+    assert_eq!(app.rect("online")[0], left + 17.0);
+    // topBarSearch and topBarInfo, 40 wide, and topBarMenuToggle over the end of them
+    let buttons = [0, 1, 2].map(|at| middle(app.rect_of(&format!("header right {at}"))));
+    let edge = left + width;
+    assert_eq!(buttons, [edge - 99.0, edge - 59.0, edge - 24.0]);
+
+    let [left, y, width, height] = app.rect_of("composer");
+    assert_eq!((y + height, height), (800.0, 46.0));
+    // historyAttach, historyAttachEmoji and historySend are 44 wide, historySendRight beside them
+    let edge = left + width;
+    let button = |key: &str| middle(app.rect_of(key));
+    assert_eq!(button("composer left 0"), left + 24.0);
+    assert_eq!(button("composer right 0"), edge - 68.0);
+    assert_eq!(button("composer right 1"), edge - 24.0);
+}

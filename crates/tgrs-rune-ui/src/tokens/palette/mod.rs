@@ -253,6 +253,12 @@ palette! {
     reaction_out_chosen = "reaction.outChosen",
     /// How many chose what the user did.
     reaction_chosen_text = "reaction.chosenText",
+    /// The icon of a button under the pointer; clear for its usual color.
+    icon_hover = "iconButton.hoverIcon",
+    /// Behind such a button while what it opens is open.
+    icon_active = "iconButton.activeBg",
+    /// The button that sends.
+    send = "composer.send",
 }
 
 impl NightPalette {

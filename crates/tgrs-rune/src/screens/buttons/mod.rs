@@ -8,7 +8,10 @@ use tgrs_app::{
     },
     theme::panels::{Panel, Side},
 };
-use tgrs_rune_ui::atoms::button::{PanelButton, panel_button};
+use tgrs_rune_ui::{
+    atoms::button::{PanelButton, PanelLook, panel_button},
+    tokens::Size,
+};
 
 use crate::app::{TIMELINE, TelegramApp, run};
 
@@ -34,7 +37,10 @@ impl TelegramApp {
     pub(super) fn buttons(&self, panel: Panel) -> [Vec<El>; 2] {
         [false, true].map(|last| {
             let buttons = self.buttons_vm(panel, last).into_iter().enumerate();
-            let draw = |(at, vm)| button(button_key(panel, last, at), vm);
+            let draw = |(at, vm): (usize, ButtonVm)| {
+                let look = look(panel, &vm.press);
+                button(button_key(panel, last, at), vm, look)
+            };
             buttons.map(draw).collect()
         })
     }
@@ -87,13 +93,36 @@ fn spot(key: String, panel: Panel, side: Side, last: bool) -> Spot {
     Spot { key, side, align }
 }
 
-fn button(key: String, vm: ButtonVm) -> El {
-    let button = panel_button(PanelButton {
+/// How large a button of `panel` is that does this with a `press`.
+fn look(panel: Panel, press: &Press) -> PanelLook {
+    match (panel, press) {
+        (Panel::Header, press) => {
+            let around = Size::header_button();
+            let beside = match press {
+                Press::Menu(_) => Size::header_menu(),
+                _ => around,
+            };
+            PanelLook {
+                icon: Size::header_icon(),
+                padding: [beside, around],
+            }
+        }
+        (Panel::Composer, _) => PanelLook {
+            icon: Size::composer_icon(),
+            padding: [Size::composer_button(); 2],
+        },
+        _ => PanelLook::default(),
+    }
+}
+
+fn button(key: String, vm: ButtonVm, look: PanelLook) -> El {
+    let button = PanelButton {
         icon: vm.icon.map(|icon| icon.path()),
         text: vm.text,
         active: vm.active,
         main: vm.main,
-    });
+    };
+    let button = panel_button(button, look);
     let button = button.key(key.clone());
     match vm.press {
         Press::Do(action) => {
