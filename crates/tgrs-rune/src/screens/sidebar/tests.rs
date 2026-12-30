@@ -56,3 +56,13 @@ fn a_theme_puts_the_archive_over_the_chats() {
     app.click_at((25.0, 27.0));
     app.shows(&["You: Shared"]);
 }
+
+/// Regression: the line beside the chat list was in it, and the rows were over it.
+#[test]
+fn a_panel_without_a_splitter_has_its_line_over_the_chat() {
+    let app = themed("base = 'tdesktop'");
+    let [x, y, width, height] = app.rect_of("edge 300");
+    assert_eq!((x, y, width), (300.0, 0.0, 1.0));
+    assert!(height > 700.0);
+    assert_eq!(app.rect_of("header")[0], 300.0);
+}

@@ -10,7 +10,10 @@ mod sidebar;
 
 use rune::{El, col, row};
 use tgrs_app::{session::view_model::ReadMark, theme::panels::Side};
-use tgrs_rune_ui::{atoms::message_time::Marks, tokens::NightPalette as P};
+use tgrs_rune_ui::{
+    atoms::message_time::Marks,
+    tokens::{NightPalette as P, Size},
+};
 
 /// The check marks of a message.
 fn marks(read: ReadMark) -> Option<Marks<'static>> {
@@ -33,7 +36,13 @@ fn edged(panel: El, side: Side) -> El {
 
 /// A panel `size` wide at the left or right `side` of the window.
 fn beside(size: f32, side: Side) -> El {
-    edged(col().w(size).h_full().shrink_by(0.0), side)
+    let panel = col().w(size).h_full().shrink_by(0.0);
+    if Size::splitter() > 0.0 {
+        edged(panel, side)
+    } else {
+        // The window draws the lines
+        panel.fill(P::surface())
+    }
 }
 
 /// A bar `size` high at the top or bottom `side` of what it is on.

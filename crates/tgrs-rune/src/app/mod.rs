@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, WakeKey, Waker, col, row};
+use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, WakeKey, Waker, col, el, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
@@ -704,6 +704,25 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             app.beside(Side::Right, width),
         );
         let taken: f32 = left.iter().chain(&right).map(|(size, _)| size).sum();
+        // With no space between the panels the lines there are over what is beside them
+        let lined = Size::splitter() <= 0.0 && !app.session.is_narrow(width);
+        let line = |x| {
+            let line = el().w(1.0).h_full().fill(NightPalette::border());
+            line.absolute(x, 0.0).inert().key(format!("edge {x}"))
+        };
+        let ends = |panels: &[(f32, El)]| {
+            let sizes = panels.iter().map(|(size, _)| *size);
+            let ends = sizes.scan(0.0, |end, size| {
+                *end += size;
+                Some(*end)
+            });
+            ends.collect::<Vec<_>>()
+        };
+        let mut lines = Vec::new();
+        if lined {
+            lines.extend(ends(&left).into_iter().map(line));
+            lines.extend(ends(&right).into_iter().map(|end| line(width - end - 1.0)));
+        }
         let chat = app.session.show_chat_pane(width).then(|| {
             app.chat(
                 (width - taken).max(200.0),
@@ -715,6 +734,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             .children(left.into_iter().map(|(_, panel)| panel))
             .children(chat)
             .children(right.into_iter().rev().map(|(_, panel)| panel))
+            .children(lines)
     } else {
         app.sign_in((width, height))
     };
