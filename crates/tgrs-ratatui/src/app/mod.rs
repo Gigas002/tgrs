@@ -70,7 +70,7 @@ pub fn run(settings: &Settings) -> Result<(), AppError> {
 async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     let store = Arc::new(Store::default());
     let app_context = Arc::new(AppContext::new(settings, Arc::clone(&store)));
-    let (commands, commands_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (commands, mut commands_rx) = tokio::sync::mpsc::unbounded_channel();
     let (events_tx, events) = tokio::sync::mpsc::unbounded_channel();
     if settings.command == Command::Demo {
         tokio::spawn(run_demo_backend(store, commands_rx, events_tx));
@@ -108,15 +108,15 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
             Err(e.into())
         };
     }
-    let (quit, quit_rx) = tokio::sync::oneshot::channel();
+    let (quit, mut quit_rx) = tokio::sync::oneshot::channel();
     let serving = tokio::spawn(async move {
         serve(
             &mut connection,
             store,
             config,
-            commands_rx,
+            &mut commands_rx,
             events_tx,
-            quit_rx,
+            &mut quit_rx,
         )
         .await;
         connection

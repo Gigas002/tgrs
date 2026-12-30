@@ -1,3 +1,5 @@
+use std::sync::atomic::AtomicUsize;
+
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::*;
@@ -55,4 +57,80 @@ fn quitting_ends_the_wait_for_a_network() {
     auth.quitting.store(true, Ordering::Relaxed);
     assert!(!auth.can_answer());
     assert!(!auth.unreachable("timed out"));
+}
+
+/// Somebody who signs in with a number, and does nothing but sign out.
+struct Fake {
+    /// How many of them were closed.
+    closed: Arc<AtomicUsize>,
+}
+
+impl Account for Fake {
+    async fn sign_in(&mut self, auth: &mut ChannelAuthenticator) -> Result<(), ConnectError> {
+        match auth.login() {
+            Login::PhoneNumber(_) => Ok(()),
+            Login::QrCode => Err(ConnectError::NotAuthorized),
+        }
+    }
+
+    async fn serve(&mut self, ends: &mut Ends) -> Ended {
+        loop {
+            tokio::select! {
+                _ = &mut ends.quit => return Ended::Stopped,
+                command = ends.commands.recv() => match command {
+                    Some(BackendCommand::LogOut) => return Ended::SignedOut,
+                    Some(_) => {}
+                    None => return Ended::Stopped,
+                }
+            }
+        }
+    }
+
+    async fn close(self, _auth: &mut ChannelAuthenticator) {
+        self.closed.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// What is asked for next.
+async fn prompt(events: &mut UnboundedReceiver<BackendEvent>) -> AuthPrompt {
+    loop {
+        match events.recv().await.expect("the backend is there") {
+            BackendEvent::AuthPrompt(prompt) => return prompt,
+            BackendEvent::ConnectionState(_) => {}
+            other => panic!("{other:?} isn't about signing in"),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_signs_out_is_asked_to_sign_in_again() {
+    let (commands, cmd_rx) = unbounded_channel();
+    let (ev_tx, mut events) = unbounded_channel();
+    let (quit, quit_rx) = oneshot::channel();
+    let ends = Ends {
+        commands: cmd_rx,
+        events: ev_tx,
+        quit: quit_rx,
+    };
+    let closed = Arc::new(AtomicUsize::new(0));
+    let fakes = Arc::clone(&closed);
+    let open = async move || {
+        let closed = Arc::clone(&fakes);
+        Ok(Fake { closed })
+    };
+    let running = tokio::spawn(run_accounts(open, ends));
+
+    for signed_out in 0..2 {
+        assert_eq!(prompt(&mut events).await, AuthPrompt::Login);
+        assert_eq!(closed.load(Ordering::Relaxed), signed_out);
+        let number = AuthAnswer::Phone("+15551234567".to_owned());
+        commands.send(BackendCommand::Auth(number)).unwrap();
+        assert_eq!(prompt(&mut events).await, AuthPrompt::Ready);
+        commands.send(BackendCommand::LogOut).unwrap();
+    }
+
+    assert_eq!(prompt(&mut events).await, AuthPrompt::Login);
+    quit.send(()).unwrap();
+    running.await.unwrap();
+    assert_eq!(closed.load(Ordering::Relaxed), 3);
 }
