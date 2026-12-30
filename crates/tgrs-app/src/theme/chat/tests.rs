@@ -31,10 +31,13 @@ fn a_theme_says_what_a_bubble_is_like() {
 
 #[test]
 fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
-    let (theme, warnings) =
-        read("[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'\nspoilers = 'dust'");
+    let (theme, warnings) = read(
+        "[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'\nspoilers = 'dust'\n\
+         reactions = 'pills'",
+    );
     assert_eq!(warnings, [""; 0]);
     let chat = theme.chat;
+    assert_eq!(chat.reactions, Reactions::Pills);
     assert_eq!((chat.links, chat.link_row), (Links::Plain, false));
     assert_eq!(
         (chat.quotes, chat.spoilers),

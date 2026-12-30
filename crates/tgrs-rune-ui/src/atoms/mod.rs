@@ -9,6 +9,7 @@ pub mod message_time;
 pub mod notice;
 pub mod picture;
 pub mod qr_code;
+pub mod reaction;
 pub mod spinner;
 pub mod tag;
 pub mod text_box;

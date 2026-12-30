@@ -46,6 +46,13 @@
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "quote.text" = "#f5f5f5"              # historyTextInFg
+"reaction.chosenText" = "#ffffff"     # historyFileInIconFg
+"reaction.inBg" = "#3f96d01f"         # msgFileInBg, 12 %
+"reaction.inChosen" = "#3f96d0"       # msgFileInBg
+"reaction.inText" = "#71bafa"         # msgInServiceFg
+"reaction.outBg" = "#4c9ce22e"        # msgFileOutBg, 18 %
+"reaction.outChosen" = "#4c9ce2"      # msgFileOutBg
+"reaction.outText" = "#90caff"        # msgOutServiceFg
 "service.text" = "#ffffff"            # msgServiceFg
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.text" = "#72879b"             # introDescriptionFg
@@ -102,6 +109,8 @@
 "quote.radius" = 5                    # historyQuoteStyle
 "quote.textSize" = 13                 # normalFont
 "radius.control" = 6                  # introNextButton (intro.style)
+"reaction.inset" = 3                  # reactionInlineInBubbleLeft
+"reaction.margin" = 5                 # mediaInBubbleSkip
 "search.marginLeft" = 7               # dialogsFilterPadding
 "search.marginRight" = 11             # dialogsFilterSkip
 "search.paddingX" = 17                # dialogsFilter (dialogs.style)
@@ -190,6 +199,7 @@ spoilers = "dust"                     # Ui::SpoilerAnimation
 time = "inline"                       # Message::skipBlockWidth
 fit_text = true                       # Message::resizeContentGetHeight
 sender_names = "groups"               # Message::displayFromName
+reactions = "pills"                   # history_view_reactions.cpp
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

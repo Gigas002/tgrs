@@ -21,7 +21,7 @@ use tgrs_app::{
     },
     theme::{
         self,
-        chat::{Links, Quotes, Spoilers, TailShape, Time},
+        chat::{Links, Quotes, Reactions, Spoilers, TailShape, Time},
         panels::{Panel, Side},
     },
 };
@@ -36,6 +36,7 @@ use tgrs_rune_ui::{
         message_text::{End, MessageText, StyledRun, message_text},
         message_time::{message_time, time_at_end},
         picture::{Fit, background, contain, cover},
+        reaction::{Reaction, reaction},
         tag::{badge, date_pill, unread_bar},
     },
     icons::icon,
@@ -419,19 +420,11 @@ impl TelegramApp {
             parts.push(pressable(link).key("link").on_press(run(open_url(url))));
         }
         if !m.reactions.is_empty() {
-            let reactions = m.reactions.iter().map(|reaction| {
-                let react = MessageOp::React(reaction.emoji.clone());
-                let (icon_path, label) = if reaction.custom {
-                    (Some(Icon::Star.path()), reaction.count.to_string())
-                } else {
-                    (None, reaction.label.clone())
-                };
-                chip_with_icon(icon_path, label, reaction.chosen)
-                    .key(reaction.emoji.to_string())
-                    .on_press(run(Action::Message(react, m.id)))
-            });
-            let reactions = row().flex_wrap().gap(4.0).children(reactions);
-            parts.push(reactions.key("reactions"));
+            #[cfg(feature = "bot-keyboards")]
+            let last = m.inline_keyboard.is_empty();
+            #[cfg(not(feature = "bot-keyboards"))]
+            let last = true;
+            parts.push(self.reactions(m, if last { end.take() } else { None }));
         }
         #[cfg(feature = "bot-keyboards")]
         if !m.inline_keyboard.is_empty() {
@@ -577,6 +570,43 @@ impl TelegramApp {
             text.key("text")
                 .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
         })
+    }
+
+    /// The reactions to `m`, and what the last row of them ends with.
+    fn reactions(&self, m: &MessageVm, end: Option<End>) -> El {
+        let pills = self.settings.theme.chat.reactions == Reactions::Pills;
+        let reactions = m.reactions.iter().map(|vm| {
+            let react = MessageOp::React(vm.emoji.clone());
+            let icon = vm.custom.then(|| Icon::Star.path());
+            let shown = if pills {
+                reaction(&Reaction {
+                    icon,
+                    emoji: &vm.emoji,
+                    count: vm.count,
+                    chosen: vm.chosen,
+                    outgoing: m.outgoing,
+                })
+            } else if vm.custom {
+                chip_with_icon(icon, vm.count.to_string(), vm.chosen)
+            } else {
+                chip_with_icon(None, vm.label.clone(), vm.chosen)
+            };
+            shown
+                .key(vm.emoji.to_string())
+                .on_press(run(Action::Message(react, m.id)))
+        });
+        let end = end.map(|end| {
+            let room = row().grow(1.0).shrink_by(0.0).self_end().justify_end();
+            room.pl(end.gap - Size::reaction_gap()).child(end.element)
+        });
+        row()
+            .key("reactions")
+            .flex_wrap()
+            .gap(Size::reaction_gap())
+            .mt(Size::reaction_margin())
+            .ml(-Size::reaction_inset())
+            .children(reactions)
+            .children(end)
     }
 
     /// Something the message of `m` quotes, beside a bar of the color `bar`.

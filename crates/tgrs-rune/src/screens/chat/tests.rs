@@ -92,3 +92,19 @@ fn a_cloud_over_a_spoiler_leaves_it_to_be_clicked() {
     app.click_at((x + 5.0, y + height - 5.0));
     assert_eq!(shown(&app), 1);
 }
+
+/// Regression: the time took a line of its own under reactions, which looked like buttons.
+#[test]
+fn a_theme_makes_reactions_pills_with_the_time_beside_them() {
+    let reacted = |file: &str| {
+        let mut app = themed(file);
+        app.right_click("Hey! Testing");
+        app.click("👍");
+        (app.rect_of("👍"), app.rect_of("meta"))
+    };
+    let (chip, time) = reacted("");
+    assert!(time[1] >= chip[1] + chip[3]);
+    let (pill, time) = reacted("[chat]\nreactions = 'pills'\ntime = 'inline'");
+    assert_eq!(pill[3], 22.0);
+    assert!(time[0] >= pill[0] + pill[2] && time[1] + time[3] == pill[1] + pill[3]);
+}

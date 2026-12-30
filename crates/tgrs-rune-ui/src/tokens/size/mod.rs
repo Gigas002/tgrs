@@ -183,6 +183,22 @@ sizes! {
     quote_margin = "quote.margin",
     /// The text of a quote.
     quote_text = "quote.textSize",
+    /// Between reactions.
+    reaction_gap = "reaction.gap",
+    /// Over the reactions to a message.
+    reaction_margin = "reaction.margin",
+    /// A reaction as a pill.
+    reaction_height = "reaction.height",
+    /// The space for its emoji.
+    reaction_image = "reaction.image",
+    /// Between the emoji and how many chose it.
+    reaction_image_gap = "reaction.imageGap",
+    /// At the left of the emoji.
+    reaction_left = "reaction.paddingLeft",
+    /// At the right of how many chose it.
+    reaction_right = "reaction.paddingRight",
+    /// How far the reactions stand out at the left.
+    reaction_inset = "reaction.inset",
 }
 
 fn sizes() -> Sizes {

@@ -239,6 +239,20 @@ palette! {
     code_out = "message.outCode",
     /// What a message quotes.
     quote_color = "quote.text",
+    /// Behind a reaction to an incoming message, as a pill.
+    reaction_in = "reaction.inBg",
+    /// How many chose it.
+    reaction_in_text = "reaction.inText",
+    /// Behind it if the user did.
+    reaction_in_chosen = "reaction.inChosen",
+    /// Behind a reaction to an outgoing message, as a pill.
+    reaction_out = "reaction.outBg",
+    /// How many chose that.
+    reaction_out_text = "reaction.outText",
+    /// Behind that if the user did.
+    reaction_out_chosen = "reaction.outChosen",
+    /// How many chose what the user did.
+    reaction_chosen_text = "reaction.chosenText",
 }
 
 impl NightPalette {

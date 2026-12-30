@@ -138,6 +138,15 @@
     },
     "quote": {
       "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what a message quotes" }
+    },
+    "reaction": {
+      "inBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind a reaction to an incoming message, as a pill" },
+      "inText": { "$type": "color", "$value": "{color.text.primary}", "$description": "how many chose it" },
+      "inChosen": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind it if the user did" },
+      "outBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind a reaction to an outgoing message, as a pill" },
+      "outText": { "$type": "color", "$value": "{color.text.primary}", "$description": "how many chose that" },
+      "outChosen": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind that if the user did" },
+      "chosenText": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "how many chose what the user did" }
     }
   },
   "dimension": {
@@ -247,6 +256,16 @@
       "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between who is quoted and what they said" },
       "margin": { "$type": "dimension", "$value": "0px", "$description": "over and under a quote" },
       "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of a quote" }
+    },
+    "reaction": {
+      "gap": { "$type": "dimension", "$value": "4px", "$description": "between reactions" },
+      "margin": { "$type": "dimension", "$value": "0px", "$description": "over the reactions to a message" },
+      "height": { "$type": "dimension", "$value": "22px", "$description": "a reaction as a pill" },
+      "image": { "$type": "dimension", "$value": "18px", "$description": "the space for its emoji" },
+      "imageGap": { "$type": "dimension", "$value": "3px", "$description": "between the emoji and how many chose it" },
+      "paddingLeft": { "$type": "dimension", "$value": "5px", "$description": "at the left of the emoji" },
+      "paddingRight": { "$type": "dimension", "$value": "7px", "$description": "at the right of how many chose it" },
+      "inset": { "$type": "dimension", "$value": "0px", "$description": "how far the reactions stand out at the left" }
     }
   }
 }

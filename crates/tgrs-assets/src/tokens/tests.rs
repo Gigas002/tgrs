@@ -160,6 +160,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "message.time",
                 "qr.",
                 "quote.",
+                "reaction.",
                 "search.",
                 "service.",
                 "signIn.",

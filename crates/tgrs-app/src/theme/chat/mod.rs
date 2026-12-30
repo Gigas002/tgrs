@@ -40,7 +40,22 @@ pub struct Chat {
     pub quotes: Quotes,
     /// What is in the place of hidden text.
     pub spoilers: Spoilers,
+    /// What reactions look like.
+    pub reactions: Reactions,
 }
+
+/// What reactions look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Reactions {
+    /// Small buttons, as others.
+    #[default]
+    Chips,
+    /// Larger emoji on pills in the colors of the message.
+    Pills,
+}
+
+const REACTIONS: [(&str, Reactions); 2] =
+    [("chips", Reactions::Chips), ("pills", Reactions::Pills)];
 
 /// What is in the place of hidden text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -209,6 +224,7 @@ impl Default for Chat {
             link_row: true,
             quotes: Quotes::default(),
             spoilers: Spoilers::default(),
+            reactions: Reactions::default(),
         }
     }
 }
@@ -267,6 +283,10 @@ impl Chat {
                 "spoilers" => {
                     let spoilers = reader.choice(&entry, value, &SPOILERS);
                     self.spoilers = spoilers.unwrap_or(self.spoilers);
+                }
+                "reactions" => {
+                    let reactions = reader.choice(&entry, value, &REACTIONS);
+                    self.reactions = reactions.unwrap_or(self.reactions);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

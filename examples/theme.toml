@@ -125,6 +125,13 @@
 # "unreadBar.text" = "#6ab3f3"              # its text; text.accent unless set
 # "unreadBar.bg" = "#17212b"                # behind it; surface.window unless set
 # "quote.text" = "#7f91a4"                  # what a message quotes; text.secondary unless set
+# "reaction.inBg" = "#232e3c"               # behind a reaction to an incoming message, as a pill; surface.elevated unless set
+# "reaction.inText" = "#f5f5f5"             # how many chose it; text.primary unless set
+# "reaction.inChosen" = "#5288c1"           # behind it if the user did; accent.primary unless set
+# "reaction.outBg" = "#232e3c"              # behind a reaction to an outgoing message, as a pill; surface.elevated unless set
+# "reaction.outText" = "#f5f5f5"            # how many chose that; text.primary unless set
+# "reaction.outChosen" = "#5288c1"          # behind that if the user did; accent.primary unless set
+# "reaction.chosenText" = "#ffffff"         # how many chose what the user did; text.onAccent unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -203,6 +210,14 @@
 # "quote.lineGap" = 1             # between who is quoted and what they said
 # "quote.margin" = 0              # over and under a quote
 # "quote.textSize" = 12.5         # the text of a quote; text.small unless set
+# "reaction.gap" = 4              # between reactions
+# "reaction.margin" = 0           # over the reactions to a message
+# "reaction.height" = 22          # a reaction as a pill
+# "reaction.image" = 18           # the space for its emoji
+# "reaction.imageGap" = 3         # between the emoji and how many chose it
+# "reaction.paddingLeft" = 5      # at the left of the emoji
+# "reaction.paddingRight" = 7     # at the right of how many chose it
+# "reaction.inset" = 0            # how far the reactions stand out at the left
 
 # [fonts]
 # family = "sans-serif"
@@ -317,6 +332,9 @@
 # the text that come and go; they stand still when the system asks for less motion (tgrs-rune
 # only).
 # spoilers = "bar"
+# Reactions to a message: chips, small buttons like others ([components.chip]), or pills, with
+# larger emoji and the colors and sizes reaction.* (tgrs-rune only).
+# reactions = "chips"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one (tgrs-rune only).
 # fit_text = false
