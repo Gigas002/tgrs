@@ -2,11 +2,13 @@
 
 pub mod avatar;
 pub mod button;
+pub mod dust;
 pub mod label;
 pub mod message_time;
 pub mod notice;
 pub mod picture;
 pub mod qr_code;
+pub mod reaction;
 pub mod selectable_text;
 pub mod spinner;
 pub mod tag;

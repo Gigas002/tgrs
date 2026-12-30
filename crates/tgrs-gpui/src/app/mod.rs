@@ -110,6 +110,7 @@ const PARTS: &[Part] = &[
     Part::Pinned,
     Part::ChatList,
     Part::OwnIcons,
+    Part::SenderNames,
 ];
 /// How often backend events are drained.
 const EVENT_POLL: Duration = Duration::from_millis(16);
@@ -715,10 +716,12 @@ impl Render for TelegramApp {
         let main_body = if self.session.auth.is_ready() {
             let left = self.render_beside(Side::Left, viewport_width, window, cx);
             let right = self.render_beside(Side::Right, viewport_width, window, cx);
+            let taken: gpui::Pixels = left.iter().chain(&right).map(|beside| beside.width).sum();
+            let width = (viewport_width - f32::from(taken)).max(200.0);
             let chat = self
                 .session
                 .show_chat_pane(viewport_width)
-                .then(|| self.render_chat_pane(viewport_width, window, cx));
+                .then(|| self.render_chat_pane(viewport_width, width, window, cx));
             let mut lines = self.lines_beside(Side::Left, viewport_width, &left);
             lines.extend(self.lines_beside(Side::Right, viewport_width, &right));
             div()

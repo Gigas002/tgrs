@@ -9,6 +9,14 @@ pub fn clear() -> Rgba {
     rgba(0)
 }
 
+/// `color`, of which only the part `seen` is.
+pub fn faded(color: Rgba, seen: f32) -> Rgba {
+    Rgba {
+        a: color.a * seen,
+        ..color
+    }
+}
+
 thread_local! {
     /// GPUI draws on one thread.
     static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };
@@ -256,6 +264,36 @@ palette! {
     toast_border = "toast.border",
     /// Behind it.
     toast_shadow = "toast.shadow",
+    /// The check marks after the time.
+    message_sent = "message.sent",
+    /// Links and mentions in an incoming message.
+    link_in = "message.inLink",
+    /// Who an incoming message is forwarded from, or replies to.
+    from_in = "message.inFrom",
+    /// Code in an incoming message; clear for the color of the text around it.
+    code_in = "message.inCode",
+    /// Links and mentions in an outgoing message.
+    link_out = "message.outLink",
+    /// Who an outgoing message is forwarded from, or replies to.
+    from_out = "message.outFrom",
+    /// Code in an outgoing message; clear for the color of the text around it.
+    code_out = "message.outCode",
+    /// What a message quotes.
+    quote_color = "quote.text",
+    /// Behind a reaction to an incoming message, as a pill.
+    reaction_in = "reaction.inBg",
+    /// How many chose it.
+    reaction_in_text = "reaction.inText",
+    /// Behind it if the user did.
+    reaction_in_chosen = "reaction.inChosen",
+    /// Behind a reaction to an outgoing message, as a pill.
+    reaction_out = "reaction.outBg",
+    /// How many chose that.
+    reaction_out_text = "reaction.outText",
+    /// Behind that if the user did.
+    reaction_out_chosen = "reaction.outChosen",
+    /// How many chose what the user did.
+    reaction_chosen_text = "reaction.chosenText",
 }
 
 impl NightPalette {

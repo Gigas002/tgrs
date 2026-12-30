@@ -412,7 +412,7 @@
 # media = "inside"
 # Subtle tail / sharpened corner on the last bubble of a group.
 # bubble_tails = true
-# Its shape: corner, or curve for a tip that stands out of the bubble (tgrs-rune only).
+# Its shape: corner, or curve for a tip that stands out of the bubble (not in tgrs-xilem).
 # tail_shape = "corner"
 # Consecutive messages from one sender within this many seconds group together (0 disables grouping).
 # group_window_secs = 600
@@ -424,35 +424,35 @@
 # Which of the colors peer.* and avatar.* people and chats have: a list of their numbers, which
 # their IDs go through again and again (not in tgrs-xilem).
 # peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
-# Where a message tells who it is from: always, or only in groups (tgrs-rune only).
+# Where a message tells who it is from: always, or only in groups (not in tgrs-xilem).
 # sender_names = "always"
 # How the status under the name of an open chat begins: capital (Online) or small (online)
 # (not in tgrs-xilem).
 # statuses = "capital"
 # Where the time of a message is: below its text or inline, at the end of the last line if there
-# is room (tgrs-rune only).
+# is room (not in tgrs-xilem).
 # time = "below"
-# How links are drawn, besides their color: underlined or plain (tgrs-rune only).
+# How links are drawn, besides their color: underlined or plain (not in tgrs-xilem).
 # links = "underlined"
-# The first link of a message without a preview once more, in a row under the text (tgrs-rune
-# only).
+# The first link of a message without a preview once more, in a row under the text (not in
+# tgrs-xilem).
 # link_row = true
 # Behind quotes, replies and previews: plain (the color message.replyBg) or colored, like the
-# bar beside them, which has the color of who a reply is to (tgrs-rune only).
+# bar beside them, which has the color of who a reply is to (not in tgrs-xilem).
 # quotes = "plain"
 # In the place of a hidden spoiler: bar (the color message.spoiler) or dust, dots in the color of
-# the text that come and go; they stand still when the system asks for less motion (tgrs-rune
-# only).
+# the text that come and go; in tgrs-rune they stand still when the system asks for less motion
+# (not in tgrs-xilem).
 # spoilers = "bar"
 # Reactions to a message: chips, small buttons like others ([controls.chip]), or pills, with
-# larger emoji and the colors and sizes reaction.* (tgrs-rune only).
+# larger emoji and the colors and sizes reaction.* (not in tgrs-xilem).
 # reactions = "chips"
 # The strip of pinned messages: numbered from the newest on, or parts, with a part of its bar for
 # each of them, numbered from the oldest on; one alone can then be hidden, until another is
 # pinned (not in tgrs-xilem).
 # pinned = "numbered"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
-# more than one (tgrs-rune only).
+# more than one (not in tgrs-xilem).
 # fit_text = false
 
 # What the rows of the chat list tell.

@@ -231,6 +231,76 @@ sizes! {
     toast_x = "toast.paddingX",
     /// Over and under its text.
     toast_y = "toast.paddingY",
+    /// Over the first message of a group.
+    message_gap = "message.gap",
+    /// Over the others of a group.
+    group_gap = "message.groupGap",
+    /// Under each message.
+    message_gap_below = "message.gapBelow",
+    /// Under the last message of a chat.
+    list_bottom = "message.listBottom",
+    /// At the side of a message where it stands.
+    message_margin = "message.margin",
+    /// At its other side, the least there is.
+    message_far_margin = "message.farMargin",
+    /// Between the picture of a person and a message.
+    message_avatar_gap = "message.avatarGap",
+    /// The line of its name, for each pixel of that.
+    name_line = "message.nameHeight",
+    /// Between what is in a message.
+    part_gap = "message.partGap",
+    /// A line of the time, for each pixel of its text.
+    time_line = "message.timeHeight",
+    /// Between the last line of a text and the time in it.
+    time_gap = "message.timeGap",
+    /// How far the time is out of what else is in a message, to the right.
+    time_right = "message.timeRight",
+    /// The same to the bottom.
+    time_down = "message.timeDown",
+    /// The check marks after the time.
+    message_mark = "message.markSize",
+    /// Between the time and them.
+    message_mark_gap = "message.markGap",
+    /// The room for one check mark.
+    sent_room = "message.sentRoom",
+    /// The room for two.
+    read_room = "message.readRoom",
+    /// The bar beside a quote.
+    quote_bar = "quote.barWidth",
+    /// The corners of a quote.
+    quote_radius = "quote.radius",
+    /// Between the bar and the text.
+    quote_left = "quote.paddingLeft",
+    /// At the right of the text.
+    quote_right = "quote.paddingRight",
+    /// Over it.
+    quote_top = "quote.paddingTop",
+    /// Under it.
+    quote_bottom = "quote.paddingBottom",
+    /// Between who is quoted and what they said.
+    quote_line_gap = "quote.lineGap",
+    /// Over and under a quote.
+    quote_margin = "quote.margin",
+    /// The text of a quote.
+    quote_text = "quote.textSize",
+    /// Between reactions.
+    reaction_gap = "reaction.gap",
+    /// Over the reactions to a message.
+    reaction_margin = "reaction.margin",
+    /// A reaction as a pill.
+    reaction_height = "reaction.height",
+    /// The space for its emoji.
+    reaction_image = "reaction.image",
+    /// Between the emoji and how many chose it.
+    reaction_image_gap = "reaction.imageGap",
+    /// At the left of the emoji.
+    reaction_left = "reaction.paddingLeft",
+    /// At the right of how many chose it.
+    reaction_right = "reaction.paddingRight",
+    /// How far the reactions stand out at the left.
+    reaction_inset = "reaction.inset",
+    /// A line of its text, for each pixel of the text.
+    message_line = "message.lineHeight",
 }
 
 fn sizes() -> Sizes {

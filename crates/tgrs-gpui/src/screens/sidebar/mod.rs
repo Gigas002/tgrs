@@ -39,7 +39,7 @@ const EDGE: Pixels = px(4.0);
 /// A panel beside the chat.
 pub(crate) struct Beside {
     pub(crate) panel: Div,
-    width: Pixels,
+    pub(crate) width: Pixels,
     /// A line is between it and what is next to it, where there is no space for it.
     lined: bool,
 }
