@@ -111,6 +111,10 @@ async fn whoever_signs_out_is_asked_to_sign_in_again() {
         commands: cmd_rx,
         events: ev_tx,
         quit: quit_rx,
+        files: OwnFiles {
+            config: "config.toml".into(),
+            theme: "theme.toml".into(),
+        },
     };
     let closed = Arc::new(AtomicUsize::new(0));
     let fakes = Arc::clone(&closed);
@@ -122,6 +126,14 @@ async fn whoever_signs_out_is_asked_to_sign_in_again() {
 
     for signed_out in 0..2 {
         assert_eq!(prompt(&mut events).await, AuthPrompt::Login);
+        // Links are for everybody, and chats only for whoever is signed in
+        commands.send(BackendCommand::OpenChat(1)).unwrap();
+        let link = BackendCommand::OpenUrl("javascript:1".to_owned());
+        commands.send(link).unwrap();
+        assert!(matches!(
+            events.recv().await,
+            Some(BackendEvent::Status(_, false))
+        ));
         assert_eq!(closed.load(Ordering::Relaxed), signed_out);
         let number = AuthAnswer::Phone("+15551234567".to_owned());
         commands.send(BackendCommand::Auth(number)).unwrap();

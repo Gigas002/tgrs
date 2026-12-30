@@ -16,7 +16,7 @@ use super::initials;
 use tgrs_assets::Icon;
 
 use crate::{
-    bridge::BackendCommand,
+    bridge::{BackendCommand, OwnFile},
     photo::can_send_as_photo,
     qr::Qr,
     session::{
@@ -32,6 +32,8 @@ const SHARED_MEDIA_PAGE: usize = 50;
 const FORWARD_CHATS: usize = 50;
 /// File names listed by the send prompt.
 const SEND_FILES_LISTED: usize = 6;
+/// Telegram's answers to the usual questions.
+const FAQ: &str = "https://telegram.org/faq";
 
 /// The keyboard and mouse reference.
 pub fn shortcuts() -> [&'static str; 25] {
@@ -446,7 +448,12 @@ impl Session {
             }
             Overlay::CommandGuide => {
                 let mut d = DrawerVm::titled(t!("drawer-shortcuts-guide"));
-                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                let page = if self.auth.is_ready() {
+                    SettingsPage::Root
+                } else {
+                    SettingsPage::SignedOut
+                };
+                d.back = Some(Action::Open(Open::Settings(page)));
                 d.lines = shortcuts().map(str::to_owned).to_vec();
                 d
             }
@@ -1616,6 +1623,42 @@ impl Session {
                             t!("drawer-log-out-hint"),
                             Some(Action::Command(BackendCommand::LogOut)),
                         ),
+                    ),
+                ];
+                d
+            }
+            SettingsPage::SignedOut => {
+                let command = |command| Some(Action::Command(command));
+                let connection = if self.config.proxied {
+                    t!("drawer-connection-proxied")
+                } else {
+                    t!("drawer-connection-direct")
+                };
+                let mut d = DrawerVm::titled(t!("drawer-settings"));
+                d.rows = vec![
+                    DrawerRow::with_icon(
+                        Icon::Link,
+                        t!("drawer-connection"),
+                        connection,
+                        command(BackendCommand::OpenOwnFile(OwnFile::Config)),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Edit,
+                        t!("drawer-theme"),
+                        t!("drawer-theme-hint"),
+                        command(BackendCommand::OpenOwnFile(OwnFile::Theme)),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Info,
+                        t!("drawer-shortcuts-guide"),
+                        t!("drawer-keyboard-and-mouse-reference"),
+                        open(Open::CommandGuide),
+                    ),
+                    DrawerRow::with_icon(
+                        Icon::Topics,
+                        t!("drawer-faq"),
+                        FAQ,
+                        command(BackendCommand::OpenUrl(FAQ.to_owned())),
                     ),
                 ];
                 d

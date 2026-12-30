@@ -58,10 +58,10 @@ pub fn dialog(
         )
 }
 
-/// A button of a [`dialog`].
+/// A button of a [`dialog`], and of a page where Telegram Desktop has the same one.
 pub fn dialog_button(label: impl Into<String>) -> El {
     let label = strong(label, Typeface::scaled(14.0, 20.0), P::accent_text());
-    pressable(row().h(34.0).px(14.0).radius(Size::radius()).center())
+    pressable(row().h(34.0).px(15.0).radius(Size::radius()).center())
         .fill(P::surface_elevated().alpha(0.0))
         .hover_fill(P::surface_elevated())
         .child(label)

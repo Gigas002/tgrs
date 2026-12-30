@@ -60,7 +60,6 @@ impl Backend {
                 self.store.clear_finished_transfers();
                 self.changed(false, true);
             }
-            BackendCommand::OpenUrl(target) => self.open_url(&target).await,
             BackendCommand::EnsureFileDownloaded { file_id, path } => {
                 let file = self.local_file(file_id, path).await;
                 self.file_ready(file_id, file);
@@ -176,22 +175,6 @@ impl Backend {
             .set_transfer_state(file.id, TransferState::Failed(failure));
         self.changed(false, true);
         None
-    }
-
-    /// Opens a link in the default browser; links with unknown schemes are refused.
-    async fn open_url(&self, target: &str) {
-        let Some(url) = media::link_url(target) else {
-            self.status(t!("media-not-a-web-link", target = target));
-            return;
-        };
-        match media::open_url(&url).await {
-            Ok(()) => self.status(t!("media-opened", name = url)),
-            Err(e) => self.error(t!(
-                "media-failed-to-open",
-                name = url,
-                error = e.to_string()
-            )),
-        }
     }
 
     /// A preview's file: `path` when it's there, else downloaded.

@@ -84,6 +84,15 @@ impl std::fmt::Debug for AuthAnswer {
     }
 }
 
+/// A file that tgrs reads its settings from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnFile {
+    /// `config.toml`.
+    Config,
+    /// `theme.toml`.
+    Theme,
+}
+
 /// What a frontend asks of the backend.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BackendCommand {
@@ -242,6 +251,8 @@ pub enum BackendCommand {
     SaveMedia(i64),
     /// Open an `http(s)://` URL via XDG Desktop Portal.
     OpenUrl(String),
+    /// Open the file with some of tgrs's settings, or the folder where it belongs.
+    OpenOwnFile(OwnFile),
     /// Download a preview/sticker file and notify the UI with its local path.
     EnsureFileDownloaded {
         /// TDLib file id.

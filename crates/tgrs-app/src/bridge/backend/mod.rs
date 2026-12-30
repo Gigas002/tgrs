@@ -22,7 +22,10 @@ use tgrs_client::{Notification, Requests, store::Store};
 use tokio::sync::mpsc::UnboundedSender;
 
 use self::{messages::TypingNotice, queue::Queue};
-use super::types::{BackendCommand, BackendEvent};
+use super::{
+    outside::{self, OwnFiles},
+    types::{BackendCommand, BackendEvent},
+};
 use crate::{
     notifier,
     settings::{Media, Notifications, SharedSettings},
@@ -39,6 +42,8 @@ pub struct BackendConfig {
     pub download_dir: PathBuf,
     /// Where configuration and theme files live (`$XDG_CONFIG_HOME/tgrs`).
     pub config_dir: PathBuf,
+    /// What tgrs reads its settings from.
+    pub files: OwnFiles,
 }
 
 impl From<&SharedSettings> for BackendConfig {
@@ -48,6 +53,7 @@ impl From<&SharedSettings> for BackendConfig {
             media: s.media,
             download_dir: s.app.download_dir.clone(),
             config_dir: s.config_dir.clone(),
+            files: s.into(),
         }
     }
 }
@@ -213,11 +219,18 @@ impl Backend {
                 });
             }
 
+            command @ (BackendCommand::OpenUrl(_) | BackendCommand::OpenOwnFile(_)) => {
+                tokio::spawn(async move {
+                    if let Some(event) = outside::open(&command, &this.config.files).await {
+                        this.emit(event);
+                    }
+                });
+            }
+
             BackendCommand::OpenMedia(_)
             | BackendCommand::OpenMediaItem(_)
             | BackendCommand::SaveMedia(_)
             | BackendCommand::ResumeTransfer(..)
-            | BackendCommand::OpenUrl(_)
             | BackendCommand::EnsureFileDownloaded { .. }
             | BackendCommand::EnsureAnimationReady { .. }
             | BackendCommand::CopyText(_)

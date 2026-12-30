@@ -87,6 +87,8 @@ pub enum SettingsPage {
     PrivacyAndSecurity,
     /// Storage & cache and downloads.
     Advanced,
+    /// What there is to set before anybody has signed in.
+    SignedOut,
 }
 
 /// What is shown over the main view.

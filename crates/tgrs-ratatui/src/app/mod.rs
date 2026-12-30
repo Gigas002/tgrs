@@ -31,7 +31,7 @@ use std::{
 use crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use tgrs_app::bridge::{
-    BackendCommand, BackendConfig, BackendEvent, Connection, run_demo_backend, serve,
+    BackendCommand, BackendConfig, BackendEvent, Connection, OwnFiles, run_demo_backend, serve,
 };
 use tgrs_app::theme::watch::Watch;
 use tgrs_client::store::Store;
@@ -99,6 +99,10 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         media: settings.media,
         download_dir: settings.app.download_dir.clone(),
         config_dir: settings.config_dir.clone(),
+        files: OwnFiles {
+            config: settings.config_dir.join(tgrs_app::config::FILE_NAME),
+            theme: settings.theme_file.clone(),
+        },
     };
     if let Err(e) = connection.sign_in(&mut auth, &config).await {
         connection.close(&mut auth).await;

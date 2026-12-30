@@ -50,10 +50,14 @@ impl TelegramApp {
         let head = head
             .child(words)
             .child(close.on_press(run(Action::CloseOverlay)));
-        let body = col()
-            .key("drawer-body")
-            .grow(1.0)
-            .min_h(0.0)
+        let body = col().key("drawer-body").min_h(0.0);
+        // Before that, a box is only as high as what is in it
+        let body = if self.session.auth.is_ready() {
+            body.grow(1.0)
+        } else {
+            body.shrink()
+        };
+        let body = body
             .scroll(ScrollSpec::default())
             .child(self.drawer_body(vm).key(title.clone()).padding(Size::md()));
         Some(place.child(head).child(body))
@@ -68,11 +72,16 @@ impl TelegramApp {
         let card = col()
             .key("modal-card")
             .w(440.0)
-            .h(520.0)
             .radius(12.0)
             .fill(P::surface())
             .border(1.0, P::popover_border())
             .shadow(4.0, 24.0, P::bg().alpha(0.6));
+        // The pages of a session keep their height while they change
+        let card = if self.session.auth.is_ready() {
+            card.h(520.0)
+        } else {
+            card.max_h(520.0)
+        };
         let card = self
             .drawer(card)?
             .modal(true, |app: &mut Self| app.dispatch(Action::CloseOverlay));

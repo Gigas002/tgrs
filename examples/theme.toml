@@ -212,6 +212,9 @@
 # wide_buttons = false
 # What to do with a QR code is a numbered list.
 # numbered_steps = false
+# A button at the top right, on every page after the first, for what can be set before signing
+# in: where config.toml and this file are, the shortcuts and Telegram's FAQ.
+# settings = false
 
 # The text boxes of forms, such as signing in and editing the profile (tgrs-rune only).
 # [forms]

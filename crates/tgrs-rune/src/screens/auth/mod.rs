@@ -10,12 +10,14 @@ mod page;
 use rune::{El, col, row};
 use tgrs_app::{
     session::{
-        Action, Input,
+        Action, Input, Open,
+        overlay::SettingsPage,
         view_model::auth::{AuthVm, CountryPickerVm},
     },
     theme::sign_in::Layout,
 };
 use tgrs_assets::Icon;
+use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         button::{ButtonKind, icon_button, link, text_button, wide_button},
@@ -23,7 +25,7 @@ use tgrs_rune_ui::{
         text_box::{Look, select},
     },
     icons::icon,
-    molecules::cover::cover,
+    molecules::{cover::cover, dialog::dialog_button},
     tokens::{NightPalette as P, Size},
 };
 
@@ -34,10 +36,26 @@ impl TelegramApp {
     pub(crate) fn sign_in(&self, (width, height): (f32, f32)) -> El {
         let vm = self.session.auth_vm();
         let cover = self.cover(&vm, width);
-        match self.settings.theme.sign_in.layout {
+        let settings = self.settings_button(&vm);
+        let screen = match self.settings.theme.sign_in.layout {
             Layout::Card => self.sign_in_card(vm, cover),
             Layout::Page => self.sign_in_page(vm, cover, height),
-        }
+        };
+        screen.children(settings)
+    }
+
+    /// The button at the top right for what can be set without an account.
+    fn settings_button(&self, vm: &AuthVm) -> Option<El> {
+        /// From the edges of the window.
+        const SPACE: f32 = 10.0;
+
+        let is_first = vm.welcome || vm.connecting;
+        (self.settings.theme.sign_in.settings && !is_first).then(|| {
+            dialog_button(t!("drawer-settings").to_uppercase())
+                .key("auth-settings")
+                .on_press(run(Action::Open(Open::Settings(SettingsPage::SignedOut))))
+                .pin(None, Some(SPACE), Some(SPACE), None)
+        })
     }
 
     /// The top of the start page in a window `width` wide.

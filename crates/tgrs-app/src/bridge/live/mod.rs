@@ -20,6 +20,7 @@ use tokio::sync::{
 use super::{
     backend::{Backend, BackendConfig, Changed},
     connect::{ConnectError, Connection},
+    outside::{self, OwnFiles},
     types::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
 };
 use crate::settings::SharedSettings;
@@ -121,6 +122,7 @@ pub fn spawn_backend(settings: SharedSettings, store: Arc<Store>, demo: bool) ->
                         commands: cmd_rx,
                         events: ev_tx,
                         quit: quit_rx,
+                        files: OwnFiles::from(&settings),
                     };
                     run_accounts(open, ends).await;
                 }
@@ -313,6 +315,7 @@ struct Ends {
     commands: UnboundedReceiver<BackendCommand>,
     events: UnboundedSender<BackendEvent>,
     quit: oneshot::Receiver<()>,
+    files: OwnFiles,
 }
 
 /// Somebody's connection to Telegram, from opening the database to closing it.
@@ -383,7 +386,7 @@ async fn run_accounts<A: Account>(
 /// Signs in to `account` and serves it. Gives the channels back if it is signed out, and
 /// nothing when the program ends.
 async fn run_account(mut account: impl Account, ends: Ends) -> Option<Ends> {
-    // While signing in, only its answers get through
+    // While signing in, only its answers get through, and what needs no account
     let (answer_tx, answers) = std::sync::mpsc::channel::<AuthAnswer>();
     let quits = Arc::new(AtomicBool::new(false));
     let events = ends.events.clone();
@@ -399,7 +402,14 @@ async fn run_account(mut account: impl Account, ends: Ends) -> Option<Ends> {
                     Some(BackendCommand::Auth(answer)) => {
                         let _ = answer_tx.send(answer);
                     }
-                    Some(_) => {}
+                    Some(command) => {
+                        let (events, files) = (ends.events.clone(), ends.files.clone());
+                        tokio::spawn(async move {
+                            if let Some(event) = outside::open(&command, &files).await {
+                                let _ = events.send(event);
+                            }
+                        });
+                    }
                     None => break true,
                 }
             }

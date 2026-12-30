@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rune::ImageCache;
 use tgrs_app::{
-    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, OwnFile},
     session::{Action, Input},
     theme::Theme,
 };
@@ -365,6 +365,40 @@ fn a_theme_has_a_cell_for_each_digit_of_a_code() {
     assert_eq!(app.sent(), [given("24680")]);
     app.theme_is("");
     assert_eq!(app.rect_of(input_key(Input::Auth))[2], 420.0 - 2.0 * 28.0);
+}
+
+#[test]
+fn a_theme_has_settings_before_signing_in() {
+    let mut app = DemoApp::new();
+    let ask = |prompt| BackendEvent::AuthPrompt(prompt);
+    app.theme_is("[sign_in]\nlayout = 'page'\nsettings = true");
+    app.backend_says(ask(AuthPrompt::Login));
+    app.hides("SETTINGS");
+    app.click("Start Messaging");
+    let [x, y, width, height] = app.rect_of("auth-settings");
+    assert_eq!([x + width, y, height], [1100.0 - 10.0, 10.0, 34.0]);
+    app.click("SETTINGS");
+    app.shows(&["Connection type", "Direct", "Theme"]);
+    let box_height = app.rect_of("modal-card")[3];
+    assert!((200.0..400.0).contains(&box_height), "{box_height}");
+    let _ = app.sent();
+    app.click("Theme");
+    let theme = BackendCommand::OpenOwnFile(OwnFile::Theme);
+    assert_eq!(app.sent(), [theme]);
+    app.click("Shortcuts & guide");
+    app.hides("Connection type");
+    assert_eq!(app.rect_of("modal-card")[3], 520.0, "as high as it gets");
+    app.click("back");
+    app.shows(&["Connection type"]);
+    app.press("Escape");
+    app.hides("Connection type");
+    // They are gone with the pages they belong to
+    app.click("SETTINGS");
+    app.backend_says(ask(AuthPrompt::Ready));
+    app.hides("Connection type");
+    app.theme_is("");
+    app.backend_says(ask(AuthPrompt::Password));
+    app.hides("SETTINGS");
 }
 
 #[test]

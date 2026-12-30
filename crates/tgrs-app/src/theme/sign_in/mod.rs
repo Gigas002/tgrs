@@ -29,6 +29,8 @@ pub struct SignIn {
     pub wide_buttons: bool,
     /// What to do with a QR code is a list.
     pub numbered_steps: bool,
+    /// The pages after the first have a button for what can be set without an account.
+    pub settings: bool,
 }
 
 /// Where the parts of the screen are.
@@ -123,6 +125,7 @@ impl SignIn {
                 "logo" => continue,
                 "wide_buttons" => &mut self.wide_buttons,
                 "numbered_steps" => &mut self.numbered_steps,
+                "settings" => &mut self.settings,
                 _ => {
                     reader.skip(&entry, "is unknown");
                     continue;

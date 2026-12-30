@@ -139,6 +139,8 @@ pub struct SessionConfig {
     pub group_gap: i32,
     /// `[app] send_with_ctrl_enter`: `Ctrl+Enter` sends, `Enter` inserts a newline.
     pub send_with_ctrl_enter: bool,
+    /// `[telegram.proxy]`: Telegram is reached through a proxy.
+    pub proxied: bool,
     /// The frontend draws all that `theme.toml` can ask for; without it, what follows stays
     /// as it is by default.
     pub full_theme: bool,
@@ -175,6 +177,7 @@ impl From<&SharedSettings> for SessionConfig {
             unread_in_title: s.notifications.unread_in_title,
             no_pictures: false,
             send_with_ctrl_enter: s.app.send_with_ctrl_enter,
+            proxied: s.telegram.proxy.is_some(),
             ..Self::default()
         };
         config.follow(&s.theme);
@@ -1842,6 +1845,10 @@ impl Session {
     fn on_event(&mut self, event: BackendEvent, fx: &mut Effects) {
         match event {
             BackendEvent::AuthPrompt(prompt) => {
+                let is_signed_out = Overlay::Settings(SettingsPage::SignedOut);
+                if prompt == AuthPrompt::Ready && self.overlay == is_signed_out {
+                    self.overlay = Overlay::None;
+                }
                 if self.auth.set_prompt(prompt) {
                     fx.set_input(Input::Auth, self.auth.input.clone());
                     fx.set_input(Input::AuthSecondary, "");

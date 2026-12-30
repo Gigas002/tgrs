@@ -21,6 +21,7 @@ fn every_part_can_be_taken_from_either_look() {
         (Phone::Split, Countries::Box, Code::Cells)
     );
     assert!(theirs.cover && theirs.wide_buttons && theirs.numbered_steps && theirs.start_at_once);
+    assert!(theirs.settings && !own.settings);
     let (mixed, _) = read("base = 'tdesktop'\n[sign_in]\nlayout = 'card'\nnumbered_steps = false");
     assert_eq!(mixed.width(), 420.0);
     assert!(mixed.wide_buttons && !mixed.numbered_steps);

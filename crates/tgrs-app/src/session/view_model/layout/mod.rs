@@ -136,9 +136,9 @@ impl Session {
     }
 
     /// Whether the active overlay should render in a centered dimmed modal layer rather than
-    /// in the [`Panel::Info`] side column.
+    /// in the [`Panel::Info`] side column, which there is none of until somebody is signed in.
     pub fn modal_overlay(&self, panels: &Panels) -> bool {
-        panels.info_mode == InfoMode::Modal
+        (panels.info_mode == InfoMode::Modal || !self.auth.is_ready())
             && !matches!(self.overlay, Overlay::None | Overlay::Profile { .. })
     }
 
