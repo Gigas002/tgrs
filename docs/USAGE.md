@@ -4,17 +4,28 @@ How to run `tgrs`, move around, read and write messages, and configure it. For i
 
 ## Running
 
-| Command      | Description                                             |
-| ------------ | ------------------------------------------------------- |
-| `tgrs`        | Open the TUI (logs in on the terminal first if needed). |
-| `tgrs --demo` | Open the TUI over sample chats, without Telegram.       |
-| `tgrs logout` | Log out of Telegram and remove the database key.        |
+`tgrs` ships four frontends sharing one configuration and database:
 
-Global options: `--config`, `--keymap`, `--theme`, `--log-dir`, `--log-level`, `-v`/`-q`.
+| Binary         | Interface                          |
+| -------------- | ---------------------------------- |
+| `tgrs-ratatui` | Terminal UI (Ratatui)              |
+| `tgrs-rune`    | Desktop GUI (Rune, 1st-class)      |
+| `tgrs-gpui`    | Desktop GUI (GPUI)                 |
+| `tgrs-xilem`   | Desktop GUI (Xilem)                |
 
-The first time, `tgrs` logs in on the terminal. Enter your phone number with its country calling code to get a login code, or `qr` to log in with a QR code: on a phone logged in to Telegram, open Settings > Devices > Link Desktop Device and scan the code `tgrs` shows (a new one is shown when it expires). A cloud password, if set, is asked for next. Passkeys aren't supported: Telegram only accepts them from its own apps.
+Each binary accepts the same core commands:
 
-Chats are only read and messages only sent from the TUI: there is no command-line or scripting interface to the account.
+| Command               | Description                                              |
+| --------------------- | -------------------------------------------------------- |
+| `<binary>`            | Open the client (logs in first if needed).               |
+| `<binary> --demo`     | Open the client over sample chats, without Telegram.     |
+| `<binary> logout`     | Log out of Telegram and remove the database key.         |
+
+Global options: `--config`, `--theme`, `--log-dir`, `--log-level`, `-v`/`-q` (`tgrs-ratatui` also accepts `--keymap`).
+
+In `tgrs-ratatui`, the first time logs in on the terminal. Enter your phone number with its country calling code to get a login code, or `qr` to log in with a QR code: on a phone logged in to Telegram, open Settings > Devices > Link Desktop Device and scan the code shown (a new one is shown when it expires). A cloud password, if set, is asked for next. The graphical frontends (`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`) present an interactive sign-in screen with QR code, country picker, verification code, and 2FA password entry. Passkeys aren't supported: Telegram only accepts them from its own apps.
+
+Chats are only read and messages only sent interactively from the UI: there is no non-interactive scripting interface to the account.
 
 ## Navigation
 
@@ -226,7 +237,7 @@ Online and typing status follow Telegram's API terms (section 1.4) and cannot be
 
 ### Storage and cache
 
-Leader `S` shows how much disk space Telegram takes: downloaded and cached files, the database and the log of TDLib, then the 10 chats with the most files, biggest first. `C` deletes every cached file and `D` (or `delete`) the highlighted chat's; each asks for a second press. Messages stay, and files are downloaded again when needed. Files saved to `app.download_dir` are copies and aren't touched.
+Leader `S` shows how much disk space Telegram takes: downloaded and cached files, the backend database and logs, then the 10 chats with the most files, biggest first. `C` deletes every cached file and `D` (or `delete`) the highlighted chat's; each asks for a second press. Messages stay, and files are downloaded again when needed. Files saved to `app.download_dir` are copies and aren't touched.
 
 The `[media]` section of `config.toml` sets what's downloaded on its own:
 
@@ -248,7 +259,7 @@ Previews already downloaded always show. Files are only downloaded otherwise whe
 | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | `config.toml`, `keymap.toml`, `theme.toml` | `$XDG_CONFIG_HOME/tgrs` (`~/.config/tgrs`), or `--config` / `--keymap` / `--theme` |
 | Database, files                            | `$XDG_DATA_HOME/tgrs/grammers` (`~/.local/share/tgrs/grammers`), or `tgrs/tdlib` with TDLib |
-| Logs, and TDLib's own                      | `$XDG_STATE_HOME/tgrs` (`~/.local/state/tgrs`)                                   |
+| Logs (and TDLib's own when enabled)        | `$XDG_STATE_HOME/tgrs` (`~/.local/state/tgrs`)                                   |
 | Database key                               | the system keychain, service `tgrs` (see `[credentials]`)                       |
 | Downloads                                  | `app.download_dir`, default `$XDG_DOWNLOAD_DIR` or `~/Downloads`               |
 

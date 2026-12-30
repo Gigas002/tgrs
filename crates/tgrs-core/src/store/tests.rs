@@ -155,7 +155,7 @@ fn ordered_chat_eq_is_consistent_with_ord() {
 #[test]
 fn sender_photo_does_not_lock_chats_while_holding_users() {
     // Regression: `sender_photo` held the `users` MutexGuard across `self.chats()`,
-    // creating an AB-BA lock inversion against `chat_list` / `profile` (`chats -> users`).
+    // creating a lock-order inversion against `chat_list` / `profile` (`chats -> users`).
     let store = Store::default();
     store.users().insert(
         5,

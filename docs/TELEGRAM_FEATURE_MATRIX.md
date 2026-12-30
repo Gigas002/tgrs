@@ -11,7 +11,7 @@ For visual layout geometry, W3C design tokens, and Penpot design-system sync, se
 | **`tdesktop`** (`../tdesktop`) | `v7.5.4+` (`ee5819bf39`, `dev`) | MTProto **Layer 237** (`Telegram/SourceFiles/mtproto/scheme/api.tl`) |
 | **`grammers`** (`../grammers`) | `Gigas002/grammers` `v0.13.0` (`d5a6a30`) | MTProto **Layer 238** (`grammers-tl-types` + opt-in feature-gated `grammers-client` wrappers, `16` desktop update families) |
 | **`td` (TDLib)** (`../td`) | `1.8.73` (`61f2c63ee`); bound via `Gigas002/tdlib-rs` `1.8.73` (`ad6bf35`) | MTProto **Layer 238** (`1,147` `td_api` functions, `2,402` types/updates, `87` domain managers) |
-| **`tgrs`** (this repo) | `0.4.0` (`master` / `chore/pin-grammers-d5a6a30`) | 17 workspace crates: `tgrs-core`, `tgrs-engine` (default), `tgrs-tdlib` (optional), `tgrs-client`, `tgrs-app`, 4 design systems, 4 frontends (`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`, `tgrs-ratatui`) |
+| **`tgrs`** (this repo) | `0.4.0` (`master`) | 18 workspace crates: `tgrs-core`, `tgrs-tdesktop-theme` (optional), `tgrs-engine` (default), `tgrs-tdlib` (optional), `tgrs-client`, `tgrs-app`, 4 design systems, 4 frontends (`tgrs-rune`, `tgrs-gpui`, `tgrs-xilem`, `tgrs-ratatui`) |
 
 ## Status Key
 
@@ -116,7 +116,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 | Feature | `tdesktop` reference (`Telegram/SourceFiles/...`) | Engine | TDLib | App | 3 GUIs | TUI | Gaps & Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Welcome / Intro landing screen | `intro/intro_start.cpp` | `—` | `—` | `[x]` | `[x]` | `[ ]` | TUI uses CLI stdin auth before starting UI. |
-| Phone number sign-in + country picker & formatting | `intro/intro_phone.cpp`, `countries/` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | Full searchable country picker & formatting in all 4 GUIs (`tgrs-core::countries`); TUI prompts plain phone on stdin. |
+| Phone number sign-in + country picker & formatting | `intro/intro_phone.cpp`, `countries/` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | Full searchable country picker & formatting in all 3 GUIs (`tgrs-core::countries`); TUI prompts plain phone on stdin. |
 | QR code sign-in + switch QR ↔ Phone | `intro/intro_qr.cpp` | `[x]` | `[~]` | `[x]` | `[x]` | `[~]` | `tgrs-tdlib` sets `leaves_qr = false` (no back-to-phone while QR active); TUI renders Unicode half-block QR on stdin. |
 | Login code entry + resend via SMS / call | `intro/intro_code.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[~]` | SMS resend button wired in all 4 GUIs; TUI stdin has no resend action. |
 | Email login / email verification code | `intro/intro_email.cpp`, `window/window_setup_email.cpp` | `[x]` | `[x]` | `[x]` | `[x]` | `[x]` | Wired in both backends (`account.sendVerifyEmailCode` + `account.verifyEmail` in `tgrs-engine`). |
@@ -450,7 +450,6 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
   - Inline bot panel is **list-only** (ignores `grid` mode & thumbnails).
   - Photo previews in timeline are **not clickable** (only non-photo `media_bar` has Open).
   - Drag-and-drop works on **X11 only** in `winit`; corner `↓` button ignores `Ctrl+Click` force-bottom.
-  - CLI command name still declares `"tgrs-gui"` (`crates/tgrs-xilem/src/cli/mod.rs`).
 - **`tgrs-ratatui`** *(2nd-class terminal-native UX)*:
   - CLI stdin auth before TUI starts (no Welcome/country picker/back/resend UI).
   - Hidden/toggleable block-glyph spoilers (`S`), `Forwarded from <origin>` headers, compact link-preview lines, interactive sponsored card (`O` CTA / `I` disclosure), `Up` in empty prompt to edit last own message, and `[chat] group_window_secs` from `theme.toml`.

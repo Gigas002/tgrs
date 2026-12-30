@@ -100,7 +100,7 @@ fn title_and_pins_strip_escape_sequences() {
         pins: Some(Pins {
             label: "📌 Pinned".to_owned(),
             hint: String::new(),
-            preview: "secret\x1b[2Jpin".to_owned(),
+            preview: "secret\x1b[2J-pin".to_owned(),
         }),
         ..vm()
     };
@@ -123,5 +123,5 @@ fn title_and_pins_strip_escape_sequences() {
     assert!(!joined.contains('\x07'), "BEL leaked: {joined:?}");
     assert!(!joined.contains("pwn"), "OSC payload leaked: {joined:?}");
     assert!(lines[0].contains("Alice"), "{lines:?}");
-    assert!(lines[3].contains("secretpin"), "{lines:?}");
+    assert!(lines[3].contains("secret-pin"), "{lines:?}");
 }
