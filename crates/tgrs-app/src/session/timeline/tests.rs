@@ -17,6 +17,7 @@ fn layout(last_read_inbox: i64) -> RowLayout {
         last_read_inbox,
         today_text: "Today".to_owned(),
         group_gap: GROUP_GAP_SECS,
+        tz: None,
     }
 }
 

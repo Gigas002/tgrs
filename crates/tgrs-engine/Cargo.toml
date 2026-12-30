@@ -32,6 +32,7 @@ tdesktop-theme = []
 [dependencies]
 base64.workspace = true
 getrandom = { workspace = true }
+jiff.workspace = true
 grammers-client = { workspace = true }
 grammers-crypto = { workspace = true }
 grammers-mtsender = { workspace = true }

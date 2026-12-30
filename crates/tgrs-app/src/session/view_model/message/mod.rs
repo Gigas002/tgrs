@@ -5,10 +5,7 @@ use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::{
-    model::{
-        MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle,
-        format_short_timestamp, format_size, local_time,
-    },
+    model::{MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_size},
     syntax::{SyntaxSpan, highlight_code},
 };
 
@@ -435,8 +432,11 @@ impl Session {
         } else {
             ReadMark::Sent
         };
-        let time = format_short_timestamp(msg.timestamp());
-        let clock = local_time(msg.timestamp()).strftime("%H:%M").to_string();
+        let time = self.format_short_timestamp(msg.timestamp());
+        let clock = self
+            .local_time(msg.timestamp())
+            .strftime("%H:%M")
+            .to_string();
         let meta = if msg.is_edited() {
             t!("bubble-edited", time = time, suffix = read.suffix())
         } else {

@@ -370,12 +370,16 @@ impl Store {
     }
 
     /// The open private chat's other party's status, e.g. `Online`; empty otherwise.
-    pub fn open_chat_user_status(&self) -> String {
+    pub fn open_chat_user_status(
+        &self,
+        today: jiff::civil::Date,
+        tz: &jiff::tz::TimeZone,
+    ) -> String {
         if let Some(user) = self.open_chat_user().as_ref() {
             return match user.status {
                 UserStatusKind::Empty => String::new(),
                 UserStatusKind::Online { .. } => t!("store-online").to_string(),
-                status => t!("store-last-seen", when = status.status_text()),
+                status => t!("store-last-seen", when = status.status_text_at(today, tz)),
             };
         }
         String::new()
@@ -897,7 +901,12 @@ impl Store {
     }
 
     /// The profile of a chat from what's cached; `None` for an unknown chat.
-    pub fn profile(&self, chat_id: i64) -> Option<Profile> {
+    pub fn profile(
+        &self,
+        chat_id: i64,
+        today: jiff::civil::Date,
+        tz: &jiff::tz::TimeZone,
+    ) -> Option<Profile> {
         let source = self.profile_source(chat_id)?;
         let (title, kind) = {
             let chats = self.chats();
@@ -933,7 +942,7 @@ impl Store {
                     profile.status = match user.kind {
                         UserKind::Bot => String::new(),
                         _ if profile.is_me => t!("status-online").to_owned(),
-                        _ => user.status.status_text(),
+                        _ => user.status.status_text_at(today, tz),
                     };
                 }
                 if let Some(full) = self.users_full_info().get(&user_id) {
@@ -1069,7 +1078,12 @@ impl Store {
     }
 
     /// Returns a lightweight preview of members for a group/supergroup Info panel.
-    pub fn chat_members_preview(&self, chat_id: i64) -> Vec<MemberPreview> {
+    pub fn chat_members_preview(
+        &self,
+        chat_id: i64,
+        today: jiff::civil::Date,
+        tz: &jiff::tz::TimeZone,
+    ) -> Vec<MemberPreview> {
         let mut out = Vec::new();
         let mut seen = std::collections::HashSet::new();
 
@@ -1101,7 +1115,7 @@ impl Store {
                     let status = if is_online {
                         t!("status-online").to_owned()
                     } else {
-                        u.status.status_text()
+                        u.status.status_text_at(today, tz)
                     };
                     out.push(MemberPreview {
                         user_id: uid,
@@ -1137,7 +1151,7 @@ impl Store {
                     let status = if is_online {
                         t!("status-online").to_owned()
                     } else {
-                        u.status.status_text()
+                        u.status.status_text_at(today, tz)
                     };
                     out.push(MemberPreview {
                         user_id: uid,

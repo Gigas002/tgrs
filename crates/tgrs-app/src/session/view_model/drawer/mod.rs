@@ -9,7 +9,7 @@ use tgrs_i18n::t;
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, Exception, MediaKind, MessageEntry, NotificationOption,
     NotificationTarget, PrivacyRules, PrivacySetting, ProfileField, SharedMediaFilter,
-    TransferPurpose, TransferState, format_short_timestamp, format_size,
+    TransferPurpose, TransferState, format_size,
 };
 
 use super::initials;
@@ -526,7 +526,7 @@ impl Session {
                     .map(|m| {
                         DrawerRow::new(
                             m.pinned_strip_preview(60),
-                            format_short_timestamp(m.timestamp()),
+                            self.format_short_timestamp(m.timestamp()),
                             jump(m.id()),
                         )
                     })
@@ -548,7 +548,7 @@ impl Session {
                             format!(
                                 "{} · {}",
                                 hit.chat_title,
-                                format_short_timestamp(hit.message.timestamp())
+                                self.format_short_timestamp(hit.message.timestamp())
                             ),
                             Some(Action::JumpToChatMessage {
                                 chat_id: hit.chat_id,
@@ -579,7 +579,7 @@ impl Session {
                             .collect(),
                         ..DrawerRow::new(
                             m.pinned_strip_preview(70),
-                            format_short_timestamp(m.timestamp()),
+                            self.format_short_timestamp(m.timestamp()),
                             jump(m.id()),
                         )
                     })
@@ -1098,7 +1098,7 @@ impl Session {
                                 .unwrap_or_else(|| format!("User #{}", p.user_id));
                             d.rows.push(DrawerRow::new(
                                 name,
-                                format_short_timestamp(p.read_date),
+                                self.format_short_timestamp(p.read_date),
                                 None,
                             ));
                         }
@@ -1226,7 +1226,7 @@ impl Session {
                                     if item.schedule_date == tgrs_core::model::SEND_WHEN_ONLINE {
                                         t!("drawer-when-online").to_owned()
                                     } else {
-                                        format_short_timestamp(item.schedule_date)
+                                        self.format_short_timestamp(item.schedule_date)
                                     };
                                 let msg_id = item.message.id();
                                 DrawerRow {
@@ -1277,7 +1277,7 @@ impl Session {
                             )],
                             ..DrawerRow::new(
                                 s.text.clone(),
-                                format_short_timestamp(s.created_at),
+                                self.format_short_timestamp(s.created_at),
                                 Some(Action::RestoreStashed(idx)),
                             )
                         })
@@ -1313,7 +1313,7 @@ impl Session {
                                     "{} · {} · {}",
                                     w.browser,
                                     w.platform,
-                                    format_short_timestamp(w.date_active)
+                                    self.format_short_timestamp(w.date_active)
                                 );
                                 DrawerRow {
                                     sides: vec![side(
@@ -1705,7 +1705,8 @@ impl Session {
         loading: bool,
     ) -> DrawerVm {
         let mut d = DrawerVm::titled(t!("drawer-chat-info"));
-        let prof = self.store.profile(chat_id);
+        let tz = self.clock.time_zone();
+        let prof = self.store.profile(chat_id, self.today(), &tz);
         let name = prof
             .as_ref()
             .map(|p| p.name.clone())
@@ -1836,7 +1837,7 @@ impl Session {
             d.rows = items
                 .iter()
                 .map(|m| {
-                    let ts = format_short_timestamp(m.timestamp());
+                    let ts = self.format_short_timestamp(m.timestamp());
                     if tab == SharedMediaFilter::Links {
                         let url = m
                             .link_preview()
@@ -1888,7 +1889,7 @@ impl Session {
                 Some(Action::LoadMoreSharedMedia),
             ));
         }
-        let members = self.store.chat_members_preview(chat_id);
+        let members = self.store.chat_members_preview(chat_id, self.today(), &tz);
         if !members.is_empty() {
             d.members = Some((
                 t!("drawer-members", count = members.len()),

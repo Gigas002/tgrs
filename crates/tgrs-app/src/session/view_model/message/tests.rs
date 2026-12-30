@@ -25,7 +25,7 @@ fn outgoing_and_incoming_messages() {
 fn the_time_of_day_shows_however_old_a_message_is() {
     let h = Harness::new();
     let mut old = MessageEntry::plain(1, TdMessageSender::User(2), "hi", 0);
-    let clock = tgrs_core::model::local_time(0)
+    let clock = tgrs_core::model::time_in_zone(0, &jiff::tz::TimeZone::UTC)
         .strftime("%H:%M")
         .to_string();
     let vm = |h: &Harness, m: &MessageEntry| h.session.message_vm(m, true, false, false);

@@ -19,7 +19,7 @@ use tgrs_app::session::view_model::ReadMark;
 use tgrs_assets::Icon;
 use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
-    TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
+    TextLine, TextStyle, format_duration, format_size, format_timestamp_on,
 };
 use tgrs_i18n::t;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -208,7 +208,10 @@ pub fn full_props(
         mine: myself,
         edited: if entry.is_edited() { edited_str } else { "" }.to_owned(),
         status: status.to_owned(),
-        time: format_timestamp_on(&local_time(entry.timestamp()), app_context.today()),
+        time: format_timestamp_on(
+            &crate::ui::clock::local_time(entry.timestamp()),
+            app_context.today(),
+        ),
         reply,
         text: entry.content().to_vec(),
     }
@@ -439,7 +442,7 @@ pub fn starts_new_day(previous: Option<&MessageEntry>, entry: &MessageEntry) -> 
 }
 
 fn local_date(timestamp: i32) -> Date {
-    local_time(timestamp).date()
+    crate::ui::clock::local_time(timestamp).date()
 }
 
 /// A message as the chat lays it out, as plain values.
@@ -527,7 +530,9 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
     // Room for the card's borders on both sides
     let content_width = width.saturating_sub(2 * usize::from(MESSAGE_PREFIX_WIDTH));
     let myself = entry.sender_id() == store.me();
-    let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
+    let time = crate::ui::clock::local_time(entry.timestamp())
+        .strftime("%H:%M")
+        .to_string();
     let (attachment, text) = match entry.content_type() {
         // The first line is the media summary, replaced by the label
         MessageContentType::Media(media) => {
@@ -563,7 +568,7 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
     });
     Props {
         date: row.new_day.then(|| {
-            local_time(entry.timestamp())
+            crate::ui::clock::local_time(entry.timestamp())
                 .strftime(" %Y-%m-%d ")
                 .to_string()
         }),

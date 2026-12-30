@@ -5018,7 +5018,11 @@ fn session_entry_from_tl(a: tl::types::Authorization) -> SessionEntry {
         last_active: if a.current {
             t!("status-online").to_owned()
         } else {
-            tgrs_core::model::format_timestamp(a.date_active)
+            tgrs_core::model::format_timestamp_at(
+                a.date_active,
+                jiff::ZonedDateTime::now().date(),
+                &jiff::tz::TimeZone::system(),
+            )
         },
         device_kind,
     }

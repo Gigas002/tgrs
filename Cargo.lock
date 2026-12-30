@@ -9775,6 +9775,7 @@ dependencies = [
  "grammers-mtsender",
  "grammers-session",
  "grammers-tl-types",
+ "jiff 1.1.1",
  "rusqlite",
  "serde",
  "serde_json",
@@ -9910,6 +9911,7 @@ dependencies = [
 name = "tgrs-tdlib"
 version = "0.4.0"
 dependencies = [
+ "jiff 1.1.1",
  "serde_json",
  "tdlib-rs",
  "tempfile",

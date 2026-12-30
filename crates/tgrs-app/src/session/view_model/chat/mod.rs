@@ -1,7 +1,7 @@
 //! The open chat's frame: the header (or the selection bar), the pinned strip, the corner
 //! buttons, and the timeline rows.
 
-use tgrs_core::model::{ChatKind, local_time};
+use tgrs_core::model::ChatKind;
 use tgrs_i18n::t;
 
 use super::message::MessageVm;
@@ -135,8 +135,10 @@ impl Session {
         }
         let store = &self.store;
         let is_forum = store.open_chat_is_forum();
+        let tz = self.clock.time_zone();
+        let today = self.today();
         let activity = store.open_chat_activity(self.clock.now_instant());
-        let user_status = store.open_chat_user_status();
+        let user_status = store.open_chat_user_status(today, &tz);
         let subtitle_active = activity.is_some() || store.open_chat_user_is_online();
         let subtitle = activity
             .or_else(|| {
@@ -147,7 +149,7 @@ impl Session {
             .or_else(|| (!user_status.is_empty()).then_some(user_status))
             .or_else(|| {
                 store
-                    .profile(chat_id)
+                    .profile(chat_id, today, &tz)
                     .map(|p| p.status_line())
                     .filter(|s| !s.is_empty())
             })
@@ -220,8 +222,8 @@ impl Session {
             TimelineRow::Message { msg_index, .. } => self.timeline.messages.get(*msg_index),
             _ => None,
         })?;
-        let day = local_time(message.timestamp());
-        let now = local_time(self.clock.now_unix() as i32);
+        let day = self.local_time(message.timestamp());
+        let now = self.local_time(self.clock.now_unix() as i32);
         let months = |of: &jiff::ZonedDateTime| i32::from(of.year()) * 12 + i32::from(of.month());
         let near = day.year() == now.year() || (months(&day) - months(&now)).abs() <= 3;
         let format = if near { "%B %-d" } else { "%B %-d, %Y" };

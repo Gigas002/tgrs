@@ -8,6 +8,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Converts a unix timestamp into the system's local time zone.
+pub fn local_time(timestamp: i32) -> ZonedDateTime {
+    tgrs_core::model::time_in_zone(timestamp, &TimeZone::system())
+}
+
 /// Where the time comes from.
 pub trait Clock: Debug + Send + Sync {
     /// Now.

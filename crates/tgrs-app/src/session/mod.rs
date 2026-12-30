@@ -27,7 +27,7 @@ use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
     SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
-    format_timestamp, one_line, parse_username,
+    format_short_timestamp_at, format_timestamp_at, one_line, parse_username, time_in_zone,
 };
 
 use self::{
@@ -37,7 +37,7 @@ use self::{
     overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
     sidebar::SidebarState,
     text_selection::TextSelection,
-    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
+    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
     view_model::layout::{NarrowPane, PanelLayout},
 };
 use crate::{
@@ -76,6 +76,10 @@ pub trait Clock: Send + Sync {
     fn now_unix(&self) -> i64;
     /// The monotonic time, for how long ago someone started typing.
     fn now_instant(&self) -> std::time::Instant;
+    /// Time zone used when formatting timestamps for display.
+    fn time_zone(&self) -> jiff::tz::TimeZone {
+        jiff::tz::TimeZone::UTC
+    }
 }
 
 /// The system clock.
@@ -89,6 +93,10 @@ impl Clock for SystemClock {
 
     fn now_instant(&self) -> std::time::Instant {
         std::time::Instant::now()
+    }
+
+    fn time_zone(&self) -> jiff::tz::TimeZone {
+        jiff::tz::TimeZone::system()
     }
 }
 
@@ -753,6 +761,22 @@ impl std::fmt::Debug for Session {
 }
 
 impl Session {
+    pub(crate) fn today(&self) -> jiff::civil::Date {
+        time_in_zone(self.clock.now_unix() as i32, &self.clock.time_zone()).date()
+    }
+
+    pub(crate) fn local_time(&self, timestamp: i32) -> jiff::ZonedDateTime {
+        time_in_zone(timestamp, &self.clock.time_zone())
+    }
+
+    pub(crate) fn format_timestamp(&self, timestamp: i32) -> String {
+        format_timestamp_at(timestamp, self.today(), &self.clock.time_zone())
+    }
+
+    pub(crate) fn format_short_timestamp(&self, timestamp: i32) -> String {
+        format_short_timestamp_at(timestamp, self.today(), &self.clock.time_zone())
+    }
+
     /// A session over `store`, before sign-in.
     pub fn new(store: Arc<Store>, config: SessionConfig, clock: Arc<dyn Clock>) -> Self {
         Self {
@@ -2167,12 +2191,14 @@ impl Session {
 
     /// Re-reads the open chat's messages and fetches the newest ones' previews.
     fn refresh_timeline(&mut self, fx: &mut Effects) {
+        let tz = self.clock.time_zone();
         let layout = RowLayout {
-            today: day_label(self.clock.now_unix() as i32),
+            today: day_label_in_zone(self.clock.now_unix() as i32, &tz),
             me: self.store.me(),
             last_read_inbox: self.store.open_chat_last_read_inbox(),
             today_text: t!("notice-today").to_owned(),
             group_gap: self.config.group_gap,
+            tz: Some(tz),
         };
         let messages = self.store.ordered_messages_snapshot();
         #[cfg(feature = "sponsored-messages")]
@@ -2435,7 +2461,7 @@ impl Session {
                 fx.focus = Some(Input::Composer);
             }
             EntityTarget::FormattedDate(ts) => {
-                self.set_status(format_timestamp(ts), false);
+                self.set_status(self.format_timestamp(ts), false);
             }
         }
     }
@@ -3116,9 +3142,10 @@ impl Session {
             }
             #[cfg(feature = "extended-profile")]
             Open::ProfileQr(target_chat_id) => {
+                let tz = self.clock.time_zone();
                 let link = self
                     .store
-                    .profile(target_chat_id)
+                    .profile(target_chat_id, self.today(), &tz)
                     .and_then(|p| p.usernames.first().cloned())
                     .map(|u| format!("https://t.me/{u}"))
                     .unwrap_or_else(|| format!("tg://user?id={target_chat_id}"));
@@ -3143,9 +3170,10 @@ impl Session {
             }
             #[cfg(feature = "extended-profile")]
             Open::ExtendedProfileEditor => {
+                let tz = self.clock.time_zone();
                 let current = self
                     .store
-                    .profile(self.store.me())
+                    .profile(self.store.me(), self.today(), &tz)
                     .and_then(|p| p.birthdate)
                     .unwrap_or_default();
                 fx.set_input(Input::Overlay, current.clone());

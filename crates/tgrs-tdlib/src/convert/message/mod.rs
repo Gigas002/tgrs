@@ -1,5 +1,6 @@
 //! Conversions from TDLib messages, files, link previews, and reactions into [`tgrs_core`] models.
 
+use jiff::{ZonedDateTime, tz::TimeZone};
 use tdlib_rs::enums::{
     LinkPreviewType, MessageContent, MessageOrigin, MessageReplyTo, MessageSender, ReactionType,
     StickerFormat, TextEntityType, ThumbnailFormat,
@@ -8,7 +9,7 @@ use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 use tgrs_core::model::{
     EntityTarget, ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
     MessageEntry, Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle,
-    format_timestamp,
+    format_timestamp_at,
 };
 use tgrs_i18n::t;
 
@@ -474,7 +475,11 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
         MessageContent::MessageVideoChatScheduled(scheduled) => (
             single_line(t!(
                 "message-video-chat-scheduled",
-                time = format_timestamp(scheduled.start_date)
+                time = format_timestamp_at(
+                    scheduled.start_date,
+                    ZonedDateTime::now().date(),
+                    &TimeZone::system()
+                )
             )),
             MessageContentType::Other,
         ),

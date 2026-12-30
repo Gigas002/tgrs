@@ -146,7 +146,7 @@ impl Backend {
     /// followed in the downloads list; one paused or cancelled there ends quietly.
     async fn local_path(&self, media: &Media, purpose: TransferPurpose) -> Option<String> {
         let file = &media.file;
-        if let Some(path) = file.downloaded_path() {
+        if let Some(path) = file.downloaded_path().filter(|p| Path::new(p).is_file()) {
             return Some(path.to_owned());
         }
         let name = media.suggested_file_name();

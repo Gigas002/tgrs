@@ -8,7 +8,7 @@ use std::{
 };
 
 use tgrs_core::model::{
-    MessageEntry, ReplyReturnStack, SponsoredMessage, TdMessageSender, local_time,
+    MessageEntry, ReplyReturnStack, SponsoredMessage, TdMessageSender, time_in_zone,
 };
 
 use super::text_selection::TextSelection;
@@ -332,11 +332,18 @@ pub struct RowLayout {
     pub today_text: String,
     /// Seconds between two messages of one group at most.
     pub group_gap: i32,
+    /// Time zone used when computing day labels (`None` defaults to UTC).
+    pub tz: Option<jiff::tz::TimeZone>,
 }
 
-/// The day label of a Unix time in local time (`Dec 15`).
+/// The day label of a Unix time in `tz` (`Dec 15`).
+pub fn day_label_in_zone(unix_secs: i32, tz: &jiff::tz::TimeZone) -> String {
+    time_in_zone(unix_secs, tz).strftime("%b %d").to_string()
+}
+
+/// The day label of a Unix time in UTC (`Dec 15`).
 pub fn day_label(unix_secs: i32) -> String {
-    local_time(unix_secs).strftime("%b %d").to_string()
+    day_label_in_zone(unix_secs, &jiff::tz::TimeZone::UTC)
 }
 
 /// Lays out messages (oldest first) as rows: a pill when the day changes, the unread
@@ -353,7 +360,11 @@ pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<Timeline
     } else {
         0
     };
-    let days: Vec<String> = messages.iter().map(|m| day_label(m.timestamp())).collect();
+    let tz = layout.tz.clone().unwrap_or(jiff::tz::TimeZone::UTC);
+    let days: Vec<String> = messages
+        .iter()
+        .map(|m| day_label_in_zone(m.timestamp(), &tz))
+        .collect();
     let mut rows = Vec::with_capacity(messages.len() + 8);
     let mut divider_done = false;
     let mut idx = 0;

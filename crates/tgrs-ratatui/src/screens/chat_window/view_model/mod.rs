@@ -205,7 +205,8 @@ fn title(window: &ChatWindow) -> Title {
     };
     // Like Telegram, what they're doing takes the status' place
     let activity = store.open_chat_activity(window.app_context.now());
-    let status = store.open_chat_user_status();
+    let status =
+        store.open_chat_user_status(window.app_context.today(), &jiff::tz::TimeZone::system());
     let marked = window.app_context.session().timeline.selected.len();
     Title::Chat {
         icon: store.open_chat_kind().map(|kind| kind.icon().to_owned()),

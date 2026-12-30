@@ -100,8 +100,10 @@ fn the_timestamp_reads_against_the_clocks_day() {
 
     use crate::{app::context::AppContext, ui::clock::ManualClock};
 
-    let day = local_time(NOON).date();
-    let time = local_time(NOON).strftime("%H:%M").to_string();
+    let day = crate::ui::clock::local_time(NOON).date();
+    let time = crate::ui::clock::local_time(NOON)
+        .strftime("%H:%M")
+        .to_string();
     let shown = |today| {
         let app_context = AppContext::for_tests_with_clock(Arc::new(ManualClock::on(today)));
         full_props(&message(1, NOON), false, &app_context, true).time
