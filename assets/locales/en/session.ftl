@@ -98,6 +98,23 @@ auth-page-phone = Your Phone Number
 auth-page-phone-hint = Please confirm your country code
     and enter your phone number.
 auth-page-next = Next
+auth-page-code-by-app = A code was sent { $how } to your other
+    devices, if you have any connected.
+auth-page-code-app = via Telegram
+auth-page-code-hint = We've sent an activation code to your phone.
+    Please enter it below.
+auth-page-email = Choose a login email
+auth-page-email-hint = You will receive Telegram login codes via email and not SMS. Please enter an email address to which you have access.
+auth-page-email-code-hint = Please check your email { $email } (don't forget the spam folder) and enter the code we just sent you.
+auth-page-password = Cloud password check
+auth-page-password-hint = Please enter your cloud password.
+auth-page-password-field = Your cloud password
+auth-page-password-note = Hint: { $hint }
+auth-page-submit = Submit
+auth-page-name = Your Info
+auth-page-name-hint = Please enter your name.
+auth-page-last-name = Last name
+auth-page-sign-up = Sign Up
 auth-page-qr = Scan From Mobile Telegram
 auth-page-use-qr = Quick log in using QR code
 auth-page-use-phone = Log in using phone number

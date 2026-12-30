@@ -6,7 +6,7 @@ use tgrs_app::{
     session::{Action, Input},
     theme::Theme,
 };
-use tgrs_client::{ConnectionState, LoginDetails};
+use tgrs_client::{CodeSent, ConnectionState, LoginDetails};
 use tgrs_rune_ui::tokens::{NightPalette, Size};
 
 use super::{input_key, test_support::DemoApp};
@@ -286,10 +286,40 @@ fn a_theme_lays_signing_in_out_over_the_window() {
 }
 
 #[test]
+fn a_page_has_what_helps_with_its_field_under_it() {
+    let mut app = DemoApp::new();
+    let theme = "[sign_in]\nlayout = 'page'\nwide_buttons = true\n";
+    app.theme_is(&format!(
+        "{theme}[forms]\nfields = 'underlined'\ntext_size = 16"
+    ));
+    let details = LoginDetails {
+        code: Some(CodeSent {
+            by_app: true,
+            ..CodeSent::default()
+        }),
+        password_hint: Some("a pet".into()),
+        ..LoginDetails::default()
+    };
+    app.backend_says(BackendEvent::AuthDetails(details));
+    // The step begins at 197, and its left at 400; the field is 61 high
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Code));
+    let [x, y, ..] = app.rect("Send code via SMS");
+    assert_eq!((x, y), (404.0, 197.0 + 96.0 + 61.0 + 24.0));
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Password));
+    app.hides("Send code via SMS");
+    let [x, y, ..] = app.rect("Hint: a pet");
+    assert_eq!((x, y), (404.0, 197.0 + 151.0));
+    app.backend_says(BackendEvent::AuthError("Wrong".into()));
+    assert_eq!(app.rect("Wrong")[..2], [404.0, 197.0 + 220.0]);
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Registration));
+    app.shows(&["Your Info", "Sign Up"]);
+}
+
+#[test]
 fn a_theme_slides_from_page_to_page() {
     let mut app = DemoApp::new();
     let phone = "Your Phone Number";
-    let password = "Two-Step Verification";
+    let password = "Cloud password check";
     let ask = |prompt| BackendEvent::AuthPrompt(prompt);
     app.theme_is("[sign_in]\nlayout = 'page'");
     app.backend_says(ask(AuthPrompt::Login));

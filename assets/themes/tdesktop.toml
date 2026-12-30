@@ -6,6 +6,7 @@
 "field.lineActive" = "#6396cb"        # activeLineFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
+"signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.title" = "#eeeeee"            # introTitleFg
 "signIn.text" = "#72879b"             # introDescriptionFg
 "surface.dim" = "#0000007f"           # layerBg

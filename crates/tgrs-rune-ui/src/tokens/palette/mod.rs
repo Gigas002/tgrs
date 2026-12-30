@@ -85,6 +85,8 @@ palette! {
     sign_in_title = "signIn.title",
     /// The text under them.
     sign_in_text = "signIn.text",
+    /// What went wrong there.
+    sign_in_error = "signIn.error",
     /// The top of the start page's cover.
     sign_in_cover_top = "signIn.coverTop",
     /// Its bottom.

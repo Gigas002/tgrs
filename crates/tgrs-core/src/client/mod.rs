@@ -229,6 +229,8 @@ pub struct CodeSent {
     pub by_app: bool,
     /// After this many seconds Telegram can be asked to call with a code.
     pub call_after: Option<u32>,
+    /// It is in an email to this address, most of which is hidden (`a***@example.com`).
+    pub email: Option<String>,
 }
 
 /// What a backend knows for the screens that ask how to sign in.

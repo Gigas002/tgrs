@@ -7,7 +7,7 @@ use tgrs_app::{
     theme::motion::Pages,
 };
 use tgrs_rune_ui::{
-    atoms::label::{paragraph, strong, strong_paragraph},
+    atoms::label::{paragraph, partly_strong, strong, strong_paragraph},
     molecules::{
         cover,
         pages::{covering, staying, turning},
@@ -127,21 +127,43 @@ impl TelegramApp {
             Typeface::scaled(17.0, 23.0),
             P::sign_in_title(),
         );
-        let hint = paragraph(
-            vm.hint.clone(),
-            Typeface::scaled(13.0, 20.0),
-            P::sign_in_text(),
-        );
-        let fields = band(96.0, BUTTON, [])
-            .gap(6.0)
-            .children(self.form(vm))
-            .child(row().grow(1.0))
-            .children(self.page_error(vm))
-            .pb(5.0);
+        let font = Typeface::scaled(13.0, 20.0);
+        let hint = partly_strong(&vm.hint, vm.strong.unwrap_or(""), font, P::sign_in_text());
+        let note = vm.note.clone();
+        let note = note.map(|note| (16.0, paragraph(note, font, P::text_primary())));
+        let resend = self.resend_button(vm).map(|resend| (24.0, resend));
+        let under = note.or(resend).map(|(space, under)| {
+            let under = row().w_full().pt(space).pl(TEXT_INDENT).child(under);
+            under.key("under-field")
+        });
+        let top = if vm.step == AuthStep::Password {
+            74.0
+        } else {
+            96.0
+        };
+        // Its own place, in one line; more than that goes up from there
+        let error = match vm.step {
+            AuthStep::Code | AuthStep::EmailCode | AuthStep::Password => 220.0,
+            _ => 235.0,
+        };
+        let centered = vm.step == AuthStep::Registration;
+        let told = self.page_error(vm).map(|told| match centered {
+            true => told.align(Align::Center),
+            false => row().w_full().pl(TEXT_INDENT).child(told),
+        });
+        let fields = band(
+            top,
+            BUTTON,
+            [col().w_full().gap(6.0).children(self.form(vm))],
+        )
+        .children(under)
+        .child(row().grow(1.0))
+        .children(told)
+        .pb(BUTTON - error - font.line_height);
         let main = self.page_button(vm);
         vec![
             band(1.0, 34.0, [title]).pl(TEXT_INDENT),
-            band(34.0, 96.0, [hint]).pl(TEXT_INDENT),
+            band(34.0, top, [hint]).pl(TEXT_INDENT),
             fields,
             band(BUTTON, 368.0, main),
             col().w_full().gap(12.0).children(self.other_buttons(vm)),
@@ -193,6 +215,7 @@ impl TelegramApp {
 
     fn page_error(&self, vm: &AuthVm) -> Option<El> {
         let error = vm.error.clone()?;
-        Some(paragraph(error, Typeface::scaled(13.0, 20.0), P::danger()))
+        let font = Typeface::scaled(13.0, 20.0);
+        Some(paragraph(error, font, P::sign_in_error()))
     }
 }

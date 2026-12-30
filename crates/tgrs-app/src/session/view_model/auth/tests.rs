@@ -271,7 +271,7 @@ fn code_step_offers_sms_resend_and_back_to_phone() {
         code: Some(CodeSent {
             length: 5,
             by_app: true,
-            call_after: None,
+            ..CodeSent::default()
         }),
         ..LoginDetails::default()
     })));
@@ -310,6 +310,60 @@ fn password_shows_hint_and_registration_has_two_fields() {
             .auth_vm()
             .show_secondary
     );
+}
+
+#[test]
+fn a_page_says_what_telegram_desktop_does() {
+    let mut s = session_at(AuthPrompt::Login);
+    s.config.sign_in.layout = Layout::Page;
+    s.auth.last_phone = "+1 555 123 4567".into();
+    let mut at = |prompt, details| {
+        s.update(Action::Backend(BackendEvent::AuthDetails(details)));
+        s.update(Action::Backend(BackendEvent::AuthPrompt(prompt)));
+        s.auth_vm()
+    };
+    let sent = |code| LoginDetails {
+        code: Some(code),
+        ..LoginDetails::default()
+    };
+
+    let by_app = at(
+        AuthPrompt::Code,
+        sent(CodeSent {
+            by_app: true,
+            ..CodeSent::default()
+        }),
+    );
+    assert_eq!((&*by_app.title, by_app.submit), ("+1 555 123 4567", "Next"));
+    assert_eq!(by_app.strong, Some("via Telegram"));
+    assert!(by_app.hint.contains("was sent via Telegram to your other"));
+    let by_sms = at(AuthPrompt::Code, sent(CodeSent::default()));
+    assert!(by_sms.hint.contains("an activation code to your phone"));
+    assert_eq!((by_sms.strong, by_sms.resend_button), (None, None));
+    let by_email = at(
+        AuthPrompt::EmailCode,
+        sent(CodeSent {
+            email: Some("a***@example.com".into()),
+            ..CodeSent::default()
+        }),
+    );
+    assert!(by_email.hint.contains("check your email a***@example.com"));
+
+    let password = at(
+        AuthPrompt::Password,
+        LoginDetails {
+            password_hint: Some("favorite cat".into()),
+            ..LoginDetails::default()
+        },
+    );
+    assert_eq!(password.title, "Cloud password check");
+    assert_eq!(password.note.as_deref(), Some("Hint: favorite cat"));
+    assert!(!password.hint.contains("favorite cat"));
+    assert_eq!(password.submit, "Submit");
+    let unhinted = at(AuthPrompt::Password, LoginDetails::default());
+    assert_eq!(unhinted.note, None);
+    let name = at(AuthPrompt::Registration, LoginDetails::default());
+    assert_eq!((&*name.title, name.submit), ("Your Info", "Sign Up"));
 }
 
 #[test]

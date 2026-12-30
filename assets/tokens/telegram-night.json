@@ -43,6 +43,7 @@
     "signIn": {
       "title": { "$type": "color", "$value": "{color.text.primary}", "$description": "titles of the screens to sign in with" },
       "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the text under them" },
+      "error": { "$type": "color", "$value": "{color.accent.danger}", "$description": "what went wrong there" },
       "coverTop": { "$type": "color", "$value": "#124a82", "$description": "introCoverTopBg" },
       "coverBottom": { "$type": "color", "$value": "#23659f", "$description": "introCoverBottomBg" },
       "coverArt": { "$type": "color", "$value": "#3b7cbd", "$description": "introCoverIconsFg" }

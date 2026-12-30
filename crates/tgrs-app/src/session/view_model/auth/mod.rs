@@ -1,5 +1,6 @@
 //! The sign-in screen.
 
+use tgrs_client::CodeSent;
 use tgrs_i18n::t;
 
 use crate::{
@@ -49,6 +50,8 @@ pub struct AuthVm {
     pub title: String,
     /// What to do.
     pub hint: String,
+    /// What is bold in that.
+    pub strong: Option<&'static str>,
     /// The last error.
     pub error: Option<String>,
     /// Whether a Back button is shown to return to the previous step.
@@ -67,6 +70,8 @@ pub struct AuthVm {
     pub show_secondary: bool,
     /// The second field's placeholder.
     pub secondary_placeholder: &'static str,
+    /// What helps with the field, under it: the password's hint.
+    pub note: Option<String>,
     /// The submit button (or primary CTA on Welcome).
     pub submit: &'static str,
     /// Offer QR-code sign-in, with this label.
@@ -122,6 +127,19 @@ impl Session {
                 };
                 (title.to_owned(), t!("auth-qr-hint").to_owned())
             }
+            AuthStep::Code | AuthStep::EmailCode if page => self.code_page(),
+            AuthStep::EmailAddress if page => (
+                t!("auth-page-email").to_owned(),
+                t!("auth-page-email-hint").to_owned(),
+            ),
+            AuthStep::Password if page => (
+                t!("auth-page-password").to_owned(),
+                t!("auth-page-password-hint").to_owned(),
+            ),
+            AuthStep::Registration if page => (
+                t!("auth-page-name").to_owned(),
+                t!("auth-page-name-hint").to_owned(),
+            ),
             AuthStep::Code => {
                 let phone = Some(self.auth.last_phone.clone()).filter(|phone| !phone.is_empty());
                 let length = details.code.as_ref().map_or(0, |c| c.length);
@@ -170,6 +188,7 @@ impl Session {
             AuthStep::Phone => "+1 555 123 4567",
             AuthStep::Code | AuthStep::EmailCode => "12345",
             AuthStep::EmailAddress => "name@example.com",
+            AuthStep::Password if page => t!("auth-page-password-field"),
             AuthStep::Password => t!("auth-password"),
             AuthStep::Registration => t!("auth-first-name"),
             _ => t!("auth-placeholder"),
@@ -218,10 +237,16 @@ impl Session {
             (t!("auth-use-qr"), t!("auth-use-phone"))
         };
 
+        let by_app = step == AuthStep::Code && details.code.as_ref().is_some_and(|c| c.by_app);
+        let password_hint = details.password_hint.as_deref();
+        let note =
+            password_hint.filter(|hint| page && step == AuthStep::Password && !hint.is_empty());
+
         AuthVm {
             step,
             title,
             hint,
+            strong: (page && by_app).then_some(t!("auth-page-code-app")),
             error: self.auth.error.clone(),
             can_go_back: self.auth.can_go_back(),
             welcome: step == AuthStep::Welcome,
@@ -230,17 +255,22 @@ impl Session {
             placeholder,
             example: !matches!(step, AuthStep::Password | AuthStep::Registration),
             show_secondary: step == AuthStep::Registration,
-            secondary_placeholder: t!("auth-last-name-optional"),
+            secondary_placeholder: if page {
+                t!("auth-page-last-name")
+            } else {
+                t!("auth-last-name-optional")
+            },
+            note: note.map(|hint| t!("auth-page-password-note", hint = hint)),
             submit: match step {
                 AuthStep::Welcome => t!("auth-start"),
-                AuthStep::Phone if page => t!("auth-page-next"),
+                AuthStep::Password if page => t!("auth-page-submit"),
+                AuthStep::Registration if page => t!("auth-page-sign-up"),
+                _ if page => t!("auth-page-next"),
                 _ => t!("auth-continue"),
             },
             qr_button: (step == AuthStep::Phone).then_some(by_qr),
             phone_button: (step == AuthStep::Qr && details.leaves_qr).then_some(by_phone),
-            resend_button: (step == AuthStep::Code
-                && details.code.as_ref().is_some_and(|c| c.by_app))
-            .then_some(t!("auth-resend-sms")),
+            resend_button: by_app.then_some(t!("auth-resend-sms")),
             steps,
             qr: self.qr().filter(|_| step == AuthStep::Qr).cloned(),
             qr_waits: step == AuthStep::Qr
@@ -249,6 +279,29 @@ impl Session {
             connecting: step == AuthStep::Connecting,
             notice: t!("auth-unofficial-notice"),
         }
+    }
+
+    /// The title and the text of the page for a code: which number it is for, and where it is.
+    fn code_page(&self) -> (String, String) {
+        let phone = &self.auth.last_phone;
+        let title = if phone.is_empty() {
+            t!("auth-code").to_owned()
+        } else {
+            phone.clone()
+        };
+        let hint = match &self.auth.details.code {
+            Some(CodeSent {
+                email: Some(email), ..
+            }) => t!("auth-page-email-code-hint", email = email.as_str()),
+            None if self.auth.step() == AuthStep::EmailCode => {
+                t!("auth-email-code-hint").to_owned()
+            }
+            Some(CodeSent { by_app: true, .. }) => {
+                t!("auth-page-code-by-app", how = t!("auth-page-code-app"))
+            }
+            _ => t!("auth-page-code-hint").to_owned(),
+        };
+        (title, hint)
     }
 }
 

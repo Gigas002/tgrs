@@ -50,6 +50,7 @@
 # "field.lineActive" = "#5288c1"            # under the field typed in; accent.primary unless set
 # "signIn.title" = "#f5f5f5"                # titles of the screens to sign in with; text.primary unless set
 # "signIn.text" = "#7f91a4"                 # the text under them; text.secondary unless set
+# "signIn.error" = "#ec3942"                # what went wrong there; accent.danger unless set
 # "signIn.coverTop" = "#124a82"             # introCoverTopBg: the top of the start page's cover
 # "signIn.coverBottom" = "#23659f"          # introCoverBottomBg: its bottom
 # "signIn.coverArt" = "#3b7cbd"             # introCoverIconsFg: the clouds on it

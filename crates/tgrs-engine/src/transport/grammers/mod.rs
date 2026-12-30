@@ -585,6 +585,10 @@ fn code_sent(code: &tl::types::auth::SentCode) -> CodeSent {
             let after = code.timeout.and_then(|after| u32::try_from(after).ok());
             after.unwrap_or(60)
         }),
+        email: match &code.r#type {
+            Type::EmailCode(sent) => Some(sent.email_pattern.clone()),
+            _ => None,
+        },
     }
 }
 
@@ -1279,7 +1283,7 @@ impl MtprotoTransport for GrammersTransport {
                 slot.email_auth = Some(EmailAuthKind::Setup);
                 slot.sent = CodeSent {
                     length: usize::try_from(sent.length).unwrap_or(0),
-                    by_app: false,
+                    email: Some(sent.email_pattern),
                     ..CodeSent::default()
                 };
             }

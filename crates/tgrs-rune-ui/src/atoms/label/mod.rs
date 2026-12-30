@@ -1,6 +1,6 @@
 //! Text.
 
-use rune::{Color, El, col, tok::TextStyle};
+use rune::{Color, El, Span, col, rich, tok::TextStyle};
 
 use crate::tokens::{NightPalette as P, Typeface, bold};
 
@@ -50,6 +50,21 @@ pub fn paragraph(words: impl Into<String>, font: impl Lettering, color: Color) -
 /// A bold [`paragraph`].
 pub fn strong_paragraph(words: impl Into<String>, font: impl Lettering, color: Color) -> El {
     strong(words, font, color).wrap_anywhere().shrink()
+}
+
+/// A [`paragraph`] of which the first `part` like that is bold.
+pub fn partly_strong(words: &str, part: &str, font: impl Lettering, color: Color) -> El {
+    let font = font.style();
+    let span = words.find(part).map(|at| {
+        let mut span = Span::new(at, at + part.len());
+        span.weight = Some(bold(font).weight);
+        span
+    });
+    rich(words.to_owned(), span.into_iter().collect())
+        .font(font)
+        .color(color)
+        .wrap_anywhere()
+        .shrink()
 }
 
 /// A panel's `title`, and under it the `subtitle` in `color` unless it is empty.

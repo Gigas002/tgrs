@@ -33,10 +33,11 @@ impl TelegramApp {
             .border(1.0, P::popover_border())
             .child(header)
             .child(what)
-            .children(error.map(|error| paragraph(error, Size::body(), P::danger())))
+            .children(error.map(|error| paragraph(error, Size::body(), P::sign_in_error())))
             .children(self.sign_in_code(&vm))
             .children(self.form(&vm));
-        let (main, others) = (self.main_button(&vm), self.other_buttons(&vm));
+        let (main, mut others) = (self.main_button(&vm), self.other_buttons(&vm));
+        others.extend(self.resend_button(&vm));
         card = if vm.show_input && !style.wide_buttons {
             let buttons = row().flex_wrap().gap(Size::sm());
             card.child(buttons.children(main).children(others))

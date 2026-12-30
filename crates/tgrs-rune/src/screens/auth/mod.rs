@@ -94,25 +94,29 @@ impl TelegramApp {
 
     /// What else can be done.
     fn other_buttons(&self, vm: &AuthVm) -> Vec<El> {
-        let links = self.settings.theme.sign_in.wide_buttons;
-        let button = |label: &'static str, kind, key: &'static str, action| {
-            let button = if links {
-                link(label).self_center()
-            } else {
-                text_button(label, kind)
-            };
+        let button = |label, key: &'static str, action| {
+            let button = self.other_button(label, ButtonKind::Plain);
             button.key(key).on_press(run(action))
         };
-        let plain = ButtonKind::Plain;
-        let phone = |label| button(label, plain, "auth-phone-btn", Action::AuthUsePhone);
-        let qr = |label| button(label, plain, "qr", Action::UseQrLogin);
-        let resend = |label| button(label, ButtonKind::Quiet, "resend", Action::ResendCode);
-        let buttons = [
-            vm.phone_button.map(phone),
-            vm.qr_button.map(qr),
-            vm.resend_button.map(resend),
-        ];
+        let phone = |label| button(label, "auth-phone-btn", Action::AuthUsePhone);
+        let qr = |label| button(label, "qr", Action::UseQrLogin);
+        let buttons = [vm.phone_button.map(phone), vm.qr_button.map(qr)];
         buttons.into_iter().flatten().collect()
+    }
+
+    /// The button to get a code another way.
+    fn resend_button(&self, vm: &AuthVm) -> Option<El> {
+        let button = self.other_button(vm.resend_button?, ButtonKind::Quiet);
+        Some(button.key("resend").on_press(run(Action::ResendCode)))
+    }
+
+    /// A button that isn't the main one, which is a link in some themes.
+    fn other_button(&self, label: &str, kind: ButtonKind) -> El {
+        if self.settings.theme.sign_in.wide_buttons {
+            link(label).self_center()
+        } else {
+            text_button(label, kind)
+        }
     }
 
     /// Everything to type in or to choose from.
