@@ -18,6 +18,8 @@ sponsored-messages = []
 cdn = ["grammers-client/cdn", "grammers-crypto/cdn"]
 # Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
 timed-ttl = []
+# Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
+contacts = []
 
 [dependencies]
 base64.workspace = true

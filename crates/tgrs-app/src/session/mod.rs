@@ -242,6 +242,12 @@ pub enum MessageOp {
     /// Inspect members who read this outgoing message.
     #[cfg(feature = "timed-ttl")]
     SeenBy,
+    /// Save the sender of a shared contact card into Telegram Contacts.
+    #[cfg(feature = "contacts")]
+    AddContactFromMessage,
+    /// Open the private chat with the Telegram user in a shared contact card.
+    #[cfg(feature = "contacts")]
+    OpenContactChat,
 }
 
 /// An overlay to open.
@@ -276,6 +282,12 @@ pub enum Open {
     /// Global auto-delete & account self-destruct TTL settings.
     #[cfg(feature = "timed-ttl")]
     TtlSettings,
+    /// Searchable Telegram contacts book.
+    #[cfg(feature = "contacts")]
+    Contacts,
+    /// Add a new contact by name + phone number.
+    #[cfg(feature = "contacts")]
+    AddContact,
     /// Notification settings (of a chat, or the defaults).
     NotificationSettings(Option<i64>),
     /// Open a chat by `@username`.
@@ -1866,6 +1878,12 @@ impl Session {
                     *list = Some(participants);
                 }
             }
+            #[cfg(feature = "contacts")]
+            BackendEvent::ContactsLoaded(loaded) => {
+                if let Overlay::Contacts { contacts, .. } = &mut self.overlay {
+                    *contacts = Some(loaded);
+                }
+            }
         }
     }
 
@@ -2644,6 +2662,25 @@ impl Session {
                     });
                 }
             }
+            #[cfg(feature = "contacts")]
+            MessageOp::AddContactFromMessage => {
+                if let Some(contact) = msg.as_ref().and_then(MessageEntry::contact) {
+                    fx.send(BackendCommand::AddContact {
+                        user_id: contact.user_id,
+                        phone: contact.phone_number.clone(),
+                        first_name: contact.first_name.clone(),
+                        last_name: contact.last_name.clone(),
+                    });
+                }
+            }
+            #[cfg(feature = "contacts")]
+            MessageOp::OpenContactChat => {
+                if let Some(contact) = msg.as_ref().and_then(MessageEntry::contact)
+                    && contact.user_id != 0
+                {
+                    self.open_chat(contact.user_id, fx);
+                }
+            }
         }
     }
 
@@ -2813,6 +2850,24 @@ impl Session {
                 };
                 fx.send(BackendCommand::LoadTtlSettings);
             }
+            #[cfg(feature = "contacts")]
+            Open::Contacts => {
+                self.overlay = Overlay::Contacts {
+                    filter: String::new(),
+                    contacts: None,
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+                fx.send(BackendCommand::LoadContacts);
+            }
+            #[cfg(feature = "contacts")]
+            Open::AddContact => {
+                self.overlay = Overlay::AddContact {
+                    query: String::new(),
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
                 fx.send(BackendCommand::LoadNotificationSettings(chat));
@@ -2952,6 +3007,27 @@ impl Session {
                 }
             }
             Overlay::SendAsPrompt { .. } => self.update_into(Action::SendFilesAs(true), fx),
+            #[cfg(feature = "contacts")]
+            Overlay::AddContact { query } => {
+                let raw = query.clone();
+                if let Some((first_name, last_name, phone)) =
+                    tgrs_core::model::parse_add_contact_input(&raw)
+                {
+                    self.overlay = Overlay::Contacts {
+                        filter: String::new(),
+                        contacts: None,
+                    };
+                    fx.set_input(Input::Overlay, "");
+                    fx.send(BackendCommand::AddContact {
+                        user_id: 0,
+                        phone,
+                        first_name,
+                        last_name,
+                    });
+                } else {
+                    self.set_status(t!("contacts-invalid-input"), true);
+                }
+            }
             _ => {}
         }
     }

@@ -598,6 +598,34 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         message_id: i64,
     ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>>;
 
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    fn get_contacts(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ContactRecord>, ClientError>>;
+
+    /// Adds or updates a Telegram contact (by `user_id` or phone number).
+    #[cfg(feature = "contacts")]
+    fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Removes `user_id` from the user's Telegram contacts.
+    #[cfg(feature = "contacts")]
+    fn delete_contact(&self, user_id: i64) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Sends a shared contact card into `to`.
+    #[cfg(feature = "contacts")]
+    fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>>;
+
     /// Downloads one chunk of `file_id` starting at `offset`.
     fn download_file_chunk(
         &self,
@@ -1081,6 +1109,34 @@ impl MtprotoTransport for UnwiredTransport {
         _chat_id: i64,
         _message_id: i64,
     ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "contacts")]
+    fn get_contacts(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ContactRecord>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "contacts")]
+    fn add_contact(
+        &self,
+        _user_id: Option<i64>,
+        _phone: String,
+        _first_name: String,
+        _last_name: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "contacts")]
+    fn delete_contact(&self, _user_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "contacts")]
+    fn share_contact(
+        &self,
+        _to: Destination,
+        _contact: tgrs_core::model::MessageContact,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn download_file_chunk(

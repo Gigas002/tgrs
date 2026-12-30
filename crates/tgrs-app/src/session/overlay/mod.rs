@@ -279,6 +279,20 @@ pub enum Overlay {
         /// Loaded read participants; `None` while loading.
         participants: Option<Vec<tgrs_core::model::ReadParticipant>>,
     },
+    /// Searchable Telegram contacts book.
+    #[cfg(feature = "contacts")]
+    Contacts {
+        /// Search filter text.
+        filter: String,
+        /// Loaded contacts; `None` while loading.
+        contacts: Option<Vec<tgrs_core::model::ContactRecord>>,
+    },
+    /// Add a new contact (`First [Last] +1234567890`).
+    #[cfg(feature = "contacts")]
+    AddContact {
+        /// Input string to parse.
+        query: String,
+    },
 }
 
 impl Overlay {
@@ -291,6 +305,10 @@ impl Overlay {
     pub fn input(&self) -> Option<&str> {
         match self {
             Self::ForwardPicker { filter, .. } => Some(filter),
+            #[cfg(feature = "contacts")]
+            Self::Contacts { filter, .. } => Some(filter),
+            #[cfg(feature = "contacts")]
+            Self::AddContact { query } => Some(query),
             Self::SendAsPrompt { caption, .. } => Some(caption),
             Self::SearchMessages { query, .. }
             | Self::GlobalSearch { query, .. }
@@ -313,6 +331,8 @@ impl Overlay {
             | Self::SearchMessages { query: s, .. }
             | Self::GlobalSearch { query: s, .. }
             | Self::Report { comment: s, .. } => *s = text,
+            #[cfg(feature = "contacts")]
+            Self::Contacts { filter: s, .. } | Self::AddContact { query: s } => *s = text,
             Self::FindChat { query, lookup } => {
                 *query = text;
                 *lookup = Lookup::Typing;

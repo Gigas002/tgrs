@@ -377,6 +377,32 @@ pub enum BackendCommand {
         /// Message id.
         message_id: i64,
     },
+    /// Load the user's Telegram contacts book.
+    #[cfg(feature = "contacts")]
+    LoadContacts,
+    /// Add or import a contact.
+    #[cfg(feature = "contacts")]
+    AddContact {
+        /// Known Telegram user id (`0` to import by phone number).
+        user_id: i64,
+        /// Phone number (may be empty if adding an existing Telegram user by id).
+        phone: String,
+        /// First name.
+        first_name: String,
+        /// Last name.
+        last_name: String,
+    },
+    /// Remove a contact by Telegram user id.
+    #[cfg(feature = "contacts")]
+    DeleteContact(i64),
+    /// Share a contact card into `chat_id`.
+    #[cfg(feature = "contacts")]
+    ShareContact {
+        /// Target chat id.
+        chat_id: i64,
+        /// Contact card to send.
+        contact: tgrs_core::model::MessageContact,
+    },
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -602,4 +628,7 @@ pub enum BackendEvent {
         /// Users who read the message and when.
         participants: Vec<tgrs_core::model::ReadParticipant>,
     },
+    /// User's Telegram contacts book loaded.
+    #[cfg(feature = "contacts")]
+    ContactsLoaded(Vec<tgrs_core::model::ContactRecord>),
 }

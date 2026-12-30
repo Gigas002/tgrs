@@ -6,6 +6,8 @@ pub mod alert;
 /// Chat list rows and chat kinds.
 pub mod chat;
 pub mod chat_command;
+/// Telegram contacts book and shared contact cards.
+pub mod contact;
 /// Backend-neutral client error type.
 pub mod error;
 pub mod ids;
@@ -48,6 +50,7 @@ pub use chat::{
     SupergroupFullRecord, SupergroupRecord, move_pinned,
 };
 pub use chat_command::ChatCommand;
+pub use contact::{ContactRecord, MessageContact, parse_add_contact_input};
 pub use error::ClientError;
 pub use ids::{ChatId, MessageId};
 pub use inline_query::{

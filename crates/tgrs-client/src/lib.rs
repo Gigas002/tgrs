@@ -941,6 +941,40 @@ impl Requests {
     ) -> Result<Vec<tgrs_core::model::ReadParticipant>, ClientError> {
         delegate_req_result!(self, get_message_read_participants(chat_id, message_id))
     }
+
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    pub async fn get_contacts(&self) -> Result<Vec<tgrs_core::model::ContactRecord>, ClientError> {
+        delegate_req_result!(self, get_contacts())
+    }
+
+    /// Adds or updates a Telegram contact.
+    #[cfg(feature = "contacts")]
+    pub async fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, add_contact(user_id, phone, first_name, last_name))
+    }
+
+    /// Deletes a Telegram contact by user id.
+    #[cfg(feature = "contacts")]
+    pub async fn delete_contact(&self, user_id: i64) -> Result<(), ClientError> {
+        delegate_req_result!(self, delete_contact(user_id))
+    }
+
+    /// Shares a contact card into `to`.
+    #[cfg(feature = "contacts")]
+    pub async fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> Result<MessageEntry, ClientError> {
+        delegate_req_result!(self, share_contact(to, contact))
+    }
 }
 
 #[derive(Debug, Clone)]

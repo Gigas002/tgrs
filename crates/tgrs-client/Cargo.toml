@@ -29,6 +29,11 @@ timed-ttl = [
     "tgrs-tdlib?/timed-ttl",
     "tgrs-engine?/timed-ttl",
 ]
+# Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
+contacts = [
+    "tgrs-tdlib?/contacts",
+    "tgrs-engine?/contacts",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.4" }

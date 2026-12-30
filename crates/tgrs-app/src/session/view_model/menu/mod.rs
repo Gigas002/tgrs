@@ -319,6 +319,21 @@ impl Session {
                 op(MessageOp::SeenBy),
             ));
         }
+        #[cfg(feature = "contacts")]
+        if let Some(contact) = msg.contact() {
+            if contact.user_id != 0 {
+                items.push(item(
+                    Some(Icon::FolderPersonal),
+                    t!("menu-open-contact-chat"),
+                    op(MessageOp::OpenContactChat),
+                ));
+            }
+            items.push(item(
+                Some(Icon::FolderPersonal),
+                t!("menu-add-contact"),
+                op(MessageOp::AddContactFromMessage),
+            ));
+        }
         items.extend([
             danger(
                 Some(Icon::Close),

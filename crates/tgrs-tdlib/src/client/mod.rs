@@ -2110,6 +2110,77 @@ impl Requests {
             })
             .collect())
     }
+
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    pub async fn get_contacts(&self) -> Result<Vec<tgrs_core::model::ContactRecord>, TdError> {
+        let enums::Users::Users(users) =
+            functions::get_contacts(self.client_id).await.client_err()?;
+        let mut out = Vec::with_capacity(users.user_ids.len());
+        for uid in users.user_ids {
+            if let Ok(User::User(u)) = functions::get_user(uid, self.client_id).await {
+                let rec = user_record_from_td(&u);
+                out.push(tgrs_core::model::ContactRecord {
+                    user_id: rec.id,
+                    first_name: rec.first_name,
+                    last_name: rec.last_name,
+                    phone_number: rec.phone_number,
+                    username: rec.active_usernames.first().cloned().unwrap_or_default(),
+                    is_online: rec.status.is_online(),
+                });
+            }
+        }
+        out.sort_by_key(|c| c.full_name().to_ascii_lowercase());
+        Ok(out)
+    }
+
+    /// Adds or updates a Telegram contact.
+    #[cfg(feature = "contacts")]
+    pub async fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<(), TdError> {
+        let contact = tdlib_rs::types::ImportedContact {
+            phone_number: phone,
+            first_name,
+            last_name,
+            note: tdlib_rs::types::FormattedText::default(),
+        };
+        functions::add_contact(user_id.unwrap_or(0), contact, false, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Deletes a Telegram contact by user id.
+    #[cfg(feature = "contacts")]
+    pub async fn delete_contact(&self, user_id: i64) -> Result<(), TdError> {
+        functions::remove_contacts(vec![user_id], self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Shares a contact card into `to`.
+    #[cfg(feature = "contacts")]
+    pub async fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> Result<MessageEntry, TdError> {
+        let content =
+            InputMessageContent::InputMessageContact(tdlib_rs::types::InputMessageContact {
+                contact: tdlib_rs::types::Contact {
+                    phone_number: contact.phone_number,
+                    first_name: contact.first_name,
+                    last_name: contact.last_name,
+                    vcard: String::new(),
+                    user_id: contact.user_id,
+                },
+            });
+        self.send_content(to, content, "contact").await
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

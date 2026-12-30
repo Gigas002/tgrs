@@ -2431,6 +2431,71 @@ impl Requests {
             )
             .await
     }
+
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    pub async fn get_contacts(&self) -> Result<Vec<tgrs_core::model::ContactRecord>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("contacts.getContacts", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.get_contacts().await }
+            })
+            .await
+    }
+
+    /// Adds or updates a Telegram contact.
+    #[cfg(feature = "contacts")]
+    pub async fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("contacts.addContact", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let (p, f, l) = (phone.clone(), first_name.clone(), last_name.clone());
+                async move { t.add_contact(user_id, p, f, l).await }
+            })
+            .await
+    }
+
+    /// Deletes a Telegram contact by user id.
+    #[cfg(feature = "contacts")]
+    pub async fn delete_contact(&self, user_id: i64) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("contacts.deleteContacts", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.delete_contact(user_id).await }
+            })
+            .await
+    }
+
+    /// Shares a contact card into `to`.
+    #[cfg(feature = "contacts")]
+    pub async fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> Result<MessageEntry, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("messages.sendMedia", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = to.clone();
+                let c = contact.clone();
+                async move { t.share_contact(d, c).await }
+            })
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

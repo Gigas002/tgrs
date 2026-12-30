@@ -250,6 +250,69 @@ impl Backend {
                     Err(e) => self.error(t!("ttl-failed", error = e.message)),
                 }
             }
+            #[cfg(feature = "contacts")]
+            BackendCommand::LoadContacts => match requests.get_contacts().await {
+                Ok(contacts) => self.emit(BackendEvent::ContactsLoaded(contacts)),
+                Err(e) => self.error(t!("contacts-failed", error = e.message)),
+            },
+            #[cfg(feature = "contacts")]
+            BackendCommand::AddContact {
+                user_id,
+                phone,
+                first_name,
+                last_name,
+            } => {
+                let name = first_name.clone();
+                match requests
+                    .add_contact(
+                        (user_id != 0).then_some(user_id),
+                        phone,
+                        first_name,
+                        last_name,
+                    )
+                    .await
+                {
+                    Ok(()) => {
+                        self.status(t!("contacts-added", name = name));
+                        if let Ok(contacts) = requests.get_contacts().await {
+                            self.emit(BackendEvent::ContactsLoaded(contacts));
+                        }
+                    }
+                    Err(e) => self.error(t!("contacts-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::DeleteContact(user_id) => {
+                match requests.delete_contact(user_id).await {
+                    Ok(()) => {
+                        self.status(t!("contacts-deleted"));
+                        if let Ok(contacts) = requests.get_contacts().await {
+                            self.emit(BackendEvent::ContactsLoaded(contacts));
+                        }
+                    }
+                    Err(e) => self.error(t!("contacts-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::ShareContact { chat_id, contact } => {
+                let name = contact.full_name();
+                match requests
+                    .share_contact(
+                        tgrs_core::model::Destination {
+                            chat_id,
+                            ..Default::default()
+                        },
+                        contact,
+                    )
+                    .await
+                {
+                    Ok(_) => {
+                        self.status(t!("contacts-shared", name = name));
+                        self.changed(true, true);
+                    }
+                    Err(e) => self.error(t!("contacts-failed", error = e.message)),
+                }
+            }
             other => tracing::error!("no request for {other:?}"),
         }
     }

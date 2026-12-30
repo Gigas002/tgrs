@@ -33,6 +33,11 @@ account-cant-change-read-time = Can't change Read time: { $error }
 account-cant-change = Can't change { $setting }: { $error }
 ttl-updated = Timer updated
 ttl-failed = Can't update timer: { $error }
+contacts-added = Saved { $name } to contacts
+contacts-deleted = Contact removed
+contacts-shared = Shared contact { $name }
+contacts-failed = Contacts error: { $error }
+contacts-invalid-input = Enter “First [Last] +1234567890”
 
 ## chats
 

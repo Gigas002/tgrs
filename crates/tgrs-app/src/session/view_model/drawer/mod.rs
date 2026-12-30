@@ -1106,6 +1106,95 @@ impl Session {
                 }
                 d
             }
+            #[cfg(feature = "contacts")]
+            Overlay::Contacts { filter, contacts } => {
+                let mut d = DrawerVm::titled(t!("drawer-contacts"));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-search-contacts"),
+                    hint: "",
+                });
+                d.bulk = Some(DrawerRow::with_icon(
+                    Icon::FolderPersonal,
+                    t!("drawer-add-contact"),
+                    t!("drawer-add-contact-hint"),
+                    Some(Action::Open(Open::AddContact)),
+                ));
+                let open_chat_id = self.open_chat_id();
+                match contacts {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) => {
+                        let matched: Vec<_> =
+                            list.iter().filter(|c| c.matches_query(filter)).collect();
+                        if matched.is_empty() {
+                            d.notice = Some(t!("drawer-no-contacts").to_owned());
+                        }
+                        d.rows = matched
+                            .into_iter()
+                            .map(|c| {
+                                let name = c.full_name();
+                                let mut parts = Vec::new();
+                                if !c.username.is_empty() {
+                                    parts.push(format!("@{}", c.username));
+                                }
+                                if !c.phone_number.is_empty() {
+                                    parts.push(c.phone_number.clone());
+                                }
+                                if c.is_online {
+                                    parts.push("online".to_owned());
+                                }
+                                let mut sides = Vec::new();
+                                if open_chat_id != 0 {
+                                    sides.push(side(
+                                        t!("drawer-share-contact"),
+                                        Action::Command(BackendCommand::ShareContact {
+                                            chat_id: open_chat_id,
+                                            contact: tgrs_core::model::MessageContact {
+                                                phone_number: c.phone_number.clone(),
+                                                first_name: c.first_name.clone(),
+                                                last_name: c.last_name.clone(),
+                                                user_id: c.user_id,
+                                            },
+                                        }),
+                                    ));
+                                }
+                                sides.push(side(
+                                    t!("drawer-remove-contact"),
+                                    Action::Confirm {
+                                        key: format!("delete-contact-{}", c.user_id),
+                                        action: Box::new(Action::Command(
+                                            BackendCommand::DeleteContact(c.user_id),
+                                        )),
+                                    },
+                                ));
+                                DrawerRow {
+                                    sides,
+                                    ..DrawerRow::new(
+                                        name,
+                                        parts.join(" · "),
+                                        Some(Action::OpenChat(c.user_id)),
+                                    )
+                                }
+                            })
+                            .collect();
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "contacts")]
+            Overlay::AddContact { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-add-contact"));
+                d.back = Some(Action::Open(Open::Contacts));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-add-contact-hint"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-save"),
+                    t!("drawer-add-contact-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
         })
     }
 
@@ -1125,6 +1214,13 @@ impl Session {
                 t!("drawer-saved-messages"),
                 t!("drawer-your-cloud-notes"),
                 Some(Action::OpenSavedMessages),
+            ),
+            #[cfg(feature = "contacts")]
+            DrawerRow::with_icon(
+                Icon::FolderPersonal,
+                t!("drawer-contacts"),
+                t!("drawer-contacts-hint"),
+                open(Open::Contacts),
             ),
             DrawerRow::with_icon(
                 Icon::Search,

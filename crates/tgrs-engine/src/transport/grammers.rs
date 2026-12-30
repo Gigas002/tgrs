@@ -4024,6 +4024,159 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "contacts")]
+    fn get_contacts(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ContactRecord>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let res = client
+                .invoke(&tl::functions::contacts::GetContacts { hash: 0 })
+                .await
+                .map_err(map_invocation_error)?;
+            let tl::enums::contacts::Contacts::Contacts(c) = res else {
+                return Ok(Vec::new());
+            };
+            let mut out = Vec::new();
+            for u in c.users {
+                let tl::enums::User::User(user) = u else {
+                    continue;
+                };
+                if let Some(hash) = user.access_hash {
+                    self.peers.lock().unwrap().user_hashes.insert(user.id, hash);
+                }
+                let is_online = matches!(user.status, Some(tl::enums::UserStatus::Online(_)));
+                out.push(tgrs_core::model::ContactRecord {
+                    user_id: user.id,
+                    first_name: user.first_name.unwrap_or_default(),
+                    last_name: user.last_name.unwrap_or_default(),
+                    phone_number: user.phone.unwrap_or_default(),
+                    username: user.username.unwrap_or_default(),
+                    is_online,
+                });
+            }
+            Ok(out)
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            if let Some(uid) = user_id.filter(|&id| id != 0) {
+                client
+                    .invoke(&tl::functions::contacts::AddContact {
+                        add_phone_privacy_exception: false,
+                        id: self.resolve_input_user(uid),
+                        first_name,
+                        last_name,
+                        phone,
+                        note: None,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+            } else {
+                client
+                    .invoke(&tl::functions::contacts::ImportContacts {
+                        contacts: vec![tl::enums::InputContact::InputPhoneContact(
+                            tl::types::InputPhoneContact {
+                                client_id: random_i64(),
+                                phone,
+                                first_name,
+                                last_name,
+                                note: None,
+                            },
+                        )],
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+            }
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn delete_contact(&self, user_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::contacts::DeleteContacts {
+                    id: vec![self.resolve_input_user(user_id)],
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let updates = client
+                .invoke(&tl::functions::messages::SendMedia {
+                    silent: to.silent,
+                    background: false,
+                    clear_draft: false,
+                    noforwards: false,
+                    update_stickersets_order: false,
+                    invert_media: false,
+                    allow_paid_floodskip: false,
+                    peer: self.resolve_input_peer(to.chat_id),
+                    reply_to: build_input_reply_to(&to),
+                    media: tl::enums::InputMedia::Contact(tl::types::InputMediaContact {
+                        phone_number: contact.phone_number.clone(),
+                        first_name: contact.first_name.clone(),
+                        last_name: contact.last_name.clone(),
+                        vcard: String::new(),
+                    }),
+                    message: String::new(),
+                    random_id: random_i64(),
+                    reply_markup: None,
+                    entities: None,
+                    schedule_date: None,
+                    schedule_repeat_period: None,
+                    send_as: None,
+                    quick_reply_shortcut: None,
+                    effect: None,
+                    allow_paid_stars: None,
+                    suggested_post: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let label = if contact.phone_number.is_empty() {
+                format!("👤 {}", contact.full_name())
+            } else {
+                format!("👤 {} · {}", contact.full_name(), contact.phone_number)
+            };
+            Ok(MessageEntry::from_parts(
+                id,
+                TdMessageSender::User(self.my_user_id()),
+                vec![vec![TextSpan::plain(label)]],
+                MessageContentType::Other,
+                None,
+                None,
+                unix_now() as i32,
+                false,
+                false,
+                Vec::new(),
+                true,
+            )
+            .with_contact(Some(contact)))
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,
@@ -5443,9 +5596,19 @@ fn message_from_tl(
 
             let self_destructing = m.media.as_ref().and_then(self_destructing_label);
             let mut link_preview: Option<Box<LinkPreview>> = None;
+            let mut parsed_contact: Option<tgrs_core::model::MessageContact> = None;
             let parsed_media: Option<Media> = match &m.media {
                 // Never a file: what isn't known can't be downloaded, shown or kept.
                 _ if self_destructing.is_some() => None,
+                Some(tl::enums::MessageMedia::Contact(mc)) => {
+                    parsed_contact = Some(tgrs_core::model::MessageContact {
+                        phone_number: mc.phone_number.clone(),
+                        first_name: mc.first_name.clone(),
+                        last_name: mc.last_name.clone(),
+                        user_id: mc.user_id,
+                    });
+                    None
+                }
                 Some(tl::enums::MessageMedia::Photo(mp)) => match &mp.photo {
                     Some(tl::enums::Photo::Photo(p)) => {
                         media_from_photo(p, chat_id, m.id, transport)
@@ -5513,6 +5676,26 @@ fn message_from_tl(
                     Vec::new(),
                     !m.noforwards,
                 )
+            } else if let Some(contact) = parsed_contact.clone() {
+                let label = if contact.phone_number.is_empty() {
+                    format!("👤 {}", contact.full_name())
+                } else {
+                    format!("👤 {} · {}", contact.full_name(), contact.phone_number)
+                };
+                MessageEntry::from_parts(
+                    i64::from(m.id),
+                    sender,
+                    vec![vec![TextSpan::plain(label)]],
+                    MessageContentType::Other,
+                    None,
+                    None,
+                    m.date,
+                    m.edit_date.is_some(),
+                    m.pinned,
+                    Vec::new(),
+                    !m.noforwards,
+                )
+                .with_contact(Some(contact))
             } else {
                 let styled = format_tl_entities(&m.message, m.entities.as_deref());
                 let mut e = MessageEntry::from_parts(

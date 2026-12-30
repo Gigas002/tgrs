@@ -1369,6 +1369,89 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { res })
     }
 
+    #[cfg(feature = "contacts")]
+    fn get_contacts(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ContactRecord>, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state
+                .users
+                .values()
+                .map(|u| tgrs_core::model::ContactRecord {
+                    user_id: u.id,
+                    first_name: u.first_name.clone(),
+                    last_name: u.last_name.clone(),
+                    phone_number: u.phone_number.clone(),
+                    username: u.active_usernames.first().cloned().unwrap_or_default(),
+                    is_online: u.status.is_online(),
+                })
+                .collect()
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            let id = user_id.unwrap_or_else(|| state.users.len() as i64 + 1000);
+            state.users.insert(
+                id,
+                UserRecord {
+                    id,
+                    first_name,
+                    last_name,
+                    phone_number: phone,
+                    ..UserRecord::default()
+                },
+            );
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn delete_contact(&self, user_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state.users.remove(&user_id);
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state.next_message_id += 1;
+            let label = format!("👤 {} ({})", contact.full_name(), contact.phone_number);
+            let entry = MessageEntry::plain(
+                state.next_message_id,
+                TdMessageSender::User(state.me.id),
+                &label,
+                1_700_000_000,
+            )
+            .with_contact(Some(contact));
+            state
+                .messages
+                .entry(to.chat_id)
+                .or_default()
+                .push(entry.clone());
+            entry
+        });
+        Box::pin(async move { res })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

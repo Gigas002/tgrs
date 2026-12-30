@@ -72,6 +72,15 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
                 signature: ch.author_signature.clone(),
             },
         });
+    let contact = match &message.content {
+        MessageContent::MessageContact(mc) => Some(tgrs_core::model::MessageContact {
+            phone_number: mc.contact.phone_number.clone(),
+            first_name: mc.contact.first_name.clone(),
+            last_name: mc.contact.last_name.clone(),
+            user_id: mc.contact.user_id,
+        }),
+        _ => None,
+    };
     MessageEntry::from_parts(
         message.id,
         match &message.sender_id {
@@ -95,6 +104,7 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
     )
     .with_forward_origin(forward_origin)
     .with_media_album_id((message.media_album_id != 0).then_some(message.media_album_id))
+    .with_contact(contact)
 }
 
 /// Replaces a [`MessageEntry`]'s content from a TDLib [`MessageContent`].
@@ -411,6 +421,17 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
             single_line(t!("message-invited-to-video-chat")),
             MessageContentType::Other,
         ),
+        MessageContent::MessageContact(mc) => {
+            let name = format!("{} {}", mc.contact.first_name, mc.contact.last_name)
+                .trim()
+                .to_owned();
+            let label = if mc.contact.phone_number.is_empty() {
+                format!("👤 {name}")
+            } else {
+                format!("👤 {name} · {}", mc.contact.phone_number)
+            };
+            (single_line(label), MessageContentType::Other)
+        }
         _ => (vec![Vec::new()], MessageContentType::Other),
     }
 }

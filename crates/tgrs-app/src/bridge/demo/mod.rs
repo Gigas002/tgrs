@@ -705,6 +705,40 @@ pub async fn run_demo_backend(
                     true,
                 ));
             }
+            #[cfg(feature = "contacts")]
+            BackendCommand::LoadContacts => {
+                let _ = ev_tx.send(BackendEvent::ContactsLoaded(vec![
+                    tgrs_core::model::ContactRecord {
+                        user_id: CHAT_ALICE,
+                        first_name: "Alice".to_owned(),
+                        last_name: String::new(),
+                        phone_number: "+15550101".to_owned(),
+                        username: "alice".to_owned(),
+                        is_online: true,
+                    },
+                ]));
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::ShareContact { chat_id, contact } => {
+                next_msg_id += 1;
+                let now_secs = jiff::Timestamp::now().as_second() as i32;
+                let label = format!("👤 {} · {}", contact.full_name(), contact.phone_number);
+                history.entry(chat_id).or_default().push(
+                    MessageEntry::plain(
+                        next_msg_id,
+                        TdMessageSender::User(ME_ID),
+                        &label,
+                        now_secs,
+                    )
+                    .with_contact(Some(contact)),
+                );
+                load_chat_into_store(&store, chat_id, &history);
+                sync_last_message(&store, chat_id, &history);
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: true,
+                    timeline: true,
+                });
+            }
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)
             | BackendCommand::TrimCache

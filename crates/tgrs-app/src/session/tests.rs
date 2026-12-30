@@ -1136,3 +1136,73 @@ fn timed_ttl_feature_wires_mute_auto_delete_account_ttl_and_seen_by() {
     let d = h.session.drawer_vm().unwrap();
     assert_eq!(d.rows.len(), 1);
 }
+
+#[cfg(feature = "contacts")]
+#[test]
+fn contacts_book_filters_adds_shares_and_binds_ctrl_j() {
+    let mut h = Harness::new();
+
+    // Ctrl+J opens the Contacts modal.
+    assert_eq!(
+        crate::session::shortcuts::shortcut("ctrl-j"),
+        Some(Action::Open(Open::Contacts))
+    );
+    let fx = h.act(Action::Open(Open::Contacts));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadContacts]
+    ));
+
+    h.act(Action::Backend(BackendEvent::ContactsLoaded(vec![
+        tgrs_core::model::ContactRecord {
+            user_id: CHAT_ALICE,
+            first_name: "Alice".to_owned(),
+            last_name: "Smith".to_owned(),
+            phone_number: "+15550101".to_owned(),
+            username: "alice".to_owned(),
+            is_online: true,
+        },
+        tgrs_core::model::ContactRecord {
+            user_id: 999,
+            first_name: "Bob".to_owned(),
+            last_name: String::new(),
+            phone_number: "+15550202".to_owned(),
+            username: "bob".to_owned(),
+            is_online: false,
+        },
+    ])));
+
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 2);
+
+    // Filter down to Alice.
+    h.act(Action::SetOverlayInput("alice".to_owned()));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    assert_eq!(d.rows[0].title, "Alice Smith");
+    // Side button 0 shares the contact card into the open chat.
+    let fx = h.act(d.rows[0].sides[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ShareContact {
+            chat_id: CHAT_ALICE,
+            ..
+        }]
+    ));
+
+    // Add Contact overlay parses "First Last +phone" and sends AddContact.
+    h.act(Action::Open(Open::AddContact));
+    h.act(Action::SetOverlayInput(
+        "Carol Danvers +15550303".to_owned(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::AddContact {
+            user_id: 0,
+            phone,
+            first_name,
+            last_name,
+        }] if phone == "+15550303" && first_name == "Carol" && last_name == "Danvers"
+    ));
+}
