@@ -119,6 +119,15 @@ pub enum InfoMode {
     Modal,
 }
 
+/// The lines of Settings and of what else is chosen from (`[panels.info] rows`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoRows {
+    /// What each does is explained under it.
+    Explained,
+    /// Each is one line, with what is set at its right, as in Telegram Desktop.
+    Plain,
+}
+
 const STATUS_STYLES: &[(&str, StatusStyle)] =
     &[("bar", StatusStyle::Bar), ("toast", StatusStyle::Toast)];
 const STATUS_PLACES: &[(&str, StatusPlace)] = &[
@@ -126,6 +135,10 @@ const STATUS_PLACES: &[(&str, StatusPlace)] = &[
     ("middle", StatusPlace::Middle),
 ];
 const INFO_MODES: &[(&str, InfoMode)] = &[("panel", InfoMode::Panel), ("modal", InfoMode::Modal)];
+const INFO_ROWS: &[(&str, InfoRows)] = &[
+    ("explained", InfoRows::Explained),
+    ("plain", InfoRows::Plain),
+];
 
 /// The place of every panel.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +152,8 @@ pub struct Panels {
     pub status_time: Duration,
     /// How non-profile overlays are shown (`[panels.info] mode`).
     pub info_mode: InfoMode,
+    /// The lines in them (`[panels.info] rows`).
+    pub info_rows: InfoRows,
     /// Keep a compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip`).
     pub topics_avatar_strip: bool,
 }
@@ -185,6 +200,7 @@ impl Panels {
             status_place: StatusPlace::Bottom,
             status_time: Duration::from_secs(5),
             info_mode: InfoMode::Modal,
+            info_rows: InfoRows::Explained,
             topics_avatar_strip: true,
         }
     }
@@ -246,6 +262,11 @@ impl Panels {
                     self.info_mode = reader
                         .choice(&entry, value, INFO_MODES)
                         .unwrap_or(self.info_mode);
+                }
+                (Panel::Info, "rows") => {
+                    self.info_rows = reader
+                        .choice(&entry, value, INFO_ROWS)
+                        .unwrap_or(self.info_rows);
                 }
                 (Panel::Chats, "topics_avatar_strip") => {
                     self.topics_avatar_strip = reader

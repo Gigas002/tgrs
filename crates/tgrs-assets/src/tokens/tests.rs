@@ -139,6 +139,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "badge.",
                 "chatList.",
                 "composer.",
+                "drawer.",
                 "field.",
                 "header.",
                 "iconButton.",

@@ -140,6 +140,11 @@
 # "option.text" = "#f5f5f5"                 # a line of the main menu, of Settings or of a profile; text.primary unless set
 # "option.icon" = "#7f91a4"                 # the icon before it; text.secondary unless set
 # "option.hint" = "#7f91a4"                 # what explains it; text.secondary unless set
+# "option.value" = "#6ab3f3"                # what it is set to, at its right; text.accent unless set
+# "option.on" = "#5288c1"                   # a switch that is on; accent.primary unless set
+# "option.off" = "#7f91a4"                  # a switch that is off; text.secondary unless set
+# "option.divider" = "#232e3c"              # what is between two kinds of settings; surface.elevated unless set
+# "drawer.border" = "#2b3948"               # the line around a box over the window; surface.popoverBorder unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -247,6 +252,10 @@
 # "menu.entryRadius" = 8          # the corners of an entry under the pointer; radius.control unless set
 # "menu.iconSize" = 15            # the icons in a menu
 # "menu.iconGap" = 8              # between an icon and its text
+# "drawer.width" = 440            # a box of settings, of a search and of what else opens over the window
+# "drawer.height" = 520           # its height; 0 for that of what is in it
+# "drawer.radius" = 12            # its corners
+# "drawer.top" = 0                # from the top of the window to it; 0 for the middle
 
 # [fonts]
 # family = "sans-serif"
@@ -504,6 +513,8 @@
 # order = 2
 # modal keeps profiles here and opens other overlays in a centered dimmed modal; panel opens all here.
 # mode = "modal"
+# explained: what a setting does is under it; plain: each is one line, with what is set at its right.
+# rows = "explained"
 # [panels.header]  # the open chat's name
 # visible = true
 # side = "top"

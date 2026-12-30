@@ -768,7 +768,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     root.children(corner)
         .children(app.country_box(height))
         .children(app.main_menu())
-        .children(app.modal_overlay())
+        .children(app.modal_overlay(height))
         .children(app.picker())
         .children(app.context_menu())
         .children(toast.map(|(_, toast)| toast))

@@ -24,6 +24,7 @@ use crate::{
         overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
         sidebar::filter_chats,
     },
+    theme::menus::Main,
 };
 
 /// Shared media shown before `Load more` appears.
@@ -81,6 +82,14 @@ pub struct DrawerRow {
     pub sides: Vec<DrawerTab>,
     /// It is the first of another kind than those before it.
     pub divided: bool,
+    /// Its subtitle only explains it, and is left out where each has one line.
+    pub explained: bool,
+    /// What it is set to, for where it has one line.
+    pub value: String,
+    /// Whether what it turns on and off is on.
+    pub on: Option<bool>,
+    /// It ends something.
+    pub danger: bool,
 }
 
 impl DrawerRow {
@@ -92,6 +101,22 @@ impl DrawerRow {
             icon: None,
             sides: Vec::new(),
             divided: false,
+            explained: false,
+            value: String::new(),
+            on: None,
+            danger: false,
+        }
+    }
+
+    /// Something to do; the subtitle explains it.
+    fn option(
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        action: Option<Action>,
+    ) -> Self {
+        Self {
+            explained: true,
+            ..Self::new(title, subtitle, action)
         }
     }
 
@@ -103,11 +128,25 @@ impl DrawerRow {
     ) -> Self {
         Self {
             icon: Some(icon),
-            ..Self::new(title, subtitle, action)
+            ..Self::option(title, subtitle, action)
         }
     }
 
+    /// Something to turn on and off.
     fn toggle(
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        on: bool,
+        action: Action,
+    ) -> Self {
+        Self {
+            on: Some(on),
+            ..Self::choice(title, subtitle, on, action)
+        }
+    }
+
+    /// One of several of which one is chosen.
+    fn choice(
         title: impl Into<String>,
         subtitle: impl Into<String>,
         checked: bool,
@@ -119,7 +158,15 @@ impl DrawerRow {
             } else {
                 Icon::CheckboxOff
             }),
-            ..Self::new(title, subtitle, Some(action))
+            ..Self::option(title, subtitle, Some(action))
+        }
+    }
+
+    /// What it is set to, which its subtitle says too.
+    fn valued(self, value: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            ..self
         }
     }
 }
@@ -209,6 +256,19 @@ pub struct ProfileHeaderVm {
     pub buttons: Vec<DrawerTab>,
 }
 
+/// The user on top of Settings.
+#[derive(Debug, Clone)]
+pub struct MeVm {
+    /// Their picture and name.
+    pub profile: ProfileHeaderVm,
+    /// Their phone number; may be empty.
+    pub phone: String,
+    /// Their user name; may be empty.
+    pub username: String,
+    /// What the button for their QR code does.
+    pub qr: Option<Action>,
+}
+
 /// A text box of the drawer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrawerInput {
@@ -227,6 +287,8 @@ pub struct DrawerVm {
     pub subtitle: String,
     /// Action for a Back button in the header (e.g. from a Settings sub-page to Settings).
     pub back: Option<Action>,
+    /// The user on top of Settings, for where each setting has one line.
+    pub me: Option<MeVm>,
     /// The profile header.
     pub profile: Option<ProfileHeaderVm>,
     /// Tabs or chips (profile fields, shared-media tabs).
@@ -257,6 +319,7 @@ impl DrawerVm {
             title: title.into(),
             subtitle: String::new(),
             back: None,
+            me: None,
             profile: None,
             tabs: Vec::new(),
             input: None,
@@ -357,12 +420,11 @@ impl Session {
 
     /// `row`, whose click only runs its action when repeated: it can't be undone.
     fn confirmed(&self, key: &str, row: DrawerRow) -> DrawerRow {
+        let armed = self.is_armed(key);
+        let ask = || t!("drawer-once-more-to-confirm").to_owned();
         DrawerRow {
-            subtitle: if self.is_armed(key) {
-                t!("drawer-once-more-to-confirm").to_owned()
-            } else {
-                row.subtitle
-            },
+            value: if armed { ask() } else { row.value },
+            subtitle: if armed { ask() } else { row.subtitle },
             action: row.action.map(|action| Action::Confirm {
                 key: key.to_owned(),
                 action: Box::new(action),
@@ -486,7 +548,7 @@ impl Session {
                     placeholder: field.label(),
                     hint: "",
                 });
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-save"),
                     t!("drawer-update-your-telegram-profile"),
                     Some(Action::SubmitOverlay),
@@ -714,7 +776,7 @@ impl Session {
                     *only_for_self,
                     Action::TogglePinOnlyForSelf,
                 ));
-                d.bulk = Some(DrawerRow::new(
+                d.bulk = Some(DrawerRow::option(
                     t!("drawer-pin-confirm"),
                     "",
                     Some(Action::ConfirmPin),
@@ -745,13 +807,13 @@ impl Session {
                     hint: "",
                 });
                 if paths.iter().any(can_send_as_photo) {
-                    d.rows.push(DrawerRow::new(
+                    d.rows.push(DrawerRow::option(
                         t!("drawer-send-as-photo"),
                         t!("drawer-fast-inline-preview"),
                         Some(Action::SendFilesAs(true)),
                     ));
                 }
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-send-as-file"),
                     t!("drawer-no-compression"),
                     Some(Action::SendFilesAs(false)),
@@ -802,11 +864,14 @@ impl Session {
                 if sessions.len() > 1 {
                     d.bulk = Some(self.confirmed(
                         "terminate-others",
-                        DrawerRow::new(
-                            t!("drawer-terminate-all-other-sessions"),
-                            t!("drawer-log-out-all-other-devices"),
-                            cmd(BackendCommand::TerminateAllOtherSessions),
-                        ),
+                        DrawerRow {
+                            danger: true,
+                            ..DrawerRow::option(
+                                t!("drawer-terminate-all-other-sessions"),
+                                t!("drawer-log-out-all-other-devices"),
+                                cmd(BackendCommand::TerminateAllOtherSessions),
+                            )
+                        },
                     ));
                 }
                 d.rows.extend(sessions.iter().map(|s| {
@@ -889,7 +954,7 @@ impl Session {
                     d.notice = Some(t!("drawer-no-downloads-yet").to_owned());
                 }
                 if transfers.iter().any(|t| t.is_finished()) {
-                    d.bulk = Some(DrawerRow::new(
+                    d.bulk = Some(DrawerRow::option(
                         t!("drawer-clear-finished"),
                         "",
                         cmd(BackendCommand::ClearFinishedTransfers),
@@ -972,11 +1037,12 @@ impl Session {
                                 sides: person
                                     .map(|(id, name)| exceptions(*setting, rules, *id, name))
                                     .unwrap_or_default(),
-                                ..DrawerRow::new(
+                                ..DrawerRow::option(
                                     setting.label(),
                                     rules.summary(),
                                     cmd(BackendCommand::SetPrivacyRules(*setting, next)),
                                 )
+                                .valued(rules.summary())
                             }
                         }));
                     }
@@ -1044,7 +1110,7 @@ impl Session {
             Overlay::TimedMutePicker { chat_id } => {
                 let mut d = DrawerVm::titled(t!("drawer-mute-duration"));
                 for preset in tgrs_core::model::MuteDuration::ALL {
-                    d.rows.push(DrawerRow::new(
+                    d.rows.push(DrawerRow::option(
                         preset.label(),
                         "",
                         cmd(BackendCommand::MuteChatFor {
@@ -1059,7 +1125,7 @@ impl Session {
             Overlay::ChatAutoDeletePicker { chat_id } => {
                 let mut d = DrawerVm::titled(t!("drawer-chat-auto-delete"));
                 for preset in tgrs_core::model::AutoDeleteTtl::ALL {
-                    d.rows.push(DrawerRow::new(
+                    d.rows.push(DrawerRow::option(
                         preset.label(),
                         "",
                         cmd(BackendCommand::SetChatAutoDelete {
@@ -1083,7 +1149,7 @@ impl Session {
                     (None, _) | (_, None) => d.notice = Some(t!("drawer-loading").to_owned()),
                     (Some(cur_del), Some(cur_days)) => {
                         for preset in tgrs_core::model::AutoDeleteTtl::ALL {
-                            d.rows.push(DrawerRow::toggle(
+                            d.rows.push(DrawerRow::choice(
                                 t!("drawer-global-auto-delete", label = preset.label()),
                                 "",
                                 *cur_del == preset.seconds(),
@@ -1093,7 +1159,7 @@ impl Session {
                             ));
                         }
                         for preset in tgrs_core::model::AccountTtlDays::ALL {
-                            d.rows.push(DrawerRow::toggle(
+                            d.rows.push(DrawerRow::choice(
                                 t!("drawer-account-ttl", label = preset.label()),
                                 "",
                                 *cur_days == preset.days(),
@@ -1210,7 +1276,7 @@ impl Session {
                     placeholder: t!("drawer-add-contact-hint"),
                     hint: "",
                 });
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-save"),
                     t!("drawer-add-contact-hint"),
                     Some(Action::SubmitOverlay),
@@ -1225,7 +1291,7 @@ impl Session {
                     placeholder: t!("drawer-schedule-placeholder"),
                     hint: t!("drawer-schedule-hint"),
                 });
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-schedule-message"),
                     t!("drawer-schedule-hint"),
                     Some(Action::SubmitOverlay),
@@ -1373,19 +1439,19 @@ impl Session {
                     placeholder: t!("drawer-birthday-placeholder"),
                     hint: "",
                 });
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-save-birthday"),
                     t!("drawer-birthday-placeholder"),
                     Some(Action::SubmitOverlay),
                 ));
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-unlink-channel"),
                     "",
                     cmd(BackendCommand::UpdatePersonalChannel(None)),
                 ));
                 for chat in self.store.chat_list() {
                     if chat.kind == tgrs_core::model::ChatKind::Channel {
-                        d.rows.push(DrawerRow::new(
+                        d.rows.push(DrawerRow::option(
                             t!("drawer-link-channel", title = chat.chat_name),
                             "",
                             cmd(BackendCommand::UpdatePersonalChannel(Some(chat.chat_id))),
@@ -1393,7 +1459,7 @@ impl Session {
                     }
                 }
                 for color in tgrs_core::model::ProfileColorOption::ALL {
-                    d.rows.push(DrawerRow::new(
+                    d.rows.push(DrawerRow::option(
                         t!("drawer-accent-color", label = color.label),
                         "",
                         cmd(BackendCommand::UpdateProfileColor(Some(color.id))),
@@ -1484,7 +1550,7 @@ impl Session {
                     placeholder: t!("drawer-create-cloud-theme-hint"),
                     hint: "",
                 });
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-save"),
                     t!("drawer-create-cloud-theme-hint"),
                     Some(Action::SubmitOverlay),
@@ -1499,7 +1565,7 @@ impl Session {
                     placeholder: t!("drawer-import-tdesktop-theme-hint"),
                     hint: "",
                 });
-                d.rows.push(DrawerRow::new(
+                d.rows.push(DrawerRow::option(
                     t!("drawer-import-tdesktop-theme"),
                     t!("drawer-import-tdesktop-theme-hint"),
                     Some(Action::SubmitOverlay),
@@ -1574,14 +1640,20 @@ impl Session {
             SettingsPage::Root => {
                 let mut d = DrawerVm::titled(t!("drawer-settings"));
                 d.subtitle = self.store.my_name().unwrap_or_default();
-                d.back = Some(Action::Open(Open::MainMenu));
+                // From the edge of the window it is gone by then
+                let menu = self.config.menus.main == Main::Page;
+                d.back = menu.then_some(Action::Open(Open::MainMenu));
+                d.me = Some(self.settings_cover());
                 d.rows = vec![
-                    DrawerRow::with_icon(
-                        Icon::Edit,
-                        t!("drawer-edit-profile"),
-                        t!("drawer-change-first-name-last-name"),
-                        open(Open::EditProfile),
-                    ),
+                    DrawerRow {
+                        divided: true,
+                        ..DrawerRow::with_icon(
+                            Icon::Edit,
+                            t!("drawer-edit-profile"),
+                            t!("drawer-change-first-name-last-name"),
+                            open(Open::EditProfile),
+                        )
+                    },
                     #[cfg(feature = "extended-profile")]
                     DrawerRow::with_icon(
                         Icon::Birthday,
@@ -1614,57 +1686,75 @@ impl Session {
                         t!("drawer-cloud-themes-hint"),
                         open(Open::CloudThemes),
                     ),
-                    DrawerRow::toggle(
-                        t!("drawer-send-ctrl-enter"),
-                        t!("drawer-send-ctrl-enter-hint"),
-                        self.send_with_ctrl_enter(),
-                        Action::ToggleSendWithCtrlEnter,
-                    ),
-                    DrawerRow::with_icon(
-                        Icon::Keyboard,
-                        t!("drawer-shortcuts-guide"),
-                        t!("drawer-keyboard-and-mouse-reference"),
-                        open(Open::CommandGuide),
-                    ),
-                    self.confirmed(
-                        "log-out",
-                        DrawerRow::with_icon(
-                            Icon::Leave,
-                            t!("drawer-log-out"),
-                            t!("drawer-log-out-hint"),
-                            Some(Action::Command(BackendCommand::LogOut)),
-                        ),
-                    ),
+                    DrawerRow {
+                        divided: true,
+                        ..DrawerRow::toggle(
+                            t!("drawer-send-ctrl-enter"),
+                            t!("drawer-send-ctrl-enter-hint"),
+                            self.send_with_ctrl_enter(),
+                            Action::ToggleSendWithCtrlEnter,
+                        )
+                    },
+                    DrawerRow {
+                        divided: true,
+                        ..DrawerRow::with_icon(
+                            Icon::Keyboard,
+                            t!("drawer-shortcuts-guide"),
+                            t!("drawer-keyboard-and-mouse-reference"),
+                            open(Open::CommandGuide),
+                        )
+                    },
+                    DrawerRow {
+                        divided: true,
+                        danger: true,
+                        ..self.confirmed(
+                            "log-out",
+                            DrawerRow::with_icon(
+                                Icon::Leave,
+                                t!("drawer-log-out"),
+                                t!("drawer-log-out-hint"),
+                                Some(Action::Command(BackendCommand::LogOut)),
+                            ),
+                        )
+                    },
                 ];
                 d
             }
             SettingsPage::SignedOut => {
                 let command = |command| Some(Action::Command(command));
-                let connection = if self.config.proxied {
-                    t!("drawer-connection-proxied")
+                let (connection, short) = if self.config.proxied {
+                    (t!("drawer-connection-proxied"), t!("drawer-by-proxy"))
                 } else {
-                    t!("drawer-connection-direct")
+                    (t!("drawer-connection-direct"), t!("drawer-by-itself"))
                 };
                 let mut d = DrawerVm::titled(t!("drawer-settings"));
                 d.rows = vec![
-                    DrawerRow::with_icon(
-                        Icon::Globe,
-                        t!("drawer-connection"),
-                        connection,
-                        command(BackendCommand::OpenOwnFile(OwnFile::Config)),
-                    ),
+                    DrawerRow {
+                        divided: true,
+                        value: short.to_owned(),
+                        ..DrawerRow::with_icon(
+                            Icon::Globe,
+                            t!("drawer-connection"),
+                            connection,
+                            command(BackendCommand::OpenOwnFile(OwnFile::Config)),
+                        )
+                    },
                     DrawerRow::with_icon(
                         Icon::Palette,
                         t!("drawer-theme"),
                         t!("drawer-theme-hint"),
                         command(BackendCommand::OpenOwnFile(OwnFile::Theme)),
-                    ),
-                    DrawerRow::with_icon(
-                        Icon::Keyboard,
-                        t!("drawer-shortcuts-guide"),
-                        t!("drawer-keyboard-and-mouse-reference"),
-                        open(Open::CommandGuide),
-                    ),
+                    )
+                    .valued("theme.toml"),
+                    DrawerRow {
+                        divided: true,
+                        ..DrawerRow::with_icon(
+                            Icon::Keyboard,
+                            t!("drawer-shortcuts-guide"),
+                            t!("drawer-keyboard-and-mouse-reference"),
+                            open(Open::CommandGuide),
+                        )
+                    },
                     DrawerRow::with_icon(
                         Icon::Question,
                         t!("drawer-faq"),
@@ -1739,6 +1829,25 @@ impl Session {
                 ];
                 d
             }
+        }
+    }
+
+    /// The user on top of Settings.
+    fn settings_cover(&self) -> MeVm {
+        let profile = self.me_vm();
+        let field = |name: &str| {
+            let mut fields = profile.fields.iter();
+            let field = fields.find(|(label, _)| *label == name);
+            field.map(|(_, value)| value.clone()).unwrap_or_default()
+        };
+        MeVm {
+            phone: field(t!("profile-phone")),
+            username: field(t!("profile-username")),
+            #[cfg(feature = "extended-profile")]
+            qr: Some(Action::Open(Open::ProfileQr(profile.chat_id))),
+            #[cfg(not(feature = "extended-profile"))]
+            qr: None,
+            profile,
         }
     }
 

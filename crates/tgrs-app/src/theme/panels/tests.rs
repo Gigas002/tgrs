@@ -86,10 +86,11 @@ fn ux_panel_modes_can_be_configured() {
     assert_eq!(defaults.status_place, StatusPlace::Bottom);
     assert_eq!(defaults.status_time, Duration::from_secs(5));
     assert_eq!(defaults.info_mode, InfoMode::Modal);
+    assert_eq!(defaults.info_rows, InfoRows::Explained);
     assert!(defaults.topics_avatar_strip);
 
     let (panels, warnings) = read(
-        "[panels.status]\nstyle = 'bar'\nplace = 'middle'\nseconds = 1.5\n[panels.info]\nmode = 'panel'\n\
+        "[panels.status]\nstyle = 'bar'\nplace = 'middle'\nseconds = 1.5\n[panels.info]\nmode = 'panel'\nrows = 'plain'\n\
          [panels.chats]\ntopics_avatar_strip = false",
     );
     assert_eq!(warnings, [""; 0]);
@@ -97,5 +98,6 @@ fn ux_panel_modes_can_be_configured() {
     assert_eq!(panels.status_place, StatusPlace::Middle);
     assert_eq!(panels.status_time, Duration::from_millis(1500));
     assert_eq!(panels.info_mode, InfoMode::Panel);
+    assert_eq!(panels.info_rows, InfoRows::Plain);
     assert!(!panels.topics_avatar_strip);
 }

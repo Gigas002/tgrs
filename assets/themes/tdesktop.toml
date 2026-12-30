@@ -33,6 +33,7 @@
 "chatList.pin" = "#3e546a"            # dialogsUnreadBgMuted
 "chatList.sent" = "#72bcfd"           # dialogsSentIconFg
 "composer.send" = "#5288c1"           # historySendIconFg
+"drawer.border" = "#00000000"
 "field.cellActive" = "#6ab3f3"        # windowActiveTextFg
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
@@ -48,9 +49,13 @@
 "message.outFrom" = "#90caff"         # msgOutServiceFg
 "message.outLink" = "#83caff"         # historyLinkOutFg
 "message.sent" = "#6bbfff"            # historyOutIconFg
+"option.divider" = "#232e3c"          # boxDividerBg
 "option.hint" = "#708499"             # windowSubTextFg
 "option.icon" = "#e9e8e8"             # menuIconColor
+"option.off" = "#6c7883"              # menuIconFg
+"option.on" = "#5288c1"               # windowBgActive
 "option.text" = "#e9e8e8"             # windowBoldFg
+"option.value" = "#6ab3f3"            # windowActiveTextFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "quote.text" = "#f5f5f5"              # historyTextInFg
@@ -96,6 +101,10 @@
 "composer.paddingX" = 2               # historySendRight
 "composer.paddingY" = 1               # historySendSize
 "composer.textPadding" = 0            # historyComposeField
+"drawer.height" = 0
+"drawer.radius" = 8                   # boxRadius
+"drawer.top" = 33                     # infoLayerTopMinimal: 1/24 of the window
+"drawer.width" = 392                  # boxWideWidth
 "header.buttonGap" = 0
 "header.buttonPadding" = 9.5          # topBarSearch, 40 wide
 "header.iconSize" = 21                # topBarSearch
@@ -276,6 +285,9 @@ size = 72                             # windowFiltersWidth (window.style)
 
 [panels.chats]
 left = ["main_menu"]
+
+[panels.info]
+rows = "plain"                        # Ui::SettingsButton
 
 [panels.header]
 size = 54                             # topBarHeight (info.style)

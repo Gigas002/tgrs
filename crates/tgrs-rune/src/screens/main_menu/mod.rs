@@ -60,6 +60,7 @@ impl TelegramApp {
             let option = OptionRow {
                 icon: entry.icon.map(Icon::path),
                 label: &entry.title,
+                ..OptionRow::default()
             };
             let shown = option_row(option, Place::MENU).key(format!("main menu {at}"));
             let shown = match &entry.action {
