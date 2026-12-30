@@ -45,19 +45,13 @@ pub async fn run_demo_backend(
     while let Some(cmd) = cmd_rx.recv().await {
         match cmd {
             BackendCommand::OpenChat(cid) => {
-                store.set_open_chat_id_i64(cid);
-                store.set_open_topic_id(None);
-                store.set_open_chat_is_forum(cid == CHAT_RUST);
+                store.open_chat(cid);
                 if cid == CHAT_RUST {
                     store.set_open_chat_topics(demo_topics());
-                } else {
-                    store.set_open_chat_topics(Vec::new());
                 }
                 #[cfg(feature = "sponsored-messages")]
                 if cid == CHAT_ARCHIVE {
                     store.set_open_chat_sponsored(demo_sponsored());
-                } else {
-                    store.set_open_chat_sponsored(Vec::new());
                 }
                 load_chat_into_store(&store, cid, &history);
                 if let Some(chat) = store.chats().get_mut(&cid) {
@@ -970,7 +964,7 @@ fn demo_user(id: i64, first_name: &str) -> UserRecord {
     UserRecord {
         id,
         first_name: first_name.to_owned(),
-        status: UserStatusKind::Empty,
+        status: UserStatusKind::Online { expires: i32::MAX },
         kind: UserKind::Regular,
         ..UserRecord::default()
     }
@@ -1136,7 +1130,7 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
     for &cid in history.keys() {
         sync_last_message(store, cid, &history);
     }
-    store.set_open_chat_id_i64(CHAT_ALICE);
+    store.open_chat(CHAT_ALICE);
     load_chat_into_store(store, CHAT_ALICE, &history);
     history
 }

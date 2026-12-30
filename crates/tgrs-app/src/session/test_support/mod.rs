@@ -101,7 +101,7 @@ impl Harness {
     /// What the demo backend does for `OpenChat`.
     pub(crate) fn backend_opens(&mut self, chat_id: i64) -> Effects {
         let store = &self.session.store;
-        store.set_open_chat_id_i64(chat_id);
+        store.open_chat(chat_id);
         load_chat_into_store(store, chat_id, &self.history);
         self.act(Action::Backend(BackendEvent::StoreUpdated {
             sidebar: true,

@@ -53,3 +53,13 @@ async fn a_reaction_is_under_its_message_until_it_is_taken_back() {
         [("🔥".to_owned(), 1, true)]
     );
 }
+
+/// Regression: the demo didn't tell the store with whom the open chat is.
+#[tokio::test]
+async fn the_other_side_of_an_open_chat_is_known() {
+    let online = |store: Arc<Store>| store.open_chat_user_is_online();
+    assert!(online(after(Vec::new()).await));
+    let others = [CHAT_RUST, CHAT_ALICE].map(BackendCommand::OpenChat);
+    assert!(online(after(others.to_vec()).await));
+    assert!(!online(after(others[..1].to_vec()).await));
+}
