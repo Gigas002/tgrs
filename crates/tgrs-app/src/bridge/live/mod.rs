@@ -1,12 +1,20 @@
 //! The backend for frontends that run their own event loop: TDLib on a thread of its own,
 //! talked to over channels.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 #[cfg(feature = "media-preview")]
 use qrcode::Color as QrColor;
 use qrcode::QrCode;
-use tgrs_client::{Authenticator, Detour, Login, LoginDetails, Unattended, store::Store};
+use tgrs_client::{
+    Authenticator, ConnectionState, Detour, Login, LoginDetails, Unattended, store::Store,
+};
 use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
     oneshot,
@@ -130,6 +138,10 @@ struct ChannelAuthenticator {
     detour: Option<Detour>,
     /// A QR code is shown, and nothing is asked.
     shows_qr: bool,
+    /// The program ends: nobody waits for anything any more.
+    quitting: Arc<AtomicBool>,
+    /// What the frontend knows of the connection.
+    connection: ConnectionState,
 }
 
 /// What `answer` is while something else than how to log in is asked.
@@ -143,6 +155,30 @@ fn detour(answer: AuthAnswer) -> Result<Detour, AuthAnswer> {
 }
 
 impl ChannelAuthenticator {
+    fn new(
+        ev_tx: UnboundedSender<BackendEvent>,
+        answers: std::sync::mpsc::Receiver<AuthAnswer>,
+        quitting: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            ev_tx,
+            answers,
+            closed: false,
+            detour: None,
+            shows_qr: false,
+            quitting,
+            connection: ConnectionState::Connecting,
+        }
+    }
+
+    /// Tells the frontend that the connection is in this `state` now.
+    fn connection_is(&mut self, state: ConnectionState) {
+        if self.connection != state {
+            self.connection = state;
+            let _ = self.ev_tx.send(BackendEvent::ConnectionState(state));
+        }
+    }
+
     fn ask(&mut self, prompt: AuthPrompt) -> AuthAnswer {
         self.shows_qr = false;
         let _ = self.ev_tx.send(BackendEvent::AuthPrompt(prompt));
@@ -173,7 +209,7 @@ impl ChannelAuthenticator {
 
 impl Authenticator for ChannelAuthenticator {
     fn can_answer(&self) -> bool {
-        !self.closed
+        !self.closed && !self.quitting.load(Ordering::Relaxed)
     }
 
     fn login(&mut self) -> Login {
@@ -213,7 +249,15 @@ impl Authenticator for ChannelAuthenticator {
         }
     }
 
+    fn unreachable(&mut self, message: &str) -> bool {
+        tracing::warn!("can't reach Telegram: {message}");
+        self.connection_is(ConnectionState::WaitingForNetwork);
+        self.can_answer()
+    }
+
     fn told(&mut self, details: LoginDetails) {
+        // Telegram answered
+        self.connection_is(ConnectionState::Connected);
         let _ = self.ev_tx.send(BackendEvent::AuthDetails(details));
     }
 
@@ -295,15 +339,11 @@ async fn run_live_backend(
     ev_tx: UnboundedSender<BackendEvent>,
     mut quit: oneshot::Receiver<()>,
 ) {
-    let _ = ev_tx.send(BackendEvent::ConnectionState(
-        tgrs_client::ConnectionState::Connecting,
-    ));
+    let _ = ev_tx.send(BackendEvent::ConnectionState(ConnectionState::Connecting));
     let mut connection = match connection(&settings, Arc::clone(&store)).await {
         Ok(connection) => connection,
         Err(e) => {
-            let _ = ev_tx.send(BackendEvent::ConnectionState(
-                tgrs_client::ConnectionState::Connected,
-            ));
+            let _ = ev_tx.send(BackendEvent::ConnectionState(ConnectionState::Connected));
             let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
             return;
         }
@@ -312,13 +352,8 @@ async fn run_live_backend(
 
     // While signing in, only its answers get through
     let (answer_tx, answers) = std::sync::mpsc::channel::<AuthAnswer>();
-    let mut authenticator = ChannelAuthenticator {
-        ev_tx: ev_tx.clone(),
-        answers,
-        closed: false,
-        detour: None,
-        shows_qr: false,
-    };
+    let quits = Arc::new(AtomicBool::new(false));
+    let mut authenticator = ChannelAuthenticator::new(ev_tx.clone(), answers, Arc::clone(&quits));
     let (signed_in, mut sign_in_done) = oneshot::channel::<()>();
     let forward = tokio::spawn(async move {
         let quitting = loop {
@@ -334,6 +369,7 @@ async fn run_live_backend(
                 }
             }
         };
+        quits.store(quitting, Ordering::Relaxed);
         (cmd_rx, quit, quitting)
     });
     let result = connection.sign_in(&mut authenticator, &config).await;
@@ -351,9 +387,7 @@ async fn run_live_backend(
         return;
     }
 
-    let _ = ev_tx.send(BackendEvent::ConnectionState(
-        tgrs_client::ConnectionState::Connected,
-    ));
+    let _ = ev_tx.send(BackendEvent::ConnectionState(ConnectionState::Connected));
     let _ = ev_tx.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
     serve(&mut connection, store, config, cmd_rx, ev_tx, quit).await;
     connection.close(&mut authenticator).await;
@@ -408,3 +442,6 @@ pub async fn serve(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
