@@ -213,6 +213,9 @@ fn a_password_is_shown_only_when_asked_for() {
     app.click("eye");
     app.shows(&["eye_off"]);
     assert!(app.runtime.state.show_secret);
+    app.theme_is("[forms]\nreveal = false");
+    app.hides("eye");
+    app.hides("secret");
 }
 
 #[test]

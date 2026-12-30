@@ -220,6 +220,8 @@
 # fields = "filled"
 # The size of what is typed; without it that of [fonts.input].
 #   text_size = 16
+# A password has a button that shows it.
+# reveal = true
 
 # Every QR code, such as those to sign in and of a profile (tgrs-rune only).
 # [qr]

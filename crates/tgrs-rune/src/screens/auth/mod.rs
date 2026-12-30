@@ -138,7 +138,7 @@ impl TelegramApp {
         } else if vm.show_input {
             let look = if vm.secret {
                 Look::Secret {
-                    shown: self.show_secret,
+                    shown: self.show_secret && self.settings.theme.forms.reveal,
                 }
             } else if vm.example {
                 Look::Example
@@ -147,7 +147,7 @@ impl TelegramApp {
             };
             let field = self.text_box(Input::Auth, vm.placeholder, look).grow(1.0);
             let mut line = row().items_center().gap(4.0).child(field);
-            if vm.secret {
+            if vm.secret && self.settings.theme.forms.reveal {
                 let eye = if self.show_secret {
                     Icon::EyeOff
                 } else {

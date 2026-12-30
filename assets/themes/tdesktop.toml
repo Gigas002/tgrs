@@ -35,6 +35,7 @@ numbered_steps = true
 [forms]
 fields = "underlined"
 text_size = 16                        # introCountry (intro.style)
+reveal = false                        # Ui::PasswordInput
 
 [qr]
 mark = true

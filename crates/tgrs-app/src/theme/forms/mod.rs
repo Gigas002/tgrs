@@ -15,6 +15,8 @@ pub struct Forms {
     pub fields: Fields,
     /// The size of what is typed; `None` for that of other text boxes.
     pub text_size: Option<f32>,
+    /// A password has a button that shows it.
+    pub reveal: bool,
 }
 
 /// What a field of a form is.
@@ -36,6 +38,7 @@ impl Default for Forms {
         Self {
             fields: Fields::Filled,
             text_size: None,
+            reveal: true,
         }
     }
 }
@@ -53,6 +56,7 @@ impl Forms {
                     let size = reader.number(&entry, value, SIZES.0, SIZES.1);
                     self.text_size = size.or(self.text_size);
                 }
+                "reveal" => self.reveal = reader.flag(&entry, value).unwrap_or(self.reveal),
                 _ => reader.skip(&entry, "is unknown"),
             }
         }
