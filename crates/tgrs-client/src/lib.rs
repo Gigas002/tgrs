@@ -21,7 +21,7 @@ pub use tgrs_core::model::{
     SharedMediaFilter, SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
     TdMessageSender, TextQuote, TopicEntry, album_groups, is_photo, send_groups,
 };
-pub use tgrs_core::{store, syntax};
+pub use tgrs_core::{model, store, syntax};
 
 use crate::store::Store;
 

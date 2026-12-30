@@ -15,7 +15,7 @@ use super::{line::line, message_text::End};
 use crate::{
     arrange::{Item, Place},
     icons::svg_icon,
-    tokens::Theme,
+    tokens::{Theme, sides},
 };
 
 /// The check marks of a message.
@@ -56,6 +56,42 @@ pub fn message_time<State: 'static>(
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(sizes.message_mark_gap))
         .dims((Dim::MaxContent, Dim::MaxContent))
+}
+
+/// The same on a picture.
+pub fn time_on_picture<State: 'static>(
+    time: &str,
+    marks: Option<Marks>,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let color = theme.palette.picture_time;
+    on_picture(message_time(time, marks, [color; 2], theme), theme)
+}
+
+/// How long a video is, on its picture.
+pub fn length_on_picture<State: 'static>(
+    length: &str,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let face = theme.faces.time;
+    let face = face.in_lines(face.size * theme.spacing.time_line as f32);
+    on_picture(line(length, face, theme.palette.picture_time), theme)
+}
+
+/// Something written on a picture.
+fn on_picture<State: 'static, V: WidgetView<State>>(
+    words: V,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State, V> {
+    let sizes = theme.spacing;
+    let line = f64::from(theme.faces.time.size) * sizes.time_line;
+    let height = line + sizes.picture_time_y * 2.0;
+    let words = zstack((words,)).alignment(UnitPoint::CENTER);
+    words
+        .padding(sides([sizes.picture_time_x, 0.0]))
+        .background_color(theme.palette.picture_time_bg)
+        .corner_radius(Length::px(height / 2.0))
+        .dims((Dim::MaxContent, Length::px(height)))
 }
 
 /// The same for the end of a text: a part of it is out of what else is in the message, by

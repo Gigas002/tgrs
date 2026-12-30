@@ -407,8 +407,7 @@
 # The widest a picture in a message gets, in a bubble as wide as message.maxWidth above.
 # media_max_width = 340
 # Where pictures are in a bubble: inside, with space around them and what they are under them, or
-# edges, from one edge of it to the other, with the time on them where no text follows (not in
-# tgrs-xilem).
+# edges, from one edge of it to the other, with the time on them where no text follows.
 # media = "inside"
 # Subtle tail / sharpened corner on the last bubble of a group.
 # bubble_tails = true

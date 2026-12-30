@@ -38,6 +38,8 @@ struct How {
     place: Place,
     /// The space around it, less than none where it stands out.
     around: Insets,
+    /// All of them are as wide as it needs.
+    widens: bool,
 }
 
 impl How {
@@ -65,6 +67,7 @@ impl<State: 'static, Action: 'static> Item<State, Action> {
             how: How {
                 place,
                 around: Insets::ZERO,
+                widens: true,
             },
         }
     }
@@ -72,6 +75,12 @@ impl<State: 'static, Action: 'static> Item<State, Action> {
     /// With this space around it, or less than none for it to stand out of the others.
     pub const fn around(mut self, around: Insets) -> Self {
         self.how.around = around;
+        self
+    }
+
+    /// Only as wide as the others of its column need, if `narrow`.
+    pub const fn narrowed(mut self, narrow: bool) -> Self {
+        self.how.widens = !narrow;
         self
     }
 }
@@ -245,7 +254,8 @@ impl Widget for ArrangedWidget {
             let all: f64 = children.map(|at| self.room_of(ctx, at, space).height).sum();
             return Length::px(all + gaps);
         }
-        let widths = self.children.iter_mut().map(|(child, how)| {
+        let wide = self.children.iter_mut().filter(|(_, how)| how.widens);
+        let widths = wide.map(|(child, how)| {
             let beside = how.around.x0 + how.around.x1;
             let space = match len_req {
                 LenReq::FitContent(space) => {

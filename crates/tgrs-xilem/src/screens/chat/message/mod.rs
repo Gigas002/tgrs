@@ -46,6 +46,8 @@ use xilem::{
 use super::super::{Any, act, marks};
 use crate::state::AppState;
 
+mod pictures;
+
 #[cfg(test)]
 mod tests;
 
@@ -192,7 +194,9 @@ pub(super) fn message_row(
         let place = zstack((shown,)).alignment(UnitPoint::LEFT);
         place.dims((Length::px(beside), Dim::MaxContent))
     });
-    let bubble = message_bubble(look, parts(s, m, &look, theme), theme);
+    let covered = pictures::covered(s, m, look);
+    let parts = parts(s, m, &covered.unwrap_or(look), covered.is_some(), theme);
+    let bubble = message_bubble(covered.unwrap_or(look), parts, theme);
     let (place, left, right) = if m.outgoing {
         (Place::End, far, near)
     } else {
@@ -239,8 +243,20 @@ fn link_row<'a>(s: &AppState, m: &'a MessageVm) -> Option<&'a (String, String)> 
     m.bare_link.as_ref().filter(|_| shown)
 }
 
-/// What is in the bubble with this `look`.
-fn parts(s: &mut AppState, m: &MessageVm, look: &Bubble, theme: Theme) -> Vec<Part> {
+/// Something is under the media of `m`.
+fn more_under_media(s: &AppState, m: &MessageVm) -> bool {
+    m.has_more_under_media() || link_row(s, m).is_some()
+}
+
+/// What is in the bubble with this `look`, its pictures from one edge of it to the other with
+/// `to_edges`.
+fn parts(
+    s: &mut AppState,
+    m: &MessageVm,
+    look: &Bubble,
+    to_edges: bool,
+    theme: Theme,
+) -> Vec<Part> {
     let (palette, sizes) = (theme.palette, theme.spacing);
     let inline = s.settings.theme.chat.time == Time::Inline && !m.bare;
     let mut end = inline.then(|| time_at_end(&m.time, marks(m.read), theme));
@@ -265,7 +281,18 @@ fn parts(s: &mut AppState, m: &MessageVm, look: &Bubble, theme: Theme) -> Vec<Pa
     if let Some(reply) = &m.reply {
         parts.push(reply_quote(s, m, reply, theme));
     }
-    if !m.album.is_empty() {
+    // Only the text makes a bubble wider than the pictures in it
+    let mut wide = Vec::new();
+    if to_edges {
+        let last = !more_under_media(s, m);
+        let edges = [parts.is_empty(), last];
+        wide.push(parts.len());
+        parts.push(pictures::pictures(s, m, look, edges, theme));
+        if last {
+            // The time is on them
+            return narrowed(parts, &wide);
+        }
+    } else if !m.album.is_empty() {
         parts.push(album(s, &m.album, width, theme));
     } else if let Some(shown) = &m.media {
         media(s, m.id, shown, width, theme, &mut parts);
@@ -278,7 +305,14 @@ fn parts(s: &mut AppState, m: &MessageVm, look: &Bubble, theme: Theme) -> Vec<Pa
             && m.reactions.is_empty()
             && !buttons;
         let end = if last { end.take() } else { None };
-        parts.push(Item::new(Place::Start, body(s, m, end, theme)));
+        wide.push(parts.len());
+        // The time is at the right of the bubble
+        let place = if end.is_some() {
+            Place::Whole
+        } else {
+            Place::Start
+        };
+        parts.push(Item::new(place, body(s, m, end, theme)));
     }
     parts.extend(
         m.code_blocks
@@ -314,7 +348,18 @@ fn parts(s: &mut AppState, m: &MessageVm, look: &Bubble, theme: Theme) -> Vec<Pa
     } else if !inline {
         parts.push(meta(m, theme));
     }
-    parts
+    if to_edges {
+        narrowed(parts, &wide)
+    } else {
+        parts
+    }
+}
+
+/// `parts` where only the `wide` ones make their bubble wider.
+fn narrowed(parts: Vec<Part>, wide: &[usize]) -> Vec<Part> {
+    let parts = parts.into_iter().enumerate();
+    let parts = parts.map(|(at, part)| part.narrowed(!wide.contains(&at)));
+    parts.collect()
 }
 
 /// The small picture that is there before `media` is.

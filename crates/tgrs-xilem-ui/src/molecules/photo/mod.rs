@@ -1,0 +1,286 @@
+//! Pictures and videos from one edge of a bubble to the other, with the time on them.
+
+use std::{any::TypeId, marker::PhantomData};
+
+use xilem::{
+    AnyWidgetView, Color, ImageBrush, Pod, ViewCtx, WidgetView,
+    core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
+    masonry::{
+        accesskit::{Node, Role},
+        core::{
+            AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NoAction, PaintCtx, PropertiesRef,
+            RegisterCtx, UpdateCtx, Widget,
+        },
+        imaging::Painter,
+        kurbo::{Axis, RoundedRectRadii, Size},
+        layout::{Dim, LenReq, Length, UnitPoint},
+        properties::Padding,
+    },
+    style::Style,
+    view::{ZStackExt, sized_box, zstack},
+};
+
+use crate::{
+    atoms::{
+        message_time::length_on_picture,
+        picture::{Fit, placed},
+    },
+    icons::svg_icon,
+    tokens::Theme,
+};
+
+#[cfg(test)]
+mod tests;
+
+/// How large the button that plays a video is, and the icon on it.
+const PLAY: [f64; 2] = [44.0, 24.0];
+/// How much darker what is behind a picture is.
+const SHADE: Color = Color::from_rgba8(0, 0, 0, 48);
+
+/// Where a picture is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    /// How large that is.
+    pub size: Size,
+    /// It covers all of that. Otherwise all of the picture is seen, with something behind it.
+    pub covers: bool,
+}
+
+/// What says where a picture is drawn: what else is in its bubble is only measured when all of
+/// that is laid out.
+pub trait Fits: PartialEq + Clone + Send + Sync + 'static {
+    /// Where it is if it has to be at least this wide.
+    fn spot(&self, least: f64) -> Spot;
+}
+
+/// It is known before.
+impl Fits for Spot {
+    fn spot(&self, _least: f64) -> Spot {
+        *self
+    }
+}
+
+/// A picture.
+pub struct Photo<State: 'static, F> {
+    /// It; `None` while there is nothing to show of it.
+    pub picture: Option<ImageBrush>,
+    /// Behind it where it doesn't cover its place: a small one, for it to look blurred.
+    pub behind: Option<ImageBrush>,
+    /// Where it is.
+    pub fits: F,
+    /// How round its corners are, from the top left on.
+    pub corners: [f64; 4],
+    /// The SVG of the button on it, if it is a video.
+    pub play: Option<&'static str>,
+    /// How long that is.
+    pub length: Option<String>,
+    /// The time of the message.
+    pub time: Option<Box<AnyWidgetView<State>>>,
+}
+
+/// `photo` with what is written on it.
+pub fn photo<State: 'static, F: Fits>(
+    photo: Photo<State, F>,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State, F> {
+    let palette = theme.palette;
+    let margin = Length::px(theme.spacing.picture_time_margin);
+    let on_it = |view, at: UnitPoint| sized_box(view).padding(Padding::all(margin)).alignment(at);
+    let play = photo.play.map(|path| {
+        let [size, glyph] = PLAY;
+        zstack((svg_icon(path, palette.picture_time, glyph),))
+            .alignment(UnitPoint::CENTER)
+            .background_color(palette.picture_time_bg)
+            .corner_radius(Length::px(size / 2.0))
+            .dims((Length::px(size), Length::px(size)))
+            .alignment(UnitPoint::CENTER)
+    });
+    let length = photo.length.as_deref();
+    let length = length.map(|length| length_on_picture(length, theme).boxed());
+    let shown = Picture {
+        picture: photo.picture,
+        behind: photo.behind,
+        fits: photo.fits,
+        corners: photo.corners,
+        empty: palette.surface_elevated,
+        phantom: PhantomData,
+    };
+    zstack((
+        shown.dims((Dim::Stretch, Dim::Stretch)),
+        play,
+        length.map(|length| on_it(length, UnitPoint::TOP_LEFT)),
+        photo.time.map(|time| on_it(time, UnitPoint::BOTTOM_RIGHT)),
+    ))
+}
+
+/// How far all of a `picture` is from the edges of its `place`, where that is the most.
+fn inset(place: Size, picture: Size) -> f64 {
+    let scale = (place.width / picture.width).min(place.height / picture.height);
+    let left = place - picture * scale;
+    left.width.max(left.height) / 2.0
+}
+
+/// Widget of [`photo`]'s picture.
+pub struct PhotoWidget<F> {
+    picture: Option<ImageBrush>,
+    behind: Option<ImageBrush>,
+    fits: F,
+    corners: [f64; 4],
+    /// The color of its place where there is nothing.
+    empty: Color,
+}
+
+fn draw(painter: &mut Painter<'_>, picture: &ImageBrush, place: Size, fit: Fit, corners: [f64; 4]) {
+    let Some((seen, moved)) = placed(size_of(picture), place, fit) else {
+        return;
+    };
+    painter
+        .fill(seen.to_rounded_rect(radii(corners)), picture)
+        .brush_transform(Some(moved))
+        .draw();
+}
+
+fn size_of(picture: &ImageBrush) -> Size {
+    let image = &picture.image;
+    Size::new(f64::from(image.width), f64::from(image.height))
+}
+
+fn radii([top_left, top_right, bottom_right, bottom_left]: [f64; 4]) -> RoundedRectRadii {
+    RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left)
+}
+
+impl<F: Fits> Widget for PhotoWidget<F> {
+    type Action = NoAction;
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
+
+    fn property_changed(&mut self, _ctx: &mut UpdateCtx<'_>, _property_type: TypeId) {}
+
+    fn measure(
+        &mut self,
+        _ctx: &mut MeasureCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        axis: Axis,
+        len_req: LenReq,
+        cross_length: Option<Length>,
+    ) -> Length {
+        let wide = cross_length.filter(|_| axis == Axis::Vertical);
+        let size = self.fits.spot(wide.map_or(0.0, Length::get)).size;
+        match (axis, len_req) {
+            (Axis::Vertical, _) => Length::px(size.height),
+            (_, LenReq::FitContent(space)) => Length::px(size.width).min(space),
+            _ => Length::px(size.width),
+        }
+    }
+
+    fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
+
+    fn paint(
+        &mut self,
+        ctx: &mut PaintCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        painter: &mut Painter<'_>,
+    ) {
+        let place = ctx.content_box().size();
+        let covers = self.fits.spot(place.width).covers;
+        if let (true, Some(picture)) = (covers, &self.picture) {
+            return draw(painter, picture, place, Fit::Cover, self.corners);
+        }
+        let whole = place.to_rounded_rect(radii(self.corners));
+        painter.fill(whole, self.empty).draw();
+        let Some(picture) = &self.picture else {
+            return;
+        };
+        if let Some(behind) = &self.behind {
+            draw(painter, behind, place, Fit::Cover, self.corners);
+        }
+        painter.fill(whole, SHADE).draw();
+        // It has a part of the corners of its place if it is near enough to them
+        let inset = inset(place, size_of(picture));
+        let corners = self.corners.map(|corner| (corner - inset).max(0.0));
+        draw(painter, picture, place, Fit::Contain, corners);
+    }
+
+    fn accessibility_role(&self) -> Role {
+        Role::GenericContainer
+    }
+
+    fn accessibility(
+        &mut self,
+        _ctx: &mut AccessCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        _node: &mut Node,
+    ) {
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::new()
+    }
+}
+
+struct Picture<State, F> {
+    picture: Option<ImageBrush>,
+    behind: Option<ImageBrush>,
+    fits: F,
+    corners: [f64; 4],
+    empty: Color,
+    phantom: PhantomData<fn() -> State>,
+}
+
+impl<State: 'static, F: Fits> Picture<State, F> {
+    fn widget(&self) -> PhotoWidget<F> {
+        PhotoWidget {
+            picture: self.picture.clone(),
+            behind: self.behind.clone(),
+            fits: self.fits.clone(),
+            corners: self.corners,
+            empty: self.empty,
+        }
+    }
+}
+
+impl<State: 'static, F: Fits> ViewMarker for Picture<State, F> {}
+
+impl<State: 'static, F: Fits> View<State, (), ViewCtx> for Picture<State, F> {
+    type Element = Pod<PhotoWidget<F>>;
+    type ViewState = ();
+
+    fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
+        (ctx.create_pod(self.widget()), ())
+    }
+
+    fn rebuild(
+        &self,
+        prev: &Self,
+        (): &mut Self::ViewState,
+        _ctx: &mut ViewCtx,
+        mut element: Mut<'_, Self::Element>,
+        _: &mut State,
+    ) {
+        if self.fits != prev.fits {
+            element.ctx.request_layout();
+        } else if (&self.picture, &self.behind) == (&prev.picture, &prev.behind)
+            && (self.corners, self.empty) == (prev.corners, prev.empty)
+        {
+            return;
+        }
+        *element.widget = self.widget();
+        element.ctx.request_render();
+    }
+
+    fn teardown(&self, (): &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {}
+
+    fn message(
+        &self,
+        (): &mut Self::ViewState,
+        _: &mut MessageCtx,
+        _: Mut<'_, Self::Element>,
+        _: &mut State,
+    ) -> MessageResult<()> {
+        MessageResult::Stale
+    }
+}

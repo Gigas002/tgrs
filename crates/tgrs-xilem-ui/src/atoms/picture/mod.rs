@@ -74,7 +74,7 @@ pub fn logo<State: 'static>(picture: Logo, size: f64) -> Box<AnyWidgetView<State
 
 /// What part of `area` a picture of size `picture` fills, and how the picture is moved and
 /// scaled for it; `None` if there is nothing to see.
-fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affine)> {
+pub(crate) fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affine)> {
     if picture.is_zero_area() || area.is_zero_area() {
         return None;
     }

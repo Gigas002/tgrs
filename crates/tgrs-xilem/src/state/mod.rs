@@ -47,6 +47,7 @@ const PARTS: &[Part] = &[
     Part::Statuses,
     Part::Pinned,
     Part::SenderNames,
+    Part::Pictures,
 ];
 
 /// What a key press found on its way to the text boxes.
