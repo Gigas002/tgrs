@@ -19,12 +19,19 @@ fn a_uri_has_an_absolute_path() {
 #[tokio::test]
 async fn a_missing_file_is_not_opened() {
     let dir = tempfile::tempdir().unwrap();
-    let error = open_file(&dir.path().join("gone.txt")).await.unwrap_err();
+    let missing = dir.path().join("gone.txt");
+    let error = open_file(&missing).await.unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(
+        error.to_string().contains("gone.txt"),
+        "expected path in error, got: {error}"
+    );
 }
 
 #[tokio::test]
-async fn an_invalid_url_is_not_opened() {
+async fn an_invalid_or_disallowed_url_is_not_opened() {
     let error = open_url("not a url").await.unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    let error = open_url("file:///etc/passwd").await.unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 }

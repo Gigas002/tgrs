@@ -18,6 +18,9 @@ pub async fn pick_files(
     stop: impl Fn() -> bool,
     _to_path: impl Fn(&str) -> Option<PathBuf>,
 ) -> io::Result<Option<Vec<PathBuf>>> {
+    if stop() {
+        return Ok(None);
+    }
     let mut picked = std::pin::pin!(rfd::AsyncFileDialog::new().set_title(title).pick_files());
     loop {
         tokio::select! {
