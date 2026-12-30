@@ -7,7 +7,7 @@ use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
     BlockedSender, ChatPeerKind, ChatPosition, ChatRecord, ChatStorage, DeviceKind,
     InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, MessageEntry,
-    NotificationScope, NotificationSettings, OrderedChat, PrivacySettings, ReportOption,
+    NotificationScope, NotificationSettings, OrderedChat, PrivacySettings, Reaction, ReportOption,
     ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
     SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender,
     TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
@@ -231,11 +231,21 @@ pub async fn run_demo_backend(
                 };
                 let _ = ev_tx.send(BackendEvent::Status(msg, false));
             }
-            BackendCommand::SetReaction { emoji, .. } => {
-                let _ = ev_tx.send(BackendEvent::Status(
-                    format!("Reacted {emoji} (demo)"),
-                    false,
-                ));
+            BackendCommand::SetReaction {
+                chat_id,
+                message_id,
+                emoji,
+                add,
+            } => {
+                let messages = history.entry(chat_id).or_default();
+                if let Some(message) = messages.iter_mut().find(|m| m.id() == message_id) {
+                    react(message, emoji, add);
+                }
+                load_chat_into_store(&store, chat_id, &history);
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: false,
+                    timeline: true,
+                });
             }
             BackendCommand::LoadPinnedMessages => {
                 let cid = store.open_chat_id_i64();
@@ -817,6 +827,36 @@ fn demo_sticker_set() -> StickerSetEntry {
     }
 }
 
+/// How many reacted with a thumb, and how many, the user too, with a fire.
+fn demo_reactions([thumbs, fires]: [i32; 2]) -> Vec<Reaction> {
+    [("👍", thumbs, false), ("🔥", fires, true)]
+        .map(|(emoji, count, chosen)| Reaction {
+            emoji: emoji.to_owned(),
+            count,
+            chosen,
+        })
+        .into()
+}
+
+/// Adds the user's reaction `emoji` to `message`, or takes it back.
+fn react(message: &mut MessageEntry, emoji: String, add: bool) {
+    let mut reactions = message.reactions().to_vec();
+    match reactions.iter_mut().find(|r| r.emoji == emoji) {
+        Some(reaction) if reaction.chosen != add => {
+            reaction.count += if add { 1 } else { -1 };
+            reaction.chosen = add;
+        }
+        None if add => reactions.push(Reaction {
+            emoji,
+            count: 1,
+            chosen: true,
+        }),
+        _ => {}
+    }
+    reactions.retain(|r| r.count > 0);
+    message.set_reactions(reactions);
+}
+
 /// A reply to message `id` of `chat_id`.
 fn reply_in(chat_id: i64, id: i64) -> TdMessageReplyTo {
     TdMessageReplyTo::Message(TdMessageReplyToMessage {
@@ -1076,17 +1116,21 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
                 TdMessageSender::User(ME_ID),
                 "Night theme palette matches official tdesktop.",
                 now - 1200,
-            ),
+            )
+            .with_reactions(demo_reactions([3, 1])),
         ],
     );
     history.insert(
         CHAT_ARCHIVE,
-        vec![MessageEntry::plain(
-            30,
-            TdMessageSender::User(300),
-            "Archived release notes.",
-            now - 7200,
-        )],
+        vec![
+            MessageEntry::plain(
+                30,
+                TdMessageSender::User(300),
+                "Archived release notes.",
+                now - 7200,
+            )
+            .with_reactions(demo_reactions([12, 2])),
+        ],
     );
 
     for &cid in history.keys() {
