@@ -103,6 +103,9 @@ auth-page-code-by-app = A code was sent { $how } to your other
 auth-page-code-app = via Telegram
 auth-page-code-hint = We've sent an activation code to your phone.
     Please enter it below.
+auth-page-call = Telegram will call you in { $time }
+auth-page-call-asked = Requesting a call from Telegram...
+auth-page-call-made = Telegram dialed your number
 auth-page-email = Choose a login email
 auth-page-email-hint = You will receive Telegram login codes via email and not SMS. Please enter an email address to which you have access.
 auth-page-email-code-hint = Please check your email { $email } (don't forget the spam folder) and enter the code we just sent you.

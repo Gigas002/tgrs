@@ -1,5 +1,7 @@
 //! Signing in: the multi-step state machine, country selection, typed fields, and the last error.
 
+use std::time::Instant;
+
 use tgrs_client::LoginDetails;
 use tgrs_core::countries::{self, Country};
 
@@ -7,6 +9,10 @@ use crate::{
     bridge::{AuthAnswer, AuthPrompt},
     theme::sign_in::{Code, Layout, Phone, SignIn},
 };
+
+pub mod call;
+
+use call::Call;
 
 /// Whose calling code is there before anybody has chosen a country, as in Telegram Desktop.
 const FIRST_COUNTRY: &str = "US";
@@ -86,6 +92,8 @@ pub struct AuthState {
     pub error: Option<String>,
     /// What the backend knows for this step.
     pub details: LoginDetails,
+    /// The call with a code, where the theme tells of it.
+    pub call: Option<Call>,
     /// How often a step was asked for: the same one may be asked for again.
     pub asked: u32,
     /// What was wrong with a code in cells.
@@ -133,6 +141,7 @@ impl Default for AuthState {
             country_query: String::new(),
             error: None,
             details: LoginDetails::default(),
+            call: None,
             asked: 0,
             shaken: Shaken::default(),
         }
@@ -507,9 +516,37 @@ impl AuthState {
     pub fn refuse(&mut self, message: String) {
         self.error = Some(message);
         self.answered = None;
+        self.call.take_if(|call| *call == Call::Asked);
         if self.cells().is_some() {
             self.shake(None);
         }
+    }
+
+    /// The backend knows `details` now.
+    pub fn learn(&mut self, details: LoginDetails, now: Instant) {
+        if details.code != self.details.code {
+            let page = self.style.layout == Layout::Page;
+            let code = details.code.as_ref().filter(|code| page && !code.by_app);
+            let after = code.and_then(|code| code.call_after);
+            self.call = if self.call == Some(Call::Asked) {
+                Some(Call::Made)
+            } else {
+                after.map(|after| Call::after(after, now))
+            };
+        }
+        self.details = details;
+    }
+
+    /// The call, while the page for the code is there.
+    pub fn shown_call(&self) -> Option<Call> {
+        self.call.filter(|_| self.step() == AuthStep::Code)
+    }
+
+    /// Counts down to that call; `true` if it is time to ask Telegram for it.
+    pub fn count_down(&mut self, now: Instant) -> bool {
+        let shown = self.shown_call().is_some();
+        let call = self.call.as_mut().filter(|_| shown);
+        call.is_some_and(|call| call.pass(now))
     }
 
     /// What was given before Telegram asked, if it is still what the open page is for: they may

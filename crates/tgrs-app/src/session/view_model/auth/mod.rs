@@ -8,7 +8,7 @@ use crate::{
     qr::Qr,
     session::{
         Session,
-        auth::{AuthStep, Shaken},
+        auth::{AuthStep, Shaken, call::Call},
     },
     theme::sign_in::Layout,
 };
@@ -90,6 +90,8 @@ pub struct AuthVm {
     pub secondary_placeholder: &'static str,
     /// What helps with the field, under it: the password's hint.
     pub note: Option<String>,
+    /// How far a call with a code is, under the cells or the field for it.
+    pub call: Option<String>,
     /// The submit button (or primary CTA on Welcome).
     pub submit: &'static str,
     /// Offer QR-code sign-in, with this label.
@@ -287,6 +289,7 @@ impl Session {
                 t!("auth-last-name-optional")
             },
             note: note.map(|hint| t!("auth-page-password-note", hint = hint)),
+            call: self.auth.shown_call().map(Call::says),
             submit: match step {
                 AuthStep::Welcome => t!("auth-start"),
                 AuthStep::Password if page => t!("auth-page-submit"),

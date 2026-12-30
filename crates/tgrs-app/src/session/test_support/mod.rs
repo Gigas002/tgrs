@@ -90,9 +90,14 @@ impl Harness {
         self.session.update(action)
     }
 
+    /// Lets `time` pass while nobody looks.
+    pub(crate) fn passes(&mut self, time: Duration) {
+        *self.clock.passed.lock().unwrap() += time;
+    }
+
     /// Lets `time` pass, and what should happen meanwhile happen.
     pub(crate) fn wait(&mut self, time: Duration) {
-        *self.clock.passed.lock().unwrap() += time;
+        self.passes(time);
         if self.session.next_change() == Some(Duration::ZERO) {
             self.act(Action::TimePassed);
         }

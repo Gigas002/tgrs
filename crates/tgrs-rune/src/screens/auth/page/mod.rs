@@ -131,7 +131,10 @@ impl TelegramApp {
         let hint = partly_strong(&vm.hint, vm.strong.unwrap_or(""), font, P::sign_in_text());
         let note = vm.note.clone();
         let note = note.map(|note| (16.0, paragraph(note, font, P::text_primary())));
-        let resend = self.resend_button(vm).map(|resend| (24.0, resend));
+        let resend = self.resend_button(vm);
+        let call = vm.call.clone();
+        let call = call.map(|call| paragraph(call, font, P::sign_in_text()));
+        let resend = resend.or(call).map(|resend| (24.0, resend));
         let under = note.or(resend).map(|(space, under)| {
             let under = row().w_full().pt(space).pl(TEXT_INDENT).child(under);
             under.key("under-field")

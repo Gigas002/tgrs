@@ -1096,7 +1096,13 @@ impl Session {
                 self.armed = armed;
                 self.on_event(event, &mut fx);
             }
-            Action::TimePassed => self.armed = armed,
+            Action::TimePassed => {
+                self.armed = armed;
+                let now = self.clock.now_instant();
+                if self.auth.count_down(now) {
+                    fx.send(BackendCommand::Auth(AuthAnswer::ResendCode));
+                }
+            }
             // Taken above
             Action::Disarm => {}
             Action::Confirm { key, action } => {
@@ -1966,11 +1972,11 @@ impl Session {
                 if let Some(iso2) = &details.country {
                     self.auth.guess_country(iso2);
                 }
-                self.auth.details = details;
+                self.auth.learn(details, self.clock.now_instant());
             }
             BackendEvent::SignInNeeded(details) => {
                 self.auth.needed = true;
-                self.auth.details = details;
+                self.auth.learn(details, self.clock.now_instant());
             }
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
@@ -2430,8 +2436,14 @@ impl Session {
     /// How long until what is shown changes although nothing happens. The frontend then runs
     /// [`Action::TimePassed`] and draws it again.
     pub fn next_change(&self) -> Option<Duration> {
-        let until = self.status.as_ref()?.until?;
-        Some(until.saturating_duration_since(self.clock.now_instant()))
+        let now = self.clock.now_instant();
+        let status = self.status.as_ref().and_then(|status| status.until);
+        let status = status.map(|until| until.saturating_duration_since(now));
+        let call = self
+            .auth
+            .shown_call()
+            .and_then(|call| call.next_change(now));
+        status.into_iter().chain(call).min()
     }
 
     fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {

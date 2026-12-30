@@ -1,10 +1,10 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use tgrs_client::{CodeSent, LoginDetails, store::Store};
 
 use crate::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
-    session::{Action, Session, SessionConfig, SystemClock, auth::AuthStep},
+    session::{Action, Session, SessionConfig, SystemClock, auth::AuthStep, test_support::Harness},
     theme::sign_in::Layout,
 };
 
@@ -401,4 +401,43 @@ fn errors_show_until_the_next_step() {
         AuthPrompt::Password,
     )));
     assert_eq!(s.auth_vm().error, None);
+}
+
+#[test]
+fn a_page_counts_down_to_a_call_and_asks_for_it() {
+    let mut h = Harness::new();
+    h.act(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Login)));
+    h.session.config.sign_in.layout = Layout::Page;
+    h.session.auth.style.layout = Layout::Page;
+    let sent = |call_after| {
+        let code = CodeSent {
+            length: 5,
+            call_after,
+            ..CodeSent::default()
+        };
+        Action::Backend(BackendEvent::AuthDetails(LoginDetails {
+            code: Some(code),
+            ..LoginDetails::default()
+        }))
+    };
+    h.act(sent(Some(60)));
+    h.act(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    let says = |h: &Harness| h.session.auth_vm().call.unwrap_or_default();
+    assert_eq!(says(&h), "Telegram will call you in 1:00");
+    let second = Duration::from_secs(1);
+    assert_eq!(h.session.next_change(), Some(second));
+    h.wait(second);
+    assert_eq!(says(&h), "Telegram will call you in 0:59");
+
+    // Whoever went back to the number isn't called
+    h.act(Action::AuthBack);
+    assert_eq!((says(&h), h.session.next_change()), (String::new(), None));
+    h.act(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    h.passes(second * 59);
+    let asked = h.act(Action::TimePassed).commands;
+    let resend = [BackendCommand::Auth(AuthAnswer::ResendCode)];
+    assert_eq!(asked, resend);
+    assert_eq!(says(&h), "Requesting a call from Telegram...");
+    h.act(sent(None));
+    assert_eq!(says(&h), "Telegram dialed your number");
 }
