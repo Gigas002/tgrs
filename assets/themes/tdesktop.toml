@@ -3,3 +3,9 @@
 
 [colors]
 "accent.buttonHover" = "#3476ab"      # activeButtonBgOver
+"field.lineActive" = "#6396cb"        # activeLineFg
+"text.placeholder" = "#6d7883"        # placeholderFg
+
+[forms]
+fields = "underlined"
+text_size = 16                        # introCountry (intro.style)

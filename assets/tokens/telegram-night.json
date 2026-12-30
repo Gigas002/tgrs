@@ -17,6 +17,7 @@
     "text": {
       "primary": { "$type": "color", "$value": "#f5f5f5", "$description": "windowFg / dialogsNameFg" },
       "secondary": { "$type": "color", "$value": "#7f91a4", "$description": "dialogsTextFg" },
+      "placeholder": { "$type": "color", "$value": "{color.text.secondary}", "$description": "in an empty text box" },
       "date": { "$type": "color", "$value": "#8696a8", "$description": "dialogsDateFg" },
       "accent": { "$type": "color", "$value": "#6ab3f3", "$description": "windowActiveTextFg" },
       "sidebar": { "$type": "color", "$value": "#768c9e", "$description": "sideBarTextFg" },
@@ -33,6 +34,10 @@
       "draft": { "$type": "color", "$value": "#ff525d", "$description": "dialogsDraftFg" },
       "danger": { "$type": "color", "$value": "#ec3942", "$description": "attentionButtonFg" },
       "primaryHover": { "$type": "color", "$value": "#5e94ce", "$description": "hover of accent.primary" }
+    },
+    "field": {
+      "line": { "$type": "color", "$value": "#313c49", "$description": "inputBorderFg: under a field of a form" },
+      "lineActive": { "$type": "color", "$value": "{color.accent.primary}", "$description": "under the field that is typed in" }
     },
     "message": {
       "inBg": { "$type": "color", "$value": "#182533", "$description": "msgInBg" },

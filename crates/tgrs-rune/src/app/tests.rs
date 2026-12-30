@@ -215,6 +215,34 @@ fn a_password_is_shown_only_when_asked_for() {
 }
 
 #[test]
+fn a_theme_puts_a_line_under_the_fields_of_forms() {
+    let mut app = DemoApp::new();
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Registration));
+    let (first, last) = (input_key(Input::Auth), input_key(Input::AuthSecondary));
+    let boxed = app.rect_of(first);
+    app.theme_is("[forms]\nfields = 'underlined'\ntext_size = 16");
+    assert_ne!(app.rect_of(first), boxed);
+    // What a field is for: over the text of the one typed in, and in the place of the other's
+    let over = |app: &DemoApp, purpose: &str, field: &str| {
+        let bottom = app.rect(purpose)[1] + app.rect(purpose)[3];
+        bottom <= app.rect_of(field)[1]
+    };
+    assert!(over(&app, "First name", first) && !over(&app, "Last name", last));
+    app.type_text("Ferris");
+    app.runtime.click(last);
+    app.settle();
+    assert!(over(&app, "First name", first) && over(&app, "Last name", last));
+    assert_eq!(app.runtime.state.session.auth.input, "Ferris");
+    // An example is gone once something is typed
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Code));
+    app.type_text("4");
+    assert!(!over(&app, "12345", first));
+    app.theme_is("");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Registration));
+    assert_eq!(app.rect_of(first), boxed);
+}
+
+#[test]
 fn a_long_chat_scrolls_and_the_button_goes_back_down() {
     let mut app = DemoApp::in_chat("Alice");
     app.click("Write a message");

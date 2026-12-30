@@ -4,6 +4,7 @@
 pub mod buttons;
 pub mod controls;
 pub mod fonts;
+pub mod forms;
 pub mod panels;
 pub mod reader;
 pub mod watch;
@@ -22,6 +23,7 @@ use crate::{
 use buttons::Buttons;
 use controls::Controls;
 use fonts::Fonts;
+use forms::Forms;
 use panels::Panels;
 use reader::Reader;
 
@@ -35,12 +37,13 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 9] = [
+const SECTIONS: [&str; 10] = [
     "palette",
     "colors",
     "sizes",
     "fonts",
     "controls",
+    "forms",
     "background",
     "chat",
     "buttons",
@@ -78,6 +81,8 @@ pub struct Theme {
     pub fonts: Fonts,
     /// The look of each kind of control.
     pub controls: Controls,
+    /// The text boxes of forms.
+    pub forms: Forms,
     /// Behind the messages.
     pub background: Background,
     /// What the chats show.
@@ -144,6 +149,7 @@ impl Default for Theme {
         Self {
             fonts: Fonts::new(&tokens),
             controls: Controls::default(),
+            forms: Forms::default(),
             background: Background {
                 image: None,
                 fit: Fit::Cover,
@@ -215,6 +221,9 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     for fields in section(&mut reader, "controls") {
         theme.controls.read(&mut reader, fields, &theme.tokens);
+    }
+    for fields in section(&mut reader, "forms") {
+        theme.forms.read(&mut reader, fields);
     }
     for fields in section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);

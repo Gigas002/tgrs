@@ -55,6 +55,8 @@ pub struct AuthVm {
     pub secret: bool,
     /// The field's placeholder.
     pub placeholder: &'static str,
+    /// It is an example of what to type, not what the field is for.
+    pub example: bool,
     /// Show the second field (the last name).
     pub show_secondary: bool,
     /// The second field's placeholder.
@@ -187,6 +189,7 @@ impl Session {
             show_input,
             secret: step == AuthStep::Password,
             placeholder,
+            example: !matches!(step, AuthStep::Password | AuthStep::Registration),
             show_secondary: step == AuthStep::Registration,
             secondary_placeholder: t!("auth-last-name-optional"),
             submit: if step == AuthStep::Welcome {

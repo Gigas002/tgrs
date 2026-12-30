@@ -476,6 +476,7 @@ width = 300
 
 [forms]
 fields = "underlined"    # or "filled"; every form has them
+text_size = 16
 ```
 
 What other screens need as well is a widget of `tgrs-rune-ui`, not a part of the sign-in screen:

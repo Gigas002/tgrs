@@ -175,6 +175,14 @@ impl DemoApp {
         found.unwrap_or_else(|| panic!("{text:?} isn't shown"))
     }
 
+    /// The left, the top, the width and the height of the element keyed `key`.
+    #[track_caller]
+    pub(crate) fn rect_of(&self, key: &str) -> [f32; 4] {
+        let mut elements = self.runtime.elements().into_iter();
+        let found = elements.find(|element| element.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key:?}")).rect
+    }
+
     /// Where `text` is.
     #[track_caller]
     pub(crate) fn place(&self, text: &str) -> Place {

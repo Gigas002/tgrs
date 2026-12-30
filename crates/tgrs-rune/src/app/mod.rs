@@ -36,7 +36,7 @@ use tgrs_rune_ui::{
     atoms::{
         label::line,
         qr_code::qr_code,
-        text_box::{Look, composer, text_box},
+        text_box::{Look, composer, text_box, underlined},
     },
     tokens::{NightPalette, Size},
 };
@@ -104,6 +104,8 @@ pub struct TelegramApp {
     pub(crate) menu_at: [f32; 4],
     /// The password is shown.
     pub(crate) show_secret: bool,
+    /// The field of a form that is typed in; only fields with a line under them tell.
+    typed_in: Option<Input>,
     /// Active panel splitter drag `(panel, side, start_x, start_width)`.
     pub(crate) drag_resize: Option<(Panel, Side, f32, f32)>,
     window_title: String,
@@ -163,6 +165,7 @@ impl TelegramApp {
             rows: 0..0,
             menu_at: [0.0; 4],
             show_secret: false,
+            typed_in: None,
             drag_resize: None,
             window_title: String::new(),
         }
@@ -232,9 +235,22 @@ impl TelegramApp {
     /// The text box of `input` in one line. Typing in it and `Enter` are the session's to
     /// handle.
     pub(crate) fn text_box(&self, input: Input, placeholder: &str, look: Look) -> El {
-        self.bind(
-            input,
-            text_box(&self.edits[input as usize], placeholder, look),
+        let edit = &self.edits[input as usize];
+        let field = self.bind(input, text_box(edit, placeholder, look));
+        if !look.is_underlined() {
+            return field;
+        }
+        let field = field.on_focus_change(move |app: &mut Self, focused, _: &mut Tx| {
+            if focused {
+                app.typed_in = Some(input);
+            } else if app.typed_in == Some(input) {
+                app.typed_in = None;
+            }
+        });
+        let active = self.typed_in == Some(input);
+        // Beside the text it is a field as well
+        underlined(field, placeholder, look, edit.text.is_empty(), active).on_background_press(
+            move |_: &mut Self, tx: &mut Tx| tx.focus_when_shown(input_key(input), false),
         )
     }
 

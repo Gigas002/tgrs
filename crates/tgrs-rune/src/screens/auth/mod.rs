@@ -71,6 +71,8 @@ impl TelegramApp {
                 Look::Secret {
                     shown: self.show_secret,
                 }
+            } else if vm.example {
+                Look::Example
             } else {
                 Look::Field
             };

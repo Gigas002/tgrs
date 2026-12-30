@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 
 use rune::Tx;
-use tgrs_app::theme::{self, Theme, fonts::Element};
+use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_rune_ui::{
     icons::install_icons,
-    tokens::{Control, Font, NightPalette, Size, Style, Typeface, rgba},
+    tokens::{Control, Font, Form, NightPalette, Size, Style, Typeface, rgba},
 };
 
 /// Draws with the colors, sizes and fonts of `theme` from now on; without its `families`,
@@ -47,6 +47,11 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
             border_width: style.border_width,
         }
     });
+    let form = Form {
+        underlined: theme.forms.fields == Fields::Underlined,
+        text_size: theme.forms.text_size,
+    };
+    form.install();
     install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
 }
 
