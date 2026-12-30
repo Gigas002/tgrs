@@ -15,6 +15,7 @@ timed-ttl = []
 contacts = []
 scheduled-messages = []
 bot-keyboards = []
+extended-profile = []
 
 [dependencies]
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }

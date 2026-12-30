@@ -387,6 +387,52 @@ impl Backend {
                     Err(e) => self.error(t!("bot-callback-failed", error = e.message)),
                 }
             }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::LoadWebSessions => match requests.get_web_authorizations().await {
+                Ok(list) => self.emit(BackendEvent::WebSessionsLoaded(list)),
+                Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+            },
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::DisconnectWebSession(hash) => {
+                match requests.reset_web_authorization(hash).await {
+                    Ok(()) => {
+                        self.status(t!("web-session-disconnected"));
+                        if let Ok(list) = requests.get_web_authorizations().await {
+                            self.emit(BackendEvent::WebSessionsLoaded(list));
+                        }
+                    }
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::DisconnectAllWebSessions => {
+                match requests.reset_all_web_authorizations().await {
+                    Ok(()) => {
+                        self.status(t!("web-sessions-all-disconnected"));
+                        self.emit(BackendEvent::WebSessionsLoaded(Vec::new()));
+                    }
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::UpdateBirthday(bday) => match requests.update_birthday(bday).await {
+                Ok(()) => self.status(t!("extended-profile-updated")),
+                Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+            },
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::UpdatePersonalChannel(channel_id) => {
+                match requests.update_personal_channel(channel_id).await {
+                    Ok(()) => self.status(t!("extended-profile-updated")),
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::UpdateProfileColor(color_id) => {
+                match requests.update_profile_color(color_id).await {
+                    Ok(()) => self.status(t!("extended-profile-updated")),
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
             other => tracing::error!("no request for {other:?}"),
         }
     }

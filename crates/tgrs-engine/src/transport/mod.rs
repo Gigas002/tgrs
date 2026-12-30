@@ -667,6 +667,39 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         data: Vec<u8>,
     ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>>;
 
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    fn get_web_authorizations(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::WebAuthorization>, ClientError>>;
+
+    /// Disconnects one website authorization by `hash`.
+    #[cfg(feature = "extended-profile")]
+    fn reset_web_authorization(&self, hash: i64) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Disconnects all website authorizations.
+    #[cfg(feature = "extended-profile")]
+    fn reset_all_web_authorizations(&self) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Updates or clears the logged-in user's birthday.
+    #[cfg(feature = "extended-profile")]
+    fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Sets or clears the user's profile accent color id.
+    #[cfg(feature = "extended-profile")]
+    fn update_profile_color(&self, color_id: Option<i32>)
+    -> BoxFuture<'_, Result<(), ClientError>>;
+
     /// Downloads one chunk of `file_id` starting at `offset`.
     fn download_file_chunk(
         &self,
@@ -1219,6 +1252,41 @@ impl MtprotoTransport for UnwiredTransport {
         _message_id: i64,
         _data: Vec<u8>,
     ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "extended-profile")]
+    fn get_web_authorizations(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::WebAuthorization>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "extended-profile")]
+    fn reset_web_authorization(&self, _hash: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "extended-profile")]
+    fn reset_all_web_authorizations(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "extended-profile")]
+    fn update_birthday(
+        &self,
+        _birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "extended-profile")]
+    fn update_personal_channel(
+        &self,
+        _channel_id: Option<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "extended-profile")]
+    fn update_profile_color(
+        &self,
+        _color_id: Option<i32>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn download_file_chunk(

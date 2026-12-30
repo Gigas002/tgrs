@@ -1520,6 +1520,47 @@ impl MtprotoTransport for FakeTransport {
         })
     }
 
+    #[cfg(feature = "extended-profile")]
+    fn get_web_authorizations(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::WebAuthorization>, ClientError>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_web_authorization(&self, _hash: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_all_web_authorizations(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_birthday(
+        &self,
+        _birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_personal_channel(
+        &self,
+        _channel_id: Option<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_profile_color(
+        &self,
+        _color_id: Option<i32>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

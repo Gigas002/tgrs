@@ -12,6 +12,8 @@ pub mod chat_command;
 pub mod contact;
 /// Backend-neutral client error type.
 pub mod error;
+/// Extended profile tools (web sessions, birthday, personal channel, accent color).
+pub mod extended_profile;
 pub mod ids;
 /// Inline bot queries (`@gif`, `@pic`, `@vid`) and results.
 pub mod inline_query;
@@ -57,6 +59,7 @@ pub use chat::{
 pub use chat_command::ChatCommand;
 pub use contact::{ContactRecord, MessageContact, parse_add_contact_input};
 pub use error::ClientError;
+pub use extended_profile::{Birthdate, ProfileColorOption, WebAuthorization, parse_birthdate};
 pub use ids::{ChatId, MessageId};
 pub use inline_query::{
     InlineBotResult, InlineQueryResponse, InlineResultKind, parse_inline_bot_query,

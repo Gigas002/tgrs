@@ -297,6 +297,15 @@ pub enum Open {
     /// Open the local Message Stash drawer.
     #[cfg(feature = "scheduled-messages")]
     Stash,
+    /// Open connected Telegram Login Widget websites.
+    #[cfg(feature = "extended-profile")]
+    WebSessions,
+    /// Open scannable QR code for `chat_id`'s `t.me/<username>` link.
+    #[cfg(feature = "extended-profile")]
+    ProfileQr(i64),
+    /// Open extended profile editor (birthday, personal channel, profile accent color).
+    #[cfg(feature = "extended-profile")]
+    ExtendedProfileEditor,
     /// Notification settings (of a chat, or the defaults).
     NotificationSettings(Option<i64>),
     /// Open a chat by `@username`.
@@ -359,6 +368,9 @@ pub enum Action {
     /// Send `/start` to start a conversation with a bot.
     #[cfg(feature = "bot-keyboards")]
     BotStart,
+    /// Toggle phone number privacy masking in profile views.
+    #[cfg(feature = "extended-profile")]
+    ToggleHidePhoneNumber,
     /// Ask for the login code again, sent another way.
     ResendCode,
 
@@ -716,6 +728,9 @@ pub struct Session {
     /// Message id whose one-time reply keyboard was dismissed after pressing a button.
     #[cfg(feature = "bot-keyboards")]
     pub(crate) dismissed_reply_keyboard_msg: Option<i64>,
+    /// Mask phone numbers in profile headers for privacy on shared screens.
+    #[cfg(feature = "extended-profile")]
+    pub hide_phone_number: bool,
 }
 
 impl std::fmt::Debug for Session {
@@ -752,6 +767,8 @@ impl Session {
             stashed: Vec::new(),
             #[cfg(feature = "bot-keyboards")]
             dismissed_reply_keyboard_msg: None,
+            #[cfg(feature = "extended-profile")]
+            hide_phone_number: false,
         }
     }
 
@@ -1381,6 +1398,10 @@ impl Session {
                         link_preview: tgrs_core::model::LinkPreviewOptions::default(),
                     });
                 }
+            }
+            #[cfg(feature = "extended-profile")]
+            Action::ToggleHidePhoneNumber => {
+                self.hide_phone_number = !self.hide_phone_number;
             }
             Action::EditLastOwn => {
                 let me = self.store.me();
@@ -2054,6 +2075,12 @@ impl Session {
                 }
                 if let Some(url) = answer.url.filter(|s| !s.is_empty()) {
                     fx.send(BackendCommand::OpenUrl(url));
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendEvent::WebSessionsLoaded(list) => {
+                if let Overlay::WebSessions { sessions } = &mut self.overlay {
+                    *sessions = Some(list);
                 }
             }
         }
@@ -3067,6 +3094,49 @@ impl Session {
             Open::Stash => {
                 self.overlay = Overlay::Stash;
             }
+            #[cfg(feature = "extended-profile")]
+            Open::WebSessions => {
+                self.overlay = Overlay::WebSessions { sessions: None };
+                fx.send(BackendCommand::LoadWebSessions);
+            }
+            #[cfg(feature = "extended-profile")]
+            Open::ProfileQr(target_chat_id) => {
+                let link = self
+                    .store
+                    .profile(target_chat_id)
+                    .and_then(|p| p.usernames.first().cloned())
+                    .map(|u| format!("https://t.me/{u}"))
+                    .unwrap_or_else(|| format!("tg://user?id={target_chat_id}"));
+                let (qr_png, qr_lines) = qrcode::QrCode::new(link.as_bytes())
+                    .map(|code| {
+                        let png = crate::bridge::live::render_qr_png(&code);
+                        let lines = code
+                            .render::<qrcode::render::unicode::Dense1x2>()
+                            .quiet_zone(true)
+                            .build()
+                            .lines()
+                            .map(str::to_owned)
+                            .collect();
+                        (png, lines)
+                    })
+                    .unwrap_or_default();
+                self.overlay = Overlay::ProfileQr {
+                    link,
+                    qr_png,
+                    qr_lines,
+                };
+            }
+            #[cfg(feature = "extended-profile")]
+            Open::ExtendedProfileEditor => {
+                let current = self
+                    .store
+                    .profile(self.store.me())
+                    .and_then(|p| p.birthdate)
+                    .unwrap_or_default();
+                fx.set_input(Input::Overlay, current.clone());
+                fx.focus = Some(Input::Overlay);
+                self.overlay = Overlay::ExtendedProfileEditor { birthday: current };
+            }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
                 fx.send(BackendCommand::LoadNotificationSettings(chat));
@@ -3249,6 +3319,17 @@ impl Session {
                     });
                 } else {
                     self.set_status(t!("schedule-invalid-input"), true);
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::ExtendedProfileEditor { birthday } => {
+                let raw = birthday.trim().to_owned();
+                if raw.is_empty() {
+                    fx.send(BackendCommand::UpdateBirthday(None));
+                } else if let Some(parsed) = tgrs_core::model::parse_birthdate(&raw) {
+                    fx.send(BackendCommand::UpdateBirthday(Some(parsed)));
+                } else {
+                    self.set_status(t!("extended-profile-invalid-birthday"), true);
                 }
             }
             _ => {}

@@ -2304,6 +2304,77 @@ impl Requests {
             url: (!ans.url.is_empty()).then_some(ans.url),
         })
     }
+
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    pub async fn get_web_authorizations(
+        &self,
+    ) -> Result<Vec<tgrs_core::model::WebAuthorization>, TdError> {
+        let tdlib_rs::enums::ConnectedWebsites::ConnectedWebsites(list) =
+            functions::get_connected_websites(self.client_id)
+                .await
+                .client_err()?;
+        Ok(list
+            .websites
+            .into_iter()
+            .map(|w| tgrs_core::model::WebAuthorization {
+                hash: w.id,
+                domain: w.domain_name,
+                browser: w.browser,
+                platform: w.platform,
+                region: w.location,
+                date_active: w.last_active_date,
+            })
+            .collect())
+    }
+
+    /// Disconnects one connected website.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_web_authorization(&self, hash: i64) -> Result<(), TdError> {
+        functions::disconnect_website(hash, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Disconnects all connected websites.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_all_web_authorizations(&self) -> Result<(), TdError> {
+        functions::disconnect_all_websites(self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Updates or clears the user's birthday.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> Result<(), TdError> {
+        let td_bday = birthday.map(|b| tdlib_rs::types::Birthdate {
+            day: b.day,
+            month: b.month,
+            year: b.year.unwrap_or(0),
+        });
+        functions::set_birthdate(td_bday, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_personal_channel(&self, channel_id: Option<i64>) -> Result<(), TdError> {
+        functions::set_personal_chat(channel_id.unwrap_or(0), self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Sets or clears the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), TdError> {
+        functions::set_accent_color(color_id.unwrap_or(0), 0, self.client_id)
+            .await
+            .client_err()
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

@@ -722,6 +722,19 @@ pub async fn run_demo_backend(
                     },
                 ));
             }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::LoadWebSessions => {
+                let _ = ev_tx.send(BackendEvent::WebSessionsLoaded(vec![
+                    tgrs_core::model::WebAuthorization {
+                        hash: 42,
+                        domain: "fragment.com".to_owned(),
+                        browser: "Firefox".to_owned(),
+                        platform: "Linux".to_owned(),
+                        region: "Tokyo, JP".to_owned(),
+                        date_active: jiff::Timestamp::now().as_second() as i32,
+                    },
+                ]));
+            }
             #[cfg(feature = "contacts")]
             BackendCommand::LoadContacts => {
                 let _ = ev_tx.send(BackendEvent::ContactsLoaded(vec![

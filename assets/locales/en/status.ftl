@@ -47,6 +47,11 @@ stash-saved = Draft saved to stash
 stash-restored = Draft restored from stash
 bot-callback-failed = Bot callback error: { $error }
 bot-copied-text = Copied button text
+web-session-disconnected = Website disconnected
+web-sessions-all-disconnected = All connected websites disconnected
+extended-profile-updated = Profile setting updated
+extended-profile-failed = Extended profile error: { $error }
+extended-profile-invalid-birthday = Enter birthday as DD.MM or DD.MM.YYYY (or leave blank to clear)
 
 ## chats
 

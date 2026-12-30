@@ -314,6 +314,28 @@ pub enum Overlay {
     /// Locally stashed drafts ready to restore into the composer.
     #[cfg(feature = "scheduled-messages")]
     Stash,
+    /// Websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    WebSessions {
+        /// Loaded web authorizations; `None` while loading.
+        sessions: Option<Vec<tgrs_core::model::WebAuthorization>>,
+    },
+    /// Scannable QR code for a `https://t.me/<username>` profile link.
+    #[cfg(feature = "extended-profile")]
+    ProfileQr {
+        /// Target profile URL.
+        link: String,
+        /// Crisp PNG bytes (when `media-preview` is enabled).
+        qr_png: Vec<u8>,
+        /// Unicode block-art QR lines usable across all GUIs and TUI.
+        qr_lines: Vec<String>,
+    },
+    /// Edit own birthday, linked personal channel, and profile accent color.
+    #[cfg(feature = "extended-profile")]
+    ExtendedProfileEditor {
+        /// Birthday input string (`DD.MM` or `DD.MM.YYYY`, empty clears).
+        birthday: String,
+    },
 }
 
 impl Overlay {
@@ -332,6 +354,8 @@ impl Overlay {
             Self::AddContact { query } => Some(query),
             #[cfg(feature = "scheduled-messages")]
             Self::SchedulePrompt { input, .. } => Some(input),
+            #[cfg(feature = "extended-profile")]
+            Self::ExtendedProfileEditor { birthday } => Some(birthday),
             Self::SendAsPrompt { caption, .. } => Some(caption),
             Self::SearchMessages { query, .. }
             | Self::GlobalSearch { query, .. }
@@ -358,6 +382,8 @@ impl Overlay {
             Self::Contacts { filter: s, .. } | Self::AddContact { query: s } => *s = text,
             #[cfg(feature = "scheduled-messages")]
             Self::SchedulePrompt { input: s, .. } => *s = text,
+            #[cfg(feature = "extended-profile")]
+            Self::ExtendedProfileEditor { birthday: s } => *s = text,
             Self::FindChat { query, lookup } => {
                 *query = text;
                 *lookup = Lookup::Typing;

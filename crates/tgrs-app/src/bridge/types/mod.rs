@@ -442,6 +442,24 @@ pub enum BackendCommand {
         /// Opaque callback payload bytes.
         data: Vec<u8>,
     },
+    /// Load websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    LoadWebSessions,
+    /// Disconnect one connected website by `hash`.
+    #[cfg(feature = "extended-profile")]
+    DisconnectWebSession(i64),
+    /// Disconnect all connected websites.
+    #[cfg(feature = "extended-profile")]
+    DisconnectAllWebSessions,
+    /// Update or clear the user's birthday.
+    #[cfg(feature = "extended-profile")]
+    UpdateBirthday(Option<tgrs_core::model::Birthdate>),
+    /// Link or unlink a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    UpdatePersonalChannel(Option<i64>),
+    /// Update or clear the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    UpdateProfileColor(Option<i32>),
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -681,4 +699,7 @@ pub enum BackendEvent {
     /// Answer returned by a bot callback query.
     #[cfg(feature = "bot-keyboards")]
     BotCallbackAnswered(tgrs_core::model::CallbackAnswer),
+    /// Connected Telegram Login Widget web sessions loaded.
+    #[cfg(feature = "extended-profile")]
+    WebSessionsLoaded(Vec<tgrs_core::model::WebAuthorization>),
 }

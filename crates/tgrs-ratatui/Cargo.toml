@@ -56,6 +56,8 @@ contacts = ["tgrs-app/contacts", "tgrs-client/contacts"]
 scheduled-messages = ["tgrs-app/scheduled-messages", "tgrs-client/scheduled-messages"]
 # Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
 bot-keyboards = ["tgrs-app/bot-keyboards", "tgrs-client/bot-keyboards"]
+# Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
+extended-profile = ["tgrs-app/extended-profile", "tgrs-client/extended-profile"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }

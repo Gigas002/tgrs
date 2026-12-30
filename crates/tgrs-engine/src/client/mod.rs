@@ -2606,6 +2606,108 @@ impl Requests {
             )
             .await
     }
+
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    pub async fn get_web_authorizations(
+        &self,
+    ) -> Result<Vec<tgrs_core::model::WebAuthorization>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.getWebAuthorizations",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_web_authorizations().await }
+                },
+            )
+            .await
+    }
+
+    /// Disconnects one website authorization.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_web_authorization(&self, hash: i64) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.resetWebAuthorization",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.reset_web_authorization(hash).await }
+                },
+            )
+            .await
+    }
+
+    /// Disconnects all website authorizations.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_all_web_authorizations(&self) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.resetWebAuthorizations",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.reset_all_web_authorizations().await }
+                },
+            )
+            .await
+    }
+
+    /// Updates or clears the logged-in user's birthday.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.updateBirthday", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.update_birthday(birthday).await }
+            })
+            .await
+    }
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.updatePersonalChannel",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.update_personal_channel(channel_id).await }
+                },
+            )
+            .await
+    }
+
+    /// Sets or clears the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.updateColor", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.update_profile_color(color_id).await }
+            })
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

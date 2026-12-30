@@ -4334,6 +4334,121 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "extended-profile")]
+    fn get_web_authorizations(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::WebAuthorization>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::account::WebAuthorizations::Authorizations(res) = client
+                .invoke(&tl::functions::account::GetWebAuthorizations {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(res
+                .authorizations
+                .into_iter()
+                .map(|tl::enums::WebAuthorization::Authorization(a)| {
+                    tgrs_core::model::WebAuthorization {
+                        hash: a.hash,
+                        domain: a.domain,
+                        browser: a.browser,
+                        platform: a.platform,
+                        region: a.region,
+                        date_active: a.date_active,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_web_authorization(&self, hash: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::ResetWebAuthorization { hash })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_all_web_authorizations(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::ResetWebAuthorizations {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::UpdateBirthday {
+                    birthday: birthday.map(|b| {
+                        tl::enums::Birthday::Birthday(tl::types::Birthday {
+                            day: b.day,
+                            month: b.month,
+                            year: b.year,
+                        })
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let channel = channel_id
+                .and_then(|cid| self.resolve_input_channel(cid))
+                .unwrap_or(tl::enums::InputChannel::Empty);
+            client
+                .invoke(&tl::functions::account::UpdatePersonalChannel { channel })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_profile_color(
+        &self,
+        color_id: Option<i32>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::UpdateColor {
+                    for_profile: true,
+                    color: color_id.map(|id| {
+                        tl::enums::PeerColor::Color(tl::types::PeerColor {
+                            color: Some(id),
+                            background_emoji_id: None,
+                        })
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

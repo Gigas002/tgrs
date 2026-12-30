@@ -1369,3 +1369,53 @@ fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
         [BackendCommand::SendMessage { text, .. }] if text == "/start"
     ));
 }
+
+#[cfg(feature = "extended-profile")]
+#[test]
+fn extended_profile_web_sessions_qr_birthday_accent_and_phone_mask_work() {
+    let mut h = Harness::new();
+
+    // Web sessions drawer loads, lists, and disconnects.
+    let fx = h.act(Action::Open(Open::WebSessions));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadWebSessions]
+    ));
+    h.act(Action::Backend(BackendEvent::WebSessionsLoaded(vec![
+        tgrs_core::model::WebAuthorization {
+            hash: 99,
+            domain: "fragment.com".to_owned(),
+            browser: "Firefox".to_owned(),
+            platform: "Linux".to_owned(),
+            region: "JP".to_owned(),
+            date_active: 1_700_000_000,
+        },
+    ])));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    let fx = h.act(d.rows[0].sides[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::DisconnectWebSession(99)]
+    ));
+
+    // Profile QR drawer generates non-empty QR lines and copy action.
+    h.act(Action::Open(Open::ProfileQr(CHAT_ALICE)));
+    let d = h.session.drawer_vm().unwrap();
+    assert!(!d.lines.is_empty());
+    assert!(!d.subtitle.is_empty());
+
+    // Extended profile editor parses birthday and dispatches UpdateBirthday.
+    h.act(Action::Open(Open::ExtendedProfileEditor));
+    h.act(Action::SetOverlayInput("15.08.1994".to_owned()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::UpdateBirthday(Some(b))] if b.day == 15 && b.month == 8 && b.year == Some(1994)
+    ));
+
+    // Hide phone number toggle flips state.
+    assert!(!h.session.hide_phone_number);
+    h.act(Action::ToggleHidePhoneNumber);
+    assert!(h.session.hide_phone_number);
+}

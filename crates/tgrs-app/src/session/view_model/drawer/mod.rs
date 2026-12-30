@@ -1285,6 +1285,100 @@ impl Session {
                 }
                 d
             }
+            #[cfg(feature = "extended-profile")]
+            Overlay::WebSessions { sessions } => {
+                let mut d = DrawerVm::titled(t!("drawer-web-sessions"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
+                match sessions {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-no-web-sessions").to_owned());
+                    }
+                    Some(list) => {
+                        d.bulk = Some(self.confirmed(
+                            "disconnect-all-web",
+                            DrawerRow::with_icon(
+                                Icon::Close,
+                                t!("drawer-disconnect-all-websites"),
+                                "",
+                                cmd(BackendCommand::DisconnectAllWebSessions),
+                            ),
+                        ));
+                        d.rows = list
+                            .iter()
+                            .map(|w| {
+                                let sub = format!(
+                                    "{} · {} · {}",
+                                    w.browser,
+                                    w.platform,
+                                    format_short_timestamp(w.date_active)
+                                );
+                                DrawerRow {
+                                    sides: vec![side(
+                                        t!("drawer-disconnect-website"),
+                                        Action::Command(BackendCommand::DisconnectWebSession(
+                                            w.hash,
+                                        )),
+                                    )],
+                                    ..DrawerRow::new(w.domain.clone(), sub, None)
+                                }
+                            })
+                            .collect();
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::ProfileQr { link, qr_lines, .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-profile-qr"));
+                d.subtitle = link.clone();
+                d.lines = qr_lines.clone();
+                d.rows.push(DrawerRow::with_icon(
+                    Icon::Link,
+                    t!("drawer-profile-qr-copy"),
+                    link.clone(),
+                    cmd(BackendCommand::CopyText(link.clone())),
+                ));
+                d
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::ExtendedProfileEditor { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-extended-profile"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-birthday-placeholder"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-save-birthday"),
+                    t!("drawer-birthday-placeholder"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-unlink-channel"),
+                    "",
+                    cmd(BackendCommand::UpdatePersonalChannel(None)),
+                ));
+                for chat in self.store.chat_list() {
+                    if chat.kind == tgrs_core::model::ChatKind::Channel {
+                        d.rows.push(DrawerRow::new(
+                            t!("drawer-link-channel", title = chat.chat_name),
+                            "",
+                            cmd(BackendCommand::UpdatePersonalChannel(Some(chat.chat_id))),
+                        ));
+                    }
+                }
+                for color in tgrs_core::model::ProfileColorOption::ALL {
+                    d.rows.push(DrawerRow::new(
+                        t!("drawer-accent-color", label = color.label),
+                        "",
+                        cmd(BackendCommand::UpdateProfileColor(Some(color.id))),
+                    ));
+                }
+                d
+            }
         })
     }
 
@@ -1361,6 +1455,13 @@ impl Session {
                         t!("drawer-change-first-name-last-name"),
                         open(Open::EditProfile),
                     ),
+                    #[cfg(feature = "extended-profile")]
+                    DrawerRow::with_icon(
+                        Icon::Edit,
+                        t!("drawer-extended-profile"),
+                        t!("drawer-extended-profile-hint"),
+                        open(Open::ExtendedProfileEditor),
+                    ),
                     DrawerRow::with_icon(
                         Icon::Bell,
                         t!("drawer-notifications"),
@@ -1431,6 +1532,20 @@ impl Session {
                         t!("drawer-ttl-settings"),
                         t!("drawer-ttl-settings-hint"),
                         open(Open::TtlSettings),
+                    ),
+                    #[cfg(feature = "extended-profile")]
+                    DrawerRow::with_icon(
+                        Icon::Link,
+                        t!("drawer-web-sessions"),
+                        t!("drawer-web-sessions-hint"),
+                        open(Open::WebSessions),
+                    ),
+                    #[cfg(feature = "extended-profile")]
+                    DrawerRow::toggle(
+                        t!("drawer-hide-phone"),
+                        t!("drawer-hide-phone-hint"),
+                        self.hide_phone_number,
+                        Action::ToggleHidePhoneNumber,
                     ),
                 ];
                 d
@@ -1528,7 +1643,23 @@ impl Session {
                 t!("drawer-notifications"),
                 Action::Open(Open::NotificationSettings(Some(chat_id))),
             ),
+            #[cfg(feature = "extended-profile")]
+            plain(
+                t!("drawer-profile-qr"),
+                Action::Open(Open::ProfileQr(chat_id)),
+            ),
         ]);
+        #[allow(unused_mut)]
+        let mut fields = prof.as_ref().map(|p| p.fields()).unwrap_or_default();
+        #[cfg(feature = "extended-profile")]
+        if self.hide_phone_number {
+            let phone_label = t!("profile-phone");
+            for (label, value) in &mut fields {
+                if *label == phone_label {
+                    *value = "••• ••• ••••".to_owned();
+                }
+            }
+        }
         d.profile = Some(ProfileHeaderVm {
             chat_id,
             initials: initials(&name),
@@ -1542,7 +1673,7 @@ impl Session {
                 .and_then(|p| self.media.path(p.id).cloned()),
             name,
             status: prof.as_ref().map(|p| p.status_line()).unwrap_or_default(),
-            fields: prof.as_ref().map(|p| p.fields()).unwrap_or_default(),
+            fields,
             buttons,
         });
         d.tabs = SharedMediaFilter::ALL

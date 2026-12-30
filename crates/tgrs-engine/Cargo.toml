@@ -24,6 +24,8 @@ contacts = []
 scheduled-messages = []
 # Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
 bot-keyboards = []
+# Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
+extended-profile = []
 
 [dependencies]
 base64.workspace = true

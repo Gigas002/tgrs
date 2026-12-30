@@ -358,6 +358,22 @@ drawer-stash-hint = Saved local drafts ready to restore
 drawer-stash-empty = No stashed drafts
 drawer-stash-delete = Remove
 composer-bot-start = Start bot (/start)
+drawer-web-sessions = Connected websites
+drawer-web-sessions-hint = Manage Telegram Login Widget authorizations
+drawer-no-web-sessions = No connected websites
+drawer-disconnect-website = Disconnect
+drawer-disconnect-all-websites = Disconnect all websites
+drawer-profile-qr = Profile QR code
+drawer-profile-qr-copy = Copy profile link
+drawer-extended-profile = Birthday, channel & accent
+drawer-extended-profile-hint = Edit birthday, personal channel, and profile accent color
+drawer-birthday-placeholder = DD.MM or DD.MM.YYYY (empty to clear)
+drawer-save-birthday = Save birthday
+drawer-unlink-channel = Unlink personal channel
+drawer-link-channel = Link channel: { $title }
+drawer-accent-color = Profile accent: { $label }
+drawer-hide-phone = Hide phone number in profile
+drawer-hide-phone-hint = Mask phone numbers on screen for privacy
 
 ## message
 

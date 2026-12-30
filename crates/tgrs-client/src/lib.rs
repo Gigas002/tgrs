@@ -1026,6 +1026,50 @@ impl Requests {
     ) -> Result<tgrs_core::model::CallbackAnswer, ClientError> {
         delegate_req_result!(self, get_bot_callback_answer(chat_id, message_id, data))
     }
+
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    pub async fn get_web_authorizations(
+        &self,
+    ) -> Result<Vec<tgrs_core::model::WebAuthorization>, ClientError> {
+        delegate_req_result!(self, get_web_authorizations())
+    }
+
+    /// Disconnects one connected website.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_web_authorization(&self, hash: i64) -> Result<(), ClientError> {
+        delegate_req_result!(self, reset_web_authorization(hash))
+    }
+
+    /// Disconnects all connected websites.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_all_web_authorizations(&self) -> Result<(), ClientError> {
+        delegate_req_result!(self, reset_all_web_authorizations())
+    }
+
+    /// Updates or clears the logged-in user's birthday.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, update_birthday(birthday))
+    }
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, update_personal_channel(channel_id))
+    }
+
+    /// Sets or clears the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), ClientError> {
+        delegate_req_result!(self, update_profile_color(color_id))
+    }
 }
 
 #[derive(Debug, Clone)]
