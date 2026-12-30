@@ -12,7 +12,8 @@
       "elevatedHover": { "$type": "color", "$value": "#2d3b4d", "$description": "hover of what is drawn on surface.elevated" },
       "activeHover": { "$type": "color", "$value": "#2e5a85", "$description": "hover of the open chat" },
       "border": { "$type": "color", "$value": "#101921", "$description": "hairline between panes" },
-      "popoverBorder": { "$type": "color", "$value": "#2b3948", "$description": "border of menus and popovers" }
+      "popoverBorder": { "$type": "color", "$value": "#2b3948", "$description": "border of menus and popovers" },
+      "dim": { "$type": "color", "$value": "{color.surface.bg}8c", "$description": "over the window behind a box" }
     },
     "text": {
       "primary": { "$type": "color", "$value": "#f5f5f5", "$description": "windowFg / dialogsNameFg" },

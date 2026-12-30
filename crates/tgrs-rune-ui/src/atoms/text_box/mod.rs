@@ -32,6 +32,8 @@ pub enum Look {
     AfterShort,
     /// The round search box.
     Search,
+    /// Only the text, on what the caller draws.
+    Bare,
     /// A field for a secret, which can't be copied from it.
     Secret {
         /// What is typed can be read.
@@ -42,7 +44,7 @@ pub enum Look {
 impl Look {
     /// It has a line under it, which [`underlined`] draws.
     pub fn is_underlined(self) -> bool {
-        self != Self::Search && Form::get().underlined
+        !matches!(self, Self::Search | Self::Bare) && Form::get().underlined
     }
 }
 
@@ -50,6 +52,11 @@ impl Look {
 pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
     let input = match look {
         Look::Search => boxed(field(edit, placeholder), Size::pill(), [14.0, 7.0]),
+        Look::Bare => field(edit, placeholder)
+            .single_line()
+            .w_full()
+            .shrink()
+            .no_focus_ring(),
         _ if look.is_underlined() => field(edit, "")
             .label(placeholder)
             .font(form_font())
@@ -66,7 +73,7 @@ pub fn text_box(edit: &TextEdit, placeholder: &str, look: Look) -> El {
     match look {
         Look::Secret { shown } => input.secure().revealed(shown),
         Look::Short => input.align(Align::Center),
-        Look::Field | Look::Example | Look::AfterShort | Look::Search => input,
+        Look::Field | Look::Example | Look::AfterShort | Look::Search | Look::Bare => input,
     }
 }
 
@@ -114,7 +121,7 @@ pub fn underlined(field: El, placeholder: &str, look: Look, empty: bool, active:
     let shown = match look {
         Look::Short | Look::AfterShort => false,
         Look::Example => waits,
-        Look::Field | Look::Search | Look::Secret { .. } => true,
+        Look::Field | Look::Search | Look::Bare | Look::Secret { .. } => true,
     };
     let field = over_line(field, active).children(shown.then_some(purpose));
     match look {

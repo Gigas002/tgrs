@@ -8,6 +8,7 @@
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "signIn.title" = "#eeeeee"            # introTitleFg
 "signIn.text" = "#72879b"             # introDescriptionFg
+"surface.dim" = "#0000007f"           # layerBg
 "text.placeholder" = "#6d7883"        # placeholderFg
 
 [sizes]
@@ -21,6 +22,7 @@ size = 13                             # fsize (basic.style)
 layout = "page"
 cover = true
 phone = "split"
+countries = "box"
 wide_buttons = true
 numbered_steps = true
 

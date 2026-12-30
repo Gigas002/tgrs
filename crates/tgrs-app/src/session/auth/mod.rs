@@ -325,6 +325,14 @@ impl AuthState {
         self.country_iso2.and_then(countries::by_iso2)
     }
 
+    /// The countries the search finds while they are open to choose from, the one chosen first.
+    pub fn found_countries(&self) -> Vec<&'static Country> {
+        if !self.country_picker_open {
+            return Vec::new();
+        }
+        countries::search(&self.country_query, self.country())
+    }
+
     /// Picks `iso2` from the country list, replacing any previous calling code in `input`.
     pub fn pick_country(&mut self, iso2: &'static str) {
         let Some(country) = countries::by_iso2(iso2) else {

@@ -305,6 +305,41 @@ fn a_theme_gives_the_calling_code_its_own_field() {
 }
 
 #[test]
+fn a_theme_puts_the_countries_into_a_box() {
+    let mut app = DemoApp::new();
+    app.theme_is("[sign_in]\ncountries = 'box'\nphone = 'split'");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
+    app.click("Start Messaging");
+    let code = |app: &DemoApp| app.runtime.state.session.auth.calling_code.clone();
+    app.click("USA");
+    assert_eq!(app.rect_of("country-box"), [390.0, 103.0, 320.0, 594.0]);
+    // What is searched for is typed at once, and `Enter` takes the first
+    app.type_text("ger");
+    app.shows(&["Germany"]);
+    app.hides("Andorra");
+    app.press("Enter");
+    app.hides("Select Country");
+    assert_eq!(code(&app), "+49");
+    app.click("Germany");
+    app.click("Andorra");
+    assert_eq!(code(&app), "+376");
+    // It closes without a choice as well
+    for how in ["Close", "Escape", "beside"] {
+        app.click("Andorra");
+        app.shows(&["Select Country"]);
+        match how {
+            "Escape" => app.press("Escape"),
+            "beside" => app.click_at((20.0, 400.0)),
+            button => app.click(button),
+        }
+        let open = app.runtime.state.session.auth.country_picker_open;
+        assert!(!open, "{how} leaves it open");
+        app.hides("Select Country");
+    }
+    assert_eq!(code(&app), "+376");
+}
+
+#[test]
 fn carets_stay_behind_the_same_letters() {
     use super::caret_after;
     assert_eq!(caret_after("5551", 4, "555 1"), 5);

@@ -28,6 +28,7 @@
 # "surface.activeHover" = "#2e5a85"         # hover of the open chat
 # "surface.border" = "#101921"              # hairline between panes
 # "surface.popoverBorder" = "#2b3948"       # border of menus and popovers
+# "surface.dim" = "#0e16218c"               # over the window behind a box; of surface.bg unless set
 # "text.primary" = "#f5f5f5"                # windowFg / dialogsNameFg
 # "text.secondary" = "#7f91a4"              # dialogsTextFg
 # "text.placeholder" = "#7f91a4"            # in an empty text box; text.secondary unless set
@@ -193,6 +194,8 @@
 # joined (the phone number in one field) or split (the calling code in its own, with spaces put
 # into the rest while it is typed).
 # phone = "joined"
+# The countries to choose from: list (under what opens it) or box (over the window).
+# countries = "list"
 # The main button is as wide as the form, and the other things to do are links under it.
 # wide_buttons = false
 # What to do with a QR code is a numbered list.

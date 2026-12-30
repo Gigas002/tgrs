@@ -410,6 +410,8 @@ pub enum Action {
     SetAuthCountryQuery(String),
     /// Pick a country by ISO2 code on the Phone sign-in step.
     PickAuthCountry(&'static str),
+    /// Picks the first country that the search found.
+    PickFoundAuthCountry,
     /// Sign in with a QR code instead of a phone number.
     UseQrLogin,
     /// Sign in with this phone number, whatever step is asked for now.
@@ -1064,6 +1066,11 @@ impl Session {
                 });
             }
             Action::SetAuthCountryQuery(text) => self.auth.country_query = text,
+            Action::PickFoundAuthCountry => {
+                if let Some(found) = self.auth.found_countries().first() {
+                    return self.apply(Action::PickAuthCountry(found.iso2));
+                }
+            }
             Action::PickAuthCountry(iso2) => {
                 self.auth.pick_country(iso2);
                 fx.set_input(Input::Auth, self.auth.input.clone());

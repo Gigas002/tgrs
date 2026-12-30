@@ -69,6 +69,8 @@ palette! {
     separator = "surface.separator",
     /// Border of menus and popovers.
     popover_border = "surface.popoverBorder",
+    /// Over the window behind a box.
+    dim = "surface.dim",
     /// Text.
     text_primary = "text.primary",
     /// Less important text, and icons.

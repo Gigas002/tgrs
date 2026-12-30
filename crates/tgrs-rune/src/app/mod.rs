@@ -295,7 +295,10 @@ impl TelegramApp {
             Input::Auth => (Action::SetAuthInput, Some(Action::SubmitAuth)),
             Input::AuthSecondary => (Action::SetAuthSecondary, Some(Action::SubmitAuth)),
             Input::AuthCallingCode => (Action::SetAuthCallingCode, Some(Action::SubmitAuth)),
-            Input::AuthCountrySearch => (Action::SetAuthCountryQuery, None),
+            Input::AuthCountrySearch => (
+                Action::SetAuthCountryQuery,
+                Some(Action::PickFoundAuthCountry),
+            ),
             Input::ChatFilter => (Action::SetChatFilter, None),
             Input::Overlay => (Action::SetOverlayInput, Some(Action::SubmitOverlay)),
             Input::Composer => (Action::SetComposerText, Some(Action::SendComposer)),
@@ -643,6 +646,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
     root.children(app.status_toast())
+        .children(app.country_box(cx.window_size().1))
         .children(app.modal_overlay())
         .children(app.picker())
         .children(app.context_menu())

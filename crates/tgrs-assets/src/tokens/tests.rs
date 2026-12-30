@@ -61,6 +61,9 @@ fn a_color_like_another_follows_it() {
     same(&tokens);
     tokens.set_color("accent.buttonHover", 0x0405_06ff);
     assert_eq!(tokens.color("accent.buttonHover"), 0x0405_06ff);
+    // Of what is behind a box, only the color
+    tokens.set_color("surface.bg", 0x1122_33ff);
+    assert_eq!(tokens.color("surface.dim"), 0x1122_338c);
     // None leads nowhere, or to itself
     for name in NIGHT.colors.keys() {
         assert!(tokens.find_color(name).is_some(), "{name}");
@@ -111,7 +114,13 @@ fn a_theme_offers_nothing_that_does_nothing() {
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
             // These two don't draw the parts of `theme.toml` yet that need them (M9)
-            let later = ["field.", "qr.", "signIn.", "text.placeholder"];
+            let later = [
+                "field.",
+                "qr.",
+                "signIn.",
+                "surface.dim",
+                "text.placeholder",
+            ];
             if design != "tgrs-rune-ui" && later.iter().any(|name_of| name.starts_with(name_of)) {
                 continue;
             }

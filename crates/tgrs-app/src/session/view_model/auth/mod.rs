@@ -1,6 +1,5 @@
 //! The sign-in screen.
 
-use tgrs_core::countries;
 use tgrs_i18n::t;
 
 use crate::{
@@ -186,26 +185,20 @@ impl Session {
                 Some(c) => format!("{} (+{})", c.name, c.code),
                 None => t!("auth-country-none").to_owned(),
             };
-            let matches = if self.auth.country_picker_open {
-                countries::search(&self.auth.country_query, selected)
-                    .into_iter()
-                    .map(|c| CountryRowVm {
-                        iso2: c.iso2,
-                        name: c.name,
-                        code: c.code,
-                        selected: Some(c) == selected,
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let found = self.auth.found_countries().into_iter();
+            let matches = found.map(|c| CountryRowVm {
+                iso2: c.iso2,
+                name: c.name,
+                code: c.code,
+                selected: Some(c) == selected,
+            });
             CountryPickerVm {
                 selected_label,
                 calling_code: split.then_some(t!("auth-calling-code")),
                 formatted_phone: self.auth.formatted_phone().filter(|_| !split),
                 open: self.auth.country_picker_open,
                 search_placeholder: t!("auth-country-search"),
-                matches,
+                matches: matches.collect(),
             }
         });
 

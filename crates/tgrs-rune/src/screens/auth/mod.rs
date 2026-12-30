@@ -3,9 +3,10 @@
 //! where the parts are and which they are; here are those that every layout has.
 
 mod card;
+mod countries;
 mod page;
 
-use rune::{El, ScrollSpec, col, row};
+use rune::{El, col, row};
 use tgrs_app::{
     session::{
         Action, Input,
@@ -22,14 +23,11 @@ use tgrs_rune_ui::{
         text_box::{Look, select},
     },
     icons::icon,
-    molecules::{cover::cover, row::two_line_row},
+    molecules::cover::cover,
     tokens::{NightPalette as P, Size},
 };
 
 use crate::app::{TelegramApp, run};
-
-/// Maximum height of the searchable country list.
-const COUNTRIES_MAX_HEIGHT: f32 = 200.0;
 
 impl TelegramApp {
     /// What is shown until somebody is signed in, in a window of this width and height.
@@ -171,26 +169,6 @@ impl TelegramApp {
         if let Some(formatted) = &country.formatted_phone {
             form.push(paragraph(formatted, Size::small(), P::accent_text()));
         }
-        if !country.open {
-            return;
-        }
-        form.push(self.text_box(
-            Input::AuthCountrySearch,
-            country.search_placeholder,
-            Look::Search,
-        ));
-        let rows = country.matches.iter().map(|c| {
-            let subtitle = format!("+{}", c.code);
-            let icon_path = c.selected.then(|| Icon::Check.path());
-            two_line_row(icon_path, c.name, &subtitle, true)
-                .key(c.iso2)
-                .on_press(run(Action::PickAuthCountry(c.iso2)))
-        });
-        form.push(
-            col()
-                .max_h(COUNTRIES_MAX_HEIGHT)
-                .scroll(ScrollSpec::default())
-                .children(rows),
-        );
+        form.extend(self.country_list(country));
     }
 }

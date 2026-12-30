@@ -17,7 +17,10 @@ use tgrs_rune_ui::{
         label::{paragraph, strong, strong_paragraph, text, titles},
         text_box::Look,
     },
-    molecules::row::{person_row, two_line_row},
+    molecules::{
+        dialog::over_window,
+        row::{person_row, two_line_row},
+    },
     tokens::{NightPalette as P, Size},
 };
 
@@ -73,14 +76,7 @@ impl TelegramApp {
         let card = self
             .drawer(card)?
             .modal(true, |app: &mut Self| app.dispatch(Action::CloseOverlay));
-        Some(
-            col()
-                .key("modal-layer")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .center()
-                .fill(P::bg().alpha(0.55))
-                .child(card),
-        )
+        Some(over_window(card).key("modal-layer"))
     }
 
     fn drawer_body(&self, vm: DrawerVm) -> El {

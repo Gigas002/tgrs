@@ -17,6 +17,8 @@ pub struct SignIn {
     pub width: Option<f32>,
     /// How the phone number is typed.
     pub phone: Phone,
+    /// Where the countries to choose from are.
+    pub countries: Countries,
     /// The start page has a colored cover.
     pub cover: bool,
     /// The main button is as wide as the form, and the other things to do are links under it.
@@ -47,6 +49,18 @@ pub enum Phone {
 
 const PHONES: [(&str, Phone); 2] = [("joined", Phone::Joined), ("split", Phone::Split)];
 
+/// Where the countries to choose from are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Countries {
+    /// In a list under what opens it.
+    #[default]
+    List,
+    /// In a box over the window.
+    Box,
+}
+
+const COUNTRIES: [(&str, Countries); 2] = [("list", Countries::List), ("box", Countries::Box)];
+
 const LAYOUTS: [(&str, Layout); 2] = [("card", Layout::Card), ("page", Layout::Page)];
 
 impl SignIn {
@@ -70,6 +84,11 @@ impl SignIn {
                 }
                 "phone" => {
                     self.phone = reader.choice(&entry, value, &PHONES).unwrap_or(self.phone);
+                    continue;
+                }
+                "countries" => {
+                    let countries = reader.choice(&entry, value, &COUNTRIES);
+                    self.countries = countries.unwrap_or(self.countries);
                     continue;
                 }
                 "width" => {
