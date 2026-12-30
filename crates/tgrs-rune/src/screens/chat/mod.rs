@@ -468,7 +468,11 @@ impl TelegramApp {
             (None, None) => None,
         };
         if let Some(image) = image {
-            let scale = (width / media.size.0).min(1.0);
+            let scale = if media.size.0 > 0.0 {
+                (width.max(1.0) / media.size.0).min(1.0)
+            } else {
+                1.0
+            };
             let radius = if media.is_sticker { 0.0 } else { 8.0 };
             let (width, height) = (media.size.0 * scale, media.size.1 * scale);
             let shown = contain(image.pixels(), width, height, radius);
@@ -534,7 +538,7 @@ impl TelegramApp {
             }
         });
         let words = col().shrink().gap(1.0).children(words);
-        let width = width - 17.0;
+        let width = (width - 17.0).max(1.0);
         let picture = card.thumbnail.as_deref();
         let content = match picture.and_then(|path| self.picture(path, width)) {
             None => words,

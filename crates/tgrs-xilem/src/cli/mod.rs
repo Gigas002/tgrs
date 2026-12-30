@@ -1,4 +1,4 @@
-//! Command-line arguments for `tgrs-gui`.
+//! Command-line arguments for `tgrs-xilem`.
 
 use std::path::PathBuf;
 
@@ -32,7 +32,7 @@ impl From<CliLogLevel> for LogLevel {
 
 /// Xilem-based graphical UI for Telegram.
 #[derive(Debug, Parser)]
-#[command(name = "tgrs-gui", version, about)]
+#[command(name = "tgrs-xilem", version, about)]
 pub struct Cli {
     /// Config file [default: $XDG_CONFIG_HOME/tgrs/config.toml].
     #[arg(long, global = true, value_name = "FILE")]
@@ -46,7 +46,7 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "DIR")]
     pub log_dir: Option<PathBuf>,
 
-    /// Log level for tgrs-gui's own log.
+    /// Log level for tgrs-xilem's own log.
     #[arg(long, global = true, value_enum, conflicts_with_all = ["verbose", "quiet"])]
     pub log_level: Option<CliLogLevel>,
 
@@ -67,7 +67,7 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
-/// Subcommands supported by `tgrs-gui`.
+/// Subcommands supported by `tgrs-xilem`.
 #[derive(Debug, Subcommand, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub enum Command {

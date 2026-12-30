@@ -66,6 +66,7 @@ const INPUTS: [Input; 6] = [
 struct Asked {
     scroll: Option<TimelineScroll>,
     focus: Option<Input>,
+    quit: bool,
 }
 
 /// The app in its window.
@@ -171,6 +172,7 @@ impl TelegramApp {
             scroll,
             focus,
             media_evicted,
+            quit,
             ..
         } = self.session.update(action);
         for command in commands {
@@ -178,6 +180,7 @@ impl TelegramApp {
         }
         self.asked.scroll = scroll.or(self.asked.scroll.take());
         self.asked.focus = focus.or(self.asked.focus);
+        self.asked.quit |= quit;
         if media_evicted {
             self.minithumbnails.borrow_mut().clear();
             self.images = self.waker.clone().map(ImageCache::new);
@@ -256,6 +259,9 @@ impl TelegramApp {
                 app.dispatch(typed(text));
             })
             .on_submit(move |app: &mut Self, _: &mut Tx| {
+                if input == Input::Composer && app.session.send_with_ctrl_enter() {
+                    return;
+                }
                 if let Some(action) = enter.clone() {
                     app.dispatch(action);
                 }
@@ -479,6 +485,10 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     }
 
     let asked = std::mem::take(&mut app.asked);
+    if asked.quit {
+        tx.quit();
+        return true;
+    }
     match asked.scroll {
         Some(TimelineScroll::Row(row)) => {
             tx.scroll_center_in_instant(TIMELINE, app.row_key(row));

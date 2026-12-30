@@ -32,15 +32,15 @@ fn main() -> ExitCode {
     let settings = match SharedSettings::resolve(cli.overrides(), &|k| std::env::var_os(k)) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("tgrs-gui: {e}");
-            return ExitCode::FAILURE;
+            eprintln!("tgrs-xilem: {e}");
+            return ExitCode::from(2);
         }
     };
 
     let _log_guard = match tgrs_app::logger::init(&settings.logging, cli.command.is_some()) {
         Ok(guard) => Some(guard),
         Err(e) => {
-            eprintln!("tgrs-gui: warning: failed to start logger: {e}");
+            eprintln!("tgrs-xilem: warning: failed to start logger: {e}");
             None
         }
     };
@@ -54,7 +54,7 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("tgrs-gui: {e}");
+                eprintln!("tgrs-xilem: {e}");
                 ExitCode::FAILURE
             }
         };
@@ -71,7 +71,7 @@ fn main() -> ExitCode {
     let (sender, themes) = tokio::sync::mpsc::unbounded_channel();
     let watch = Watch::new(settings.theme_file.clone(), settings.dirs.home.clone());
     if let Err(e) = watch.start(move |change| sender.send(change).is_ok()) {
-        eprintln!("tgrs-gui: warning: can't watch the theme: {e}");
+        eprintln!("tgrs-xilem: warning: can't watch the theme: {e}");
     }
 
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
@@ -96,7 +96,7 @@ fn main() -> ExitCode {
     let ran = run::run(app, properties, for_text, shortcuts);
     thread.stop();
     if let Err(e) = ran {
-        eprintln!("tgrs-gui: {e}");
+        eprintln!("tgrs-xilem: {e}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

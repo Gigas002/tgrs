@@ -267,6 +267,22 @@ async fn handle_tui_backend_one_event(
             if focused == Some(ComponentName::LeaderMenu) {
                 return handle_leader_key(&app_context, &key_event);
             }
+            // When `[app] send_with_ctrl_enter` is enabled, swap Enter and Ctrl+Enter in the prompt.
+            if focused == Some(ComponentName::Prompt)
+                && key == KeyCode::Enter
+                && app_context.session().send_with_ctrl_enter()
+            {
+                if modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                    app_context.action_tx().send(Action::PromptSendMessage)?;
+                    return Ok(());
+                }
+                if modifiers.is_empty() {
+                    app_context
+                        .action_tx()
+                        .send(Action::Key(key, modifiers.into()))?;
+                    return Ok(());
+                }
+            }
             // The chat search takes typed characters as text, and Esc ends it
             let typing = focused == Some(ComponentName::ChatList) && app_context.is_typing();
             if typing && (is_plain_char(&key_event) || key == KeyCode::Esc) {

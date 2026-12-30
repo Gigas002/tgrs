@@ -33,7 +33,7 @@ fn padding(outgoing: bool) -> [f32; 2] {
 impl Bubble {
     /// The widest that what is in it gets.
     pub fn content_width(&self) -> f32 {
-        self.max_width - padding(self.outgoing)[0] * 2.0
+        (self.max_width - padding(self.outgoing)[0] * 2.0).max(1.0)
     }
 }
 
@@ -89,3 +89,6 @@ pub fn quote(clickable: bool, bar: Color, content: El) -> El {
         quote
     }
 }
+
+#[cfg(test)]
+mod tests;

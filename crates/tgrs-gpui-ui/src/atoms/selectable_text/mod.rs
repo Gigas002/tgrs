@@ -45,6 +45,18 @@ pub struct StyledRun {
     pub spoiler: bool,
 }
 
+/// Safely slices `part[start..end]`, clamping to `part.len()` and UTF-8 char
+/// boundaries so stale or malformed run offsets never panic.
+pub fn safe_slice(part: &str, start: usize, end: usize) -> &str {
+    let clamped_start = part.floor_char_boundary(start.min(part.len()));
+    let clamped_end = part.ceil_char_boundary(end.min(part.len()));
+    if clamped_start >= clamped_end {
+        ""
+    } else {
+        part.get(clamped_start..clamped_end).unwrap_or("")
+    }
+}
+
 /// Slices full-text [`StyledRun`]s to the byte window `line_range` (`start..end`),
 /// returning contiguous `(byte_len, Option<StyledRun>)` segments whose lengths sum
 /// to `line_range.len()`.
@@ -386,11 +398,15 @@ impl SelectableText {
             if seg_len == 0 {
                 continue;
             }
-            let local_start = cursor - offset;
-            let seg_text = &part[local_start..local_start + seg_len];
+            let local_start = cursor.saturating_sub(offset);
+            let seg_text = safe_slice(part, local_start, local_start.saturating_add(seg_len));
+            if seg_text.is_empty() {
+                cursor = cursor.saturating_add(seg_len);
+                continue;
+            }
             let is_code = maybe_style.as_ref().is_some_and(|r| r.code);
             let font_size = self.run_font_size(is_code);
-            let run = self.build_text_run(base_font, seg_len, maybe_style.as_ref());
+            let run = self.build_text_run(base_font, seg_text.len(), maybe_style.as_ref());
             let mut remaining_line = window.text_system().shape_line(
                 SharedString::from(seg_text.to_owned()),
                 font_size,

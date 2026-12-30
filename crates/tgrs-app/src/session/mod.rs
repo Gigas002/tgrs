@@ -1296,7 +1296,7 @@ impl Session {
             } => {
                 self.menu = None;
                 self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
-                    let text = m.message_content_to_string();
+                    let text = crate::session::view_model::message::text_vm(m).text;
                     TextSelection::press(message_id, text, at, clicks)
                 });
             }
@@ -2477,7 +2477,8 @@ impl Session {
                 self.timeline.revealed_spoilers.insert(id);
                 return;
             }
-            if let Some(target) = msg.entity_at_byte(at) {
+            if let Some(target) = crate::session::view_model::message::body_entity_at_byte(msg, at)
+            {
                 self.activate_entity(target, fx);
             }
         }

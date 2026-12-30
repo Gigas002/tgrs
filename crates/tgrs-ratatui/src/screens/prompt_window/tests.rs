@@ -312,3 +312,21 @@ fn paste_strips_terminal_escape_sequences_and_control_chars() {
         .paste("hello\x1b]0;pwned\x07\x1b[31mworld\u{009b}2J\x00\x07\r\nline2".to_owned());
     assert_eq!(window.input.text_to_string(), "helloworld\nline2");
 }
+
+#[test]
+fn send_with_ctrl_enter_swaps_enter_and_ctrl_enter() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.act(SessionAction::ToggleSendWithCtrlEnter);
+    app.press("i");
+    app.sent();
+    app.type_text("first");
+    app.press("enter");
+    assert!(
+        messages(&mut app).is_empty(),
+        "plain Enter must insert newline when send_with_ctrl_enter is enabled"
+    );
+    app.type_text("second");
+    assert_eq!(text(&app), "first\nsecond");
+    app.press("ctrl+enter");
+    assert_eq!(messages(&mut app), [message("first\nsecond")]);
+}

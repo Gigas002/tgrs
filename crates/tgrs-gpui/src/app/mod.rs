@@ -161,6 +161,7 @@ pub struct TelegramApp {
     pending_texts: Vec<(Input, String)>,
     placeholders: HashMap<Input, String>,
     auth_secret: bool,
+    ctrl_enter_send: bool,
     qr: Option<(String, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
@@ -189,12 +190,15 @@ impl TelegramApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let ctrl_enter_send = settings.app.send_with_ctrl_enter;
         let inputs = Inputs {
             auth: cx.new(|cx| InputState::new(window, cx)),
             auth_secondary: cx.new(|cx| InputState::new(window, cx)),
             auth_country_search: cx.new(|cx| InputState::new(window, cx)),
             chat_filter: cx.new(|cx| InputState::new(window, cx).placeholder(t!("gui-search"))),
-            composer: cx.new(|cx| composer_state(TextareaState::new(window, cx))),
+            composer: cx.new(|cx| {
+                composer_state(TextareaState::new(window, cx)).submit_on_enter(!ctrl_enter_send)
+            }),
             overlay: cx.new(|cx| InputState::new(window, cx)),
         };
         type Typed = fn(String) -> Action;
@@ -232,19 +236,22 @@ impl TelegramApp {
             })
             .detach();
         }
-        cx.subscribe(&inputs.composer, |this, state, ev: &InputEvent, cx| {
-            match ev {
+        cx.subscribe(
+            &inputs.composer,
+            |this, state, ev: &InputEvent, cx| match ev {
                 InputEvent::Change => {
                     let text = state.read(cx).value().to_string();
                     this.dispatch(Action::SetComposerText(text), cx);
                 }
-                // Shift+Enter has already put a new line in
-                InputEvent::PressEnter { shift: false, .. } => {
-                    this.dispatch(Action::SendComposer, cx);
+                InputEvent::PressEnter { secondary, shift } => {
+                    let ctrl_enter = this.session.send_with_ctrl_enter();
+                    if (ctrl_enter && *secondary) || (!ctrl_enter && !*shift) {
+                        this.dispatch(Action::SendComposer, cx);
+                    }
                 }
-                InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
-            }
-        })
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        )
         .detach();
 
         // On the app, not the window's view, which only hears of keys while something in it
@@ -292,6 +299,7 @@ impl TelegramApp {
             pending_texts: Vec::new(),
             placeholders: HashMap::new(),
             auth_secret: false,
+            ctrl_enter_send,
             qr: None,
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
@@ -544,6 +552,13 @@ impl Render for TelegramApp {
             let handle = self.inputs.focus_handle(input, cx);
             window.focus(&handle, cx);
         }
+        let ctrl_enter = self.session.send_with_ctrl_enter();
+        if self.ctrl_enter_send != ctrl_enter {
+            self.ctrl_enter_send = ctrl_enter;
+            self.inputs
+                .composer
+                .update(cx, |state, cx| state.set_submit_on_enter(!ctrl_enter, cx));
+        }
         let title = self.session.window_title();
         if self.window_title != title {
             window.set_window_title(&title);
@@ -592,6 +607,11 @@ impl Render for TelegramApp {
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if this.resizing.is_some() && event.pressed_button != Some(gpui::MouseButton::Left)
+                {
+                    this.resizing = None;
+                    return;
+                }
                 if let Some((panel, side, start_x, start_w)) = this.resizing {
                     let delta = f32::from(event.position.x) - start_x;
                     let width = match side {

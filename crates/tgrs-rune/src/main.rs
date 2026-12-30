@@ -49,7 +49,7 @@ fn main() -> ExitCode {
         Ok(s) => s,
         Err(e) => {
             eprintln!("tgrs-rune: {e}");
-            return ExitCode::FAILURE;
+            return ExitCode::from(2);
         }
     };
 

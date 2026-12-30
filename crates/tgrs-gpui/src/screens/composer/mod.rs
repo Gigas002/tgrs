@@ -4,7 +4,7 @@
 
 use gpui::{Context, Div, ObjectFit, Window, div, img, prelude::*, px};
 use gpui_component::{
-    input::{MoveUp, Paste},
+    input::{IndentInline, MoveDown, MoveUp, Paste},
     scroll::ScrollableElement,
 };
 use tgrs_app::{
@@ -199,7 +199,9 @@ impl TelegramApp {
                         .children(row_btns.into_iter().enumerate().map(|(c_idx, label)| {
                             let send_text = label.clone();
                             div()
-                                .id(("reply-kb-btn", r_idx * 32 + c_idx))
+                                .id(gpui::ElementId::Name(
+                                    format!("reply-kb-{r_idx}-{c_idx}").into(),
+                                ))
                                 .flex_1()
                                 .px(px(8.))
                                 .py(px(6.))
@@ -245,9 +247,24 @@ impl TelegramApp {
                         .flex_1()
                         .min_w_0()
                         .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
-                            if this.session.composer.text.is_empty() {
+                            if this.session.composer_autocomplete().is_some() {
+                                cx.stop_propagation();
+                                this.dispatch(Action::StepAutocomplete(-1), cx);
+                            } else if this.session.composer.text.is_empty() {
                                 cx.stop_propagation();
                                 this.dispatch(Action::EditLastOwn, cx);
+                            }
+                        }))
+                        .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                            if this.session.composer_autocomplete().is_some() {
+                                cx.stop_propagation();
+                                this.dispatch(Action::StepAutocomplete(1), cx);
+                            }
+                        }))
+                        .capture_action(cx.listener(|this, _: &IndentInline, _, cx| {
+                            if this.session.composer_autocomplete().is_some() {
+                                cx.stop_propagation();
+                                this.dispatch(Action::AcceptAutocomplete(None), cx);
                             }
                         }))
                         .capture_action(cx.listener(|this, _: &Paste, _, cx| {
@@ -520,11 +537,13 @@ impl TelegramApp {
                         .flex_wrap()
                         .content_start()
                         .gap(px(6.))
-                        .children(p.stickers.into_iter().map(|st| {
+                        .children(p.stickers.into_iter().enumerate().map(|(idx, st)| {
                             let has_img = st.image.is_some();
                             let sticker = st.sticker.clone();
                             div()
-                                .id(("st", st.sticker.file_id as usize))
+                                .id(gpui::ElementId::Name(
+                                    format!("st-{}-{idx}", st.sticker.file_id).into(),
+                                ))
                                 .size(px(68.))
                                 .rounded(Size::radius())
                                 .hover(|s| s.bg(NightPalette::surface_hover()))
