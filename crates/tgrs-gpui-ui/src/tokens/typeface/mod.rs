@@ -4,6 +4,8 @@ use std::cell::RefCell;
 
 use gpui::{FontWeight, Pixels, SharedString, Styled, px};
 
+use super::Size;
+
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +18,8 @@ pub struct Face {
     pub size: Pixels,
     /// How bold it is.
     pub weight: FontWeight,
+    /// The height of its lines; `None` for that of what the element is in.
+    pub line_height: Option<Pixels>,
 }
 
 impl Face {
@@ -29,6 +33,7 @@ impl Face {
             } else {
                 FontWeight::NORMAL
             },
+            line_height: None,
         }
     }
 
@@ -48,9 +53,13 @@ pub trait Lettered: Styled {
     #[must_use]
     fn face(self, face: Face) -> Self {
         let sized = self.text_size(face.size).font_weight(face.weight);
-        match face.family {
-            Some(family) => sized.font_family(family),
+        let spaced = match face.line_height {
+            Some(height) => sized.line_height(height),
             None => sized,
+        };
+        match face.family {
+            Some(family) => spaced.font_family(family),
+            None => spaced,
         }
     }
 }
@@ -87,6 +96,23 @@ macro_rules! faces {
             })*
         }
     };
+}
+
+/// Telegram Desktop's normal text, which its other sizes are chosen for.
+const THEIR_BODY: f32 = 13.0;
+
+impl Typeface {
+    /// Text that is `size` high in Telegram Desktop, in lines `line` high: as much larger or
+    /// smaller than normal text here as there.
+    pub fn scaled(size: f32, line: f32) -> Face {
+        let scale = Size::body() / THEIR_BODY;
+        Face {
+            family: None,
+            size: scale * size,
+            weight: FontWeight::NORMAL,
+            line_height: Some(scale * line),
+        }
+    }
 }
 
 faces! {

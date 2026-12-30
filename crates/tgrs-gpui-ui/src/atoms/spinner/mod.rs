@@ -6,6 +6,8 @@ use gpui::{
     AnyElement, Div, Rgba, Role, Svg, TimedTransformation, Transformation, div, prelude::*, px, svg,
 };
 
+use crate::tokens::{NightPalette as P, Size};
+
 #[cfg(test)]
 mod tests;
 
@@ -37,6 +39,40 @@ fn ring(size: f32, line: f32) -> String {
          stroke-width='{line}' stroke-linecap='round' stroke-dasharray='{arc:.3} {:.3}'/></svg>",
         round - arc
     )
+}
+
+/// A spinner on a disc, to put over a corner of the window; `text` beside it says what is
+/// waited for.
+pub fn waiting(text: Option<&'static str>) -> Div {
+    /// Width of the disc.
+    const DISC: f32 = 30.0;
+
+    let turns = div()
+        .size(px(DISC))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(spinner(20.0, 2.0, P::placeholder()));
+    let text = text.map(|text| {
+        div()
+            .pl(px(4.0))
+            .pr(px(14.0))
+            .whitespace_nowrap()
+            .text_size(Size::body())
+            .text_color(P::text_secondary())
+            .child(text)
+    });
+    div()
+        .h(px(DISC))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(P::surface())
+        .border_1()
+        .border_color(P::border())
+        .child(turns)
+        .children(text)
 }
 
 /// `inner`, which is `size` wide, with a spinner around it.

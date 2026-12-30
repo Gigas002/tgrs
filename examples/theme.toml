@@ -482,7 +482,7 @@
 #   border = "accent.primary"
 #   border_width = 1
 
-# The screens to sign in with (tgrs-rune only).
+# The screens to sign in with (tgrs-rune and tgrs-gpui).
 # [sign_in]
 # card (in the middle of the window) or page (all over it, with Telegram Desktop's words, and
 # its way back from the phone number: to the QR code, then to the start page).

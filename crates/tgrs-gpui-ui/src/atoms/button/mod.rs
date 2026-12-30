@@ -175,6 +175,67 @@ pub fn text_button(
         .child(words(label, Typeface::button()))
 }
 
+/// The main thing to do on a page, as wide as there is space.
+pub fn wide_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
+    let look = Look {
+        fg: P::on_accent(),
+        fill: P::button(),
+        hovered: P::button_hover(),
+        padding: [px(0.0); 2],
+        radius: Size::radius(),
+        style: Style::default(),
+    };
+    let label = label.into();
+    look.button(id, cx)
+        .w_full()
+        .h(px(42.0))
+        .accessibility_label(label.clone())
+        .child(words(label, Typeface::scaled(14.0, 20.0).bold()))
+}
+
+/// A button saying `label` in `face`, with nothing around it until the pointer is over it.
+pub(crate) fn quiet_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    face: Face,
+    padding: Pixels,
+    cx: &App,
+) -> Button {
+    let look = Look {
+        fg: P::accent_text(),
+        fill: clear(),
+        hovered: P::surface_elevated(),
+        padding: [padding, px(0.0)],
+        radius: Size::radius(),
+        style: Style::default(),
+    };
+    let label = label.into();
+    look.button(id, cx)
+        .accessibility_label(label.clone())
+        .child(words(label, face))
+}
+
+/// Another thing to do, as a line of text with a line under it while the mouse is over it.
+pub fn link(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
+    let look = Look {
+        fg: P::accent_text(),
+        fill: clear(),
+        hovered: clear(),
+        padding: [px(0.0); 2],
+        radius: px(0.0),
+        style: Style::default(),
+    };
+    let label = label.into();
+    let line = words(label.clone(), Typeface::scaled(13.0, 18.0))
+        .border_b_1()
+        .border_color(clear())
+        .group_hover(label.clone(), |line| line.border_color(P::accent_text()));
+    look.button(id, cx)
+        .group(label.clone())
+        .accessibility_label(label)
+        .child(line)
+}
+
 /// The buttons' font, as small as the small text.
 fn small_button_font() -> Face {
     Face {

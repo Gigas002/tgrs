@@ -296,6 +296,13 @@ impl TelegramApp {
             );
         }
 
+        // Before somebody is signed in, a box is only as high as what is in it
+        let scroll = div().id("drawer-scroll");
+        let scroll = if self.session.auth.is_ready() {
+            scroll.flex_1()
+        } else {
+            scroll.flex_initial().min_h_0()
+        };
         let back = d.back;
         Some(
             place
@@ -353,14 +360,7 @@ impl TelegramApp {
                             ),
                         ),
                 )
-                .child(
-                    div()
-                        .id("drawer-scroll")
-                        .flex_1()
-                        .overflow_y_scrollbar()
-                        .p(Size::md())
-                        .child(body),
-                ),
+                .child(scroll.overflow_y_scrollbar().p(Size::md()).child(body)),
         )
     }
 
@@ -374,9 +374,11 @@ impl TelegramApp {
         if !self.session.modal_overlay(&self.settings.theme.panels) {
             return None;
         }
+        // Before that, a box is only as high as what is in it
+        let height = self.session.auth.is_ready().then_some(px(540.));
         let card = div()
             .w(px(440.))
-            .h(px(540.))
+            .when_some(height, Styled::h)
             .max_h(px(560.))
             .rounded(px(12.))
             .bg(NightPalette::surface())
@@ -386,15 +388,13 @@ impl TelegramApp {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let card = self.render_overlay_drawer(card, window, cx)?;
-        let mut backdrop = NightPalette::bg();
-        backdrop.a = 0.55;
         Some(
             deferred(
                 div()
                     .id("modal-layer")
                     .absolute()
                     .inset_0()
-                    .bg(backdrop)
+                    .bg(NightPalette::dim())
                     .flex()
                     .items_center()
                     .justify_center()

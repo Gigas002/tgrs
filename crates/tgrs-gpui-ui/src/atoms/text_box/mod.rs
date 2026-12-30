@@ -1,8 +1,12 @@
 //! Text boxes, on gpui-component's.
 
-use gpui::{App, Div, Entity, Focusable, Pixels, SharedString, Window, div, prelude::*, px};
+use gpui::{
+    App, Div, ElementId, Entity, Focusable, Pixels, Role, SharedString, Stateful, Window, div,
+    prelude::*, px,
+};
 use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 
+use super::button::icon;
 use crate::tokens::{Control, Face, Form, Lettered, NightPalette as P, Outlined, Size, Typeface};
 
 /// Rows the composer grows to before it scrolls.
@@ -18,6 +22,16 @@ pub enum Look {
     Field,
     /// A field of a form that shows an example of what to type, not what it is for.
     Example,
+    /// A narrow field of a form with its text in the middle, before the one it belongs to. What
+    /// it is for is only said to screen readers.
+    Short,
+    /// The field after a [`Self::Short`] one. With a line under it, it doesn't show what it is
+    /// for either.
+    AfterShort,
+    /// The round search box.
+    Search,
+    /// Only the text, on what the caller draws.
+    Bare,
     /// A field for a secret.
     Secret {
         /// It has a button that shows what is typed.
@@ -28,7 +42,7 @@ pub enum Look {
 impl Look {
     /// What the field is for is told by itself, and not by its [`InputState`]'s placeholder.
     pub fn tells_purpose(self) -> bool {
-        Form::get().underlined
+        !matches!(self, Self::Search | Self::Bare) && Form::get().underlined
     }
 }
 
@@ -40,6 +54,12 @@ fn line_height() -> Pixels {
 /// The height of a line in `face`.
 fn line_of(face: &Face) -> Pixels {
     face.size * (20.0 / 14.0)
+}
+
+/// The height of a line in `face` in a field over its line, where there is just as much space
+/// as the letters need.
+fn tight_line_of(face: &Face) -> Pixels {
+    face.size * 1.25
 }
 
 /// The font of a field of a form.
@@ -73,7 +93,7 @@ fn framed(input: Input, face: Face, radius: Pixels, padding: [Pixels; 2]) -> Div
         .child(input)
 }
 
-/// A field of a form for one line of text, in which `purpose` says what to type.
+/// One line of text, in which `purpose` says what to type.
 pub fn text_box(
     state: &Entity<InputState>,
     purpose: impl Into<SharedString>,
@@ -85,9 +105,12 @@ pub fn text_box(
     let input = Input::new(state).aria_label(purpose.clone());
     let input = match look {
         Look::Secret { reveal: true } => input.mask_toggle(),
-        Look::Field | Look::Example | Look::Secret { reveal: false } => input,
+        Look::Short => input.text_center(),
+        Look::Search => return framed_search(input),
+        Look::Bare => return div().child(bare(input)),
+        Look::Field | Look::Example | Look::AfterShort | Look::Secret { reveal: false } => input,
     };
-    if !Form::get().underlined {
+    if !look.tells_purpose() {
         return framed(input, form_font(), Size::radius(), [px(10.0), px(8.0)]);
     }
     let typed = state.read(cx);
@@ -106,8 +129,9 @@ pub fn text_box(
 /// for it, and over it otherwise; an example is gone then.
 fn purpose_at(look: Look, waits: bool) -> Option<(f32, f32)> {
     match look {
+        Look::Short | Look::AfterShort => None,
         _ if waits => Some((FIELD_PADDING[1], 1.0)),
-        Look::Example => None,
+        Look::Example | Look::Search | Look::Bare => None,
         Look::Field | Look::Secret { .. } => Some((6.0, 0.8)),
     }
 }
@@ -116,7 +140,7 @@ fn purpose_at(look: Look, waits: bool) -> Option<(f32, f32)> {
 fn underlined(input: Input, purpose: SharedString, look: Look, empty: bool, active: bool) -> Div {
     let [side, top, _] = FIELD_PADDING;
     let form = form_font();
-    let (line, height) = (line_of(&form), field_height());
+    let (line, height) = (tight_line_of(&form), field_height());
     let purpose = purpose_at(look, empty && !active).map(|(y, scale)| {
         let face = Face {
             size: form.size * scale,
@@ -128,14 +152,18 @@ fn underlined(input: Input, purpose: SharedString, look: Look, empty: bool, acti
             .top(px(y))
             .whitespace_nowrap()
             .text_color(P::placeholder())
-            .face(face)
             .line_height(line * scale)
+            .face(face)
             .child(purpose)
     });
     let input = input
         .appearance(false)
         .text_color(P::text_primary())
-        .px(px(side))
+        .px(px(if look == Look::AfterShort {
+            side + 9.0
+        } else {
+            side
+        }))
         .pt(px(top))
         .pb(height - px(top) - line)
         .line_height(line)
@@ -167,10 +195,82 @@ fn over_line(active: bool) -> Div {
         .child(line.h(px(height)).bg(color))
 }
 
+/// A field of a form that isn't typed in: a press opens something to choose from, and it shows
+/// what was `chosen`. The SVG at `arrow` tells it from the others.
+pub fn select(
+    id: impl Into<ElementId>,
+    chosen: impl Into<SharedString>,
+    arrow: &'static str,
+) -> Stateful<Div> {
+    /// Width of the arrow's picture, over a line and in a box.
+    const ARROW: [f32; 2] = [22.0, 16.0];
+
+    let font = form_font();
+    let height = if Form::get().underlined {
+        tight_line_of(&font)
+    } else {
+        line_of(&font)
+    };
+    let chosen = chosen.into();
+    let name = chosen.clone();
+    let chosen = div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .face(font)
+        .line_height(height)
+        .text_color(P::text_primary())
+        .child(chosen);
+    let arrow = |size| icon(arrow, size, P::text_secondary());
+    let field = if Form::get().underlined {
+        let [side, top, _] = FIELD_PADDING;
+        let arrow = arrow(ARROW[0]).absolute().top(px(30.0)).right(px(side));
+        let field = over_line(false).pt(px(top)).pl(px(side));
+        field.pr(px(side + ARROW[0])).child(chosen).child(arrow)
+    } else {
+        let style = Control::Input.style();
+        let [x, y] = style.padding.unwrap_or([px(10.0), px(8.0)]);
+        div()
+            .flex()
+            .items_center()
+            .gap(Size::sm())
+            .px(x)
+            .py(y)
+            .rounded(style.radius.unwrap_or_else(Size::radius))
+            .outlined(&style)
+            .bg(style.background.unwrap_or_else(P::surface_elevated))
+            .child(chosen)
+            .child(arrow(ARROW[1]))
+    };
+    field
+        .id(id)
+        .role(Role::Button)
+        .aria_label(name)
+        .focusable()
+        .tab_index(0)
+        .cursor_pointer()
+}
+
 /// The round search box.
 pub fn search_box(state: &Entity<InputState>) -> Div {
+    framed_search(Input::new(state))
+}
+
+fn framed_search(input: Input) -> Div {
     let padding = [px(14.0), px(6.0)];
-    framed(Input::new(state), Typeface::input(), Size::pill(), padding)
+    framed(input, Typeface::input(), Size::pill(), padding)
+}
+
+/// `input` with nothing around it.
+fn bare(input: Input) -> Input {
+    let face = Typeface::input();
+    input
+        .appearance(false)
+        .text_color(P::text_primary())
+        .px(px(0.0))
+        .py(px(0.0))
+        .line_height(line_of(&face))
+        .face(face)
 }
 
 /// A [`composer`]'s state: it grows with its text, and Enter sends.

@@ -11,4 +11,4 @@ popovers, tabs and scrollbars.
   - `icons/`: SVG icon `AssetSource`
   - `atoms/`: `avatar/`, `button/`, `picture/`, `qr_code/`, `selectable_text/`,
     `spinner/`, `tag/`, `text_box/`
-  - `molecules/`: `row/`
+  - `molecules/`: `cells/`, `cover/`, `dialog/`, `row/`, `steps/`

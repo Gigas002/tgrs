@@ -27,6 +27,7 @@ use tgrs_app::{
     qr::Qr,
     session::{
         Action, Effects, Input, Part, Session, SessionConfig, SystemClock,
+        auth::caret_after,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
         view_model::{decode_base64, layout::ToastAt},
@@ -39,12 +40,12 @@ use tgrs_app::{
     },
 };
 use tgrs_assets::Icon;
-use tgrs_client::store::Store;
+use tgrs_client::{ConnectionState, store::Store};
 use tgrs_gpui_ui::{
     atoms::{
         picture,
         qr_code::{Plate, disc, qr_code},
-        spinner::spinner_around,
+        spinner::{spinner_around, waiting},
         text_box::{Look, composer_state, text_box},
     },
     tokens::{NightPalette, Size, text_font},
@@ -99,7 +100,7 @@ pub fn bind_app_keys(cx: &mut App) {
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// What of `theme.toml` it draws that the session has to know.
-const PARTS: &[Part] = &[Part::Qr];
+const PARTS: &[Part] = &[Part::SignIn, Part::Qr];
 /// How often backend events are drained.
 const EVENT_POLL: Duration = Duration::from_millis(16);
 
@@ -107,6 +108,7 @@ const EVENT_POLL: Duration = Duration::from_millis(16);
 pub(crate) struct Inputs {
     pub(crate) auth: Entity<InputState>,
     pub(crate) auth_secondary: Entity<InputState>,
+    pub(crate) auth_calling_code: Entity<InputState>,
     pub(crate) auth_country_search: Entity<InputState>,
     pub(crate) chat_filter: Entity<InputState>,
     pub(crate) composer: Entity<TextareaState>,
@@ -117,8 +119,8 @@ impl Inputs {
     /// The box of `input`, unless it has more than one line.
     fn one_line(&self, input: Input) -> Option<&Entity<InputState>> {
         Some(match input {
-            // The number is in one field here
-            Input::Auth | Input::AuthCallingCode => &self.auth,
+            Input::Auth => &self.auth,
+            Input::AuthCallingCode => &self.auth_calling_code,
             Input::AuthSecondary => &self.auth_secondary,
             Input::AuthCountrySearch => &self.auth_country_search,
             Input::ChatFilter => &self.chat_filter,
@@ -175,6 +177,12 @@ pub struct TelegramApp {
     pending_texts: Vec<(Input, String)>,
     placeholders: HashMap<Input, String>,
     auth_secret: bool,
+    /// The cells of a code have it while it is typed.
+    pub(crate) code_focus: FocusHandle,
+    /// The cell that the next digit goes to, if there are digits in those before it.
+    pub(crate) code_at: usize,
+    /// The pointer is over what tells of the connection while somebody signs in.
+    connection_pointed: bool,
     ctrl_enter_send: bool,
     qr: Option<(Qr, Arc<Image>)>,
     /// The theme's logo, if it is a drawing.
@@ -210,6 +218,7 @@ impl TelegramApp {
         let inputs = Inputs {
             auth: cx.new(|cx| InputState::new(window, cx)),
             auth_secondary: cx.new(|cx| InputState::new(window, cx)),
+            auth_calling_code: cx.new(|cx| InputState::new(window, cx)),
             auth_country_search: cx.new(|cx| InputState::new(window, cx)),
             chat_filter: cx.new(|cx| InputState::new(window, cx).placeholder(t!("gui-search"))),
             composer: cx.new(|cx| {
@@ -218,7 +227,7 @@ impl TelegramApp {
             overlay: cx.new(|cx| InputState::new(window, cx)),
         };
         type Typed = fn(String) -> Action;
-        let boxes: [(_, Typed, Option<Action>); 5] = [
+        let boxes: [(_, Typed, Option<Action>); 6] = [
             (&inputs.auth, Action::SetAuthInput, Some(Action::SubmitAuth)),
             (
                 &inputs.auth_secondary,
@@ -226,9 +235,14 @@ impl TelegramApp {
                 Some(Action::SubmitAuth),
             ),
             (
+                &inputs.auth_calling_code,
+                Action::SetAuthCallingCode,
+                Some(Action::SubmitAuth),
+            ),
+            (
                 &inputs.auth_country_search,
                 Action::SetAuthCountryQuery,
-                None,
+                Some(Action::PickFoundAuthCountry),
             ),
             (&inputs.chat_filter, Action::SetChatFilter, None),
             (
@@ -324,6 +338,9 @@ impl TelegramApp {
             pending_texts: Vec::new(),
             placeholders: HashMap::new(),
             auth_secret: false,
+            code_focus: cx.focus_handle(),
+            code_at: 0,
+            connection_pointed: false,
             ctrl_enter_send,
             qr: None,
             logo,
@@ -561,6 +578,50 @@ impl TelegramApp {
         )
     }
 
+    /// The same in the corner, as Telegram Desktop has it: only waiting for a network is told
+    /// in words, unless they point at it.
+    fn render_connection_corner(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        /// From the edges of the window.
+        const SPACE: f32 = 7.0;
+
+        let text = self.session.connection_banner()?;
+        let waits = self.session.connection_state == ConnectionState::WaitingForNetwork;
+        let disc = waiting((waits || self.connection_pointed).then_some(text));
+        let place = div().absolute().left(px(SPACE)).bottom(px(SPACE));
+        let point = cx.listener(|this, over: &bool, _, cx| {
+            this.connection_pointed = *over;
+            cx.notify();
+        });
+        Some(
+            place
+                .id("connection-corner")
+                .role(Role::Status)
+                .aria_label(text)
+                .on_hover(point)
+                .child(disc),
+        )
+    }
+
+    /// Puts what the session made of what was typed, such as a phone number, into the boxes.
+    fn follow_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let auth = &self.session.auth;
+        let typed = [
+            (&self.inputs.auth, &auth.input),
+            (&self.inputs.auth_calling_code, &auth.calling_code),
+        ];
+        for (state, text) in typed {
+            state.update(cx, |state, cx| {
+                let before = state.value();
+                if before.as_str() == text.as_str() {
+                    return;
+                }
+                let caret = caret_after(&before, state.cursor(), text);
+                state.set_value(text.clone(), window, cx);
+                state.set_selected_range(caret..caret, cx);
+            });
+        }
+    }
+
     /// What tgrs is doing, or what went wrong.
     fn render_status(&self) -> Option<Div> {
         let panels = &self.settings.theme.panels;
@@ -637,8 +698,13 @@ impl Render for TelegramApp {
         for (input, text) in std::mem::take(&mut self.pending_texts) {
             self.inputs.set_value(input, text, window, cx);
         }
+        self.follow_typed(window, cx);
         if let Some(input) = self.pending_focus.take() {
-            let handle = self.inputs.focus_handle(input, cx);
+            let handle = if input == Input::Auth && self.session.auth.cells().is_some() {
+                self.code_focus.clone()
+            } else {
+                self.inputs.focus_handle(input, cx)
+            };
             window.focus(&handle, cx);
         }
         let ctrl_enter = self.session.send_with_ctrl_enter();
@@ -672,15 +738,17 @@ impl Render for TelegramApp {
         } else {
             self.render_auth_screen(window, cx)
         };
-        let modal = if self.session.auth.is_ready() {
-            self.render_modal_overlay(window, cx)
-        } else {
-            None
-        };
+        let countries = self.country_box(window.viewport_size().height, window, cx);
+        let modal = self.render_modal_overlay(window, cx);
         let toasts = [ToastAt::Window, ToastAt::Middle]
             .map(|there| self.render_status_toast(there, viewport_width));
         let ctx_menu = self.render_context_menu(cx);
-        let connection = self.render_connection_banner();
+        let early = !self.session.auth.is_ready() && self.settings.theme.sign_in.start_at_once;
+        let (connection, corner) = if early {
+            (None, self.render_connection_corner(cx))
+        } else {
+            (self.render_connection_banner(), None)
+        };
         let status = self.render_status();
         let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
             Side::Top => (status, None),
@@ -730,6 +798,8 @@ impl Render for TelegramApp {
             .children(connection)
             .child(main_body)
             .children(under)
+            .children(corner)
+            .children(countries)
             .children(modal)
             .children(toasts.into_iter().flatten())
             .children(ctx_menu)

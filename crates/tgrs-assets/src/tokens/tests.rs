@@ -142,8 +142,6 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "composer.",
                 "drawer.",
                 "edge.",
-                "field.cell",
-                "field.error",
                 "folder.",
                 "header.",
                 "iconButton.",
@@ -175,14 +173,18 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "reaction.",
                 "search.",
                 "service.",
-                "signIn.",
                 "splitter.",
                 "strip.",
-                "surface.dim",
                 "toast.",
                 "unreadBar.",
             ];
-            let last = ["field.", "qr.", "text.placeholder"];
+            let last = [
+                "field.",
+                "qr.",
+                "signIn.",
+                "surface.dim",
+                "text.placeholder",
+            ];
             let missing = match design {
                 "tgrs-rune-ui" => [].as_slice(),
                 "tgrs-gpui-ui" => &[later.as_slice()],

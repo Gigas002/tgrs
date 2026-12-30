@@ -67,6 +67,8 @@ palette! {
     border = "surface.border",
     /// Lines inside a panel or a menu.
     separator = "surface.separator",
+    /// Over the window behind a box.
+    dim = "surface.dim",
     /// Border of menus and popovers.
     popover_border = "surface.popoverBorder",
     /// Text.
@@ -133,6 +135,26 @@ palette! {
     field_line = "field.line",
     /// Under the field that is typed in.
     field_line_active = "field.lineActive",
+    /// A cell for a digit of a code.
+    field_cell = "field.cell",
+    /// Around it.
+    field_cell_line = "field.cellLine",
+    /// Around the one that is typed in.
+    field_cell_active = "field.cellActive",
+    /// Around those of a wrong code.
+    field_error = "field.error",
+    /// Titles of the screens to sign in with.
+    sign_in_title = "signIn.title",
+    /// The text under them.
+    sign_in_text = "signIn.text",
+    /// What went wrong there.
+    sign_in_error = "signIn.error",
+    /// The top of the start page's cover.
+    sign_in_cover_top = "signIn.coverTop",
+    /// Its bottom.
+    sign_in_cover_bottom = "signIn.coverBottom",
+    /// The clouds on it.
+    sign_in_cover_art = "signIn.coverArt",
     /// Behind the mark in the middle of a QR code.
     qr_mark = "qr.mark",
 }
