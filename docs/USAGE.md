@@ -315,7 +315,8 @@ style = "toast"    # or "bar" for a full-width status bar
 
 In the graphical frontends, signing in walks through Welcome, QR code or phone number (with a
 searchable country picker and formatting), verification code (with SMS resend), and two-step
-password; Settings is grouped into categories with back navigation; and right-clicking the Send
+password; without a network it goes on as soon as there is one. In `tgrs-rune`, `[sign_in]`,
+`[forms]` and `[qr]` of `theme.toml` say how these screens look, part by part; Settings is grouped into categories with back navigation; and right-clicking the Send
 button offers **Send without sound**.
 
 The terminal's sections are `[ui]` (borders, sizes and bars) and `[highlight]` (colors); `[panels]` moves and hides its chat list, composer and status bar too. Without a theme, `tgrs-ratatui` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, set a Highlight Group, like Vim's:

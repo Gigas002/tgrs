@@ -976,4 +976,8 @@ only a switch (nothing can be mixed).
 **Decided on the way**: the wording belongs to the layout (`page` says "Your Phone Number" and
 "Next"), for the texts describe what is around them. The order QR code first, number second is no
 entry: with `tgrs-engine` it is so in both looks, and TDLib can't leave a QR code. A frontend that
-can't draw an entry yet keeps the default for it: GPUI and Xilem have only the card.
+can't draw an entry yet keeps the default for it: GPUI and Xilem have only the card. The way back
+belongs to the layout too: on the page it is number, code, start page, as they came. For
+`start_at_once` the engine tells that its database holds no session before it reaches Telegram
+(`Authenticator::sign_in_needed`); without that, everybody who is signed in would see the start
+page for a moment at each start.

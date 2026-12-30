@@ -492,11 +492,11 @@ the spinner.
 
 - [x] 30.1 The first connection is tried again until there is a network, in every look (`#82`).
 - [x] 30.2 One `Qr` in `tgrs-app` for signing in, the profile and the terminal.
-- [ ] 30.3 `base`, `[sign_in]`, `[forms]` and `[qr]` in `theme.toml`, and the built-in `tdesktop` theme.
-- [ ] 30.4 The session's side: the start page at once, the split number, the wording.
-- [ ] 30.5 The widgets in `tgrs-rune-ui`, and tgrs's mark.
-- [ ] 30.6 `tgrs-rune` draws the page, the cover and the box of countries; the profile's QR code is a picture.
-- [ ] 30.7 Compared side by side with Telegram Desktop 7.5.4; the default look unchanged to the pixel.
+- [x] 30.3 `base`, `[sign_in]`, `[forms]` and `[qr]` in `theme.toml`, and the built-in `tdesktop` theme.
+- [x] 30.4 The session's side: the start page at once, the split number, the wording.
+- [x] 30.5 The widgets in `tgrs-rune-ui`, and tgrs's mark.
+- [x] 30.6 `tgrs-rune` draws the page, the cover and the box of countries; the profile's QR code is a picture.
+- [x] 30.7 Compared side by side with Telegram Desktop 7.5.4; the default look unchanged to the pixel.
 
 Left for later: `#86` (digit cells, the password's and the name's pages; until then they have the
 page's layout and fields), `#87` (Settings before signing in), GPUI and Xilem.
@@ -539,3 +539,4 @@ page's layout and fields), `#87` (Settings before signing in), GPUI and Xilem.
 - 28.1–28.6 (`a5beea2`..`20d23cd` on `feat/m4-ui-parity`): Completed Milestone 4 (`#43`–`#48`): resizable panel splitters & adaptive `<640px` narrow layout, clickable inline entities + zero-dep `tgrs-core::syntax` code highlighting + expandable blockquotes, grouped album collage mosaic + real circular incoming sender avatars, quote-reply wire protocol (`TextQuote`) + forward options (`drop_captions`, forum topic, comment) + `edit_message_media` + Pin confirmation dialog + `Copy image`/`Copy filename`/`Show in folder`, in-chat search sender/date filters + unread reactions `♥` corner button + `tdesktop` shortcuts (MRU `Ctrl+Tab`, `Ctrl+Alt+Home/End`, `Ctrl+Q/W`, `Ctrl+U`, `Ctrl+Shift+>/N`, context-aware `Ctrl+K`), and composer `@`/`#`/`/`/`:` autocomplete + WebPage link preview controls + `send_with_ctrl_enter` + `SendAsPrompt` spoiler/reorder. Not run locally: live Telegram traffic and Windows runtime.
 - 29.1–29.6 (`60bd823`..`3ccebf1` on `feat/m5-opt-in-features`): Completed Milestone 5 (`#49`–`#53`, `#75`) with six granular Cargo features (`timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, `extended-profile`, `tdesktop-theme`) and new workspace crate `crates/tgrs-tdesktop-theme` (18 crates total). Not run locally: live Telegram traffic and Windows runtime.
 - Audit 3 & `v0.5.0` release (`c0eaceb`, `#80`): Completed whole-workspace security, correctness, and performance audit (`docs/AUDIT.md`), promoted `cdn` and core M5 features (`timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, `extended-profile`) to `default`, moved `jxl` to opt-in, updated `.github/workflows/deploy.yml` to ship all features except `tdlib`/`turso`, filed `#79` (M6) for `tgrs-ratatui` `Session` view-model migration, and bumped workspace crates to `0.5.0`.
+- 30.1–30.7 (`c036e11`..`2282335` on `feat/m9-ui-parity`, `#81`–`#85`): `base = "tdesktop"` and the entries `[sign_in]`, `[forms]` and `[qr]` of `theme.toml` give `tgrs-rune` Telegram Desktop's screens to sign in with (the start page with its cover, the QR code, the phone number with its countries), whole or part by part, while it runs. The first connection is tried again until there is a network, in the graphical frontends (the terminal says what is wrong and ends, as before); a real process without one was seen to connect a second after there was a listener. Found on the way and fixed: QR codes of profiles that couldn't be scanned, a renewed QR code that changed the open page, a refused number that was lost. Compared with screenshots of Telegram Desktop 7.5.4 (1280×800): within 2 px on the start page, the QR code and the phone number. The default look of seven screens is the same to the pixel as before. Not checked: signing in to the live Telegram. A ring that waits always has the same length, while Telegram Desktop's grows and shrinks, and pages change without its slide.
