@@ -8,6 +8,13 @@
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "text.placeholder" = "#6d7883"        # placeholderFg
 
+[sizes]
+"radius.control" = 6                  # buttonRadius (basic.style)
+
+[fonts]
+family = "Open Sans"                  # its own copy of it
+size = 13                             # fsize (basic.style)
+
 [forms]
 fields = "underlined"
 text_size = 16                        # introCountry (intro.style)
