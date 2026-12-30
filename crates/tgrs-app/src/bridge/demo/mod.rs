@@ -712,6 +712,16 @@ pub async fn run_demo_backend(
                     messages: Vec::new(),
                 });
             }
+            #[cfg(feature = "bot-keyboards")]
+            BackendCommand::PressBotCallback { .. } => {
+                let _ = ev_tx.send(BackendEvent::BotCallbackAnswered(
+                    tgrs_core::model::CallbackAnswer {
+                        message: Some("Demo bot acknowledged callback".to_owned()),
+                        alert: false,
+                        url: None,
+                    },
+                ));
+            }
             #[cfg(feature = "contacts")]
             BackendCommand::LoadContacts => {
                 let _ = ev_tx.send(BackendEvent::ContactsLoaded(vec![

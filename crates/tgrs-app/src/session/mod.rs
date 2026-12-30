@@ -345,6 +345,20 @@ pub enum Action {
     /// Remove stashed draft at `index` from the local Message Stash.
     #[cfg(feature = "scheduled-messages")]
     DeleteStashed(usize),
+    /// Press an inline keyboard button on a bot message.
+    #[cfg(feature = "bot-keyboards")]
+    PressInlineButton {
+        /// Message carrying the inline keyboard.
+        message_id: i64,
+        /// Button action.
+        action: tgrs_core::model::InlineButtonAction,
+    },
+    /// Send a bot custom reply keyboard button's text into the open chat.
+    #[cfg(feature = "bot-keyboards")]
+    SendReplyKeyboardButton(String),
+    /// Send `/start` to start a conversation with a bot.
+    #[cfg(feature = "bot-keyboards")]
+    BotStart,
     /// Ask for the login code again, sent another way.
     ResendCode,
 
@@ -699,6 +713,9 @@ pub struct Session {
     /// Locally stashed drafts for quick recall (`Ctrl+S`).
     #[cfg(feature = "scheduled-messages")]
     pub stashed: Vec<tgrs_core::model::StashedMessage>,
+    /// Message id whose one-time reply keyboard was dismissed after pressing a button.
+    #[cfg(feature = "bot-keyboards")]
+    pub(crate) dismissed_reply_keyboard_msg: Option<i64>,
 }
 
 impl std::fmt::Debug for Session {
@@ -733,6 +750,8 @@ impl Session {
             armed: None,
             #[cfg(feature = "scheduled-messages")]
             stashed: Vec::new(),
+            #[cfg(feature = "bot-keyboards")]
+            dismissed_reply_keyboard_msg: None,
         }
     }
 
@@ -1286,6 +1305,81 @@ impl Session {
             Action::DeleteStashed(idx) => {
                 if idx < self.stashed.len() {
                     self.stashed.remove(idx);
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            Action::PressInlineButton { message_id, action } => {
+                let chat_id = self.open_chat_id();
+                match action {
+                    tgrs_core::model::InlineButtonAction::Callback(data) => {
+                        if chat_id != 0 {
+                            fx.send(BackendCommand::PressBotCallback {
+                                chat_id,
+                                message_id,
+                                data,
+                            });
+                        }
+                    }
+                    tgrs_core::model::InlineButtonAction::Url(url) => {
+                        fx.send(BackendCommand::OpenUrl(url));
+                    }
+                    tgrs_core::model::InlineButtonAction::CopyText(text) => {
+                        fx.send(BackendCommand::CopyText(text));
+                        self.set_status(t!("bot-copied-text"), false);
+                    }
+                    tgrs_core::model::InlineButtonAction::SwitchInline { query, .. } => {
+                        let prefill = if query.is_empty() {
+                            "@".to_owned()
+                        } else {
+                            format!("@{query} ")
+                        };
+                        self.composer.text.clone_from(&prefill);
+                        fx.set_input(Input::Composer, prefill);
+                        fx.focus = Some(Input::Composer);
+                    }
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            Action::SendReplyKeyboardButton(text) => {
+                let chat_id = self.open_chat_id();
+                if chat_id != 0 && !text.trim().is_empty() {
+                    if let Some((msg_id, one_time)) =
+                        self.timeline.messages.iter().rev().find_map(|m| {
+                            if let Some(tgrs_core::model::ReplyMarkup::ReplyKeyboard {
+                                one_time,
+                                ..
+                            }) = m.reply_markup()
+                            {
+                                Some((m.id(), *one_time))
+                            } else {
+                                None
+                            }
+                        })
+                        && one_time
+                    {
+                        self.dismissed_reply_keyboard_msg = Some(msg_id);
+                    }
+                    fx.send(BackendCommand::SendMessage {
+                        text,
+                        reply_to: None,
+                        reply_quote: None,
+                        edit_id: None,
+                        silent: false,
+                        link_preview: tgrs_core::model::LinkPreviewOptions::default(),
+                    });
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            Action::BotStart => {
+                if self.open_chat_id() != 0 {
+                    fx.send(BackendCommand::SendMessage {
+                        text: "/start".to_owned(),
+                        reply_to: None,
+                        reply_quote: None,
+                        edit_id: None,
+                        silent: false,
+                        link_preview: tgrs_core::model::LinkPreviewOptions::default(),
+                    });
                 }
             }
             Action::EditLastOwn => {
@@ -1951,6 +2045,15 @@ impl Session {
                     && *cid == chat_id
                 {
                     *slot = Some(messages);
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            BackendEvent::BotCallbackAnswered(answer) => {
+                if let Some(msg) = answer.message.filter(|s| !s.is_empty()) {
+                    self.set_status(msg, answer.alert);
+                }
+                if let Some(url) = answer.url.filter(|s| !s.is_empty()) {
+                    fx.send(BackendCommand::OpenUrl(url));
                 }
             }
         }

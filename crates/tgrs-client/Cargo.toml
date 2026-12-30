@@ -39,6 +39,11 @@ scheduled-messages = [
     "tgrs-tdlib?/scheduled-messages",
     "tgrs-engine?/scheduled-messages",
 ]
+# Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
+bot-keyboards = [
+    "tgrs-tdlib?/bot-keyboards",
+    "tgrs-engine?/bot-keyboards",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.4" }

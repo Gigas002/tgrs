@@ -2280,6 +2280,30 @@ impl Requests {
             .await
             .client_err()
     }
+
+    /// Presses a bot inline keyboard callback button and returns the bot's answer.
+    #[cfg(feature = "bot-keyboards")]
+    pub async fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> Result<tgrs_core::model::CallbackAnswer, TdError> {
+        let payload = tdlib_rs::enums::CallbackQueryPayload::Data(
+            tdlib_rs::types::CallbackQueryPayloadData {
+                data: String::from_utf8_lossy(&data).into_owned(),
+            },
+        );
+        let tdlib_rs::enums::CallbackQueryAnswer::CallbackQueryAnswer(ans) =
+            functions::get_callback_query_answer(chat_id, message_id, payload, self.client_id)
+                .await
+                .client_err()?;
+        Ok(tgrs_core::model::CallbackAnswer {
+            message: (!ans.text.is_empty()).then_some(ans.text),
+            alert: ans.show_alert,
+            url: (!ans.url.is_empty()).then_some(ans.url),
+        })
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

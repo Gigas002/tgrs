@@ -1504,6 +1504,22 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { Ok(()) })
     }
 
+    #[cfg(feature = "bot-keyboards")]
+    fn get_bot_callback_answer(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+        _data: Vec<u8>,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>> {
+        Box::pin(async move {
+            Ok(tgrs_core::model::CallbackAnswer {
+                message: Some("Callback acknowledged".to_owned()),
+                alert: false,
+                url: None,
+            })
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

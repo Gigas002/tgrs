@@ -373,6 +373,20 @@ impl Backend {
                 }
                 Err(e) => self.error(t!("schedule-failed", error = e.message)),
             },
+            #[cfg(feature = "bot-keyboards")]
+            BackendCommand::PressBotCallback {
+                chat_id,
+                message_id,
+                data,
+            } => {
+                match requests
+                    .get_bot_callback_answer(chat_id, message_id, data)
+                    .await
+                {
+                    Ok(answer) => self.emit(BackendEvent::BotCallbackAnswered(answer)),
+                    Err(e) => self.error(t!("bot-callback-failed", error = e.message)),
+                }
+            }
             other => tracing::error!("no request for {other:?}"),
         }
     }

@@ -169,43 +169,95 @@ impl TelegramApp {
         });
 
         let (left, right) = self.buttons(Panel::Composer, cx);
+        #[cfg(feature = "bot-keyboards")]
+        let bot_start_bar = vm.show_bot_start.then(|| {
+            div()
+                .id("bot-start-cta")
+                .px(px(14.))
+                .py(px(6.))
+                .bg(NightPalette::surface())
+                .cursor_pointer()
+                .hover(|s| s.bg(NightPalette::surface_hover()))
+                .text_size(Size::small())
+                .text_color(NightPalette::accent_text())
+                .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::BotStart, cx)))
+                .child(tgrs_i18n::t!("composer-bot-start"))
+        });
+        #[cfg(feature = "bot-keyboards")]
+        let reply_kb_panel = vm.reply_keyboard.map(|rows| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .px(px(12.))
+                .py(px(6.))
+                .bg(NightPalette::surface())
+                .children(rows.into_iter().enumerate().map(|(r_idx, row_btns)| {
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .children(row_btns.into_iter().enumerate().map(|(c_idx, label)| {
+                            let send_text = label.clone();
+                            div()
+                                .id(("reply-kb-btn", r_idx * 32 + c_idx))
+                                .flex_1()
+                                .px(px(8.))
+                                .py(px(6.))
+                                .rounded(px(6.))
+                                .bg(NightPalette::surface_elevated())
+                                .hover(|s| s.bg(NightPalette::surface_hover()))
+                                .cursor_pointer()
+                                .text_size(Size::small())
+                                .text_color(NightPalette::text_primary())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.dispatch(
+                                        Action::SendReplyKeyboardButton(send_text.clone()),
+                                        cx,
+                                    );
+                                }))
+                                .child(label)
+                        }))
+                }))
+        });
         let place = self.settings.theme.panels.get(Panel::Composer);
         let (side, size) = (place.side, place.size);
-        div()
+        let wrapper = div()
             .flex()
             .flex_col()
             .children(autocomplete_panel)
             .children(link_preview_bar)
             .children(inline_panel)
-            .children(banner)
-            .child(
-                edged(div(), side)
-                    .min_h(px(size))
-                    .px(px(10.))
-                    .py(px(4.))
-                    .bg(NightPalette::surface())
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .children(left)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
-                                if this.session.composer.text.is_empty() {
-                                    cx.stop_propagation();
-                                    this.dispatch(Action::EditLastOwn, cx);
-                                }
-                            }))
-                            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
-                                this.dispatch(Action::PasteIfNoText, cx);
-                            }))
-                            .on_action(cx.listener(Self::format_composer))
-                            .child(composer(&self.inputs.composer)),
-                    )
-                    .children(right),
-            )
+            .children(banner);
+        #[cfg(feature = "bot-keyboards")]
+        let wrapper = wrapper.children(bot_start_bar).children(reply_kb_panel);
+        wrapper.child(
+            edged(div(), side)
+                .min_h(px(size))
+                .px(px(10.))
+                .py(px(4.))
+                .bg(NightPalette::surface())
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .children(left)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                            if this.session.composer.text.is_empty() {
+                                cx.stop_propagation();
+                                this.dispatch(Action::EditLastOwn, cx);
+                            }
+                        }))
+                        .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                            this.dispatch(Action::PasteIfNoText, cx);
+                        }))
+                        .on_action(cx.listener(Self::format_composer))
+                        .child(composer(&self.inputs.composer)),
+                )
+                .children(right),
+        )
     }
 
     fn render_inline_panel(&mut self, p: InlinePanelVm, cx: &mut Context<Self>) -> Div {

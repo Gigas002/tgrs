@@ -1270,3 +1270,102 @@ fn scheduled_messages_prompt_list_and_local_stash_work() {
     h.act(d.rows[0].action.clone().unwrap());
     assert_eq!(h.session.composer.text, "Draft to stash");
 }
+
+#[cfg(feature = "bot-keyboards")]
+#[test]
+fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
+    use tgrs_core::model::{CallbackAnswer, InlineButton, InlineButtonAction, ReplyMarkup};
+    let mut h = Harness::new();
+
+    // Attach an inline keyboard to message 4 and verify MessageVm exposes it.
+    let kb_msg = MessageEntry::plain(
+        900,
+        TdMessageSender::User(CHAT_ALICE),
+        "Pick an option",
+        1_700_000_000,
+    )
+    .with_reply_markup(Some(ReplyMarkup::InlineKeyboard(vec![vec![
+        InlineButton {
+            text: "Approve".to_owned(),
+            action: InlineButtonAction::Callback(b"approve:1".to_vec()),
+        },
+        InlineButton {
+            text: "Copy".to_owned(),
+            action: InlineButtonAction::CopyText("CODE123".to_owned()),
+        },
+        InlineButton {
+            text: "Open".to_owned(),
+            action: InlineButtonAction::Url("https://telegram.org".to_owned()),
+        },
+    ]])));
+    let last_msg = h.session.message_vm(&kb_msg, false, true, false);
+    assert_eq!(last_msg.inline_keyboard[0].len(), 3);
+    h.session.timeline.messages.push(kb_msg);
+
+    // Pressing Callback emits PressBotCallback and BotCallbackAnswered shows status + opens URL.
+    let fx = h.act(Action::PressInlineButton {
+        message_id: 900,
+        action: InlineButtonAction::Callback(b"approve:1".to_vec()),
+    });
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::PressBotCallback {
+            chat_id: CHAT_ALICE,
+            message_id: 900,
+            data,
+        }] if data == b"approve:1"
+    ));
+    let fx = h.act(Action::Backend(BackendEvent::BotCallbackAnswered(
+        CallbackAnswer {
+            message: Some("Approved!".to_owned()),
+            alert: false,
+            url: Some("https://example.com".to_owned()),
+        },
+    )));
+    assert_eq!(h.session.status.as_ref().unwrap().text, "Approved!");
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::OpenUrl(u)] if u == "https://example.com"
+    ));
+
+    // Pressing CopyText copies to clipboard.
+    let fx = h.act(Action::PressInlineButton {
+        message_id: 900,
+        action: InlineButtonAction::CopyText("CODE123".to_owned()),
+    });
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CopyText(t)] if t == "CODE123"
+    ));
+
+    // One-time ReplyKeyboard appears in ComposerVm and dismisses after pressing a button.
+    let rkb_msg = MessageEntry::plain(
+        901,
+        TdMessageSender::User(CHAT_ALICE),
+        "Choose reply",
+        1_700_000_010,
+    )
+    .with_reply_markup(Some(ReplyMarkup::ReplyKeyboard {
+        rows: vec![vec!["Yes".to_owned(), "No".to_owned()]],
+        one_time: true,
+        placeholder: String::new(),
+    }));
+    h.session.timeline.messages.push(rkb_msg);
+    assert_eq!(
+        h.session.composer_vm().reply_keyboard,
+        Some(vec![vec!["Yes".to_owned(), "No".to_owned()]])
+    );
+    let fx = h.act(Action::SendReplyKeyboardButton("Yes".to_owned()));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { text, .. }] if text == "Yes"
+    ));
+    assert!(h.session.composer_vm().reply_keyboard.is_none());
+
+    // BotStart sends /start.
+    let fx = h.act(Action::BotStart);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { text, .. }] if text == "/start"
+    ));
+}

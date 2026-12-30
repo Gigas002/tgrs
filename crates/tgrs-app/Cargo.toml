@@ -47,6 +47,8 @@ timed-ttl = ["tgrs-client/timed-ttl"]
 contacts = ["tgrs-client/contacts"]
 # Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
 scheduled-messages = ["tgrs-client/scheduled-messages"]
+# Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
+bot-keyboards = ["tgrs-client/bot-keyboards"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }

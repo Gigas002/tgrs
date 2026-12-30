@@ -658,6 +658,15 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         message_ids: Vec<i64>,
     ) -> BoxFuture<'_, Result<(), ClientError>>;
 
+    /// Presses a bot inline keyboard callback button and returns the bot's answer.
+    #[cfg(feature = "bot-keyboards")]
+    fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>>;
+
     /// Downloads one chunk of `file_id` starting at `offset`.
     fn download_file_chunk(
         &self,
@@ -1201,6 +1210,15 @@ impl MtprotoTransport for UnwiredTransport {
         _chat_id: i64,
         _message_ids: Vec<i64>,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "bot-keyboards")]
+    fn get_bot_callback_answer(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+        _data: Vec<u8>,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn download_file_chunk(

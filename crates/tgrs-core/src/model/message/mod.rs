@@ -755,6 +755,8 @@ pub struct MessageEntry {
     media_album_id: Option<i64>,
     /// Shared contact card attached to this message, if any.
     contact: Option<Box<super::contact::MessageContact>>,
+    /// Bot inline or reply keyboard attached to this message, if any.
+    reply_markup: Option<Box<super::bot::ReplyMarkup>>,
 }
 
 impl MessageEntry {
@@ -776,6 +778,7 @@ impl MessageEntry {
             expires_at: None,
             media_album_id: None,
             contact: None,
+            reply_markup: None,
         }
     }
 
@@ -810,6 +813,7 @@ impl MessageEntry {
             expires_at: None,
             media_album_id: None,
             contact: None,
+            reply_markup: None,
         }
     }
 
@@ -822,6 +826,17 @@ impl MessageEntry {
     /// Shared contact card attached to this message, if any.
     pub fn contact(&self) -> Option<&super::contact::MessageContact> {
         self.contact.as_deref()
+    }
+
+    /// Attaches a bot inline or reply keyboard markup to this message entry.
+    pub fn with_reply_markup(mut self, markup: Option<super::bot::ReplyMarkup>) -> Self {
+        self.reply_markup = markup.map(Box::new);
+        self
+    }
+
+    /// Bot inline or reply keyboard markup attached to this message, if any.
+    pub fn reply_markup(&self) -> Option<&super::bot::ReplyMarkup> {
+        self.reply_markup.as_deref()
     }
 
     /// Attaches a grouped media album identifier (`grouped_id` / `media_album_id`).
@@ -1107,6 +1122,7 @@ impl MessageEntry {
             expires_at: None,
             media_album_id: None,
             contact: None,
+            reply_markup: None,
         }
     }
 

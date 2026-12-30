@@ -210,6 +210,9 @@ pub struct MessageVm {
     pub bare_link: Option<(String, String)>,
     /// The reactions.
     pub reactions: Vec<ReactionVm>,
+    /// Inline bot keyboard button rows rendered beneath this message bubble.
+    #[cfg(feature = "bot-keyboards")]
+    pub inline_keyboard: Vec<Vec<tgrs_core::model::InlineButton>>,
     /// `edited 12:30 ✓✓`.
     pub meta: String,
     /// `edited 12:30`, with the time of day however old it is.
@@ -644,6 +647,11 @@ impl Session {
                     chosen: r.chosen,
                 })
                 .collect(),
+            #[cfg(feature = "bot-keyboards")]
+            inline_keyboard: match msg.reply_markup() {
+                Some(tgrs_core::model::ReplyMarkup::InlineKeyboard(rows)) => rows.clone(),
+                _ => Vec::new(),
+            },
             meta,
             time: clock,
             read,

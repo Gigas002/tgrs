@@ -4307,6 +4307,33 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "bot-keyboards")]
+    fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::messages::BotCallbackAnswer::Answer(ans) = client
+                .invoke(&tl::functions::messages::GetBotCallbackAnswer {
+                    game: false,
+                    peer: self.resolve_input_peer(chat_id),
+                    msg_id: message_id as i32,
+                    data: Some(data),
+                    password: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(tgrs_core::model::CallbackAnswer {
+                message: ans.message,
+                alert: ans.alert,
+                url: ans.url,
+            })
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,
@@ -5701,6 +5728,70 @@ fn self_destructing_label(media: &tl::enums::MessageMedia) -> Option<&'static st
     })
 }
 
+/// Converts a Telegram TL [`tl::enums::ReplyMarkup`] into a backend-neutral [`tgrs_core::model::ReplyMarkup`].
+fn reply_markup_from_tl(markup: &tl::enums::ReplyMarkup) -> Option<tgrs_core::model::ReplyMarkup> {
+    use tgrs_core::model::{InlineButton, InlineButtonAction, ReplyMarkup};
+    match markup {
+        tl::enums::ReplyMarkup::ReplyInlineMarkup(inline) => {
+            let rows = inline
+                .rows
+                .iter()
+                .map(|tl::enums::KeyboardInlineButtonRow::Row(row)| {
+                    row.buttons
+                        .iter()
+                        .filter_map(|tl::enums::KeyboardInlineButton::Button(btn)| {
+                            let action = match &btn.r#type {
+                                tl::enums::InlineButtonType::Callback(cb) => {
+                                    InlineButtonAction::Callback(cb.data.clone())
+                                }
+                                tl::enums::InlineButtonType::Url(u) => {
+                                    InlineButtonAction::Url(u.url.clone())
+                                }
+                                tl::enums::InlineButtonType::Copy(c) => {
+                                    InlineButtonAction::CopyText(c.copy_text.clone())
+                                }
+                                tl::enums::InlineButtonType::SwitchInline(si) => {
+                                    InlineButtonAction::SwitchInline {
+                                        query: si.query.clone(),
+                                        same_peer: si.same_peer,
+                                    }
+                                }
+                                _ => return None,
+                            };
+                            Some(InlineButton {
+                                text: btn.text.clone(),
+                                action,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .filter(|row| !row.is_empty())
+                .collect::<Vec<_>>();
+            (!rows.is_empty()).then_some(ReplyMarkup::InlineKeyboard(rows))
+        }
+        tl::enums::ReplyMarkup::ReplyKeyboardMarkup(kb) => {
+            let rows = kb
+                .rows
+                .iter()
+                .map(|tl::enums::KeyboardButtonRow::Row(row)| {
+                    row.buttons
+                        .iter()
+                        .map(|tl::enums::KeyboardButton::Button(b)| b.text.clone())
+                        .collect::<Vec<_>>()
+                })
+                .filter(|row| !row.is_empty())
+                .collect::<Vec<_>>();
+            (!rows.is_empty()).then_some(ReplyMarkup::ReplyKeyboard {
+                rows,
+                one_time: kb.single_use,
+                placeholder: kb.placeholder.clone().unwrap_or_default(),
+            })
+        }
+        tl::enums::ReplyMarkup::ReplyKeyboardHide(_) => Some(ReplyMarkup::RemoveKeyboard),
+        tl::enums::ReplyMarkup::ReplyKeyboardForceReply(_) => None,
+    }
+}
+
 fn message_from_tl(
     msg: &tl::enums::Message,
     fallback_chat_id: Option<i64>,
@@ -5850,6 +5941,9 @@ fn message_from_tl(
             };
             if let Some(grouped_id) = m.grouped_id {
                 entry = entry.with_media_album_id(Some(grouped_id));
+            }
+            if let Some(markup) = m.reply_markup.as_ref().and_then(reply_markup_from_tl) {
+                entry = entry.with_reply_markup(Some(markup));
             }
             if let Some(tl::enums::MessageReplyHeader::Header(rh)) = &m.reply_to
                 && let Some(reply_id) = rh.reply_to_msg_id

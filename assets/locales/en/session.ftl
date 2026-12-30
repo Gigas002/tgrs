@@ -357,6 +357,7 @@ drawer-stash = Message Stash
 drawer-stash-hint = Saved local drafts ready to restore
 drawer-stash-empty = No stashed drafts
 drawer-stash-delete = Remove
+composer-bot-start = Start bot (/start)
 
 ## message
 

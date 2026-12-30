@@ -3,6 +3,8 @@
 pub mod activity;
 /// Messages that should alert the user.
 pub mod alert;
+/// Bot inline/reply keyboards and callback answers.
+pub mod bot;
 /// Chat list rows and chat kinds.
 pub mod chat;
 pub mod chat_command;
@@ -46,6 +48,7 @@ mod tests;
 
 pub use activity::{ACTIVITY_TIMEOUT, ActivityKind, ChatActivity, activity_text};
 pub use alert::MessageAlert;
+pub use bot::{BotCommandInfo, CallbackAnswer, InlineButton, InlineButtonAction, ReplyMarkup};
 pub use chat::{
     BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, ChatFolderFilter, ChatKind,
     ChatListEntry, ChatPeerKind, ChatPosition, ChatRecord, ChatState, OrderedChat, PinMoveError,

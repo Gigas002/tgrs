@@ -45,6 +45,8 @@ schedule-failed = Schedule error: { $error }
 schedule-invalid-input = Enter +15m, +2h, HH:MM, YYYY-MM-DD HH:MM, or online
 stash-saved = Draft saved to stash
 stash-restored = Draft restored from stash
+bot-callback-failed = Bot callback error: { $error }
+bot-copied-text = Copied button text
 
 ## chats
 

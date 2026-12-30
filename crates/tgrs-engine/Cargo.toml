@@ -22,6 +22,8 @@ timed-ttl = []
 contacts = []
 # Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
 scheduled-messages = []
+# Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
+bot-keyboards = []
 
 [dependencies]
 base64.workspace = true

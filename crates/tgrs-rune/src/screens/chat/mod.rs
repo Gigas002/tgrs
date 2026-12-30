@@ -390,6 +390,25 @@ impl TelegramApp {
             let reactions = row().flex_wrap().gap(4.0).children(reactions);
             parts.push(reactions.key("reactions"));
         }
+        #[cfg(feature = "bot-keyboards")]
+        if !m.inline_keyboard.is_empty() {
+            let mut kb = col().gap(4.0);
+            for (r_idx, btn_row) in m.inline_keyboard.iter().enumerate() {
+                let mut r = row().gap(4.0).key(format!("ikb-r-{r_idx}"));
+                for (c_idx, btn) in btn_row.iter().enumerate() {
+                    r = r.child(
+                        chip_with_icon(None, btn.text.clone(), false)
+                            .key(format!("ikb-{r_idx}-{c_idx}"))
+                            .on_press(run(Action::PressInlineButton {
+                                message_id: m.id,
+                                action: btn.action.clone(),
+                            })),
+                    );
+                }
+                kb = kb.child(r);
+            }
+            parts.push(kb.key("inline-keyboard"));
+        }
         parts.push(meta(m).key("meta"));
         parts
     }

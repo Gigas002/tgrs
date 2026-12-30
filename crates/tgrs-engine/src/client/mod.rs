@@ -2580,6 +2580,32 @@ impl Requests {
             )
             .await
     }
+
+    /// Presses a bot inline keyboard callback button and returns the bot's answer.
+    #[cfg(feature = "bot-keyboards")]
+    pub async fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> Result<tgrs_core::model::CallbackAnswer, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getBotCallbackAnswer",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    let payload = data.clone();
+                    async move {
+                        t.get_bot_callback_answer(chat_id, message_id, payload)
+                            .await
+                    }
+                },
+            )
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

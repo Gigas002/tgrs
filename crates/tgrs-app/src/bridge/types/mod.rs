@@ -432,6 +432,16 @@ pub enum BackendCommand {
         /// Message ids.
         message_ids: Vec<i64>,
     },
+    /// Press a bot inline keyboard callback button.
+    #[cfg(feature = "bot-keyboards")]
+    PressBotCallback {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Opaque callback payload bytes.
+        data: Vec<u8>,
+    },
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -668,4 +678,7 @@ pub enum BackendEvent {
         /// Loaded scheduled messages.
         messages: Vec<tgrs_core::model::ScheduledMessageEntry>,
     },
+    /// Answer returned by a bot callback query.
+    #[cfg(feature = "bot-keyboards")]
+    BotCallbackAnswered(tgrs_core::model::CallbackAnswer),
 }

@@ -105,6 +105,67 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
     .with_forward_origin(forward_origin)
     .with_media_album_id((message.media_album_id != 0).then_some(message.media_album_id))
     .with_contact(contact)
+    .with_reply_markup(message.reply_markup.as_ref().and_then(reply_markup_from_td))
+}
+
+fn reply_markup_from_td(
+    markup: &tdlib_rs::enums::ReplyMarkup,
+) -> Option<tgrs_core::model::ReplyMarkup> {
+    use tdlib_rs::enums::{InlineKeyboardButtonType, ReplyMarkup as TdMarkup, TargetChat};
+    use tgrs_core::model::{InlineButton, InlineButtonAction, ReplyMarkup};
+    match markup {
+        TdMarkup::InlineKeyboard(kb) => {
+            let rows = kb
+                .rows
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .filter_map(|btn| {
+                            let action = match &btn.r#type {
+                                InlineKeyboardButtonType::Callback(cb) => {
+                                    InlineButtonAction::Callback(cb.data.as_bytes().to_vec())
+                                }
+                                InlineKeyboardButtonType::Url(u) => {
+                                    InlineButtonAction::Url(u.url.clone())
+                                }
+                                InlineKeyboardButtonType::CopyText(c) => {
+                                    InlineButtonAction::CopyText(c.text.clone())
+                                }
+                                InlineKeyboardButtonType::SwitchInline(si) => {
+                                    InlineButtonAction::SwitchInline {
+                                        query: si.query.clone(),
+                                        same_peer: matches!(si.target_chat, TargetChat::Current),
+                                    }
+                                }
+                                _ => return None,
+                            };
+                            Some(InlineButton {
+                                text: btn.text.clone(),
+                                action,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .filter(|r| !r.is_empty())
+                .collect::<Vec<_>>();
+            (!rows.is_empty()).then_some(ReplyMarkup::InlineKeyboard(rows))
+        }
+        TdMarkup::ShowKeyboard(kb) => {
+            let rows = kb
+                .rows
+                .iter()
+                .map(|row| row.iter().map(|b| b.text.clone()).collect::<Vec<_>>())
+                .filter(|r| !r.is_empty())
+                .collect::<Vec<_>>();
+            (!rows.is_empty()).then_some(ReplyMarkup::ReplyKeyboard {
+                rows,
+                one_time: kb.one_time,
+                placeholder: kb.input_field_placeholder.clone(),
+            })
+        }
+        TdMarkup::RemoveKeyboard(_) => Some(ReplyMarkup::RemoveKeyboard),
+        TdMarkup::ForceReply(_) => None,
+    }
 }
 
 /// Replaces a [`MessageEntry`]'s content from a TDLib [`MessageContent`].
