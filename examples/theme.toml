@@ -544,7 +544,7 @@
 # How floating notices come and go: pop (at once) or fade.
 # notices = "pop"
 
-# What is in the menus (tgrs-rune only).
+# What is in the menus (not in tgrs-xilem).
 # [menus]
 # The main menu: page (like Settings) or drawer (from the left edge of the window).
 # main = "page"

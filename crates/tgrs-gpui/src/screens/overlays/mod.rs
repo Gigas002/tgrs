@@ -67,7 +67,7 @@ fn secondary(text: impl Into<SharedString>) -> Div {
 }
 
 /// The picture of a profile, `size` wide.
-fn face(p: &ProfileHeaderVm, size: f32) -> Div {
+pub(super) fn face(p: &ProfileHeaderVm, size: f32) -> Div {
     let face = Avatar {
         face: Face::of(p.avatar.clone(), p.initials.clone()),
         colors: NightPalette::picture(color_seed(p.chat_id)),

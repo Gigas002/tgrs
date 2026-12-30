@@ -5,6 +5,7 @@ mod buttons;
 pub mod chat;
 pub mod composer;
 pub mod context_menu;
+pub mod main_menu;
 pub mod overlays;
 pub mod sidebar;
 

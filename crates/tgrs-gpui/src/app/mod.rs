@@ -123,6 +123,7 @@ const PARTS: &[Part] = &[
     Part::OwnIcons,
     Part::SenderNames,
     Part::Pictures,
+    Part::Menus,
     Part::Profile,
     Part::ProfileIds,
 ];
@@ -750,6 +751,7 @@ impl Render for TelegramApp {
             self.render_auth_screen(window, cx)
         };
         let countries = self.country_box(window.viewport_size().height, window, cx);
+        let main_menu = self.render_main_menu(cx);
         let modal = self.render_modal_overlay(window, cx);
         let toasts = [ToastAt::Window, ToastAt::Middle]
             .map(|there| self.render_status_toast(there, viewport_width));
@@ -814,6 +816,7 @@ impl Render for TelegramApp {
             .children(under)
             .children(corner)
             .children(countries)
+            .children(main_menu)
             .children(modal)
             .children(toasts.into_iter().flatten())
             .children(ctx_menu)
