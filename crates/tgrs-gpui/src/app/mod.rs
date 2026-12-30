@@ -43,6 +43,7 @@ use tgrs_assets::Icon;
 use tgrs_client::{ConnectionState, store::Store};
 use tgrs_gpui_ui::{
     atoms::{
+        notice::notice,
         picture,
         qr_code::{Plate, disc, qr_code},
         spinner::{spinner_around, waiting},
@@ -657,14 +658,6 @@ impl TelegramApp {
         let panels = &self.settings.theme.panels;
         let toast = self.session.status_toast(panels, window_width);
         let (_, status) = toast.filter(|(at, _)| *at == there)?;
-        let (bg, fg) = if status.is_error {
-            (NightPalette::danger(), NightPalette::on_accent())
-        } else {
-            (
-                NightPalette::surface_elevated(),
-                NightPalette::text_primary(),
-            )
-        };
         Some(
             gpui::deferred(
                 div()
@@ -676,19 +669,8 @@ impl TelegramApp {
                     .items_center()
                     .flex()
                     .justify_center()
-                    .child(
-                        div()
-                            .px(px(14.))
-                            .py(px(8.))
-                            .rounded(Size::pill())
-                            .bg(bg)
-                            .border_1()
-                            .border_color(NightPalette::popover_border())
-                            .shadow_md()
-                            .text_size(Size::small())
-                            .text_color(fg)
-                            .child(status.text.clone()),
-                    ),
+                    .px(px(13.))
+                    .child(notice(status.text.clone(), status.is_error)),
             )
             .priority(2)
             .into_any_element(),

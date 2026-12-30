@@ -225,6 +225,12 @@ sizes! {
     unread_bar_top = "unreadBar.marginTop",
     /// Under it.
     unread_bar_bottom = "unreadBar.marginBottom",
+    /// Corners of a floating notice.
+    toast_radius = "toast.radius",
+    /// At the sides of its text.
+    toast_x = "toast.paddingX",
+    /// Over and under its text.
+    toast_y = "toast.paddingY",
 }
 
 fn sizes() -> Sizes {

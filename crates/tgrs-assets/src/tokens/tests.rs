@@ -145,7 +145,6 @@ const GPUI_LATER: &[&str] = &[
     "profile.",
     "quote.",
     "reaction.",
-    "toast.",
 ];
 
 /// What tgrs-xilem doesn't draw yet (M9).
