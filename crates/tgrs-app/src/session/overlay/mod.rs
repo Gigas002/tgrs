@@ -325,10 +325,6 @@ pub enum Overlay {
     ProfileQr {
         /// Target profile URL.
         link: String,
-        /// Crisp PNG bytes (when `media-preview` is enabled).
-        qr_png: Vec<u8>,
-        /// Unicode block-art QR lines usable across all GUIs and TUI.
-        qr_lines: Vec<String>,
     },
     /// Edit own birthday, linked personal channel, and profile accent color.
     #[cfg(feature = "extended-profile")]

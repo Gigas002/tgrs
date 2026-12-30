@@ -9,6 +9,7 @@ pub mod logger;
 pub mod media;
 pub mod notifier;
 pub mod photo;
+pub mod qr;
 pub mod session;
 pub mod settings;
 pub mod theme;

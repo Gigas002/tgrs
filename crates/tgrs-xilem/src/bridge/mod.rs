@@ -5,7 +5,6 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-use qrcode::{Color as QrColor, QrCode};
 use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 #[cfg(feature = "media-preview")]
 use xilem::{Blob, ImageFormat, peniko::ImageData};
@@ -98,13 +97,6 @@ fn decode_whole(path: PathBuf, proxy: MessageProxy<XEvent>) {
 #[cfg(not(feature = "media-preview"))]
 fn decode_whole(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
 
-/// The sign-in QR code of `link` as SVG markup.
-pub fn qr_svg(link: &str) -> String {
-    QrCode::new(link.as_bytes())
-        .map(|code| render_qr_svg(&code))
-        .unwrap_or_default()
-}
-
 /// A base64 JPEG minithumbnail as a brush.
 #[cfg(feature = "media-preview")]
 pub fn decode_minithumbnail(b64: &str) -> Option<ImageBrush> {
@@ -117,25 +109,6 @@ pub fn decode_minithumbnail(b64: &str) -> Option<ImageBrush> {
 #[cfg(not(feature = "media-preview"))]
 pub fn decode_minithumbnail(_b64: &str) -> Option<ImageBrush> {
     None
-}
-
-fn render_qr_svg(code: &QrCode) -> String {
-    use std::fmt::Write as _;
-
-    let width = code.width();
-    let quiet = 4usize;
-    let total = width + quiet * 2;
-    let mut path = String::with_capacity(width * width * 8);
-    for (idx, color) in code.to_colors().into_iter().enumerate() {
-        if color == QrColor::Dark {
-            let x = (idx % width) + quiet;
-            let y = (idx / width) + quiet;
-            let _ = write!(path, "M{x} {y}h1v1h-1z");
-        }
-    }
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" shape-rendering="crispEdges"><rect width="{total}" height="{total}" fill="#FFFFFF"/><path d="{path}" fill="#0E1621"/></svg>"##
-    )
 }
 
 #[cfg(feature = "media-preview")]

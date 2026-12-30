@@ -4,7 +4,7 @@ use tgrs_core::countries;
 use tgrs_i18n::t;
 
 use crate::{
-    bridge::AuthPrompt,
+    qr::Qr,
     session::{Session, auth::AuthStep},
 };
 
@@ -67,8 +67,8 @@ pub struct AuthVm {
     pub phone_button: Option<&'static str>,
     /// Offer resending the verification code via SMS.
     pub resend_button: Option<&'static str>,
-    /// The QR code: the `tg://login` link and its PNG.
-    pub qr: Option<(String, Vec<u8>)>,
+    /// The QR code of the `tg://login` link.
+    pub qr: Option<Qr>,
     /// Country selector and formatted phone preview (Phone step only).
     pub country: Option<CountryPickerVm>,
     /// Still connecting: show a spinner, no form.
@@ -178,15 +178,6 @@ impl Session {
             }
         });
 
-        let qr = if step == AuthStep::Qr {
-            match &self.auth.prompt {
-                AuthPrompt::QrCode { link, qr_png } => Some((link.clone(), qr_png.clone())),
-                _ => None,
-            }
-        } else {
-            None
-        };
-
         AuthVm {
             title,
             hint,
@@ -209,7 +200,7 @@ impl Session {
             resend_button: (step == AuthStep::Code
                 && details.code.as_ref().is_some_and(|c| c.by_app))
             .then_some(t!("auth-resend-sms")),
-            qr,
+            qr: self.qr().filter(|_| step == AuthStep::Qr).cloned(),
             country,
             connecting: step == AuthStep::Connecting,
             notice: t!("auth-unofficial-notice"),

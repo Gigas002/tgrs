@@ -9,6 +9,7 @@ use std::{
 
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    qr::Qr,
     session::{
         Action, Input, Session, SessionConfig, SystemClock,
         shortcuts::{ComposerKey, apply_composer_format, format_all},
@@ -139,7 +140,7 @@ pub struct AppState {
     minithumbnails: HashMap<i64, ImageBrush>,
     /// The picture behind the messages, once it is decoded.
     pub background: Option<ImageBrush>,
-    qr: Option<(String, Arc<QrTree>)>,
+    qr: Option<(Qr, Arc<QrTree>)>,
 }
 
 impl xilem::AppState for AppState {
@@ -364,11 +365,11 @@ impl AppState {
         Some(brush)
     }
 
-    /// The sign-in QR code for `link`, drawn once per link.
-    pub fn qr_tree(&mut self, link: &str) -> Option<Arc<QrTree>> {
-        if self.qr.as_ref().is_none_or(|(l, _)| l != link) {
-            let tree = tgrs_xilem_ui::icons::parse_svg_tree(&crate::bridge::qr_svg(link))?;
-            self.qr = Some((link.to_owned(), tree));
+    /// The picture of `qr`, made once.
+    pub fn qr_tree(&mut self, qr: &Qr) -> Option<Arc<QrTree>> {
+        if self.qr.as_ref().is_none_or(|(of, _)| of != qr) {
+            let tree = tgrs_xilem_ui::icons::parse_svg_tree(&qr.svg())?;
+            self.qr = Some((qr.clone(), tree));
         }
         self.qr.as_ref().map(|(_, t)| Arc::clone(t))
     }

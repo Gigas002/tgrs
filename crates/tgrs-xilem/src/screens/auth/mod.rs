@@ -34,7 +34,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
     let qr = vm
         .qr
         .as_ref()
-        .map(|(link, _)| (state.qr_tree(link), link.clone()));
+        .map(|qr| (state.qr_tree(qr), qr.link().to_owned()));
     let input = state.session.auth.input.clone();
     let secondary = state.session.auth.secondary.clone();
     let country_query = state.session.auth.country_query.clone();

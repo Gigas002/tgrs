@@ -85,7 +85,6 @@ fn qr_refresh_does_not_kick_user_off_phone_entry() {
     let mut s = state(
         AuthPrompt::QrCode {
             link: "tg://login?token=1".into(),
-            qr_png: vec![1],
         },
         "",
         "",
@@ -94,7 +93,6 @@ fn qr_refresh_does_not_kick_user_off_phone_entry() {
     s.set_input("+1555".into());
     s.set_prompt(AuthPrompt::QrCode {
         link: "tg://login?token=2".into(),
-        qr_png: vec![2],
     });
     assert_eq!(s.step(), AuthStep::Phone);
     assert_eq!(s.input, "+1555");
@@ -121,7 +119,6 @@ fn password_preserves_spaces_and_auth_debug_redacts_secrets() {
         "{:?}",
         AuthPrompt::QrCode {
             link: "tg://login?token=SECRET_QR_TOKEN".into(),
-            qr_png: vec![1, 2, 3],
         }
     );
     assert!(

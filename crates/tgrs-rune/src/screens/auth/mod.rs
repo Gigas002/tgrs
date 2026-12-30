@@ -1,6 +1,8 @@
 //! The multi-step sign-in screen (welcome, QR code, phone with country picker, codes,
 //! password, registration), drawn from the session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
+use std::sync::Arc;
+
 use rune::{Color, El, ScrollSpec, col, el, row};
 use tgrs_app::session::{Action, Input, view_model::auth::CountryPickerVm};
 use tgrs_assets::Icon;
@@ -58,8 +60,8 @@ impl TelegramApp {
                     .on_press(run(Action::AuthStart)),
             );
         }
-        if let Some((_, png)) = vm.qr.filter(|(_, png)| !png.is_empty())
-            && let Some(code) = self.image(png)
+        if let Some(qr) = vm.qr
+            && let Some(code) = self.image(Arc::clone(qr.bmp()))
         {
             let code = contain(code.pixels(), QR, QR, 0.0);
             let white = el().padding(10.0).radius(12.0).fill(Color::WHITE);

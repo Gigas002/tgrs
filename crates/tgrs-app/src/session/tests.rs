@@ -1402,11 +1402,12 @@ fn extended_profile_web_sessions_qr_birthday_accent_and_phone_mask_work() {
         [BackendCommand::DisconnectWebSession(99)]
     ));
 
-    // Profile QR drawer generates non-empty QR lines and copy action.
+    // The profile's QR code is of the link under the heading, and goes with it.
     h.act(Action::Open(Open::ProfileQr(CHAT_ALICE)));
     let d = h.session.drawer_vm().unwrap();
-    assert!(!d.lines.is_empty());
-    assert!(!d.subtitle.is_empty());
+    assert_eq!(d.qr.unwrap().link(), d.subtitle);
+    h.act(Action::CloseOverlay);
+    assert_eq!(h.session.qr(), None);
 
     // Extended profile editor parses birthday and dispatches UpdateBirthday.
     h.act(Action::Open(Open::ExtendedProfileEditor));

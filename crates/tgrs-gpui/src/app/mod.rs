@@ -23,6 +23,7 @@ use gpui_component::{
 };
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    qr::Qr,
     session::{
         Action, Effects, Input, Session, SessionConfig, SystemClock,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
@@ -162,7 +163,7 @@ pub struct TelegramApp {
     placeholders: HashMap<Input, String>,
     auth_secret: bool,
     ctrl_enter_send: bool,
-    qr: Option<(String, Arc<Image>)>,
+    qr: Option<(Qr, Arc<Image>)>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
     /// The open menu, where it was opened, and what closes it.
@@ -448,16 +449,16 @@ impl TelegramApp {
         Some(img)
     }
 
-    /// The sign-in QR code's picture, decoded once per link.
-    pub(crate) fn qr_image(&mut self, link: &str, png: &[u8]) -> Option<Arc<Image>> {
-        if png.is_empty() {
-            return None;
+    /// The picture of `qr`, made once.
+    pub(crate) fn qr_image(&mut self, qr: &Qr) -> Arc<Image> {
+        match &self.qr {
+            Some((of, image)) if of == qr => image.clone(),
+            _ => {
+                let image = Arc::new(Image::from_bytes(ImageFormat::Bmp, qr.bmp().to_vec()));
+                self.qr = Some((qr.clone(), image.clone()));
+                image
+            }
         }
-        if self.qr.as_ref().is_none_or(|(l, _)| l != link) {
-            let img = Arc::new(Image::from_bytes(ImageFormat::Png, png.to_vec()));
-            self.qr = Some((link.to_owned(), img));
-        }
-        self.qr.as_ref().map(|(_, img)| img.clone())
     }
 
     /// Persistent banner shown while connecting, reconnecting, or catching up on updates.

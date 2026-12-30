@@ -9,9 +9,6 @@ use std::{
     time::Duration,
 };
 
-#[cfg(feature = "media-preview")]
-use qrcode::Color as QrColor;
-use qrcode::QrCode;
 use tgrs_client::{
     Authenticator, ConnectionState, Detour, Login, LoginDetails, Unattended, store::Store,
 };
@@ -280,14 +277,10 @@ impl Authenticator for ChannelAuthenticator {
 
     fn confirm_link(&mut self, link: &str) {
         self.shows_qr = true;
-        let qr_png = QrCode::new(link.as_bytes())
-            .map(|code| render_qr_png(&code))
-            .unwrap_or_default();
         let _ = self
             .ev_tx
             .send(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
                 link: link.to_owned(),
-                qr_png,
             }));
     }
 
@@ -296,40 +289,6 @@ impl Authenticator for ChannelAuthenticator {
             let _ = self.ev_tx.send(BackendEvent::AuthError(message.to_owned()));
         }
     }
-}
-
-/// Renders a crisp high-DPI PNG of `code` (4-module white quiet zone, `#0E1621` modules).
-pub(crate) fn render_qr_png(code: &QrCode) -> Vec<u8> {
-    #[cfg(feature = "media-preview")]
-    {
-        let width = code.width();
-        let quiet = 4usize;
-        let scale = 8usize;
-        let total = (width + quiet * 2) * scale;
-        let mut img =
-            image::RgbImage::from_pixel(total as u32, total as u32, image::Rgb([0xFF, 0xFF, 0xFF]));
-        for (idx, color) in code.to_colors().into_iter().enumerate() {
-            if color == QrColor::Dark {
-                let mx = (idx % width) + quiet;
-                let my = (idx / width) + quiet;
-                for dy in 0..scale {
-                    for dx in 0..scale {
-                        img.put_pixel(
-                            (mx * scale + dx) as u32,
-                            (my * scale + dy) as u32,
-                            image::Rgb([0x0E, 0x16, 0x21]),
-                        );
-                    }
-                }
-            }
-        }
-        let mut bytes = std::io::Cursor::new(Vec::new());
-        if img.write_to(&mut bytes, image::ImageFormat::Png).is_ok() {
-            return bytes.into_inner();
-        }
-    }
-    let _ = code;
-    Vec::new()
 }
 
 async fn run_live_backend(

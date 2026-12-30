@@ -18,6 +18,7 @@ use tgrs_assets::Icon;
 use crate::{
     bridge::BackendCommand,
     photo::can_send_as_photo,
+    qr::Qr,
     session::{
         Action, ChatOp, MessageOp, Open, Session,
         overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
@@ -233,6 +234,8 @@ pub struct DrawerVm {
     pub lines: Vec<String>,
     /// Render [`Self::lines`] in a monospace font (e.g. Unicode QR codes).
     pub monospace_lines: bool,
+    /// A QR code, above everything else.
+    pub qr: Option<Qr>,
     /// What is done to the whole list, above it (`Clear finished`).
     pub bulk: Option<DrawerRow>,
     /// The rows.
@@ -256,6 +259,7 @@ impl DrawerVm {
             input: None,
             notice: None,
             lines: Vec::new(),
+            qr: None,
             monospace_lines: false,
             bulk: None,
             rows: Vec::new(),
@@ -1334,10 +1338,11 @@ impl Session {
                 d
             }
             #[cfg(feature = "extended-profile")]
-            Overlay::ProfileQr { link, qr_lines, .. } => {
+            Overlay::ProfileQr { link } => {
                 let mut d = DrawerVm::titled(t!("drawer-profile-qr"));
                 d.subtitle = link.clone();
-                d.lines = qr_lines.clone();
+                d.qr = self.qr().cloned();
+                d.lines = self.qr().map(Qr::lines).unwrap_or_default();
                 d.monospace_lines = true;
                 d.rows.push(DrawerRow::with_icon(
                     Icon::Link,

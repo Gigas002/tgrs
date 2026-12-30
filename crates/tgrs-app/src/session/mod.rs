@@ -41,8 +41,9 @@ use self::{
     view_model::layout::{NarrowPane, PanelLayout},
 };
 use crate::{
-    bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, Panel, ReportRequest},
     notifier::window_title,
+    qr::Qr,
     settings::{Media as MediaSettings, SharedSettings},
     theme::{panels::Panel as ThemePanel, watch::Change},
 };
@@ -755,6 +756,8 @@ pub struct Session {
     pub unread: i32,
     /// Runtime panel widths and adaptive narrow-window navigation state.
     pub layout: PanelLayout,
+    /// The QR code on the screen, made again only when it shows something else.
+    qr: Option<Qr>,
     /// When `Some(message_id)`, the next picked file replaces that message's media instead of sending new files.
     pending_replace_media: Option<i64>,
     /// The [`Action::Confirm`] asked once.
@@ -814,6 +817,7 @@ impl Session {
             connection_state: tgrs_client::ConnectionState::Connected,
             unread: 0,
             layout: PanelLayout::default(),
+            qr: None,
             pending_replace_media: None,
             armed: None,
             #[cfg(feature = "scheduled-messages")]
@@ -931,8 +935,34 @@ impl Session {
         self.config
     }
 
+    /// The QR code of the link that is shown: to sign in, or of a profile.
+    pub fn qr(&self) -> Option<&Qr> {
+        self.qr.as_ref()
+    }
+
+    fn follow_qr(&mut self) {
+        let link = match (&self.overlay, &self.auth.prompt) {
+            #[cfg(feature = "extended-profile")]
+            (Overlay::ProfileQr { link }, _) => link,
+            (_, AuthPrompt::QrCode { link }) => link,
+            _ => {
+                self.qr = None;
+                return;
+            }
+        };
+        if self.qr.as_ref().is_none_or(|qr| !qr.is_of(link, false)) {
+            self.qr = Qr::new(link, false);
+        }
+    }
+
     /// Applies an action.
     pub fn update(&mut self, action: Action) -> Effects {
+        let fx = self.apply(action);
+        self.follow_qr();
+        fx
+    }
+
+    fn apply(&mut self, action: Action) -> Effects {
         let mut fx = Effects::default();
         let armed = match &action {
             // Something happening in the background isn't a change of mind
@@ -3203,24 +3233,7 @@ impl Session {
                     .and_then(|p| p.usernames.first().cloned())
                     .map(|u| format!("https://t.me/{u}"))
                     .unwrap_or_else(|| format!("tg://user?id={target_chat_id}"));
-                let (qr_png, qr_lines) = qrcode::QrCode::new(link.as_bytes())
-                    .map(|code| {
-                        let png = crate::bridge::live::render_qr_png(&code);
-                        let lines = code
-                            .render::<qrcode::render::unicode::Dense1x2>()
-                            .quiet_zone(true)
-                            .build()
-                            .lines()
-                            .map(str::to_owned)
-                            .collect();
-                        (png, lines)
-                    })
-                    .unwrap_or_default();
-                self.overlay = Overlay::ProfileQr {
-                    link,
-                    qr_png,
-                    qr_lines,
-                };
+                self.overlay = Overlay::ProfileQr { link };
             }
             #[cfg(feature = "extended-profile")]
             Open::ExtendedProfileEditor => {

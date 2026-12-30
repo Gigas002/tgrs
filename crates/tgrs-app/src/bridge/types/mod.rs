@@ -23,8 +23,6 @@ pub enum AuthPrompt {
     QrCode {
         /// `tg://login?token=...` link.
         link: String,
-        /// Crisp PNG bytes of the QR code.
-        qr_png: Vec<u8>,
     },
     /// Verification code sent by Telegram.
     Code,
@@ -45,10 +43,9 @@ impl std::fmt::Debug for AuthPrompt {
         match self {
             Self::Connecting => f.write_str("Connecting"),
             Self::Login => f.write_str("Login"),
-            Self::QrCode { qr_png, .. } => f
+            Self::QrCode { .. } => f
                 .debug_struct("QrCode")
                 .field("link", &"<redacted>")
-                .field("qr_png_bytes", &qr_png.len())
                 .finish(),
             Self::Code => f.write_str("Code"),
             Self::EmailAddress => f.write_str("EmailAddress"),

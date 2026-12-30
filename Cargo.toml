@@ -157,6 +157,7 @@ zeroize = { version = "1", features = ["derive"] }
 # Without what draws nothing here: X11, `accessibility`, `dbus` and `desktop-shell`
 rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3ea93e25a354ab69a79b", default-features = false, features = [
     "animated",
+    "bmp",
     "cpu-boot",
     "gif",
     "icons",

@@ -33,10 +33,7 @@ impl TelegramApp {
             );
         }
         self.set_auth_secret(vm.secret, window, cx);
-        let qr = vm
-            .qr
-            .as_ref()
-            .and_then(|(link, png)| self.qr_image(link, png));
+        let qr = vm.qr.as_ref().map(|qr| self.qr_image(qr));
 
         div()
             .flex()

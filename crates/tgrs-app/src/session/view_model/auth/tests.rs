@@ -50,14 +50,13 @@ fn login_starts_with_welcome_and_advances_to_phone_and_country_picker() {
 fn qr_can_switch_to_phone_when_backend_supports_detours() {
     let mut s = session_at(AuthPrompt::QrCode {
         link: "tg://login?token=x".into(),
-        qr_png: vec![1],
     });
     s.update(Action::Backend(BackendEvent::AuthDetails(LoginDetails {
         leaves_qr: true,
         ..LoginDetails::default()
     })));
     let vm = s.auth_vm();
-    assert!(!vm.show_input && vm.qr.is_some_and(|(l, _)| l.starts_with("tg://")));
+    assert!(!vm.show_input && vm.qr.is_some_and(|qr| qr.link().starts_with("tg://")));
     assert_eq!(vm.phone_button, Some("Log in by phone number"));
 
     s.update(Action::AuthUsePhone);
