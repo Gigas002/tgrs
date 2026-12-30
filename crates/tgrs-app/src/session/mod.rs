@@ -1041,6 +1041,7 @@ impl Session {
                     fx.focus = Some(Input::Auth);
                 }
             }
+            Action::AuthBack if self.auth.is_after_qr() => return self.apply(Action::UseQrLogin),
             Action::AuthBack => {
                 self.auth.go_back();
                 fx.set_input(Input::Auth, self.auth.input.clone());

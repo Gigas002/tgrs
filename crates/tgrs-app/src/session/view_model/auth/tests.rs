@@ -188,6 +188,28 @@ fn signing_in_can_start_without_a_connection() {
 }
 
 #[test]
+fn the_way_back_is_the_layouts() {
+    let steps = |layout| {
+        let mut s = early_session();
+        s.auth.style.layout = layout;
+        s.update(Action::AuthStart);
+        s.update(Action::AuthUsePhone);
+        let mut back = || {
+            s.update(Action::AuthBack);
+            s.auth_vm().step
+        };
+        [back(), back()]
+    };
+    assert_eq!(steps(Layout::Page), [AuthStep::Qr, AuthStep::Welcome]);
+    assert_eq!(steps(Layout::Card), [AuthStep::Welcome; 2]);
+
+    let mut s = early_session();
+    s.update(Action::AuthStart);
+    s.update(Action::AuthBack);
+    assert_eq!(s.auth_vm().step, AuthStep::Phone, "the card's");
+}
+
+#[test]
 fn a_code_that_isnt_wanted_anymore_changes_nothing() {
     let mut s = early_session();
     s.update(Action::AuthStart);

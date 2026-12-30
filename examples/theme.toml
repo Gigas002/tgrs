@@ -182,7 +182,8 @@
 
 # The screens to sign in with (tgrs-rune only).
 # [sign_in]
-# card (in the middle of the window) or page (all over it, with Telegram Desktop's words).
+# card (in the middle of the window) or page (all over it, with Telegram Desktop's words, and
+# its way back from the phone number: to the QR code, then to the start page).
 # layout = "card"
 # The form's width; without it 420 on the card and 300 on the page.
 #   width = 420

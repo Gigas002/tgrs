@@ -5,7 +5,7 @@ use tgrs_core::countries::{self, Country};
 
 use crate::{
     bridge::{AuthAnswer, AuthPrompt},
-    theme::sign_in::{Phone, SignIn},
+    theme::sign_in::{Layout, Phone, SignIn},
 };
 
 /// Whose calling code is there before anybody has chosen a country, as in Telegram Desktop.
@@ -388,6 +388,14 @@ impl AuthState {
         typed.then(|| countries::format_phone(&self.number()))
     }
 
+    /// Whether the QR code is what is before the open page: over the window it is the first way
+    /// to sign in, as in Telegram Desktop.
+    pub fn is_after_qr(&self) -> bool {
+        self.step() == AuthStep::Phone
+            && self.style.layout == Layout::Page
+            && self.details.leaves_qr
+    }
+
     /// Navigates back one step in the sign-in flow.
     pub fn go_back(&mut self) {
         self.error = None;
@@ -402,17 +410,11 @@ impl AuthState {
                 self.override_step = Some(AuthStep::Phone);
                 self.set_number(&self.last_phone.clone());
             }
-            AuthStep::Qr => {
-                self.override_step = Some(if self.details.leaves_qr {
-                    AuthStep::Phone
-                } else {
-                    AuthStep::Welcome
-                });
-                if self.override_step == Some(AuthStep::Phone) {
-                    self.set_number(&self.last_phone.clone());
-                }
+            AuthStep::Qr if self.details.leaves_qr && self.style.layout == Layout::Card => {
+                self.override_step = Some(AuthStep::Phone);
+                self.set_number(&self.last_phone.clone());
             }
-            AuthStep::Phone => {
+            AuthStep::Qr | AuthStep::Phone => {
                 self.welcome_dismissed = false;
                 self.override_step = Some(AuthStep::Welcome);
             }
