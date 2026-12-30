@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use fontique::{
     Attributes, Collection, CollectionOptions, FamilyId, FontInfo, FontStyle, FontWeight,
-    FontWidth, GenericFamily, SourceCache, SourceId,
+    FontWidth, GenericFamily, Script, SourceCache, SourceId,
 };
 
 /// The weights a frontend draws text in.
@@ -20,6 +20,15 @@ const WEIGHTS: [FontWeight; 4] = [
 
 /// The name that stands for all other fonts of the system.
 const SYSTEM: &str = "system";
+
+/// The scripts people write in today, by their ISO 15924 codes, but the Latin and Cyrillic ones
+/// that every font has.
+const SCRIPTS: [&[u8; 4]; 34] = [
+    b"Arab", b"Armn", b"Beng", b"Bopo", b"Cans", b"Cher", b"Deva", b"Ethi", b"Geor", b"Grek",
+    b"Gujr", b"Guru", b"Hang", b"Hani", b"Hebr", b"Hira", b"Kana", b"Khmr", b"Knda", b"Laoo",
+    b"Mlym", b"Mong", b"Mymr", b"Nkoo", b"Orya", b"Sinh", b"Syrc", b"Taml", b"Telu", b"Tfng",
+    b"Thaa", b"Thai", b"Tibt", b"Yiii",
+];
 
 /// The generic family called `name`, as in CSS; nothing is `sans-serif`.
 fn generic(name: &str) -> Option<GenericFamily> {
@@ -138,6 +147,28 @@ impl Fonts {
     /// Whether any other font of the system may be used for what these lack.
     pub fn any_other(&self) -> bool {
         self.any_other
+    }
+
+    /// What [`any_other`](Self::any_other) comes to for a toolkit that has to be given every font
+    /// it may use: the family the system has for each script, by the script's ISO 15924 code,
+    /// and the one for mathematical letters, which are of no script. [`files`](Self::files) then
+    /// has theirs too.
+    pub fn others(&mut self) -> (Vec<([u8; 4], String)>, Option<String>) {
+        if !self.any_other {
+            return (Vec::new(), None);
+        }
+        let mut scripts = Vec::new();
+        for script in SCRIPTS {
+            let key = Script::from_bytes(*script);
+            let Some(id) = self.collection.fallback_families(key).next() else {
+                continue;
+            };
+            self.found.push(id);
+            scripts.extend(self.name(Some(id)).map(|name| (*script, name)));
+        }
+        let math = self.collection.generic_families(GenericFamily::Math).next();
+        self.found.extend(math);
+        (scripts, self.name(math))
     }
 
     fn all(&self) -> Vec<FamilyId> {

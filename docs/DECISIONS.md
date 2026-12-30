@@ -995,5 +995,7 @@ without it has what was decided on 2026-12-23. **Why**: the empty boxes were rep
 defect (`#98`), and what was to be saved with them is little when a font is only loaded for a
 character that needs it. In `tgrs-rune` with a chat that has both kinds of letters: 36 instead of
 35 MB of its own memory, 232 instead of 225 MB of mapped files, 1.0 instead of 0.9 seconds of
-CPU time until 4 seconds after the start (debug build, 1494 fonts installed). **Alternatives**: a
-list of fonts for each script in the default theme, which would name fonts most systems lack.
+CPU time until 4 seconds after the start (debug build, 1494 fonts installed). `tgrs-xilem` still
+gives Masonry every font itself, so that none made of pictures gets there: the system's font for
+each of 34 scripts and the one for mathematics, for 0.05 seconds more. **Alternatives**: a list
+of fonts for each script in the default theme, which would name fonts most systems lack.

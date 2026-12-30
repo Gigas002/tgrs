@@ -528,7 +528,7 @@ The same rule: a difference between the looks is an entry of `theme.toml`, and
 `assets/themes/tdesktop.toml` holds nothing else. Measured against the sources of Telegram
 Desktop, for there is no screenshot of its chats. Rune first.
 
-- [ ] 32.1 Bugs of both looks: a message that never goes away (`#96`), letters without a font (`#98`).
+- [x] 32.1 Bugs of both looks: a message that never goes away (`#96`), letters without a font (`#98`).
 - [ ] 32.2 `#89` The sizes and fonts of the chat list, the header, the pinned message and the composer.
 - [ ] 32.3 `#90` The chat list: what kind of chat it is, who wrote, the colors of the open one.
 - [ ] 32.4 `#91` `#92` `#93` `#97` Messages: the time on the last line, no names in private chats, tails, dates.

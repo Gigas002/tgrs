@@ -61,6 +61,27 @@ fn system_is_any_other_font() {
 }
 
 #[test]
+fn a_script_and_mathematics_have_fonts_of_their_own() {
+    let load = |fallback: &[&str]| {
+        let mut system = collection(&[
+            ("Some Sans", GenericFamily::SansSerif),
+            ("Some Kanji", GenericFamily::Serif),
+            ("Some Math", GenericFamily::Math),
+        ]);
+        let kanji = system.family_id("Some Kanji").unwrap();
+        system.set_fallbacks(Script::from_bytes(*b"Hani"), std::iter::once(kanji));
+        let fallback: Vec<String> = fallback.iter().map(|name| (*name).to_owned()).collect();
+        Fonts::from_collection(system, "Some Sans", &fallback)
+    };
+    let mut fonts = load(&["system"]);
+    let kanji = (*b"Hani", "Some Kanji".to_owned());
+    assert_eq!(fonts.others(), (vec![kanji], Some("Some Math".to_owned())));
+    assert_eq!(fonts.families(), ["Some Sans"]);
+    assert_eq!(fonts.files().len(), 3);
+    assert_eq!(load(&[]).others(), (Vec::new(), None));
+}
+
+#[test]
 fn emoji_come_right_after_text() {
     let mut fonts = fonts("sans-serif", &["sans-serif", "monospace", "emoji"]);
     assert_eq!(fonts.families(), ["Some Sans", "Some Emoji", "Some Mono"]);

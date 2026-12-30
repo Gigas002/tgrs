@@ -9,7 +9,7 @@ use xilem::{
     Blob,
     masonry::parley::{
         FontContext, FontFamily, FontFamilyName, GenericFamily,
-        fontique::{Collection, CollectionOptions, SourceCache},
+        fontique::{Collection, CollectionOptions, Script, SourceCache},
     },
 };
 
@@ -82,8 +82,9 @@ fn only_pictures(file: &[u8]) -> bool {
 }
 
 /// What Masonry finds fonts with: only those in `files`, whatever text asks for, and none
-/// whose glyphs are pictures.
-pub fn font_context(files: Vec<FontData>) -> FontContext {
+/// whose glyphs are pictures. `scripts` are the families for what those of text have no letters
+/// of, by the ISO 15924 code of a script.
+pub fn font_context(files: Vec<FontData>, scripts: &[([u8; 4], String)]) -> FontContext {
     let mut collection = Collection::new(CollectionOptions {
         shared: false,
         system_fonts: false,
@@ -105,6 +106,10 @@ pub fn font_context(files: Vec<FontData>) -> FontContext {
         GenericFamily::Monospace,
     ] {
         collection.set_generic_families(generic, ids.iter().copied());
+    }
+    for (script, family) in scripts {
+        let family = collection.family_id(family);
+        collection.set_fallbacks(Script::from_bytes(*script), family.into_iter());
     }
     FontContext {
         collection,

@@ -30,11 +30,14 @@ pub struct Look {
 pub fn look(theme: &Shared) -> Look {
     let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
     let theme = self::theme(theme, &mut fonts);
-    install_fonts(&fonts.families());
+    let (scripts, math) = fonts.others();
+    let mut families = fonts.families();
+    families.extend(math);
+    install_fonts(&families);
     Look {
         theme,
         properties: Arc::new(default_properties(theme)),
-        fonts: font_context(fonts.files()),
+        fonts: font_context(fonts.files(), &scripts),
     }
 }
 
