@@ -293,6 +293,10 @@ palette! {
     pinned_bg = "pinned.bg",
     /// The bar at its left.
     pinned_bar = "pinned.bar",
+    /// Behind the time on a picture and the button that plays a video.
+    picture_time_bg = "picture.timeBg",
+    /// That time and that button.
+    picture_time = "picture.timeText",
 }
 
 impl NightPalette {

@@ -55,7 +55,7 @@ use crate::{
     settings::{Media as MediaSettings, SharedSettings},
     theme::{
         Theme,
-        chat::{Dates, Initials, PinnedStrip, SenderNames, Statuses},
+        chat::{Dates, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses},
         chat_list::ChatList,
         menus::Menus,
         panels::{InfoProfile, Panel as ThemePanel},
@@ -179,6 +179,8 @@ pub struct SessionConfig {
     pub chat_list: ChatList,
     /// What the strip of pinned messages tells: the theme's `[chat] pinned`.
     pub pinned: PinnedStrip,
+    /// Where pictures are in a message: the theme's `[chat] media`.
+    pub pictures: MediaPlace,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -211,6 +213,7 @@ impl SessionConfig {
             self.statuses = theme.chat.statuses;
             self.chat_list = theme.chat_list;
             self.pinned = theme.chat.pinned;
+            self.pictures = theme.chat.media;
             self.menus = theme.menus;
             self.own_icons = theme.icons.own;
             self.profile = theme.panels.info_profile;
@@ -1470,8 +1473,9 @@ impl Session {
                 clicks,
             } => {
                 self.menu = None;
+                let pictures = self.config.pictures;
                 self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
-                    let text = crate::session::view_model::message::text_vm(m).text;
+                    let text = crate::session::view_model::message::text_vm(m, pictures).text;
                     TextSelection::press(message_id, text, at, clicks)
                 });
             }
@@ -2701,8 +2705,10 @@ impl Session {
                 self.timeline.revealed_spoilers.insert(id);
                 return;
             }
-            if let Some(target) = crate::session::view_model::message::body_entity_at_byte(msg, at)
-            {
+            let pictures = self.config.pictures;
+            let target =
+                crate::session::view_model::message::body_entity_at_byte(msg, pictures, at);
+            if let Some(target) = target {
                 self.activate_entity(target, fx);
             }
         }

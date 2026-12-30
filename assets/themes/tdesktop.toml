@@ -276,6 +276,8 @@ sender_names = "groups"               # Message::displayFromName
 reactions = "pills"                   # history_view_reactions.cpp
 statuses = "small"                    # lng_status_online
 pinned = "parts"                      # Ui::MessageBar
+media = "edges"                       # Message::draw
+media_max_width = 430                 # maxMediaSize
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

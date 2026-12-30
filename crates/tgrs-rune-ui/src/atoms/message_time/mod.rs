@@ -41,6 +41,35 @@ fn room(marks: Marks<'_>) -> f32 {
     }
 }
 
+/// How wide [`message_time`] is.
+fn time_width(time: &str, marks: Option<Marks<'_>>) -> f32 {
+    let marked = marks.map_or(0.0, |marks| Size::message_mark_gap() + room(marks));
+    measure(time, &[], Typeface::time(), None).0 + marked
+}
+
+/// The same on a picture, and how wide it is.
+pub fn time_on_picture(time: &str, marks: Option<Marks<'_>>) -> (El, f32) {
+    let color = P::picture_time();
+    let shown = message_time(time, marks, color, color);
+    (
+        on_picture(shown),
+        time_width(time, marks) + 2.0 * Size::picture_time_x(),
+    )
+}
+
+/// Something written on a picture.
+pub fn on_picture(words: El) -> El {
+    let line = Typeface::time().size * Size::time_line();
+    let [x, y] = [Size::picture_time_x(), Size::picture_time_y()];
+    let height = line + 2.0 * y;
+    words
+        .h(height)
+        .px(x)
+        .shrink_by(0.0)
+        .radius(height / 2.0)
+        .fill(P::picture_time_bg())
+}
+
 /// The same for the end of a text: a part of it is out of what else is in the message, by
 /// the sizes `message.timeRight` and `message.timeDown` of the theme.
 pub fn time_at_end(time: &str, marks: Option<Marks<'_>>) -> End {
@@ -49,10 +78,8 @@ pub fn time_at_end(time: &str, marks: Option<Marks<'_>>) -> End {
     } else {
         P::meta_in()
     };
-    let font = Typeface::time();
-    let marked = marks.map_or(0.0, |marks| Size::message_mark_gap() + room(marks));
-    let width = measure(time, &[], font, None).0 + marked - Size::time_right();
-    let height = font.size * Size::time_line() - Size::time_down();
+    let width = time_width(time, marks) - Size::time_right();
+    let height = Typeface::time().size * Size::time_line() - Size::time_down();
     let shown = message_time(time, marks, color, P::message_sent());
     End {
         element: el().key("meta").w(width).h(height).child(shown.pin(

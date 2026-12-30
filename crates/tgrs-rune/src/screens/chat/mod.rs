@@ -1,6 +1,8 @@
 //! The open chat: header or selection bar, pinned strip, the timeline and its messages,
 //! drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
+mod pictures;
+
 use std::borrow::Cow;
 
 use rune::{Color, Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
@@ -15,7 +17,7 @@ use tgrs_app::{
             },
             message::{
                 ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm,
-                MessageVm, ReplyVm,
+                MessageVm, ReplyVm, picture::Place,
             },
         },
     },
@@ -264,14 +266,20 @@ impl TelegramApp {
             TailShape::Corner => Tail::Corner,
             TailShape::Curve => Tail::Curve,
         });
-        let look = Bubble {
+        let mut look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
+            covered: false,
             grouped: m.grouped,
             last_in_group: m.last_in_group,
             tail,
             max_width,
         };
+        let pictures = self.picture_place(m, &look);
+        if let Some(place) = pictures {
+            look.max_width = place.size.0;
+            look.covered = !m.has_more_over_media() && !self.has_more_under_media(m);
+        }
         let message_id = m.id;
         let mut line = row()
             .w_full()
@@ -315,7 +323,7 @@ impl TelegramApp {
             let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));
             line = line.child(el().w(column).children(shown));
         }
-        line.child(bubble(look, self.message(m, look.content_width())))
+        line.child(bubble(look, self.message(m, &look, pictures)))
     }
 
     /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
@@ -376,12 +384,22 @@ impl TelegramApp {
         });
     }
 
-    /// What is in the bubble, `width` wide at most.
-    fn message(&self, m: &MessageVm, width: f32) -> Vec<El> {
+    /// The link of `m` that is there once more under its text.
+    fn link_row<'a>(&self, m: &'a MessageVm) -> Option<&'a (String, String)> {
+        let shown = self.settings.theme.chat.link_row;
+        m.bare_link.as_ref().filter(|_| shown)
+    }
+
+    fn has_more_under_media(&self, m: &MessageVm) -> bool {
+        m.has_more_under_media() || self.link_row(m).is_some()
+    }
+
+    /// What is in the bubble with this `look`; the place of `pictures` that go to its edges.
+    fn message(&self, m: &MessageVm, look: &Bubble, pictures: Option<Place>) -> Vec<El> {
+        let width = look.content_width();
         let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
         let mut end = inline.then(|| time_at_end(&m.time, marks(m.read)));
-        let link_row = m.bare_link.as_ref();
-        let link_row = link_row.filter(|_| self.settings.theme.chat.link_row);
+        let link_row = self.link_row(m);
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
@@ -396,7 +414,14 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(self.reply_quote(m, reply));
         }
-        if !m.album.is_empty() {
+        if let Some(place) = pictures {
+            let last = !self.has_more_under_media(m);
+            parts.push(self.pictures(m, look, place, [parts.is_empty(), last]));
+            if last {
+                // The time is on them
+                return parts;
+            }
+        } else if !m.album.is_empty() {
             self.album(&m.album, width, &mut parts);
         } else if let Some(media) = &m.media {
             self.media(m.id, media, width, &mut parts);
@@ -557,19 +582,19 @@ impl TelegramApp {
         }
     }
 
-    /// The text of `m`, `width` wide at most, and what it ends with.
-    fn message_text(&self, m: &MessageVm, width: f32, end: Option<End>) -> El {
-        let runs: Vec<StyledRun> = m
-            .text
-            .runs
-            .iter()
-            .map(|run| styled_run(run.range.clone(), run.style))
-            .collect();
-        let message_id = m.id;
+    /// The styled stretches of the text of `m`.
+    fn text_runs(m: &MessageVm) -> Vec<StyledRun> {
+        let runs = m.text.runs.iter();
+        runs.map(|run| styled_run(run.range.clone(), run.style))
+            .collect()
+    }
+
+    /// The text of `m` with these `runs`, `width` wide at most.
+    fn text_of<'a>(&self, m: &'a MessageVm, runs: &'a [StyledRun], width: f32) -> MessageText<'a> {
         let chat = &self.settings.theme.chat;
-        let text = MessageText {
+        MessageText {
             text: &m.text.text,
-            runs: &runs,
+            runs,
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
             color: Control::bubble(m.outgoing).style().foreground,
@@ -578,7 +603,14 @@ impl TelegramApp {
             widest: width,
             fit: chat.fit_text,
             dust: chat.spoilers == Spoilers::Dust,
-        };
+        }
+    }
+
+    /// The text of `m`, `width` wide at most, and what it ends with.
+    fn message_text(&self, m: &MessageVm, width: f32, end: Option<End>) -> El {
+        let runs = Self::text_runs(m);
+        let text = self.text_of(m, &runs, width);
+        let message_id = m.id;
         message_text(&text, end, move |text| {
             text.key("text")
                 .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))

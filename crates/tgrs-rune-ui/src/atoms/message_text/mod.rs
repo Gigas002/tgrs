@@ -61,6 +61,25 @@ pub struct MessageText<'a> {
     pub dust: bool,
 }
 
+impl MessageText<'_> {
+    /// The stretches that are in the text: others would be a bug of the caller, not worth a
+    /// panic.
+    fn runs(&self) -> impl Iterator<Item = &StyledRun> + Clone {
+        let there = |run: &&StyledRun| self.text.get(run.range.clone()).is_some();
+        self.runs.iter().filter(there)
+    }
+
+    fn spans(&self) -> Vec<Span> {
+        let plain = self.color.unwrap_or_else(P::text_primary);
+        self.runs().map(|run| span(run, self, plain)).collect()
+    }
+
+    /// How wide it is: as its longest line.
+    pub fn width(&self) -> f32 {
+        Laid::new(self, &self.spans()).width([0.0; 2])
+    }
+}
+
 /// What a text ends with: at the end of its last line, or under that if there is no room.
 pub struct End {
     /// It.
@@ -130,7 +149,18 @@ struct Laid<'a> {
     widest: f32,
 }
 
-impl Laid<'_> {
+impl<'a> Laid<'a> {
+    fn new(props: &MessageText<'a>, spans: &'a [Span]) -> Self {
+        let mut style = Typeface::message();
+        style.line_height = (style.size * Size::message_line()).round();
+        Self {
+            text: props.text,
+            spans,
+            style,
+            widest: props.widest,
+        }
+    }
+
     /// How it wraps.
     const WRAPS: fn() -> RichLayoutOptions = || RichLayoutOptions::default().wrap_anywhere();
 
@@ -197,27 +227,17 @@ pub fn message_text(
     end: Option<End>,
     pressed: impl FnOnce(El) -> El,
 ) -> El {
-    // What doesn't fit the text would be a bug of the caller, not worth a panic
-    let runs = props
-        .runs
-        .iter()
-        .filter(|run| props.text.get(run.range.clone()).is_some());
+    let runs = props.runs();
     let plain = props.color.unwrap_or_else(P::text_primary);
-    let spans: Vec<Span> = runs.clone().map(|run| span(run, props, plain)).collect();
+    let spans = props.spans();
     let strikes = runs
         .clone()
         .filter(|run| run.strikethrough && (props.spoilers || !run.spoiler))
         .map(|run| (run.range.start, run.range.end, None));
     let selected = props.selection.clone().filter(|range| !range.is_empty());
-    let mut style = Typeface::message();
-    style.line_height = (style.size * Size::message_line()).round();
     let ends = end.as_ref().map_or([0.0; 2], |end| [end.gap, end.width]);
-    let laid = Laid {
-        text: props.text,
-        spans: &spans,
-        style,
-        widest: props.widest,
-    };
+    let laid = Laid::new(props, &spans);
+    let style = laid.style;
     let fit = props.fit.then(|| laid.width(ends));
     let clouds = props.dust && !props.spoilers && !right_to_left(props.text);
     let hidden = runs.filter(|run| clouds && run.spoiler);

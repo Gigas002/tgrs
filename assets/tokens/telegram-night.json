@@ -183,6 +183,10 @@
     "pinned": {
       "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "the strip of pinned messages" },
       "bar": { "$type": "color", "$value": "{color.text.accent}", "$description": "the bar at its left" }
+    },
+    "picture": {
+      "timeBg": { "$type": "color", "$value": "#00000054", "$description": "behind the time on a picture and the button that plays a video" },
+      "timeText": { "$type": "color", "$value": "#fffffff2", "$description": "that time and that button" }
     }
   },
   "dimension": {
@@ -364,6 +368,13 @@
       "gap": { "$type": "dimension", "$value": "10px", "$description": "between the text and the button" },
       "lineGap": { "$type": "dimension", "$value": "0px", "$description": "between the title and what the message says" },
       "listSize": { "$type": "dimension", "$value": "{dimension.strip.buttonSize}", "$description": "the icon of the button that lists them" }
+    },
+    "picture": {
+      "gap": { "$type": "dimension", "$value": "5px", "$description": "between a picture from edge to edge of its bubble and what is over or under it" },
+      "tileGap": { "$type": "dimension", "$value": "4px", "$description": "between the pictures of an album from edge to edge" },
+      "timeMargin": { "$type": "dimension", "$value": "4px", "$description": "between the edges of such a picture and the time on it" },
+      "timePaddingX": { "$type": "dimension", "$value": "8px", "$description": "at the sides of that time" },
+      "timePaddingY": { "$type": "dimension", "$value": "2px", "$description": "over and under it" }
     }
   }
 }

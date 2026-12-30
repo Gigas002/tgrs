@@ -1,4 +1,4 @@
-use tgrs_core::model::{MessageContentType, TextSpan, TextStyle};
+use tgrs_core::model::{Media, MediaFile, MessageContentType, TextSpan, TextStyle};
 
 use super::*;
 use crate::{
@@ -98,10 +98,54 @@ fn text_runs_cover_styled_spans() {
         Vec::new(),
         true,
     );
-    let t = text_vm(&msg);
+    let t = text_vm(&msg, MediaPlace::Inside);
     assert_eq!(t.text, "a bold\nx");
     assert_eq!(t.runs.len(), 1);
     assert_eq!(&t.text[t.runs[0].range.clone()], "bold");
+}
+
+/// Regression: `📷 Photo` stood under each picture.
+#[test]
+fn a_picture_from_edge_to_edge_does_not_say_what_it_is() {
+    let link = TextSpan {
+        style: TextStyle::MENTION,
+        target: Some(tgrs_core::model::EntityTarget::Mention("alice".into())),
+        ..TextSpan::plain("@alice")
+    };
+    let of = |kind| {
+        let file = MediaFile {
+            id: 5,
+            local_path: String::new(),
+            is_downloaded: false,
+            size: 2048,
+        };
+        let media = Media {
+            kind,
+            file,
+            file_name: String::new(),
+            mime_type: String::new(),
+            duration_secs: 0,
+            width: 800,
+            height: 600,
+            preview: None,
+            thumbnail: None,
+            minithumbnail: None,
+        };
+        let content = vec![vec![TextSpan::plain(media.summary())], vec![link.clone()]];
+        let sender = TdMessageSender::User(2);
+        let mut message = MessageEntry::plain(7, sender, "", 0);
+        message.set_parsed_content(content, MessageContentType::Media(media), None);
+        message
+    };
+    let says = |kind, pictures| text_vm(&of(kind), pictures).text;
+    let photo = MediaKind::Photo;
+    assert_eq!(says(photo, MediaPlace::Edges), "@alice");
+    assert_eq!(says(photo, MediaPlace::Inside), "📷 Photo\n@alice");
+    let song = says(MediaKind::Audio, MediaPlace::Edges);
+    assert!(song.ends_with("\n@alice"), "{song}");
+    // What is clicked on is counted in the same text
+    let at = |pictures, at| body_entity_at_byte(&of(photo), pictures, at).is_some();
+    assert!(at(MediaPlace::Edges, 0) && !at(MediaPlace::Inside, 0));
 }
 
 #[test]
@@ -238,7 +282,7 @@ fn album_mosaic_partitions_all_items_within_max_width() {
 
 #[test]
 fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
-    use tgrs_core::model::{Media, MediaFile, MediaKind, UserKind, UserRecord};
+    use tgrs_core::model::{UserKind, UserRecord};
 
     let mut h = Harness::new();
     let avatar_file = MediaFile {

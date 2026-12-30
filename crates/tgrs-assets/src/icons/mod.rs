@@ -210,6 +210,8 @@ icons! {
     PinFilled = "pin_filled",
     /// The pinned messages.
     PinnedList = "pinned_list",
+    /// Play.
+    Play = "play",
     /// A profile.
     Profile = "profile",
     /// A QR code.

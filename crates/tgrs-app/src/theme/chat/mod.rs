@@ -14,6 +14,8 @@ pub struct Chat {
     pub compact: bool,
     /// The widest a picture in a message gets, in logical pixels.
     pub media_max_width: f32,
+    /// Where pictures are in a bubble.
+    pub media: MediaPlace,
     /// Subtle tails / sharpened corner on the last bubble of a group.
     pub bubble_tails: bool,
     /// What such a tail looks like.
@@ -63,6 +65,19 @@ const PINNED: [(&str, PinnedStrip); 2] = [
     ("numbered", PinnedStrip::Numbered),
     ("parts", PinnedStrip::Parts),
 ];
+
+/// Where pictures are in a bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MediaPlace {
+    /// With space around them, as the text.
+    #[default]
+    Inside,
+    /// From one edge of it to the other, with the time on them.
+    Edges,
+}
+
+const MEDIA: [(&str, MediaPlace); 2] =
+    [("inside", MediaPlace::Inside), ("edges", MediaPlace::Edges)];
 
 /// What reactions look like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -244,6 +259,7 @@ impl Default for Chat {
             avatars: true,
             compact: false,
             media_max_width: 340.0,
+            media: MediaPlace::default(),
             bubble_tails: true,
             tail_shape: TailShape::default(),
             group_window_secs: 600,
@@ -275,6 +291,9 @@ impl Chat {
                 "media_max_width" => {
                     let width = reader.number(&entry, value, 120.0, MAX_SIZE);
                     self.media_max_width = width.unwrap_or(self.media_max_width);
+                }
+                "media" => {
+                    self.media = reader.choice(&entry, value, &MEDIA).unwrap_or(self.media);
                 }
                 "bubble_tails" => {
                     self.bubble_tails = reader.flag(&entry, value).unwrap_or(self.bubble_tails);

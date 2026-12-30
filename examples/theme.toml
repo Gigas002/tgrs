@@ -152,6 +152,8 @@
 # "strip.button" = "#00000000"              # the icons of their buttons; #00000000 for that of other icon buttons
 # "pinned.bg" = "#17212b"                   # the strip of pinned messages; surface.window unless set
 # "pinned.bar" = "#6ab3f3"                  # the bar at its left; text.accent unless set
+# "picture.timeBg" = "#00000054"            # behind the time on a picture and the button that plays a video
+# "picture.timeText" = "#fffffff2"          # that time and that button
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -284,6 +286,11 @@
 # "pinned.gap" = 10               # between the text and the button
 # "pinned.lineGap" = 0            # between the title and what the message says
 # "pinned.listSize" = 20          # the icon of the button that lists them; strip.buttonSize unless set
+# "picture.gap" = 5               # between a picture from edge to edge of its bubble and what is over or under it
+# "picture.tileGap" = 4           # between the pictures of an album from edge to edge
+# "picture.timeMargin" = 4        # between the edges of such a picture and the time on it
+# "picture.timePaddingX" = 8      # at the sides of that time
+# "picture.timePaddingY" = 2      # over and under it
 
 # [fonts]
 # family = "sans-serif"
@@ -348,9 +355,9 @@
 # folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock, mark,
 # marker, members, menu, menu_light, more, more_horizontal, more_large, move_down, move_up,
 # music, mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, pinned_list,
-# profile, qr_code, question, quote, read, replace, reply, reply_filled, report, return, saved,
-# schedule, search, search_light, select, send, settings, star, stash, storage, submenu, timer,
-# topics, unpin, unread, username, video, voice.
+# play, profile, qr_code, question, quote, read, replace, reply, reply_filled, report, return,
+# saved, schedule, search, search_light, select, send, settings, star, stash, storage, submenu,
+# timer, topics, unpin, unread, username, video, voice.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -377,6 +384,10 @@
 # compact = false
 # The widest a picture in a message gets, in a bubble as wide as message.maxWidth above.
 # media_max_width = 340
+# Where pictures are in a bubble: inside, with space around them and what they are under them, or
+# edges, from one edge of it to the other, with the time on them where no text follows (tgrs-rune
+# only).
+# media = "inside"
 # Subtle tail / sharpened corner on the last bubble of a group.
 # bubble_tails = true
 # Its shape: corner, or curve for a tip that stands out of the bubble (tgrs-rune only).

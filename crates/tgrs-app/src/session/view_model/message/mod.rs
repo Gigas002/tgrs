@@ -1,18 +1,23 @@
 //! One message of the timeline as drawn: the sender, the reply and forward headers, the
 //! media, the formatted text, the link card, reactions and the time line.
 
+pub mod picture;
+
 use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::{
-    model::{MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_size},
+    model::{
+        MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_duration,
+        format_size,
+    },
     syntax::{SyntaxSpan, highlight_code},
 };
 
 use super::{ReadMark, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
-    theme::chat::SenderNames,
+    theme::chat::{MediaPlace, SenderNames},
 };
 
 /// Characters of a replied-to message shown in the reply header.
@@ -66,12 +71,22 @@ pub struct MediaVm {
     pub minithumbnail: Option<String>,
     /// The box to draw the picture in, in logical pixels.
     pub size: (f32, f32),
+    /// Its own width and height in pixels; 0 if they aren't known.
+    pub pixels: (i32, i32),
+    /// `0:12, 1.2 MiB` for a video, the size only while it isn't downloaded.
+    pub length: Option<String>,
     /// A sticker: drawn without a bubble.
     pub is_sticker: bool,
     /// `Photo · name.jpg (1.2 MB)`, when the media shows as a file row instead of a picture.
     pub file_label: Option<String>,
     /// A click opens it with the default application (anything but stickers and GIFs).
     pub opens_externally: bool,
+}
+
+/// Media of this kind is something to look at: a photo, a video or an animation.
+fn is_picture(kind: MediaKind) -> bool {
+    use MediaKind::{Animation, Photo, Video};
+    matches!(kind, Photo | Video | Animation)
 }
 
 /// A link preview card.
@@ -223,6 +238,34 @@ pub struct MessageVm {
     pub reply_quote: String,
 }
 
+impl MessageVm {
+    /// It has a picture, or more of them, and nothing else beside its text.
+    pub fn has_pictures(&self) -> bool {
+        let tiles = self.album.iter().flatten().map(|tile| &tile.media);
+        let mut kinds = tiles.chain(&self.media).map(|media| media.kind).peekable();
+        kinds.peek().is_some() && kinds.all(is_picture)
+    }
+
+    /// Something is under the media.
+    pub fn has_more_under_media(&self) -> bool {
+        #[cfg(feature = "bot-keyboards")]
+        let buttons = !self.inline_keyboard.is_empty();
+        #[cfg(not(feature = "bot-keyboards"))]
+        let buttons = false;
+        !self.text.text.is_empty()
+            || !self.code_blocks.is_empty()
+            || !self.blockquotes.is_empty()
+            || self.link_card.is_some()
+            || !self.reactions.is_empty()
+            || buttons
+    }
+
+    /// Something is over the media.
+    pub fn has_more_over_media(&self) -> bool {
+        self.show_sender || self.forwarded.is_some() || self.reply.is_some()
+    }
+}
+
 /// The box a picture of `w`×`h` is drawn in: scaled down to be at most `widest`, and not
 /// much higher than wide, but never below 64 px. A sticker's is always small.
 pub fn media_box(w: i32, h: i32, is_sticker: bool, widest: f32) -> (f32, f32) {
@@ -335,12 +378,16 @@ fn is_extracted_block(span: &tgrs_core::model::TextSpan) -> bool {
 
 /// Visits the non-extracted lines and spans of `msg` in the exact layout order
 /// produced by [`text_vm`], passing `None` for line breaks and `Some(span)` for spans.
+/// The first line of media tells its kind, which a picture from edge to edge doesn't need.
 fn visit_body_spans(
     msg: &MessageEntry,
+    pictures: MediaPlace,
     mut visit: impl FnMut(Option<&tgrs_core::model::TextSpan>),
 ) {
+    let is_picture = msg.media().is_some_and(|media| is_picture(media.kind));
+    let kind = usize::from(is_picture && pictures == MediaPlace::Edges);
     let mut emitted_line = false;
-    for line in msg.content() {
+    for line in msg.content().iter().skip(kind) {
         let had_extracted = line.iter().any(is_extracted_block);
         let kept_any_non_ws = line
             .iter()
@@ -365,10 +412,10 @@ fn visit_body_spans(
 
 /// A message's body lines joined with `\n`, with styled stretches, omitting
 /// fenced code blocks and expandable blockquotes that render as dedicated cards.
-pub fn text_vm(msg: &MessageEntry) -> TextVm {
+pub fn text_vm(msg: &MessageEntry, pictures: MediaPlace) -> TextVm {
     let mut text = String::new();
     let mut runs = Vec::new();
-    visit_body_spans(msg, |item| match item {
+    visit_body_spans(msg, pictures, |item| match item {
         None => text.push('\n'),
         Some(span) => {
             let start = text.len();
@@ -387,11 +434,12 @@ pub fn text_vm(msg: &MessageEntry) -> TextVm {
 /// Returns the interactive entity at `byte_offset` within [`text_vm`]'s body text.
 pub fn body_entity_at_byte(
     msg: &MessageEntry,
+    pictures: MediaPlace,
     byte_offset: usize,
 ) -> Option<tgrs_core::model::EntityTarget> {
     let mut cursor = 0usize;
     let mut found = None;
-    visit_body_spans(msg, |item| match item {
+    visit_body_spans(msg, pictures, |item| match item {
         None => cursor += 1,
         Some(span) => {
             let end = cursor + span.text.len();
@@ -425,6 +473,15 @@ impl Session {
                 image,
                 minithumbnail,
                 size: media_box(m.width, m.height, is_sticker, self.config.media_max_width),
+                pixels: (m.width, m.height),
+                length: (m.kind == MediaKind::Video).then(|| {
+                    let length = format_duration(m.duration_secs);
+                    if m.file.is_downloaded || m.file.size <= 0 {
+                        length
+                    } else {
+                        format!("{length}, {}", format_size(m.file.size))
+                    }
+                }),
                 is_sticker,
                 file_label: (!shows_picture).then(|| {
                     format!(
@@ -635,7 +692,7 @@ impl Session {
             text: if bare {
                 TextVm::default()
             } else {
-                text_vm(msg)
+                text_vm(msg, self.config.pictures)
             },
             code_blocks: if bare {
                 Vec::new()

@@ -23,6 +23,8 @@ pub struct Bubble {
     pub outgoing: bool,
     /// Nothing around what is in it, for stickers.
     pub bare: bool,
+    /// A picture is over all of it, and nothing else in it.
+    pub covered: bool,
     /// Continues a message group from the same sender.
     pub grouped: bool,
     /// Last message of its group.
@@ -42,7 +44,36 @@ fn padding(outgoing: bool) -> [f32; 2] {
 impl Bubble {
     /// The widest that what is in it gets.
     pub fn content_width(&self) -> f32 {
-        (self.max_width - padding(self.outgoing)[0] * 2.0).max(1.0)
+        (self.max_width - self.padding()[0] * 2.0).max(1.0)
+    }
+
+    /// Around what is in it: at its sides, and over and under it.
+    pub fn padding(&self) -> [f32; 2] {
+        padding(self.outgoing)
+    }
+
+    /// The tail it has, if any.
+    fn shown_tail(&self) -> Option<Tail> {
+        let tip = |tail: &Tail| !self.covered || *tail != Tail::Curve;
+        self.tail.filter(|_| self.last_in_group).filter(tip)
+    }
+
+    /// How round its corners are, from the top left on.
+    pub fn corners(&self) -> [f32; 4] {
+        let style = Control::bubble(self.outgoing).style();
+        let radius = style.radius.unwrap_or_else(Size::bubble_radius);
+        let small = radius.min(Size::bubble_tail());
+        let above = if self.grouped { small } else { radius };
+        let below = match (self.last_in_group, self.shown_tail()) {
+            (true, None) => radius,
+            (true, Some(Tail::Curve)) => 0.0,
+            (true, Some(Tail::Corner)) | (false, _) => small,
+        };
+        if self.outgoing {
+            [radius, above, below, radius]
+        } else {
+            [above, radius, radius, below]
+        }
     }
 }
 
@@ -73,32 +104,27 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
         return column.padding(2.0).children(content);
     }
     let style = Control::bubble(bubble.outgoing).style();
-    let radius = style.radius.unwrap_or_else(Size::bubble_radius);
-    let small = radius.min(Size::bubble_tail());
-    let above = if bubble.grouped { small } else { radius };
-    let tail = bubble.tail.filter(|_| bubble.last_in_group);
-    let below = match (bubble.last_in_group, tail) {
-        (true, None) => radius,
-        (true, Some(Tail::Curve)) => 0.0,
-        (true, Some(Tail::Corner)) | (false, _) => small,
-    };
-    let (fill, corners) = if bubble.outgoing {
-        (P::bubble_out(), [radius, above, below, radius])
+    let fill = if bubble.outgoing {
+        P::bubble_out()
     } else {
-        (P::bubble_in(), [above, radius, radius, below])
+        P::bubble_in()
     };
-    let [x, y] = padding(bubble.outgoing);
-    let column = column.px(x).py(y).fill(fill);
+    let [x, y] = bubble.padding();
+    let column = column.px(x).py(y);
+    if bubble.covered {
+        return column.children(content);
+    }
+    let column = column.fill(fill);
     // A bubble isn't something to press
     let still = Style {
         hover: None,
         ..style
     };
-    let tip = (tail == Some(Tail::Curve)).then(|| {
+    let tip = (bubble.shown_tail() == Some(Tail::Curve)).then(|| {
         let fill = style.background.unwrap_or(fill);
         tip(bubble.outgoing, fill).key("tail")
     });
-    let column = still.on(column).corners(corners);
+    let column = still.on(column).corners(bubble.corners());
     column.children(content).children(tip)
 }
 

@@ -7,6 +7,7 @@ fn content_width_never_returns_negative() {
     let b = Bubble {
         outgoing: false,
         bare: false,
+        covered: false,
         grouped: false,
         last_in_group: true,
         tail: None,
