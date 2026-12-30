@@ -11,6 +11,7 @@ use crate::{
 };
 
 pub mod call;
+pub mod cells;
 
 use call::Call;
 
