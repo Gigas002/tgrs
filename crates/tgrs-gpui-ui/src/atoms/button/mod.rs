@@ -1,6 +1,8 @@
 //! Buttons, on gpui-component's.
 
-use gpui::{App, Div, ElementId, Pixels, Rgba, SharedString, div, prelude::*, px, svg};
+use gpui::{
+    App, Div, ElementId, Pixels, Rgba, Role, SharedString, Stateful, div, prelude::*, px, svg,
+};
 use gpui_component::{
     Selectable,
     button::{Button, ButtonCustomVariant, ButtonVariants},
@@ -348,6 +350,32 @@ pub fn tab(
                 .child(words(label, small_button_font()))
                 .child(div().h(px(2.0)).bg(line)),
         )
+}
+
+/// Something round to press, `size` wide, for what is put in it.
+pub fn round_button(id: impl Into<ElementId>, size: f32) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .size(px(size))
+        .flex_shrink_0()
+        .rounded_full()
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+}
+
+/// Width of the button for a QR code.
+pub const QR: f32 = 34.0;
+
+/// The button for a QR code, with the SVG at `path`.
+pub fn qr_button(id: impl Into<ElementId>, path: &'static str) -> Stateful<Div> {
+    round_button(id, QR)
+        .aria_label("QR")
+        .occlude()
+        .hover(|button| button.bg(P::surface_elevated()))
+        .child(icon(path, 24.0, P::option_value()))
 }
 
 #[cfg(test)]

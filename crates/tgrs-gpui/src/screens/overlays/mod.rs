@@ -14,7 +14,7 @@ use tgrs_app::{
             drawer::{DrawerRow, DrawerTab, DrawerTile, DrawerVm, MemberVm, ProfileHeaderVm},
         },
     },
-    theme::panels::Panel,
+    theme::panels::{InfoRows, Panel},
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
@@ -30,6 +30,8 @@ use tgrs_gpui_ui::{
 };
 
 use crate::app::{TelegramApp, run};
+
+mod plain;
 
 #[cfg(test)]
 mod tests;
@@ -308,7 +310,10 @@ impl TelegramApp {
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let vm = self.session.drawer_vm()?;
-        Some(self.explained_drawer(vm, place, window, cx))
+        Some(match self.settings.theme.panels.info_rows {
+            InfoRows::Plain => self.plain_drawer(vm, place, window, cx),
+            InfoRows::Explained => self.explained_drawer(vm, place, window, cx),
+        })
     }
 
     /// `vm` in `place`, where what a line does is under it.
