@@ -18,6 +18,84 @@ pub struct Chat {
     pub bubble_tails: bool,
     /// Consecutive messages from one sender within this many seconds group together (0 = off).
     pub group_window_secs: i32,
+    /// How days are written.
+    pub dates: Dates,
+    /// The letters in a picture without a photo.
+    pub initials: Initials,
+    /// The colors of people and chats.
+    pub peer_colors: PeerColors,
+}
+
+/// How days are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Dates {
+    /// `Dec 29, 2026` or `Today`, and `2026-12-29` in lists.
+    #[default]
+    Short,
+    /// `December 29`, with its year when that is another one, and `29.12.26` in lists; there,
+    /// yesterday's messages have a time as well while they are new.
+    Long,
+}
+
+const DATES: [(&str, Dates); 2] = [("short", Dates::Short), ("long", Dates::Long)];
+
+/// The letters in a picture without a photo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Initials {
+    /// Of the first two words.
+    #[default]
+    FirstTwo,
+    /// Of the first word and the last.
+    FirstAndLast,
+}
+
+const INITIALS: [(&str, Initials); 2] = [
+    ("first_two", Initials::FirstTwo),
+    ("first_and_last", Initials::FirstAndLast),
+];
+
+/// The most colors of people and chats: as many as the tokens `peer` have.
+const PEERS: usize = 8;
+
+/// Which of the colors `peer` of the tokens people and chats have, by their ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeerColors {
+    numbers: [u8; PEERS],
+    count: usize,
+}
+
+impl PeerColors {
+    /// The numbers of the tokens, from 1: the first is for the ID 0, and after the last comes the
+    /// first again.
+    pub fn numbers(&self) -> &[u8] {
+        &self.numbers[..self.count]
+    }
+
+    /// Those of `list`; `None` if there are none, too many, or some without a token.
+    fn new(list: &toml::Value) -> Option<Self> {
+        let list = list.as_array()?;
+        let mut colors = Self {
+            numbers: [1; PEERS],
+            count: list.len(),
+        };
+        if list.is_empty() || list.len() > PEERS {
+            return None;
+        }
+        for (number, value) in colors.numbers.iter_mut().zip(list) {
+            let value = value.as_integer().and_then(|n| u8::try_from(n).ok());
+            *number = value.filter(|n| (1..=PEERS).contains(&usize::from(*n)))?;
+        }
+        Some(colors)
+    }
+}
+
+impl Default for PeerColors {
+    fn default() -> Self {
+        Self {
+            numbers: [1, 2, 3, 4, 5, 6, 7, 8],
+            count: PEERS,
+        }
+    }
 }
 
 impl Default for Chat {
@@ -28,6 +106,9 @@ impl Default for Chat {
             media_max_width: 340.0,
             bubble_tails: true,
             group_window_secs: 600,
+            dates: Dates::default(),
+            initials: Initials::default(),
+            peer_colors: PeerColors::default(),
         }
     }
 }
@@ -51,6 +132,19 @@ impl Chat {
                 {
                     Some(secs) if (0..=3600).contains(&secs) => self.group_window_secs = secs,
                     _ => reader.skip(&entry, "must be a whole number from 0 to 3600"),
+                },
+                "dates" => {
+                    self.dates = reader.choice(&entry, value, &DATES).unwrap_or(self.dates);
+                }
+                "initials" => {
+                    let initials = reader.choice(&entry, value, &INITIALS);
+                    self.initials = initials.unwrap_or(self.initials);
+                }
+                "peer_colors" => match PeerColors::new(value) {
+                    Some(colors) => self.peer_colors = colors,
+                    None => {
+                        reader.skip(&entry, "must be a list of one to eight numbers from 1 to 8")
+                    }
                 },
                 _ => reader.skip(&entry, "is unknown"),
             }

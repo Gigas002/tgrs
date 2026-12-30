@@ -3,6 +3,22 @@
 
 [colors]
 "accent.buttonHover" = "#3476ab"      # activeButtonBgOver
+"avatar.1" = "#ff845e"                # historyPeer1UserpicBg
+"avatar.2" = "#9ad164"                # historyPeer2UserpicBg
+"avatar.3" = "#e5ca77"                # historyPeer3UserpicBg
+"avatar.4" = "#5caffa"                # historyPeer4UserpicBg
+"avatar.5" = "#b694f9"                # historyPeer5UserpicBg
+"avatar.6" = "#ff8aac"                # historyPeer6UserpicBg
+"avatar.7" = "#5bcbe3"                # historyPeer7UserpicBg
+"avatar.8" = "#febb5b"                # historyPeer8UserpicBg
+"avatarEnd.1" = "#d45246"             # historyPeer1UserpicBg2
+"avatarEnd.2" = "#46ba43"             # historyPeer2UserpicBg2
+"avatarEnd.3" = "#e5ca77"             # historyPeer3UserpicBg2
+"avatarEnd.4" = "#408acf"             # historyPeer4UserpicBg2
+"avatarEnd.5" = "#6c61df"             # historyPeer5UserpicBg2
+"avatarEnd.6" = "#d95574"             # historyPeer6UserpicBg2
+"avatarEnd.7" = "#359ad4"             # historyPeer7UserpicBg2
+"avatarEnd.8" = "#f68136"             # historyPeer8UserpicBg2
 "field.cellActive" = "#6ab3f3"        # windowActiveTextFg
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
@@ -85,6 +101,11 @@ mark = true
 size = 180                            # introQrMaxSize
 margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
+
+[chat]
+dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
+initials = "first_and_last"           # Ui::EmptyUserpic
+peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
 
 [controls.badge]
 padding = [5, 2]                      # dialogsUnreadPadding

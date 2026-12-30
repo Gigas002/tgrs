@@ -8,9 +8,12 @@ fn ellipsize_cuts_by_characters() {
 
 #[test]
 fn initials_take_two_words() {
-    assert_eq!(initials("ann lee smith"), "AL");
-    assert_eq!(initials("  "), "?");
-    assert_eq!(initials("@bot"), "B");
+    assert_eq!(initials("ann lee smith", Initials::FirstTwo), "AL");
+    assert_eq!(initials("  ", Initials::FirstTwo), "?");
+    assert_eq!(initials("@bot", Initials::FirstTwo), "B");
+    assert_eq!(initials("ann lee smith", Initials::FirstAndLast), "AS");
+    assert_eq!(initials("ann & lee", Initials::FirstAndLast), "AL");
+    assert_eq!(initials("ann", Initials::FirstAndLast), "A");
 }
 
 #[test]
@@ -30,4 +33,11 @@ fn decode_base64_decodes_known_bytes() {
         Some(b"Hello".as_slice())
     );
     assert!(decode_base64("not*base64").is_none());
+}
+
+#[test]
+fn a_channels_color_is_that_of_its_id_in_telegram() {
+    assert_eq!(color_seed(-1_001_234_567_890) % 7, -1_234_567_890 % 7);
+    assert_eq!(color_seed(-42), -42);
+    assert_eq!(color_seed(42), 42);
 }

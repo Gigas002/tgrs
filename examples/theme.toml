@@ -86,6 +86,22 @@
 # "toast.errorText" = "#ffffff"             # its text; text.onAccent unless set
 # "toast.border" = "#2b3948"                # around a notice; surface.popoverBorder unless set
 # "toast.shadow" = "#0e162180"              # behind it; surface.bg unless set
+# "avatar.1" = "#fb6169"                    # the top of a picture without a photo, for the color 1; peer.1 unless set
+# "avatar.2" = "#85de85"                    # the top of a picture without a photo, for the color 2; peer.2 unless set
+# "avatar.3" = "#f3bc5c"                    # the top of a picture without a photo, for the color 3; peer.3 unless set
+# "avatar.4" = "#65bdf3"                    # the top of a picture without a photo, for the color 4; peer.4 unless set
+# "avatar.5" = "#b48bf2"                    # the top of a picture without a photo, for the color 5; peer.5 unless set
+# "avatar.6" = "#ff5694"                    # the top of a picture without a photo, for the color 6; peer.6 unless set
+# "avatar.7" = "#62d4e3"                    # the top of a picture without a photo, for the color 7; peer.7 unless set
+# "avatar.8" = "#faa357"                    # the top of a picture without a photo, for the color 8; peer.8 unless set
+# "avatarEnd.1" = "#fb6169"                 # its bottom, for the color 1; avatar.1 unless set
+# "avatarEnd.2" = "#85de85"                 # its bottom, for the color 2; avatar.2 unless set
+# "avatarEnd.3" = "#f3bc5c"                 # its bottom, for the color 3; avatar.3 unless set
+# "avatarEnd.4" = "#65bdf3"                 # its bottom, for the color 4; avatar.4 unless set
+# "avatarEnd.5" = "#b48bf2"                 # its bottom, for the color 5; avatar.5 unless set
+# "avatarEnd.6" = "#ff5694"                 # its bottom, for the color 6; avatar.6 unless set
+# "avatarEnd.7" = "#62d4e3"                 # its bottom, for the color 7; avatar.7 unless set
+# "avatarEnd.8" = "#faa357"                 # its bottom, for the color 8; avatar.8 unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -196,6 +212,14 @@
 # bubble_tails = true
 # Consecutive messages from one sender within this many seconds group together (0 disables grouping).
 # group_window_secs = 600
+# How days are written: short (Dec 29, 2026 or Today, and 2026-12-29 in lists) or long
+# (December 29, with its year when that is another one, and 29.12.26 in lists).
+# dates = "short"
+# The letters in a picture without a photo, of the words of a name: first_two or first_and_last.
+# initials = "first_two"
+# Which of the colors peer.* and avatar.* people and chats have: a list of their numbers, which
+# their IDs go through again and again (tgrs-rune only).
+# peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
 # chat_row, menu. What isn't set follows the colors and the sizes above, whose names these

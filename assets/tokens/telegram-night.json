@@ -87,6 +87,26 @@
       "errorText": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "its text" },
       "border": { "$type": "color", "$value": "{color.surface.popoverBorder}", "$description": "around a notice" },
       "shadow": { "$type": "color", "$value": "{color.surface.bg}80", "$description": "behind it" }
+    },
+    "avatar": {
+      "1": { "$type": "color", "$value": "{color.peer.1}", "$description": "the top of a picture without a photo, for the color 1" },
+      "2": { "$type": "color", "$value": "{color.peer.2}", "$description": "the top of a picture without a photo, for the color 2" },
+      "3": { "$type": "color", "$value": "{color.peer.3}", "$description": "the top of a picture without a photo, for the color 3" },
+      "4": { "$type": "color", "$value": "{color.peer.4}", "$description": "the top of a picture without a photo, for the color 4" },
+      "5": { "$type": "color", "$value": "{color.peer.5}", "$description": "the top of a picture without a photo, for the color 5" },
+      "6": { "$type": "color", "$value": "{color.peer.6}", "$description": "the top of a picture without a photo, for the color 6" },
+      "7": { "$type": "color", "$value": "{color.peer.7}", "$description": "the top of a picture without a photo, for the color 7" },
+      "8": { "$type": "color", "$value": "{color.peer.8}", "$description": "the top of a picture without a photo, for the color 8" }
+    },
+    "avatarEnd": {
+      "1": { "$type": "color", "$value": "{color.avatar.1}", "$description": "its bottom, for the color 1" },
+      "2": { "$type": "color", "$value": "{color.avatar.2}", "$description": "its bottom, for the color 2" },
+      "3": { "$type": "color", "$value": "{color.avatar.3}", "$description": "its bottom, for the color 3" },
+      "4": { "$type": "color", "$value": "{color.avatar.4}", "$description": "its bottom, for the color 4" },
+      "5": { "$type": "color", "$value": "{color.avatar.5}", "$description": "its bottom, for the color 5" },
+      "6": { "$type": "color", "$value": "{color.avatar.6}", "$description": "its bottom, for the color 6" },
+      "7": { "$type": "color", "$value": "{color.avatar.7}", "$description": "its bottom, for the color 7" },
+      "8": { "$type": "color", "$value": "{color.avatar.8}", "$description": "its bottom, for the color 8" }
     }
   },
   "dimension": {

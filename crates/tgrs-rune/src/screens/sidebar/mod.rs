@@ -209,7 +209,7 @@ impl TelegramApp {
                     Some(p) => Face::Picture(p.pixels()),
                     None => Face::Text(&chat.initials),
                 },
-                color: P::peer(chat.avatar_seed),
+                colors: P::picture(chat.avatar_seed),
                 online: chat.online,
             };
             let bg = if chat.selected {
@@ -254,7 +254,7 @@ impl TelegramApp {
                 Some(picture) => Face::Picture(picture.pixels()),
                 None => Face::Text(&chat.initials),
             },
-            color: P::peer(chat.avatar_seed),
+            colors: P::picture(chat.avatar_seed),
             online: chat.online,
         });
         let chat_id = chat.chat_id;
@@ -311,7 +311,7 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
     let all = chat_row(&ChatRow {
         avatar: Some(Avatar {
             face: Face::Icon(Icon::Topics.path(), P::accent_text()),
-            color: P::surface_elevated(),
+            colors: [P::surface_elevated(); 2],
             online: false,
         }),
         title: t!("gui-all-messages"),
@@ -323,7 +323,7 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
         let shown = chat_row(&ChatRow {
             avatar: Some(Avatar {
                 face: Face::Text("#"),
-                color: P::peer(i64::from(topic.topic_id)),
+                colors: P::picture(i64::from(topic.topic_id)),
                 online: false,
             }),
             title: &topic.name,

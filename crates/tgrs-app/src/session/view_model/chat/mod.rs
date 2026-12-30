@@ -5,7 +5,10 @@ use tgrs_core::model::ChatKind;
 use tgrs_i18n::t;
 
 use super::message::MessageVm;
-use crate::session::{Session, timeline::TimelineRow};
+use crate::{
+    session::{Session, timeline::TimelineRow},
+    theme::chat::Dates,
+};
 
 /// Characters of a pinned message shown in the strip.
 const PINNED_SNIPPET: usize = 84;
@@ -233,7 +236,13 @@ impl Session {
     /// Timeline row `idx` (oldest first) as drawn.
     pub fn row_vm(&self, idx: usize, is_group: bool) -> Option<RowVm> {
         Some(match self.timeline.rows.get(idx)? {
-            TimelineRow::DateDivider(day) => RowVm::Day(day.clone()),
+            TimelineRow::DateDivider(day) => RowVm::Day(
+                match self.config.dates {
+                    Dates::Short => None,
+                    Dates::Long => self.day_in_full(idx),
+                }
+                .unwrap_or_else(|| day.clone()),
+            ),
             TimelineRow::UnreadDivider(count) => RowVm::Unread(unread_label(*count)),
             TimelineRow::Message {
                 msg_index,

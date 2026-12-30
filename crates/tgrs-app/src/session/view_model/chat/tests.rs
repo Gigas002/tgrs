@@ -1,9 +1,12 @@
+use std::path::Path;
+
 use tgrs_core::model::{MessageEntry, TdMessageSender};
 
 use super::*;
 use crate::{
     bridge::demo::CHAT_ALICE,
     session::{Action, test_support::Harness},
+    theme::parse,
 };
 
 #[test]
@@ -68,6 +71,27 @@ fn a_day_in_full_has_its_year_when_it_is_long_ago() {
     at(&mut h, 1_797_314_400 + 30 * DAY);
     assert_eq!(day(&h), "January 14");
     assert_eq!(h.session.day_in_full(2), None);
+}
+
+#[test]
+fn a_theme_writes_days_in_full() {
+    let mut h = Harness::new();
+    assert!(matches!(h.session.row_vm(0, false), Some(RowVm::Day(day)) if day.contains(", 20")));
+    let theme = "[chat]\ndates = 'long'".parse().unwrap();
+    let (theme, _) = parse(&theme, Path::new(""), Path::new(""));
+    h.session.config = h.session.config.with_full_theme(&theme);
+    let day = h.session.day_in_full(0);
+    assert!(
+        matches!(h.session.row_vm(0, false), Some(RowVm::Day(shown)) if Some(&shown) == day.as_ref())
+    );
+
+    // The harness's clock stands on 2026-12-15 at 06:00
+    let now = 1_797_314_400;
+    let hour = 3600;
+    let written = |ago: i32| h.session.format_short_timestamp(now - ago);
+    assert_eq!(written(19 * hour), "11:00");
+    assert_eq!(written(21 * hour), "Mon");
+    assert_eq!(written(24 * 9 * hour), "06.12.26");
 }
 
 #[test]

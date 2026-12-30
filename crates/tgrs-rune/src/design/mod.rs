@@ -23,6 +23,8 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
     }
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
+    let peers = theme.chat.peer_colors;
+    NightPalette::install_peers(|name| tokens.color(name), peers.numbers());
     Size::install(|name| tokens.size(name));
     Typeface::install(|name| {
         let element = Element::ALL.iter().find(|element| element.name() == name);

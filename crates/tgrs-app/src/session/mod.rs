@@ -51,7 +51,13 @@ use crate::{
     notifier::window_title,
     qr::{self, Qr},
     settings::{Media as MediaSettings, SharedSettings},
-    theme::{Theme, panels::Panel as ThemePanel, sign_in::SignIn, watch::Change},
+    theme::{
+        Theme,
+        chat::{Dates, Initials},
+        panels::Panel as ThemePanel,
+        sign_in::SignIn,
+        watch::Change,
+    },
 };
 
 /// How many chats' avatars are fetched for the top of the list.
@@ -157,6 +163,10 @@ pub struct SessionConfig {
     /// How long a [`Status`] is shown: the theme's `[panels.status] seconds`; without it, until
     /// the next one.
     pub status_time: Option<Duration>,
+    /// How days are written: the theme's `[chat] dates`.
+    pub dates: Dates,
+    /// The letters in a picture without a photo: the theme's `[chat] initials`.
+    pub initials: Initials,
 }
 
 impl SessionConfig {
@@ -175,6 +185,8 @@ impl SessionConfig {
         if self.full_theme {
             self.sign_in = theme.sign_in;
             self.qr = theme.qr.style(&theme.tokens);
+            self.dates = theme.chat.dates;
+            self.initials = theme.chat.initials;
         }
     }
 }
@@ -849,7 +861,22 @@ impl Session {
     }
 
     pub(crate) fn format_short_timestamp(&self, timestamp: i32) -> String {
-        format_short_timestamp_at(timestamp, self.today(), &self.clock.time_zone())
+        /// For how many seconds a message counts as new.
+        const NEW: i64 = 20 * 3600;
+
+        let today = self.today();
+        if self.config.dates == Dates::Short {
+            return format_short_timestamp_at(timestamp, today, &self.clock.time_zone());
+        }
+        let time = self.local_time(timestamp);
+        let age = self.clock.now_unix() - i64::from(timestamp);
+        let days = time.date().duration_until(today).as_hours() / 24;
+        let format = match days.abs() {
+            _ if age.abs() < NEW => "%H:%M",
+            0..=6 => "%a",
+            _ => "%d.%m.%y",
+        };
+        time.strftime(format).to_string()
     }
 
     /// A session over `store`, before sign-in.

@@ -1,6 +1,6 @@
 //! The colors, from the shared design tokens.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use rune::Color;
 
@@ -18,13 +18,38 @@ thread_local! {
 const PEERS: [&str; 8] = [
     "peer.1", "peer.2", "peer.3", "peer.4", "peer.5", "peer.6", "peer.7", "peer.8",
 ];
+/// Those at the top of their pictures without a photo.
+const PICTURES: [&str; 8] = [
+    "avatar.1", "avatar.2", "avatar.3", "avatar.4", "avatar.5", "avatar.6", "avatar.7", "avatar.8",
+];
+/// Those at the bottom.
+const PICTURE_ENDS: [&str; 8] = [
+    "avatarEnd.1",
+    "avatarEnd.2",
+    "avatarEnd.3",
+    "avatarEnd.4",
+    "avatarEnd.5",
+    "avatarEnd.6",
+    "avatarEnd.7",
+    "avatarEnd.8",
+];
+
+/// The colors of a person or a chat.
+#[derive(Clone, Copy)]
+struct Peer {
+    name: Color,
+    picture: [Color; 2],
+}
+
+thread_local! {
+    static PEER_COLORS: RefCell<Vec<Peer>> = const { RefCell::new(Vec::new()) };
+}
 
 macro_rules! palette {
     ($($(#[$doc:meta])* $role:ident = $token:literal,)*) => {
         #[derive(Clone, Copy)]
         struct Palette {
             $($role: Color,)*
-            peers: [Color; PEERS.len()],
         }
 
         /// The colors by what they are for.
@@ -37,7 +62,6 @@ macro_rules! palette {
             pub fn install(color: impl Fn(&str) -> u32) {
                 PALETTE.set(Some(Palette {
                     $($role: rgba(color($token)),)*
-                    peers: PEERS.map(|token| rgba(color(token))),
                 }));
             }
 
@@ -172,10 +196,39 @@ palette! {
 }
 
 impl NightPalette {
-    /// The color of the name and the picture of the person or chat `id`.
-    pub fn peer(id: i64) -> Color {
-        palette().peers[(id.unsigned_abs() % 8) as usize]
+    /// Takes the colors of people and chats from `color`, too: `order` has the numbers of
+    /// their tokens, from 1, and is gone through with their IDs. After [`Self::install`].
+    pub fn install_peers(color: impl Fn(&str) -> u32, order: &[u8]) {
+        let of = |tokens: [&str; 8], number: u8| {
+            let token = tokens.get(usize::from(number).wrapping_sub(1));
+            rgba(color(token.unwrap_or(&tokens[0])))
+        };
+        let peer = |&number: &u8| Peer {
+            name: of(PEERS, number),
+            picture: [of(PICTURES, number), of(PICTURE_ENDS, number)],
+        };
+        PEER_COLORS.set(order.iter().map(peer).collect());
     }
+
+    /// The color of the name of the person or chat `id`.
+    pub fn peer(id: i64) -> Color {
+        colors_of(id).name
+    }
+
+    /// The colors at the top and at the bottom of their picture without a photo.
+    pub fn picture(id: i64) -> [Color; 2] {
+        colors_of(id).picture
+    }
+}
+
+fn colors_of(id: i64) -> Peer {
+    PEER_COLORS.with_borrow(|peers| {
+        let count = u64::try_from(peers.len()).unwrap_or(1).max(1);
+        let at = usize::try_from(id.unsigned_abs() % count).unwrap_or(0);
+        *peers
+            .get(at)
+            .expect("NightPalette::install_peers runs before anything is drawn")
+    })
 }
 
 fn palette() -> Palette {

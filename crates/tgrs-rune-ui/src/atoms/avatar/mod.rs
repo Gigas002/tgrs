@@ -27,8 +27,8 @@ pub enum Face<'a> {
 pub struct Avatar<'a> {
     /// What it shows.
     pub face: Face<'a>,
-    /// The circle's color.
-    pub color: Color,
+    /// The circle's colors at its top and its bottom.
+    pub colors: [Color; 2],
     /// It has the dot of someone online.
     pub online: bool,
 }
@@ -36,16 +36,20 @@ pub struct Avatar<'a> {
 /// An avatar `size` wide.
 pub fn avatar(avatar: Avatar<'_>, size: f32) -> El {
     let circle = el().size(size, size).radius(size / 2.0).center();
+    let [top, bottom] = avatar.colors;
+    let filled = |circle: El| {
+        if top == bottom {
+            circle.fill(top)
+        } else {
+            circle.gradient(top, bottom)
+        }
+    };
     let shown = match avatar.face {
-        Face::Text(words) => circle.fill(avatar.color).child(strong(
-            words,
-            size * Size::avatar_letters(),
-            P::on_accent(),
-        )),
+        Face::Text(words) => {
+            filled(circle).child(strong(words, size * Size::avatar_letters(), P::on_accent()))
+        }
         Face::Picture(pixels) => cover(pixels, size, size, size / 2.0),
-        Face::Icon(path, color) => circle
-            .fill(avatar.color)
-            .child(icon(path, size / 2.0, color)),
+        Face::Icon(path, color) => filled(circle).child(icon(path, size / 2.0, color)),
     };
     let shown = shown.a11y_hidden();
     if !avatar.online {

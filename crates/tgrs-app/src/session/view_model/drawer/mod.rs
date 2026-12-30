@@ -1738,7 +1738,7 @@ impl Session {
         let mut header = vm.profile.unwrap_or_default();
         // The profile may not be loaded yet
         if let Some(name) = self.store.my_name().filter(|name| !name.is_empty()) {
-            header.initials = initials(&name);
+            header.initials = initials(&name, self.config.initials);
             header.name = name;
         }
         header
@@ -1822,7 +1822,7 @@ impl Session {
         }
         d.profile = Some(ProfileHeaderVm {
             chat_id,
-            initials: initials(&name),
+            initials: initials(&name, self.config.initials),
             avatar: self
                 .store
                 .chats()
@@ -1942,7 +1942,7 @@ impl Session {
                     .into_iter()
                     .map(|m| MemberVm {
                         user_id: m.user_id,
-                        initials: initials(&m.name),
+                        initials: initials(&m.name, self.config.initials),
                         name: m.name,
                         status: m.status,
                         online: m.is_online,

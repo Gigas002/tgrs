@@ -116,6 +116,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
             // These two don't draw the parts of `theme.toml` yet that need them (M9)
             let later = [
                 "avatar.",
+                "avatarEnd.",
                 "badge.",
                 "chatList.",
                 "field.",
@@ -134,7 +135,8 @@ fn a_theme_offers_nothing_that_does_nothing() {
             if name.starts_with("spaceCompact.") || shared.contains(&format!("\"{name}\"")) {
                 continue;
             }
-            if name.starts_with("peer.") {
+            let of_people = ["peer.", "avatar.", "avatarEnd."];
+            if NIGHT.colors.contains_key(name) && of_people.iter().any(|of| name.starts_with(of)) {
                 assert!(roles.contains(&format!("\"{name}\"")), "{design}: {name}");
                 continue;
             }

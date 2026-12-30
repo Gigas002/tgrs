@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::*;
 use crate::theme::{Theme, parse};
 
 fn read(theme: &str) -> (Theme, Vec<String>) {
@@ -18,4 +19,34 @@ fn a_compact_chat_has_smaller_gaps() {
     assert_eq!(theme.chat.media_max_width, 200.0);
     assert!(!theme.chat.bubble_tails);
     assert_eq!(theme.chat.group_window_secs, 120);
+}
+
+#[test]
+fn people_have_the_colors_a_theme_lists() {
+    let numbers = |file: &str| {
+        let (theme, warnings) = read(file);
+        (theme.chat.peer_colors.numbers().to_vec(), warnings.len())
+    };
+    let usual: Vec<u8> = (1..=8).collect();
+    assert_eq!(numbers(""), (usual.clone(), 0));
+    assert_eq!(numbers("[chat]\npeer_colors = [3, 1]"), (vec![3, 1], 0));
+    for wrong in [
+        "[]",
+        "[0]",
+        "[9]",
+        "['1']",
+        "[1, 1, 1, 1, 1, 1, 1, 1, 1]",
+        "3",
+    ] {
+        let file = format!("[chat]\npeer_colors = {wrong}");
+        assert_eq!(numbers(&file), (usual.clone(), 1), "{wrong}");
+    }
+}
+
+#[test]
+fn a_theme_says_how_days_and_initials_are_written() {
+    let (theme, warnings) = read("[chat]\ndates = 'long'\ninitials = 'first_and_last'");
+    assert_eq!(warnings, [""; 0]);
+    let written = (theme.chat.dates, theme.chat.initials);
+    assert_eq!(written, (Dates::Long, Initials::FirstAndLast));
 }

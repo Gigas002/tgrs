@@ -5,7 +5,7 @@ use tgrs_i18n::t;
 
 use tgrs_core::model::{ChatFolderFilter, ChatListEntry, TdMessageSender, one_line};
 
-use super::{ReadMark, initials};
+use super::{ReadMark, color_seed, initials};
 use tgrs_assets::Icon;
 
 use crate::session::Session;
@@ -192,8 +192,8 @@ impl Session {
         ChatRowVm {
             chat_id: c.chat_id,
             name: c.chat_name.clone(),
-            initials: initials(&c.chat_name),
-            avatar_seed: c.chat_id,
+            initials: initials(&c.chat_name, self.config.initials),
+            avatar_seed: color_seed(c.chat_id),
             avatar: c
                 .photo
                 .as_ref()

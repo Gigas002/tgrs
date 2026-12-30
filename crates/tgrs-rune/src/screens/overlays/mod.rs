@@ -5,7 +5,10 @@ use rune::{El, ScrollSpec, col, el, row};
 use tgrs_app::{
     session::{
         Action, Input,
-        view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+        view_model::{
+            color_seed,
+            drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+        },
     },
     theme::panels::Panel,
 };
@@ -142,7 +145,7 @@ impl TelegramApp {
             for m in members {
                 let face = Avatar {
                     face: Face::Text(&m.initials),
-                    color: P::peer(m.user_id),
+                    colors: P::picture(m.user_id),
                     online: m.online,
                 };
                 let person = person_row(face, &m.name, &m.status, m.role.as_deref());
@@ -160,7 +163,7 @@ impl TelegramApp {
                 Some(picture) => Face::Picture(picture.pixels()),
                 None => Face::Text(&p.initials),
             },
-            color: P::peer(p.chat_id),
+            colors: P::picture(color_seed(p.chat_id)),
             online: false,
         };
         let name = strong_paragraph(p.name, Size::heading(), P::text_primary());

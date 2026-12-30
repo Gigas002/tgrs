@@ -277,7 +277,7 @@ impl TelegramApp {
                     Some(p) => Face::Picture(p.pixels()),
                     None => Face::Text(&m.initials),
                 },
-                color: P::peer(m.sender_seed),
+                colors: P::picture(m.sender_seed),
                 online: false,
             };
             let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));

@@ -9,7 +9,7 @@ use tgrs_core::{
     syntax::{SyntaxSpan, highlight_code},
 };
 
-use super::{ReadMark, ellipsize, initials};
+use super::{ReadMark, color_seed, ellipsize, initials};
 use crate::session::{Session, text_selection::TextSelection};
 
 /// Characters of a replied-to message shown in the reply header.
@@ -319,7 +319,7 @@ pub fn album_mosaic(items: &[(i32, i32)], max_width: f32) -> Vec<Vec<(usize, f32
 /// What the colours of `sender` are made from.
 fn seed_of(sender: TdMessageSender) -> i64 {
     match sender {
-        TdMessageSender::User(id) | TdMessageSender::Chat(id) => id,
+        TdMessageSender::User(id) | TdMessageSender::Chat(id) => color_seed(id),
     }
 }
 
@@ -607,7 +607,7 @@ impl Session {
         MessageVm {
             id,
             outgoing,
-            initials: initials(&sender),
+            initials: initials(&sender, self.config.initials),
             sender_avatar,
             show_sender: !outgoing && !grouped && !bare,
             show_avatar: !outgoing && is_group && last_in_group,
