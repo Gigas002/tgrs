@@ -13,6 +13,7 @@ use tgrs_xilem_ui::{
     atoms::{
         button::dialog_button,
         label::{label, lettered},
+        scrolled::scrolled,
         text_box::Look,
     },
     classes::ClassExt,
@@ -27,7 +28,7 @@ use xilem::{
         properties::{LineBreaking, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_col, flex_row, portal, sized_box},
+    view::{FlexExt, button, flex_col, flex_row, sized_box},
 };
 
 use crate::{
@@ -66,7 +67,7 @@ pub(super) fn list(country: &CountryPickerVm, state: &AppState) -> Option<Any> {
     let (input, purpose) = (Input::AuthCountrySearch, country.search_placeholder);
     let list = flex_col((
         text_field(state, input, purpose, Look::Search),
-        sized_box(portal(rows).constrain_horizontal(true)).dims((Dim::Stretch, Length::px(180.0))),
+        sized_box(scrolled(rows)).dims((Dim::Stretch, Length::px(180.0))),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Stretch)
     .gap(Length::px(theme.spacing.xs))

@@ -20,7 +20,10 @@ use super::{
     theme::Theme,
 };
 use crate::{
-    atoms::button::{CHIP, LINK_LINE, link_face},
+    atoms::{
+        button::{CHIP, LINK_LINE, link_face},
+        scrolled::hide_bars,
+    },
     molecules::action_row::AROUND,
 };
 
@@ -261,6 +264,8 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     buttons.push_layer(hovered(bare()), underline(&theme));
     buttons.push_layer(active(bare()), underline(&theme));
     properties.insert_stack::<Button>(buttons);
+
+    hide_bars(&mut properties);
 
     let input = theme.controls.get(Control::Input);
     let (width, color) = input.line(&p);

@@ -8,11 +8,11 @@ use xilem::{
         properties::types::CrossAxisAlignment,
     },
     style::Style as _,
-    view::{FlexExt, ZStackExt, flex_col, flex_row, portal, zstack},
+    view::{FlexExt, ZStackExt, flex_col, flex_row, zstack},
 };
 
 use crate::{
-    atoms::{button::svg_icon_button, divider::h_divider, line::line},
+    atoms::{button::svg_icon_button, divider::h_divider, line::line, scrolled::scrolled},
     tokens::{Style, Theme, sides},
 };
 
@@ -75,7 +75,7 @@ pub fn modal_shell<
     let body = flex_col((body,))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .padding(Length::px(theme.spacing.md));
-    let panel = flex_col((head, portal(body).constrain_horizontal(true).flex(1.0)))
+    let panel = flex_col((head, scrolled(body).flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO);
     look.unwrap_or_default()

@@ -16,6 +16,7 @@ pub mod pointed;
 pub mod pressable;
 pub mod qr_code;
 pub mod reaction;
+pub mod scrolled;
 pub mod spinner;
 pub mod splitter;
 pub mod status_banner;

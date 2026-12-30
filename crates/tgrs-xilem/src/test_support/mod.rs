@@ -338,6 +338,12 @@ impl Window {
         self.settle();
     }
 
+    /// Lets `ms` go by for what moves.
+    pub(crate) fn waits(&mut self, ms: u64) {
+        self.harness.animate_ms(ms);
+        self.settle();
+    }
+
     /// What the window looks like, pixel after pixel.
     pub(crate) fn picture(&mut self) -> Vec<u8> {
         self.harness.render().into_raw()

@@ -26,6 +26,7 @@ use tgrs_xilem_ui::{
         label::{heading_label, label, muted_label},
         line::line,
         picture::{self, Fit},
+        scrolled::scrolled,
         text_box::text_box,
         unread_bar::unread_bar,
     },
@@ -49,7 +50,7 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, ZStackExt, flex_col, flex_row, portal, sized_box, transformed,
+        FlexExt, ScrollDirection, ZStackExt, flex_col, flex_row, sized_box, transformed,
         virtual_scroll, zstack,
     },
 };
@@ -361,19 +362,16 @@ fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
                 action_row(row, theme, Some(send))
             })
             .collect();
-        let body = sized_box(
-            portal(
-                flex_col((
-                    error_row,
-                    flex_col(rows)
-                        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                        .gap(Length::px(2.0)),
-                ))
-                .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                .padding(Padding::from_vh(Length::px(4.0), Length::px(8.0))),
-            )
-            .constrain_horizontal(true),
-        )
+        let body = sized_box(scrolled(
+            flex_col((
+                error_row,
+                flex_col(rows)
+                    .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                    .gap(Length::px(2.0)),
+            ))
+            .cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .padding(Padding::from_vh(Length::px(4.0), Length::px(8.0))),
+        ))
         .height(Length::px(180.0));
         flex_col((separator(theme), header, separator(theme), body))
             .cross_axis_alignment(CrossAxisAlignment::Stretch)

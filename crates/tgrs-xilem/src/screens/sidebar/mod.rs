@@ -18,6 +18,7 @@ use tgrs_xilem_ui::{
         divider::v_divider,
         label::label,
         line::line,
+        scrolled::scrolled,
         text_box::text_box,
     },
     classes::ClassExt,
@@ -35,8 +36,8 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, ZStackExt, button, flex_col, flex_row, portal, sized_box,
-        transformed, virtual_scroll, zstack,
+        FlexExt, ScrollDirection, ZStackExt, button, flex_col, flex_row, sized_box, transformed,
+        virtual_scroll, zstack,
     },
 };
 
@@ -51,21 +52,14 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(theme.spacing.folder_gap));
     let (above, below) = buttons(state, Panel::Folders, theme);
-    flex_col((
-        above,
-        portal(items)
-            .constrain_horizontal(true)
-            .dims(Dim::Stretch)
-            .flex(1.0),
-        below,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(theme.spacing.folder_list_gap))
-    .padding(Padding::from_vh(
-        Length::px(10.0),
-        Length::px(theme.spacing.folder_x),
-    ))
-    .background_color(theme.palette.bg)
+    flex_col((above, scrolled(items).dims(Dim::Stretch).flex(1.0), below))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(theme.spacing.folder_list_gap))
+        .padding(Padding::from_vh(
+            Length::px(10.0),
+            Length::px(theme.spacing.folder_x),
+        ))
+        .background_color(theme.palette.bg)
 }
 
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
@@ -317,13 +311,12 @@ fn avatar_strip(
         })
         .collect();
     sized_box(
-        portal(
+        scrolled(
             flex_col(items)
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .gap(Length::px(4.0))
                 .padding(Padding::from_vh(Length::px(6.0), Length::px(4.0))),
         )
-        .constrain_horizontal(true)
         .dims(Dim::Stretch),
     )
     .width(Length::px(55.0))
@@ -377,16 +370,10 @@ fn topics_view(
     let rows = flex_col(rows)
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO);
-    flex_col((
-        header,
-        portal(rows)
-            .constrain_horizontal(true)
-            .dims(Dim::Stretch)
-            .flex(1.0),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-    .gap(Length::ZERO)
-    .background_color(palette.surface)
+    flex_col((header, scrolled(rows).dims(Dim::Stretch).flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO)
+        .background_color(palette.surface)
 }
 
 #[cfg(test)]

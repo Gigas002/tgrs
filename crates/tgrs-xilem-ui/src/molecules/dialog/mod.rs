@@ -11,11 +11,14 @@ use xilem::{
         },
     },
     style::Style,
-    view::{FlexExt, flex_col, flex_row, portal, sized_box, zstack},
+    view::{FlexExt, flex_col, flex_row, sized_box, zstack},
 };
 
 use crate::{
-    atoms::label::{label, lettered},
+    atoms::{
+        label::{label, lettered},
+        scrolled::scrolled,
+    },
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::Theme,
 };
@@ -68,7 +71,7 @@ pub fn dialog<State: 'static>(
         .gap(Length::px(8.0))
         .padding(Padding::from_vh(Length::ZERO, Length::px(12.0)))
         .dims(bar(BUTTONS));
-    let body = portal(body).constrain_horizontal(true);
+    let body = scrolled(body);
     let all = flex_col((title, search, line(), body.flex(1.0), line(), buttons));
     let all = all
         .cross_axis_alignment(CrossAxisAlignment::Stretch)

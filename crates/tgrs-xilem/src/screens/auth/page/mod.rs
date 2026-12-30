@@ -6,6 +6,7 @@ use tgrs_xilem_ui::{
     atoms::{
         label::{label, paragraph},
         message_text::partly_strong,
+        scrolled::scrolled,
     },
     molecules::steps::numbered_steps,
     tokens::Theme,
@@ -20,7 +21,7 @@ use xilem::{
         },
     },
     style::Style,
-    view::{FlexExt, FlexSpacer, ZStackExt, flex_col, flex_row, portal, sized_box, zstack},
+    view::{FlexExt, FlexSpacer, ZStackExt, flex_col, flex_row, sized_box, zstack},
 };
 
 use super::{Any, padded};
@@ -103,7 +104,7 @@ pub(super) fn page(state: &mut AppState, vm: AuthVm, cover: Option<Any>) -> Any 
         bottom: Length::px(20.0),
         ..Padding::horizontal(Length::px(16.0))
     });
-    let whole = flex_col((portal(step).constrain_horizontal(true).flex(1.0), notice))
+    let whole = flex_col((scrolled(step).flex(1.0), notice))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
         .background_color(theme.palette.surface);
