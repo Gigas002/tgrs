@@ -606,5 +606,23 @@ impl AuthState {
     }
 }
 
+/// Where the caret goes when `after` takes the place of `before`, in which it was at `caret`:
+/// behind the same letters if only the spaces between them are others, as in a phone number,
+/// and at the end otherwise.
+pub fn caret_after(before: &str, caret: usize, after: &str) -> usize {
+    fn letters(text: &str) -> impl Iterator<Item = char> {
+        text.chars().filter(|c| *c != ' ')
+    }
+    if !letters(before).eq(letters(after)) {
+        return after.len();
+    }
+    let behind = before.get(..caret).map_or(0, |text| letters(text).count());
+    let mut ends = after.char_indices().filter(|(_, c)| *c != ' ');
+    match behind.checked_sub(1).and_then(|last| ends.nth(last)) {
+        Some((at, letter)) => at + letter.len_utf8(),
+        None => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests;

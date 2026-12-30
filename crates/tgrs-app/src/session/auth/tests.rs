@@ -245,3 +245,11 @@ fn only_a_code_of_digits_has_cells() {
     assert_eq!(by_cells(5, AuthPrompt::Password).0, None);
     assert_eq!(cells(Code::Field, 5, AuthPrompt::Code).0, None);
 }
+
+#[test]
+fn carets_stay_behind_the_same_letters() {
+    assert_eq!(caret_after("5551", 4, "555 1"), 5);
+    assert_eq!(caret_after("555 1234", 5, "555 123 4"), 5);
+    assert_eq!(caret_after("555 1", 0, "5551"), 0);
+    assert_eq!(caret_after("a", 1, "another"), 7);
+}

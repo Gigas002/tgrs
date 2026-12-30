@@ -572,15 +572,6 @@ fn a_theme_puts_the_countries_into_a_box() {
     assert_eq!(code(&app), "+376");
 }
 
-#[test]
-fn carets_stay_behind_the_same_letters() {
-    use super::caret_after;
-    assert_eq!(caret_after("5551", 4, "555 1"), 5);
-    assert_eq!(caret_after("555 1234", 5, "555 123 4"), 5);
-    assert_eq!(caret_after("555 1", 0, "5551"), 0);
-    assert_eq!(caret_after("a", 1, "another"), 7);
-}
-
 /// The QR code that is shown gets the theme's mark and size, and loses them with the theme.
 fn takes_the_themes_mark(app: &mut DemoApp) {
     let plain = app.rect("QR code");
