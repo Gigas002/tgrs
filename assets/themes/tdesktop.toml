@@ -4,8 +4,16 @@
 [colors]
 "accent.buttonHover" = "#3476ab"      # activeButtonBgOver
 "field.lineActive" = "#6396cb"        # activeLineFg
+"qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
+"qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "text.placeholder" = "#6d7883"        # placeholderFg
 
 [forms]
 fields = "underlined"
 text_size = 16                        # introCountry (intro.style)
+
+[qr]
+mark = true
+size = 180                            # introQrMaxSize
+margin = 12                           # introQrBackgroundSkip
+radius = 8                            # introQrBackgroundRadius

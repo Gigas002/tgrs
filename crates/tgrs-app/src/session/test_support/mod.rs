@@ -49,6 +49,7 @@ impl Harness {
                 auto_download_previews: true,
                 ..MediaSettings::default()
             },
+            ..SessionConfig::default()
         };
         let mut session = Session::new(store, config, Arc::new(FixedClock(1_797_314_400)));
         session.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Ready)));

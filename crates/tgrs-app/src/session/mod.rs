@@ -43,9 +43,9 @@ use self::{
 use crate::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, Panel, ReportRequest},
     notifier::window_title,
-    qr::Qr,
+    qr::{self, Qr},
     settings::{Media as MediaSettings, SharedSettings},
-    theme::{panels::Panel as ThemePanel, watch::Change},
+    theme::{Theme, panels::Panel as ThemePanel, watch::Change},
 };
 
 /// How many chats' avatars are fetched for the top of the list.
@@ -139,19 +139,43 @@ pub struct SessionConfig {
     pub group_gap: i32,
     /// `[app] send_with_ctrl_enter`: `Ctrl+Enter` sends, `Enter` inserts a newline.
     pub send_with_ctrl_enter: bool,
+    /// The frontend draws all that `theme.toml` can ask for; without it, what follows stays
+    /// as it is by default.
+    pub full_theme: bool,
+    /// How QR codes are made: the theme's `[qr]`.
+    pub qr: qr::Style,
+}
+
+impl SessionConfig {
+    /// For a frontend that draws all that `theme.toml` can ask for.
+    pub fn with_full_theme(mut self, theme: &Theme) -> Self {
+        self.full_theme = true;
+        self.follow(theme);
+        self
+    }
+
+    /// Takes from `theme` what is the session's.
+    fn follow(&mut self, theme: &Theme) {
+        self.media_max_width = theme.chat.media_max_width;
+        self.group_gap = theme.chat.group_window_secs;
+        if self.full_theme {
+            self.qr = theme.qr.style(&theme.tokens);
+        }
+    }
 }
 
 impl From<&SharedSettings> for SessionConfig {
     fn from(s: &SharedSettings) -> Self {
-        Self {
+        let mut config = Self {
             low_memory: s.app.low_memory,
             media: s.media,
             unread_in_title: s.notifications.unread_in_title,
             no_pictures: false,
-            media_max_width: s.theme.chat.media_max_width,
-            group_gap: s.theme.chat.group_window_secs,
             send_with_ctrl_enter: s.app.send_with_ctrl_enter,
-        }
+            ..Self::default()
+        };
+        config.follow(&s.theme);
+        config
     }
 }
 
@@ -950,8 +974,9 @@ impl Session {
                 return;
             }
         };
-        if self.qr.as_ref().is_none_or(|qr| !qr.is_of(link, false)) {
-            self.qr = Qr::new(link, false);
+        let style = self.config.qr;
+        if self.qr.as_ref().is_none_or(|qr| !qr.is_of(link, style)) {
+            self.qr = Qr::new(link, style);
         }
     }
 
@@ -2208,8 +2233,8 @@ impl Session {
     pub fn tell_theme(&mut self, change: &Change) {
         match change {
             Change::Theme(theme, skipped) => {
-                self.config.media_max_width = theme.chat.media_max_width;
-                self.config.group_gap = theme.chat.group_window_secs;
+                self.config.follow(theme);
+                self.follow_qr();
                 for entry in skipped {
                     tracing::warn!("theme.toml: {entry}");
                 }

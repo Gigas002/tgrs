@@ -30,12 +30,13 @@ use tgrs_app::{
         watch::{Change, Watch},
     },
 };
+use tgrs_assets::Icon;
 use tgrs_client::store::Store;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
-        qr_code::qr_code,
+        qr_code::{Plate, disc, qr_code},
         text_box::{Look, composer, text_box, underlined},
     },
     tokens::{NightPalette, Size},
@@ -143,7 +144,8 @@ impl TelegramApp {
         events: UnboundedReceiver<BackendEvent>,
         families: Option<Families>,
     ) -> Self {
-        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
+        let config = SessionConfig::from(&settings).with_full_theme(&settings.theme);
+        let session = Session::new(store, config, Arc::new(SystemClock));
         Self {
             settings,
             session,
@@ -298,13 +300,17 @@ impl TelegramApp {
         Some(self.images.as_ref()?.load(bytes))
     }
 
-    /// `qr` as a picture on a white plate.
+    /// `qr` as a picture on a white plate, as the theme's `[qr]` has it.
     pub(crate) fn qr_code(&self, qr: &Qr) -> El {
-        /// Width and height of the code.
-        const SIDE: f32 = 220.0;
-
         let picture = self.image(Arc::clone(qr.bmp()));
-        qr_code(picture.as_ref().map(Image::pixels), SIDE).label(t!("gui-qr-code"))
+        let of = self.settings.theme.qr.plate(qr.width());
+        let plate = Plate {
+            picture: of.picture,
+            padding: of.padding,
+            radius: of.radius,
+        };
+        let mark = of.mark.map(|size| disc(Icon::Mark.path(), size));
+        qr_code(picture.as_ref().map(Image::pixels), plate, mark).label(t!("gui-qr-code"))
     }
 
     /// The tiny picture that came with the message (decoded once and cached).

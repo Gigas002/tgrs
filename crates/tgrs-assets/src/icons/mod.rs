@@ -100,6 +100,8 @@ icons! {
     Link = "link",
     /// Closed: nothing can be written.
     Lock = "lock",
+    /// tgrs's own mark: a speech bubble with a "t".
+    Mark = "mark",
     /// The highlighted row.
     Marker = "marker",
     /// The main menu.

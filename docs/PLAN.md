@@ -477,6 +477,12 @@ width = 300
 [forms]
 fields = "underlined"    # or "filled"; every form has them
 text_size = 16
+
+[qr]                     # every QR code
+mark = true              # tgrs's mark in the middle
+size = 180
+margin = 12
+radius = 8
 ```
 
 What other screens need as well is a widget of `tgrs-rune-ui`, not a part of the sign-in screen:
@@ -486,7 +492,7 @@ the spinner.
 
 - [x] 30.1 The first connection is tried again until there is a network, in every look (`#82`).
 - [x] 30.2 One `Qr` in `tgrs-app` for signing in, the profile and the terminal.
-- [ ] 30.3 `base`, `[sign_in]` and `[forms]` in `theme.toml`, and the built-in `tdesktop` theme.
+- [ ] 30.3 `base`, `[sign_in]`, `[forms]` and `[qr]` in `theme.toml`, and the built-in `tdesktop` theme.
 - [ ] 30.4 The session's side: the start page at once, the split number, the wording.
 - [ ] 30.5 The widgets in `tgrs-rune-ui`, and tgrs's mark.
 - [ ] 30.6 `tgrs-rune` draws the page, the cover and the box of countries; the profile's QR code is a picture.

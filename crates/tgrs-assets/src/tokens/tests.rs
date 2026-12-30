@@ -97,8 +97,8 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {
-    // The elements of `[fonts]` have these
-    let fonts = sources(&["tgrs-app/src/theme/fonts"]);
+    // The elements of `[fonts]` have these, and the pictures of QR codes
+    let shared = sources(&["tgrs-app/src/theme/fonts", "tgrs-app/src/theme/qr"]);
     // How the design systems name the groups of roles
     let functions = ["P::", "NightPalette::", "Size::"].as_slice();
     let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
@@ -111,12 +111,12 @@ fn a_theme_offers_nothing_that_does_nothing() {
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
             // These two don't draw the parts of `theme.toml` yet that need them (M9)
-            let later = ["field.", "text.placeholder"];
+            let later = ["field.", "qr.", "text.placeholder"];
             if design != "tgrs-rune-ui" && later.iter().any(|name_of| name.starts_with(name_of)) {
                 continue;
             }
             // The compact mode's are chosen by `Tokens::size`
-            if name.starts_with("spaceCompact.") || fonts.contains(&format!("\"{name}\"")) {
+            if name.starts_with("spaceCompact.") || shared.contains(&format!("\"{name}\"")) {
                 continue;
             }
             if name.starts_with("peer.") {

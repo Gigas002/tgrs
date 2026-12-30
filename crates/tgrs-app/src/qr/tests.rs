@@ -1,22 +1,32 @@
-use super::{QUIET_ZONE, Qr};
+use super::{QUIET_ZONE, Qr, Style};
 
 /// As long as the links Telegram gives to sign in.
 const LOGIN: &str = "tg://login?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA";
 
+const PLAIN: Style = Style {
+    marked: false,
+    color: 0x0E16_21FF,
+    quiet_zone: true,
+};
+const MARKED: Style = Style {
+    marked: true,
+    ..PLAIN
+};
+
 #[test]
 fn a_marked_code_has_modules_to_spare() {
-    let plain = Qr::new(LOGIN, false).unwrap();
-    let marked = Qr::new(LOGIN, true).unwrap();
+    let plain = Qr::new(LOGIN, PLAIN).unwrap();
+    let marked = Qr::new(LOGIN, MARKED).unwrap();
     assert!(plain.width() < marked.width());
     // What Telegram Desktop shows for the same link
     assert_eq!(marked.width(), 41);
-    assert!(marked.is_of(LOGIN, true) && !marked.is_of(LOGIN, false));
-    assert!(!marked.is_of("tg://login?token=other", true));
+    assert!(marked.is_of(LOGIN, MARKED) && !marked.is_of(LOGIN, PLAIN));
+    assert!(!marked.is_of("tg://login?token=other", MARKED));
 }
 
 #[test]
 fn every_way_to_draw_it_shows_the_same_modules() {
-    let qr = Qr::new("https://t.me/alice", false).unwrap();
+    let qr = Qr::new("https://t.me/alice", PLAIN).unwrap();
     let total = qr.width() + QUIET_ZONE * 2;
 
     let lines = qr.lines();
@@ -57,12 +67,31 @@ fn every_way_to_draw_it_shows_the_same_modules() {
 }
 
 #[test]
+fn a_code_has_the_color_and_the_space_of_its_style() {
+    let bare = Style {
+        color: 0xFF00_0080,
+        quiet_zone: false,
+        ..PLAIN
+    };
+    let qr = Qr::new("https://t.me/alice", bare).unwrap();
+    let bmp = qr.bmp();
+    assert_eq!(bmp[18..22], (qr.width() as u32 * 8).to_le_bytes());
+    // Half of red on white, blue first
+    assert_eq!(bmp[54..58], [0x7F, 0x7F, 0xFF, 0]);
+    let svg = qr.svg();
+    assert!(svg.contains(&format!("viewBox=\"0 0 {0} {0}\"", qr.width())));
+    assert!(svg.contains("M0 0h1v1h-1z") && svg.contains("#FF7F7F"));
+    // A terminal has no plate around it
+    assert_eq!(qr.lines().len(), (qr.width() + 2 * QUIET_ZONE).div_ceil(2));
+}
+
+#[test]
 fn a_link_that_is_too_long_has_no_code() {
-    assert_eq!(Qr::new(&"a".repeat(3000), false), None);
+    assert_eq!(Qr::new(&"a".repeat(3000), PLAIN), None);
 }
 
 #[test]
 fn the_link_isnt_in_the_logs() {
-    let qr = Qr::new(LOGIN, true).unwrap();
+    let qr = Qr::new(LOGIN, MARKED).unwrap();
     assert!(!format!("{qr:?}").contains("AQID"));
 }

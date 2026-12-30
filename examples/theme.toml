@@ -47,6 +47,8 @@
 # "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
 # "field.line" = "#313c49"                  # inputBorderFg: under a field of a form
 # "field.lineActive" = "#5288c1"            # under the field typed in; accent.primary unless set
+# "qr.code" = "#0e1621"                     # a QR code, on white
+# "qr.mark" = "#5288c1"                     # behind the mark in it; accent.primary unless set
 # "message.inBg" = "#182533"                # msgInBg
 # "message.outBg" = "#2b5278"               # msgOutBg
 # "message.inDate" = "#6d7f8f"              # msgInDateFg
@@ -179,6 +181,16 @@
 # fields = "filled"
 # The size of what is typed; without it that of [fonts.input].
 #   text_size = 16
+
+# Every QR code, such as those to sign in and of a profile (tgrs-rune only).
+# [qr]
+# tgrs's mark in the middle of it.
+# mark = false
+# The most it can be wide. With a margin, the space between the code and the edge of its white
+# plate, it may be less: every line is then a whole number of pixels wide.
+# size = 220
+#   margin = 12
+# radius = 12
 
 # The panels. side is left or right for folders, chats and info, and top or bottom for the
 # others, which are over or under the messages; status is over or under everything. Of the

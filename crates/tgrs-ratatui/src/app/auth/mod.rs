@@ -7,7 +7,7 @@ use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     terminal,
 };
-use tgrs_app::qr::Qr;
+use tgrs_app::qr::{Qr, Style};
 use tgrs_client::{Authenticator, Login};
 
 #[cfg(test)]
@@ -124,7 +124,7 @@ pub(crate) fn parse_login(answer: &str) -> Login {
 /// `colors`, it's drawn black on white, as scanners expect even on a dark
 /// terminal; without, dark modules are the terminal's text color.
 pub(crate) fn qr_code_text(link: &str, colors: bool) -> Option<String> {
-    let mut lines = Qr::new(link, false)?.lines();
+    let mut lines = Qr::new(link, Style::default())?.lines();
     if colors {
         for line in &mut lines {
             *line = format!("\x1b[30;107m{line}\x1b[0m");

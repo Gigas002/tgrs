@@ -1,5 +1,5 @@
 use ratatui::{Terminal, backend::TestBackend};
-use tgrs_app::qr::Qr;
+use tgrs_app::qr::{Qr, Style};
 
 use super::*;
 use crate::{app::action::Action, ui::tests::buffer_lines};
@@ -67,7 +67,9 @@ fn a_long_list_scrolls_to_the_highlight() {
 
 #[test]
 fn a_qr_code_is_drawn_as_it_is() {
-    let code = Qr::new("https://t.me/alice", false).unwrap().lines();
+    let code = Qr::new("https://t.me/alice", Style::default())
+        .unwrap()
+        .lines();
     let vm = PopupVm {
         code: code.clone(),
         ..PopupVm::default()

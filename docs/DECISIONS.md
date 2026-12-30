@@ -960,11 +960,11 @@ functionality without C++ TDLib or experimental Turso dependencies.
 ## 2026-12-30 Two looks from one `theme.toml`: `base` and parts (`#81`-`#85`)
 
 **Decision** (the user, QA selector): the look of 0.5.0 stays the default, and Telegram Desktop's
-is an alternative chosen by `theme.toml` alone. `base = "tdesktop"` lays `assets/themes/tdesktop.toml`
-under the user's file. That file may only hold entries any theme can have: whatever tells the looks
-apart is an entry of its own (`[sign_in]`, `[forms]`, tokens), never a check for the base's name.
-On the start page and in QR codes tgrs draws a mark of its own, a speech bubble with a "t", which
-`[sign_in] logo` replaces.
+is an alternative chosen by `theme.toml` alone. `base = "tdesktop"` lays
+`assets/themes/tdesktop.toml` under the user's file. That file may only hold entries any theme
+can have: whatever tells the looks apart is an entry of its own (`[sign_in]`, `[forms]`, `[qr]`,
+tokens), never a check for the base's name. On the start page and in QR codes tgrs draws a mark
+of its own, a speech bubble with a "t", which `[sign_in] logo` replaces.
 
 **Why**: one line gives all of it, and every part can be mixed. A wrong entry in the user's file
 costs that entry, and the base's stays. Telegram's plane is a trademark an unofficial client must

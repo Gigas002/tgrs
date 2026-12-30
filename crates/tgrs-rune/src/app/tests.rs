@@ -243,6 +243,24 @@ fn a_theme_puts_a_line_under_the_fields_of_forms() {
 }
 
 #[test]
+fn a_theme_puts_the_mark_into_every_qr_code() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("info");
+    app.click("Profile QR code");
+    let plain = app.rect("QR code");
+    assert_eq!(plain[2..], [240.0, 240.0]);
+    app.theme_is("[qr]\nmark = true\nsize = 180\nmargin = 12");
+    // Whole pixels for each of the modules
+    let modules = app.runtime.state.session.qr().unwrap().width() as f32;
+    let side = (180.0 / modules).floor() * modules + 24.0;
+    assert_eq!(app.rect("QR code")[2..], [side, side]);
+    assert!(app.runtime.state.session.config().qr.marked);
+    app.theme_is("");
+    assert_eq!(app.rect("QR code"), plain);
+    assert!(!app.runtime.state.session.config().qr.marked);
+}
+
+#[test]
 fn a_long_chat_scrolls_and_the_button_goes_back_down() {
     let mut app = DemoApp::in_chat("Alice");
     app.click("Write a message");

@@ -79,6 +79,8 @@ palette! {
     field_line = "field.line",
     /// Under the field that is typed in.
     field_line_active = "field.lineActive",
+    /// Behind tgrs's mark in the middle of a QR code.
+    qr_mark = "qr.mark",
     /// Times in the chat list.
     text_date = "text.date",
     /// A folder's icon and name.
