@@ -183,6 +183,48 @@ profile-username = Username
 profile-phone = Phone
 profile-birthday = Birthday
 profile-id = ID
+profile-mobile = Mobile
+profile-link = Link
+profile-also = { $label }, also { $others }
+profile-message = Message
+profile-edit-info = Edit info
+profile-leave = Leave
+profile-once-more = Once more
+profile-count-photos =
+    { $count ->
+        [one] { $count } photo
+       *[other] { $count } photos
+    }
+profile-count-videos =
+    { $count ->
+        [one] { $count } video
+       *[other] { $count } videos
+    }
+profile-count-files =
+    { $count ->
+        [one] { $count } file
+       *[other] { $count } files
+    }
+profile-count-links =
+    { $count ->
+        [one] { $count } shared link
+       *[other] { $count } shared links
+    }
+profile-count-music =
+    { $count ->
+        [one] { $count } audio file
+       *[other] { $count } audio files
+    }
+profile-count-voice =
+    { $count ->
+        [one] { $count } voice message
+       *[other] { $count } voice messages
+    }
+profile-count-gifs =
+    { $count ->
+        [one] { $count } GIF
+       *[other] { $count } GIFs
+    }
 status-online = online
 status-recently = recently
 status-within-a-week = within a week

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use tgrs_client::{LoginDetails, SendAs};
 use tgrs_core::model::{
     BlockedSender, ChatCommand, ChatSearchFilter, GlobalSearchHit, InlineQueryResponse,
-    LinkPreviewOptions, Media, MessageEntry, MessageTopicRef, NotificationOption,
+    LinkPreviewOptions, Media, MediaCounts, MessageEntry, MessageTopicRef, NotificationOption,
     NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
     ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter, SignInAlert,
     StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TextQuote, TransferPurpose,
@@ -247,6 +247,8 @@ pub enum BackendCommand {
         /// Pagination cursor (`0` for first page).
         from_message_id: i64,
     },
+    /// Count the shared media of a chat of each kind.
+    CountSharedMedia(i64),
     /// Save the media attached to a message to the downloads directory.
     SaveMedia(i64),
     /// Open an `http(s)://` URL via XDG Desktop Portal.
@@ -710,6 +712,13 @@ pub enum BackendEvent {
         items: Vec<MessageEntry>,
         /// True if appending a pagination page.
         append: bool,
+    },
+    /// How many shared media of each kind a chat has.
+    SharedMediaCounted {
+        /// Chat id.
+        chat_id: i64,
+        /// Those that could be counted.
+        counts: MediaCounts,
     },
     /// Sticker sets loaded.
     StickerSetsLoaded(Vec<StickerSetEntry>),

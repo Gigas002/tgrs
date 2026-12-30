@@ -68,6 +68,15 @@ impl Place {
         letters: 14.0,
         bold: false,
     };
+    /// In a profile (`infoProfileButton`).
+    pub const PROFILE: Self = Self {
+        height: 38.0,
+        icon: 24.0,
+        text: 79.0,
+        right: 8.0,
+        letters: 13.0,
+        bold: false,
+    };
     /// The same without an icon (`settingsButtonNoIcon`).
     pub const PLAIN_SETTING: Self = Self {
         height: 38.0,

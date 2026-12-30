@@ -145,6 +145,8 @@
 # "option.off" = "#7f91a4"                  # a switch that is off; text.secondary unless set
 # "option.divider" = "#232e3c"              # what is between two kinds of settings; surface.elevated unless set
 # "drawer.border" = "#2b3948"               # the line around a box over the window; surface.popoverBorder unless set
+# "profile.cover" = "#232e3c"               # behind the picture and the name of a profile in sections; option.divider unless set
+# "profile.button" = "#17212bd6"            # its buttons there; surface.window unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -318,11 +320,11 @@
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
 # folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock, mark,
-# marker, menu, menu_light, more, more_horizontal, more_large, move_down, move_up, music,
-# mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, profile, qr_code,
-# question, quote, read, replace, reply, report, return, saved, schedule, search, search_light,
-# select, send, settings, star, stash, storage, submenu, timer, topics, unpin, unread, username,
-# video, voice.
+# marker, members, menu, menu_light, more, more_horizontal, more_large, move_down, move_up,
+# music, mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, profile,
+# qr_code, question, quote, read, replace, reply, report, return, saved, schedule, search,
+# search_light, select, send, settings, star, stash, storage, submenu, timer, topics, unpin,
+# unread, username, video, voice.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -515,6 +517,10 @@
 # mode = "modal"
 # explained: what a setting does is under it; plain: each is one line, with what is set at its right.
 # rows = "explained"
+# fields: a profile is its fields, over one kind of its media; sections: a cover with what there is to
+# do, its fields, how many media of each kind there are, and the members.
+# profile = "fields"
+# ids = true  # a profile tells the ID Telegram knows it by
 # [panels.header]  # the open chat's name
 # visible = true
 # side = "top"

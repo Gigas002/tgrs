@@ -266,6 +266,7 @@ impl Backend {
             | BackendCommand::MovePinnedChat { .. }
             | BackendCommand::FindUsername(_)
             | BackendCommand::LoadProfile(_)
+            | BackendCommand::CountSharedMedia(_)
             | BackendCommand::LoadSharedMedia { .. } => self.run_chat(command).await,
             command => self.run_account(command).await,
         }

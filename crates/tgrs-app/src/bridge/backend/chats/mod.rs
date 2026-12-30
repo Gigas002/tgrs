@@ -107,6 +107,15 @@ impl Backend {
                     append: from_message_id != 0,
                 });
             }
+            BackendCommand::CountSharedMedia(chat_id) => {
+                let topic = (self.store.open_chat_id_i64() == chat_id)
+                    .then(|| self.store.open_message_topic())
+                    .flatten();
+                match requests.count_shared_media(chat_id, topic).await {
+                    Ok(counts) => self.emit(BackendEvent::SharedMediaCounted { chat_id, counts }),
+                    Err(e) => self.error(t!("chats-no-shared-media", error = e.message)),
+                }
+            }
             other => unreachable!("{other:?} isn't about a chat"),
         }
     }

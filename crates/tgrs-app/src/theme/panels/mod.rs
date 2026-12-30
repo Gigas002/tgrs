@@ -128,6 +128,17 @@ pub enum InfoRows {
     Plain,
 }
 
+/// How a profile is shown (`[panels.info] profile`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InfoProfile {
+    /// Its fields, and under them one kind of its media.
+    #[default]
+    Fields,
+    /// A cover with what there is to do, its fields, how many media of each kind there are and
+    /// the members, as in Telegram Desktop; a kind of media is a page of its own.
+    Sections,
+}
+
 const STATUS_STYLES: &[(&str, StatusStyle)] =
     &[("bar", StatusStyle::Bar), ("toast", StatusStyle::Toast)];
 const STATUS_PLACES: &[(&str, StatusPlace)] = &[
@@ -138,6 +149,10 @@ const INFO_MODES: &[(&str, InfoMode)] = &[("panel", InfoMode::Panel), ("modal", 
 const INFO_ROWS: &[(&str, InfoRows)] = &[
     ("explained", InfoRows::Explained),
     ("plain", InfoRows::Plain),
+];
+const INFO_PROFILES: &[(&str, InfoProfile)] = &[
+    ("fields", InfoProfile::Fields),
+    ("sections", InfoProfile::Sections),
 ];
 
 /// The place of every panel.
@@ -154,6 +169,10 @@ pub struct Panels {
     pub info_mode: InfoMode,
     /// The lines in them (`[panels.info] rows`).
     pub info_rows: InfoRows,
+    /// How profiles are shown (`[panels.info] profile`).
+    pub info_profile: InfoProfile,
+    /// Profiles tell the ID Telegram knows them by (`[panels.info] ids`).
+    pub info_ids: bool,
     /// Keep a compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip`).
     pub topics_avatar_strip: bool,
 }
@@ -201,6 +220,8 @@ impl Panels {
             status_time: Duration::from_secs(5),
             info_mode: InfoMode::Modal,
             info_rows: InfoRows::Explained,
+            info_profile: InfoProfile::Fields,
+            info_ids: true,
             topics_avatar_strip: true,
         }
     }
@@ -267,6 +288,14 @@ impl Panels {
                     self.info_rows = reader
                         .choice(&entry, value, INFO_ROWS)
                         .unwrap_or(self.info_rows);
+                }
+                (Panel::Info, "profile") => {
+                    self.info_profile = reader
+                        .choice(&entry, value, INFO_PROFILES)
+                        .unwrap_or(self.info_profile);
+                }
+                (Panel::Info, "ids") => {
+                    self.info_ids = reader.flag(&entry, value).unwrap_or(self.info_ids);
                 }
                 (Panel::Chats, "topics_avatar_strip") => {
                     self.topics_avatar_strip = reader

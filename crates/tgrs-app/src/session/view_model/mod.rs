@@ -12,6 +12,7 @@ pub mod layout;
 pub mod main_menu;
 pub mod menu;
 pub mod message;
+pub mod profile;
 
 use tgrs_assets::Icon;
 

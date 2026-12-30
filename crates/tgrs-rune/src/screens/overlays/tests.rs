@@ -58,3 +58,33 @@ fn click_on(app: &mut DemoApp, key: &str) {
     app.click_at((x + w / 2.0, y + h / 2.0));
     app.settle();
 }
+
+/// The numbers are those of Telegram Desktop's `.style` files.
+#[test]
+fn a_theme_shows_a_profile_in_sections() {
+    let mut app = DemoApp::in_chat("Linebender & GPUI");
+    app.theme_is("base = 'tdesktop'");
+    click_on(&mut app, "header right 2");
+    let [left, top, width, _] = app.rect_of("profile 102");
+    assert_eq!([top, width], [0.0, 340.0]);
+    // infoProfileTopBarHeightMax, infoProfileSkip, infoProfileButton, boxDividerHeight
+    let links = app.rect_of("section 0");
+    assert_eq!(links, [left, 236.0, width, 52.0]);
+    assert_eq!(app.rect("1 shared link")[0], left + 79.0);
+    assert_eq!(app.rect_of("section 1")[1], 236.0 + 52.0 + 8.0);
+    app.shows(&["Mute", "Leave", "Report", "3 MEMBERS", "Ferris"]);
+    // A kind of its media is a page of its own
+    app.click("1 shared link");
+    app.settle();
+    app.shows(&["Links"]);
+    app.hides("3 MEMBERS");
+    click_on(&mut app, "drawer-back");
+    app.shows(&["3 MEMBERS"]);
+}
+
+#[test]
+fn a_profile_is_its_fields_without_a_theme() {
+    let mut app = DemoApp::in_chat("Alice");
+    click_on(&mut app, "header right 2");
+    app.shows(&["Info", "Bio", "ID", "Archive", "Photos"]);
+}

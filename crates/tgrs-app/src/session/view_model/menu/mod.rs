@@ -79,7 +79,7 @@ fn mute_menu(chat_id: i64) -> Vec<MenuItem> {
 }
 
 /// The icon of what `command` does to a chat in `state`.
-fn chat_command_icon(command: ChatCommand, state: &ChatState) -> Icon {
+pub(super) fn chat_command_icon(command: ChatCommand, state: &ChatState) -> Icon {
     match command {
         ChatCommand::ToggleMute if state.is_muted => Icon::Bell,
         ChatCommand::ToggleMute => Icon::BellOff,
@@ -99,7 +99,7 @@ fn chat_command_icon(command: ChatCommand, state: &ChatState) -> Icon {
 }
 
 /// `text` with its first letter in upper case.
-fn capitalized(text: &str) -> String {
+pub(super) fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     chars
         .next()

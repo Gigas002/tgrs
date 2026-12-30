@@ -170,6 +170,8 @@ icons! {
     Mark = "mark",
     /// The highlighted row.
     Marker = "marker",
+    /// The members of a group.
+    Members = "members",
     /// The main menu.
     Menu = "menu",
     /// A thinner, wider [`Self::Menu`].

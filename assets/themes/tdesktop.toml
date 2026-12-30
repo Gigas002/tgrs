@@ -56,6 +56,8 @@
 "option.on" = "#5288c1"               # windowBgActive
 "option.text" = "#e9e8e8"             # windowBoldFg
 "option.value" = "#6ab3f3"            # windowActiveTextFg
+"profile.button" = "#17212bd6"        # boxBg, 84 %
+"profile.cover" = "#232e3c"           # boxDividerBg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "quote.text" = "#f5f5f5"              # historyTextInFg
@@ -288,6 +290,8 @@ left = ["main_menu"]
 
 [panels.info]
 rows = "plain"                        # Ui::SettingsButton
+profile = "sections"                  # Info::Profile::InnerWidget
+ids = false                           # kOptionShowPeerIdBelowAbout
 
 [panels.header]
 size = 54                             # topBarHeight (info.style)

@@ -58,7 +58,7 @@ use crate::{
         chat::{Dates, Initials, SenderNames, Statuses},
         chat_list::ChatList,
         menus::Menus,
-        panels::Panel as ThemePanel,
+        panels::{InfoProfile, Panel as ThemePanel},
         sign_in::SignIn,
         watch::Change,
     },
@@ -181,6 +181,10 @@ pub struct SessionConfig {
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
     pub own_icons: bool,
+    /// How profiles are shown: the theme's `[panels.info] profile`.
+    pub profile: InfoProfile,
+    /// They don't tell their IDs: the theme's `[panels.info] ids`.
+    pub hide_ids: bool,
 }
 
 impl SessionConfig {
@@ -206,6 +210,8 @@ impl SessionConfig {
             self.chat_list = theme.chat_list;
             self.menus = theme.menus;
             self.own_icons = theme.icons.own;
+            self.profile = theme.panels.info_profile;
+            self.hide_ids = !theme.panels.info_ids;
         }
     }
 }
@@ -764,6 +770,8 @@ pub enum Action {
     SendFilesAs(bool),
     /// Show a shared-media tab of the profile.
     SetProfileTab(SharedMediaFilter),
+    /// Go back from them to the profile, where they are a page of their own.
+    CloseProfileMedia,
     /// Load more of the profile's shared media.
     LoadMoreSharedMedia,
     /// Edit another field of the own profile.
@@ -1851,14 +1859,18 @@ impl Session {
                 }
             }
             Action::SetProfileTab(filter) => {
+                let paged = self.config.profile == InfoProfile::Sections;
                 if let Overlay::Profile {
                     chat_id,
                     tab,
                     items,
                     loading,
+                    media,
+                    ..
                 } = &mut self.overlay
-                    && *tab != filter
+                    && (*tab != filter || (paged && !*media))
                 {
+                    *media = paged;
                     *tab = filter;
                     items.clear();
                     *loading = true;
@@ -1869,12 +1881,18 @@ impl Session {
                     });
                 }
             }
+            Action::CloseProfileMedia => {
+                if let Overlay::Profile { media, .. } = &mut self.overlay {
+                    *media = false;
+                }
+            }
             Action::LoadMoreSharedMedia => {
                 if let Overlay::Profile {
                     chat_id,
                     tab,
                     items,
                     loading,
+                    ..
                 } = &mut self.overlay
                     && !*loading
                     && let Some(last) = items.last()
@@ -2077,6 +2095,7 @@ impl Session {
                     tab,
                     items,
                     loading,
+                    ..
                 } = &mut self.overlay
                     && *open == chat_id
                     && *tab == filter
@@ -2095,6 +2114,17 @@ impl Session {
                     for (file_id, path) in wanted {
                         self.want_file(file_id, path, fx);
                     }
+                }
+            }
+            BackendEvent::SharedMediaCounted { chat_id, counts } => {
+                if let Overlay::Profile {
+                    chat_id: open,
+                    counts: shown,
+                    ..
+                } = &mut self.overlay
+                    && *open == chat_id
+                {
+                    *shown = counts;
                 }
             }
             BackendEvent::StickerSetsLoaded(sets) => {
@@ -3278,17 +3308,23 @@ impl Session {
                 self.overlay = Overlay::None;
             }
             Open::Profile(id) => {
+                let filter = SharedMediaFilter::Photos;
                 self.overlay = Overlay::Profile {
                     chat_id: id,
-                    tab: SharedMediaFilter::Photos,
+                    tab: filter,
                     items: Vec::new(),
                     loading: true,
+                    counts: Vec::new(),
+                    media: false,
                 };
                 fx.send(BackendCommand::LoadProfile(id));
-                fx.send(BackendCommand::LoadSharedMedia {
-                    chat_id: id,
-                    filter: SharedMediaFilter::Photos,
-                    from_message_id: 0,
+                fx.send(match self.config.profile {
+                    InfoProfile::Fields => BackendCommand::LoadSharedMedia {
+                        chat_id: id,
+                        filter,
+                        from_message_id: 0,
+                    },
+                    InfoProfile::Sections => BackendCommand::CountSharedMedia(id),
                 });
             }
             Open::EditProfile => {

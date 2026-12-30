@@ -164,6 +164,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "message.sent",
                 "message.time",
                 "option.",
+                "profile.",
                 "qr.",
                 "quote.",
                 "reaction.",

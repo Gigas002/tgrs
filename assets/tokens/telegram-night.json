@@ -170,6 +170,10 @@
     },
     "drawer": {
       "border": { "$type": "color", "$value": "{color.surface.popoverBorder}", "$description": "the line around a box over the window" }
+    },
+    "profile": {
+      "cover": { "$type": "color", "$value": "{color.option.divider}", "$description": "behind the picture and the name of a profile in sections" },
+      "button": { "$type": "color", "$value": "{color.surface.window}d6", "$description": "its buttons there" }
     }
   },
   "dimension": {

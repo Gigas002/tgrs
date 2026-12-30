@@ -30,6 +30,7 @@ use tgrs_rune_ui::{
 use crate::app::{TelegramApp, run};
 
 mod plain;
+mod profile;
 
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,9 @@ mod tests;
 impl TelegramApp {
     /// What is open, in `place`.
     pub(super) fn drawer(&self, place: El) -> Option<El> {
+        if let Some(profile) = self.session.profile_page_vm() {
+            return Some(self.profile_page(profile, place));
+        }
         let mut vm = self.session.drawer_vm()?;
         if self.settings.theme.panels.info_rows == InfoRows::Plain {
             return Some(self.plain_drawer(vm, place));

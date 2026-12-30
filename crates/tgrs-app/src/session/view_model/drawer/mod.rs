@@ -120,7 +120,7 @@ impl DrawerRow {
         }
     }
 
-    fn with_icon(
+    pub(super) fn with_icon(
         icon: Icon,
         title: impl Into<String>,
         subtitle: impl Into<String>,
@@ -693,7 +693,24 @@ impl Session {
                 tab,
                 items,
                 loading,
-            } => self.profile_vm(*chat_id, *tab, items, *loading),
+                media,
+                ..
+            } => {
+                let d = self.profile_vm(*chat_id, *tab, items, *loading);
+                if *media {
+                    // The rest is on the page it goes back to
+                    DrawerVm {
+                        title: tab.label().to_owned(),
+                        back: Some(Action::CloseProfileMedia),
+                        profile: None,
+                        tabs: Vec::new(),
+                        members: None,
+                        ..d
+                    }
+                } else {
+                    d
+                }
+            }
             Overlay::ForwardPicker {
                 filter,
                 send_copy,
@@ -1864,7 +1881,7 @@ impl Session {
         header
     }
 
-    fn profile_vm(
+    pub(super) fn profile_vm(
         &self,
         chat_id: i64,
         tab: SharedMediaFilter,
@@ -1929,8 +1946,10 @@ impl Session {
                 Action::Open(Open::ProfileQr(chat_id)),
             ),
         ]);
-        #[allow(unused_mut)]
         let mut fields = prof.as_ref().map(|p| p.fields()).unwrap_or_default();
+        if self.config.hide_ids {
+            fields.retain(|(label, _)| *label != t!("profile-id"));
+        }
         #[cfg(feature = "extended-profile")]
         if self.hide_phone_number {
             let phone_label = t!("profile-phone");

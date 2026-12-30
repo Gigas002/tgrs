@@ -8,9 +8,10 @@ use tgrs_core::model::{
     BlockedSender, ChatPeerKind, ChatPosition, ChatRecord, ChatStorage, DeviceKind,
     InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, MessageEntry,
     NotificationScope, NotificationSettings, OrderedChat, PrivacySettings, Reaction, ReportOption,
-    ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
-    SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender,
-    TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    ReportStep, ScopeSettings, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage,
+    TdMessageSender, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord,
+    UserStatusKind,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -587,38 +588,22 @@ pub async fn run_demo_backend(
                     false,
                 ));
             }
+            BackendCommand::CountSharedMedia(chat_id) => {
+                let messages = history.get(&chat_id).into_iter().flatten();
+                let of = |filter: SharedMediaFilter| {
+                    let count = messages.clone().filter(|m| filter.takes(m)).count();
+                    (filter, count as i32)
+                };
+                let counts = SharedMediaFilter::ALL.map(of).to_vec();
+                let _ = ev_tx.send(BackendEvent::SharedMediaCounted { chat_id, counts });
+            }
             BackendCommand::LoadSharedMedia {
                 chat_id,
                 filter,
                 from_message_id,
             } => {
-                let items = history
-                    .get(&chat_id)
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|m| match filter {
-                        tgrs_core::model::SharedMediaFilter::Links => !m.links().is_empty(),
-                        tgrs_core::model::SharedMediaFilter::Photos => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Photo),
-                        tgrs_core::model::SharedMediaFilter::Videos => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Video),
-                        tgrs_core::model::SharedMediaFilter::Files => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Document),
-                        tgrs_core::model::SharedMediaFilter::Music => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Audio),
-                        tgrs_core::model::SharedMediaFilter::Voice => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Voice),
-                        tgrs_core::model::SharedMediaFilter::Gifs => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Animation),
-                    })
-                    .collect();
+                let messages = history.get(&chat_id).into_iter().flatten();
+                let items = messages.filter(|m| filter.takes(m)).cloned().collect();
                 let _ = ev_tx.send(BackendEvent::SharedMediaLoaded {
                     chat_id,
                     filter,

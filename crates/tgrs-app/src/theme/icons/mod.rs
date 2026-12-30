@@ -101,6 +101,7 @@ pub const fn shared(icon: Icon) -> Icon {
         Icon::Replace => Icon::Attach,
         Icon::Photo | Icon::Username | Icon::Globe => Icon::Link,
         Icon::Folder => Icon::FolderAll,
+        Icon::Members => Icon::FolderGroups,
         Icon::Select => Icon::Check,
         Icon::About | Icon::Report | Icon::Calendar | Icon::Keyboard => Icon::Info,
         Icon::Unpin | Icon::MoveUp | Icon::MoveDown | Icon::Saved | Icon::Stash => Icon::Pin,

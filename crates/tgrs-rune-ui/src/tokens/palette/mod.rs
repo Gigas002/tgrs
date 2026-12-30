@@ -279,6 +279,10 @@ palette! {
     option_divider = "option.divider",
     /// The line around a box over the window.
     drawer_border = "drawer.border",
+    /// Behind the picture and the name of a profile in sections.
+    profile_cover = "profile.cover",
+    /// Its buttons there.
+    profile_button = "profile.button",
 }
 
 impl NightPalette {

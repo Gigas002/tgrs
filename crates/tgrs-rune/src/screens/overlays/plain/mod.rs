@@ -181,10 +181,21 @@ impl TelegramApp {
     }
 }
 
-fn plain_row(mut drawn: DrawerRow) -> El {
+fn plain_row(drawn: DrawerRow) -> El {
     if !drawn.explained {
         return col().w_full().px(FOUND_SIDES).child(drawer_row(drawn));
     }
+    let shown = drawn.icon.is_some() && drawn.on.is_none();
+    let place = if shown {
+        Place::SETTING
+    } else {
+        Place::PLAIN_SETTING
+    };
+    option(drawn, place)
+}
+
+/// `drawn` as a line that says one thing.
+pub(super) fn option(mut drawn: DrawerRow, place: Place) -> El {
     // The switch says what the box before it did
     let shown = drawn.icon.filter(|_| drawn.on.is_none());
     let option = OptionRow {
@@ -193,11 +204,6 @@ fn plain_row(mut drawn: DrawerRow) -> El {
         value: &drawn.value,
         on: drawn.on,
         danger: drawn.danger,
-    };
-    let place = if shown.is_some() {
-        Place::SETTING
-    } else {
-        Place::PLAIN_SETTING
     };
     let mut line = option_row(option, place);
     if let Some(action) = drawn.action.take() {
