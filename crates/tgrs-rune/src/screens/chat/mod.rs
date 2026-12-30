@@ -13,7 +13,10 @@ use tgrs_app::{
                 ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
                 no_chat,
             },
-            message::{LinkCardVm, MediaVm, MessageVm, ReplyVm},
+            message::{
+                ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm,
+                MessageVm, ReplyVm,
+            },
         },
     },
     theme::{
@@ -22,7 +25,7 @@ use tgrs_app::{
     },
 };
 use tgrs_assets::Icon;
-use tgrs_core::model::TextStyle;
+use tgrs_core::{model::TextStyle, syntax::SyntaxTokenKind};
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
@@ -72,16 +75,16 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
 
 impl TelegramApp {
     /// The chat in `width` of space.
-    pub(crate) fn chat(&self, width: f32) -> El {
+    pub(crate) fn chat(&self, width: f32, narrow_back: bool) -> El {
         let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
         let Some(vm) = self.session.chat_vm(self.at_bottom) else {
             let pane = pane.children(self.background());
             return pane.center().child(date_pill(no_chat()));
         };
-        self.open_chat(pane, vm, width)
+        self.open_chat(pane, vm, width, narrow_back)
     }
 
-    fn open_chat(&self, pane: El, vm: ChatVm, width: f32) -> El {
+    fn open_chat(&self, pane: El, vm: ChatVm, width: f32, narrow_back: bool) -> El {
         let chat_id = vm.header.chat_id;
         let mut header = Some((vm.selection, vm.header));
         let mut pinned = vm.pinned;
@@ -92,7 +95,9 @@ impl TelegramApp {
                 match panel {
                     Panel::Header => header.take().map(|vm| match vm {
                         (Some(selection), _) => selection_bar(place, selection),
-                        (None, header) => chat_header(place, header, self.buttons(panel)),
+                        (None, header) => {
+                            chat_header(place, header, self.buttons(panel), narrow_back)
+                        }
                     }),
                     Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
                     Panel::Composer => Some(self.composer(side).key("composer")),
@@ -251,8 +256,19 @@ impl TelegramApp {
             line = line.justify_end();
         }
         if m.avatar_column {
+            let pic = m
+                .show_avatar
+                .then(|| {
+                    m.sender_avatar
+                        .as_deref()
+                        .and_then(|p| self.picture(p, Size::message_avatar()))
+                })
+                .flatten();
             let face = Avatar {
-                face: Face::Text(&m.initials),
+                face: match &pic {
+                    Some(p) => Face::Picture(p.pixels()),
+                    None => Face::Text(&m.initials),
+                },
                 color: P::peer(m.sender_seed),
                 online: false,
             };
@@ -334,11 +350,19 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(reply_quote(m, reply));
         }
-        if let Some(media) = &m.media {
+        if !m.album.is_empty() {
+            self.album(&m.album, width, &mut parts);
+        } else if let Some(media) = &m.media {
             self.media(m.id, media, width, &mut parts);
         }
         if !m.text.text.is_empty() && !m.bare {
             parts.push(self.message_text(m));
+        }
+        for block in &m.code_blocks {
+            parts.push(code_block_card(m.id, block));
+        }
+        for bq in &m.blockquotes {
+            parts.push(expandable_quote_card(m.id, bq, reply_bar(m)));
         }
         if let Some(card) = &m.link_card {
             parts.push(self.link_card(card, reply_bar(m), width));
@@ -368,6 +392,53 @@ impl TelegramApp {
         }
         parts.push(meta(m).key("meta"));
         parts
+    }
+
+    fn album(&self, rows: &[Vec<AlbumTileVm>], width: f32, parts: &mut Vec<El>) {
+        let mut grid = col().gap(ALBUM_TILE_GAP);
+        for (r_idx, tile_row) in rows.iter().enumerate() {
+            let raw_w: f32 = tile_row.iter().map(|t| t.width).sum::<f32>()
+                + ALBUM_TILE_GAP * (tile_row.len().saturating_sub(1) as f32);
+            let scale = if raw_w > width && raw_w > 0.0 {
+                width / raw_w
+            } else {
+                1.0
+            };
+            let mut row_el = row().gap(ALBUM_TILE_GAP).key(format!("album-row-{r_idx}"));
+            for tile in tile_row {
+                let w = (tile.width * scale).max(40.0);
+                let h = (tile.height * scale).max(40.0);
+                let image = match (&tile.media.image, &tile.media.minithumbnail) {
+                    (Some(path), _) => self.picture(path, w.max(h)),
+                    (None, Some(base64)) => self.minithumbnail(tile.message_id, base64),
+                    (None, None) => None,
+                };
+                let tile_el = if let Some(image) = image {
+                    cover(image.pixels(), w, h, 6.0)
+                } else {
+                    el().w(w)
+                        .h(h)
+                        .radius(6.0)
+                        .fill(P::surface_elevated())
+                        .items_center()
+                        .justify_center()
+                        .child(line(
+                            tile.media.kind.label(),
+                            Size::small(),
+                            P::text_secondary(),
+                        ))
+                };
+                let open = Action::Message(MessageOp::OpenMedia, tile.message_id);
+                row_el = row_el.child(
+                    pressable(tile_el)
+                        .key(format!("album-tile-{}", tile.message_id))
+                        .label(t!("gui-open"))
+                        .on_press(run(open)),
+                );
+            }
+            grid = grid.child(row_el);
+        }
+        parts.push(grid.key("album"));
     }
 
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {
@@ -468,6 +539,87 @@ fn open_url(url: &str) -> Action {
     Action::Command(BackendCommand::OpenUrl(url.to_owned()))
 }
 
+fn syntax_token_color(kind: SyntaxTokenKind) -> Color {
+    match kind {
+        SyntaxTokenKind::Keyword => Color::srgb_u8(0xc7, 0x92, 0xea),
+        SyntaxTokenKind::String => Color::srgb_u8(0xc3, 0xe8, 0x8d),
+        SyntaxTokenKind::Comment => P::text_secondary(),
+        SyntaxTokenKind::Number => Color::srgb_u8(0xf7, 0x8c, 0x6c),
+        SyntaxTokenKind::Type => Color::srgb_u8(0xff, 0xcb, 0x6b),
+        SyntaxTokenKind::Macro => Color::srgb_u8(0x82, 0xaa, 0xff),
+        SyntaxTokenKind::DiffAdd => Color::srgb_u8(0x81, 0xc7, 0x84),
+        SyntaxTokenKind::DiffDel => P::danger(),
+        SyntaxTokenKind::Punctuation | SyntaxTokenKind::Plain => P::text_primary(),
+    }
+}
+
+fn code_block_card(message_id: i64, block: &CodeBlockVm) -> El {
+    let idx = block.index;
+    let header = row()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(8.0)
+        .py(4.0)
+        .fill(P::surface_elevated())
+        .child(strong(
+            block.header.clone(),
+            Size::small(),
+            P::accent_text(),
+        ))
+        .child(
+            text_button(block.copy_label, ButtonKind::Plain)
+                .key(format!("copy-code-{message_id}-{idx}"))
+                .on_press(run(Action::CopyCodeBlock {
+                    message_id,
+                    index: idx,
+                })),
+        );
+    let mut lines_col = col().w_full().px(8.0).py(6.0).gap(2.0);
+    for (line_idx, raw_line) in block.code.split('\n').enumerate() {
+        let mut line_row = row().flex_wrap();
+        if raw_line.is_empty() {
+            line_row = line_row.child(text(" ", Typeface::code(), P::text_primary()));
+        } else {
+            let line_tokens = tgrs_core::syntax::highlight_code(&block.language, raw_line);
+            for tok in line_tokens {
+                line_row = line_row.child(text(
+                    &raw_line[tok.range],
+                    Typeface::code(),
+                    syntax_token_color(tok.kind),
+                ));
+            }
+        }
+        lines_col = lines_col.child(line_row.key(format!("code-line-{line_idx}")));
+    }
+    col()
+        .key(format!("code-block-{idx}"))
+        .w_full()
+        .radius(6.0)
+        .fill(P::surface())
+        .border(1.0, P::border())
+        .child(header)
+        .child(lines_col)
+}
+
+fn expandable_quote_card(message_id: i64, bq: &BlockquoteVm, bar: Color) -> El {
+    let idx = bq.index;
+    let mut body =
+        col()
+            .shrink()
+            .gap(3.0)
+            .child(paragraph(&*bq.text, Size::small(), P::text_secondary()));
+    if let Some(label) = bq.toggle_label {
+        body = body.child(strong(label, Size::small(), P::accent_text()));
+    }
+    quote(true, bar, body)
+        .key(format!("quote-expand-{idx}"))
+        .on_press(run(Action::ToggleBlockquote {
+            message_id,
+            index: idx,
+        }))
+}
+
 fn selection_bar(place: El, vm: SelectionBarVm) -> El {
     let buttons = [
         (
@@ -497,7 +649,20 @@ fn selection_bar(place: El, vm: SelectionBarVm) -> El {
         .child(cancel.on_press(run(Action::ClearSelection)))
 }
 
-fn chat_header(place: El, h: ChatHeaderVm, [before, after]: [Vec<El>; 2]) -> El {
+fn chat_header(
+    place: El,
+    h: ChatHeaderVm,
+    [mut before, after]: [Vec<El>; 2],
+    narrow_back: bool,
+) -> El {
+    if narrow_back {
+        before.insert(
+            0,
+            icon_button(Icon::Back.path(), false)
+                .key("narrow-back")
+                .on_press(run(Action::NarrowBack)),
+        );
+    }
     let color = if h.subtitle_active {
         P::accent_text()
     } else {
@@ -534,17 +699,11 @@ fn pinned_strip(place: El, vm: PinnedStripVm) -> El {
         .on_press(run(Action::CyclePinned))
 }
 
-/// The buttons over the timeline's corner: to the next mention, and to the bottom or back to
-/// where a jump started.
+/// The buttons over the timeline's corner: unread reactions, unread mentions, and down/return.
 fn corner(vm: &CornerVm) -> Vec<El> {
     let at = |button: El, up: f32| button.pin(None, None, Some(16.0), Some(up));
     let mut buttons = Vec::new();
-    if vm.mentions > 0 {
-        let sign = strong("@", Size::body(), P::text_primary());
-        let button = corner_button("next-mention", sign, vm.mentions);
-        let button = button.on_press(run(Action::JumpNextMention));
-        buttons.push(at(button, if vm.down { 60.0 } else { 12.0 }));
-    }
+    let mut up = 12.0;
     if vm.down {
         let unread = if vm.can_return { 0 } else { vm.unread };
         let (glyph, color) = if vm.can_return {
@@ -556,7 +715,21 @@ fn corner(vm: &CornerVm) -> Vec<El> {
         let button = button.on_press(|app: &mut TelegramApp, tx: &mut Tx| {
             app.dispatch(Action::ScrollDownOrReturn(tx.mods().ctrl));
         });
-        buttons.push(at(button, 12.0));
+        buttons.push(at(button, up));
+        up += 48.0;
+    }
+    if vm.mentions > 0 {
+        let sign = strong("@", Size::body(), P::text_primary());
+        let button = corner_button("next-mention", sign, vm.mentions);
+        let button = button.on_press(run(Action::JumpNextMention));
+        buttons.push(at(button, up));
+        up += 48.0;
+    }
+    if vm.reactions > 0 {
+        let heart = strong("♥", Size::body(), P::accent_text());
+        let button = corner_button("next-reaction", heart, vm.reactions);
+        let button = button.on_press(run(Action::JumpNextUnreadReaction));
+        buttons.push(at(button, up));
     }
     buttons
 }

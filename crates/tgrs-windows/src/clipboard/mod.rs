@@ -137,3 +137,16 @@ pub fn text() -> Option<String> {
 pub fn set_text(text: String) -> Result<(), String> {
     clipboard_win::set_clipboard_string(&text).map_err(|e| e.to_string())
 }
+
+/// Puts raw image bytes of MIME type `mime` (e.g. `image/png`) on the clipboard.
+pub fn set_image(bytes: Vec<u8>, mime: &str) -> Result<(), String> {
+    let format_name = if mime.eq_ignore_ascii_case("image/png") {
+        "PNG"
+    } else {
+        mime
+    };
+    let fmt = raw::register_format(format_name)
+        .ok_or_else(|| format!("unable to register clipboard format `{format_name}`"))?;
+    let _open = open()?;
+    raw::set(fmt.get(), &bytes).map_err(|e| e.to_string())
+}

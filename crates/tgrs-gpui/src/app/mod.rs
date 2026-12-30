@@ -25,7 +25,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{
         Action, Effects, Input, Session, SessionConfig, SystemClock,
-        shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, format_text, shortcuts},
+        shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
         view_model::decode_base64,
     },
@@ -49,10 +49,10 @@ use crate::{design, screens::across};
 #[action(namespace = tgrs_gpui, no_json)]
 struct RunShortcut(usize);
 
-/// Puts what is selected in the composer between these Markdown marks.
+/// Applies a formatting [`ComposerKey`] to the composer's selection.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
 #[action(namespace = tgrs_gpui, no_json)]
-pub(crate) struct FormatText(&'static str);
+pub(crate) struct FormatText(ComposerKey);
 
 /// gpui-component's key context of a text box with the focus.
 const TEXT_BOX: Option<&str> = Some("Input");
@@ -66,19 +66,23 @@ pub fn bind_app_keys(cx: &mut App) {
             .enumerate()
             .flat_map(|(at, (chord, _))| {
                 let bind = move |context| KeyBinding::new(chord, RunShortcut(at), context);
-                let in_text = (!also_for_text(chord)).then(|| bind(TEXT_BOX));
+                let in_text = (!also_for_text(chord) && chord != "ctrl-k").then(|| bind(TEXT_BOX));
                 [Some(bind(None)), in_text].into_iter().flatten()
             }),
     );
+    // Context-aware Ctrl+K inside a text box: inserts a link in a non-empty composer, else focuses search.
+    cx.bind_keys([KeyBinding::new(
+        "ctrl-k",
+        FormatText(ComposerKey::InsertLink),
+        TEXT_BOX,
+    )]);
     // The composer's other keys are the text box's own, and caught on their way to it
     cx.bind_keys(
         COMPOSER_KEYS
             .into_iter()
             .filter_map(|(chord, key)| match key {
-                ComposerKey::Marks(marks) => {
-                    Some(KeyBinding::new(chord, FormatText(marks), TEXT_BOX))
-                }
                 ComposerKey::EditLast | ComposerKey::Paste => None,
+                other => Some(KeyBinding::new(chord, FormatText(other), TEXT_BOX)),
             }),
     );
 }
@@ -162,6 +166,8 @@ pub struct TelegramApp {
     pub(crate) timeline_list: ListState,
     /// The open menu, where it was opened, and what closes it.
     pub(crate) menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
+    /// Active drag splitter resize `(panel, side, start_x, start_width)`.
+    pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
     minithumbnails: HashMap<i64, Arc<Image>>,
     window_title: String,
 }
@@ -290,6 +296,7 @@ impl TelegramApp {
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
             menu: None,
+            resizing: None,
             minithumbnails: HashMap::new(),
             window_title: String::new(),
         }
@@ -314,7 +321,12 @@ impl TelegramApp {
     /// Runs `action` through the session and applies what it asks for.
     pub(crate) fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
         let fx = self.session.update(action);
+        let quit = fx.quit;
         self.apply(fx);
+        if quit {
+            cx.quit();
+            return;
+        }
         cx.notify();
     }
 
@@ -370,17 +382,32 @@ impl TelegramApp {
         }
     }
 
-    /// Formats what is selected in the composer.
+    /// Formats what is selected in the composer (and handles context-aware `Ctrl+K`).
     pub(crate) fn format_composer(
         &mut self,
         format: &FormatText,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if format.0 == ComposerKey::InsertLink {
+            let composer_focused = self.inputs.composer.focus_handle(cx).is_focused(window);
+            let (empty, no_sel) = {
+                let state = self.inputs.composer.read(cx);
+                let sel = state.selected_range();
+                (state.value().trim().is_empty(), sel.start == sel.end)
+            };
+            if !composer_focused || (empty && no_sel) {
+                self.dispatch(Action::FocusChatFilter, cx);
+                return;
+            }
+        }
         self.inputs.composer.update(cx, |state, cx| {
-            let (text, selection) = format_text(&state.value(), state.selected_range(), format.0);
-            state.replace_all(text, window, cx);
-            state.set_selected_range(selection, cx);
+            if let Some((text, selection)) =
+                apply_composer_format(&state.value(), state.selected_range(), format.0)
+            {
+                state.replace_all(text, window, cx);
+                state.set_selected_range(selection, cx);
+            }
         });
     }
 
@@ -523,16 +550,20 @@ impl Render for TelegramApp {
             self.window_title = title;
         }
 
+        let viewport_width = f32::from(window.viewport_size().width);
         let main_body = if self.session.auth.is_ready() {
-            let left = self.render_beside(Side::Left, window, cx);
-            let right = self.render_beside(Side::Right, window, cx);
-            let chat = self.render_chat_pane(window, cx);
+            let left = self.render_beside(Side::Left, viewport_width, window, cx);
+            let right = self.render_beside(Side::Right, viewport_width, window, cx);
+            let chat = self
+                .session
+                .show_chat_pane(viewport_width)
+                .then(|| self.render_chat_pane(viewport_width, window, cx));
             div()
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .children(left)
-                .child(chat)
+                .children(chat)
                 .children(right.into_iter().rev())
         } else {
             self.render_auth_screen(window, cx)
@@ -560,6 +591,23 @@ impl Render for TelegramApp {
             .font(text_font(font_family))
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if let Some((panel, side, start_x, start_w)) = this.resizing {
+                    let delta = f32::from(event.position.x) - start_x;
+                    let width = match side {
+                        Side::Left => start_w + delta,
+                        Side::Right => start_w - delta,
+                        Side::Top | Side::Bottom => start_w,
+                    };
+                    this.dispatch(Action::ResizePanel { panel, width }, cx);
+                }
+            }))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    this.resizing = None;
+                }),
+            )
             .on_drop(cx.listener(|this, external: &gpui::ExternalPaths, _, cx| {
                 let paths: Vec<String> = external
                     .paths()

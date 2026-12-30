@@ -17,8 +17,50 @@ pub enum SendAs {
     Photos,
 }
 
+/// A quoted text excerpt attached to a reply.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextQuote {
+    /// Quoted excerpt from the replied-to message.
+    pub text: String,
+    /// UTF-16 code-unit offset of `text` inside the replied-to message (`0` if unspecified).
+    pub position: i32,
+}
+
+/// Options when forwarding messages to another chat.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ForwardOptions {
+    /// Forward without the original sender header (`drop_author` / `send_copy`).
+    pub send_copy: bool,
+    /// Strip captions from forwarded media messages.
+    pub drop_captions: bool,
+    /// Target forum topic, if forwarding into a forum supergroup.
+    pub topic: Option<MessageTopicRef>,
+    /// Optional comment text sent alongside the forwarded messages.
+    pub comment: Option<String>,
+}
+
+/// Options when pinning a message.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PinOptions {
+    /// Pin without notifying chat members.
+    pub silent: bool,
+    /// Pin only for yourself in private chats.
+    pub only_for_self: bool,
+}
+
+/// Link preview display controls for outgoing messages containing a URL.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LinkPreviewOptions {
+    /// Suppress the link preview card entirely (`no_webpage` / `is_disabled`).
+    pub is_disabled: bool,
+    /// Render the link preview above the message text (`invert_media` / `show_above_text`).
+    pub show_above_text: bool,
+    /// Prefer a compact small thumbnail instead of a large preview.
+    pub prefer_small_media: bool,
+}
+
 /// Where and how a message is sent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Destination {
     /// The chat.
     pub chat_id: i64,
@@ -26,8 +68,14 @@ pub struct Destination {
     pub topic: Option<MessageTopicRef>,
     /// The message being replied to.
     pub reply_to: Option<i64>,
+    /// Optional quoted excerpt from the replied-to message.
+    pub reply_quote: Option<TextQuote>,
     /// Send without notifying the recipient.
     pub silent: bool,
+    /// WebPage link preview options for text messages with URLs.
+    pub link_preview: LinkPreviewOptions,
+    /// Mask sent photos/videos behind a Telegram media spoiler blur.
+    pub media_spoiler: bool,
 }
 
 /// Whether `path` is a photo Telegram accepts as one: JPEG, PNG or WebP.

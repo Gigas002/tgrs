@@ -17,7 +17,18 @@ pub fn reply_to_message_to_input_td(
 ) -> InputMessageReplyToMessage {
     InputMessageReplyToMessage {
         message_id: reply_to_message.message_id,
-        quote: None,
+        quote: reply_to_message
+            .quote
+            .as_ref()
+            .filter(|q| !q.is_empty())
+            .map(|q| tdlib_rs::types::InputTextQuote {
+                text: tdlib_rs::types::FormattedText {
+                    text: q.clone(),
+                    entities: Vec::new(),
+                },
+                position: 0,
+                ..Default::default()
+            }),
         checklist_task_id: 0,
         poll_option_id: String::new(),
     }
@@ -30,6 +41,11 @@ pub fn reply_to_message_from_td(
     TdMessageReplyToMessage {
         chat_id: reply_to_message.chat_id,
         message_id: reply_to_message.message_id,
+        quote: reply_to_message
+            .quote
+            .as_ref()
+            .map(|q| q.text.text.clone())
+            .filter(|s| !s.is_empty()),
     }
 }
 

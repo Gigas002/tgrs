@@ -3,7 +3,7 @@
 
 use std::{borrow::Cow, rc::Rc};
 
-use rune::{El, GrowthSpec, PointerPress, ScrollSpec, Tx, col, el, row};
+use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     session::{
         Action, Input, Menu,
@@ -38,26 +38,96 @@ fn list(key: &'static str) -> El {
         .scroll(ScrollSpec::default())
 }
 
+/// Interactive 4px drag splitter between side panels and the main chat column.
+fn panel_splitter(panel: Panel, side: Side) -> El {
+    el().key(format!("splitter-{}-{side:?}", panel.name()))
+        .w(4.0)
+        .h_full()
+        .shrink_by(0.0)
+        .fill(P::surface())
+        .hover_fill(P::accent())
+        .on_drag(
+            move |app: &mut TelegramApp, drag: &mut Drag, _: &mut Tx| match drag.phase {
+                Phase::Down => {
+                    if drag.clicks >= 2 {
+                        app.drag_resize = None;
+                        app.dispatch(Action::ResetPanelSizes);
+                    } else {
+                        let start_w = app.session.panel_width(&app.settings.theme.panels, panel);
+                        app.drag_resize = Some((panel, side, drag.window[0], start_w));
+                    }
+                }
+                Phase::Move => {
+                    if let Some((active_panel, active_side, start_x, start_w)) = app.drag_resize
+                        && active_panel == panel
+                    {
+                        let delta = drag.window[0] - start_x;
+                        let next_w = match active_side {
+                            Side::Left => start_w + delta,
+                            Side::Right => start_w - delta,
+                            Side::Top | Side::Bottom => start_w,
+                        };
+                        app.dispatch(Action::ResizePanel {
+                            panel,
+                            width: next_w,
+                        });
+                    }
+                }
+                Phase::Up => {
+                    app.drag_resize = None;
+                }
+            },
+        )
+}
+
 impl TelegramApp {
     /// The panels at the left or right `side` of the window with their widths, from the edge
     /// inwards.
-    pub(crate) fn beside(&self, side: Side) -> Vec<(f32, El)> {
+    pub(crate) fn beside(&self, side: Side, window_width: f32) -> Vec<(f32, El)> {
         let panels = &self.settings.theme.panels;
+        let narrow = self.session.is_narrow(window_width);
+        let list = self.session.adaptive_panels_at(panels, side, window_width);
+        let folders_w: f32 = if narrow && list.contains(&Panel::Folders) {
+            self.session.panel_width(panels, Panel::Folders)
+        } else {
+            0.0
+        };
         let drawn = |panel: Panel| {
-            let size = panels.get(panel).size;
+            let size = if narrow && panel == Panel::Chats {
+                (window_width - folders_w).max(200.0)
+            } else {
+                self.session.panel_width(panels, panel)
+            };
             // Built anew at the other side: a virtual list that moves fails a check of Rune's
             let key = format!("{} {side:?}", panel.name());
             let place = beside(size, side).key(key);
-            let panel = match panel {
+            let drawn_panel = match panel {
                 Panel::Folders => self.folders(place),
                 Panel::Chats => self.chat_list(place),
                 Panel::Info => self.drawer(place)?,
                 Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => return None,
             };
-            Some((size, panel))
+            if narrow {
+                Some((size, drawn_panel))
+            } else {
+                let handle = panel_splitter(panel, side);
+                let combined = match side {
+                    Side::Left => row()
+                        .h_full()
+                        .shrink_by(0.0)
+                        .child(drawn_panel)
+                        .child(handle),
+                    Side::Right => row()
+                        .h_full()
+                        .shrink_by(0.0)
+                        .child(handle)
+                        .child(drawn_panel),
+                    Side::Top | Side::Bottom => drawn_panel,
+                };
+                Some((size + 4.0, combined))
+            }
         };
-        let panels = self.session.panels_at(panels, side);
-        panels.into_iter().filter_map(drawn).collect()
+        list.into_iter().filter_map(drawn).collect()
     }
 
     fn folders(&self, place: El) -> El {

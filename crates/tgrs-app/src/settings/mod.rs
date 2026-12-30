@@ -105,6 +105,8 @@ pub struct App {
     /// Prefer minimal RAM footprint (tighter caches, no auto-download previews or
     /// message DB unless explicitly configured).
     pub low_memory: bool,
+    /// Send messages with `Ctrl+Enter` instead of `Enter` (`Enter` inserts a newline).
+    pub send_with_ctrl_enter: bool,
 }
 
 /// `[gui]`, resolved.
@@ -473,6 +475,7 @@ fn resolve_app(file: &FileConfig, download_dir: PathBuf, editor: Vec<String>) ->
         file_chooser: app.file_chooser.unwrap_or_default(),
         editor,
         low_memory: app.low_memory.unwrap_or(false),
+        send_with_ctrl_enter: app.send_with_ctrl_enter.unwrap_or(false),
     }
 }
 

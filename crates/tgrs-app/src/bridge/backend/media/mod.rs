@@ -77,6 +77,8 @@ impl Backend {
             BackendCommand::CopyText(text) => {
                 self.copy(text, t!("media-copied-to-clipboard")).await
             }
+            BackendCommand::CopyImage(message_id) => self.copy_image(message_id).await,
+            BackendCommand::ShowInFolder(message_id) => self.show_in_folder(message_id).await,
             BackendCommand::PasteAttachment => self.paste_attachment().await,
             BackendCommand::PasteIfNoText => {
                 let text = tokio::task::spawn_blocking(clipboard::text).await;
@@ -218,6 +220,45 @@ impl Backend {
             Ok(Ok(())) => self.status(done),
             Ok(Err(e)) => self.error(t!("media-cant-copy", error = e)),
             Err(e) => self.error(t!("media-cant-copy", error = e.to_string())),
+        }
+    }
+
+    async fn copy_image(&self, message_id: i64) {
+        let Some(media) = self
+            .store
+            .get_message(message_id)
+            .and_then(|m| m.media().cloned())
+        else {
+            self.status(t!("media-none"));
+            return;
+        };
+        let Some(path) = self.local_path(&media, TransferPurpose::Open).await else {
+            return;
+        };
+        let copied =
+            tokio::task::spawn_blocking(move || media::copy_image_to_clipboard(Path::new(&path)))
+                .await;
+        match copied {
+            Ok(Ok(())) => self.status(t!("media-image-copied")),
+            Ok(Err(e)) => self.error(t!("media-cant-copy", error = e.to_string())),
+            Err(e) => self.error(t!("media-cant-copy", error = e.to_string())),
+        }
+    }
+
+    async fn show_in_folder(&self, message_id: i64) {
+        let Some(media) = self
+            .store
+            .get_message(message_id)
+            .and_then(|m| m.media().cloned())
+        else {
+            self.status(t!("media-none"));
+            return;
+        };
+        let Some(path) = self.local_path(&media, TransferPurpose::Open).await else {
+            return;
+        };
+        if let Err(e) = media::show_in_folder(Path::new(&path)).await {
+            self.error(t!("media-cant-show-in-folder", error = e.to_string()));
         }
     }
 

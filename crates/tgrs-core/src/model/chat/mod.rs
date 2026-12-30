@@ -299,6 +299,8 @@ pub struct ChatRecord {
     pub unread_count: i32,
     /// Number of unread mentions/replies.
     pub unread_mention_count: i32,
+    /// Number of unread reactions on your messages in this chat.
+    pub unread_reaction_count: i32,
     /// Explicitly marked unread by the user.
     pub is_marked_as_unread: bool,
     /// Notifications muted.

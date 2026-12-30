@@ -92,3 +92,18 @@ pub async fn open_file(path: &Path) -> io::Result<()> {
     let request = OpenFileRequest::default().send_file(&file).await;
     request.map_err(failed)?.response().map_err(failed)
 }
+
+/// Reveals `path` in the desktop file manager via XDG Desktop Portal `OpenDirectory`.
+pub async fn show_in_folder(path: &Path) -> io::Result<()> {
+    let file = fs::File::open(path)?;
+    let failed = |e: ashpd::Error| {
+        io::Error::other(t!(
+            "media-xdg-portal-openfile-failed",
+            error = e.to_string()
+        ))
+    };
+    let request = ashpd::desktop::open_uri::OpenDirectoryRequest::default()
+        .send(&file)
+        .await;
+    request.map_err(failed)?.response().map_err(failed)
+}

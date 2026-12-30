@@ -200,6 +200,13 @@ impl Session {
         }
         if self.can_edit(msg) {
             items.push(item(Some(Icon::Edit), t!("menu-edit"), op(MessageOp::Edit)));
+            if msg.media().is_some() {
+                items.push(item(
+                    Some(Icon::Attach),
+                    t!("menu-replace-media"),
+                    op(MessageOp::ReplaceMedia),
+                ));
+            }
         }
         if msg.can_be_forwarded() {
             items.push(item(
@@ -230,7 +237,11 @@ impl Session {
                 } else {
                     t!("menu-pin")
                 },
-                op(MessageOp::TogglePin),
+                if msg.is_pinned() {
+                    op(MessageOp::TogglePin)
+                } else {
+                    op(MessageOp::PinPrompt)
+                },
             ),
             item(Some(Icon::Check), t!("menu-select"), op(MessageOp::Select)),
             item(
@@ -244,7 +255,7 @@ impl Session {
                 op(MessageOp::LoadReactions),
             ),
         ]);
-        if msg.media().is_some() {
+        if let Some(media) = msg.media() {
             items.push(item(
                 Some(Icon::Link),
                 t!("menu-open-media"),
@@ -254,6 +265,30 @@ impl Session {
                 Some(Icon::Download),
                 t!("menu-save-media"),
                 op(MessageOp::SaveMedia),
+            ));
+            if matches!(
+                media.kind,
+                tgrs_core::model::MediaKind::Photo
+                    | tgrs_core::model::MediaKind::Sticker
+                    | tgrs_core::model::MediaKind::Animation
+            ) {
+                items.push(item(
+                    Some(Icon::Paste),
+                    t!("menu-copy-image"),
+                    op(MessageOp::CopyImage),
+                ));
+            }
+            if !media.suggested_file_name().is_empty() {
+                items.push(item(
+                    Some(Icon::Paste),
+                    t!("menu-copy-filename"),
+                    op(MessageOp::CopyFilename),
+                ));
+            }
+            items.push(item(
+                Some(Icon::FolderAll),
+                t!("menu-show-in-folder"),
+                op(MessageOp::ShowInFolder),
             ));
         }
         if !self.is_own(msg) {

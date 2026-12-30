@@ -199,6 +199,23 @@ impl Backend {
         }
     }
 
+    pub(super) async fn next_reaction(&self, chat_id: i64) {
+        let topic = (self.store.open_chat_id_i64() == chat_id)
+            .then(|| self.store.open_message_topic())
+            .flatten();
+        match self.requests.next_unread_reaction(chat_id, topic).await {
+            Ok(Some(message)) if self.store.open_chat_id_i64() == chat_id => {
+                self.jump_to(message.id()).await;
+            }
+            Ok(Some(message)) => self.emit(BackendEvent::JumpToMessage {
+                chat_id,
+                message_id: message.id(),
+            }),
+            Ok(None) => self.status(t!("history-no-unread-reactions")),
+            Err(e) => self.error(t!("history-cant-find-reactions", error = e.message)),
+        }
+    }
+
     pub(super) async fn load_pins(&self) {
         let store = &self.store;
         let (chat_id, topic_id) = (store.open_chat_id_i64(), store.open_topic_id());
@@ -287,7 +304,7 @@ impl Backend {
         }
     }
 
-    pub(super) async fn search(&self, query: String) {
+    pub(super) async fn search(&self, query: String, filter: tgrs_core::model::ChatSearchFilter) {
         let chat_id = self.store.open_chat_id_i64();
         if chat_id == 0 {
             self.status(t!("history-search-no-chat"));
@@ -296,7 +313,7 @@ impl Backend {
         let topic = self.store.open_message_topic();
         let found = match self
             .requests
-            .search_chat_messages(chat_id, topic, query, BATCH)
+            .search_chat_messages(chat_id, topic, query, filter, BATCH)
             .await
         {
             Ok(found) => {

@@ -395,16 +395,14 @@ async fn offline_history_send_queue_recovery_and_full_feature_surface() {
     let (offline_batch, _) = req.get_chat_history_batch(10, None, 0, 0, 20).await;
     assert_eq!(offline_batch.len(), 2);
     let offline_hits = req
-        .search_chat_messages(10, None, "offline".into(), 10)
+        .search_chat_messages(10, None, "offline".into(), Default::default(), 10)
         .await
         .unwrap();
     assert_eq!(offline_hits.len(), 1);
 
     let dest = Destination {
         chat_id: 10,
-        topic: None,
-        reply_to: None,
-        silent: false,
+        ..Destination::default()
     };
     assert!(
         req.send_message(dest, "sent while offline".into())
@@ -454,7 +452,7 @@ async fn refuses_forwarding_protected_messages() {
     );
     let err = client
         .requests()
-        .forward_messages(20, 10, vec![77], false)
+        .forward_messages(20, 10, vec![77], Default::default())
         .await
         .unwrap_err();
     assert_eq!(err.code, 400);
@@ -485,7 +483,7 @@ async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
     );
     let failed = client
         .requests()
-        .forward_messages(20, 10, vec![88], false)
+        .forward_messages(20, 10, vec![88], Default::default())
         .await
         .unwrap();
     assert_eq!(failed, 0);
@@ -493,7 +491,7 @@ async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
     // One existing + one missing message => 1 failed.
     let partial_failed = client
         .requests()
-        .forward_messages(20, 10, vec![88, 999], false)
+        .forward_messages(20, 10, vec![88, 999], Default::default())
         .await
         .unwrap();
     assert_eq!(partial_failed, 1);

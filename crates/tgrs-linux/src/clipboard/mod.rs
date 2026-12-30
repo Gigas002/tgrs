@@ -49,3 +49,11 @@ pub fn set_text(text: String) -> Result<(), String> {
         .copy(source, copy::MimeType::Text)
         .map_err(|e| e.to_string())
 }
+
+/// Puts raw image bytes of MIME type `mime` (e.g. `image/png`) on the clipboard.
+pub fn set_image(bytes: Vec<u8>, mime: &str) -> Result<(), String> {
+    let source = copy::Source::Bytes(bytes.into());
+    copy::Options::new()
+        .copy(source, copy::MimeType::Specific(mime.to_owned()))
+        .map_err(|e| e.to_string())
+}

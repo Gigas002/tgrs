@@ -33,11 +33,12 @@ const FORWARD_CHATS: usize = 50;
 const SEND_FILES_LISTED: usize = 6;
 
 /// The keyboard and mouse reference.
-pub fn shortcuts() -> [&'static str; 21] {
+pub fn shortcuts() -> [&'static str; 25] {
     [
         t!("shortcut-send"),
         t!("shortcut-bold"),
         t!("shortcut-strike"),
+        t!("shortcut-format-link"),
         t!("shortcut-paste"),
         t!("shortcut-drop"),
         t!("shortcut-edit-last"),
@@ -45,9 +46,12 @@ pub fn shortcuts() -> [&'static str; 21] {
         t!("shortcut-find"),
         t!("shortcut-chats"),
         t!("shortcut-next-chat"),
+        t!("shortcut-mru-chat"),
+        t!("shortcut-edge-chat"),
         t!("shortcut-next-folder"),
         t!("shortcut-open-pinned"),
         t!("shortcut-mark-read"),
+        t!("shortcut-quit"),
         t!("shortcut-close"),
         t!("shortcut-select-text"),
         t!("shortcut-reply"),
@@ -480,12 +484,42 @@ impl Session {
                 });
                 d
             }
-            Overlay::SearchMessages { results, .. } => {
+            Overlay::SearchMessages {
+                results, filter, ..
+            } => {
                 let mut d = DrawerVm::titled(t!("drawer-search-messages"));
                 d.input = Some(DrawerInput {
                     placeholder: t!("drawer-search-this-chat"),
                     hint: t!("drawer-press-enter-to-search"),
                 });
+                let now = self.clock.now_unix() as i32;
+                let day_start = now - (now.rem_euclid(86_400));
+                let week_start = day_start - 6 * 86_400;
+                d.tabs = vec![
+                    DrawerTab {
+                        label: t!("drawer-search-date-today").to_owned(),
+                        active: filter.min_date == Some(day_start),
+                        action: Action::SetSearchDateFilter {
+                            min_date: Some(day_start),
+                            max_date: None,
+                        },
+                    },
+                    DrawerTab {
+                        label: t!("drawer-search-date-week").to_owned(),
+                        active: filter.min_date == Some(week_start),
+                        action: Action::SetSearchDateFilter {
+                            min_date: Some(week_start),
+                            max_date: None,
+                        },
+                    },
+                ];
+                if !filter.is_empty() {
+                    d.tabs.push(DrawerTab {
+                        label: t!("drawer-search-date-clear").to_owned(),
+                        active: false,
+                        action: Action::ClearSearchFilters,
+                    });
+                }
                 d.notice = search_notice(results);
                 d.rows = found(results)
                     .iter()
@@ -577,7 +611,12 @@ impl Session {
                 loading,
             } => self.profile_vm(*chat_id, *tab, items, *loading),
             Overlay::ForwardPicker {
-                filter, send_copy, ..
+                filter,
+                send_copy,
+                drop_captions,
+                comment,
+                include_comment,
+                ..
             } => {
                 let mut d = DrawerVm::titled(t!("drawer-forward-to"));
                 d.subtitle = t!("drawer-select-a-destination-chat").to_owned();
@@ -595,14 +634,74 @@ impl Session {
                 if chats.is_empty() {
                     d.notice = Some(t!("drawer-no-matching-chats").to_owned());
                 }
-                d.rows.extend(
-                    chats.into_iter().take(FORWARD_CHATS).map(|c| {
-                        DrawerRow::new(c.chat_name, "", Some(Action::ForwardTo(c.chat_id)))
-                    }),
-                );
+                for c in chats.into_iter().take(FORWARD_CHATS) {
+                    let chat_id = c.chat_id;
+                    let chat_name = c.chat_name;
+                    d.rows.push(DrawerRow::new(
+                        chat_name.clone(),
+                        "",
+                        Some(Action::ForwardTo(chat_id)),
+                    ));
+                    if chat_id == self.open_chat_id() && self.store.is_forum(chat_id) {
+                        for topic in self.store.open_chat_topics_snapshot().into_iter().take(8) {
+                            d.rows.push(DrawerRow::new(
+                                format!("{chat_name} › {}", topic.name),
+                                t!("chat-view-forum"),
+                                Some(Action::ForwardToTopic {
+                                    chat_id,
+                                    topic_id: topic.topic_id,
+                                }),
+                            ));
+                        }
+                    }
+                }
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-drop-captions"),
+                    t!("drawer-drop-captions-hint"),
+                    *drop_captions,
+                    Action::ToggleForwardDropCaptions,
+                ));
+                if !comment.trim().is_empty() {
+                    d.rows.push(DrawerRow::toggle(
+                        t!("drawer-include-comment"),
+                        t!(
+                            "drawer-include-comment-hint",
+                            comment = super::ellipsize(comment, 48)
+                        ),
+                        *include_comment,
+                        Action::ToggleForwardComment,
+                    ));
+                }
                 d
             }
-            Overlay::SendAsPrompt { paths, .. } => {
+            Overlay::PinConfirm {
+                silent,
+                only_for_self,
+                ..
+            } => {
+                let mut d = DrawerVm::titled(t!("drawer-pin-message"));
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-pin-silent"),
+                    t!("drawer-pin-silent-hint"),
+                    *silent,
+                    Action::TogglePinSilent,
+                ));
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-pin-only-for-self"),
+                    t!("drawer-pin-only-for-self-hint"),
+                    *only_for_self,
+                    Action::TogglePinOnlyForSelf,
+                ));
+                d.bulk = Some(DrawerRow::new(
+                    t!("drawer-pin-confirm"),
+                    "",
+                    Some(Action::ConfirmPin),
+                ));
+                d
+            }
+            Overlay::SendAsPrompt {
+                paths, has_spoiler, ..
+            } => {
                 let mut d = DrawerVm::titled(t!("drawer-send-media"));
                 d.lines = paths
                     .iter()
@@ -635,6 +734,38 @@ impl Session {
                     t!("drawer-no-compression"),
                     Some(Action::SendFilesAs(false)),
                 ));
+                d.rows.push(DrawerRow::toggle(
+                    t!("drawer-media-spoiler"),
+                    t!("drawer-media-spoiler-hint"),
+                    *has_spoiler,
+                    Action::ToggleSendAsSpoiler,
+                ));
+                if paths.len() > 1 {
+                    for (index, path) in paths.iter().take(SEND_FILES_LISTED).enumerate() {
+                        let name = Path::new(path)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(path)
+                            .to_owned();
+                        let mut sides = Vec::new();
+                        if index > 0 {
+                            sides.push(side(
+                                t!("drawer-move-up"),
+                                Action::MoveSendAsItem { index, delta: -1 },
+                            ));
+                        }
+                        if index + 1 < paths.len() {
+                            sides.push(side(
+                                t!("drawer-move-down"),
+                                Action::MoveSendAsItem { index, delta: 1 },
+                            ));
+                        }
+                        d.rows.push(DrawerRow {
+                            sides,
+                            ..DrawerRow::new(format!("{}. {name}", index + 1), "", None)
+                        });
+                    }
+                }
                 d
             }
             Overlay::Sessions { sessions } => {
@@ -966,6 +1097,12 @@ impl Session {
                         t!("drawer-advanced"),
                         t!("drawer-advanced-hint"),
                         open(Open::Settings(SettingsPage::Advanced)),
+                    ),
+                    DrawerRow::toggle(
+                        t!("drawer-send-ctrl-enter"),
+                        t!("drawer-send-ctrl-enter-hint"),
+                        self.send_with_ctrl_enter(),
+                        Action::ToggleSendWithCtrlEnter,
                     ),
                     DrawerRow::with_icon(
                         Icon::Info,

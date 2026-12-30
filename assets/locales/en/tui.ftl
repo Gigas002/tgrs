@@ -177,3 +177,4 @@ tui-message-voice = voice
 tui-message-video-message = video message
 tui-message-sticker = sticker
 tui-message-file = file
+tui-message-album = album

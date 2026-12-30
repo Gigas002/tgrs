@@ -6,8 +6,8 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, ForwardOrigin, LinkPreview, Media, MediaFile,
-    MediaKind, MessageContentType, MessageEntry, Reaction, TdChatList, TdMessageReplyTo,
+    ChatPeerKind, ChatPosition, ChatRecord, EntityTarget, ForwardOrigin, LinkPreview, Media,
+    MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction, TdChatList, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender, TextLine, TextSpan, TextStyle,
     TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
@@ -128,10 +128,55 @@ impl From<StoredTextStyle> for TextStyle {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) enum StoredEntityTarget {
+    Url(String),
+    Email(String),
+    Phone(String),
+    Mention(String),
+    Hashtag(String),
+    BotCommand(String),
+    FormattedDate(i32),
+}
+
+impl From<&EntityTarget> for StoredEntityTarget {
+    fn from(t: &EntityTarget) -> Self {
+        match t {
+            EntityTarget::Url(u) => Self::Url(u.clone()),
+            EntityTarget::Email(e) => Self::Email(e.clone()),
+            EntityTarget::Phone(p) => Self::Phone(p.clone()),
+            EntityTarget::Mention(m) => Self::Mention(m.clone()),
+            EntityTarget::Hashtag(h) => Self::Hashtag(h.clone()),
+            EntityTarget::BotCommand(c) => Self::BotCommand(c.clone()),
+            EntityTarget::FormattedDate(ts) => Self::FormattedDate(*ts),
+        }
+    }
+}
+
+impl From<StoredEntityTarget> for EntityTarget {
+    fn from(t: StoredEntityTarget) -> Self {
+        match t {
+            StoredEntityTarget::Url(u) => Self::Url(u),
+            StoredEntityTarget::Email(e) => Self::Email(e),
+            StoredEntityTarget::Phone(p) => Self::Phone(p),
+            StoredEntityTarget::Mention(m) => Self::Mention(m),
+            StoredEntityTarget::Hashtag(h) => Self::Hashtag(h),
+            StoredEntityTarget::BotCommand(c) => Self::BotCommand(c),
+            StoredEntityTarget::FormattedDate(ts) => Self::FormattedDate(ts),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct StoredTextSpan {
     pub text: String,
     pub style: StoredTextStyle,
     pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<StoredEntityTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_language: Option<String>,
+    #[serde(default)]
+    pub quote_expandable: bool,
 }
 
 impl From<&TextSpan> for StoredTextSpan {
@@ -140,6 +185,9 @@ impl From<&TextSpan> for StoredTextSpan {
             text: s.text.clone(),
             style: s.style.into(),
             url: s.url.clone(),
+            target: s.target.as_ref().map(Into::into),
+            code_language: s.code_language.clone(),
+            quote_expandable: s.quote_expandable,
         }
     }
 }
@@ -150,6 +198,9 @@ impl From<StoredTextSpan> for TextSpan {
             text: s.text,
             style: s.style.into(),
             url: s.url,
+            target: s.target.map(Into::into),
+            code_language: s.code_language,
+            quote_expandable: s.quote_expandable,
         }
     }
 }
@@ -384,6 +435,8 @@ pub(crate) enum StoredReplyTo {
     Message {
         chat_id: i64,
         message_id: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quote: Option<String>,
     },
     Story {
         story_sender_chat_id: i64,
@@ -397,6 +450,7 @@ impl From<&TdMessageReplyTo> for StoredReplyTo {
             TdMessageReplyTo::Message(m) => Self::Message {
                 chat_id: m.chat_id,
                 message_id: m.message_id,
+                quote: m.quote.clone(),
             },
             TdMessageReplyTo::Story(s) => Self::Story {
                 story_sender_chat_id: s.story_sender_chat_id,
@@ -412,9 +466,11 @@ impl From<StoredReplyTo> for TdMessageReplyTo {
             StoredReplyTo::Message {
                 chat_id,
                 message_id,
+                quote,
             } => Self::Message(TdMessageReplyToMessage {
                 chat_id,
                 message_id,
+                quote,
             }),
             StoredReplyTo::Story {
                 story_sender_chat_id,
@@ -470,6 +526,8 @@ pub(crate) struct StoredMessage {
     pub can_be_forwarded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_album_id: Option<i64>,
 }
 
 impl From<&MessageEntry> for StoredMessage {
@@ -497,6 +555,7 @@ impl From<&MessageEntry> for StoredMessage {
             reactions: m.reactions().iter().map(Into::into).collect(),
             can_be_forwarded: m.can_be_forwarded(),
             expires_at: m.expires_at(),
+            media_album_id: m.media_album_id(),
         }
     }
 }
@@ -528,6 +587,7 @@ impl From<StoredMessage> for MessageEntry {
         )
         .with_forward_origin(m.forward_origin.map(Into::into))
         .with_expires_at(m.expires_at)
+        .with_media_album_id(m.media_album_id)
     }
 }
 
@@ -638,6 +698,8 @@ pub(crate) struct StoredChat {
     pub last_read_outbox_message_id: i64,
     pub unread_count: i32,
     pub unread_mention_count: i32,
+    #[serde(default)]
+    pub unread_reaction_count: i32,
     pub is_marked_as_unread: bool,
     pub is_muted: bool,
     pub is_blocked: bool,
@@ -659,6 +721,7 @@ impl From<&ChatRecord> for StoredChat {
             last_read_outbox_message_id: c.last_read_outbox_message_id,
             unread_count: c.unread_count,
             unread_mention_count: c.unread_mention_count,
+            unread_reaction_count: c.unread_reaction_count,
             is_marked_as_unread: c.is_marked_as_unread,
             is_muted: c.is_muted,
             is_blocked: c.is_blocked,
@@ -682,6 +745,7 @@ impl From<StoredChat> for ChatRecord {
             last_read_outbox_message_id: c.last_read_outbox_message_id,
             unread_count: c.unread_count,
             unread_mention_count: c.unread_mention_count,
+            unread_reaction_count: c.unread_reaction_count,
             is_marked_as_unread: c.is_marked_as_unread,
             is_muted: c.is_muted,
             is_blocked: c.is_blocked,
@@ -768,6 +832,8 @@ pub(crate) struct StoredUser {
     pub phone_number: String,
     pub status: StoredUserStatus,
     pub kind: StoredUserKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<StoredMediaFile>,
 }
 
 impl From<&UserRecord> for StoredUser {
@@ -781,6 +847,7 @@ impl From<&UserRecord> for StoredUser {
             phone_number: u.phone_number.clone(),
             status: u.status.into(),
             kind: u.kind.into(),
+            photo: u.photo.as_ref().map(Into::into),
         }
     }
 }
@@ -796,6 +863,7 @@ impl From<StoredUser> for UserRecord {
             phone_number: u.phone_number,
             status: u.status.into(),
             kind: u.kind.into(),
+            photo: u.photo.map(Into::into),
         }
     }
 }

@@ -52,10 +52,11 @@ pub use inline_query::{
     InlineBotResult, InlineQueryResponse, InlineResultKind, parse_inline_bot_query,
 };
 pub use message::{
-    ForwardOrigin, GlobalSearchHit, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
-    MessageEntry, Reaction, ReplyReturnStack, SharedMediaFilter, TextLine, TextSpan, TextStyle,
-    format_duration, format_short_timestamp, format_short_timestamp_on, format_size,
-    format_timestamp, format_timestamp_on, local_time, one_line,
+    BlockquoteBlock, ChatSearchFilter, CodeBlock, EntityTarget, ForwardOrigin, GlobalSearchHit,
+    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction,
+    ReplyReturnStack, SharedMediaFilter, TextLine, TextSpan, TextStyle, format_duration,
+    format_short_timestamp, format_short_timestamp_on, format_size, format_timestamp,
+    format_timestamp_on, local_time, one_line, parse_search_tokens,
 };
 pub use moderation::{BlockedSender, ReportOption, ReportStep};
 pub use notification_settings::{
@@ -67,7 +68,10 @@ pub use privacy::{
 };
 pub use profile::{MemberPreview, Profile, ProfileSource};
 pub use profile_edit::{ProfileChange, ProfileEdit, ProfileField, profile_change_failure};
-pub use send::{ALBUM_SIZE, Destination, SendAs, album_groups, is_photo, send_groups};
+pub use send::{
+    ALBUM_SIZE, Destination, ForwardOptions, LinkPreviewOptions, PinOptions, SendAs, TextQuote,
+    album_groups, is_photo, send_groups,
+};
 pub use session::{DeviceKind, SessionEntry, SignInAlert};
 pub use sponsored::SponsoredMessage;
 pub use sticker::{StickerEntry, StickerSetEntry};

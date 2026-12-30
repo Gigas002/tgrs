@@ -44,6 +44,7 @@ impl Harness {
             unread_in_title: true,
             media_max_width: 340.0,
             group_gap: GROUP_GAP_SECS,
+            send_with_ctrl_enter: false,
             media: MediaSettings {
                 auto_download_previews: true,
                 ..MediaSettings::default()

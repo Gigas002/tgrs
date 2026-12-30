@@ -156,11 +156,7 @@ fn plain(text: &str) -> Props {
         forwarded_from: None,
         reply: None,
         attachment: None,
-        text: vec![vec![tgrs_core::model::TextSpan {
-            text: text.to_owned(),
-            style: TextStyle::default(),
-            url: None,
-        }]],
+        text: vec![vec![tgrs_core::model::TextSpan::plain(text)]],
         spoiler_revealed: false,
         link_preview: None,
         preview_rows: 0,
@@ -232,19 +228,8 @@ fn a_message_in_full_says_whether_yours_was_seen() {
 fn spoilers_are_masked_until_revealed() {
     let spoiler_props = |revealed: bool| Props {
         text: vec![vec![
-            tgrs_core::model::TextSpan {
-                text: "see ".to_owned(),
-                style: TextStyle::default(),
-                url: None,
-            },
-            tgrs_core::model::TextSpan {
-                text: "secret".to_owned(),
-                style: TextStyle {
-                    spoiler: true,
-                    ..TextStyle::default()
-                },
-                url: None,
-            },
+            tgrs_core::model::TextSpan::plain("see "),
+            tgrs_core::model::TextSpan::styled("secret", TextStyle::SPOILER),
         ]],
         spoiler_revealed: revealed,
         ..plain("")
@@ -272,11 +257,7 @@ fn forwarded_header_and_link_preview_render_in_message() {
     let entry = MessageEntry::from_parts(
         10,
         TdMessageSender::User(2),
-        vec![vec![tgrs_core::model::TextSpan {
-            text: "check this out".to_owned(),
-            style: TextStyle::default(),
-            url: None,
-        }]],
+        vec![vec![tgrs_core::model::TextSpan::plain("check this out")]],
         MessageContentType::Text,
         Some(Box::new(LinkPreview {
             url: "https://example.org/post".to_owned(),

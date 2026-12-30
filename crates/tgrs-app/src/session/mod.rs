@@ -25,9 +25,9 @@ use std::{collections::HashSet, sync::Arc};
 
 use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
-    ChatCommand, ChatFolderFilter, ChatKind, MediaKind, MessageEntry, ProfileField,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender, one_line,
-    parse_username,
+    ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
+    format_timestamp, one_line, parse_username,
 };
 
 use self::{
@@ -38,12 +38,13 @@ use self::{
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
+    view_model::layout::{NarrowPane, PanelLayout},
 };
 use crate::{
     bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
     notifier::window_title,
     settings::{Media as MediaSettings, SharedSettings},
-    theme::watch::Change,
+    theme::{panels::Panel as ThemePanel, watch::Change},
 };
 
 /// How many chats' avatars are fetched for the top of the list.
@@ -107,6 +108,8 @@ pub struct SessionConfig {
     pub media_max_width: f32,
     /// Seconds between two messages of one group at most.
     pub group_gap: i32,
+    /// `[app] send_with_ctrl_enter`: `Ctrl+Enter` sends, `Enter` inserts a newline.
+    pub send_with_ctrl_enter: bool,
 }
 
 impl From<&SharedSettings> for SessionConfig {
@@ -118,6 +121,7 @@ impl From<&SharedSettings> for SessionConfig {
             no_pictures: false,
             media_max_width: s.theme.chat.media_max_width,
             group_gap: s.theme.chat.group_window_secs,
+            send_with_ctrl_enter: s.app.send_with_ctrl_enter,
         }
     }
 }
@@ -187,10 +191,14 @@ pub enum MessageOp {
     QuoteReply(String),
     /// Edit it.
     Edit,
+    /// Replace the media attachment of an own media message.
+    ReplaceMedia,
     /// Forward it.
     Forward,
-    /// Pin or unpin it.
+    /// Pin or unpin it immediately.
     TogglePin,
+    /// Open the pin confirmation dialog (`Pin silently` / `Only for me`).
+    PinPrompt,
     /// Add it to the selection.
     Select,
     /// Copy its text.
@@ -199,6 +207,12 @@ pub enum MessageOp {
     CopyText(String),
     /// Copy its code blocks.
     CopyCode,
+    /// Copy its image attachment to the system clipboard.
+    CopyImage,
+    /// Copy its media filename to the system clipboard.
+    CopyFilename,
+    /// Reveal its downloaded media file in the system file manager.
+    ShowInFolder,
     /// Copy its link.
     CopyLink,
     /// Open its link, or pick one when it has several.
@@ -386,6 +400,23 @@ pub enum Action {
     CyclePinned,
     /// Jump to the next unread mention.
     JumpNextMention,
+    /// Jump to the next message with an unread reaction.
+    JumpNextUnreadReaction,
+    /// Cycle most-recently-used chats (`true` = `Ctrl+Tab`, `false` = `Ctrl+Shift+Tab`).
+    StepMruChat(bool),
+    /// Jump to the first (`false` = `Ctrl+Alt+Home`) or last (`true` = `Ctrl+Alt+End`) chat.
+    JumpEdgeChat(bool),
+    /// Set a date filter on the open `SearchMessages` overlay (`min_date`, `max_date`) and re-run search.
+    SetSearchDateFilter {
+        /// Inclusive lower bound (Unix seconds).
+        min_date: Option<i32>,
+        /// Inclusive upper bound (Unix seconds).
+        max_date: Option<i32>,
+    },
+    /// Clear active sender/date filters on the open `SearchMessages` overlay.
+    ClearSearchFilters,
+    /// Quit the application (`Ctrl+Q` / `Ctrl+W`).
+    Quit,
     /// Select or deselect a message.
     ToggleSelect(i64),
     /// The left button went down on a message, beside its text: a double click replies to
@@ -421,6 +452,22 @@ pub enum Action {
     },
     /// The mouse button went up.
     TextRelease,
+    /// Activate a clicked inline entity (URL, `@mention`, `#hashtag`, `/command`, date).
+    ActivateEntity(EntityTarget),
+    /// Copy the `index`th fenced code block of `message_id` to the clipboard.
+    CopyCodeBlock {
+        /// The message containing the code block.
+        message_id: i64,
+        /// Zero-based index into [`MessageEntry::code_blocks`].
+        index: usize,
+    },
+    /// Expand or collapse the `index`th expandable blockquote in `message_id`.
+    ToggleBlockquote {
+        /// The message containing the blockquote.
+        message_id: i64,
+        /// Zero-based index into [`MessageEntry::blockquotes`].
+        index: usize,
+    },
     /// Copy the selected messages.
     CopySelected,
     /// Forward the selected messages.
@@ -466,6 +513,29 @@ pub enum Action {
     SendInlineResult(usize),
     /// Close the inline-bot results.
     CloseInlineResults,
+    /// Move selection in the composer autocomplete popup (`-1` up, `+1` down).
+    StepAutocomplete(isize),
+    /// Accept the selected (or `Some(index)`) autocomplete suggestion into the composer.
+    AcceptAutocomplete(Option<usize>),
+    /// Dismiss the composer autocomplete popup until the text changes.
+    DismissAutocomplete,
+    /// Toggle disabling the link preview for the current outgoing message.
+    ToggleLinkPreviewDisabled,
+    /// Toggle showing the link preview above the message text.
+    ToggleLinkPreviewAbove,
+    /// Toggle preferring a compact small link preview thumbnail.
+    ToggleLinkPreviewSmall,
+    /// Toggle `Ctrl+Enter` vs `Enter` to send messages.
+    ToggleSendWithCtrlEnter,
+    /// Toggle media spoiler blur inside [`Overlay::SendAsPrompt`].
+    ToggleSendAsSpoiler,
+    /// Reorder an attachment in [`Overlay::SendAsPrompt`] (`delta`: `-1` up, `+1` down).
+    MoveSendAsItem {
+        /// Current item index.
+        index: usize,
+        /// Direction (`-1` or `+1`).
+        delta: isize,
+    },
 
     /// Open an overlay.
     Open(Open),
@@ -479,8 +549,25 @@ pub enum Action {
     SubmitOverlay,
     /// Forward as a copy or with the author.
     ToggleForwardCopy,
+    /// Strip captions from forwarded media messages.
+    ToggleForwardDropCaptions,
+    /// Include or omit the captured composer comment when forwarding.
+    ToggleForwardComment,
     /// Forward to this chat.
     ForwardTo(i64),
+    /// Forward to a specific forum topic inside a chat.
+    ForwardToTopic {
+        /// Destination forum chat id.
+        chat_id: i64,
+        /// Destination topic id.
+        topic_id: i32,
+    },
+    /// Toggle silent pinning in the pin confirmation dialog.
+    TogglePinSilent,
+    /// Toggle "only for me" pinning in the pin confirmation dialog.
+    TogglePinOnlyForSelf,
+    /// Confirm and execute pinning from the pin confirmation dialog.
+    ConfirmPin,
     /// Send the files of the send-as prompt as photos (`true`) or as files.
     SendFilesAs(bool),
     /// Show a shared-media tab of the profile.
@@ -491,6 +578,17 @@ pub enum Action {
     EditProfileField(ProfileField),
     /// Pick a reason for the open report.
     PickReportOption(String),
+    /// Resize a side panel via an interactive drag splitter (clamped to tdesktop bounds).
+    ResizePanel {
+        /// Side panel being resized (`Folders`, `Chats`, or `Info`).
+        panel: ThemePanel,
+        /// Target width in logical pixels.
+        width: f32,
+    },
+    /// Reset all runtime panel width overrides back to `theme.toml` defaults.
+    ResetPanelSizes,
+    /// Return from the chat pane to the sidebar while in adaptive narrow-window mode.
+    NarrowBack,
 }
 
 /// What a frontend does after an update besides drawing.
@@ -508,6 +606,8 @@ pub struct Effects {
     pub focus: Option<Input>,
     /// Media files were forgotten: drop the images decoded from them.
     pub media_evicted: bool,
+    /// The user requested exiting the application (`Ctrl+Q` / `Ctrl+W`).
+    pub quit: bool,
 }
 
 impl Effects {
@@ -548,6 +648,10 @@ pub struct Session {
     pub connection_state: tgrs_client::ConnectionState,
     /// Unread messages over all chats.
     pub unread: i32,
+    /// Runtime panel widths and adaptive narrow-window navigation state.
+    pub layout: PanelLayout,
+    /// When `Some(message_id)`, the next picked file replaces that message's media instead of sending new files.
+    pending_replace_media: Option<i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
 }
@@ -579,8 +683,30 @@ impl Session {
             status: None,
             connection_state: tgrs_client::ConnectionState::Connected,
             unread: 0,
+            layout: PanelLayout::default(),
+            pending_replace_media: None,
             armed: None,
         }
+    }
+
+    /// Whether `Ctrl+Enter` sends messages (`Enter` inserts a newline).
+    pub fn send_with_ctrl_enter(&self) -> bool {
+        self.config.send_with_ctrl_enter
+    }
+
+    /// Computes active composer autocomplete trigger and suggestions (respecting dismissal).
+    pub fn composer_autocomplete(
+        &self,
+    ) -> Option<(
+        composer::autocomplete::ActiveTrigger,
+        Vec<composer::autocomplete::Suggestion>,
+    )> {
+        if self.composer.autocomplete_dismissed || self.composer.inline_query.is_some() {
+            return None;
+        }
+        let users_guard = self.store.users();
+        let users: Vec<&tgrs_core::model::UserRecord> = users_guard.values().collect();
+        composer::autocomplete::suggestions(&self.composer.text, &users, &self.timeline.messages)
     }
 
     /// What to do with the chat at `index` of the chat list in view, as
@@ -795,6 +921,34 @@ impl Session {
                     self.open_chat(id, &mut fx);
                 }
             }
+            Action::StepMruChat(forward) => {
+                if self.auth.is_ready()
+                    && let Some(id) = self.sidebar.stepped_mru(self.open_chat_id(), forward)
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::JumpEdgeChat(last) => {
+                if self.auth.is_ready()
+                    && let Some(id) = self.sidebar.edge_chat(self.open_chat_id(), last)
+                {
+                    self.open_chat(id, &mut fx);
+                }
+            }
+            Action::SetSearchDateFilter { min_date, max_date } => {
+                if let Overlay::SearchMessages { filter, .. } = &mut self.overlay {
+                    filter.min_date = min_date;
+                    filter.max_date = max_date;
+                    self.submit_overlay(&mut fx);
+                }
+            }
+            Action::ClearSearchFilters => {
+                if let Overlay::SearchMessages { filter, .. } = &mut self.overlay {
+                    *filter = tgrs_core::model::ChatSearchFilter::default();
+                    self.submit_overlay(&mut fx);
+                }
+            }
+            Action::Quit => fx.quit = true,
             Action::OpenChat(id) => self.open_chat(id, &mut fx),
             Action::OpenPinnedSlot(slot) => {
                 let archived = self.sidebar.folder == ChatFolderFilter::Archived;
@@ -830,6 +984,7 @@ impl Session {
             }
             Action::CloseForumTopics => self.sidebar.forum_chat_id = None,
             Action::SelectTopic(topic) => {
+                self.layout.narrow_pane = NarrowPane::Chat;
                 self.save_draft(&mut fx);
                 let draft = self.store.draft(self.open_chat_id(), topic);
                 self.composer.reset_for_chat(draft.clone());
@@ -953,6 +1108,12 @@ impl Session {
                     fx.send(BackendCommand::JumpNextUnreadMention(id));
                 }
             }
+            Action::JumpNextUnreadReaction => {
+                let id = self.open_chat_id();
+                if id != 0 {
+                    fx.send(BackendCommand::JumpNextUnreadReaction(id));
+                }
+            }
             Action::ToggleSelect(id) => self.timeline.toggle_selected(id),
             Action::MessagePress {
                 message_id,
@@ -994,7 +1155,24 @@ impl Session {
                     selection.drag(at);
                 }
             }
-            Action::TextRelease => self.release_text(),
+            Action::TextRelease => self.release_text(&mut fx),
+            Action::ActivateEntity(target) => self.activate_entity(target, &mut fx),
+            Action::CopyCodeBlock { message_id, index } => {
+                if let Some(block) = self
+                    .timeline
+                    .message(message_id)
+                    .and_then(|m| m.code_blocks().into_iter().nth(index))
+                {
+                    fx.send(BackendCommand::CopyText(block.code));
+                    self.set_status(t!("notice-copied", count = 1), false);
+                }
+            }
+            Action::ToggleBlockquote { message_id, index } => {
+                let key = (message_id, index);
+                if !self.timeline.expanded_quotes.remove(&key) {
+                    self.timeline.expanded_quotes.insert(key);
+                }
+            }
             Action::CopySelected => self.copy_selected(&mut fx),
             Action::ForwardSelected => {
                 let selected = self.timeline.selected_messages();
@@ -1043,6 +1221,7 @@ impl Session {
                     fx.set_input(Input::Composer, draft);
                 }
                 self.composer.reply_to = None;
+                self.composer.reply_quote = None;
             }
             Action::SaveDraft => self.save_draft(&mut fx),
             Action::ToggleSilent => self.composer.silent = !self.composer.silent,
@@ -1109,6 +1288,61 @@ impl Session {
             }
             Action::SendInlineResult(idx) => self.send_inline_result(idx, &mut fx),
             Action::CloseInlineResults => self.composer.inline_query = None,
+            Action::StepAutocomplete(delta) => {
+                if let Some((_, items)) = self.composer_autocomplete()
+                    && !items.is_empty()
+                {
+                    let len = items.len() as isize;
+                    let cur = (self.composer.autocomplete_selected % items.len()) as isize;
+                    self.composer.autocomplete_selected = (cur + delta).rem_euclid(len) as usize;
+                }
+            }
+            Action::AcceptAutocomplete(index) => {
+                if let Some((trigger, items)) = self.composer_autocomplete() {
+                    let idx = index
+                        .unwrap_or(self.composer.autocomplete_selected)
+                        .min(items.len().saturating_sub(1));
+                    if let Some(item) = items.get(idx) {
+                        let next = composer::autocomplete::apply_suggestion(
+                            &self.composer.text,
+                            &trigger,
+                            item,
+                        );
+                        self.set_composer_text(next.clone(), &mut fx);
+                        fx.set_input(Input::Composer, next);
+                        fx.focus = Some(Input::Composer);
+                    }
+                }
+            }
+            Action::DismissAutocomplete => self.composer.autocomplete_dismissed = true,
+            Action::ToggleLinkPreviewDisabled => {
+                self.composer.link_preview.is_disabled = !self.composer.link_preview.is_disabled;
+            }
+            Action::ToggleLinkPreviewAbove => {
+                self.composer.link_preview.show_above_text =
+                    !self.composer.link_preview.show_above_text;
+            }
+            Action::ToggleLinkPreviewSmall => {
+                self.composer.link_preview.prefer_small_media =
+                    !self.composer.link_preview.prefer_small_media;
+            }
+            Action::ToggleSendWithCtrlEnter => {
+                self.config.send_with_ctrl_enter = !self.config.send_with_ctrl_enter;
+            }
+            Action::ToggleSendAsSpoiler => {
+                if let Overlay::SendAsPrompt { has_spoiler, .. } = &mut self.overlay {
+                    *has_spoiler = !*has_spoiler;
+                }
+            }
+            Action::MoveSendAsItem { index, delta } => {
+                if let Overlay::SendAsPrompt { paths, .. } = &mut self.overlay
+                    && index < paths.len()
+                {
+                    let target =
+                        (index as isize + delta).clamp(0, paths.len() as isize - 1) as usize;
+                    paths.swap(index, target);
+                }
+            }
             Action::Open(open) => self.open(open, &mut fx),
             Action::CloseOverlay => self.overlay = Overlay::None,
             Action::Dismiss => self.dismiss(&mut fx),
@@ -1121,24 +1355,62 @@ impl Session {
                     *send_copy = !*send_copy;
                 }
             }
-            Action::ForwardTo(to_chat_id) => {
+            Action::ToggleForwardDropCaptions => {
+                if let Overlay::ForwardPicker { drop_captions, .. } = &mut self.overlay {
+                    *drop_captions = !*drop_captions;
+                }
+            }
+            Action::ToggleForwardComment => {
                 if let Overlay::ForwardPicker {
-                    from_chat_id,
-                    message_ids,
-                    send_copy,
-                    ..
+                    include_comment, ..
+                } = &mut self.overlay
+                {
+                    *include_comment = !*include_comment;
+                }
+            }
+            Action::ForwardTo(to_chat_id) => {
+                self.execute_forward(to_chat_id, None, &mut fx);
+            }
+            Action::ForwardToTopic { chat_id, topic_id } => {
+                self.execute_forward(
+                    chat_id,
+                    Some(tgrs_core::model::MessageTopicRef::Forum(topic_id)),
+                    &mut fx,
+                );
+            }
+            Action::TogglePinSilent => {
+                if let Overlay::PinConfirm { silent, .. } = &mut self.overlay {
+                    *silent = !*silent;
+                }
+            }
+            Action::TogglePinOnlyForSelf => {
+                if let Overlay::PinConfirm { only_for_self, .. } = &mut self.overlay {
+                    *only_for_self = !*only_for_self;
+                }
+            }
+            Action::ConfirmPin => {
+                if let Overlay::PinConfirm {
+                    chat_id,
+                    message_id,
+                    silent,
+                    only_for_self,
                 } = std::mem::take(&mut self.overlay)
                 {
-                    fx.send(BackendCommand::ForwardMessages {
-                        to_chat_id,
-                        from_chat_id,
-                        message_ids,
-                        send_copy,
+                    fx.send(BackendCommand::PinMessage {
+                        chat_id,
+                        message_id,
+                        pin: true,
+                        silent,
+                        only_for_self,
                     });
                 }
             }
             Action::SendFilesAs(as_photo) => {
-                if let Overlay::SendAsPrompt { paths, caption } = std::mem::take(&mut self.overlay)
+                if let Overlay::SendAsPrompt {
+                    paths,
+                    caption,
+                    has_spoiler,
+                } = std::mem::take(&mut self.overlay)
                     && self.open_chat_id() != 0
                 {
                     let send_as = if as_photo {
@@ -1157,6 +1429,7 @@ impl Session {
                         caption,
                         reply_to: self.composer.reply_to.take().map(|(id, _)| id),
                         silent: std::mem::take(&mut self.composer.silent),
+                        has_spoiler,
                     });
                 }
             }
@@ -1205,6 +1478,14 @@ impl Session {
                 }
             }
             Action::PickReportOption(id) => self.send_report(id, String::new(), &mut fx),
+            Action::ResizePanel { panel, width } => self.layout.set_width(panel, width),
+            Action::ResetPanelSizes => self.layout.reset_widths(),
+            Action::NarrowBack => {
+                self.layout.narrow_pane = NarrowPane::Sidebar;
+                if matches!(self.overlay, Overlay::Profile { .. }) {
+                    self.overlay = Overlay::None;
+                }
+            }
         }
         fx
     }
@@ -1268,7 +1549,33 @@ impl Session {
                 self.connection_state = tgrs_client::ConnectionState::Connected;
                 self.set_status(t!("account-signed-out"), false);
             }
-            BackendEvent::FilesPicked(paths) => self.ask_send_as(paths, fx),
+            BackendEvent::FilesPicked(paths) => {
+                if let Some(message_id) = self.pending_replace_media.take() {
+                    if let Some(path) = paths.into_iter().next()
+                        && self.open_chat_id() != 0
+                    {
+                        let caption = self
+                            .timeline
+                            .message(message_id)
+                            .and_then(|m| m.caption())
+                            .unwrap_or_default();
+                        let send_as = if tgrs_core::model::is_photo(path.as_str()) {
+                            SendAs::Photos
+                        } else {
+                            SendAs::Files
+                        };
+                        fx.send(BackendCommand::ReplaceMessageMedia {
+                            chat_id: self.open_chat_id(),
+                            message_id,
+                            path,
+                            send_as,
+                            caption,
+                        });
+                    }
+                } else {
+                    self.ask_send_as(paths, fx);
+                }
+            }
             BackendEvent::SearchResults(found) => {
                 if let Overlay::SearchMessages { results, .. } = &mut self.overlay {
                     *results = Search::Found(found);
@@ -1621,6 +1928,7 @@ impl Session {
         let start = self.timeline.messages.len().saturating_sub(window);
         let mut files = Vec::new();
         let mut animations = Vec::new();
+        let me = self.store.me();
         for msg in &self.timeline.messages[start..] {
             let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
             let preview = msg.media().and_then(|m| m.inline_preview());
@@ -1628,6 +1936,11 @@ impl Session {
                 if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
                     files.push((file.id, file.local_path.clone()));
                 }
+            }
+            if msg.sender_id() != me
+                && let Some(photo) = self.store.sender_photo(msg.sender())
+            {
+                files.push((photo.id, photo.local_path));
             }
             if let Some(media) = msg.media()
                 && !self.config.low_memory
@@ -1702,6 +2015,10 @@ impl Session {
     }
 
     fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
+        if chat_id != 0 {
+            self.layout.narrow_pane = NarrowPane::Chat;
+            self.sidebar.record_open(chat_id);
+        }
         if chat_id != 0 && chat_id == self.open_chat_id() && !self.timeline.messages.is_empty() {
             // Already open: kept as it is
             self.menu = None;
@@ -1790,7 +2107,7 @@ impl Session {
     }
 
     /// The mouse button went up: a click without a drag reveals spoilers instead.
-    fn release_text(&mut self) {
+    fn release_text(&mut self, fx: &mut Effects) {
         let Some(selection) = &mut self.timeline.text_selection else {
             return;
         };
@@ -1799,13 +2116,52 @@ impl Session {
             return;
         }
         let id = selection.message_id;
+        let at = selection.range().start;
         self.timeline.text_selection = None;
-        if self
-            .timeline
-            .message(id)
-            .is_some_and(MessageEntry::has_spoiler)
-        {
-            self.timeline.revealed_spoilers.insert(id);
+        if let Some(msg) = self.timeline.message(id) {
+            if msg.has_spoiler() && !self.timeline.revealed_spoilers.contains(&id) {
+                self.timeline.revealed_spoilers.insert(id);
+                return;
+            }
+            if let Some(target) = msg.entity_at_byte(at) {
+                self.activate_entity(target, fx);
+            }
+        }
+    }
+
+    fn activate_entity(&mut self, target: EntityTarget, fx: &mut Effects) {
+        match target {
+            EntityTarget::Url(url) => fx.send(BackendCommand::OpenUrl(url)),
+            EntityTarget::Email(email) => {
+                fx.send(BackendCommand::OpenUrl(format!("mailto:{email}")));
+            }
+            EntityTarget::Phone(phone) => {
+                fx.send(BackendCommand::OpenUrl(format!("tel:{phone}")));
+            }
+            EntityTarget::Mention(username) => {
+                let clean = username.trim_start_matches('@').to_owned();
+                if !clean.is_empty() {
+                    fx.send(BackendCommand::FindUsername(clean));
+                }
+            }
+            EntityTarget::Hashtag(tag) => {
+                self.overlay = Overlay::SearchMessages {
+                    query: tag.clone(),
+                    filter: tgrs_core::model::ChatSearchFilter::default(),
+                    results: Search::Searching,
+                };
+                fx.set_input(Input::Overlay, tag.clone());
+                fx.focus = Some(Input::Overlay);
+                fx.send(BackendCommand::SearchMessages(tag));
+            }
+            EntityTarget::BotCommand(cmd) => {
+                self.composer.text = cmd.clone();
+                fx.set_input(Input::Composer, cmd);
+                fx.focus = Some(Input::Composer);
+            }
+            EntityTarget::FormattedDate(ts) => {
+                self.set_status(format_timestamp(ts), false);
+            }
         }
     }
 
@@ -1823,16 +2179,54 @@ impl Session {
         self.set_status(t!("notice-copied", count = count), false);
     }
 
+    fn execute_forward(
+        &mut self,
+        to_chat_id: i64,
+        topic: Option<tgrs_core::model::MessageTopicRef>,
+        fx: &mut Effects,
+    ) {
+        if let Overlay::ForwardPicker {
+            from_chat_id,
+            message_ids,
+            send_copy,
+            drop_captions,
+            comment,
+            include_comment,
+            ..
+        } = std::mem::take(&mut self.overlay)
+        {
+            let comment = (include_comment && !comment.trim().is_empty()).then_some(comment);
+            fx.send(BackendCommand::ForwardMessages {
+                to_chat_id,
+                from_chat_id,
+                message_ids,
+                send_copy,
+                drop_captions,
+                topic,
+                comment,
+            });
+        }
+    }
+
     fn open_forward(&mut self, message_ids: Vec<i64>, fx: &mut Effects) {
         let from_chat_id = self.open_chat_id();
         if from_chat_id == 0 || message_ids.is_empty() {
             return;
         }
+        let comment = if self.composer.editing.is_none() {
+            self.composer.text.trim().to_owned()
+        } else {
+            String::new()
+        };
+        let include_comment = !comment.is_empty();
         self.overlay = Overlay::ForwardPicker {
             from_chat_id,
             message_ids,
             filter: String::new(),
             send_copy: false,
+            drop_captions: false,
+            comment,
+            include_comment,
         };
         fx.set_input(Input::Overlay, "");
         fx.focus = Some(Input::Overlay);
@@ -1855,7 +2249,11 @@ impl Session {
         };
         fx.set_input(Input::Overlay, caption.clone());
         fx.focus = Some(Input::Overlay);
-        self.overlay = Overlay::SendAsPrompt { paths, caption };
+        self.overlay = Overlay::SendAsPrompt {
+            paths,
+            caption,
+            has_spoiler: false,
+        };
     }
 
     fn set_composer_text(&mut self, text: String, fx: &mut Effects) {
@@ -1883,6 +2281,8 @@ impl Session {
             .and_then(|id| self.timeline.message(id))
             .is_some_and(|m| m.media().is_some());
         let draft = self.composer.saved_draft.clone();
+        let reply_quote = self.composer.reply_quote.take();
+        let link_preview = std::mem::take(&mut self.composer.link_preview);
         if let Some((text, reply_to, edit_id)) = self.composer.take_message(has_caption) {
             // What was being written before the edit comes back
             let rest = if edit_id.is_some() {
@@ -1897,9 +2297,22 @@ impl Session {
             fx.send(BackendCommand::SendMessage {
                 text,
                 reply_to,
+                reply_quote: if reply_to.is_some() && edit_id.is_none() {
+                    reply_quote
+                } else {
+                    None
+                },
                 edit_id,
                 silent: edit_id.is_none() && silent,
+                link_preview: if edit_id.is_none() {
+                    link_preview
+                } else {
+                    Default::default()
+                },
             });
+        } else {
+            self.composer.reply_quote = reply_quote;
+            self.composer.link_preview = link_preview;
         }
     }
 
@@ -1975,6 +2388,7 @@ impl Session {
                     .map(|m| m.pinned_strip_preview(REPLY_SNIPPET))
                     .unwrap_or_default();
                 self.composer.reply_to = Some((message_id, quote));
+                self.composer.reply_quote = None;
                 self.composer.editing = None;
                 fx.focus = Some(Input::Composer);
             }
@@ -1983,8 +2397,20 @@ impl Session {
                 if trimmed.is_empty() {
                     return self.message_op(MessageOp::Reply, message_id, fx);
                 }
+                let position = msg
+                    .as_ref()
+                    .and_then(|m| {
+                        let full = m.message_content_to_string();
+                        full.find(trimmed)
+                            .map(|b| full[..b].encode_utf16().count() as i32)
+                    })
+                    .unwrap_or(0);
                 let quote = format!("“{}”", one_line(trimmed, REPLY_SNIPPET));
                 self.composer.reply_to = Some((message_id, quote));
+                self.composer.reply_quote = Some(tgrs_core::model::TextQuote {
+                    text: trimmed.to_owned(),
+                    position,
+                });
                 self.composer.editing = None;
                 fx.focus = Some(Input::Composer);
             }
@@ -2002,6 +2428,17 @@ impl Session {
                     None => m.message_content_to_string(),
                 };
                 self.start_edit(message_id, text, fx);
+            }
+            MessageOp::ReplaceMedia => {
+                let Some(m) = msg else { return };
+                if !self.can_edit(&m) {
+                    return self.set_status(t!("notice-edit-not-own"), true);
+                }
+                if m.media().is_none() {
+                    return self.set_status(t!("media-none"), false);
+                }
+                self.pending_replace_media = Some(message_id);
+                fx.send(BackendCommand::PickFiles);
             }
             MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
                 self.set_status(t!("notice-no-forwarding"), true);
@@ -2030,7 +2467,29 @@ impl Session {
                         chat_id,
                         message_id,
                         pin: !pinned,
+                        silent: false,
+                        only_for_self: false,
                     });
+                }
+            }
+            MessageOp::PinPrompt => {
+                if chat_id != 0 {
+                    if msg.is_some_and(|m| m.is_pinned()) {
+                        fx.send(BackendCommand::PinMessage {
+                            chat_id,
+                            message_id,
+                            pin: false,
+                            silent: false,
+                            only_for_self: false,
+                        });
+                    } else {
+                        self.overlay = Overlay::PinConfirm {
+                            chat_id,
+                            message_id,
+                            silent: false,
+                            only_for_self: false,
+                        };
+                    }
                 }
             }
             MessageOp::Select => {
@@ -2050,6 +2509,19 @@ impl Session {
                 if let Some(code) = msg.and_then(|m| m.code_blocks_text()) {
                     fx.send(BackendCommand::CopyText(code));
                 }
+            }
+            MessageOp::CopyImage => {
+                fx.send(BackendCommand::CopyImage(message_id));
+            }
+            MessageOp::CopyFilename => {
+                if let Some(name) = msg.and_then(|m| m.media().map(|md| md.suggested_file_name()))
+                    && !name.is_empty()
+                {
+                    fx.send(BackendCommand::CopyText(name));
+                }
+            }
+            MessageOp::ShowInFolder => {
+                fx.send(BackendCommand::ShowInFolder(message_id));
             }
             MessageOp::CopyLink => {
                 if chat_id != 0 {
@@ -2192,6 +2664,7 @@ impl Session {
                 }
                 self.overlay = Overlay::SearchMessages {
                     query: String::new(),
+                    filter: tgrs_core::model::ChatSearchFilter::default(),
                     results: Search::Typing,
                 };
                 fx.set_input(Input::Overlay, "");
@@ -2287,6 +2760,8 @@ impl Session {
         if self.menu.take().is_some() {
         } else if self.composer.picker.open {
             self.composer.picker.open = false;
+        } else if self.composer_autocomplete().is_some() {
+            self.composer.autocomplete_dismissed = true;
         } else if self.composer.inline_query.take().is_some()
             || self.timeline.text_selection.take().is_some()
         {
@@ -2308,15 +2783,63 @@ impl Session {
         fx.timeline = more.timeline.or(fx.timeline);
         fx.focus = more.focus.or(fx.focus);
         fx.media_evicted |= more.media_evicted;
+        fx.quit |= more.quit;
+    }
+
+    fn resolve_sender_hint(&self, hint: &str) -> Option<i64> {
+        if let Ok(id) = hint.parse::<i64>() {
+            return Some(id);
+        }
+        let needle = hint.to_ascii_lowercase();
+        let users = self.store.users();
+        for user in users.values() {
+            if user
+                .active_usernames
+                .iter()
+                .any(|u| u.eq_ignore_ascii_case(&needle))
+                || user.full_name().to_ascii_lowercase().contains(&needle)
+            {
+                return Some(user.id);
+            }
+        }
+        None
     }
 
     fn submit_overlay(&mut self, fx: &mut Effects) {
         match &mut self.overlay {
-            Overlay::SearchMessages { query, results } => {
-                let q = query.trim().to_owned();
-                if !q.is_empty() {
+            Overlay::SearchMessages {
+                query,
+                filter,
+                results,
+            } => {
+                let raw = query.trim().to_owned();
+                let (clean_q, from_hint, parsed_min, parsed_max) =
+                    tgrs_core::model::parse_search_tokens(&raw);
+                let mut effective = filter.clone();
+                if let Some(min) = parsed_min {
+                    effective.min_date = Some(min);
+                }
+                if let Some(max) = parsed_max {
+                    effective.max_date = Some(max);
+                }
+                let sender_hint = from_hint;
+                let can_run = !clean_q.is_empty() || !effective.is_empty() || sender_hint.is_some();
+                if can_run {
                     *results = Search::Searching;
-                    fx.send(BackendCommand::SearchMessages(q));
+                    let resolved_sender = sender_hint
+                        .as_deref()
+                        .and_then(|hint| self.resolve_sender_hint(hint));
+                    if let Some(sid) = resolved_sender {
+                        effective.sender_id = Some(sid);
+                    }
+                    if effective.is_empty() {
+                        fx.send(BackendCommand::SearchMessages(clean_q));
+                    } else {
+                        fx.send(BackendCommand::SearchMessagesFiltered {
+                            query: clean_q,
+                            filter: effective,
+                        });
+                    }
                 }
             }
             Overlay::GlobalSearch { query, results } => {

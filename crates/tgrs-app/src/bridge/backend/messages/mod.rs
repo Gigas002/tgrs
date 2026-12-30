@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 use tgrs_i18n::t;
 
-use tgrs_client::{Destination, SendAs};
+use tgrs_client::{Destination, ForwardOptions, PinOptions, SendAs};
 use tgrs_core::model::ReportStep;
 
 use super::Backend;
@@ -96,18 +96,24 @@ impl Backend {
         let this = self.clone();
         let chat_id = self.store.open_chat_id_i64();
         let topic = self.store.open_send_topic();
-        let destination = |reply_to, silent| Destination {
-            chat_id,
-            topic,
-            reply_to,
-            silent,
-        };
+        let destination =
+            |reply_to, reply_quote, silent, link_preview, media_spoiler| Destination {
+                chat_id,
+                topic,
+                reply_to,
+                reply_quote,
+                silent,
+                link_preview,
+                media_spoiler,
+            };
         match command {
             BackendCommand::SendMessage {
                 text,
                 reply_to,
+                reply_quote,
                 edit_id,
                 silent,
+                link_preview,
             } => {
                 let text = text.trim().to_owned();
                 if text.is_empty() {
@@ -126,10 +132,33 @@ impl Backend {
                     return;
                 }
                 self.typing.lock().unwrap().reset();
-                let to = destination(reply_to, silent);
+                let to = destination(reply_to, reply_quote, silent, link_preview, false);
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_message(to, text).await {
                         this.error(t!("messages-message-not-sent", error = e.message));
+                    }
+                    this.changed(true, true);
+                });
+            }
+            BackendCommand::ReplaceMessageMedia {
+                chat_id,
+                message_id,
+                path,
+                send_as,
+                caption,
+            } => {
+                self.send.run(async move {
+                    let prepared = this.photos_to_send(vec![path.clone()], send_as).await;
+                    let resolved = prepared.into_iter().next().unwrap_or(path);
+                    match this
+                        .requests
+                        .edit_message_media(chat_id, message_id, resolved, send_as, caption)
+                        .await
+                    {
+                        Ok(()) => this.status(t!("messages-media-replaced")),
+                        Err(e) => {
+                            this.error(t!("messages-media-replace-failed", error = e.message))
+                        }
                     }
                     this.changed(true, true);
                 });
@@ -140,12 +169,13 @@ impl Backend {
                 caption,
                 reply_to,
                 silent,
+                has_spoiler,
             } => {
                 if chat_id == 0 {
                     self.status(t!("messages-open-a-chat-before-sending"));
                     return;
                 }
-                let to = destination(reply_to, silent);
+                let to = destination(reply_to, None, silent, Default::default(), has_spoiler);
                 self.send.run(async move {
                     let files = paths.len();
                     let paths = this.photos_to_send(paths, send_as).await;
@@ -167,7 +197,7 @@ impl Backend {
                 if chat_id == 0 {
                     return;
                 }
-                let to = destination(reply_to, silent);
+                let to = destination(reply_to, None, silent, Default::default(), false);
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_sticker(to, &sticker).await {
                         this.error(t!("messages-sticker-not-sent", error = e.message));
@@ -185,7 +215,7 @@ impl Backend {
                 if chat_id == 0 {
                     return;
                 }
-                let to = destination(reply_to, silent);
+                let to = destination(reply_to, None, silent, Default::default(), false);
                 self.send.run(async move {
                     if let Err(e) = this
                         .requests
@@ -235,11 +265,20 @@ impl Backend {
                 to_chat_id,
                 message_ids,
                 send_copy,
+                drop_captions,
+                topic,
+                comment,
             } => self.send.run(async move {
                 let count = message_ids.len();
+                let options = ForwardOptions {
+                    send_copy,
+                    drop_captions,
+                    topic,
+                    comment,
+                };
                 let result = this
                     .requests
-                    .forward_messages(to_chat_id, from_chat_id, message_ids, send_copy)
+                    .forward_messages(to_chat_id, from_chat_id, message_ids, options)
                     .await
                     .map_err(|e| e.message);
                 let to = this
@@ -300,7 +339,20 @@ impl Backend {
                 chat_id,
                 message_id,
                 pin,
-            } => match requests.set_pinned(chat_id, message_id, pin).await {
+                silent,
+                only_for_self,
+            } => match requests
+                .set_pinned(
+                    chat_id,
+                    message_id,
+                    pin,
+                    PinOptions {
+                        silent,
+                        only_for_self,
+                    },
+                )
+                .await
+            {
                 Ok(()) => self.status(if pin {
                     t!("messages-message-pinned")
                 } else {

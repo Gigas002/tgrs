@@ -61,3 +61,43 @@ fn the_whole_text_can_be_formatted() {
     assert_eq!(format_all("**hello**", "**"), "hello");
     assert_eq!(format_all("", "**"), "");
 }
+
+#[test]
+fn tdesktop_navigation_and_formatting_shortcuts_work() {
+    assert_eq!(shortcut("ctrl-tab"), Some(Action::StepMruChat(true)));
+    assert_eq!(shortcut("ctrl-shift-tab"), Some(Action::StepMruChat(false)));
+    assert_eq!(shortcut("ctrl-alt-home"), Some(Action::JumpEdgeChat(false)));
+    assert_eq!(shortcut("ctrl-alt-end"), Some(Action::JumpEdgeChat(true)));
+    assert_eq!(shortcut("ctrl-q"), Some(Action::Quit));
+    assert_eq!(shortcut("ctrl-w"), Some(Action::Quit));
+
+    // Context-aware Ctrl+K: link in non-empty composer, chat search when empty.
+    assert!(!is_composer_link_shortcut("ctrl-k", "", false));
+    assert!(is_composer_link_shortcut("ctrl-k", "hello", false));
+    assert!(is_composer_link_shortcut("ctrl-k", "", true));
+
+    // Underline, link, blockquote, and clear formatting.
+    let (u, sel) = apply_composer_format("hello", 0..5, ComposerKey::Underline).unwrap();
+    assert_eq!(u, "<u>hello</u>");
+    assert_eq!(
+        apply_composer_format(&u, sel, ComposerKey::Underline)
+            .unwrap()
+            .0,
+        "hello"
+    );
+
+    let (link, url_sel) =
+        apply_composer_format("read docs", 5..9, ComposerKey::InsertLink).unwrap();
+    assert_eq!(link, "read [docs](https://)");
+    assert_eq!(&link[url_sel], "https://");
+
+    let (quoted, _) = apply_composer_format("a\nb", 0..3, ComposerKey::Blockquote).unwrap();
+    assert_eq!(quoted, "> a\n> b");
+    let (unquoted, _) =
+        apply_composer_format(&quoted, 0..quoted.len(), ComposerKey::Blockquote).unwrap();
+    assert_eq!(unquoted, "a\nb");
+
+    let (clean, _) =
+        apply_composer_format("**bold** `code` ~~x~~", 0..0, ComposerKey::ClearFormatting).unwrap();
+    assert_eq!(clean, "bold code x");
+}

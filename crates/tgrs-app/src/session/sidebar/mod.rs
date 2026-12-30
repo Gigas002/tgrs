@@ -15,6 +15,8 @@ pub struct SidebarState {
     pub chats: Vec<ChatListEntry>,
     /// When set, the list shows this forum's topics instead of the chats.
     pub forum_chat_id: Option<i64>,
+    /// Most-recently-opened chat ids (newest first) for `Ctrl+Tab` / `Ctrl+Shift+Tab`.
+    pub mru_chats: Vec<i64>,
     /// Chats loaded in the folder's list, unfiltered.
     loaded: usize,
     /// More were asked for: of the archive or not, with this many loaded.
@@ -70,6 +72,45 @@ impl SidebarState {
             .get(next)
             .map(|c| c.chat_id)
             .filter(|&id| id != open)
+    }
+
+    /// Records `chat_id` as the most recently visited chat.
+    pub fn record_open(&mut self, chat_id: i64) {
+        if chat_id == 0 {
+            return;
+        }
+        self.mru_chats.retain(|&id| id != chat_id);
+        self.mru_chats.insert(0, chat_id);
+        self.mru_chats.truncate(32);
+    }
+
+    /// Steps through MRU chat history (`forward = true` for `Ctrl+Tab`, `false` for `Ctrl+Shift+Tab`).
+    pub fn stepped_mru(&self, open: i64, forward: bool) -> Option<i64> {
+        if self.mru_chats.len() < 2 {
+            return None;
+        }
+        let pos = self
+            .mru_chats
+            .iter()
+            .position(|&id| id == open)
+            .unwrap_or(0);
+        let len = self.mru_chats.len();
+        let next = if forward {
+            (pos + 1) % len
+        } else {
+            (pos + len - 1) % len
+        };
+        self.mru_chats.get(next).copied().filter(|&id| id != open)
+    }
+
+    /// First (`last = false`) or last (`last = true`) chat in the current filtered list.
+    pub fn edge_chat(&self, open: i64, last: bool) -> Option<i64> {
+        let entry = if last {
+            self.chats.last()
+        } else {
+            self.chats.first()
+        }?;
+        (entry.chat_id != open).then_some(entry.chat_id)
     }
 }
 

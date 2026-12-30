@@ -139,6 +139,20 @@ pub async fn open_file(path: &Path) -> io::Result<()> {
     open(path.into()).await
 }
 
+/// Reveals `path` in Windows File Explorer (`explorer.exe /select,<path>`).
+pub async fn show_in_folder(path: &Path) -> io::Result<()> {
+    drop(fs::File::open(path)?);
+    let mut arg = OsString::from("/select,");
+    arg.push(path.as_os_str());
+    tokio::task::spawn_blocking(move || {
+        std::process::Command::new("explorer.exe")
+            .arg(arg)
+            .spawn()
+            .map(|_| ())
+    })
+    .await?
+}
+
 /// Hands `target`, a path or a URL, to the program Windows has for it. `that_detached` calls
 /// `ShellExecuteExW`; `open::that` would start PowerShell.
 async fn open(target: OsString) -> io::Result<()> {

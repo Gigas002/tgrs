@@ -1,6 +1,6 @@
 //! Backend-neutral user and presence types.
 
-use super::message::format_timestamp;
+use super::{MediaFile, message::format_timestamp};
 use tgrs_i18n::t;
 
 /// Online / last-seen presence for a Telegram user.
@@ -79,6 +79,8 @@ pub struct UserRecord {
     pub status: UserStatusKind,
     /// Account kind.
     pub kind: UserKind,
+    /// Small profile photo file for incoming message avatars, if known.
+    pub photo: Option<MediaFile>,
 }
 
 impl UserRecord {

@@ -142,6 +142,58 @@ impl TextStyle {
         mention: false,
         spoiler: false,
     };
+
+    /// Combines two overlapping styles by OR-ing each formatting flag.
+    pub const fn merge(self, other: Self) -> Self {
+        Self {
+            bold: self.bold || other.bold,
+            italic: self.italic || other.italic,
+            underline: self.underline || other.underline,
+            strikethrough: self.strikethrough || other.strikethrough,
+            dim: self.dim || other.dim,
+            code: self.code || other.code,
+            link: self.link || other.link,
+            mention: self.mention || other.mention,
+            spoiler: self.spoiler || other.spoiler,
+        }
+    }
+}
+
+/// Interactive target attached to an inline entity span inside message text.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum EntityTarget {
+    /// Open an external `http://` / `https://` / `tg://` URL.
+    Url(String),
+    /// Open a `mailto:` email address.
+    Email(String),
+    /// Open a `tel:` phone number.
+    Phone(String),
+    /// Open/lookup a `@username` mention (stored without leading `@`).
+    Mention(String),
+    /// Search for a `#hashtag` in the current chat (stored with leading `#`).
+    Hashtag(String),
+    /// Trigger or insert a `/bot_command` (stored with leading `/`).
+    BotCommand(String),
+    /// Display a formatted timestamp (`MessageEntityFormattedDate` / `TextEntityType::DateTime`).
+    FormattedDate(i32),
+}
+
+/// A fenced code block extracted from a message's spans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeBlock {
+    /// Declared language identifier (empty when untyped `Pre`).
+    pub language: String,
+    /// Raw source code body (trimmed of surrounding separator newlines).
+    pub code: String,
+}
+
+/// A blockquote segment extracted from a message's spans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockquoteBlock {
+    /// Quote text content.
+    pub text: String,
+    /// Whether Telegram marked this blockquote as collapsible/expandable.
+    pub expandable: bool,
 }
 
 /// A run of text with one style. Content may contain newlines.
@@ -153,6 +205,13 @@ pub struct TextSpan {
     pub style: TextStyle,
     /// Where a link points, when it isn't the text itself (text links).
     pub url: Option<String>,
+    /// Clickable entity target (link, mention, hashtag, bot command, formatted date).
+    pub target: Option<EntityTarget>,
+    /// Fenced code block language (`Some("")` for untyped `Pre`, `Some("rust")` for `PreCode`,
+    /// `None` for inline code or non-code spans).
+    pub code_language: Option<String>,
+    /// Whether a blockquote (`style.dim`) is collapsible/expandable.
+    pub quote_expandable: bool,
 }
 
 impl TextSpan {
@@ -167,6 +226,9 @@ impl TextSpan {
             text: text.into(),
             style,
             url: None,
+            target: None,
+            code_language: None,
+            quote_expandable: false,
         }
     }
 
@@ -176,6 +238,15 @@ impl TextSpan {
             return None;
         }
         Some(self.url.as_deref().unwrap_or(&self.text))
+    }
+
+    /// Returns the interactive [`EntityTarget`] for this span, falling back to `link_target()`.
+    pub fn interactive_target(&self) -> Option<EntityTarget> {
+        if let Some(target) = &self.target {
+            return Some(target.clone());
+        }
+        self.link_target()
+            .map(|url| EntityTarget::Url(url.to_owned()))
     }
 }
 
@@ -566,6 +637,91 @@ impl ReplyReturnStack {
     }
 }
 
+/// Optional sender and date range filters for in-chat message search.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChatSearchFilter {
+    /// Restrict results to messages sent by this user/chat id.
+    pub sender_id: Option<i64>,
+    /// Inclusive lower bound timestamp (Unix seconds).
+    pub min_date: Option<i32>,
+    /// Inclusive upper bound timestamp (Unix seconds).
+    pub max_date: Option<i32>,
+}
+
+impl ChatSearchFilter {
+    /// True when no sender or date filter is set.
+    pub fn is_empty(&self) -> bool {
+        self.sender_id.is_none() && self.min_date.is_none() && self.max_date.is_none()
+    }
+
+    /// True if `entry` satisfies all configured sender/date constraints.
+    pub fn matches(&self, entry: &MessageEntry) -> bool {
+        if let Some(sender_id) = self.sender_id
+            && entry.sender_id() != sender_id
+        {
+            return false;
+        }
+        if let Some(min_date) = self.min_date
+            && entry.timestamp() < min_date
+        {
+            return false;
+        }
+        if let Some(max_date) = self.max_date
+            && entry.timestamp() > max_date
+        {
+            return false;
+        }
+        true
+    }
+}
+
+/// Parses inline search prefixes (`from:<user>`, `after:YYYY-MM-DD`, `before:YYYY-MM-DD`,
+/// `on:YYYY-MM-DD`) out of a raw search query, returning `(clean_query, from_hint, min_date, max_date)`.
+pub fn parse_search_tokens(raw: &str) -> (String, Option<String>, Option<i32>, Option<i32>) {
+    let mut query_parts = Vec::new();
+    let mut from_hint = None;
+    let mut min_date = None;
+    let mut max_date = None;
+    for token in raw.split_whitespace() {
+        if let Some(who) = token.strip_prefix("from:") {
+            let trimmed = who.trim_start_matches('@').trim();
+            if !trimmed.is_empty() {
+                from_hint = Some(trimmed.to_owned());
+                continue;
+            }
+        } else if let Some(d) = token.strip_prefix("after:") {
+            if let Some((start, _)) = parse_iso_day_bounds(d) {
+                min_date = Some(start);
+                continue;
+            }
+        } else if let Some(d) = token.strip_prefix("before:") {
+            if let Some((_, end)) = parse_iso_day_bounds(d) {
+                max_date = Some(end);
+                continue;
+            }
+        } else if let Some(d) = token.strip_prefix("on:")
+            && let Some((start, end)) = parse_iso_day_bounds(d)
+        {
+            min_date = Some(start);
+            max_date = Some(end);
+            continue;
+        }
+        query_parts.push(token);
+    }
+    (query_parts.join(" "), from_hint, min_date, max_date)
+}
+
+fn parse_iso_day_bounds(input: &str) -> Option<(i32, i32)> {
+    let date: jiff::civil::Date = input.parse().ok()?;
+    let start = jiff::tz::Offset::UTC
+        .to_timestamp(date.at(0, 0, 0, 0))
+        .ok()?;
+    let end = jiff::tz::Offset::UTC
+        .to_timestamp(date.at(23, 59, 59, 0))
+        .ok()?;
+    Some((start.as_second() as i32, end.as_second() as i32))
+}
+
 /// One message hit returned by a cross-chat global message search.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlobalSearchHit {
@@ -595,6 +751,8 @@ pub struct MessageEntry {
     can_be_forwarded: bool,
     /// When the chat's auto-delete timer deletes it, in unix time.
     expires_at: Option<i32>,
+    /// Shared Telegram grouped media album identifier (`grouped_id` / `media_album_id`), if any.
+    media_album_id: Option<i64>,
 }
 
 impl MessageEntry {
@@ -614,6 +772,7 @@ impl MessageEntry {
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
+            media_album_id: None,
         }
     }
 
@@ -646,7 +805,19 @@ impl MessageEntry {
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
+            media_album_id: None,
         }
+    }
+
+    /// Attaches a grouped media album identifier (`grouped_id` / `media_album_id`).
+    pub fn with_media_album_id(mut self, media_album_id: Option<i64>) -> Self {
+        self.media_album_id = media_album_id.filter(|&id| id != 0);
+        self
+    }
+
+    /// Grouped media album identifier, when this message belongs to a multi-item album.
+    pub fn media_album_id(&self) -> Option<i64> {
+        self.media_album_id
     }
 
     /// Attaches a forward origin header to this message entry.
@@ -783,6 +954,65 @@ impl MessageEntry {
         self.content.iter().flatten().any(|span| span.style.spoiler)
     }
 
+    /// Returns the interactive [`EntityTarget`] at `byte_offset` inside the joined message
+    /// text (`lines` joined by `\n`), matching [`MessageEntry::message_content_to_string`].
+    pub fn entity_at_byte(&self, byte_offset: usize) -> Option<EntityTarget> {
+        let mut cursor = 0usize;
+        for (i, line) in self.content.iter().enumerate() {
+            if i > 0 {
+                cursor += 1;
+            }
+            for span in line {
+                let end = cursor + span.text.len();
+                if byte_offset >= cursor && byte_offset < end {
+                    return span.interactive_target();
+                }
+                cursor = end;
+            }
+        }
+        None
+    }
+
+    /// Returns fenced code blocks (`Pre` / `PreCode`) in order, with their declared language.
+    pub fn code_blocks(&self) -> Vec<CodeBlock> {
+        self.content
+            .iter()
+            .flatten()
+            .filter_map(|span| {
+                let language = span.code_language.as_ref()?;
+                let code = span.text.trim_matches('\n');
+                if code.is_empty() {
+                    return None;
+                }
+                Some(CodeBlock {
+                    language: language.clone(),
+                    code: code.to_owned(),
+                })
+            })
+            .collect()
+    }
+
+    /// Returns blockquote segments (`style.dim`) in order, including whether each is collapsible.
+    pub fn blockquotes(&self) -> Vec<BlockquoteBlock> {
+        self.content
+            .iter()
+            .flatten()
+            .filter_map(|span| {
+                if !span.style.dim {
+                    return None;
+                }
+                let text = span.text.trim();
+                if text.is_empty() {
+                    return None;
+                }
+                Some(BlockquoteBlock {
+                    text: text.to_owned(),
+                    expandable: span.quote_expandable,
+                })
+            })
+            .collect()
+    }
+
     /// Returns the combined text of all inline code / pre-formatted code spans
     /// in this message, or `None` if there are no code spans.
     pub fn code_blocks_text(&self) -> Option<String> {
@@ -860,6 +1090,7 @@ impl MessageEntry {
             reactions,
             can_be_forwarded,
             expires_at: None,
+            media_album_id: None,
         }
     }
 

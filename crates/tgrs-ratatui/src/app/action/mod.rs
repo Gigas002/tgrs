@@ -470,6 +470,7 @@ impl FromStr for Action {
             "chat_window_search" | "show_search_overlay" => open(Open::SearchMessages),
             "chat_window_restore_sort" => session(SessionAction::ScrollDownOrReturn(false)),
             "jump_to_next_mention" => session(SessionAction::JumpNextMention),
+            "jump_to_next_reaction" => session(SessionAction::JumpNextUnreadReaction),
             "load_pinned_messages" | "toggle_chat_pinned_bar" | "show_pinned_messages_popup" => {
                 open(Open::PinnedMessages)
             }

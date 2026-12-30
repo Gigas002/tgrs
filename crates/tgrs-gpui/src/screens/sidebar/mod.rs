@@ -92,22 +92,87 @@ fn meta_color(selected: bool) -> gpui::Rgba {
 }
 
 impl TelegramApp {
+    /// Interactive 4px column-resize splitter handle.
+    fn render_splitter(
+        &self,
+        panel: Panel,
+        side: Side,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        div()
+            .id(("splitter", panel as usize * 8 + side as usize))
+            .w(px(4.))
+            .flex_shrink_0()
+            .h_full()
+            .bg(NightPalette::surface())
+            .hover(|s| s.bg(NightPalette::accent()))
+            .cursor_col_resize()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    if event.click_count >= 2 {
+                        this.resizing = None;
+                        this.dispatch(Action::ResetPanelSizes, cx);
+                    } else {
+                        let start_w = this.session.panel_width(&this.settings.theme.panels, panel);
+                        this.resizing = Some((panel, side, f32::from(event.position.x), start_w));
+                    }
+                }),
+            )
+    }
+
     /// The panels at the left or right `side` of the window, from its edge inwards.
     pub(crate) fn render_beside(
         &mut self,
         side: Side,
+        viewport_width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
-        let panels = self.session.panels_at(&self.settings.theme.panels, side);
+        let narrow = self.session.is_narrow(viewport_width);
+        let panels =
+            self.session
+                .adaptive_panels_at(&self.settings.theme.panels, side, viewport_width);
         let mut drawn = Vec::new();
         for panel in panels {
-            let place = beside(self.settings.theme.panels.get(panel).size, side);
-            match panel {
-                Panel::Folders => drawn.push(self.render_folders(place, cx)),
-                Panel::Chats => drawn.push(self.render_chats(place, cx)),
-                Panel::Info => drawn.extend(self.render_overlay_drawer(place, window, cx)),
-                Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => {}
+            let width = self.session.panel_width(&self.settings.theme.panels, panel);
+            let place = if narrow && panel == Panel::Chats {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .bg(NightPalette::surface())
+            } else {
+                beside(width, side)
+            };
+            let rendered = match panel {
+                Panel::Folders => Some(self.render_folders(place, cx)),
+                Panel::Chats => Some(self.render_chats(place, cx)),
+                Panel::Info => self.render_overlay_drawer(place, window, cx),
+                Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => None,
+            };
+            if let Some(el) = rendered {
+                if narrow {
+                    drawn.push(el);
+                } else {
+                    let handle = self.render_splitter(panel, side, cx);
+                    let wrapped = match side {
+                        Side::Left => div()
+                            .h_full()
+                            .flex_shrink_0()
+                            .flex()
+                            .child(el)
+                            .child(handle),
+                        Side::Right => div()
+                            .h_full()
+                            .flex_shrink_0()
+                            .flex()
+                            .child(handle)
+                            .child(el),
+                        Side::Top | Side::Bottom => el,
+                    };
+                    drawn.push(wrapped);
+                }
             }
         }
         drawn

@@ -32,13 +32,16 @@ use crate::convert::{
 use crate::store::Store;
 use tgrs_core::client::{BackendCapabilities, BackendKind};
 use tgrs_core::model::notification_settings::MUTE_FOREVER;
-pub use tgrs_core::model::{ALBUM_SIZE, Destination, SendAs, album_groups, is_photo, send_groups};
+pub use tgrs_core::model::{
+    ALBUM_SIZE, Destination, ForwardOptions, LinkPreviewOptions, PinOptions, SendAs, TextQuote,
+    album_groups, is_photo, send_groups,
+};
 use tgrs_core::model::{
-    BlockedSender, ClientError, InlineQueryResponse, MessageEntry, MessageTopicRef,
-    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ProfileSource, ReportStep, SessionEntry,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
-    TdMessageReplyToMessage, TdMessageSender, TopicEntry,
+    BlockedSender, ChatSearchFilter, ClientError, InlineQueryResponse, MessageEntry,
+    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
+    NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
+    ProfileSource, ReportStep, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, TdChatList, TdMessageReplyToMessage, TdMessageSender, TopicEntry,
 };
 
 /// The chats with the most files that the storage popup lists.
@@ -955,24 +958,32 @@ impl Requests {
         chat_id: i64,
         from_chat_id: i64,
         mut message_ids: Vec<i64>,
-        send_copy: bool,
+        options: ForwardOptions,
     ) -> Result<usize, TdError> {
         // TDLib wants them in increasing order
         message_ids.sort_unstable();
         message_ids.dedup();
         let enums::Messages::Messages(sent) = functions::forward_messages(
             chat_id,
-            None,
+            options.topic.map(message_topic_to_td),
             from_chat_id,
             message_ids,
             None,
-            send_copy,
-            false,
+            options.send_copy,
+            options.drop_captions,
             self.client_id,
         )
         .await
         .inspect_err(|e| tracing::error!("Failed to forward to {chat_id}: {e:?}"))
         .client_err()?;
+        if let Some(comment) = options.comment.filter(|c| !c.trim().is_empty()) {
+            let to = Destination {
+                chat_id,
+                topic: options.topic,
+                ..Destination::default()
+            };
+            self.send_message(to, comment).await?;
+        }
         Ok(sent.messages.iter().filter(|m| m.is_none()).count())
     }
 
@@ -1267,19 +1278,23 @@ impl Requests {
         }
     }
 
-    /// Server-side search in a chat, or in one of its topics.
+    /// Server-side search in a chat, or in one of its topics, with optional sender/date filters.
     pub async fn search_chat_messages(
         &self,
         chat_id: i64,
         topic: Option<MessageTopicRef>,
         query: String,
+        filter: ChatSearchFilter,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, TdError> {
+        let sender_id = filter
+            .sender_id
+            .map(|id| message_sender_to_td(TdMessageSender::User(id)));
         match functions::search_chat_messages(
             chat_id,
             topic.map(message_topic_to_td), // None: all topics
             query,
-            None, // any sender
+            sender_id,
             0,
             0,
             limit,
@@ -1288,9 +1303,12 @@ impl Requests {
         )
         .await
         {
-            Ok(FoundChatMessages::FoundChatMessages(found)) => {
-                Ok(found.messages.iter().map(message_entry_from_td).collect())
-            }
+            Ok(FoundChatMessages::FoundChatMessages(found)) => Ok(found
+                .messages
+                .iter()
+                .map(message_entry_from_td)
+                .filter(|m| filter.matches(m))
+                .collect()),
             Err(e) => {
                 tracing::error!("search_chat_messages failed: {e:?}");
                 Err(client_error_from_td(e))
@@ -1353,6 +1371,35 @@ impl Requests {
             }
             Err(e) => {
                 tracing::error!("next_unread_mention failed: {e:?}");
+                Err(client_error_from_td(e))
+            }
+        }
+    }
+
+    /// Finds the next message with an unread reaction in `chat_id`.
+    pub async fn next_unread_reaction(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<Option<MessageEntry>, TdError> {
+        match functions::search_chat_messages(
+            chat_id,
+            topic.map(message_topic_to_td),
+            String::new(),
+            None,
+            0,
+            0,
+            1,
+            Some(SearchMessagesFilter::UnreadReaction),
+            self.client_id,
+        )
+        .await
+        {
+            Ok(FoundChatMessages::FoundChatMessages(found)) => {
+                Ok(found.messages.first().map(message_entry_from_td))
+            }
+            Err(e) => {
+                tracing::error!("next_unread_reaction failed: {e:?}");
                 Err(client_error_from_td(e))
             }
         }
@@ -1540,8 +1587,8 @@ impl Requests {
         message: String,
     ) -> Result<MessageEntry, TdError> {
         let formatted = self.parse_formatted_text(message).await;
-        self.send_content(to, text_content(formatted), t!("client-a-message"))
-            .await
+        let content = text_content_with_preview(formatted, to.link_preview);
+        self.send_content(to, content, t!("client-a-message")).await
     }
 
     async fn send_content(
@@ -1613,10 +1660,11 @@ impl Requests {
                 .await;
             let to = Destination {
                 reply_to: to.reply_to.take(),
+                reply_quote: to.reply_quote.take(),
                 ..to.clone()
             };
             let sent = if let [path] = group.as_slice() {
-                let content = file_content(path.clone(), caption, send_as);
+                let content = file_content(path.clone(), caption, send_as, to.media_spoiler);
                 self.send_content(to, content, t!("client-a-file"))
                     .await
                     .map(|_| ())
@@ -1629,6 +1677,7 @@ impl Requests {
                             path.clone(),
                             if index == 0 { caption.clone() } else { None },
                             send_as,
+                            to.media_spoiler,
                         )
                     })
                     .collect();
@@ -1740,6 +1789,24 @@ impl Requests {
         }
     }
 
+    /// Replaces the media attachment (and optional caption) of an existing sent message.
+    pub async fn edit_message_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        path: String,
+        send_as: SendAs,
+        caption: String,
+    ) -> Result<(), TdError> {
+        let caption = self.parse_caption(&caption).await;
+        let content = file_content(path, caption, send_as, false);
+        functions::edit_message_media(chat_id, message_id, content, self.client_id)
+            .await
+            .map(|_| ())
+            .inspect_err(|e| tracing::error!("Failed to edit message media: {e:?}"))
+            .client_err()
+    }
+
     /// Deletes messages of `chat_id`; `revoke` deletes them for everyone.
     pub async fn delete_messages(&self, chat_id: i64, message_ids: Vec<i64>, revoke: bool) {
         match functions::delete_messages(chat_id, message_ids, revoke, self.client_id).await {
@@ -1805,17 +1872,24 @@ impl Requests {
         }
     }
 
-    /// Pins or unpins a message, for everyone in the chat.
+    /// Pins or unpins a message.
     pub async fn set_pinned(
         &self,
         chat_id: i64,
         message_id: i64,
         pinned: bool,
+        options: PinOptions,
     ) -> Result<(), TdError> {
         if pinned {
-            functions::pin_chat_message(chat_id, message_id, false, false, self.client_id)
-                .await
-                .client_err()
+            functions::pin_chat_message(
+                chat_id,
+                message_id,
+                options.silent,
+                options.only_for_self,
+                self.client_id,
+            )
+            .await
+            .client_err()
         } else {
             functions::unpin_chat_message(chat_id, message_id, self.client_id)
                 .await
@@ -2003,10 +2077,15 @@ impl Files {
 
 fn td_reply(to: &Destination) -> Option<InputMessageReplyTo> {
     to.reply_to.map(|message_id| {
-        InputMessageReplyTo::Message(reply_to_message_to_input_td(&TdMessageReplyToMessage {
+        let mut input = reply_to_message_to_input_td(&TdMessageReplyToMessage {
             chat_id: 0,
             message_id,
-        }))
+            quote: to.reply_quote.as_ref().map(|q| q.text.clone()),
+        });
+        if let (Some(td_quote), Some(q)) = (&mut input.quote, &to.reply_quote) {
+            td_quote.position = q.position;
+        }
+        InputMessageReplyTo::Message(input)
     })
 }
 
@@ -2023,9 +2102,10 @@ fn file_content(
     file_path: String,
     caption: Option<FormattedText>,
     send_as: SendAs,
+    has_spoiler: bool,
 ) -> InputMessageContent {
     if send_as == SendAs::Photos && is_photo(&file_path) {
-        photo_content(file_path, caption)
+        photo_content(file_path, caption, has_spoiler)
     } else {
         document_content(file_path, caption)
     }
@@ -2033,7 +2113,11 @@ fn file_content(
 
 /// A local image as a photo, with `caption` unless it's blank. Telegram
 /// finds its size.
-fn photo_content(file_path: String, caption: Option<FormattedText>) -> InputMessageContent {
+fn photo_content(
+    file_path: String,
+    caption: Option<FormattedText>,
+    has_spoiler: bool,
+) -> InputMessageContent {
     InputMessageContent::InputMessagePhoto(InputMessagePhoto {
         photo: tdlib_rs::types::InputPhoto {
             photo: enums::InputFile::Local(InputFileLocal { path: file_path }),
@@ -2046,7 +2130,7 @@ fn photo_content(file_path: String, caption: Option<FormattedText>) -> InputMess
         caption,
         show_caption_above_media: false,
         self_destruct_type: None,
-        has_spoiler: false,
+        has_spoiler,
     })
 }
 
@@ -2063,9 +2147,24 @@ fn document_content(file_path: String, caption: Option<FormattedText>) -> InputM
 }
 
 fn text_content(text: FormattedText) -> InputMessageContent {
+    text_content_with_preview(text, LinkPreviewOptions::default())
+}
+
+fn text_content_with_preview(
+    text: FormattedText,
+    preview: LinkPreviewOptions,
+) -> InputMessageContent {
+    let link_preview_options =
+        (preview != LinkPreviewOptions::default()).then(|| tdlib_rs::types::LinkPreviewOptions {
+            is_disabled: preview.is_disabled,
+            url: String::new(),
+            force_small_media: preview.prefer_small_media,
+            force_large_media: false,
+            show_above_text: preview.show_above_text,
+        });
     InputMessageContent::InputMessageText(InputMessageText {
         text,
-        link_preview_options: None,
+        link_preview_options,
         clear_draft: true,
     })
 }

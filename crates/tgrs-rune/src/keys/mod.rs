@@ -4,7 +4,10 @@
 use rune::{Key, KeyEvent, Tx};
 use tgrs_app::session::{
     Action, Input,
-    shortcuts::{ComposerKey, also_for_text, chord, composer_key, format_text, shortcut},
+    shortcuts::{
+        ComposerKey, also_for_text, apply_composer_format, chord, composer_key,
+        is_composer_link_shortcut, shortcut,
+    },
 };
 
 use crate::app::{TelegramApp, input_key};
@@ -38,13 +41,49 @@ pub fn take(app: &mut TelegramApp, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let mods = event.mods;
     let chord = chord(mods.ctrl || mods.cmd, mods.alt, mods.shift, &name);
+    let composer_focused = tx.focused() == Some(input_key(Input::Composer));
+    if composer_focused {
+        if chord == "ctrl-enter" && app.session.send_with_ctrl_enter() {
+            app.dispatch(Action::SendComposer);
+            return true;
+        }
+        if app.session.composer_autocomplete().is_some() {
+            match chord.as_str() {
+                "up" => {
+                    app.dispatch(Action::StepAutocomplete(-1));
+                    return true;
+                }
+                "down" => {
+                    app.dispatch(Action::StepAutocomplete(1));
+                    return true;
+                }
+                "tab" => {
+                    app.dispatch(Action::AcceptAutocomplete(None));
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        let edit = app.edit(Input::Composer);
+        let selected = edit.anchor.min(edit.focus)..edit.anchor.max(edit.focus);
+        let has_selection = selected.start != selected.end;
+        if is_composer_link_shortcut(&chord, &edit.text, has_selection)
+            && let Some((written, selected)) =
+                apply_composer_format(&edit.text, selected, ComposerKey::InsertLink)
+        {
+            app.dispatch(Action::SetComposerText(written));
+            let edit = app.edit(Input::Composer);
+            (edit.anchor, edit.focus) = (selected.start, selected.end);
+            return true;
+        }
+    }
     if let Some(action) = shortcut(&chord) {
         app.dispatch(action);
         if !also_for_text(&chord) {
             return true;
         }
     }
-    if tx.focused() != Some(input_key(Input::Composer)) {
+    if !composer_focused {
         return false;
     }
     match composer_key(&chord) {
@@ -57,16 +96,18 @@ pub fn take(app: &mut TelegramApp, event: &KeyEvent, tx: &mut Tx) -> bool {
             app.dispatch(Action::PasteIfNoText);
             false
         }
-        Some(ComposerKey::Marks(marks)) => {
+        Some(key) => {
             let edit = app.edit(Input::Composer);
             let selected = edit.anchor.min(edit.focus)..edit.anchor.max(edit.focus);
-            let (written, selected) = format_text(&edit.text, selected, marks);
+            let Some((written, selected)) = apply_composer_format(&edit.text, selected, key) else {
+                return false;
+            };
             app.dispatch(Action::SetComposerText(written));
             let edit = app.edit(Input::Composer);
             (edit.anchor, edit.focus) = (selected.start, selected.end);
             true
         }
-        _ => false,
+        None => false,
     }
 }
 

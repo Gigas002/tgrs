@@ -41,6 +41,63 @@ impl TelegramApp {
     pub(super) fn composer(&self, side: Side) -> El {
         let vm = self.session.composer_vm();
         let mut strips = Vec::new();
+        if let Some(ac) = vm.autocomplete {
+            let mut list = col()
+                .key("autocomplete")
+                .px(12.0)
+                .py(4.0)
+                .gap(2.0)
+                .fill(P::surface_elevated());
+            for item in ac.items {
+                let idx = item.index;
+                let mut r = row()
+                    .px(8.0)
+                    .py(4.0)
+                    .gap(8.0)
+                    .radius(Size::radius())
+                    .items_center()
+                    .child(strong_line(item.label, Size::small(), P::text_primary()));
+                if !item.detail.is_empty() {
+                    r = r.child(line(item.detail, Size::small(), P::text_secondary()));
+                }
+                let mut btn = pressable(r)
+                    .key(format!("ac-{idx}"))
+                    .hover_fill(P::surface_hover())
+                    .on_press(run(Action::AcceptAutocomplete(Some(idx))));
+                if item.selected {
+                    btn = btn.fill(P::surface_selected());
+                }
+                list = list.child(btn);
+            }
+            strips.push(list);
+        }
+        if let Some(lp) = vm.link_preview {
+            let bar = row()
+                .key("link-preview-bar")
+                .px(14.0)
+                .py(4.0)
+                .gap(6.0)
+                .items_center()
+                .fill(P::surface())
+                .child(strong_line(lp.label, Size::small(), P::accent_text()))
+                .child(line(lp.url, Size::small(), P::text_secondary()).grow(1.0))
+                .child(
+                    chip(lp.disable_label, lp.is_disabled)
+                        .key("lp-disable")
+                        .on_press(run(Action::ToggleLinkPreviewDisabled)),
+                )
+                .child(
+                    chip(lp.above_label, lp.show_above_text)
+                        .key("lp-above")
+                        .on_press(run(Action::ToggleLinkPreviewAbove)),
+                )
+                .child(
+                    chip(lp.small_label, lp.prefer_small_media)
+                        .key("lp-small")
+                        .on_press(run(Action::ToggleLinkPreviewSmall)),
+                );
+            strips.push(bar);
+        }
         if let Some(inline) = vm.inline {
             strips.push(self.inline_panel(inline).key("inline-panel"));
         }

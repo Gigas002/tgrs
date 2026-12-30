@@ -1,8 +1,12 @@
 //! The message composer: its text, what it replies to or edits, silent sending, the
 //! `@bot query` inline lookup and the Emoji / Stickers / GIFs picker.
 
-use tgrs_core::model::{InlineQueryResponse, StickerSetEntry, parse_inline_bot_query};
+use tgrs_core::model::{
+    InlineQueryResponse, LinkPreviewOptions, StickerSetEntry, TextQuote, parse_inline_bot_query,
+};
 use tgrs_i18n::t;
+
+pub mod autocomplete;
 
 /// A running `@bot query` lookup above the composer.
 #[derive(Debug, Clone, PartialEq)]
@@ -91,10 +95,20 @@ pub struct ComposerState {
     pub text: String,
     /// The message replied to: id and a short quote.
     pub reply_to: Option<(i64, String)>,
+    /// Wire-protocol quoted excerpt when replying to a selected snippet.
+    pub reply_quote: Option<TextQuote>,
     /// The message being edited.
     pub editing: Option<i64>,
     /// Send the next message without a notification.
     pub silent: bool,
+    /// Link preview controls when a URL is present in the draft.
+    pub link_preview: LinkPreviewOptions,
+    /// First `http(s)://` URL detected inside [`Self::text`], if any.
+    pub detected_url: Option<String>,
+    /// Selected row index inside the composer autocomplete popup.
+    pub autocomplete_selected: usize,
+    /// True after the user pressed `Esc` to dismiss autocomplete for the current text.
+    pub autocomplete_dismissed: bool,
     /// The `@bot query` lookup.
     pub inline_query: Option<InlineQueryState>,
     /// The Emoji / Stickers / GIFs picker.
@@ -116,7 +130,15 @@ impl ComposerState {
     /// Sets the text and starts, keeps or ends the `@bot query` lookup. Returns the request
     /// to send when the bot or the query changed. `in_chat` is false when no chat is open.
     pub fn set_text(&mut self, text: String, in_chat: bool) -> Option<InlineRequest> {
+        if text != self.text {
+            self.autocomplete_dismissed = false;
+            self.autocomplete_selected = 0;
+        }
         self.text = text;
+        self.detected_url = autocomplete::detect_url(&self.text);
+        if self.detected_url.is_none() {
+            self.link_preview = LinkPreviewOptions::default();
+        }
         let parsed = in_chat
             .then(|| parse_inline_bot_query(&self.text))
             .flatten();
@@ -184,7 +206,13 @@ impl ComposerState {
         self.text.clear();
         self.saved_draft.clear();
         self.inline_query = None;
+        self.detected_url = None;
+        self.autocomplete_dismissed = false;
+        self.autocomplete_selected = 0;
         let reply = self.reply_to.take().map(|(id, _)| id);
+        if reply.is_none() {
+            self.reply_quote = None;
+        }
         Some((text, reply, self.editing.take()))
     }
 
@@ -193,8 +221,13 @@ impl ComposerState {
         self.saved_draft.clone_from(&draft);
         self.text = draft;
         self.reply_to = None;
+        self.reply_quote = None;
         self.editing = None;
         self.inline_query = None;
+        self.link_preview = LinkPreviewOptions::default();
+        self.detected_url = autocomplete::detect_url(&self.text);
+        self.autocomplete_dismissed = false;
+        self.autocomplete_selected = 0;
         self.picker.open = false;
     }
 }

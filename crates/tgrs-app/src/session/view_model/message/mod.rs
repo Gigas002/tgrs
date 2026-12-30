@@ -4,9 +4,12 @@
 use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
-use tgrs_core::model::{
-    MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_short_timestamp,
-    format_size, local_time,
+use tgrs_core::{
+    model::{
+        MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle,
+        format_short_timestamp, format_size, local_time,
+    },
+    syntax::{SyntaxSpan, highlight_code},
 };
 
 use super::{ReadMark, ellipsize, initials};
@@ -46,8 +49,10 @@ pub struct ReplyVm {
     pub sender: String,
     /// Seeds the colour of who wrote it, when that is known.
     pub sender_seed: Option<i64>,
-    /// What it says, shortened.
+    /// What it says, shortened (or the quoted excerpt when [`Self::is_quote`] is true).
     pub text: String,
+    /// Whether `text` is an explicit partial quote selected by the sender.
+    pub is_quote: bool,
 }
 
 /// The picture or file of a message.
@@ -101,6 +106,51 @@ pub struct ReactionVm {
     pub chosen: bool,
 }
 
+/// A fenced code block ready to render with syntax-highlighted spans and a Copy button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeBlockVm {
+    /// Zero-based index within the message (passed back in [`crate::session::Action::CopyCodeBlock`]).
+    pub index: usize,
+    /// Declared language identifier (may be empty).
+    pub language: String,
+    /// Header label shown above the code block (`"rust"` or localized `"Code"`).
+    pub header: String,
+    /// Localized copy button label.
+    pub copy_label: &'static str,
+    /// Raw source code body.
+    pub code: String,
+    /// Lexical syntax highlight spans covering `code`.
+    pub tokens: Vec<SyntaxSpan>,
+}
+
+/// An expandable (or standard) blockquote block with its collapsed/expanded preview text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockquoteVm {
+    /// Zero-based index within the message (passed back in [`crate::session::Action::ToggleBlockquote`]).
+    pub index: usize,
+    /// Displayed quote text (truncated to 3 lines when collapsed).
+    pub text: String,
+    /// Whether this quote can be expanded/collapsed.
+    pub expandable: bool,
+    /// Whether this quote is currently expanded.
+    pub expanded: bool,
+    /// Toggle button label when `expandable` is true.
+    pub toggle_label: Option<&'static str>,
+}
+
+/// One tile inside a grouped media album collage.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlbumTileVm {
+    /// Message identifier that this tile opens when clicked.
+    pub message_id: i64,
+    /// Media payload for this tile.
+    pub media: MediaVm,
+    /// Laid-out logical width in pixels.
+    pub width: f32,
+    /// Laid-out logical height in pixels.
+    pub height: f32,
+}
+
 /// One message as drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MessageVm {
@@ -112,6 +162,8 @@ pub struct MessageVm {
     pub sender: String,
     /// The sender's initials, for the avatar.
     pub initials: String,
+    /// Downloaded small profile photo for the sender's avatar, if available.
+    pub sender_avatar: Option<PathBuf>,
     /// Seeds the sender's name and avatar colour.
     pub sender_seed: i64,
     /// Show the sender's name (an incoming message starting a group).
@@ -132,12 +184,18 @@ pub struct MessageVm {
     pub forwarded: Option<String>,
     /// The reply header.
     pub reply: Option<ReplyVm>,
-    /// The picture or file.
+    /// The picture or file (empty when rendered as a multi-tile `album`).
     pub media: Option<MediaVm>,
+    /// Grouped media album collage rows (non-empty only when 2+ album items are folded together).
+    pub album: Vec<Vec<AlbumTileVm>>,
     /// Draw no bubble: a sticker whose picture is there.
     pub bare: bool,
     /// The text, empty for none.
     pub text: TextVm,
+    /// Syntax-highlighted fenced code blocks with per-block Copy actions.
+    pub code_blocks: Vec<CodeBlockVm>,
+    /// Collapsible blockquotes extracted from the message.
+    pub blockquotes: Vec<BlockquoteVm>,
     /// The bytes of the text selected with the mouse.
     pub text_selection: Option<Range<usize>>,
     /// The mouse button is down on the text.
@@ -182,6 +240,82 @@ pub fn media_box(w: i32, h: i32, is_sticker: bool, widest: f32) -> (f32, f32) {
     ((wf * scale).max(64.0), (hf * scale).max(64.0))
 }
 
+/// Spacing between adjacent tiles in a grouped media album mosaic, in logical pixels.
+pub const ALBUM_TILE_GAP: f32 = 3.0;
+
+/// Computes a deterministic multi-row mosaic layout for a grouped media album of 2..=10 items
+/// (each `(width, height)` in pixels) fitting within `max_width` logical pixels.
+///
+/// Returns rows of `(item_index, tile_width, tile_height)`.
+pub fn album_mosaic(items: &[(i32, i32)], max_width: f32) -> Vec<Vec<(usize, f32, f32)>> {
+    let n = items.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let max_width = max_width.max(120.0);
+    let aspect = |idx: usize| -> f32 {
+        let (w, h) = items[idx];
+        if w > 0 && h > 0 {
+            (w as f32 / h as f32).clamp(0.55, 2.2)
+        } else {
+            1.25
+        }
+    };
+    let row_counts: Vec<usize> = match n {
+        1 => vec![1],
+        2 => {
+            if aspect(0) > 1.75 && aspect(1) > 1.75 {
+                vec![1, 1]
+            } else {
+                vec![2]
+            }
+        }
+        3 => {
+            if aspect(0) >= 1.15 {
+                vec![1, 2]
+            } else {
+                vec![3]
+            }
+        }
+        4 => vec![2, 2],
+        5 => vec![2, 3],
+        6 => vec![3, 3],
+        7 => vec![2, 2, 3],
+        8 => vec![2, 3, 3],
+        9 => vec![3, 3, 3],
+        _ => vec![2, 3, 2, n - 7],
+    };
+    let mut rows = Vec::with_capacity(row_counts.len());
+    let mut cursor = 0usize;
+    for count in row_counts {
+        let end = (cursor + count).min(n);
+        if cursor >= end {
+            break;
+        }
+        let slice_len = end - cursor;
+        let available_w = (max_width - ALBUM_TILE_GAP * (slice_len.saturating_sub(1) as f32))
+            .max(48.0 * slice_len as f32);
+        let sum_aspect: f32 = (cursor..end).map(aspect).sum();
+        let row_h = (available_w / sum_aspect.max(0.5)).clamp(72.0, (max_width * 0.72).max(96.0));
+        let raw_widths: Vec<f32> = (cursor..end)
+            .map(|i| (aspect(i) * row_h).max(48.0))
+            .collect();
+        let raw_sum: f32 = raw_widths.iter().sum();
+        let scale = if raw_sum > 0.0 {
+            available_w / raw_sum
+        } else {
+            1.0
+        };
+        let row = (cursor..end)
+            .zip(raw_widths)
+            .map(|(idx, w)| (idx, (w * scale).round(), row_h.round()))
+            .collect();
+        rows.push(row);
+        cursor = end;
+    }
+    rows
+}
+
 /// What the colours of `sender` are made from.
 fn seed_of(sender: TdMessageSender) -> i64 {
     match sender {
@@ -213,51 +347,8 @@ pub fn text_vm(msg: &MessageEntry) -> TextVm {
 }
 
 impl Session {
-    /// One message as drawn. `grouped` and `last_in_group` come from its timeline row;
-    /// `is_group` is whether the chat is a group.
-    pub fn message_vm(
-        &self,
-        msg: &MessageEntry,
-        grouped: bool,
-        last_in_group: bool,
-        is_group: bool,
-    ) -> MessageVm {
-        let id = msg.id();
-        let store = &self.store;
-        let sender_ref = msg.sender();
-        let sender_seed = seed_of(sender_ref);
-        let outgoing = matches!(sender_ref, TdMessageSender::User(uid) if uid == store.me());
-        let sender = store
-            .sender_name(sender_ref)
-            .or_else(|| (!outgoing).then(|| store.name_of_open_chat_id()).flatten())
-            .unwrap_or_else(|| {
-                if outgoing {
-                    t!("bubble-you")
-                } else {
-                    t!("bubble-unknown")
-                }
-                .to_owned()
-            });
-        let read = if !outgoing {
-            ReadMark::None
-        } else if store.last_read_outbox_message_id() >= id {
-            ReadMark::Read
-        } else {
-            ReadMark::Sent
-        };
-        let time = format_short_timestamp(msg.timestamp());
-        let clock = local_time(msg.timestamp()).strftime("%H:%M").to_string();
-        let meta = if msg.is_edited() {
-            t!("bubble-edited", time = time, suffix = read.suffix())
-        } else {
-            format!("{time}{}", read.suffix())
-        };
-        let clock = if msg.is_edited() {
-            t!("bubble-edited", time = clock, suffix = "")
-        } else {
-            clock
-        };
-        let media = msg.media().map(|m| {
+    fn build_media_vm(&self, msg: &MessageEntry) -> Option<MediaVm> {
+        msg.media().map(|m| {
             let is_sticker = m.kind == MediaKind::Sticker;
             let is_animation = m.kind == MediaKind::Animation;
             let image = is_animation
@@ -287,32 +378,143 @@ impl Session {
                 }),
                 opens_externally: !is_sticker && !is_animation,
             }
-        });
+        })
+    }
+
+    /// One message as drawn. `grouped` and `last_in_group` come from its timeline row;
+    /// `is_group` is whether the chat is a group.
+    pub fn message_vm(
+        &self,
+        msg: &MessageEntry,
+        grouped: bool,
+        last_in_group: bool,
+        is_group: bool,
+    ) -> MessageVm {
+        self.message_vm_with_album(msg, &[], grouped, last_in_group, is_group)
+    }
+
+    /// One message (or grouped media album when `album_msgs.len() > 1`) as drawn.
+    pub fn message_vm_with_album(
+        &self,
+        msg: &MessageEntry,
+        album_msgs: &[&MessageEntry],
+        grouped: bool,
+        last_in_group: bool,
+        is_group: bool,
+    ) -> MessageVm {
+        let id = msg.id();
+        let store = &self.store;
+        let sender_ref = msg.sender();
+        let sender_seed = seed_of(sender_ref);
+        let outgoing = matches!(sender_ref, TdMessageSender::User(uid) if uid == store.me());
+        let sender = store
+            .sender_name(sender_ref)
+            .or_else(|| (!outgoing).then(|| store.name_of_open_chat_id()).flatten())
+            .unwrap_or_else(|| {
+                if outgoing {
+                    t!("bubble-you")
+                } else {
+                    t!("bubble-unknown")
+                }
+                .to_owned()
+            });
+        let sender_avatar = (!outgoing)
+            .then(|| {
+                store
+                    .sender_photo(sender_ref)
+                    .and_then(|p| self.media.path(p.id).cloned())
+            })
+            .flatten();
+        let read = if !outgoing {
+            ReadMark::None
+        } else if store.last_read_outbox_message_id() >= id {
+            ReadMark::Read
+        } else {
+            ReadMark::Sent
+        };
+        let time = format_short_timestamp(msg.timestamp());
+        let clock = local_time(msg.timestamp()).strftime("%H:%M").to_string();
+        let meta = if msg.is_edited() {
+            t!("bubble-edited", time = time, suffix = read.suffix())
+        } else {
+            format!("{time}{}", read.suffix())
+        };
+        let clock = if msg.is_edited() {
+            t!("bubble-edited", time = clock, suffix = "")
+        } else {
+            clock
+        };
+        let album: Vec<Vec<AlbumTileVm>> = if album_msgs.len() > 1 {
+            let dims: Vec<(i32, i32)> = album_msgs
+                .iter()
+                .map(|m| m.media().map_or((320, 240), |md| (md.width, md.height)))
+                .collect();
+            let mosaic = album_mosaic(&dims, self.config.media_max_width);
+            mosaic
+                .into_iter()
+                .map(|row| {
+                    row.into_iter()
+                        .filter_map(|(idx, width, height)| {
+                            let item = album_msgs.get(idx)?;
+                            let media = self.build_media_vm(item)?;
+                            Some(AlbumTileVm {
+                                message_id: item.id(),
+                                media,
+                                width,
+                                height,
+                            })
+                        })
+                        .collect()
+                })
+                .filter(|row: &Vec<AlbumTileVm>| !row.is_empty())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let media = if album.is_empty() {
+            self.build_media_vm(msg)
+        } else {
+            None
+        };
         let bare = media
             .as_ref()
             .is_some_and(|m| m.is_sticker && (m.image.is_some() || m.minithumbnail.is_some()));
         let reply = msg.reply_to().map(|r| match r {
-            TdMessageReplyTo::Message(rm) => match self.timeline.message(rm.message_id) {
-                Some(target) => ReplyVm {
-                    target: Some(rm.message_id),
-                    sender: store
-                        .sender_name(target.sender())
-                        .unwrap_or_else(|| t!("bubble-message").to_owned()),
-                    sender_seed: Some(seed_of(target.sender())),
-                    text: target.pinned_strip_preview(REPLY_SNIPPET),
-                },
-                None => ReplyVm {
-                    target: Some(rm.message_id),
-                    sender: t!("bubble-reply").to_owned(),
-                    sender_seed: None,
-                    text: t!("bubble-message-number", id = rm.message_id),
-                },
-            },
+            TdMessageReplyTo::Message(rm) => {
+                let explicit_quote = rm
+                    .quote
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|q| !q.is_empty())
+                    .map(|q| format!("“{}”", ellipsize(q, REPLY_SNIPPET)));
+                let is_quote = explicit_quote.is_some();
+                match self.timeline.message(rm.message_id) {
+                    Some(target) => ReplyVm {
+                        target: Some(rm.message_id),
+                        sender: store
+                            .sender_name(target.sender())
+                            .unwrap_or_else(|| t!("bubble-message").to_owned()),
+                        sender_seed: Some(seed_of(target.sender())),
+                        text: explicit_quote
+                            .unwrap_or_else(|| target.pinned_strip_preview(REPLY_SNIPPET)),
+                        is_quote,
+                    },
+                    None => ReplyVm {
+                        target: Some(rm.message_id),
+                        sender: t!("bubble-reply").to_owned(),
+                        sender_seed: None,
+                        text: explicit_quote
+                            .unwrap_or_else(|| t!("bubble-message-number", id = rm.message_id)),
+                        is_quote,
+                    },
+                }
+            }
             TdMessageReplyTo::Story(_) => ReplyVm {
                 target: None,
                 sender: t!("bubble-story").to_owned(),
                 sender_seed: None,
                 text: t!("bubble-replied-to-story").to_owned(),
+                is_quote: false,
             },
         });
         let link_card = msg.link_preview().map(|lp| LinkCardVm {
@@ -348,6 +550,7 @@ impl Session {
             id,
             outgoing,
             initials: initials(&sender),
+            sender_avatar,
             show_sender: !outgoing && !grouped && !bare,
             show_avatar: !outgoing && is_group && last_in_group,
             avatar_column: !outgoing && is_group,
@@ -365,11 +568,64 @@ impl Session {
             }),
             reply,
             media,
+            album,
             bare,
             text: if bare {
                 TextVm::default()
             } else {
                 text_vm(msg)
+            },
+            code_blocks: if bare {
+                Vec::new()
+            } else {
+                msg.code_blocks()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, block)| {
+                        let header = if block.language.is_empty() {
+                            t!("bubble-code-label").to_owned()
+                        } else {
+                            block.language.clone()
+                        };
+                        let tokens = highlight_code(&block.language, &block.code);
+                        CodeBlockVm {
+                            index,
+                            language: block.language,
+                            header,
+                            copy_label: t!("bubble-copy-code"),
+                            code: block.code,
+                            tokens,
+                        }
+                    })
+                    .collect()
+            },
+            blockquotes: if bare {
+                Vec::new()
+            } else {
+                msg.blockquotes()
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, q)| q.expandable)
+                    .map(|(index, q)| {
+                        let expanded = self.timeline.expanded_quotes.contains(&(id, index));
+                        let text = if expanded {
+                            q.text
+                        } else {
+                            ellipsize(&q.text, 120)
+                        };
+                        BlockquoteVm {
+                            index,
+                            text,
+                            expandable: true,
+                            expanded,
+                            toggle_label: Some(if expanded {
+                                t!("bubble-collapse-quote")
+                            } else {
+                                t!("bubble-expand-quote")
+                            }),
+                        }
+                    })
+                    .collect()
             },
             text_selection: text_selection.map(TextSelection::range),
             text_dragging: text_selection.is_some_and(|s| s.dragging),

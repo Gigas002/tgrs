@@ -13,7 +13,7 @@
 //! ```
 
 use jiff::civil::Date;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use tgrs_app::session::view_model::ReadMark;
 use tgrs_assets::Icon;
@@ -319,6 +319,45 @@ fn wrap_text_lines(
             for span in line.iter() {
                 let hidden = content_style.masks(span.style);
                 let style = content_style.merge(span.style);
+                if !hidden && let Some(lang) = &span.code_language {
+                    if !current_line.spans.is_empty() {
+                        lines.push(std::mem::take(&mut current_line));
+                        current_line_width = 0;
+                    }
+                    if !lang.is_empty() {
+                        lines.push(Line::from(Span::styled(
+                            format!("── {lang} ──"),
+                            Style::default().fg(Color::Cyan).add_modifier(Modifier::DIM),
+                        )));
+                    }
+                    for code_line in span.text.trim_matches('\n').split('\n') {
+                        let mut rendered_line = Line::default();
+                        for tok in tgrs_core::syntax::highlight_code(lang, code_line) {
+                            let fg = match tok.kind {
+                                tgrs_core::syntax::SyntaxTokenKind::Keyword => Color::Magenta,
+                                tgrs_core::syntax::SyntaxTokenKind::String => Color::Green,
+                                tgrs_core::syntax::SyntaxTokenKind::Comment => Color::DarkGray,
+                                tgrs_core::syntax::SyntaxTokenKind::Number => Color::Yellow,
+                                tgrs_core::syntax::SyntaxTokenKind::Type => Color::Cyan,
+                                tgrs_core::syntax::SyntaxTokenKind::Macro => Color::Blue,
+                                tgrs_core::syntax::SyntaxTokenKind::DiffAdd => Color::Green,
+                                tgrs_core::syntax::SyntaxTokenKind::DiffDel => Color::Red,
+                                tgrs_core::syntax::SyntaxTokenKind::Punctuation
+                                | tgrs_core::syntax::SyntaxTokenKind::Plain => Color::Reset,
+                            };
+                            let tok_style = if fg == Color::Reset {
+                                style
+                            } else {
+                                style.fg(fg)
+                            };
+                            rendered_line
+                                .spans
+                                .push(Span::styled(code_line[tok.range].to_owned(), tok_style));
+                        }
+                        lines.push(rendered_line);
+                    }
+                    continue;
+                }
                 for c in span.text.chars() {
                     // Handle newline characters by starting a new line
                     if c == '\n' {
@@ -491,10 +530,16 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
     let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
     let (attachment, text) = match entry.content_type() {
         // The first line is the media summary, replaced by the label
-        MessageContentType::Media(media) => (
-            Some(attachment_label(media)),
-            entry.content().get(1..).unwrap_or_default().to_vec(),
-        ),
+        MessageContentType::Media(media) => {
+            let mut label = attachment_label(media);
+            if entry.media_album_id().is_some() {
+                label.push_str(&format!(" · {}", t!("tui-message-album")));
+            }
+            (
+                Some(label),
+                entry.content().get(1..).unwrap_or_default().to_vec(),
+            )
+        }
         _ => (None, entry.content().to_vec()),
     };
     let forwarded_from = entry.forward_origin().map(|origin| {
@@ -571,12 +616,21 @@ fn reply(entry: &MessageEntry, app_context: &AppContext, width: usize) -> Option
             if store.open_chat_id().as_i64() != reply.chat_id {
                 return None;
             }
+            let explicit_quote = reply
+                .quote
+                .as_deref()
+                .map(str::trim)
+                .filter(|q| !q.is_empty())
+                .map(|q| format!("“{}”", tgrs_core::model::one_line(q, width)));
             match store.get_message(reply.message_id) {
                 Some(original) => (
                     sender_name(&original, app_context),
-                    original.pinned_strip_preview(width),
+                    explicit_quote.unwrap_or_else(|| original.pinned_strip_preview(width)),
                 ),
-                None => (String::new(), t!("tui-message-original-message").to_owned()),
+                None => (
+                    String::new(),
+                    explicit_quote.unwrap_or_else(|| t!("tui-message-original-message").to_owned()),
+                ),
             }
         }
         TdMessageReplyTo::Story(_) => (String::new(), t!("tui-message-story").to_owned()),
