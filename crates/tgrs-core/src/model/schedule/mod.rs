@@ -46,7 +46,7 @@ pub struct StashedMessage {
 
 /// Parses human schedule strings into a [`ScheduleSpec`]:
 /// - `"online"` / `"when online"` -> [`ScheduleSpec::WhenOnline`]
-/// - `"+Nm"`, `"+Nh"`, `"+Nd"` (e.g. `"+15m"`, `"+2h"`, `"+1d"`) -> `At(now_unix + delta)`
+/// - `"+<N>m"`, `"+<N>h"`, `"+<N>d"` (e.g. `"+15m"`, `"+2h"`, `"+1d"`) -> `At(now_unix + delta)`
 /// - `"HH:MM"` -> next occurrence of `HH:MM` UTC after `now_unix`
 /// - `"YYYY-MM-DD HH:MM"` -> exact UTC timestamp
 pub fn parse_schedule_input(input: &str, now_unix: i64) -> Option<ScheduleSpec> {

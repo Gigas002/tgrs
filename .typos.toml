@@ -5,6 +5,7 @@ extend-ignore-re = ["`[0-9a-f]{7,40}`"]
 ratatui = "ratatui"
 grammers = "grammers"
 GRAMMERS = "GRAMMERS"
+flate = "flate"
 [files]
 # `patches/zbus` keeps the spelling of its authors, and the list of countries has their codes
 extend-exclude = [ "target/", "crates/tgrs-core/src/countries/list/", "patches/zbus/", ]
