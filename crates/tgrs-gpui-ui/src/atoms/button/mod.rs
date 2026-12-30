@@ -4,7 +4,6 @@ use gpui::{App, Div, ElementId, Pixels, Rgba, SharedString, div, prelude::*, px,
 use gpui_component::{
     Selectable,
     button::{Button, ButtonCustomVariant, ButtonVariants},
-    menu::PopupMenuItem,
 };
 
 use crate::{
@@ -349,34 +348,6 @@ pub fn tab(
                 .child(words(label, small_button_font()))
                 .child(div().h(px(2.0)).bg(line)),
         )
-}
-
-/// An entry of a menu; `danger` for what destroys something.
-pub fn menu_item(
-    icon_path: Option<&'static str>,
-    label: impl Into<SharedString>,
-    danger: bool,
-) -> PopupMenuItem {
-    let label = label.into();
-    let text = label.clone();
-    let item = PopupMenuItem::element(move |_, _| {
-        let style = Control::Menu.style();
-        let color = if danger {
-            P::danger()
-        } else {
-            style.foreground.unwrap_or_else(P::text_primary)
-        };
-        let [x, y] = style.padding.unwrap_or_default();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .px(x)
-            .py(y)
-            .children(icon_path.map(|path| icon(path, 15.0, color)))
-            .child(words(text.clone(), Typeface::button()).text_color(color))
-    });
-    item.accessibility_label(label)
 }
 
 #[cfg(test)]

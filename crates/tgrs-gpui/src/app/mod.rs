@@ -14,14 +14,11 @@ use std::{
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding,
-    ListAlignment, ListState, ObjectFit, Pixels, Point, RenderImage, Role, Stateful, Subscription,
-    UniformListScrollHandle, Window, div, img, prelude::*, px,
+    ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful, UniformListScrollHandle,
+    Window, div, img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
-use gpui_component::{
-    input::{InputEvent, InputState, TextareaState},
-    menu::PopupMenu,
-};
+use gpui_component::input::{InputEvent, InputState, TextareaState};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
@@ -49,11 +46,15 @@ use tgrs_gpui_ui::{
         spinner::{spinner_around, waiting},
         text_box::{Look, composer_state, text_box},
     },
+    molecules::menu,
     tokens::{NightPalette, Size, text_font, text_line},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use crate::{design, screens::across};
+use crate::{
+    design,
+    screens::{across, context_menu::OpenMenu},
+};
 
 /// The shortcut at this place in the session's list was pressed.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
@@ -71,31 +72,30 @@ const TEXT_BOX: Option<&str> = Some("Input");
 /// Registers the session's keyboard shortcuts, after gpui-component's: a text box would
 /// take some of them for itself.
 pub fn bind_app_keys(cx: &mut App) {
-    cx.bind_keys(
-        shortcuts()
-            .into_iter()
-            .enumerate()
-            .flat_map(|(at, (chord, _))| {
-                let bind = move |context| KeyBinding::new(chord, RunShortcut(at), context);
-                let in_text = (!also_for_text(chord) && chord != "ctrl-k").then(|| bind(TEXT_BOX));
-                [Some(bind(None)), in_text].into_iter().flatten()
-            }),
-    );
-    // Context-aware Ctrl+K inside a text box: inserts a link in a non-empty composer, else focuses search.
-    cx.bind_keys([KeyBinding::new(
-        "ctrl-k",
-        FormatText(ComposerKey::InsertLink),
-        TEXT_BOX,
-    )]);
+    cx.bind_keys(app_keys());
+}
+
+/// The session's keyboard shortcuts and the menus' keys. Of several for one key, the last one
+/// counts that is for where the focus is.
+fn app_keys() -> impl Iterator<Item = KeyBinding> {
+    let shortcuts = shortcuts()
+        .into_iter()
+        .enumerate()
+        .flat_map(|(at, (chord, _))| {
+            let bind = move |context| KeyBinding::new(chord, RunShortcut(at), context);
+            let in_text = (!also_for_text(chord) && chord != "ctrl-k").then(|| bind(TEXT_BOX));
+            [Some(bind(None)), in_text].into_iter().flatten()
+        });
+    // Ctrl+K inserts a link where there is text in the composer, and searches elsewhere
+    let link = KeyBinding::new("ctrl-k", FormatText(ComposerKey::InsertLink), TEXT_BOX);
     // The composer's other keys are the text box's own, and caught on their way to it
-    cx.bind_keys(
-        COMPOSER_KEYS
-            .into_iter()
-            .filter_map(|(chord, key)| match key {
-                ComposerKey::EditLast | ComposerKey::Paste => None,
-                other => Some(KeyBinding::new(chord, FormatText(other), TEXT_BOX)),
-            }),
-    );
+    let format = COMPOSER_KEYS
+        .into_iter()
+        .filter_map(|(chord, key)| match key {
+            ComposerKey::EditLast | ComposerKey::Paste => None,
+            other => Some(KeyBinding::new(chord, FormatText(other), TEXT_BOX)),
+        });
+    shortcuts.chain([link]).chain(format).chain(menu::keys())
 }
 
 /// Decoded minithumbnails kept before the cache starts over.
@@ -201,8 +201,7 @@ pub struct TelegramApp {
     logo: Option<Arc<RenderImage>>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
-    /// The open menu, where it was opened, and what closes it.
-    pub(crate) menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
+    pub(crate) menu: Option<OpenMenu>,
     /// Active drag splitter resize `(panel, side, start_x, start_width)`.
     pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
     minithumbnails: HashMap<i64, Arc<Image>>,
@@ -807,3 +806,6 @@ impl Render for TelegramApp {
             .children(ctx_menu)
     }
 }
+
+#[cfg(test)]
+mod tests;

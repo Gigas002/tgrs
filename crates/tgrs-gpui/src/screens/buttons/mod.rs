@@ -1,9 +1,6 @@
 //! The buttons the theme puts on a panel.
 
-use gpui::{
-    Anchor, AnyElement, ClickEvent, Context, ElementId, MouseButton, MouseDownEvent, div,
-    prelude::*,
-};
+use gpui::{Anchor, AnyElement, Context, ElementId, MouseButton, MouseDownEvent, div, prelude::*};
 use gpui_component::{button::Button, popover::Popover};
 use tgrs_app::{
     session::{
@@ -17,6 +14,7 @@ use tgrs_gpui_ui::{
     tokens::{Control, NightPalette as P, Outlined, Size},
 };
 
+use super::context_menu::{Seen, watch};
 use crate::app::TelegramApp;
 
 /// The buttons at the left and at the right of a panel.
@@ -77,11 +75,15 @@ impl TelegramApp {
                     button.into_any_element()
                 }
             }
-            Press::Menu(menu) => button
-                .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
-                    this.open_menu(menu, ev.position(), window, cx);
-                }))
-                .into_any_element(),
+            Press::Menu(menu) => {
+                let seen = Seen::default();
+                let place = div().relative().flex_shrink_0();
+                let place = place.child(watch(&seen));
+                let button = button.on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_menu_at(menu, seen.get(), window, cx);
+                }));
+                place.child(button).into_any_element()
+            }
             Press::Picker => self.picker(id, button, corner, cx),
         }
     }

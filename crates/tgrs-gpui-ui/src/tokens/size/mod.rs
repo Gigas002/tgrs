@@ -311,6 +311,18 @@ sizes! {
     picture_time_x = "picture.timePaddingX",
     /// Over and under it.
     picture_time_y = "picture.timePaddingY",
+    /// The narrowest menu.
+    menu_min_width = "menu.minWidth",
+    /// Between the sides of a menu and its entries.
+    menu_padding_x = "menu.paddingX",
+    /// Over the first entry and under the last.
+    menu_padding_y = "menu.paddingY",
+    /// The corners of an entry under the pointer.
+    menu_entry_radius = "menu.entryRadius",
+    /// The icons in a menu.
+    menu_icon_size = "menu.iconSize",
+    /// Between an icon and its text.
+    menu_icon_gap = "menu.iconGap",
 }
 
 fn sizes() -> Sizes {
