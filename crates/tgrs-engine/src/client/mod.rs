@@ -2306,6 +2306,493 @@ impl Requests {
             )
             .await
     }
+
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn mute_chat_for(&self, chat_id: i64, duration_secs: i32) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.updateNotifySettings",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.mute_chat_for(chat_id, duration_secs).await }
+                },
+            )
+            .await?;
+        let outcome = self
+            .shared
+            .applier
+            .apply(EngineUpdate::ChatMuted {
+                chat_id,
+                is_muted: duration_secs > 0,
+            })
+            .await?;
+        self.shared.settle(outcome).await;
+        Ok(())
+    }
+
+    /// Sets per-chat auto-delete TTL (seconds; `0` disables).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("messages.setHistoryTTL", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.set_chat_auto_delete_time(chat_id, ttl_secs).await }
+            })
+            .await
+    }
+
+    /// Gets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_default_auto_delete_time(&self) -> Result<i32, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getDefaultHistoryTTL",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_default_auto_delete_time().await }
+                },
+            )
+            .await
+    }
+
+    /// Sets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_default_auto_delete_time(&self, ttl_secs: i32) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.setDefaultHistoryTTL",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.set_default_auto_delete_time(ttl_secs).await }
+                },
+            )
+            .await
+    }
+
+    /// Gets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_account_ttl_days(&self) -> Result<i32, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.getAccountTTL", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.get_account_ttl_days().await }
+            })
+            .await
+    }
+
+    /// Sets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_account_ttl_days(&self, days: i32) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.setAccountTTL", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.set_account_ttl_days(days).await }
+            })
+            .await
+    }
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ReadParticipant>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getMessageReadParticipants",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_message_read_participants(chat_id, message_id).await }
+                },
+            )
+            .await
+    }
+
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    pub async fn get_contacts(&self) -> Result<Vec<tgrs_core::model::ContactRecord>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("contacts.getContacts", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.get_contacts().await }
+            })
+            .await
+    }
+
+    /// Adds or updates a Telegram contact.
+    #[cfg(feature = "contacts")]
+    pub async fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("contacts.addContact", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let (p, f, l) = (phone.clone(), first_name.clone(), last_name.clone());
+                async move { t.add_contact(user_id, p, f, l).await }
+            })
+            .await
+    }
+
+    /// Deletes a Telegram contact by user id.
+    #[cfg(feature = "contacts")]
+    pub async fn delete_contact(&self, user_id: i64) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("contacts.deleteContacts", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.delete_contact(user_id).await }
+            })
+            .await
+    }
+
+    /// Shares a contact card into `to`.
+    #[cfg(feature = "contacts")]
+    pub async fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> Result<MessageEntry, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("messages.sendMedia", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = to.clone();
+                let c = contact.clone();
+                async move { t.share_contact(d, c).await }
+            })
+            .await
+    }
+
+    /// Sends a scheduled message to `to`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> Result<MessageEntry, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("messages.sendMessage", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = to.clone();
+                let txt = text.clone();
+                async move { t.send_scheduled_message(d, txt, spec).await }
+            })
+            .await
+    }
+
+    /// Lists pending scheduled messages for `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getScheduledHistory",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_scheduled_messages(chat_id).await }
+                },
+            )
+            .await
+    }
+
+    /// Immediately dispatches pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.sendScheduledMessages",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    let ids = message_ids.clone();
+                    async move { t.send_scheduled_now(chat_id, ids).await }
+                },
+            )
+            .await
+    }
+
+    /// Deletes pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.deleteScheduledMessages",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    let ids = message_ids.clone();
+                    async move { t.delete_scheduled_messages(chat_id, ids).await }
+                },
+            )
+            .await
+    }
+
+    /// Presses a bot inline keyboard callback button and returns the bot's answer.
+    #[cfg(feature = "bot-keyboards")]
+    pub async fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> Result<tgrs_core::model::CallbackAnswer, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "messages.getBotCallbackAnswer",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    let payload = data.clone();
+                    async move {
+                        t.get_bot_callback_answer(chat_id, message_id, payload)
+                            .await
+                    }
+                },
+            )
+            .await
+    }
+
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    pub async fn get_web_authorizations(
+        &self,
+    ) -> Result<Vec<tgrs_core::model::WebAuthorization>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.getWebAuthorizations",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.get_web_authorizations().await }
+                },
+            )
+            .await
+    }
+
+    /// Disconnects one website authorization.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_web_authorization(&self, hash: i64) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.resetWebAuthorization",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.reset_web_authorization(hash).await }
+                },
+            )
+            .await
+    }
+
+    /// Disconnects all website authorizations.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_all_web_authorizations(&self) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.resetWebAuthorizations",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.reset_all_web_authorizations().await }
+                },
+            )
+            .await
+    }
+
+    /// Updates or clears the logged-in user's birthday.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.updateBirthday", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.update_birthday(birthday).await }
+            })
+            .await
+    }
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute(
+                "account.updatePersonalChannel",
+                RequestLane::Interactive,
+                || {
+                    let t = transport.clone();
+                    async move { t.update_personal_channel(channel_id).await }
+                },
+            )
+            .await
+    }
+
+    /// Sets or clears the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.updateColor", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.update_profile_color(color_id).await }
+            })
+            .await
+    }
+
+    /// Lists cloud themes installed or available on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn get_cloud_themes(&self) -> Result<Vec<tgrs_core::model::CloudTheme>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.getThemes", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.get_cloud_themes().await }
+            })
+            .await
+    }
+
+    /// Installs a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.installTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.install_cloud_theme(id, access_hash, is_dark).await }
+            })
+            .await
+    }
+
+    /// Creates a new Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.createTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = draft.clone();
+                async move { t.create_cloud_theme(d).await }
+            })
+            .await
+    }
+
+    /// Updates an existing Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.updateTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = draft.clone();
+                async move { t.update_cloud_theme(id, access_hash, d).await }
+            })
+            .await
+    }
+
+    /// Saves or unsaves a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.saveTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.save_cloud_theme(id, access_hash, unsave).await }
+            })
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

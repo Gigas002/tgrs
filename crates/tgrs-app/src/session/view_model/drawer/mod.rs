@@ -1018,6 +1018,472 @@ impl Session {
                 }
                 d
             }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::TimedMutePicker { chat_id } => {
+                let mut d = DrawerVm::titled(t!("drawer-mute-duration"));
+                for preset in tgrs_core::model::MuteDuration::ALL {
+                    d.rows.push(DrawerRow::new(
+                        preset.label(),
+                        "",
+                        cmd(BackendCommand::MuteChatFor {
+                            chat_id: *chat_id,
+                            duration_secs: preset.seconds(),
+                        }),
+                    ));
+                }
+                d
+            }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::ChatAutoDeletePicker { chat_id } => {
+                let mut d = DrawerVm::titled(t!("drawer-chat-auto-delete"));
+                for preset in tgrs_core::model::AutoDeleteTtl::ALL {
+                    d.rows.push(DrawerRow::new(
+                        preset.label(),
+                        "",
+                        cmd(BackendCommand::SetChatAutoDelete {
+                            chat_id: *chat_id,
+                            ttl_secs: preset.seconds(),
+                        }),
+                    ));
+                }
+                d
+            }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::TtlSettings {
+                default_auto_delete_secs,
+                account_ttl_days,
+            } => {
+                let mut d = DrawerVm::titled(t!("drawer-ttl-settings"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
+                match (default_auto_delete_secs, account_ttl_days) {
+                    (None, _) | (_, None) => d.notice = Some(t!("drawer-loading").to_owned()),
+                    (Some(cur_del), Some(cur_days)) => {
+                        for preset in tgrs_core::model::AutoDeleteTtl::ALL {
+                            d.rows.push(DrawerRow::toggle(
+                                t!("drawer-global-auto-delete", label = preset.label()),
+                                "",
+                                *cur_del == preset.seconds(),
+                                Action::Command(BackendCommand::SetDefaultAutoDelete(
+                                    preset.seconds(),
+                                )),
+                            ));
+                        }
+                        for preset in tgrs_core::model::AccountTtlDays::ALL {
+                            d.rows.push(DrawerRow::toggle(
+                                t!("drawer-account-ttl", label = preset.label()),
+                                "",
+                                *cur_days == preset.days(),
+                                Action::Command(BackendCommand::SetAccountTtlDays(preset.days())),
+                            ));
+                        }
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "timed-ttl")]
+            Overlay::ReadBy { participants, .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-seen-by"));
+                match participants {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-seen-by-none").to_owned());
+                    }
+                    Some(list) => {
+                        for p in list {
+                            let name = self
+                                .store
+                                .sender_name(tgrs_core::model::TdMessageSender::User(p.user_id))
+                                .unwrap_or_else(|| format!("User #{}", p.user_id));
+                            d.rows.push(DrawerRow::new(
+                                name,
+                                format_short_timestamp(p.read_date),
+                                None,
+                            ));
+                        }
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "contacts")]
+            Overlay::Contacts { filter, contacts } => {
+                let mut d = DrawerVm::titled(t!("drawer-contacts"));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-search-contacts"),
+                    hint: "",
+                });
+                d.bulk = Some(DrawerRow::with_icon(
+                    Icon::FolderPersonal,
+                    t!("drawer-add-contact"),
+                    t!("drawer-add-contact-hint"),
+                    Some(Action::Open(Open::AddContact)),
+                ));
+                let open_chat_id = self.open_chat_id();
+                match contacts {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) => {
+                        let matched: Vec<_> =
+                            list.iter().filter(|c| c.matches_query(filter)).collect();
+                        if matched.is_empty() {
+                            d.notice = Some(t!("drawer-no-contacts").to_owned());
+                        }
+                        d.rows = matched
+                            .into_iter()
+                            .map(|c| {
+                                let name = c.full_name();
+                                let mut parts = Vec::new();
+                                if !c.username.is_empty() {
+                                    parts.push(format!("@{}", c.username));
+                                }
+                                if !c.phone_number.is_empty() {
+                                    parts.push(c.phone_number.clone());
+                                }
+                                if c.is_online {
+                                    parts.push("online".to_owned());
+                                }
+                                let mut sides = Vec::new();
+                                if open_chat_id != 0 {
+                                    sides.push(side(
+                                        t!("drawer-share-contact"),
+                                        Action::Command(BackendCommand::ShareContact {
+                                            chat_id: open_chat_id,
+                                            contact: tgrs_core::model::MessageContact {
+                                                phone_number: c.phone_number.clone(),
+                                                first_name: c.first_name.clone(),
+                                                last_name: c.last_name.clone(),
+                                                user_id: c.user_id,
+                                            },
+                                        }),
+                                    ));
+                                }
+                                sides.push(side(
+                                    t!("drawer-remove-contact"),
+                                    Action::Confirm {
+                                        key: format!("delete-contact-{}", c.user_id),
+                                        action: Box::new(Action::Command(
+                                            BackendCommand::DeleteContact(c.user_id),
+                                        )),
+                                    },
+                                ));
+                                DrawerRow {
+                                    sides,
+                                    ..DrawerRow::new(
+                                        name,
+                                        parts.join(" · "),
+                                        Some(Action::OpenChat(c.user_id)),
+                                    )
+                                }
+                            })
+                            .collect();
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "contacts")]
+            Overlay::AddContact { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-add-contact"));
+                d.back = Some(Action::Open(Open::Contacts));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-add-contact-hint"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-save"),
+                    t!("drawer-add-contact-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::SchedulePrompt { text, .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-schedule-message"));
+                d.subtitle = text.clone();
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-schedule-placeholder"),
+                    hint: t!("drawer-schedule-hint"),
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-schedule-message"),
+                    t!("drawer-schedule-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::ScheduledMessages { chat_id, messages } => {
+                let mut d = DrawerVm::titled(t!("drawer-scheduled-messages"));
+                match messages {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-no-scheduled").to_owned());
+                    }
+                    Some(list) => {
+                        d.rows = list
+                            .iter()
+                            .map(|item| {
+                                let when =
+                                    if item.schedule_date == tgrs_core::model::SEND_WHEN_ONLINE {
+                                        t!("drawer-when-online").to_owned()
+                                    } else {
+                                        format_short_timestamp(item.schedule_date)
+                                    };
+                                let msg_id = item.message.id();
+                                DrawerRow {
+                                    sides: vec![
+                                        side(
+                                            t!("drawer-send-now"),
+                                            Action::Command(BackendCommand::SendScheduledNow {
+                                                chat_id: *chat_id,
+                                                message_ids: vec![msg_id],
+                                            }),
+                                        ),
+                                        side(
+                                            t!("drawer-delete-scheduled"),
+                                            Action::Command(
+                                                BackendCommand::DeleteScheduledMessages {
+                                                    chat_id: *chat_id,
+                                                    message_ids: vec![msg_id],
+                                                },
+                                            ),
+                                        ),
+                                    ],
+                                    ..DrawerRow::new(
+                                        item.message.pinned_strip_preview(64),
+                                        when,
+                                        None,
+                                    )
+                                }
+                            })
+                            .collect();
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::Stash => {
+                let mut d = DrawerVm::titled(t!("drawer-stash"));
+                if self.stashed.is_empty() {
+                    d.notice = Some(t!("drawer-stash-empty").to_owned());
+                } else {
+                    d.rows = self
+                        .stashed
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, s)| DrawerRow {
+                            sides: vec![side(
+                                t!("drawer-stash-delete"),
+                                Action::DeleteStashed(idx),
+                            )],
+                            ..DrawerRow::new(
+                                s.text.clone(),
+                                format_short_timestamp(s.created_at),
+                                Some(Action::RestoreStashed(idx)),
+                            )
+                        })
+                        .collect();
+                }
+                d
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::WebSessions { sessions } => {
+                let mut d = DrawerVm::titled(t!("drawer-web-sessions"));
+                d.back = Some(Action::Open(Open::Settings(
+                    SettingsPage::PrivacyAndSecurity,
+                )));
+                match sessions {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-no-web-sessions").to_owned());
+                    }
+                    Some(list) => {
+                        d.bulk = Some(self.confirmed(
+                            "disconnect-all-web",
+                            DrawerRow::with_icon(
+                                Icon::Close,
+                                t!("drawer-disconnect-all-websites"),
+                                "",
+                                cmd(BackendCommand::DisconnectAllWebSessions),
+                            ),
+                        ));
+                        d.rows = list
+                            .iter()
+                            .map(|w| {
+                                let sub = format!(
+                                    "{} · {} · {}",
+                                    w.browser,
+                                    w.platform,
+                                    format_short_timestamp(w.date_active)
+                                );
+                                DrawerRow {
+                                    sides: vec![side(
+                                        t!("drawer-disconnect-website"),
+                                        Action::Command(BackendCommand::DisconnectWebSession(
+                                            w.hash,
+                                        )),
+                                    )],
+                                    ..DrawerRow::new(w.domain.clone(), sub, None)
+                                }
+                            })
+                            .collect();
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::ProfileQr { link, qr_lines, .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-profile-qr"));
+                d.subtitle = link.clone();
+                d.lines = qr_lines.clone();
+                d.rows.push(DrawerRow::with_icon(
+                    Icon::Link,
+                    t!("drawer-profile-qr-copy"),
+                    link.clone(),
+                    cmd(BackendCommand::CopyText(link.clone())),
+                ));
+                d
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::ExtendedProfileEditor { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-extended-profile"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-birthday-placeholder"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-save-birthday"),
+                    t!("drawer-birthday-placeholder"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-unlink-channel"),
+                    "",
+                    cmd(BackendCommand::UpdatePersonalChannel(None)),
+                ));
+                for chat in self.store.chat_list() {
+                    if chat.kind == tgrs_core::model::ChatKind::Channel {
+                        d.rows.push(DrawerRow::new(
+                            t!("drawer-link-channel", title = chat.chat_name),
+                            "",
+                            cmd(BackendCommand::UpdatePersonalChannel(Some(chat.chat_id))),
+                        ));
+                    }
+                }
+                for color in tgrs_core::model::ProfileColorOption::ALL {
+                    d.rows.push(DrawerRow::new(
+                        t!("drawer-accent-color", label = color.label),
+                        "",
+                        cmd(BackendCommand::UpdateProfileColor(Some(color.id))),
+                    ));
+                }
+                d
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::CloudThemes { themes } => {
+                let mut d = DrawerVm::titled(t!("drawer-cloud-themes"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                d.bulk = Some(DrawerRow::with_icon(
+                    Icon::Edit,
+                    t!("drawer-create-cloud-theme"),
+                    t!("drawer-create-cloud-theme-hint"),
+                    Some(Action::Open(Open::CloudThemeEditor(None))),
+                ));
+                d.rows.push(DrawerRow::with_icon(
+                    Icon::Download,
+                    t!("drawer-import-tdesktop-theme"),
+                    t!("drawer-import-tdesktop-theme-hint"),
+                    Some(Action::Open(Open::ImportTdesktopTheme)),
+                ));
+                d.rows.push(DrawerRow::with_icon(
+                    Icon::FolderArchive,
+                    t!("drawer-export-tdesktop-theme"),
+                    "",
+                    cmd(BackendCommand::ExportTdesktopTheme),
+                ));
+                match themes {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-no-cloud-themes").to_owned());
+                    }
+                    Some(list) => {
+                        for th in list {
+                            let hex = tgrs_core::model::format_rgb_hex(th.accent_color);
+                            let mode = if th.is_dark { "dark" } else { "light" };
+                            let seed = format!("{} {hex} {mode}", th.title);
+                            let sub = format!("@{slug} · {hex} · {mode}", slug = th.slug);
+                            d.rows.push(DrawerRow {
+                                sides: vec![
+                                    side(
+                                        t!("drawer-edit-cloud-theme"),
+                                        Action::Open(Open::CloudThemeEditor(Some((
+                                            th.id,
+                                            th.access_hash,
+                                            seed,
+                                        )))),
+                                    ),
+                                    side(
+                                        t!("drawer-save-cloud-theme"),
+                                        Action::Command(BackendCommand::SaveCloudTheme {
+                                            id: th.id,
+                                            access_hash: th.access_hash,
+                                            unsave: false,
+                                        }),
+                                    ),
+                                    side(
+                                        t!("drawer-unsave-cloud-theme"),
+                                        Action::Command(BackendCommand::SaveCloudTheme {
+                                            id: th.id,
+                                            access_hash: th.access_hash,
+                                            unsave: true,
+                                        }),
+                                    ),
+                                ],
+                                ..DrawerRow::new(
+                                    th.title.clone(),
+                                    sub,
+                                    cmd(BackendCommand::InstallCloudTheme {
+                                        id: th.id,
+                                        access_hash: th.access_hash,
+                                        is_dark: th.is_dark,
+                                    }),
+                                )
+                            });
+                        }
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::CloudThemeEditor { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-cloud-theme-editor"));
+                d.back = Some(Action::Open(Open::CloudThemes));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-create-cloud-theme-hint"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-save"),
+                    t!("drawer-create-cloud-theme-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::ImportTdesktopTheme { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-import-tdesktop-theme"));
+                d.back = Some(Action::Open(Open::CloudThemes));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-import-tdesktop-theme-hint"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-import-tdesktop-theme"),
+                    t!("drawer-import-tdesktop-theme-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
         })
     }
 
@@ -1037,6 +1503,20 @@ impl Session {
                 t!("drawer-saved-messages"),
                 t!("drawer-your-cloud-notes"),
                 Some(Action::OpenSavedMessages),
+            ),
+            #[cfg(feature = "contacts")]
+            DrawerRow::with_icon(
+                Icon::FolderPersonal,
+                t!("drawer-contacts"),
+                t!("drawer-contacts-hint"),
+                open(Open::Contacts),
+            ),
+            #[cfg(feature = "scheduled-messages")]
+            DrawerRow::with_icon(
+                Icon::Pin,
+                t!("drawer-stash"),
+                t!("drawer-stash-hint"),
+                open(Open::Stash),
             ),
             DrawerRow::with_icon(
                 Icon::Search,
@@ -1080,6 +1560,13 @@ impl Session {
                         t!("drawer-change-first-name-last-name"),
                         open(Open::EditProfile),
                     ),
+                    #[cfg(feature = "extended-profile")]
+                    DrawerRow::with_icon(
+                        Icon::Edit,
+                        t!("drawer-extended-profile"),
+                        t!("drawer-extended-profile-hint"),
+                        open(Open::ExtendedProfileEditor),
+                    ),
                     DrawerRow::with_icon(
                         Icon::Bell,
                         t!("drawer-notifications"),
@@ -1097,6 +1584,13 @@ impl Session {
                         t!("drawer-advanced"),
                         t!("drawer-advanced-hint"),
                         open(Open::Settings(SettingsPage::Advanced)),
+                    ),
+                    #[cfg(feature = "tdesktop-theme")]
+                    DrawerRow::with_icon(
+                        Icon::Edit,
+                        t!("drawer-cloud-themes"),
+                        t!("drawer-cloud-themes-hint"),
+                        open(Open::CloudThemes),
                     ),
                     DrawerRow::toggle(
                         t!("drawer-send-ctrl-enter"),
@@ -1143,6 +1637,27 @@ impl Session {
                         t!("drawer-active-sessions"),
                         t!("drawer-view-and-terminate-devices"),
                         open(Open::Sessions),
+                    ),
+                    #[cfg(feature = "timed-ttl")]
+                    DrawerRow::with_icon(
+                        Icon::Lock,
+                        t!("drawer-ttl-settings"),
+                        t!("drawer-ttl-settings-hint"),
+                        open(Open::TtlSettings),
+                    ),
+                    #[cfg(feature = "extended-profile")]
+                    DrawerRow::with_icon(
+                        Icon::Link,
+                        t!("drawer-web-sessions"),
+                        t!("drawer-web-sessions-hint"),
+                        open(Open::WebSessions),
+                    ),
+                    #[cfg(feature = "extended-profile")]
+                    DrawerRow::toggle(
+                        t!("drawer-hide-phone"),
+                        t!("drawer-hide-phone-hint"),
+                        self.hide_phone_number,
+                        Action::ToggleHidePhoneNumber,
                     ),
                 ];
                 d
@@ -1240,7 +1755,23 @@ impl Session {
                 t!("drawer-notifications"),
                 Action::Open(Open::NotificationSettings(Some(chat_id))),
             ),
+            #[cfg(feature = "extended-profile")]
+            plain(
+                t!("drawer-profile-qr"),
+                Action::Open(Open::ProfileQr(chat_id)),
+            ),
         ]);
+        #[allow(unused_mut)]
+        let mut fields = prof.as_ref().map(|p| p.fields()).unwrap_or_default();
+        #[cfg(feature = "extended-profile")]
+        if self.hide_phone_number {
+            let phone_label = t!("profile-phone");
+            for (label, value) in &mut fields {
+                if *label == phone_label {
+                    *value = "••• ••• ••••".to_owned();
+                }
+            }
+        }
         d.profile = Some(ProfileHeaderVm {
             chat_id,
             initials: initials(&name),
@@ -1254,7 +1785,7 @@ impl Session {
                 .and_then(|p| self.media.path(p.id).cloned()),
             name,
             status: prof.as_ref().map(|p| p.status_line()).unwrap_or_default(),
-            fields: prof.as_ref().map(|p| p.fields()).unwrap_or_default(),
+            fields,
             buttons,
         });
         d.tabs = SharedMediaFilter::ALL

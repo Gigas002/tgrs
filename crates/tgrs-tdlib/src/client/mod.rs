@@ -2021,6 +2021,423 @@ impl Requests {
         .await
         .client_err()
     }
+
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn mute_chat_for(&self, chat_id: i64, duration_secs: i32) -> Result<(), TdError> {
+        let enums::Chat::Chat(chat) = functions::get_chat(chat_id, self.client_id)
+            .await
+            .client_err()?;
+        let mut settings = chat.notification_settings;
+        settings.use_default_mute_for = false;
+        settings.mute_for = duration_secs.max(0);
+        functions::set_chat_notification_settings(chat_id, settings, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Sets per-chat auto-delete TTL (seconds; `0` disables).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> Result<(), TdError> {
+        functions::set_chat_message_auto_delete_time(chat_id, ttl_secs.max(0), self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Gets global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_default_auto_delete_time(&self) -> Result<i32, TdError> {
+        let enums::MessageAutoDeleteTime::MessageAutoDeleteTime(t) =
+            functions::get_default_message_auto_delete_time(self.client_id)
+                .await
+                .client_err()?;
+        Ok(t.time)
+    }
+
+    /// Sets global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_default_auto_delete_time(&self, ttl_secs: i32) -> Result<(), TdError> {
+        functions::set_default_message_auto_delete_time(
+            tdlib_rs::types::MessageAutoDeleteTime {
+                time: ttl_secs.max(0),
+            },
+            self.client_id,
+        )
+        .await
+        .client_err()
+    }
+
+    /// Gets account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_account_ttl_days(&self) -> Result<i32, TdError> {
+        let enums::AccountTtl::AccountTtl(t) = functions::get_account_ttl(self.client_id)
+            .await
+            .client_err()?;
+        Ok(t.days)
+    }
+
+    /// Sets account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_account_ttl_days(&self, days: i32) -> Result<(), TdError> {
+        functions::set_account_ttl(
+            tdlib_rs::types::AccountTtl { days: days.max(30) },
+            self.client_id,
+        )
+        .await
+        .client_err()
+    }
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ReadParticipant>, TdError> {
+        let enums::MessageViewers::MessageViewers(v) =
+            functions::get_message_viewers(chat_id, message_id, self.client_id)
+                .await
+                .client_err()?;
+        Ok(v.viewers
+            .into_iter()
+            .map(|r| tgrs_core::model::ReadParticipant {
+                user_id: r.user_id,
+                read_date: r.view_date,
+            })
+            .collect())
+    }
+
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    pub async fn get_contacts(&self) -> Result<Vec<tgrs_core::model::ContactRecord>, TdError> {
+        let enums::Users::Users(users) =
+            functions::get_contacts(self.client_id).await.client_err()?;
+        let mut out = Vec::with_capacity(users.user_ids.len());
+        for uid in users.user_ids {
+            if let Ok(User::User(u)) = functions::get_user(uid, self.client_id).await {
+                let rec = user_record_from_td(&u);
+                out.push(tgrs_core::model::ContactRecord {
+                    user_id: rec.id,
+                    first_name: rec.first_name,
+                    last_name: rec.last_name,
+                    phone_number: rec.phone_number,
+                    username: rec.active_usernames.first().cloned().unwrap_or_default(),
+                    is_online: rec.status.is_online(),
+                });
+            }
+        }
+        out.sort_by_key(|c| c.full_name().to_ascii_lowercase());
+        Ok(out)
+    }
+
+    /// Adds or updates a Telegram contact.
+    #[cfg(feature = "contacts")]
+    pub async fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<(), TdError> {
+        let contact = tdlib_rs::types::ImportedContact {
+            phone_number: phone,
+            first_name,
+            last_name,
+            note: tdlib_rs::types::FormattedText::default(),
+        };
+        functions::add_contact(user_id.unwrap_or(0), contact, false, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Deletes a Telegram contact by user id.
+    #[cfg(feature = "contacts")]
+    pub async fn delete_contact(&self, user_id: i64) -> Result<(), TdError> {
+        functions::remove_contacts(vec![user_id], self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Shares a contact card into `to`.
+    #[cfg(feature = "contacts")]
+    pub async fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> Result<MessageEntry, TdError> {
+        let content =
+            InputMessageContent::InputMessageContact(tdlib_rs::types::InputMessageContact {
+                contact: tdlib_rs::types::Contact {
+                    phone_number: contact.phone_number,
+                    first_name: contact.first_name,
+                    last_name: contact.last_name,
+                    vcard: String::new(),
+                    user_id: contact.user_id,
+                },
+            });
+        self.send_content(to, content, "contact").await
+    }
+
+    /// Sends a scheduled text message to `to`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> Result<MessageEntry, TdError> {
+        let formatted = self.parse_formatted_text(text).await;
+        let content = InputMessageContent::InputMessageText(tdlib_rs::types::InputMessageText {
+            text: formatted,
+            link_preview_options: None,
+            clear_draft: true,
+        });
+        let scheduling_state = match spec {
+            tgrs_core::model::ScheduleSpec::At(ts) => {
+                tdlib_rs::enums::MessageSchedulingState::SendAtDate(
+                    tdlib_rs::types::MessageSchedulingStateSendAtDate {
+                        send_date: ts,
+                        repeat_period: 0,
+                    },
+                )
+            }
+            tgrs_core::model::ScheduleSpec::WhenOnline => {
+                tdlib_rs::enums::MessageSchedulingState::SendWhenOnline
+            }
+        };
+        let options = Some(tdlib_rs::types::MessageSendOptions {
+            disable_notification: to.silent,
+            scheduling_state: Some(scheduling_state),
+            ..Default::default()
+        });
+        let reply_to = td_reply(&to);
+        match functions::send_message(
+            to.chat_id,
+            to.topic.map(message_topic_to_td),
+            reply_to,
+            options,
+            content,
+            self.client_id,
+        )
+        .await
+        {
+            Ok(enums::Message::Message(message)) => Ok(message_entry_from_td(&message)),
+            Err(e) => Err(client_error_from_td(e)),
+        }
+    }
+
+    /// Lists pending scheduled messages for `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ScheduledMessageEntry>, TdError> {
+        let enums::Messages::Messages(list) =
+            functions::get_chat_scheduled_messages(chat_id, self.client_id)
+                .await
+                .client_err()?;
+        Ok(list
+            .messages
+            .into_iter()
+            .flatten()
+            .map(|m| {
+                let schedule_date = m.date;
+                tgrs_core::model::ScheduledMessageEntry {
+                    message: message_entry_from_td(&m),
+                    schedule_date,
+                }
+            })
+            .collect())
+    }
+
+    /// Immediately dispatches scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), TdError> {
+        for id in message_ids {
+            functions::edit_message_scheduling_state(chat_id, id, None, self.client_id)
+                .await
+                .client_err()?;
+        }
+        Ok(())
+    }
+
+    /// Deletes pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), TdError> {
+        functions::delete_messages(chat_id, message_ids, true, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Presses a bot inline keyboard callback button and returns the bot's answer.
+    #[cfg(feature = "bot-keyboards")]
+    pub async fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> Result<tgrs_core::model::CallbackAnswer, TdError> {
+        let payload = tdlib_rs::enums::CallbackQueryPayload::Data(
+            tdlib_rs::types::CallbackQueryPayloadData {
+                data: String::from_utf8_lossy(&data).into_owned(),
+            },
+        );
+        let tdlib_rs::enums::CallbackQueryAnswer::CallbackQueryAnswer(ans) =
+            functions::get_callback_query_answer(chat_id, message_id, payload, self.client_id)
+                .await
+                .client_err()?;
+        Ok(tgrs_core::model::CallbackAnswer {
+            message: (!ans.text.is_empty()).then_some(ans.text),
+            alert: ans.show_alert,
+            url: (!ans.url.is_empty()).then_some(ans.url),
+        })
+    }
+
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    pub async fn get_web_authorizations(
+        &self,
+    ) -> Result<Vec<tgrs_core::model::WebAuthorization>, TdError> {
+        let tdlib_rs::enums::ConnectedWebsites::ConnectedWebsites(list) =
+            functions::get_connected_websites(self.client_id)
+                .await
+                .client_err()?;
+        Ok(list
+            .websites
+            .into_iter()
+            .map(|w| tgrs_core::model::WebAuthorization {
+                hash: w.id,
+                domain: w.domain_name,
+                browser: w.browser,
+                platform: w.platform,
+                region: w.location,
+                date_active: w.last_active_date,
+            })
+            .collect())
+    }
+
+    /// Disconnects one connected website.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_web_authorization(&self, hash: i64) -> Result<(), TdError> {
+        functions::disconnect_website(hash, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Disconnects all connected websites.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_all_web_authorizations(&self) -> Result<(), TdError> {
+        functions::disconnect_all_websites(self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Updates or clears the user's birthday.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> Result<(), TdError> {
+        let td_bday = birthday.map(|b| tdlib_rs::types::Birthdate {
+            day: b.day,
+            month: b.month,
+            year: b.year.unwrap_or(0),
+        });
+        functions::set_birthdate(td_bday, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_personal_channel(&self, channel_id: Option<i64>) -> Result<(), TdError> {
+        functions::set_personal_chat(channel_id.unwrap_or(0), self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Sets or clears the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), TdError> {
+        functions::set_accent_color(color_id.unwrap_or(0), 0, self.client_id)
+            .await
+            .client_err()
+    }
+
+    /// Lists cloud themes (requires the native `grammers` backend; TDLib does not expose cloud theme CRUD).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn get_cloud_themes(&self) -> Result<Vec<tgrs_core::model::CloudTheme>, TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud themes require the native grammers backend",
+        ))
+    }
+
+    /// Installs a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn install_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _is_dark: bool,
+    ) -> Result<(), TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud themes require the native grammers backend",
+        ))
+    }
+
+    /// Creates a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn create_cloud_theme(
+        &self,
+        _draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud theme editor requires the native grammers backend",
+        ))
+    }
+
+    /// Updates a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn update_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud theme editor requires the native grammers backend",
+        ))
+    }
+
+    /// Saves or unsaves a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn save_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _unsave: bool,
+    ) -> Result<(), TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud themes require the native grammers backend",
+        ))
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

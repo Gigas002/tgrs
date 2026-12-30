@@ -29,6 +29,12 @@ grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
 sqlite = ["tgrs-app/sqlite", "tgrs-client/sqlite"]
 turso = ["tgrs-app/turso", "tgrs-client/turso"]
 cdn = ["tgrs-app/cdn", "tgrs-client/cdn"]
+timed-ttl = ["tgrs-app/timed-ttl", "tgrs-client/timed-ttl"]
+contacts = ["tgrs-app/contacts", "tgrs-client/contacts"]
+scheduled-messages = ["tgrs-app/scheduled-messages", "tgrs-client/scheduled-messages"]
+bot-keyboards = ["tgrs-app/bot-keyboards", "tgrs-client/bot-keyboards"]
+extended-profile = ["tgrs-app/extended-profile", "tgrs-client/extended-profile"]
+tdesktop-theme = ["tgrs-app/tdesktop-theme", "tgrs-client/tdesktop-theme"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4", features = ["fonts"] }

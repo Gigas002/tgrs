@@ -970,6 +970,50 @@ impl TelegramApp {
             ));
         }
 
+        #[cfg(feature = "bot-keyboards")]
+        if !m.inline_keyboard.is_empty() {
+            let kb_rows = m
+                .inline_keyboard
+                .iter()
+                .enumerate()
+                .map(|(r_idx, btn_row)| {
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .children(btn_row.iter().enumerate().map(|(c_idx, btn)| {
+                            let label = btn.text.clone();
+                            let action = btn.action.clone();
+                            div()
+                                .id((
+                                    "msg-ikb",
+                                    (mid as usize)
+                                        .wrapping_mul(97)
+                                        .wrapping_add(r_idx * 16 + c_idx),
+                                ))
+                                .flex_1()
+                                .px(px(8.))
+                                .py(px(5.))
+                                .rounded(px(6.))
+                                .bg(NightPalette::surface_elevated())
+                                .hover(|s| s.bg(NightPalette::surface_selected_hover()))
+                                .cursor_pointer()
+                                .text_size(Size::small())
+                                .text_color(NightPalette::accent_text())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.dispatch(
+                                        Action::PressInlineButton {
+                                            message_id: mid,
+                                            action: action.clone(),
+                                        },
+                                        cx,
+                                    );
+                                }))
+                                .child(label)
+                        }))
+                });
+            bubble = bubble.child(div().flex().flex_col().gap(px(4.)).children(kb_rows));
+        }
+
         let footer_color = if bare {
             NightPalette::text_primary()
         } else if outgoing {

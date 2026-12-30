@@ -188,6 +188,12 @@ pub struct ComposerVm {
     pub inline: Option<InlinePanelVm>,
     /// The picker, when open.
     pub picker: Option<PickerVm>,
+    /// Active custom bot reply keyboard rows above the composer.
+    #[cfg(feature = "bot-keyboards")]
+    pub reply_keyboard: Option<Vec<Vec<String>>>,
+    /// Show a `/start` CTA strip when opening an empty bot chat.
+    #[cfg(feature = "bot-keyboards")]
+    pub show_bot_start: bool,
 }
 
 impl Session {
@@ -351,6 +357,30 @@ impl Session {
                     .collect(),
             }
         });
+        #[cfg(feature = "bot-keyboards")]
+        let reply_keyboard = self
+            .timeline
+            .messages
+            .iter()
+            .rev()
+            .find_map(|m| match m.reply_markup()? {
+                tgrs_core::model::ReplyMarkup::RemoveKeyboard => Some(None),
+                tgrs_core::model::ReplyMarkup::ReplyKeyboard { rows, .. } => {
+                    if self.dismissed_reply_keyboard_msg == Some(m.id()) {
+                        Some(None)
+                    } else {
+                        Some(Some(rows.clone()))
+                    }
+                }
+                tgrs_core::model::ReplyMarkup::InlineKeyboard(_) => None,
+            })
+            .flatten();
+        #[cfg(feature = "bot-keyboards")]
+        let show_bot_start = self.timeline.messages.is_empty()
+            && self
+                .store
+                .chat_user(self.open_chat_id())
+                .is_some_and(|u| u.kind == tgrs_core::model::UserKind::Bot);
         ComposerVm {
             placeholder: t!("composer-write-a-message"),
             banner,
@@ -358,6 +388,10 @@ impl Session {
             autocomplete,
             inline,
             picker,
+            #[cfg(feature = "bot-keyboards")]
+            reply_keyboard,
+            #[cfg(feature = "bot-keyboards")]
+            show_bot_start,
         }
     }
 }

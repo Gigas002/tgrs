@@ -73,6 +73,8 @@ pub fn open_popup(session: &Session) -> Option<ComponentName> {
         | Overlay::CommandGuide
         | Overlay::PinConfirm { .. }
         | Overlay::SponsoredInfo { .. } => ComponentName::Picker,
+        #[allow(unreachable_patterns)]
+        _ => ComponentName::Picker,
     })
 }
 

@@ -344,6 +344,164 @@ pub enum BackendCommand {
     SetPrivacyRules(PrivacySetting, PrivacyRules),
     /// Load notification settings.
     LoadNotificationSettings(Option<i64>),
+    /// Mute `chat_id` for a specific duration (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    MuteChatFor {
+        /// Target chat id.
+        chat_id: i64,
+        /// Mute duration in seconds (`0` = unmute).
+        duration_secs: i32,
+    },
+    /// Set per-chat auto-delete timer in seconds (`0` disables).
+    #[cfg(feature = "timed-ttl")]
+    SetChatAutoDelete {
+        /// Target chat id.
+        chat_id: i64,
+        /// Timer in seconds.
+        ttl_secs: i32,
+    },
+    /// Load global default auto-delete TTL and account self-destruct TTL.
+    #[cfg(feature = "timed-ttl")]
+    LoadTtlSettings,
+    /// Set global default auto-delete TTL in seconds (`0` disables).
+    #[cfg(feature = "timed-ttl")]
+    SetDefaultAutoDelete(i32),
+    /// Set account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    SetAccountTtlDays(i32),
+    /// Fetch members who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    LoadReadParticipants {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+    },
+    /// Load the user's Telegram contacts book.
+    #[cfg(feature = "contacts")]
+    LoadContacts,
+    /// Add or import a contact.
+    #[cfg(feature = "contacts")]
+    AddContact {
+        /// Known Telegram user id (`0` to import by phone number).
+        user_id: i64,
+        /// Phone number (may be empty if adding an existing Telegram user by id).
+        phone: String,
+        /// First name.
+        first_name: String,
+        /// Last name.
+        last_name: String,
+    },
+    /// Remove a contact by Telegram user id.
+    #[cfg(feature = "contacts")]
+    DeleteContact(i64),
+    /// Share a contact card into `chat_id`.
+    #[cfg(feature = "contacts")]
+    ShareContact {
+        /// Target chat id.
+        chat_id: i64,
+        /// Contact card to send.
+        contact: tgrs_core::model::MessageContact,
+    },
+    /// Send a scheduled message into `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    SendScheduledMessage {
+        /// Target chat id.
+        chat_id: i64,
+        /// Message text.
+        text: String,
+        /// Schedule time or when-online.
+        spec: tgrs_core::model::ScheduleSpec,
+    },
+    /// Load pending scheduled messages for `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    LoadScheduledMessages(i64),
+    /// Immediately send pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    SendScheduledNow {
+        /// Chat id.
+        chat_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
+    },
+    /// Delete pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    DeleteScheduledMessages {
+        /// Chat id.
+        chat_id: i64,
+        /// Message ids.
+        message_ids: Vec<i64>,
+    },
+    /// Press a bot inline keyboard callback button.
+    #[cfg(feature = "bot-keyboards")]
+    PressBotCallback {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Opaque callback payload bytes.
+        data: Vec<u8>,
+    },
+    /// Load websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    LoadWebSessions,
+    /// Disconnect one connected website by `hash`.
+    #[cfg(feature = "extended-profile")]
+    DisconnectWebSession(i64),
+    /// Disconnect all connected websites.
+    #[cfg(feature = "extended-profile")]
+    DisconnectAllWebSessions,
+    /// Update or clear the user's birthday.
+    #[cfg(feature = "extended-profile")]
+    UpdateBirthday(Option<tgrs_core::model::Birthdate>),
+    /// Link or unlink a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    UpdatePersonalChannel(Option<i64>),
+    /// Update or clear the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    UpdateProfileColor(Option<i32>),
+    /// Load Telegram Cloud Themes (`account.getThemes`).
+    #[cfg(feature = "tdesktop-theme")]
+    LoadCloudThemes,
+    /// Install a Telegram Cloud Theme (`account.installTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    InstallCloudTheme {
+        /// Theme id.
+        id: i64,
+        /// Theme access hash.
+        access_hash: i64,
+        /// Dark/Night base theme.
+        is_dark: bool,
+    },
+    /// Create a new Telegram Cloud Theme (`account.createTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    CreateCloudTheme(tgrs_core::model::CloudThemeDraft),
+    /// Update an existing Telegram Cloud Theme (`account.updateTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    UpdateCloudTheme {
+        /// Theme id.
+        id: i64,
+        /// Theme access hash.
+        access_hash: i64,
+        /// Updated draft fields.
+        draft: tgrs_core::model::CloudThemeDraft,
+    },
+    /// Save or unsave a Telegram Cloud Theme (`account.saveTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    SaveCloudTheme {
+        /// Theme id.
+        id: i64,
+        /// Theme access hash.
+        access_hash: i64,
+        /// True to unsave, false to save.
+        unsave: bool,
+    },
+    /// Import a local `.tdesktop-theme` or `.tdesktop-palette` file into `theme.toml`.
+    #[cfg(feature = "tdesktop-theme")]
+    ImportTdesktopTheme(String),
+    /// Export the current `theme.toml` into a `.tdesktop-theme` ZIP archive in downloads.
+    #[cfg(feature = "tdesktop-theme")]
+    ExportTdesktopTheme,
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -551,4 +709,42 @@ pub enum BackendEvent {
         /// Error message.
         message: String,
     },
+    /// Global auto-delete & account self-destruct TTL settings loaded.
+    #[cfg(feature = "timed-ttl")]
+    TtlSettingsLoaded {
+        /// Default auto-delete timer for new chats, in seconds.
+        default_auto_delete_secs: i32,
+        /// Account self-destruct inactivity period, in days.
+        account_ttl_days: i32,
+    },
+    /// Read-receipt participants loaded for an outgoing message.
+    #[cfg(feature = "timed-ttl")]
+    ReadParticipantsLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Users who read the message and when.
+        participants: Vec<tgrs_core::model::ReadParticipant>,
+    },
+    /// User's Telegram contacts book loaded.
+    #[cfg(feature = "contacts")]
+    ContactsLoaded(Vec<tgrs_core::model::ContactRecord>),
+    /// Pending scheduled messages loaded for a chat.
+    #[cfg(feature = "scheduled-messages")]
+    ScheduledMessagesLoaded {
+        /// Chat id.
+        chat_id: i64,
+        /// Loaded scheduled messages.
+        messages: Vec<tgrs_core::model::ScheduledMessageEntry>,
+    },
+    /// Answer returned by a bot callback query.
+    #[cfg(feature = "bot-keyboards")]
+    BotCallbackAnswered(tgrs_core::model::CallbackAnswer),
+    /// Connected Telegram Login Widget web sessions loaded.
+    #[cfg(feature = "extended-profile")]
+    WebSessionsLoaded(Vec<tgrs_core::model::WebAuthorization>),
+    /// Telegram Cloud Themes loaded.
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemesLoaded(Vec<tgrs_core::model::CloudTheme>),
 }

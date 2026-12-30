@@ -175,6 +175,377 @@ impl Backend {
                 self.emit(BackendEvent::ProfileSaved);
                 self.changed(true, true);
             }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::MuteChatFor {
+                chat_id,
+                duration_secs,
+            } => {
+                match requests.mute_chat_for(chat_id, duration_secs).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+                self.changed(true, false);
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::SetChatAutoDelete { chat_id, ttl_secs } => {
+                match requests.set_chat_auto_delete_time(chat_id, ttl_secs).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadTtlSettings => {
+                let default_auto_delete_secs =
+                    requests.get_default_auto_delete_time().await.unwrap_or(0);
+                let account_ttl_days = requests.get_account_ttl_days().await.unwrap_or(180);
+                self.emit(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs,
+                    account_ttl_days,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::SetDefaultAutoDelete(ttl_secs) => {
+                match requests.set_default_auto_delete_time(ttl_secs).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+                let default_auto_delete_secs = requests
+                    .get_default_auto_delete_time()
+                    .await
+                    .unwrap_or(ttl_secs);
+                let account_ttl_days = requests.get_account_ttl_days().await.unwrap_or(180);
+                self.emit(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs,
+                    account_ttl_days,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::SetAccountTtlDays(days) => {
+                match requests.set_account_ttl_days(days).await {
+                    Ok(()) => self.status(t!("ttl-updated")),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+                let default_auto_delete_secs =
+                    requests.get_default_auto_delete_time().await.unwrap_or(0);
+                let account_ttl_days = requests.get_account_ttl_days().await.unwrap_or(days);
+                self.emit(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs,
+                    account_ttl_days,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadReadParticipants {
+                chat_id,
+                message_id,
+            } => {
+                match requests
+                    .get_message_read_participants(chat_id, message_id)
+                    .await
+                {
+                    Ok(participants) => self.emit(BackendEvent::ReadParticipantsLoaded {
+                        chat_id,
+                        message_id,
+                        participants,
+                    }),
+                    Err(e) => self.error(t!("ttl-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::LoadContacts => match requests.get_contacts().await {
+                Ok(contacts) => self.emit(BackendEvent::ContactsLoaded(contacts)),
+                Err(e) => self.error(t!("contacts-failed", error = e.message)),
+            },
+            #[cfg(feature = "contacts")]
+            BackendCommand::AddContact {
+                user_id,
+                phone,
+                first_name,
+                last_name,
+            } => {
+                let name = first_name.clone();
+                match requests
+                    .add_contact(
+                        (user_id != 0).then_some(user_id),
+                        phone,
+                        first_name,
+                        last_name,
+                    )
+                    .await
+                {
+                    Ok(()) => {
+                        self.status(t!("contacts-added", name = name));
+                        if let Ok(contacts) = requests.get_contacts().await {
+                            self.emit(BackendEvent::ContactsLoaded(contacts));
+                        }
+                    }
+                    Err(e) => self.error(t!("contacts-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::DeleteContact(user_id) => {
+                match requests.delete_contact(user_id).await {
+                    Ok(()) => {
+                        self.status(t!("contacts-deleted"));
+                        if let Ok(contacts) = requests.get_contacts().await {
+                            self.emit(BackendEvent::ContactsLoaded(contacts));
+                        }
+                    }
+                    Err(e) => self.error(t!("contacts-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::ShareContact { chat_id, contact } => {
+                let name = contact.full_name();
+                match requests
+                    .share_contact(
+                        tgrs_core::model::Destination {
+                            chat_id,
+                            ..Default::default()
+                        },
+                        contact,
+                    )
+                    .await
+                {
+                    Ok(_) => {
+                        self.status(t!("contacts-shared", name = name));
+                        self.changed(true, true);
+                    }
+                    Err(e) => self.error(t!("contacts-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::SendScheduledMessage {
+                chat_id,
+                text,
+                spec,
+            } => {
+                match requests
+                    .send_scheduled_message(
+                        tgrs_core::model::Destination {
+                            chat_id,
+                            ..Default::default()
+                        },
+                        text,
+                        spec,
+                    )
+                    .await
+                {
+                    Ok(_) => self.status(t!("schedule-sent")),
+                    Err(e) => self.error(t!("schedule-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::LoadScheduledMessages(chat_id) => {
+                match requests.get_scheduled_messages(chat_id).await {
+                    Ok(messages) => {
+                        self.emit(BackendEvent::ScheduledMessagesLoaded { chat_id, messages })
+                    }
+                    Err(e) => self.error(t!("schedule-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::SendScheduledNow {
+                chat_id,
+                message_ids,
+            } => match requests.send_scheduled_now(chat_id, message_ids).await {
+                Ok(()) => {
+                    self.status(t!("schedule-sent-now"));
+                    if let Ok(messages) = requests.get_scheduled_messages(chat_id).await {
+                        self.emit(BackendEvent::ScheduledMessagesLoaded { chat_id, messages });
+                    }
+                    self.changed(true, true);
+                }
+                Err(e) => self.error(t!("schedule-failed", error = e.message)),
+            },
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::DeleteScheduledMessages {
+                chat_id,
+                message_ids,
+            } => match requests
+                .delete_scheduled_messages(chat_id, message_ids)
+                .await
+            {
+                Ok(()) => {
+                    self.status(t!("schedule-deleted"));
+                    if let Ok(messages) = requests.get_scheduled_messages(chat_id).await {
+                        self.emit(BackendEvent::ScheduledMessagesLoaded { chat_id, messages });
+                    }
+                }
+                Err(e) => self.error(t!("schedule-failed", error = e.message)),
+            },
+            #[cfg(feature = "bot-keyboards")]
+            BackendCommand::PressBotCallback {
+                chat_id,
+                message_id,
+                data,
+            } => {
+                match requests
+                    .get_bot_callback_answer(chat_id, message_id, data)
+                    .await
+                {
+                    Ok(answer) => self.emit(BackendEvent::BotCallbackAnswered(answer)),
+                    Err(e) => self.error(t!("bot-callback-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::LoadWebSessions => match requests.get_web_authorizations().await {
+                Ok(list) => self.emit(BackendEvent::WebSessionsLoaded(list)),
+                Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+            },
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::DisconnectWebSession(hash) => {
+                match requests.reset_web_authorization(hash).await {
+                    Ok(()) => {
+                        self.status(t!("web-session-disconnected"));
+                        if let Ok(list) = requests.get_web_authorizations().await {
+                            self.emit(BackendEvent::WebSessionsLoaded(list));
+                        }
+                    }
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::DisconnectAllWebSessions => {
+                match requests.reset_all_web_authorizations().await {
+                    Ok(()) => {
+                        self.status(t!("web-sessions-all-disconnected"));
+                        self.emit(BackendEvent::WebSessionsLoaded(Vec::new()));
+                    }
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::UpdateBirthday(bday) => match requests.update_birthday(bday).await {
+                Ok(()) => self.status(t!("extended-profile-updated")),
+                Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+            },
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::UpdatePersonalChannel(channel_id) => {
+                match requests.update_personal_channel(channel_id).await {
+                    Ok(()) => self.status(t!("extended-profile-updated")),
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::UpdateProfileColor(color_id) => {
+                match requests.update_profile_color(color_id).await {
+                    Ok(()) => self.status(t!("extended-profile-updated")),
+                    Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::LoadCloudThemes => match requests.get_cloud_themes().await {
+                Ok(themes) => self.emit(BackendEvent::CloudThemesLoaded(themes)),
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::InstallCloudTheme {
+                id,
+                access_hash,
+                is_dark,
+            } => match requests.install_cloud_theme(id, access_hash, is_dark).await {
+                Ok(()) => self.status(t!("cloud-theme-installed")),
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::CreateCloudTheme(draft) => {
+                match requests.create_cloud_theme(draft).await {
+                    Ok(created) => {
+                        self.status(t!("cloud-theme-created", title = created.title));
+                        if let Ok(themes) = requests.get_cloud_themes().await {
+                            self.emit(BackendEvent::CloudThemesLoaded(themes));
+                        }
+                    }
+                    Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::UpdateCloudTheme {
+                id,
+                access_hash,
+                draft,
+            } => match requests.update_cloud_theme(id, access_hash, draft).await {
+                Ok(updated) => {
+                    self.status(t!("cloud-theme-updated", title = updated.title));
+                    if let Ok(themes) = requests.get_cloud_themes().await {
+                        self.emit(BackendEvent::CloudThemesLoaded(themes));
+                    }
+                }
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::SaveCloudTheme {
+                id,
+                access_hash,
+                unsave,
+            } => match requests.save_cloud_theme(id, access_hash, unsave).await {
+                Ok(()) => {
+                    self.status(if unsave {
+                        t!("cloud-theme-unsaved")
+                    } else {
+                        t!("cloud-theme-saved")
+                    });
+                    if let Ok(themes) = requests.get_cloud_themes().await {
+                        self.emit(BackendEvent::CloudThemesLoaded(themes));
+                    }
+                }
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::ImportTdesktopTheme(path_str) => {
+                let dirs = crate::platform::dirs::BaseDirs::from_lookup(&|k| std::env::var_os(k));
+                let expanded = dirs.as_ref().map_or_else(
+                    || std::path::PathBuf::from(&path_str),
+                    |d| crate::utils::expand_tilde(std::path::Path::new(&path_str), &d.home),
+                );
+                let out_dir = dirs
+                    .as_ref()
+                    .map(|d| d.config_home.join("tgrs"))
+                    .unwrap_or_else(|| self.config.download_dir.clone());
+                match std::fs::read(&expanded).and_then(|bytes| {
+                    std::fs::create_dir_all(&out_dir)?;
+                    let (toml, _) =
+                        tgrs_tdesktop_theme::convert::import_tdesktop_bytes(&bytes, Some(&out_dir))
+                            .map_err(|e| std::io::Error::other(e.to_string()))?;
+                    let target = out_dir.join(crate::theme::FILE_NAME);
+                    std::fs::write(&target, toml)?;
+                    Ok(target)
+                }) {
+                    Ok(target) => self.status(t!(
+                        "cloud-theme-imported",
+                        path = target.display().to_string()
+                    )),
+                    Err(e) => self.error(t!("cloud-theme-failed", error = e.to_string())),
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::ExportTdesktopTheme => {
+                let cfg_dir =
+                    crate::platform::dirs::BaseDirs::from_lookup(&|k| std::env::var_os(k))
+                        .map(|d| d.config_home.join("tgrs"))
+                        .unwrap_or_else(|| self.config.download_dir.clone());
+                let src = cfg_dir.join(crate::theme::FILE_NAME);
+                let toml_text = std::fs::read_to_string(&src).unwrap_or_default();
+                let out_path = self
+                    .config
+                    .download_dir
+                    .join("tgrs-exported.tdesktop-theme");
+                match tgrs_tdesktop_theme::convert::export_theme_toml_to_tdesktop_zip(
+                    &toml_text, None,
+                )
+                .map_err(|e| std::io::Error::other(e.to_string()))
+                .and_then(|bytes| {
+                    std::fs::create_dir_all(&self.config.download_dir)?;
+                    std::fs::write(&out_path, bytes)?;
+                    Ok(())
+                }) {
+                    Ok(()) => self.status(t!(
+                        "cloud-theme-exported",
+                        path = out_path.display().to_string()
+                    )),
+                    Err(e) => self.error(t!("cloud-theme-failed", error = e.to_string())),
+                }
+            }
             other => tracing::error!("no request for {other:?}"),
         }
     }

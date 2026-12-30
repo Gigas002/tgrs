@@ -1,0 +1,18 @@
+[package]
+name = "tgrs-tdesktop-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Opt-in Telegram Desktop (.tdesktop-theme / .tdesktop-palette) <-> theme.toml converter"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+flate2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

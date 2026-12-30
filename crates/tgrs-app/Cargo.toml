@@ -41,11 +41,24 @@ sqlite = ["tgrs-client/sqlite", "tgrs-windows/sqlite"]
 turso = ["tgrs-client/turso"]
 # Enable SHA-256 verified Telegram CDN file downloads inside `tgrs-engine`.
 cdn = ["tgrs-client/cdn"]
+# Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
+timed-ttl = ["tgrs-client/timed-ttl"]
+# Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
+contacts = ["tgrs-client/contacts"]
+# Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
+scheduled-messages = ["tgrs-client/scheduled-messages"]
+# Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
+bot-keyboards = ["tgrs-client/bot-keyboards"]
+# Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
+extended-profile = ["tgrs-client/extended-profile"]
+# Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
+tdesktop-theme = ["dep:tgrs-tdesktop-theme", "tgrs-client/tdesktop-theme"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
 tgrs-core = { path = "../tgrs-core", version = "0.4" }
+tgrs-tdesktop-theme = { path = "../tgrs-tdesktop-theme", version = "0.4", optional = true }
 tgrs-client = { path = "../tgrs-client", version = "0.4", default-features = false }
 futures.workspace = true
 getrandom = { workspace = true, optional = true }

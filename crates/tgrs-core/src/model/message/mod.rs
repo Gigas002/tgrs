@@ -753,6 +753,10 @@ pub struct MessageEntry {
     expires_at: Option<i32>,
     /// Shared Telegram grouped media album identifier (`grouped_id` / `media_album_id`), if any.
     media_album_id: Option<i64>,
+    /// Shared contact card attached to this message, if any.
+    contact: Option<Box<super::contact::MessageContact>>,
+    /// Bot inline or reply keyboard attached to this message, if any.
+    reply_markup: Option<Box<super::bot::ReplyMarkup>>,
 }
 
 impl MessageEntry {
@@ -773,6 +777,8 @@ impl MessageEntry {
             can_be_forwarded: true,
             expires_at: None,
             media_album_id: None,
+            contact: None,
+            reply_markup: None,
         }
     }
 
@@ -806,7 +812,31 @@ impl MessageEntry {
             can_be_forwarded: true,
             expires_at: None,
             media_album_id: None,
+            contact: None,
+            reply_markup: None,
         }
+    }
+
+    /// Attaches a shared contact card to this message entry.
+    pub fn with_contact(mut self, contact: Option<super::contact::MessageContact>) -> Self {
+        self.contact = contact.map(Box::new);
+        self
+    }
+
+    /// Shared contact card attached to this message, if any.
+    pub fn contact(&self) -> Option<&super::contact::MessageContact> {
+        self.contact.as_deref()
+    }
+
+    /// Attaches a bot inline or reply keyboard markup to this message entry.
+    pub fn with_reply_markup(mut self, markup: Option<super::bot::ReplyMarkup>) -> Self {
+        self.reply_markup = markup.map(Box::new);
+        self
+    }
+
+    /// Bot inline or reply keyboard markup attached to this message, if any.
+    pub fn reply_markup(&self) -> Option<&super::bot::ReplyMarkup> {
+        self.reply_markup.as_deref()
     }
 
     /// Attaches a grouped media album identifier (`grouped_id` / `media_album_id`).
@@ -1091,6 +1121,8 @@ impl MessageEntry {
             can_be_forwarded,
             expires_at: None,
             media_album_id: None,
+            contact: None,
+            reply_markup: None,
         }
     }
 

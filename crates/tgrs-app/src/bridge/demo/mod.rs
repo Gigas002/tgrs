@@ -196,6 +196,27 @@ pub async fn run_demo_backend(
             BackendCommand::SaveProfile(_) => {
                 let _ = ev_tx.send(BackendEvent::ProfileSaved);
             }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadTtlSettings => {
+                let _ = ev_tx.send(BackendEvent::TtlSettingsLoaded {
+                    default_auto_delete_secs: 0,
+                    account_ttl_days: 180,
+                });
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendCommand::LoadReadParticipants {
+                chat_id,
+                message_id,
+            } => {
+                let _ = ev_tx.send(BackendEvent::ReadParticipantsLoaded {
+                    chat_id,
+                    message_id,
+                    participants: vec![tgrs_core::model::ReadParticipant {
+                        user_id: CHAT_ALICE,
+                        read_date: 1_797_314_500,
+                    }],
+                });
+            }
             BackendCommand::JumpToMessage(message_id) => {
                 let _ = ev_tx.send(BackendEvent::JumpToMessage {
                     chat_id: store.open_chat_id_i64(),
@@ -683,6 +704,84 @@ pub async fn run_demo_backend(
                     tgrs_i18n::t!("account-demo-cant-log-out").to_owned(),
                     true,
                 ));
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendCommand::LoadScheduledMessages(chat_id) => {
+                let _ = ev_tx.send(BackendEvent::ScheduledMessagesLoaded {
+                    chat_id,
+                    messages: Vec::new(),
+                });
+            }
+            #[cfg(feature = "bot-keyboards")]
+            BackendCommand::PressBotCallback { .. } => {
+                let _ = ev_tx.send(BackendEvent::BotCallbackAnswered(
+                    tgrs_core::model::CallbackAnswer {
+                        message: Some("Demo bot acknowledged callback".to_owned()),
+                        alert: false,
+                        url: None,
+                    },
+                ));
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendCommand::LoadWebSessions => {
+                let _ = ev_tx.send(BackendEvent::WebSessionsLoaded(vec![
+                    tgrs_core::model::WebAuthorization {
+                        hash: 42,
+                        domain: "fragment.com".to_owned(),
+                        browser: "Firefox".to_owned(),
+                        platform: "Linux".to_owned(),
+                        region: "Tokyo, JP".to_owned(),
+                        date_active: jiff::Timestamp::now().as_second() as i32,
+                    },
+                ]));
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::LoadCloudThemes => {
+                let _ = ev_tx.send(BackendEvent::CloudThemesLoaded(vec![
+                    tgrs_core::model::CloudTheme {
+                        id: 1,
+                        access_hash: 100,
+                        slug: "night".to_owned(),
+                        title: "Night Blue".to_owned(),
+                        accent_color: 0x0052_88c1,
+                        is_default: true,
+                        is_dark: true,
+                    },
+                ]));
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::LoadContacts => {
+                let _ = ev_tx.send(BackendEvent::ContactsLoaded(vec![
+                    tgrs_core::model::ContactRecord {
+                        user_id: CHAT_ALICE,
+                        first_name: "Alice".to_owned(),
+                        last_name: String::new(),
+                        phone_number: "+15550101".to_owned(),
+                        username: "alice".to_owned(),
+                        is_online: true,
+                    },
+                ]));
+            }
+            #[cfg(feature = "contacts")]
+            BackendCommand::ShareContact { chat_id, contact } => {
+                next_msg_id += 1;
+                let now_secs = jiff::Timestamp::now().as_second() as i32;
+                let label = format!("👤 {} · {}", contact.full_name(), contact.phone_number);
+                history.entry(chat_id).or_default().push(
+                    MessageEntry::plain(
+                        next_msg_id,
+                        TdMessageSender::User(ME_ID),
+                        &label,
+                        now_secs,
+                    )
+                    .with_contact(Some(contact)),
+                );
+                load_chat_into_store(&store, chat_id, &history);
+                sync_last_message(&store, chat_id, &history);
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: true,
+                    timeline: true,
+                });
             }
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)

@@ -101,6 +101,35 @@ impl TelegramApp {
         if let Some(inline) = vm.inline {
             strips.push(self.inline_panel(inline).key("inline-panel"));
         }
+        #[cfg(feature = "bot-keyboards")]
+        if vm.show_bot_start {
+            strips.push(
+                chip(tgrs_i18n::t!("composer-bot-start"), false)
+                    .key("bot-start-cta")
+                    .on_press(run(Action::BotStart)),
+            );
+        }
+        #[cfg(feature = "bot-keyboards")]
+        if let Some(rows) = vm.reply_keyboard {
+            let mut kb = col()
+                .key("reply-keyboard")
+                .px(12.0)
+                .py(4.0)
+                .gap(4.0)
+                .fill(P::surface());
+            for (r_idx, row_btns) in rows.into_iter().enumerate() {
+                let mut r = row().gap(4.0).key(format!("rkb-r-{r_idx}"));
+                for (c_idx, label) in row_btns.into_iter().enumerate() {
+                    r = r.child(
+                        chip(label.clone(), false)
+                            .key(format!("rkb-{r_idx}-{c_idx}"))
+                            .on_press(run(Action::SendReplyKeyboardButton(label))),
+                    );
+                }
+                kb = kb.child(r);
+            }
+            strips.push(kb);
+        }
         if let Some(banner) = vm.banner {
             let close = icon_button(Icon::Close.path(), false);
             let mut words = col().grow(1.0).shrink().gap(1.0).child(strong_line(

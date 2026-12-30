@@ -249,6 +249,113 @@ pub enum Overlay {
         /// The sponsored message.
         message: SponsoredMessage,
     },
+    /// Pick a timed mute duration (`1h`, `8h`, `2d`, `Forever`, `Unmute`).
+    #[cfg(feature = "timed-ttl")]
+    TimedMutePicker {
+        /// Chat to mute/unmute.
+        chat_id: i64,
+    },
+    /// Pick a per-chat auto-delete timer (`Off`, `1d`, `1w`, `1m`).
+    #[cfg(feature = "timed-ttl")]
+    ChatAutoDeletePicker {
+        /// Chat whose history TTL to update.
+        chat_id: i64,
+    },
+    /// Global default auto-delete timer and account self-destruct inactivity TTL.
+    #[cfg(feature = "timed-ttl")]
+    TtlSettings {
+        /// Current default auto-delete timer (seconds); `None` while loading.
+        default_auto_delete_secs: Option<i32>,
+        /// Current account self-destruct inactivity period (days); `None` while loading.
+        account_ttl_days: Option<i32>,
+    },
+    /// List of group members who have read a sent message.
+    #[cfg(feature = "timed-ttl")]
+    ReadBy {
+        /// Chat id.
+        chat_id: i64,
+        /// Message id.
+        message_id: i64,
+        /// Loaded read participants; `None` while loading.
+        participants: Option<Vec<tgrs_core::model::ReadParticipant>>,
+    },
+    /// Searchable Telegram contacts book.
+    #[cfg(feature = "contacts")]
+    Contacts {
+        /// Search filter text.
+        filter: String,
+        /// Loaded contacts; `None` while loading.
+        contacts: Option<Vec<tgrs_core::model::ContactRecord>>,
+    },
+    /// Add a new contact (`First [Last] +1234567890`).
+    #[cfg(feature = "contacts")]
+    AddContact {
+        /// Input string to parse.
+        query: String,
+    },
+    /// Prompt to enter a schedule time (`+15m`, `14:30`, `YYYY-MM-DD HH:MM`, or `online`).
+    #[cfg(feature = "scheduled-messages")]
+    SchedulePrompt {
+        /// Target chat id.
+        chat_id: i64,
+        /// Composer text captured for scheduling.
+        text: String,
+        /// User schedule specification input.
+        input: String,
+    },
+    /// Pending scheduled messages in a chat.
+    #[cfg(feature = "scheduled-messages")]
+    ScheduledMessages {
+        /// Chat id.
+        chat_id: i64,
+        /// Loaded scheduled messages; `None` while loading.
+        messages: Option<Vec<tgrs_core::model::ScheduledMessageEntry>>,
+    },
+    /// Locally stashed drafts ready to restore into the composer.
+    #[cfg(feature = "scheduled-messages")]
+    Stash,
+    /// Websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    WebSessions {
+        /// Loaded web authorizations; `None` while loading.
+        sessions: Option<Vec<tgrs_core::model::WebAuthorization>>,
+    },
+    /// Scannable QR code for a `https://t.me/<username>` profile link.
+    #[cfg(feature = "extended-profile")]
+    ProfileQr {
+        /// Target profile URL.
+        link: String,
+        /// Crisp PNG bytes (when `media-preview` is enabled).
+        qr_png: Vec<u8>,
+        /// Unicode block-art QR lines usable across all GUIs and TUI.
+        qr_lines: Vec<String>,
+    },
+    /// Edit own birthday, linked personal channel, and profile accent color.
+    #[cfg(feature = "extended-profile")]
+    ExtendedProfileEditor {
+        /// Birthday input string (`DD.MM` or `DD.MM.YYYY`, empty clears).
+        birthday: String,
+    },
+    /// Telegram Cloud Themes manager & `.tdesktop-theme` import/export hub.
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemes {
+        /// Loaded cloud themes; `None` while loading.
+        themes: Option<Vec<tgrs_core::model::CloudTheme>>,
+    },
+    /// Create or edit a Telegram Cloud Theme (`Title #accent [#out] [dark|light]`).
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemeEditor {
+        /// `Some((id, access_hash))` when editing an existing cloud theme; `None` to create new.
+        editing: Option<(i64, i64)>,
+        /// Draft specification string.
+        draft_input: String,
+    },
+    /// Import a local `.tdesktop-theme` or `.tdesktop-palette` file path into `theme.toml`.
+    #[cfg(feature = "tdesktop-theme")]
+    ImportTdesktopTheme {
+        /// Local path typed by the user.
+        path: String,
+    },
 }
 
 impl Overlay {
@@ -261,6 +368,18 @@ impl Overlay {
     pub fn input(&self) -> Option<&str> {
         match self {
             Self::ForwardPicker { filter, .. } => Some(filter),
+            #[cfg(feature = "contacts")]
+            Self::Contacts { filter, .. } => Some(filter),
+            #[cfg(feature = "contacts")]
+            Self::AddContact { query } => Some(query),
+            #[cfg(feature = "scheduled-messages")]
+            Self::SchedulePrompt { input, .. } => Some(input),
+            #[cfg(feature = "extended-profile")]
+            Self::ExtendedProfileEditor { birthday } => Some(birthday),
+            #[cfg(feature = "tdesktop-theme")]
+            Self::CloudThemeEditor { draft_input, .. } => Some(draft_input),
+            #[cfg(feature = "tdesktop-theme")]
+            Self::ImportTdesktopTheme { path } => Some(path),
             Self::SendAsPrompt { caption, .. } => Some(caption),
             Self::SearchMessages { query, .. }
             | Self::GlobalSearch { query, .. }
@@ -283,6 +402,15 @@ impl Overlay {
             | Self::SearchMessages { query: s, .. }
             | Self::GlobalSearch { query: s, .. }
             | Self::Report { comment: s, .. } => *s = text,
+            #[cfg(feature = "contacts")]
+            Self::Contacts { filter: s, .. } | Self::AddContact { query: s } => *s = text,
+            #[cfg(feature = "scheduled-messages")]
+            Self::SchedulePrompt { input: s, .. } => *s = text,
+            #[cfg(feature = "extended-profile")]
+            Self::ExtendedProfileEditor { birthday: s } => *s = text,
+            #[cfg(feature = "tdesktop-theme")]
+            Self::CloudThemeEditor { draft_input: s, .. }
+            | Self::ImportTdesktopTheme { path: s } => *s = text,
             Self::FindChat { query, lookup } => {
                 *query = text;
                 *lookup = Lookup::Typing;

@@ -3,6 +3,7 @@ members = [
     "crates/tgrs-assets",
     "crates/tgrs-i18n",
     "crates/tgrs-core",
+    "crates/tgrs-tdesktop-theme",
     "crates/tgrs-tdlib",
     "crates/tgrs-engine",
     "crates/tgrs-client",
@@ -23,6 +24,7 @@ default-members = [
     "crates/tgrs-assets",
     "crates/tgrs-i18n",
     "crates/tgrs-core",
+    "crates/tgrs-tdesktop-theme",
     "crates/tgrs-engine",
     "crates/tgrs-client",
     "crates/tgrs-linux",
@@ -56,6 +58,7 @@ ashpd = { version = "0.14", default-features = false, features = [
 clap = { version = "4", features = ["derive"] }
 base64 = "0.23"
 crossterm = { version = "0.29", features = ["event-stream"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 fluent-bundle = "0.16"
 # The version Xilem has so every frontend resolves fontconfig the same way
 fontique = { version = "0.12", features = ["fontconfig-dlopen"] }

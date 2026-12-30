@@ -180,6 +180,12 @@ pub enum ChatOp {
     MovePin(bool),
     /// Open its profile.
     Profile,
+    /// Open the timed mute picker (`1h` / `8h` / `2d` / `Forever` / `Unmute`).
+    #[cfg(feature = "timed-ttl")]
+    TimedMute,
+    /// Open the per-chat auto-delete timer picker.
+    #[cfg(feature = "timed-ttl")]
+    AutoDelete,
 }
 
 /// Something done to a message.
@@ -233,6 +239,15 @@ pub enum MessageOp {
     Report,
     /// Delete it, for everyone too when `true`.
     Delete(bool),
+    /// Inspect members who read this outgoing message.
+    #[cfg(feature = "timed-ttl")]
+    SeenBy,
+    /// Save the sender of a shared contact card into Telegram Contacts.
+    #[cfg(feature = "contacts")]
+    AddContactFromMessage,
+    /// Open the private chat with the Telegram user in a shared contact card.
+    #[cfg(feature = "contacts")]
+    OpenContactChat,
 }
 
 /// An overlay to open.
@@ -264,6 +279,42 @@ pub enum Open {
     BlockedList,
     /// Privacy settings.
     Privacy,
+    /// Global auto-delete & account self-destruct TTL settings.
+    #[cfg(feature = "timed-ttl")]
+    TtlSettings,
+    /// Searchable Telegram contacts book.
+    #[cfg(feature = "contacts")]
+    Contacts,
+    /// Add a new contact by name + phone number.
+    #[cfg(feature = "contacts")]
+    AddContact,
+    /// Open the schedule-message prompt for the current composer text.
+    #[cfg(feature = "scheduled-messages")]
+    SchedulePrompt,
+    /// Open the list of pending scheduled messages in the open chat.
+    #[cfg(feature = "scheduled-messages")]
+    ScheduledMessages,
+    /// Open the local Message Stash drawer.
+    #[cfg(feature = "scheduled-messages")]
+    Stash,
+    /// Open connected Telegram Login Widget websites.
+    #[cfg(feature = "extended-profile")]
+    WebSessions,
+    /// Open scannable QR code for `chat_id`'s `t.me/<username>` link.
+    #[cfg(feature = "extended-profile")]
+    ProfileQr(i64),
+    /// Open extended profile editor (birthday, personal channel, profile accent color).
+    #[cfg(feature = "extended-profile")]
+    ExtendedProfileEditor,
+    /// Open Cloud Themes & `.tdesktop-theme` import/export manager.
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemes,
+    /// Open Cloud Theme Editor (`None` to create, `Some((id, access_hash, seed_text))` to update).
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemeEditor(Option<(i64, i64, String)>),
+    /// Open `.tdesktop-theme` / `.tdesktop-palette` file path import prompt.
+    #[cfg(feature = "tdesktop-theme")]
+    ImportTdesktopTheme,
     /// Notification settings (of a chat, or the defaults).
     NotificationSettings(Option<i64>),
     /// Open a chat by `@username`.
@@ -303,6 +354,32 @@ pub enum Action {
     UseQrLogin,
     /// Sign in with this phone number, whatever step is asked for now.
     SignInWithPhone(String),
+    /// Save the current composer draft into the local Message Stash (`Ctrl+S`).
+    #[cfg(feature = "scheduled-messages")]
+    StashComposer,
+    /// Restore stashed draft at `index` back into the composer.
+    #[cfg(feature = "scheduled-messages")]
+    RestoreStashed(usize),
+    /// Remove stashed draft at `index` from the local Message Stash.
+    #[cfg(feature = "scheduled-messages")]
+    DeleteStashed(usize),
+    /// Press an inline keyboard button on a bot message.
+    #[cfg(feature = "bot-keyboards")]
+    PressInlineButton {
+        /// Message carrying the inline keyboard.
+        message_id: i64,
+        /// Button action.
+        action: tgrs_core::model::InlineButtonAction,
+    },
+    /// Send a bot custom reply keyboard button's text into the open chat.
+    #[cfg(feature = "bot-keyboards")]
+    SendReplyKeyboardButton(String),
+    /// Send `/start` to start a conversation with a bot.
+    #[cfg(feature = "bot-keyboards")]
+    BotStart,
+    /// Toggle phone number privacy masking in profile views.
+    #[cfg(feature = "extended-profile")]
+    ToggleHidePhoneNumber,
     /// Ask for the login code again, sent another way.
     ResendCode,
 
@@ -654,6 +731,15 @@ pub struct Session {
     pending_replace_media: Option<i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
+    /// Locally stashed drafts for quick recall (`Ctrl+S`).
+    #[cfg(feature = "scheduled-messages")]
+    pub stashed: Vec<tgrs_core::model::StashedMessage>,
+    /// Message id whose one-time reply keyboard was dismissed after pressing a button.
+    #[cfg(feature = "bot-keyboards")]
+    pub(crate) dismissed_reply_keyboard_msg: Option<i64>,
+    /// Mask phone numbers in profile headers for privacy on shared screens.
+    #[cfg(feature = "extended-profile")]
+    pub hide_phone_number: bool,
 }
 
 impl std::fmt::Debug for Session {
@@ -686,6 +772,12 @@ impl Session {
             layout: PanelLayout::default(),
             pending_replace_media: None,
             armed: None,
+            #[cfg(feature = "scheduled-messages")]
+            stashed: Vec::new(),
+            #[cfg(feature = "bot-keyboards")]
+            dismissed_reply_keyboard_msg: None,
+            #[cfg(feature = "extended-profile")]
+            hide_phone_number: false,
         }
     }
 
@@ -1205,6 +1297,120 @@ impl Session {
             Action::SendComposerSilent => {
                 self.menu = None;
                 self.send_composer(true, &mut fx);
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Action::StashComposer => {
+                self.menu = None;
+                let text = self.composer.text.trim().to_owned();
+                if !text.is_empty() {
+                    self.stashed.insert(
+                        0,
+                        tgrs_core::model::StashedMessage {
+                            chat_id: self.open_chat_id(),
+                            text,
+                            created_at: self.clock.now_unix() as i32,
+                        },
+                    );
+                    self.composer.text.clear();
+                    fx.set_input(Input::Composer, "");
+                    self.set_status(t!("stash-saved"), false);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Action::RestoreStashed(idx) => {
+                if idx < self.stashed.len() {
+                    let entry = self.stashed.remove(idx);
+                    self.composer.text.clone_from(&entry.text);
+                    fx.set_input(Input::Composer, entry.text);
+                    fx.focus = Some(Input::Composer);
+                    self.overlay = Overlay::None;
+                    self.set_status(t!("stash-restored"), false);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Action::DeleteStashed(idx) => {
+                if idx < self.stashed.len() {
+                    self.stashed.remove(idx);
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            Action::PressInlineButton { message_id, action } => {
+                let chat_id = self.open_chat_id();
+                match action {
+                    tgrs_core::model::InlineButtonAction::Callback(data) => {
+                        if chat_id != 0 {
+                            fx.send(BackendCommand::PressBotCallback {
+                                chat_id,
+                                message_id,
+                                data,
+                            });
+                        }
+                    }
+                    tgrs_core::model::InlineButtonAction::Url(url) => {
+                        fx.send(BackendCommand::OpenUrl(url));
+                    }
+                    tgrs_core::model::InlineButtonAction::CopyText(text) => {
+                        fx.send(BackendCommand::CopyText(text));
+                        self.set_status(t!("bot-copied-text"), false);
+                    }
+                    tgrs_core::model::InlineButtonAction::SwitchInline { query, .. } => {
+                        let prefill = if query.is_empty() {
+                            "@".to_owned()
+                        } else {
+                            format!("@{query} ")
+                        };
+                        self.composer.text.clone_from(&prefill);
+                        fx.set_input(Input::Composer, prefill);
+                        fx.focus = Some(Input::Composer);
+                    }
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            Action::SendReplyKeyboardButton(text) => {
+                let chat_id = self.open_chat_id();
+                if chat_id != 0 && !text.trim().is_empty() {
+                    if let Some((msg_id, one_time)) =
+                        self.timeline.messages.iter().rev().find_map(|m| {
+                            if let Some(tgrs_core::model::ReplyMarkup::ReplyKeyboard {
+                                one_time,
+                                ..
+                            }) = m.reply_markup()
+                            {
+                                Some((m.id(), *one_time))
+                            } else {
+                                None
+                            }
+                        })
+                        && one_time
+                    {
+                        self.dismissed_reply_keyboard_msg = Some(msg_id);
+                    }
+                    fx.send(BackendCommand::SendMessage {
+                        text,
+                        reply_to: None,
+                        reply_quote: None,
+                        edit_id: None,
+                        silent: false,
+                        link_preview: tgrs_core::model::LinkPreviewOptions::default(),
+                    });
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            Action::BotStart => {
+                if self.open_chat_id() != 0 {
+                    fx.send(BackendCommand::SendMessage {
+                        text: "/start".to_owned(),
+                        reply_to: None,
+                        reply_quote: None,
+                        edit_id: None,
+                        silent: false,
+                        link_preview: tgrs_core::model::LinkPreviewOptions::default(),
+                    });
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            Action::ToggleHidePhoneNumber => {
+                self.hide_phone_number = !self.hide_phone_number;
             }
             Action::EditLastOwn => {
                 let me = self.store.me();
@@ -1823,6 +2029,75 @@ impl Session {
                 query,
                 message,
             } => self.composer.inline_failed(&bot_username, &query, message),
+            #[cfg(feature = "timed-ttl")]
+            BackendEvent::TtlSettingsLoaded {
+                default_auto_delete_secs,
+                account_ttl_days,
+            } => {
+                if let Overlay::TtlSettings {
+                    default_auto_delete_secs: d,
+                    account_ttl_days: a,
+                } = &mut self.overlay
+                {
+                    *d = Some(default_auto_delete_secs);
+                    *a = Some(account_ttl_days);
+                }
+            }
+            #[cfg(feature = "timed-ttl")]
+            BackendEvent::ReadParticipantsLoaded {
+                chat_id,
+                message_id,
+                participants,
+            } => {
+                if let Overlay::ReadBy {
+                    chat_id: cid,
+                    message_id: mid,
+                    participants: list,
+                } = &mut self.overlay
+                    && *cid == chat_id
+                    && *mid == message_id
+                {
+                    *list = Some(participants);
+                }
+            }
+            #[cfg(feature = "contacts")]
+            BackendEvent::ContactsLoaded(loaded) => {
+                if let Overlay::Contacts { contacts, .. } = &mut self.overlay {
+                    *contacts = Some(loaded);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            BackendEvent::ScheduledMessagesLoaded { chat_id, messages } => {
+                if let Overlay::ScheduledMessages {
+                    chat_id: cid,
+                    messages: slot,
+                } = &mut self.overlay
+                    && *cid == chat_id
+                {
+                    *slot = Some(messages);
+                }
+            }
+            #[cfg(feature = "bot-keyboards")]
+            BackendEvent::BotCallbackAnswered(answer) => {
+                if let Some(msg) = answer.message.filter(|s| !s.is_empty()) {
+                    self.set_status(msg, answer.alert);
+                }
+                if let Some(url) = answer.url.filter(|s| !s.is_empty()) {
+                    fx.send(BackendCommand::OpenUrl(url));
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            BackendEvent::WebSessionsLoaded(list) => {
+                if let Overlay::WebSessions { sessions } = &mut self.overlay {
+                    *sessions = Some(list);
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendEvent::CloudThemesLoaded(list) => {
+                if let Overlay::CloudThemes { themes } = &mut self.overlay {
+                    *themes = Some(list);
+                }
+            }
         }
     }
 
@@ -2374,6 +2649,14 @@ impl Session {
             ChatOp::Run(command) => fx.send(BackendCommand::Chat { command, chat_id }),
             ChatOp::MovePin(up) => fx.send(BackendCommand::MovePinnedChat { chat_id, up }),
             ChatOp::Profile => self.open(Open::Profile(chat_id), fx),
+            #[cfg(feature = "timed-ttl")]
+            ChatOp::TimedMute => {
+                self.overlay = Overlay::TimedMutePicker { chat_id };
+            }
+            #[cfg(feature = "timed-ttl")]
+            ChatOp::AutoDelete => {
+                self.overlay = Overlay::ChatAutoDeletePicker { chat_id };
+            }
         }
     }
 
@@ -2579,6 +2862,39 @@ impl Session {
                     });
                 }
             }
+            #[cfg(feature = "timed-ttl")]
+            MessageOp::SeenBy => {
+                if chat_id != 0 {
+                    self.overlay = Overlay::ReadBy {
+                        chat_id,
+                        message_id,
+                        participants: None,
+                    };
+                    fx.send(BackendCommand::LoadReadParticipants {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
+            #[cfg(feature = "contacts")]
+            MessageOp::AddContactFromMessage => {
+                if let Some(contact) = msg.as_ref().and_then(MessageEntry::contact) {
+                    fx.send(BackendCommand::AddContact {
+                        user_id: contact.user_id,
+                        phone: contact.phone_number.clone(),
+                        first_name: contact.first_name.clone(),
+                        last_name: contact.last_name.clone(),
+                    });
+                }
+            }
+            #[cfg(feature = "contacts")]
+            MessageOp::OpenContactChat => {
+                if let Some(contact) = msg.as_ref().and_then(MessageEntry::contact)
+                    && contact.user_id != 0
+                {
+                    self.open_chat(contact.user_id, fx);
+                }
+            }
         }
     }
 
@@ -2740,6 +3056,128 @@ impl Session {
                 self.overlay = Overlay::PrivacySettings { settings: None };
                 fx.send(BackendCommand::LoadPrivacy);
             }
+            #[cfg(feature = "timed-ttl")]
+            Open::TtlSettings => {
+                self.overlay = Overlay::TtlSettings {
+                    default_auto_delete_secs: None,
+                    account_ttl_days: None,
+                };
+                fx.send(BackendCommand::LoadTtlSettings);
+            }
+            #[cfg(feature = "contacts")]
+            Open::Contacts => {
+                self.overlay = Overlay::Contacts {
+                    filter: String::new(),
+                    contacts: None,
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+                fx.send(BackendCommand::LoadContacts);
+            }
+            #[cfg(feature = "contacts")]
+            Open::AddContact => {
+                self.overlay = Overlay::AddContact {
+                    query: String::new(),
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Open::SchedulePrompt => {
+                let text = self.composer.text.trim().to_owned();
+                if chat_id != 0 && !text.is_empty() {
+                    self.overlay = Overlay::SchedulePrompt {
+                        chat_id,
+                        text,
+                        input: String::new(),
+                    };
+                    fx.set_input(Input::Overlay, "");
+                    fx.focus = Some(Input::Overlay);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Open::ScheduledMessages => {
+                if chat_id != 0 {
+                    self.overlay = Overlay::ScheduledMessages {
+                        chat_id,
+                        messages: None,
+                    };
+                    fx.send(BackendCommand::LoadScheduledMessages(chat_id));
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Open::Stash => {
+                self.overlay = Overlay::Stash;
+            }
+            #[cfg(feature = "extended-profile")]
+            Open::WebSessions => {
+                self.overlay = Overlay::WebSessions { sessions: None };
+                fx.send(BackendCommand::LoadWebSessions);
+            }
+            #[cfg(feature = "extended-profile")]
+            Open::ProfileQr(target_chat_id) => {
+                let link = self
+                    .store
+                    .profile(target_chat_id)
+                    .and_then(|p| p.usernames.first().cloned())
+                    .map(|u| format!("https://t.me/{u}"))
+                    .unwrap_or_else(|| format!("tg://user?id={target_chat_id}"));
+                let (qr_png, qr_lines) = qrcode::QrCode::new(link.as_bytes())
+                    .map(|code| {
+                        let png = crate::bridge::live::render_qr_png(&code);
+                        let lines = code
+                            .render::<qrcode::render::unicode::Dense1x2>()
+                            .quiet_zone(true)
+                            .build()
+                            .lines()
+                            .map(str::to_owned)
+                            .collect();
+                        (png, lines)
+                    })
+                    .unwrap_or_default();
+                self.overlay = Overlay::ProfileQr {
+                    link,
+                    qr_png,
+                    qr_lines,
+                };
+            }
+            #[cfg(feature = "extended-profile")]
+            Open::ExtendedProfileEditor => {
+                let current = self
+                    .store
+                    .profile(self.store.me())
+                    .and_then(|p| p.birthdate)
+                    .unwrap_or_default();
+                fx.set_input(Input::Overlay, current.clone());
+                fx.focus = Some(Input::Overlay);
+                self.overlay = Overlay::ExtendedProfileEditor { birthday: current };
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Open::CloudThemes => {
+                self.overlay = Overlay::CloudThemes { themes: None };
+                fx.send(BackendCommand::LoadCloudThemes);
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Open::CloudThemeEditor(existing) => {
+                let (editing, seed) = match existing {
+                    Some((id, hash, text)) => (Some((id, hash)), text),
+                    None => (None, String::new()),
+                };
+                fx.set_input(Input::Overlay, seed.clone());
+                fx.focus = Some(Input::Overlay);
+                self.overlay = Overlay::CloudThemeEditor {
+                    editing,
+                    draft_input: seed,
+                };
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Open::ImportTdesktopTheme => {
+                self.overlay = Overlay::ImportTdesktopTheme {
+                    path: String::new(),
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
                 fx.send(BackendCommand::LoadNotificationSettings(chat));
@@ -2879,6 +3317,95 @@ impl Session {
                 }
             }
             Overlay::SendAsPrompt { .. } => self.update_into(Action::SendFilesAs(true), fx),
+            #[cfg(feature = "contacts")]
+            Overlay::AddContact { query } => {
+                let raw = query.clone();
+                if let Some((first_name, last_name, phone)) =
+                    tgrs_core::model::parse_add_contact_input(&raw)
+                {
+                    self.overlay = Overlay::Contacts {
+                        filter: String::new(),
+                        contacts: None,
+                    };
+                    fx.set_input(Input::Overlay, "");
+                    fx.send(BackendCommand::AddContact {
+                        user_id: 0,
+                        phone,
+                        first_name,
+                        last_name,
+                    });
+                } else {
+                    self.set_status(t!("contacts-invalid-input"), true);
+                }
+            }
+            #[cfg(feature = "scheduled-messages")]
+            Overlay::SchedulePrompt {
+                chat_id,
+                text,
+                input,
+            } => {
+                let cid = *chat_id;
+                let msg_text = text.clone();
+                let raw = input.clone();
+                if let Some(spec) =
+                    tgrs_core::model::parse_schedule_input(&raw, self.clock.now_unix())
+                {
+                    self.overlay = Overlay::None;
+                    self.composer.text.clear();
+                    fx.set_input(Input::Composer, "");
+                    fx.send(BackendCommand::SendScheduledMessage {
+                        chat_id: cid,
+                        text: msg_text,
+                        spec,
+                    });
+                } else {
+                    self.set_status(t!("schedule-invalid-input"), true);
+                }
+            }
+            #[cfg(feature = "extended-profile")]
+            Overlay::ExtendedProfileEditor { birthday } => {
+                let raw = birthday.trim().to_owned();
+                if raw.is_empty() {
+                    fx.send(BackendCommand::UpdateBirthday(None));
+                } else if let Some(parsed) = tgrs_core::model::parse_birthdate(&raw) {
+                    fx.send(BackendCommand::UpdateBirthday(Some(parsed)));
+                } else {
+                    self.set_status(t!("extended-profile-invalid-birthday"), true);
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::CloudThemeEditor {
+                editing,
+                draft_input,
+            } => {
+                let target = *editing;
+                let raw = draft_input.clone();
+                if let Some(draft) = tgrs_core::model::parse_cloud_theme_draft(&raw) {
+                    self.overlay = Overlay::CloudThemes { themes: None };
+                    fx.set_input(Input::Overlay, "");
+                    match target {
+                        Some((id, access_hash)) => {
+                            fx.send(BackendCommand::UpdateCloudTheme {
+                                id,
+                                access_hash,
+                                draft,
+                            });
+                        }
+                        None => fx.send(BackendCommand::CreateCloudTheme(draft)),
+                    }
+                } else {
+                    self.set_status(t!("cloud-theme-invalid-draft"), true);
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::ImportTdesktopTheme { path } => {
+                let trimmed = path.trim().to_owned();
+                if !trimmed.is_empty() {
+                    self.overlay = Overlay::CloudThemes { themes: None };
+                    fx.set_input(Input::Overlay, "");
+                    fx.send(BackendCommand::ImportTdesktopTheme(trimmed));
+                }
+            }
             _ => {}
         }
     }

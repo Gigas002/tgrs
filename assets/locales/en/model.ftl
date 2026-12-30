@@ -248,3 +248,21 @@ store-hidden-user = Hidden user
 store-channel = Channel { $id }
 store-owner = owner
 store-admin = admin
+
+## ttl
+
+ttl-mute-1h = Mute for 1 hour
+ttl-mute-8h = Mute for 8 hours
+ttl-mute-2d = Mute for 2 days
+ttl-mute-forever = Mute forever
+ttl-mute-unmute = Unmute
+ttl-auto-delete-off = Off
+ttl-auto-delete-1d = 1 day
+ttl-auto-delete-1w = 1 week
+ttl-auto-delete-1m = 1 month
+ttl-account-1m = 1 month
+ttl-account-3m = 3 months
+ttl-account-6m = 6 months
+ttl-account-12m = 12 months
+ttl-account-18m = 18 months
+ttl-account-24m = 24 months

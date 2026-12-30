@@ -58,6 +58,13 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 | `media-preview`      | Image previews in the chat: photos, static stickers and the thumbnails of videos, GIFs, video messages and files; a picture behind the messages.                                                             |
 | `notifications`      | Desktop notifications for new messages, following each chat's Telegram notification settings. See `[notifications]` in `config.toml`.                                           |
 | `sponsored-messages` | Show official Telegram sponsored messages in public channels (enabled by default; a build without this feature does not comply with Telegram API terms §3.3).                    |
+| `cdn`                | Opt-in (off by default): SHA-256 & RSA-verified Telegram CDN file downloads inside `tgrs-engine`.                                                                                |
+| `timed-ttl`          | Opt-in (off by default): timed mute durations, per-chat & global auto-delete timers, account self-destruct TTL, and outgoing message `Seen by` list (`#49`).                     |
+| `contacts`           | Opt-in (off by default): searchable Contacts book (`Ctrl+J`), add/delete/share contacts, and shared contact cards (`#50`).                                                       |
+| `scheduled-messages` | Opt-in (off by default): scheduled messages (date/time & send-when-online), scheduled queue management, and local Message Stash (`Ctrl+S`) (`#51`).                              |
+| `bot-keyboards`      | Opt-in (off by default): bot inline keyboards (callback answers, URL, copy text, switch-inline), custom reply keyboards, and `/start` button (`#52`).                            |
+| `extended-profile`   | Opt-in (off by default): connected Login Widget websites, scannable `t.me` profile QR codes, birthday/personal-channel/accent-color editor, and phone privacy mask (`#53`).      |
+| `tdesktop-theme`     | Opt-in (off by default): `tgrs-tdesktop-theme` converter (`.tdesktop-theme` / `.tdesktop-palette` ↔ `theme.toml`) plus Telegram Cloud Themes & Cloud Theme Editor (`#75`).       |
 
 ## Documentation
 

@@ -90,14 +90,36 @@ impl Session {
                 let msg = self.timeline.message(message_id)?;
                 self.message_menu_vm(msg)
             }
-            Menu::Send => MenuVm {
-                reactions: Vec::new(),
-                items: vec![item(
+            Menu::Send => {
+                #[allow(unused_mut)]
+                let mut items = vec![item(
                     Some(Icon::BellOff),
                     t!("composer-send-silent"),
                     Action::SendComposerSilent,
-                )],
-            },
+                )];
+                #[cfg(feature = "scheduled-messages")]
+                {
+                    items.push(item(
+                        Some(Icon::Return),
+                        t!("composer-schedule-message"),
+                        Action::Open(crate::session::Open::SchedulePrompt),
+                    ));
+                    items.push(item(
+                        Some(Icon::Info),
+                        t!("composer-view-scheduled"),
+                        Action::Open(crate::session::Open::ScheduledMessages),
+                    ));
+                    items.push(item(
+                        Some(Icon::Pin),
+                        t!("composer-stash-draft"),
+                        Action::StashComposer,
+                    ));
+                }
+                MenuVm {
+                    reactions: Vec::new(),
+                    items,
+                }
+            }
         })
     }
 
@@ -107,6 +129,19 @@ impl Session {
         let mut items = Vec::new();
         if let Some(profile) = (chat_id != 0).then(|| op(ChatOp::Profile)) {
             items.push(item(Some(Icon::Info), t!("menu-view-profile"), profile));
+        }
+        #[cfg(feature = "timed-ttl")]
+        if chat_id != 0 {
+            items.push(item(
+                Some(Icon::BellOff),
+                t!("menu-mute-for"),
+                op(ChatOp::TimedMute),
+            ));
+            items.push(item(
+                Some(Icon::Lock),
+                t!("menu-auto-delete"),
+                op(ChatOp::AutoDelete),
+            ));
         }
         for command in ChatCommand::ALL {
             if command.unavailable(&st).is_some() {
@@ -296,6 +331,29 @@ impl Session {
                 Some(Icon::Info),
                 t!("menu-report"),
                 op(MessageOp::Report),
+            ));
+        }
+        #[cfg(feature = "timed-ttl")]
+        if self.is_own(msg) {
+            items.push(item(
+                Some(Icon::Eye),
+                t!("menu-seen-by"),
+                op(MessageOp::SeenBy),
+            ));
+        }
+        #[cfg(feature = "contacts")]
+        if let Some(contact) = msg.contact() {
+            if contact.user_id != 0 {
+                items.push(item(
+                    Some(Icon::FolderPersonal),
+                    t!("menu-open-contact-chat"),
+                    op(MessageOp::OpenContactChat),
+                ));
+            }
+            items.push(item(
+                Some(Icon::FolderPersonal),
+                t!("menu-add-contact"),
+                op(MessageOp::AddContactFromMessage),
             ));
         }
         items.extend([

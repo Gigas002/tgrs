@@ -3882,6 +3882,755 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "timed-ttl")]
+    fn mute_chat_for(
+        &self,
+        chat_id: i64,
+        duration_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let peer = tl::enums::InputNotifyPeer::Peer(tl::types::InputNotifyPeer {
+                peer: self.resolve_input_peer(chat_id),
+            });
+            let mute_until = if duration_secs <= 0 {
+                0
+            } else if duration_secs == tgrs_core::model::MUTE_FOREVER {
+                i32::MAX
+            } else {
+                (unix_now() as i32).saturating_add(duration_secs)
+            };
+            client
+                .invoke(&tl::functions::account::UpdateNotifySettings {
+                    peer,
+                    settings: tl::enums::InputPeerNotifySettings::Settings(
+                        tl::types::InputPeerNotifySettings {
+                            show_previews: None,
+                            silent: Some(duration_secs > 0),
+                            mute_until: Some(mute_until),
+                            sound: None,
+                            stories_muted: None,
+                            stories_hide_sender: None,
+                            stories_sound: None,
+                        },
+                    ),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::SetHistoryTtl {
+                    peer: self.resolve_input_peer(chat_id),
+                    period: ttl_secs.max(0),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_default_auto_delete_time(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::DefaultHistoryTtl::Ttl(ttl) = client
+                .invoke(&tl::functions::messages::GetDefaultHistoryTtl {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(ttl.period)
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_default_auto_delete_time(
+        &self,
+        ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::SetDefaultHistoryTtl {
+                    period: ttl_secs.max(0),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_account_ttl_days(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::AccountDaysTtl::Ttl(ttl) = client
+                .invoke(&tl::functions::account::GetAccountTtl {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(ttl.days)
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_account_ttl_days(&self, days: i32) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::SetAccountTtl {
+                    ttl: tl::enums::AccountDaysTtl::Ttl(tl::types::AccountDaysTtl {
+                        days: days.max(30),
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let list = client
+                .invoke(&tl::functions::messages::GetMessageReadParticipants {
+                    peer: self.resolve_input_peer(chat_id),
+                    msg_id: message_id as i32,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(list
+                .into_iter()
+                .map(
+                    |tl::enums::ReadParticipantDate::Date(r)| tgrs_core::model::ReadParticipant {
+                        user_id: r.user_id,
+                        read_date: r.date,
+                    },
+                )
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn get_contacts(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ContactRecord>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let res = client
+                .invoke(&tl::functions::contacts::GetContacts { hash: 0 })
+                .await
+                .map_err(map_invocation_error)?;
+            let tl::enums::contacts::Contacts::Contacts(c) = res else {
+                return Ok(Vec::new());
+            };
+            let mut out = Vec::new();
+            for u in c.users {
+                let tl::enums::User::User(user) = u else {
+                    continue;
+                };
+                if let Some(hash) = user.access_hash {
+                    self.peers.lock().unwrap().user_hashes.insert(user.id, hash);
+                }
+                let is_online = matches!(user.status, Some(tl::enums::UserStatus::Online(_)));
+                out.push(tgrs_core::model::ContactRecord {
+                    user_id: user.id,
+                    first_name: user.first_name.unwrap_or_default(),
+                    last_name: user.last_name.unwrap_or_default(),
+                    phone_number: user.phone.unwrap_or_default(),
+                    username: user.username.unwrap_or_default(),
+                    is_online,
+                });
+            }
+            Ok(out)
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            if let Some(uid) = user_id.filter(|&id| id != 0) {
+                client
+                    .invoke(&tl::functions::contacts::AddContact {
+                        add_phone_privacy_exception: false,
+                        id: self.resolve_input_user(uid),
+                        first_name,
+                        last_name,
+                        phone,
+                        note: None,
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+            } else {
+                client
+                    .invoke(&tl::functions::contacts::ImportContacts {
+                        contacts: vec![tl::enums::InputContact::InputPhoneContact(
+                            tl::types::InputPhoneContact {
+                                client_id: random_i64(),
+                                phone,
+                                first_name,
+                                last_name,
+                                note: None,
+                            },
+                        )],
+                    })
+                    .await
+                    .map_err(map_invocation_error)?;
+            }
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn delete_contact(&self, user_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::contacts::DeleteContacts {
+                    id: vec![self.resolve_input_user(user_id)],
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let updates = client
+                .invoke(&tl::functions::messages::SendMedia {
+                    silent: to.silent,
+                    background: false,
+                    clear_draft: false,
+                    noforwards: false,
+                    update_stickersets_order: false,
+                    invert_media: false,
+                    allow_paid_floodskip: false,
+                    peer: self.resolve_input_peer(to.chat_id),
+                    reply_to: build_input_reply_to(&to),
+                    media: tl::enums::InputMedia::Contact(tl::types::InputMediaContact {
+                        phone_number: contact.phone_number.clone(),
+                        first_name: contact.first_name.clone(),
+                        last_name: contact.last_name.clone(),
+                        vcard: String::new(),
+                    }),
+                    message: String::new(),
+                    random_id: random_i64(),
+                    reply_markup: None,
+                    entities: None,
+                    schedule_date: None,
+                    schedule_repeat_period: None,
+                    send_as: None,
+                    quick_reply_shortcut: None,
+                    effect: None,
+                    allow_paid_stars: None,
+                    suggested_post: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let label = if contact.phone_number.is_empty() {
+                format!("👤 {}", contact.full_name())
+            } else {
+                format!("👤 {} · {}", contact.full_name(), contact.phone_number)
+            };
+            Ok(MessageEntry::from_parts(
+                id,
+                TdMessageSender::User(self.my_user_id()),
+                vec![vec![TextSpan::plain(label)]],
+                MessageContentType::Other,
+                None,
+                None,
+                unix_now() as i32,
+                false,
+                false,
+                Vec::new(),
+                true,
+            )
+            .with_contact(Some(contact)))
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let reply_to = build_input_reply_to(&to);
+            let (plain, entities) = parse_outgoing_markdown(&text);
+            let req = tl::functions::messages::SendMessage {
+                no_webpage: to.link_preview.is_disabled,
+                silent: to.silent,
+                background: false,
+                clear_draft: true,
+                noforwards: false,
+                update_stickersets_order: false,
+                invert_media: to.link_preview.show_above_text,
+                allow_paid_floodskip: false,
+                peer: self.resolve_input_peer(to.chat_id),
+                reply_to,
+                message: plain.clone(),
+                random_id: random_i64(),
+                reply_markup: None,
+                entities: entities.clone(),
+                schedule_date: Some(spec.tl_schedule_date()),
+                schedule_repeat_period: None,
+                send_as: None,
+                quick_reply_shortcut: None,
+                effect: None,
+                allow_paid_stars: None,
+                suggested_post: None,
+                rich_message: None,
+            };
+            let updates = client.invoke(&req).await.map_err(map_invocation_error)?;
+            let id = extract_sent_message_id(&updates).unwrap_or_else(unix_now);
+            let lines = format_tl_entities(&plain, entities.as_deref());
+            Ok(MessageEntry::from_parts(
+                id,
+                TdMessageSender::User(self.my_user_id()),
+                if lines.is_empty() {
+                    vec![vec![TextSpan::plain("")]]
+                } else {
+                    lines
+                },
+                MessageContentType::Text,
+                None,
+                None,
+                spec.tl_schedule_date(),
+                false,
+                false,
+                Vec::new(),
+                true,
+            ))
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let res = client
+                .invoke(&tl::functions::messages::GetScheduledHistory {
+                    peer: self.resolve_input_peer(chat_id),
+                    hash: 0,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let messages = match res {
+                tl::enums::messages::Messages::Messages(m) => m.messages,
+                tl::enums::messages::Messages::Slice(m) => m.messages,
+                tl::enums::messages::Messages::ChannelMessages(m) => m.messages,
+                tl::enums::messages::Messages::NotModified(_) => Vec::new(),
+            };
+            Ok(messages
+                .iter()
+                .filter_map(|m| message_from_tl(m, Some(chat_id), Some(self)))
+                .map(|(_, entry)| {
+                    let schedule_date = entry.timestamp();
+                    tgrs_core::model::ScheduledMessageEntry {
+                        message: entry,
+                        schedule_date,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::SendScheduledMessages {
+                    peer: self.resolve_input_peer(chat_id),
+                    id: message_ids.into_iter().map(|id| id as i32).collect(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::messages::DeleteScheduledMessages {
+                    peer: self.resolve_input_peer(chat_id),
+                    id: message_ids.into_iter().map(|id| id as i32).collect(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "bot-keyboards")]
+    fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::messages::BotCallbackAnswer::Answer(ans) = client
+                .invoke(&tl::functions::messages::GetBotCallbackAnswer {
+                    game: false,
+                    peer: self.resolve_input_peer(chat_id),
+                    msg_id: message_id as i32,
+                    data: Some(data),
+                    password: None,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(tgrs_core::model::CallbackAnswer {
+                message: ans.message,
+                alert: ans.alert,
+                url: ans.url,
+            })
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn get_web_authorizations(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::WebAuthorization>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let tl::enums::account::WebAuthorizations::Authorizations(res) = client
+                .invoke(&tl::functions::account::GetWebAuthorizations {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(res
+                .authorizations
+                .into_iter()
+                .map(|tl::enums::WebAuthorization::Authorization(a)| {
+                    tgrs_core::model::WebAuthorization {
+                        hash: a.hash,
+                        domain: a.domain,
+                        browser: a.browser,
+                        platform: a.platform,
+                        region: a.region,
+                        date_active: a.date_active,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_web_authorization(&self, hash: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::ResetWebAuthorization { hash })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_all_web_authorizations(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::ResetWebAuthorizations {})
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::UpdateBirthday {
+                    birthday: birthday.map(|b| {
+                        tl::enums::Birthday::Birthday(tl::types::Birthday {
+                            day: b.day,
+                            month: b.month,
+                            year: b.year,
+                        })
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let channel = channel_id
+                .and_then(|cid| self.resolve_input_channel(cid))
+                .unwrap_or(tl::enums::InputChannel::Empty);
+            client
+                .invoke(&tl::functions::account::UpdatePersonalChannel { channel })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_profile_color(
+        &self,
+        color_id: Option<i32>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::UpdateColor {
+                    for_profile: true,
+                    color: color_id.map(|id| {
+                        tl::enums::PeerColor::Color(tl::types::PeerColor {
+                            color: Some(id),
+                            background_emoji_id: None,
+                        })
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn get_cloud_themes(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::CloudTheme>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let res = client
+                .invoke(&tl::functions::account::GetThemes {
+                    format: "tdesktop".to_owned(),
+                    hash: 0,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let tl::enums::account::Themes::Themes(list) = res else {
+                return Ok(Vec::new());
+            };
+            Ok(list
+                .themes
+                .into_iter()
+                .map(|tl::enums::Theme::Theme(t)| {
+                    let (accent_color, is_dark) = t
+                        .settings
+                        .as_ref()
+                        .and_then(|v| v.first())
+                        .map(|tl::enums::ThemeSettings::Settings(s)| {
+                            let dark = matches!(
+                                s.base_theme,
+                                tl::enums::BaseTheme::Night | tl::enums::BaseTheme::Tinted
+                            );
+                            ((s.accent_color as u32) & 0x00ff_ffff, dark)
+                        })
+                        .unwrap_or((0x0052_88c1, true));
+                    tgrs_core::model::CloudTheme {
+                        id: t.id,
+                        access_hash: t.access_hash,
+                        slug: t.slug,
+                        title: t.title,
+                        accent_color,
+                        is_default: t.default,
+                        is_dark,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::InstallTheme {
+                    dark: is_dark,
+                    theme: Some(tl::enums::InputTheme::Theme(tl::types::InputTheme {
+                        id,
+                        access_hash,
+                    })),
+                    format: Some("tdesktop".to_owned()),
+                    base_theme: Some(if is_dark {
+                        tl::enums::BaseTheme::Night
+                    } else {
+                        tl::enums::BaseTheme::Day
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let slug = format!("tgrs{:x}", random_i64().unsigned_abs() & 0xffff_ffff);
+            let settings = tl::enums::InputThemeSettings::Settings(tl::types::InputThemeSettings {
+                message_colors_animated: false,
+                base_theme: if draft.is_dark {
+                    tl::enums::BaseTheme::Night
+                } else {
+                    tl::enums::BaseTheme::Day
+                },
+                accent_color: (draft.accent_color & 0x00ff_ffff) as i32,
+                outbox_accent_color: Some((draft.out_color & 0x00ff_ffff) as i32),
+                message_colors: None,
+                wallpaper: None,
+                wallpaper_settings: None,
+            });
+            let tl::enums::Theme::Theme(t) = client
+                .invoke(&tl::functions::account::CreateTheme {
+                    slug,
+                    title: draft.title,
+                    document: None,
+                    settings: Some(vec![settings]),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(tgrs_core::model::CloudTheme {
+                id: t.id,
+                access_hash: t.access_hash,
+                slug: t.slug,
+                title: t.title,
+                accent_color: draft.accent_color,
+                is_default: t.default,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let settings = tl::enums::InputThemeSettings::Settings(tl::types::InputThemeSettings {
+                message_colors_animated: false,
+                base_theme: if draft.is_dark {
+                    tl::enums::BaseTheme::Night
+                } else {
+                    tl::enums::BaseTheme::Day
+                },
+                accent_color: (draft.accent_color & 0x00ff_ffff) as i32,
+                outbox_accent_color: Some((draft.out_color & 0x00ff_ffff) as i32),
+                message_colors: None,
+                wallpaper: None,
+                wallpaper_settings: None,
+            });
+            let tl::enums::Theme::Theme(t) = client
+                .invoke(&tl::functions::account::UpdateTheme {
+                    format: "tdesktop".to_owned(),
+                    theme: tl::enums::InputTheme::Theme(tl::types::InputTheme { id, access_hash }),
+                    slug: None,
+                    title: Some(draft.title),
+                    document: None,
+                    settings: Some(vec![settings]),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(tgrs_core::model::CloudTheme {
+                id: t.id,
+                access_hash: t.access_hash,
+                slug: t.slug,
+                title: t.title,
+                accent_color: draft.accent_color,
+                is_default: t.default,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::SaveTheme {
+                    theme: tl::enums::InputTheme::Theme(tl::types::InputTheme { id, access_hash }),
+                    unsave,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,
@@ -5276,6 +6025,70 @@ fn self_destructing_label(media: &tl::enums::MessageMedia) -> Option<&'static st
     })
 }
 
+/// Converts a Telegram TL [`tl::enums::ReplyMarkup`] into a backend-neutral [`tgrs_core::model::ReplyMarkup`].
+fn reply_markup_from_tl(markup: &tl::enums::ReplyMarkup) -> Option<tgrs_core::model::ReplyMarkup> {
+    use tgrs_core::model::{InlineButton, InlineButtonAction, ReplyMarkup};
+    match markup {
+        tl::enums::ReplyMarkup::ReplyInlineMarkup(inline) => {
+            let rows = inline
+                .rows
+                .iter()
+                .map(|tl::enums::KeyboardInlineButtonRow::Row(row)| {
+                    row.buttons
+                        .iter()
+                        .filter_map(|tl::enums::KeyboardInlineButton::Button(btn)| {
+                            let action = match &btn.r#type {
+                                tl::enums::InlineButtonType::Callback(cb) => {
+                                    InlineButtonAction::Callback(cb.data.clone())
+                                }
+                                tl::enums::InlineButtonType::Url(u) => {
+                                    InlineButtonAction::Url(u.url.clone())
+                                }
+                                tl::enums::InlineButtonType::Copy(c) => {
+                                    InlineButtonAction::CopyText(c.copy_text.clone())
+                                }
+                                tl::enums::InlineButtonType::SwitchInline(si) => {
+                                    InlineButtonAction::SwitchInline {
+                                        query: si.query.clone(),
+                                        same_peer: si.same_peer,
+                                    }
+                                }
+                                _ => return None,
+                            };
+                            Some(InlineButton {
+                                text: btn.text.clone(),
+                                action,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .filter(|row| !row.is_empty())
+                .collect::<Vec<_>>();
+            (!rows.is_empty()).then_some(ReplyMarkup::InlineKeyboard(rows))
+        }
+        tl::enums::ReplyMarkup::ReplyKeyboardMarkup(kb) => {
+            let rows = kb
+                .rows
+                .iter()
+                .map(|tl::enums::KeyboardButtonRow::Row(row)| {
+                    row.buttons
+                        .iter()
+                        .map(|tl::enums::KeyboardButton::Button(b)| b.text.clone())
+                        .collect::<Vec<_>>()
+                })
+                .filter(|row| !row.is_empty())
+                .collect::<Vec<_>>();
+            (!rows.is_empty()).then_some(ReplyMarkup::ReplyKeyboard {
+                rows,
+                one_time: kb.single_use,
+                placeholder: kb.placeholder.clone().unwrap_or_default(),
+            })
+        }
+        tl::enums::ReplyMarkup::ReplyKeyboardHide(_) => Some(ReplyMarkup::RemoveKeyboard),
+        tl::enums::ReplyMarkup::ReplyKeyboardForceReply(_) => None,
+    }
+}
+
 fn message_from_tl(
     msg: &tl::enums::Message,
     fallback_chat_id: Option<i64>,
@@ -5301,9 +6114,19 @@ fn message_from_tl(
 
             let self_destructing = m.media.as_ref().and_then(self_destructing_label);
             let mut link_preview: Option<Box<LinkPreview>> = None;
+            let mut parsed_contact: Option<tgrs_core::model::MessageContact> = None;
             let parsed_media: Option<Media> = match &m.media {
                 // Never a file: what isn't known can't be downloaded, shown or kept.
                 _ if self_destructing.is_some() => None,
+                Some(tl::enums::MessageMedia::Contact(mc)) => {
+                    parsed_contact = Some(tgrs_core::model::MessageContact {
+                        phone_number: mc.phone_number.clone(),
+                        first_name: mc.first_name.clone(),
+                        last_name: mc.last_name.clone(),
+                        user_id: mc.user_id,
+                    });
+                    None
+                }
                 Some(tl::enums::MessageMedia::Photo(mp)) => match &mp.photo {
                     Some(tl::enums::Photo::Photo(p)) => {
                         media_from_photo(p, chat_id, m.id, transport)
@@ -5371,6 +6194,26 @@ fn message_from_tl(
                     Vec::new(),
                     !m.noforwards,
                 )
+            } else if let Some(contact) = parsed_contact.clone() {
+                let label = if contact.phone_number.is_empty() {
+                    format!("👤 {}", contact.full_name())
+                } else {
+                    format!("👤 {} · {}", contact.full_name(), contact.phone_number)
+                };
+                MessageEntry::from_parts(
+                    i64::from(m.id),
+                    sender,
+                    vec![vec![TextSpan::plain(label)]],
+                    MessageContentType::Other,
+                    None,
+                    None,
+                    m.date,
+                    m.edit_date.is_some(),
+                    m.pinned,
+                    Vec::new(),
+                    !m.noforwards,
+                )
+                .with_contact(Some(contact))
             } else {
                 let styled = format_tl_entities(&m.message, m.entities.as_deref());
                 let mut e = MessageEntry::from_parts(
@@ -5395,6 +6238,9 @@ fn message_from_tl(
             };
             if let Some(grouped_id) = m.grouped_id {
                 entry = entry.with_media_album_id(Some(grouped_id));
+            }
+            if let Some(markup) = m.reply_markup.as_ref().and_then(reply_markup_from_tl) {
+                entry = entry.with_reply_markup(Some(markup));
             }
             if let Some(tl::enums::MessageReplyHeader::Header(rh)) = &m.reply_to
                 && let Some(reply_id) = rh.reply_to_msg_id

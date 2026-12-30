@@ -31,6 +31,36 @@ account-unblocked = { $name }: unblocked
 account-cant-unblock = Can't unblock { $name }: { $error }
 account-cant-change-read-time = Can't change Read time: { $error }
 account-cant-change = Can't change { $setting }: { $error }
+ttl-updated = Timer updated
+ttl-failed = Can't update timer: { $error }
+contacts-added = Saved { $name } to contacts
+contacts-deleted = Contact removed
+contacts-shared = Shared contact { $name }
+contacts-failed = Contacts error: { $error }
+contacts-invalid-input = Enter “First [Last] +1234567890”
+schedule-sent = Message scheduled
+schedule-sent-now = Scheduled message sent now
+schedule-deleted = Scheduled message deleted
+schedule-failed = Schedule error: { $error }
+schedule-invalid-input = Enter +15m, +2h, HH:MM, YYYY-MM-DD HH:MM, or online
+stash-saved = Draft saved to stash
+stash-restored = Draft restored from stash
+bot-callback-failed = Bot callback error: { $error }
+bot-copied-text = Copied button text
+web-session-disconnected = Website disconnected
+web-sessions-all-disconnected = All connected websites disconnected
+extended-profile-updated = Profile setting updated
+extended-profile-failed = Extended profile error: { $error }
+extended-profile-invalid-birthday = Enter birthday as DD.MM or DD.MM.YYYY (or leave blank to clear)
+cloud-theme-installed = Cloud theme installed
+cloud-theme-created = Cloud theme “{ $title }” created
+cloud-theme-updated = Cloud theme “{ $title }” updated
+cloud-theme-saved = Cloud theme saved
+cloud-theme-unsaved = Cloud theme removed from saved
+cloud-theme-imported = Imported theme to { $path }
+cloud-theme-exported = Exported theme to { $path }
+cloud-theme-failed = Theme error: { $error }
+cloud-theme-invalid-draft = Enter “Title #rrggbb [#out_rrggbb] [dark|light]”
 
 ## chats
 

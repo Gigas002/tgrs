@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
+- **Milestone 5 — Opt-in feature parity (`#49`–`#53`, `#75`; all off by default):**
+  - `timed-ttl` (`#49`): timed mute durations (`1h`/`8h`/`2d`/`Forever`/`Unmute`), per-chat and global default auto-delete TTL timers, account self-destruct inactivity TTL, and outgoing message `Seen by` read-receipt participants across `tgrs-engine`, `tgrs-tdlib`, `tgrs-client`, and `tgrs-app`.
+  - `contacts` (`#50`): searchable Telegram Contacts book modal (`Ctrl+J`), add/import/delete/share contacts, and incoming/outgoing shared contact cards.
+  - `scheduled-messages` (`#51`): scheduled messages (exact date/time, relative `+15m`/`+2h`/`+1d`, and send-when-online), pending scheduled queue (`Send now` / `Delete`), and local Message Stash (`Ctrl+S` + restore drawer).
+  - `bot-keyboards` (`#52`): inline keyboard buttons (`Callback` with `messages.getBotCallbackAnswer` toast/URL, `Url`, `CopyText`, `SwitchInline`), custom reply keyboards with one-time dismissal, and empty-bot-chat `/start` CTA rendered in `tgrs-rune` and `tgrs-gpui`.
+  - `extended-profile` (`#53`): connected Telegram Login Widget websites (`WebSessions`), scannable `t.me` Profile QR codes, birthday / personal-channel / profile-accent-color editor, and screen-privacy phone number masking.
+  - `tdesktop-theme` (`#75`): new pure-Rust workspace crate `tgrs-tdesktop-theme` (`.tdesktop-palette` parser/serializer with alias-cycle detection, bounded Store/Deflate ZIP `.tdesktop-theme` reader/writer with zip-bomb & CRC-32 guards, bidirectional `theme.toml` token converter) plus Telegram Cloud Themes (`getThemes`, `installTheme`, `createTheme`, `updateTheme`, `saveTheme`) and interactive Cloud Theme Editor.
 - **Milestone 4 — 1:1 UI parity with Telegram Desktop (`#43`–`#48`):**
   - Interactive `4px` drag panel splitters (double-click to reset, `tdesktop` min/max bounds) and adaptive `<640px` single-column narrow-window layout with Back navigation (`tgrs-app`, `tgrs-rune`, `tgrs-gpui`).
   - Clickable inline entities (URL, email, phone, `@mention`, `#hashtag`, `/command`, formatted date), overlapping style merging, zero-dependency lexical syntax highlighting (`tgrs-core::syntax`, 15 languages) with per-block Copy buttons, and collapsible expandable blockquotes (`tgrs-rune`, `tgrs-gpui`, `tgrs-ratatui`).

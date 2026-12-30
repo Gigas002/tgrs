@@ -1301,6 +1301,331 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { res })
     }
 
+    #[cfg(feature = "timed-ttl")]
+    fn mute_chat_for(
+        &self,
+        chat_id: i64,
+        duration_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            if let Some(chat) = state.chats.get_mut(&chat_id) {
+                chat.is_muted = duration_secs > 0;
+            }
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_chat_auto_delete_time(
+        &self,
+        _chat_id: i64,
+        _ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_default_auto_delete_time(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| 0);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_default_auto_delete_time(
+        &self,
+        _ttl_secs: i32,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_account_ttl_days(&self) -> BoxFuture<'_, Result<i32, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| 180);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn set_account_ttl_days(&self, _days: i32) -> BoxFuture<'_, Result<(), ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state);
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "timed-ttl")]
+    fn get_message_read_participants(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ReadParticipant>, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| Vec::new());
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn get_contacts(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ContactRecord>, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state
+                .users
+                .values()
+                .map(|u| tgrs_core::model::ContactRecord {
+                    user_id: u.id,
+                    first_name: u.first_name.clone(),
+                    last_name: u.last_name.clone(),
+                    phone_number: u.phone_number.clone(),
+                    username: u.active_usernames.first().cloned().unwrap_or_default(),
+                    is_online: u.status.is_online(),
+                })
+                .collect()
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            let id = user_id.unwrap_or_else(|| state.users.len() as i64 + 1000);
+            state.users.insert(
+                id,
+                UserRecord {
+                    id,
+                    first_name,
+                    last_name,
+                    phone_number: phone,
+                    ..UserRecord::default()
+                },
+            );
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn delete_contact(&self, user_id: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state.users.remove(&user_id);
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "contacts")]
+    fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state.next_message_id += 1;
+            let label = format!("👤 {} ({})", contact.full_name(), contact.phone_number);
+            let entry = MessageEntry::plain(
+                state.next_message_id,
+                TdMessageSender::User(state.me.id),
+                &label,
+                1_700_000_000,
+            )
+            .with_contact(Some(contact));
+            state
+                .messages
+                .entry(to.chat_id)
+                .or_default()
+                .push(entry.clone());
+            entry
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> BoxFuture<'_, Result<MessageEntry, ClientError>> {
+        let mut state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            state.next_message_id += 1;
+            let entry = MessageEntry::plain(
+                state.next_message_id,
+                TdMessageSender::User(state.me.id),
+                &text,
+                spec.tl_schedule_date(),
+            );
+            state
+                .messages
+                .entry(to.chat_id)
+                .or_default()
+                .push(entry.clone());
+            entry
+        });
+        Box::pin(async move { res })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn get_scheduled_messages(
+        &self,
+        _chat_id: i64,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn send_scheduled_now(
+        &self,
+        _chat_id: i64,
+        _message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "scheduled-messages")]
+    fn delete_scheduled_messages(
+        &self,
+        _chat_id: i64,
+        _message_ids: Vec<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "bot-keyboards")]
+    fn get_bot_callback_answer(
+        &self,
+        _chat_id: i64,
+        _message_id: i64,
+        _data: Vec<u8>,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CallbackAnswer, ClientError>> {
+        Box::pin(async move {
+            Ok(tgrs_core::model::CallbackAnswer {
+                message: Some("Callback acknowledged".to_owned()),
+                alert: false,
+                url: None,
+            })
+        })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn get_web_authorizations(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::WebAuthorization>, ClientError>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_web_authorization(&self, _hash: i64) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn reset_all_web_authorizations(&self) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_birthday(
+        &self,
+        _birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_personal_channel(
+        &self,
+        _channel_id: Option<i64>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "extended-profile")]
+    fn update_profile_color(
+        &self,
+        _color_id: Option<i32>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn get_cloud_themes(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::CloudTheme>, ClientError>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn install_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _is_dark: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            Ok(tgrs_core::model::CloudTheme {
+                id: 1001,
+                access_hash: 1,
+                slug: "custom".to_owned(),
+                title: draft.title,
+                accent_color: draft.accent_color,
+                is_default: false,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            Ok(tgrs_core::model::CloudTheme {
+                id,
+                access_hash,
+                slug: "custom".to_owned(),
+                title: draft.title,
+                accent_color: draft.accent_color,
+                is_default: false,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn save_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _unsave: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

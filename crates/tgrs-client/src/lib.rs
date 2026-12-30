@@ -891,6 +891,233 @@ impl Requests {
             click_sponsored_message(chat_id, message_id, is_media_click)
         )
     }
+
+    /// Mutes `chat_id` for `duration_secs` (`0` = unmute).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn mute_chat_for(&self, chat_id: i64, duration_secs: i32) -> Result<(), ClientError> {
+        delegate_req_result!(self, mute_chat_for(chat_id, duration_secs))
+    }
+
+    /// Sets per-chat auto-delete TTL (seconds; `0` disables).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_chat_auto_delete_time(
+        &self,
+        chat_id: i64,
+        ttl_secs: i32,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, set_chat_auto_delete_time(chat_id, ttl_secs))
+    }
+
+    /// Gets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_default_auto_delete_time(&self) -> Result<i32, ClientError> {
+        delegate_req_result!(self, get_default_auto_delete_time())
+    }
+
+    /// Sets the global default auto-delete TTL (seconds).
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_default_auto_delete_time(&self, ttl_secs: i32) -> Result<(), ClientError> {
+        delegate_req_result!(self, set_default_auto_delete_time(ttl_secs))
+    }
+
+    /// Gets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_account_ttl_days(&self) -> Result<i32, ClientError> {
+        delegate_req_result!(self, get_account_ttl_days())
+    }
+
+    /// Sets the account self-destruct inactivity period in days.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn set_account_ttl_days(&self, days: i32) -> Result<(), ClientError> {
+        delegate_req_result!(self, set_account_ttl_days(days))
+    }
+
+    /// Lists users who read `message_id` in `chat_id`.
+    #[cfg(feature = "timed-ttl")]
+    pub async fn get_message_read_participants(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ReadParticipant>, ClientError> {
+        delegate_req_result!(self, get_message_read_participants(chat_id, message_id))
+    }
+
+    /// Lists all contacts in the user's Telegram address book.
+    #[cfg(feature = "contacts")]
+    pub async fn get_contacts(&self) -> Result<Vec<tgrs_core::model::ContactRecord>, ClientError> {
+        delegate_req_result!(self, get_contacts())
+    }
+
+    /// Adds or updates a Telegram contact.
+    #[cfg(feature = "contacts")]
+    pub async fn add_contact(
+        &self,
+        user_id: Option<i64>,
+        phone: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, add_contact(user_id, phone, first_name, last_name))
+    }
+
+    /// Deletes a Telegram contact by user id.
+    #[cfg(feature = "contacts")]
+    pub async fn delete_contact(&self, user_id: i64) -> Result<(), ClientError> {
+        delegate_req_result!(self, delete_contact(user_id))
+    }
+
+    /// Shares a contact card into `to`.
+    #[cfg(feature = "contacts")]
+    pub async fn share_contact(
+        &self,
+        to: Destination,
+        contact: tgrs_core::model::MessageContact,
+    ) -> Result<MessageEntry, ClientError> {
+        delegate_req_result!(self, share_contact(to, contact))
+    }
+
+    /// Sends a scheduled message to `to`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_message(
+        &self,
+        to: Destination,
+        text: String,
+        spec: tgrs_core::model::ScheduleSpec,
+    ) -> Result<MessageEntry, ClientError> {
+        delegate_req_result!(self, send_scheduled_message(to, text, spec))
+    }
+
+    /// Lists pending scheduled messages in `chat_id`.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn get_scheduled_messages(
+        &self,
+        chat_id: i64,
+    ) -> Result<Vec<tgrs_core::model::ScheduledMessageEntry>, ClientError> {
+        delegate_req_result!(self, get_scheduled_messages(chat_id))
+    }
+
+    /// Immediately dispatches scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn send_scheduled_now(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, send_scheduled_now(chat_id, message_ids))
+    }
+
+    /// Deletes pending scheduled messages.
+    #[cfg(feature = "scheduled-messages")]
+    pub async fn delete_scheduled_messages(
+        &self,
+        chat_id: i64,
+        message_ids: Vec<i64>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, delete_scheduled_messages(chat_id, message_ids))
+    }
+
+    /// Presses a bot inline keyboard callback button and returns the bot's answer.
+    #[cfg(feature = "bot-keyboards")]
+    pub async fn get_bot_callback_answer(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        data: Vec<u8>,
+    ) -> Result<tgrs_core::model::CallbackAnswer, ClientError> {
+        delegate_req_result!(self, get_bot_callback_answer(chat_id, message_id, data))
+    }
+
+    /// Lists websites logged in via Telegram Login Widget.
+    #[cfg(feature = "extended-profile")]
+    pub async fn get_web_authorizations(
+        &self,
+    ) -> Result<Vec<tgrs_core::model::WebAuthorization>, ClientError> {
+        delegate_req_result!(self, get_web_authorizations())
+    }
+
+    /// Disconnects one connected website.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_web_authorization(&self, hash: i64) -> Result<(), ClientError> {
+        delegate_req_result!(self, reset_web_authorization(hash))
+    }
+
+    /// Disconnects all connected websites.
+    #[cfg(feature = "extended-profile")]
+    pub async fn reset_all_web_authorizations(&self) -> Result<(), ClientError> {
+        delegate_req_result!(self, reset_all_web_authorizations())
+    }
+
+    /// Updates or clears the logged-in user's birthday.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_birthday(
+        &self,
+        birthday: Option<tgrs_core::model::Birthdate>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, update_birthday(birthday))
+    }
+
+    /// Links or unlinks a personal channel on the user's profile.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_personal_channel(
+        &self,
+        channel_id: Option<i64>,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, update_personal_channel(channel_id))
+    }
+
+    /// Sets or clears the user's profile accent color.
+    #[cfg(feature = "extended-profile")]
+    pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), ClientError> {
+        delegate_req_result!(self, update_profile_color(color_id))
+    }
+
+    /// Lists cloud themes installed or available on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn get_cloud_themes(&self) -> Result<Vec<tgrs_core::model::CloudTheme>, ClientError> {
+        delegate_req_result!(self, get_cloud_themes())
+    }
+
+    /// Installs a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, install_cloud_theme(id, access_hash, is_dark))
+    }
+
+    /// Creates a new Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        delegate_req_result!(self, create_cloud_theme(draft))
+    }
+
+    /// Updates an existing Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        delegate_req_result!(self, update_cloud_theme(id, access_hash, draft))
+    }
+
+    /// Saves or unsaves a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, save_cloud_theme(id, access_hash, unsave))
+    }
 }
 
 #[derive(Debug, Clone)]

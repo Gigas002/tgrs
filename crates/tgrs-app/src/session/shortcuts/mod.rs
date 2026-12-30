@@ -8,7 +8,8 @@ use super::{Action, Open};
 
 /// Every shortcut: its chord, as [`chord`] writes it, and what it does.
 pub fn shortcuts() -> Vec<(&'static str, Action)> {
-    vec![
+    #[allow(unused_mut)]
+    let mut list = vec![
         ("escape", Action::Dismiss),
         ("ctrl-c", Action::CopySelected),
         ("ctrl-f", Action::Open(Open::SearchMessages)),
@@ -36,7 +37,12 @@ pub fn shortcuts() -> Vec<(&'static str, Action)> {
         ("ctrl-r", Action::MarkOpenChatRead),
         ("ctrl-q", Action::Quit),
         ("ctrl-w", Action::Quit),
-    ]
+    ];
+    #[cfg(feature = "contacts")]
+    list.push(("ctrl-j", Action::Open(Open::Contacts)));
+    #[cfg(feature = "scheduled-messages")]
+    list.push(("ctrl-s", Action::StashComposer));
+    list
 }
 
 /// What the shortcut `chord` does, if there is one.

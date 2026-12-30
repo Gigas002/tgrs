@@ -255,7 +255,7 @@ impl Authenticator for ChannelAuthenticator {
 }
 
 /// Renders a crisp high-DPI PNG of `code` (4-module white quiet zone, `#0E1621` modules).
-fn render_qr_png(code: &QrCode) -> Vec<u8> {
+pub(crate) fn render_qr_png(code: &QrCode) -> Vec<u8> {
     #[cfg(feature = "media-preview")]
     {
         let width = code.width();

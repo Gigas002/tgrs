@@ -916,3 +916,25 @@ during large downloads), or rewriting all raw TL calls in the same PR (large ris
 highlighting across `tgrs-rune`, `tgrs-gpui`, and `tgrs-ratatui`, and matches `tdesktop` muscle
 memory for `Ctrl+K`. **Alternatives**: adding `syntect` (large binary/compile footprint and
 Oniguruma/regex deps) or giving link-insert a non-standard chord.
+
+## 2026-12-30 Milestone 5 opt-in features (`#49`–`#53`, `#75`) and `tgrs-tdesktop-theme` crate
+
+**Decision** (the user, QA selector):
+- Every Milestone 5 feature is **off by default** behind its own granular Cargo feature wired across
+  `tgrs-engine`, `tgrs-tdlib`, `tgrs-client`, `tgrs-app`, and all four frontends: `timed-ttl` (`#49`),
+  `contacts` (`#50`), `scheduled-messages` (`#51`), `bot-keyboards` (`#52`), `extended-profile`
+  (`#53`), and `tdesktop-theme` (`#75`).
+- **Supersedes the 2026-12-28 decision rejecting `.tdesktop-theme` / `.tdesktop-palette` support**:
+  Telegram Desktop theme import/export and Cloud Themes (`account.getThemes`, `installTheme`,
+  `createTheme`, `updateTheme`, `saveTheme`) now live in a dedicated `#![forbid(unsafe_code)]`
+  workspace crate `crates/tgrs-tdesktop-theme` enabled only when `--features tdesktop-theme` is
+  passed. It implements a zero-panic `.tdesktop-palette` parser/serializer (with alias-cycle
+  detection) and a bounded Store/Deflate ZIP reader/writer on `flate2` (already in `Cargo.lock`,
+  enforcing max 32 entries, max 16 MiB total uncompressed, max 1 MiB palette, path-traversal and
+  CRC-32 checks against zip bombs), mapping bidirectionally onto `tgrs`'s `theme.toml`.
+
+**Why**: preserves minimal default binary size and attack surface while allowing users who opt in to
+share/edit official Telegram Desktop & Cloud themes and enable contacts, scheduling, bot keyboards,
+TTL controls, and extended profile tools without pulling in the heavy `zip` crate family.
+**Alternatives**: bundling `zip` crate (new transitive deps/advisories) or enabling M5 features by
+default (contradicts the milestone's opt-in contract).

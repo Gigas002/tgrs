@@ -24,6 +24,36 @@ sponsored-messages = [
     "tgrs-tdlib?/sponsored-messages",
     "tgrs-engine?/sponsored-messages",
 ]
+# Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
+timed-ttl = [
+    "tgrs-tdlib?/timed-ttl",
+    "tgrs-engine?/timed-ttl",
+]
+# Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
+contacts = [
+    "tgrs-tdlib?/contacts",
+    "tgrs-engine?/contacts",
+]
+# Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
+scheduled-messages = [
+    "tgrs-tdlib?/scheduled-messages",
+    "tgrs-engine?/scheduled-messages",
+]
+# Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
+bot-keyboards = [
+    "tgrs-tdlib?/bot-keyboards",
+    "tgrs-engine?/bot-keyboards",
+]
+# Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
+extended-profile = [
+    "tgrs-tdlib?/extended-profile",
+    "tgrs-engine?/extended-profile",
+]
+# Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
+tdesktop-theme = [
+    "tgrs-tdlib?/tdesktop-theme",
+    "tgrs-engine?/tdesktop-theme",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.4" }

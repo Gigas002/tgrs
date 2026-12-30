@@ -16,6 +16,18 @@ turso = ["dep:turso"]
 sponsored-messages = []
 # Enable SHA-256 verified Telegram CDN file downloads (`upload.File::CdnRedirect`).
 cdn = ["grammers-client/cdn", "grammers-crypto/cdn"]
+# Opt-in timed mute, auto-delete TTLs, account self-destruct TTL, and message read-by list (#49).
+timed-ttl = []
+# Opt-in contacts book modal, add/delete/share contacts, and contact cards (#50).
+contacts = []
+# Opt-in scheduled messages (date/time & send-when-online) and local message stash (#51).
+scheduled-messages = []
+# Opt-in bot inline keyboards, custom reply keyboards, callback answers, and /start CTA (#52).
+bot-keyboards = []
+# Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
+extended-profile = []
+# Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
+tdesktop-theme = []
 
 [dependencies]
 base64.workspace = true

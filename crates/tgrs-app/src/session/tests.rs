@@ -1072,3 +1072,430 @@ fn composer_autocomplete_link_preview_send_shortcut_and_send_as_polish_work() {
             if paths == &vec!["/tmp/b.jpg".to_owned(), "/tmp/a.jpg".to_owned()]
     ));
 }
+
+#[cfg(feature = "timed-ttl")]
+#[test]
+fn timed_ttl_feature_wires_mute_auto_delete_account_ttl_and_seen_by() {
+    let mut h = Harness::new();
+
+    // Chat TimedMute & AutoDelete pickers.
+    h.act(Action::Chat(ChatOp::TimedMute, CHAT_ALICE));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 5);
+    let fx = h.act(d.rows[0].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::MuteChatFor {
+            chat_id: CHAT_ALICE,
+            duration_secs: 3_600,
+        }]
+    ));
+
+    h.act(Action::Chat(ChatOp::AutoDelete, CHAT_ALICE));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 4);
+    let fx = h.act(d.rows[1].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SetChatAutoDelete {
+            chat_id: CHAT_ALICE,
+            ttl_secs: 86_400,
+        }]
+    ));
+
+    // Global TTL & Account Self-Destruct settings.
+    let fx = h.act(Action::Open(Open::TtlSettings));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadTtlSettings]
+    ));
+    h.act(Action::Backend(BackendEvent::TtlSettingsLoaded {
+        default_auto_delete_secs: 86_400,
+        account_ttl_days: 365,
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 10);
+
+    // Message Seen-By list.
+    let fx = h.act(Action::Message(MessageOp::SeenBy, 3));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadReadParticipants {
+            chat_id: CHAT_ALICE,
+            message_id: 3,
+        }]
+    ));
+    h.act(Action::Backend(BackendEvent::ReadParticipantsLoaded {
+        chat_id: CHAT_ALICE,
+        message_id: 3,
+        participants: vec![tgrs_core::model::ReadParticipant {
+            user_id: CHAT_ALICE,
+            read_date: 1_797_314_500,
+        }],
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+}
+
+#[cfg(feature = "contacts")]
+#[test]
+fn contacts_book_filters_adds_shares_and_binds_ctrl_j() {
+    let mut h = Harness::new();
+
+    // Ctrl+J opens the Contacts modal.
+    assert_eq!(
+        crate::session::shortcuts::shortcut("ctrl-j"),
+        Some(Action::Open(Open::Contacts))
+    );
+    let fx = h.act(Action::Open(Open::Contacts));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadContacts]
+    ));
+
+    h.act(Action::Backend(BackendEvent::ContactsLoaded(vec![
+        tgrs_core::model::ContactRecord {
+            user_id: CHAT_ALICE,
+            first_name: "Alice".to_owned(),
+            last_name: "Smith".to_owned(),
+            phone_number: "+15550101".to_owned(),
+            username: "alice".to_owned(),
+            is_online: true,
+        },
+        tgrs_core::model::ContactRecord {
+            user_id: 999,
+            first_name: "Bob".to_owned(),
+            last_name: String::new(),
+            phone_number: "+15550202".to_owned(),
+            username: "bob".to_owned(),
+            is_online: false,
+        },
+    ])));
+
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 2);
+
+    // Filter down to Alice.
+    h.act(Action::SetOverlayInput("alice".to_owned()));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    assert_eq!(d.rows[0].title, "Alice Smith");
+    // Side button 0 shares the contact card into the open chat.
+    let fx = h.act(d.rows[0].sides[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ShareContact {
+            chat_id: CHAT_ALICE,
+            ..
+        }]
+    ));
+
+    // Add Contact overlay parses "First Last +phone" and sends AddContact.
+    h.act(Action::Open(Open::AddContact));
+    h.act(Action::SetOverlayInput(
+        "Carol Danvers +15550303".to_owned(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::AddContact {
+            user_id: 0,
+            phone,
+            first_name,
+            last_name,
+        }] if phone == "+15550303" && first_name == "Carol" && last_name == "Danvers"
+    ));
+}
+
+#[cfg(feature = "scheduled-messages")]
+#[test]
+fn scheduled_messages_prompt_list_and_local_stash_work() {
+    let mut h = Harness::new();
+
+    // Schedule prompt parses "+15m" and emits SendScheduledMessage.
+    h.act(Action::SetComposerText("Deploy at 10:15".to_owned()));
+    h.act(Action::Open(Open::SchedulePrompt));
+    h.act(Action::SetOverlayInput("+15m".to_owned()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendScheduledMessage {
+            chat_id: CHAT_ALICE,
+            text,
+            spec: tgrs_core::model::ScheduleSpec::At(_),
+        }] if text == "Deploy at 10:15"
+    ));
+    assert!(h.session.composer.text.is_empty());
+
+    // ScheduledMessages drawer lists items with Send now & Delete side buttons.
+    let fx = h.act(Action::Open(Open::ScheduledMessages));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadScheduledMessages(CHAT_ALICE)]
+    ));
+    h.act(Action::Backend(BackendEvent::ScheduledMessagesLoaded {
+        chat_id: CHAT_ALICE,
+        messages: vec![tgrs_core::model::ScheduledMessageEntry {
+            message: MessageEntry::plain(
+                77,
+                TdMessageSender::User(crate::bridge::demo::ME_ID),
+                "Queued note",
+                tgrs_core::model::SEND_WHEN_ONLINE,
+            ),
+            schedule_date: tgrs_core::model::SEND_WHEN_ONLINE,
+        }],
+    }));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    let fx = h.act(d.rows[0].sides[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendScheduledNow {
+            chat_id: CHAT_ALICE,
+            message_ids,
+        }] if message_ids == &[77]
+    ));
+
+    // Ctrl+S stashes composer text locally and restores it from the Stash drawer.
+    assert_eq!(
+        crate::session::shortcuts::shortcut("ctrl-s"),
+        Some(Action::StashComposer)
+    );
+    h.act(Action::SetComposerText("Draft to stash".to_owned()));
+    h.act(Action::StashComposer);
+    assert!(h.session.composer.text.is_empty());
+    h.act(Action::Open(Open::Stash));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    h.act(d.rows[0].action.clone().unwrap());
+    assert_eq!(h.session.composer.text, "Draft to stash");
+}
+
+#[cfg(feature = "bot-keyboards")]
+#[test]
+fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
+    use tgrs_core::model::{CallbackAnswer, InlineButton, InlineButtonAction, ReplyMarkup};
+    let mut h = Harness::new();
+
+    // Attach an inline keyboard to message 4 and verify MessageVm exposes it.
+    let kb_msg = MessageEntry::plain(
+        900,
+        TdMessageSender::User(CHAT_ALICE),
+        "Pick an option",
+        1_700_000_000,
+    )
+    .with_reply_markup(Some(ReplyMarkup::InlineKeyboard(vec![vec![
+        InlineButton {
+            text: "Approve".to_owned(),
+            action: InlineButtonAction::Callback(b"approve:1".to_vec()),
+        },
+        InlineButton {
+            text: "Copy".to_owned(),
+            action: InlineButtonAction::CopyText("CODE123".to_owned()),
+        },
+        InlineButton {
+            text: "Open".to_owned(),
+            action: InlineButtonAction::Url("https://telegram.org".to_owned()),
+        },
+    ]])));
+    let last_msg = h.session.message_vm(&kb_msg, false, true, false);
+    assert_eq!(last_msg.inline_keyboard[0].len(), 3);
+    h.session.timeline.messages.push(kb_msg);
+
+    // Pressing Callback emits PressBotCallback and BotCallbackAnswered shows status + opens URL.
+    let fx = h.act(Action::PressInlineButton {
+        message_id: 900,
+        action: InlineButtonAction::Callback(b"approve:1".to_vec()),
+    });
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::PressBotCallback {
+            chat_id: CHAT_ALICE,
+            message_id: 900,
+            data,
+        }] if data == b"approve:1"
+    ));
+    let fx = h.act(Action::Backend(BackendEvent::BotCallbackAnswered(
+        CallbackAnswer {
+            message: Some("Approved!".to_owned()),
+            alert: false,
+            url: Some("https://example.com".to_owned()),
+        },
+    )));
+    assert_eq!(h.session.status.as_ref().unwrap().text, "Approved!");
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::OpenUrl(u)] if u == "https://example.com"
+    ));
+
+    // Pressing CopyText copies to clipboard.
+    let fx = h.act(Action::PressInlineButton {
+        message_id: 900,
+        action: InlineButtonAction::CopyText("CODE123".to_owned()),
+    });
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CopyText(t)] if t == "CODE123"
+    ));
+
+    // One-time ReplyKeyboard appears in ComposerVm and dismisses after pressing a button.
+    let rkb_msg = MessageEntry::plain(
+        901,
+        TdMessageSender::User(CHAT_ALICE),
+        "Choose reply",
+        1_700_000_010,
+    )
+    .with_reply_markup(Some(ReplyMarkup::ReplyKeyboard {
+        rows: vec![vec!["Yes".to_owned(), "No".to_owned()]],
+        one_time: true,
+        placeholder: String::new(),
+    }));
+    h.session.timeline.messages.push(rkb_msg);
+    assert_eq!(
+        h.session.composer_vm().reply_keyboard,
+        Some(vec![vec!["Yes".to_owned(), "No".to_owned()]])
+    );
+    let fx = h.act(Action::SendReplyKeyboardButton("Yes".to_owned()));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { text, .. }] if text == "Yes"
+    ));
+    assert!(h.session.composer_vm().reply_keyboard.is_none());
+
+    // BotStart sends /start.
+    let fx = h.act(Action::BotStart);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::SendMessage { text, .. }] if text == "/start"
+    ));
+}
+
+#[cfg(feature = "extended-profile")]
+#[test]
+fn extended_profile_web_sessions_qr_birthday_accent_and_phone_mask_work() {
+    let mut h = Harness::new();
+
+    // Web sessions drawer loads, lists, and disconnects.
+    let fx = h.act(Action::Open(Open::WebSessions));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadWebSessions]
+    ));
+    h.act(Action::Backend(BackendEvent::WebSessionsLoaded(vec![
+        tgrs_core::model::WebAuthorization {
+            hash: 99,
+            domain: "fragment.com".to_owned(),
+            browser: "Firefox".to_owned(),
+            platform: "Linux".to_owned(),
+            region: "JP".to_owned(),
+            date_active: 1_700_000_000,
+        },
+    ])));
+    let d = h.session.drawer_vm().unwrap();
+    assert_eq!(d.rows.len(), 1);
+    let fx = h.act(d.rows[0].sides[0].action.clone());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::DisconnectWebSession(99)]
+    ));
+
+    // Profile QR drawer generates non-empty QR lines and copy action.
+    h.act(Action::Open(Open::ProfileQr(CHAT_ALICE)));
+    let d = h.session.drawer_vm().unwrap();
+    assert!(!d.lines.is_empty());
+    assert!(!d.subtitle.is_empty());
+
+    // Extended profile editor parses birthday and dispatches UpdateBirthday.
+    h.act(Action::Open(Open::ExtendedProfileEditor));
+    h.act(Action::SetOverlayInput("15.08.1994".to_owned()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::UpdateBirthday(Some(b))] if b.day == 15 && b.month == 8 && b.year == Some(1994)
+    ));
+
+    // Hide phone number toggle flips state.
+    assert!(!h.session.hide_phone_number);
+    h.act(Action::ToggleHidePhoneNumber);
+    assert!(h.session.hide_phone_number);
+}
+
+#[cfg(feature = "tdesktop-theme")]
+#[test]
+fn cloud_themes_editor_and_tdesktop_theme_import_export_work() {
+    let mut h = Harness::new();
+
+    // Open CloudThemes loads themes and shows import/export + theme rows.
+    let fx = h.act(Action::Open(Open::CloudThemes));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadCloudThemes]
+    ));
+    h.act(Action::Backend(BackendEvent::CloudThemesLoaded(vec![
+        tgrs_core::model::CloudTheme {
+            id: 7,
+            access_hash: 77,
+            slug: "ocean".to_owned(),
+            title: "Ocean".to_owned(),
+            accent_color: 0x0052_88c1,
+            is_default: false,
+            is_dark: true,
+        },
+    ])));
+    let d = h.session.drawer_vm().unwrap();
+    // 2 rows for import/export + 1 cloud theme row.
+    assert_eq!(d.rows.len(), 3);
+    // Clicking the cloud theme installs it.
+    let fx = h.act(d.rows[2].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::InstallCloudTheme {
+            id: 7,
+            access_hash: 77,
+            is_dark: true,
+        }]
+    ));
+
+    // CloudThemeEditor creates a new theme from "Title #accent #out dark".
+    h.act(Action::Open(Open::CloudThemeEditor(None)));
+    h.act(Action::SetOverlayInput(
+        "Midnight #5288c1 #2b5278 dark".to_owned(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CreateCloudTheme(draft)]
+            if draft.title == "Midnight"
+                && draft.accent_color == 0x0052_88c1
+                && draft.out_color == 0x002b_5278
+                && draft.is_dark
+    ));
+
+    // CloudThemeEditor updates an existing theme.
+    h.act(Action::Open(Open::CloudThemeEditor(Some((
+        7,
+        77,
+        "Ocean #5288c1 dark".to_owned(),
+    )))));
+    h.act(Action::SetOverlayInput("Ocean v2 #6ab3f3 dark".to_owned()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::UpdateCloudTheme {
+            id: 7,
+            access_hash: 77,
+            draft,
+        }] if draft.title == "Ocean v2" && draft.accent_color == 0x006a_b3f3
+    ));
+
+    // ImportTdesktopTheme submits ImportTdesktopTheme command.
+    h.act(Action::Open(Open::ImportTdesktopTheme));
+    h.act(Action::SetOverlayInput(
+        "/tmp/custom.tdesktop-theme".to_owned(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ImportTdesktopTheme(p)] if p == "/tmp/custom.tdesktop-theme"
+    ));
+}
