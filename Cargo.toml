@@ -178,6 +178,8 @@ wl-clipboard-rs = "0.9"
 # Between releases, for a renderer that `imaging_vello_gpu` 0.0.4 fits: 0.5 is too old.
 # Back to crates.io with 0.6
 xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d" }
+# Only for tests: its harness, without the default features
+masonry = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
 masonry_winit = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
 imaging_vello_gpu = "0.0.4"
 

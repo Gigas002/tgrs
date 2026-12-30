@@ -1022,3 +1022,14 @@ default is another token follows it, so a theme that changes only that one keeps
 
 **Alternatives**: one switch for all of a screen, which can't be mixed; checks for the base's
 name, which would make the built-in theme something nobody else can write.
+
+## 2026-12-31 Masonry's test harness for the screens of `tgrs-xilem` (`#81`)
+
+**Decision**: the tests of `tgrs-xilem` lay out the whole app in Masonry's own harness
+(`masonry` with its `testing` feature, a dev-dependency from the same commit as `xilem`), and
+type and click through it. **Why**: that text stays inside of what it is in, or that a password
+isn't readable, can only be seen in the widgets; `tgrs-rune` is tested the same way, in Rune's
+headless runtime. The harness's text is in a font that comes with it, so a test sees the same on
+every system. **Alternatives**: only testing the functions under the views (they had none of
+the bugs), screenshots (another font moves them). **Cost**: `masonry_testing`, `oxipng` and
+`libdeflate` (which needs a C compiler) when the tests are built; nothing in the program.

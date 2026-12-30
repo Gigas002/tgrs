@@ -8,6 +8,8 @@ mod cli;
 mod run;
 mod screens;
 mod state;
+#[cfg(test)]
+mod test_support;
 mod theme;
 
 use std::{process::ExitCode, sync::Arc};

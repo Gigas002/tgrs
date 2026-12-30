@@ -1,0 +1,217 @@
+//! The screens in a window that is only laid out, for tests: the mouse and the keys go through
+//! Masonry, and what is shown is read back from its widgets. All text is in Masonry's own font
+//! for tests, whichever the system has.
+
+use std::{
+    ffi::OsString,
+    fmt::Debug,
+    sync::{Arc, mpsc::channel},
+};
+
+use tgrs_app::{
+    bridge::{AuthPrompt, BackendCommand, BackendEvent},
+    session::Action,
+    settings::{SharedCliOverrides, SharedSettings},
+};
+use tgrs_client::store::Store;
+use tgrs_xilem_ui::tokens::default_properties;
+use tokio::{
+    runtime::Runtime,
+    sync::mpsc::{UnboundedReceiver, unbounded_channel},
+};
+use xilem::{
+    AnyWidgetView, ViewCtx, WidgetView,
+    core::{
+        DynMessage, MessageCtx, MessageResult, ProxyError, RawProxy, SendMessage, View, ViewId,
+        ViewPathTracker,
+    },
+    dpi::LogicalSize,
+    masonry::{
+        core::{Widget, WidgetRef},
+        kurbo::{Point, Rect},
+        testing::{TestHarness, TestHarnessParams},
+        widgets::{Label, Passthrough, TextArea},
+    },
+};
+
+use crate::{
+    screens::app_logic,
+    state::{AppState, Outgoing},
+};
+
+type Root = Box<AnyWidgetView<AppState>>;
+type RootState = <Root as View<AppState, (), ViewCtx>>::ViewState;
+
+/// The window's size.
+const SIZE: (u32, u32) = (1280, 800);
+
+/// Nothing of the tests runs beside them.
+#[derive(Debug)]
+struct NoProxy;
+
+impl RawProxy for NoProxy {
+    fn send_message(&self, _: Arc<[ViewId]>, message: SendMessage) -> Result<(), ProxyError> {
+        Err(ProxyError::DriverFinished(message))
+    }
+
+    fn dyn_debug(&self) -> &dyn Debug {
+        self
+    }
+}
+
+/// The app without a backend.
+pub(crate) struct Window {
+    pub(crate) state: AppState,
+    view: Root,
+    view_state: RootState,
+    ctx: ViewCtx,
+    harness: TestHarness<Passthrough>,
+    asked: UnboundedReceiver<Outgoing>,
+}
+
+impl Window {
+    /// The window while the backend asks `prompt` of who signs in.
+    pub(crate) fn signing_in(prompt: AuthPrompt) -> Self {
+        let mut window = Self::new();
+        window.act(Action::Backend(BackendEvent::AuthPrompt(prompt)));
+        window
+    }
+
+    /// The window just after it opened.
+    pub(crate) fn new() -> Self {
+        let dir = if cfg!(windows) {
+            "C:/nonexistent"
+        } else {
+            "/nonexistent"
+        };
+        let home = |name: &str| (name == "HOME").then(|| OsString::from(dir));
+        let settings = SharedSettings::resolve(SharedCliOverrides::default(), &home).unwrap();
+        let (commands, _) = unbounded_channel();
+        let ((_, events), (_, pressed), (_, themes)) = (
+            unbounded_channel(),
+            unbounded_channel(),
+            unbounded_channel(),
+        );
+        // Those of the system stay there
+        let (fonts, _) = channel();
+        let store = Arc::new(Store::default());
+        let backend = (commands, events);
+        let mut state = AppState::new(settings, store, backend, pressed, themes, fonts);
+        let asked = state.backend.take().unwrap().requests;
+        // Or else Masonry writes a log to a file; the first test has set it for all
+        let _ = tracing::subscriber::set_global_default(tracing::subscriber::NoSubscriber::new());
+        let runtime = Arc::new(Runtime::new().unwrap());
+        let mut ctx = ViewCtx::new(Arc::new(NoProxy), runtime);
+        let view = app_logic(&mut state).boxed();
+        let (root, view_state) = view.build(&mut ctx, &mut state);
+        let size = LogicalSize::new(SIZE.0, SIZE.1);
+        let params = TestHarnessParams::default().with_size(size);
+        let properties = default_properties(state.theme);
+        let harness = TestHarness::create_with(properties, root.new_widget, params);
+        Self {
+            state,
+            view,
+            view_state,
+            ctx,
+            harness,
+            asked,
+        }
+    }
+
+    /// Something happens in the session.
+    pub(crate) fn act(&mut self, action: Action) {
+        self.state.dispatch(action);
+        self.rebuild();
+        self.settle();
+    }
+
+    fn rebuild(&mut self) {
+        let next = app_logic(&mut self.state).boxed();
+        self.harness.edit_root_widget(|mut root| {
+            self.ctx.reset_changed_props();
+            self.ctx.reset_changed_transforms();
+            next.rebuild(
+                &self.view,
+                &mut self.view_state,
+                &mut self.ctx,
+                root.reborrow_mut(),
+                &mut self.state,
+            );
+        });
+        self.view = next;
+    }
+
+    /// Hands the widgets' actions to the views, until there are no more.
+    fn settle(&mut self) {
+        while let Some((action, widget)) = self.harness.pop_action_erased() {
+            let Some(path) = self.ctx.get_id_path(widget).cloned() else {
+                continue;
+            };
+            let environment = std::mem::take(self.ctx.environment());
+            let mut message = MessageCtx::new(environment, path, DynMessage(action));
+            let result = self.harness.edit_root_widget(|root| {
+                self.view
+                    .message(&mut self.view_state, &mut message, root, &mut self.state)
+            });
+            let (environment, _, _) = message.finish();
+            *self.ctx.environment() = environment;
+            if matches!(result, MessageResult::Action(())) {
+                self.rebuild();
+            }
+        }
+    }
+
+    /// Types `text` where the focus is.
+    pub(crate) fn types(&mut self, text: &str) {
+        self.harness.keyboard_type_chars(text);
+        self.settle();
+    }
+
+    /// Clicks in the middle of what says `text`.
+    pub(crate) fn clicks(&mut self, text: &str) {
+        let place = self.place(text);
+        let place = place.unwrap_or_else(|| panic!("{text:?} isn't in {:#?}", self.texts()));
+        self.harness.mouse_move(place.center());
+        self.harness.mouse_button_press(None);
+        self.harness.mouse_button_release(None);
+        self.settle();
+    }
+
+    /// Everything that can be read, and where it is.
+    pub(crate) fn texts(&self) -> Vec<(String, Rect)> {
+        fn add(texts: &mut Vec<(String, Rect)>, widget: &WidgetRef<'_, dyn Widget>) {
+            if widget.ctx().is_stashed() {
+                return;
+            }
+            let reads = widget.downcast::<Label>().is_some()
+                || widget.downcast::<TextArea<true>>().is_some();
+            if reads && let Some(text) = widget.get_debug_text() {
+                let size = widget.ctx().border_box().size();
+                let corner = widget.ctx().to_window(Point::ORIGIN);
+                texts.push((text, Rect::from_origin_size(corner, size)));
+            }
+            for child in widget.children() {
+                add(texts, &child);
+            }
+        }
+        let mut texts = Vec::new();
+        add(&mut texts, &self.harness.root_widget().as_dyn());
+        texts
+    }
+
+    /// Where the first thing is that says `text`, alone or in more.
+    pub(crate) fn place(&self, text: &str) -> Option<Rect> {
+        let mut texts = self.texts().into_iter();
+        texts.find_map(|(says, place)| says.contains(text).then_some(place))
+    }
+
+    /// What was asked of the backend since the last time.
+    pub(crate) fn asked(&mut self) -> Vec<BackendCommand> {
+        std::iter::from_fn(|| self.asked.try_recv().ok())
+            .filter_map(|asked| match asked {
+                Outgoing::Command(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+}

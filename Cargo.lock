@@ -4950,6 +4950,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "libdeflate-sys"
+version = "1.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1be553e65dd566bc924b53a099b6ada959e724965b3599d4414f8e472ef393a0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "libdeflater"
+version = "1.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5820a4ffd7233da18345b0e2e3566baaf126e05ca6a373036dd21299427ef6c9"
+dependencies = [
+ "libdeflate-sys",
+]
+
+[[package]]
 name = "libfuzzer-sys"
 version = "0.4.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5290,6 +5308,7 @@ dependencies = [
  "accesskit 0.25.2",
  "linebender_include_doc_path",
  "masonry_core",
+ "masonry_testing",
  "resvg 0.47.0",
  "smallvec",
  "tracing",
@@ -5323,6 +5342,19 @@ dependencies = [
  "ui-events",
  "understory_timing",
  "web-time",
+]
+
+[[package]]
+name = "masonry_testing"
+version = "0.5.0"
+source = "git+https://github.com/linebender/xilem?rev=e0b669396d3d613d48a0e56eefa0b98114f5f66d#e0b669396d3d613d48a0e56eefa0b98114f5f66d"
+dependencies = [
+ "accesskit_consumer 0.39.3",
+ "image",
+ "imaging_vello_cpu",
+ "masonry_core",
+ "oxipng",
+ "tracing",
 ]
 
 [[package]]
@@ -6505,6 +6537,20 @@ name = "owo-colors"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1b04fb49957986fdce4d6ee7a65027d55d4b6d2265e5848bbb507b58ccfdb6f"
+
+[[package]]
+name = "oxipng"
+version = "9.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26c613f0f566526a647c7473f6a8556dbce22c91b13485ee4b4ec7ab648e4973"
+dependencies = [
+ "bitvec",
+ "indexmap 2.15.0",
+ "libdeflater",
+ "log",
+ "rgb",
+ "rustc-hash 2.1.5",
+]
 
 [[package]]
 name = "pack1"
@@ -9941,6 +9987,7 @@ dependencies = [
  "clap",
  "image",
  "imaging_vello_gpu",
+ "masonry",
  "masonry_winit",
  "tempfile",
  "tgrs-app",
@@ -9949,6 +9996,7 @@ dependencies = [
  "tgrs-i18n",
  "tgrs-xilem-ui",
  "tokio",
+ "tracing",
  "xilem",
 ]
 

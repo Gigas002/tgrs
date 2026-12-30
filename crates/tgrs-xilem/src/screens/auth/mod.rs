@@ -211,3 +211,6 @@ fn country_picker(
     .gap(Length::px(theme.spacing.xs))
     .width(Dim::Stretch)
 }
+
+#[cfg(test)]
+mod tests;
