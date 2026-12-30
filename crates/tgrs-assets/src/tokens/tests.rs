@@ -178,7 +178,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "toast.",
                 "unreadBar.",
             ];
-            let last = ["field.cell", "field.error", "qr.", "signIn.", "surface.dim"];
+            let last = ["field.cell", "field.error", "signIn.", "surface.dim"];
             let missing = match design {
                 "tgrs-rune-ui" => [].as_slice(),
                 "tgrs-gpui-ui" => &[later.as_slice()],

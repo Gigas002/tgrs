@@ -8,6 +8,8 @@ pub mod divider;
 pub mod label;
 pub mod message_text;
 pub mod picture;
+pub mod qr_code;
+pub mod spinner;
 pub mod status_banner;
 pub mod tab;
 pub mod text_box;

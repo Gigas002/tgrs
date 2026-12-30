@@ -6,14 +6,13 @@ use tgrs_app::session::{
     view_model::auth::{AuthVm, CountryPickerVm},
 };
 use tgrs_assets::Icon;
-use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         button::{svg_icon_button, text_button},
         label::{breakable, heading_label, label, muted_paragraph},
         text_box::Look,
     },
-    icons::{qr_code_card, svg_icon},
+    icons::svg_icon,
     tokens::Theme,
 };
 use xilem::{
@@ -29,7 +28,7 @@ use xilem::{
     view::{FlexExt, button, flex_col, flex_row, portal, sized_box},
 };
 
-use super::{Any, fields::text_field};
+use super::{Any, fields::text_field, qr};
 use crate::state::AppState;
 
 pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
@@ -37,7 +36,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
     let qr = vm
         .qr
         .as_ref()
-        .map(|qr| (state.qr_tree(qr), qr.link().to_owned()));
+        .map(|code| (qr::code(state, Some(code)), code.link().to_owned()));
     let field = main_field(state, &vm);
     let second = vm.show_secondary.then(|| {
         text_field(
@@ -75,13 +74,11 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
                 s.dispatch(Action::AuthStart);
             })
         }),
-        qr.map(|(tree, link)| {
+        qr.map(|(code, link)| {
             flex_col((
-                tree.map(|tree| {
-                    flex_row((qr_code_card(tree, 240.0, t!("gui-qr-code")),))
-                        .main_axis_alignment(MainAxisAlignment::Center)
-                        .width(Dim::Stretch)
-                }),
+                flex_row((code,))
+                    .main_axis_alignment(MainAxisAlignment::Center)
+                    .width(Dim::Stretch),
                 muted_paragraph(breakable(&link), theme),
             ))
             .cross_axis_alignment(CrossAxisAlignment::Center)

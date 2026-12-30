@@ -25,7 +25,7 @@ use tgrs_xilem_ui::{
         text_box::Look,
     },
     classes::ClassExt,
-    icons::{qr_code_card, svg_icon},
+    icons::svg_icon,
     molecules::{action_row::action_row, modal_shell::modal_shell},
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::{Control, Theme},
@@ -43,7 +43,7 @@ use xilem::{
     view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box, zstack},
 };
 
-use super::{Any, fields::text_field};
+use super::{Any, fields::text_field, qr};
 use crate::state::AppState;
 
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
@@ -346,8 +346,8 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         .gap(Length::px(4.0))
     });
     let tabs = (!d.tabs.is_empty()).then(|| chips(d.tabs, wide, theme));
-    let qr = d.qr.and_then(|qr| state.qr_tree(&qr)).map(|tree| {
-        flex_row((qr_code_card(tree, 240.0, t!("gui-qr-code")),))
+    let qr = d.qr.map(|qr| {
+        flex_row((qr::code(state, Some(&qr)),))
             .main_axis_alignment(MainAxisAlignment::Center)
             .width(Dim::Stretch)
     });

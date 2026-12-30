@@ -6,6 +6,7 @@ mod buttons;
 pub mod chat;
 mod fields;
 pub mod overlays;
+mod qr;
 pub mod sidebar;
 
 use tgrs_app::{

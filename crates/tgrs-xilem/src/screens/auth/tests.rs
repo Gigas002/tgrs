@@ -19,12 +19,18 @@ fn a_name_is_typed_and_sent() {
     assert_eq!(name, "Ann");
 }
 
+/// The step that shows a QR code.
+fn code() -> AuthPrompt {
+    AuthPrompt::QrCode {
+        link: "tg://login?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA".to_owned(),
+    }
+}
+
 #[test]
 fn everything_said_on_the_card_is_inside_of_it() {
-    let link = "tg://login?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA".to_owned();
     for prompt in [
         AuthPrompt::Login,
-        AuthPrompt::QrCode { link },
+        code(),
         AuthPrompt::EmailAddress,
         AuthPrompt::Password,
         AuthPrompt::Registration,
@@ -98,4 +104,14 @@ fn a_field_over_a_line_says_above_what_it_is_for() {
     assert_eq!(window.state.session.auth.secondary, "Lee");
     let (above, typed) = (place(&window, "Last name"), place(&window, "Lee"));
     assert!(above.y1 < typed.center().y);
+}
+
+#[test]
+fn a_code_is_as_large_as_the_theme_wants() {
+    let mut window = Window::signing_in(code());
+    assert!(window.as_wide_as(240.0).is_some());
+    window.theme_is("[qr]\nsize = 180\nmargin = 12\nmark = true");
+    let plate = window.state.settings.theme.qr.plate(41);
+    assert_eq!((plate.picture, plate.mark.is_some()), (164.0, true));
+    assert!(window.as_wide_as(188.0).is_some());
 }

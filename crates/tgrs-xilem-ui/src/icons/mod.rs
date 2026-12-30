@@ -83,26 +83,5 @@ pub fn parse_svg_tree(markup: &str) -> Option<Arc<QrTree>> {
     usvg::Tree::from_str(markup, &opts).ok().map(Arc::new)
 }
 
-/// Crisp vector QR code card (white quiet-zone container with rounded corners);
-/// `alt_text` says what it is to who can't see it.
-pub fn qr_code_card<State: 'static>(
-    tree: Arc<usvg::Tree>,
-    size_px: f64,
-    alt_text: &str,
-) -> impl WidgetView<State> + use<State> {
-    sized_box(
-        svg(tree)
-            .decorative(false)
-            .with_alt_text(alt_text)
-            .fit(ObjectFit::Contain),
-    )
-    .dims(Dimensions::new(
-        Dim::Fixed(Length::px(size_px)),
-        Dim::Fixed(Length::px(size_px)),
-    ))
-    .background_color(xilem::Color::WHITE)
-    .corner_radius(Length::px(12.0))
-}
-
 #[cfg(test)]
 mod tests;

@@ -1,9 +1,9 @@
-//! A picture behind other things.
+//! A picture behind other things, and one that stands for something.
 
-use std::{any::TypeId, marker::PhantomData};
+use std::{any::TypeId, marker::PhantomData, sync::Arc};
 
 use xilem::{
-    ImageBrush, Pod, ViewCtx, WidgetView,
+    AnyWidgetView, ImageBrush, Pod, ViewCtx, WidgetView,
     core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
     masonry::{
         accesskit::{Node, Role},
@@ -18,7 +18,10 @@ use xilem::{
     },
     peniko::Extend,
     style::Style,
+    view::{ObjectFit, image, svg},
 };
+
+use crate::icons::QrTree;
 
 #[cfg(test)]
 mod tests;
@@ -36,6 +39,30 @@ pub enum Fit {
     Tile,
     /// As big as it is, in the middle.
     Center,
+}
+
+/// The picture of a [`logo`].
+#[derive(Debug, Clone)]
+pub enum Logo {
+    /// An SVG.
+    Drawing(Arc<QrTree>),
+    /// Any other picture.
+    Pixels(ImageBrush),
+}
+
+/// All of `picture` in a square `size` wide.
+pub fn logo<State: 'static>(picture: Logo, size: f64) -> Box<AnyWidgetView<State>> {
+    let dims = (Length::px(size), Length::px(size));
+    match picture {
+        Logo::Drawing(tree) => {
+            let drawing = svg(tree).decorative(true).fit(ObjectFit::Contain);
+            drawing.dims(dims).boxed()
+        }
+        Logo::Pixels(pixels) => {
+            let pixels = image(pixels).decorative(true).fit(ObjectFit::Contain);
+            pixels.dims(dims).boxed()
+        }
+    }
 }
 
 /// What part of `area` a picture of size `picture` fills, and how the picture is moved and

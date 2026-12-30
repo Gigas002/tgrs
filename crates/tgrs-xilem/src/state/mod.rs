@@ -12,7 +12,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
     session::{
-        Action, Input, Session, SessionConfig, SystemClock,
+        Action, Input, Part, Session, SessionConfig, SystemClock,
         shortcuts::{ComposerKey, apply_composer_format, format_all},
         timeline::{TimelineChange, TimelineScroll},
         view_model::chat_list::ChatListVm,
@@ -21,7 +21,7 @@ use tgrs_app::{
     theme::watch::Change,
 };
 use tgrs_client::store::Store;
-use tgrs_xilem_ui::{icons::QrTree, tokens::Theme};
+use tgrs_xilem_ui::{atoms::picture::Logo, icons::QrTree, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{
     ImageBrush, WindowId,
@@ -34,6 +34,8 @@ use crate::theme::{Look, look};
 const PREVIEWS: (usize, usize) = (32, 12);
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
+/// What of `theme.toml` it draws that the session has to know.
+const PARTS: &[Part] = &[Part::Qr];
 
 /// What a key press found on its way to the text boxes.
 #[derive(Debug)]
@@ -57,6 +59,8 @@ pub enum Outgoing {
     Decode(PathBuf),
     /// Decode this one as it is, for the background.
     DecodeBackground(PathBuf),
+    /// Decode this one instead of the app's mark.
+    DecodeLogo(PathBuf),
 }
 
 /// What the backend task tells the app.
@@ -81,6 +85,8 @@ pub enum XEvent {
         expect(dead_code, reason = "only media-preview decodes pictures")
     )]
     Background(PathBuf, ImageBrush),
+    /// The theme's logo decoded.
+    Logo(PathBuf, Logo),
     /// A keyboard shortcut was pressed.
     Shortcut(KeyPress),
     /// Time to show an animation's next frame, and to look what is over.
@@ -145,6 +151,8 @@ pub struct AppState {
     minithumbnails: HashMap<i64, ImageBrush>,
     /// The picture behind the messages, once it is decoded.
     pub background: Option<ImageBrush>,
+    /// The picture instead of the app's mark, once it is decoded.
+    pub logo: Option<Logo>,
     qr: Option<(Qr, Arc<QrTree>)>,
 }
 
@@ -170,7 +178,8 @@ impl AppState {
         let look = look(&settings.theme);
         let _ = fonts.send(look.fonts);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
-        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
+        let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
+        let session = Session::new(store, config, Arc::new(SystemClock));
         let state = Self {
             settings,
             theme: look.theme,
@@ -200,13 +209,18 @@ impl AppState {
             preview_requested: HashSet::new(),
             minithumbnails: HashMap::new(),
             background: None,
+            logo: None,
             qr: None,
         };
-        state.ask_for_background();
+        state.ask_for_pictures();
         state
     }
 
-    fn ask_for_background(&self) {
+    /// Asks for the pictures of the theme.
+    fn ask_for_pictures(&self) {
+        if let Some(path) = &self.settings.theme.logo {
+            let _ = self.tx.send(Outgoing::DecodeLogo(path.clone()));
+        }
         if let Some(path) = &self.settings.theme.background.image {
             let _ = self.tx.send(Outgoing::DecodeBackground(path.clone()));
         }
@@ -263,7 +277,10 @@ impl AppState {
             if self.settings.theme.background.image.is_none() {
                 self.background = None;
             }
-            self.ask_for_background();
+            if self.settings.theme.logo.is_none() {
+                self.logo = None;
+            }
+            self.ask_for_pictures();
         }
     }
 
@@ -334,6 +351,11 @@ impl AppState {
             XEvent::Background(path, picture) => {
                 if self.settings.theme.background.image.as_ref() == Some(&path) {
                     self.background = Some(picture);
+                }
+            }
+            XEvent::Logo(path, picture) => {
+                if self.settings.theme.logo.as_ref() == Some(&path) {
+                    self.logo = Some(picture);
                 }
             }
             XEvent::Shortcut(KeyPress::Shortcut(action)) => self.dispatch(action),

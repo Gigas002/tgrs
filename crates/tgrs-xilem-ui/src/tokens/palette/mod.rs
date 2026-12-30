@@ -115,6 +115,8 @@ palette! {
     draft = "accent.draft",
     /// Someone online.
     online = "accent.online",
+    /// Behind the mark in the middle of a QR code, and the ring while there is none.
+    qr_mark = "qr.mark",
     /// Under a field of a form.
     field_line = "field.line",
     /// Under the field that is typed in.

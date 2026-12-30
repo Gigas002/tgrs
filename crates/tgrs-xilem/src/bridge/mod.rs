@@ -1,10 +1,9 @@
 //! The backend task: hands the shared backend's events to the app and its commands to it, and decodes pictures into Xilem
 //! [`ImageBrush`] frames off the UI thread.
 
-#[cfg(feature = "media-preview")]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use tgrs_xilem_ui::{atoms::picture::Logo, icons::parse_svg_tree};
 use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 #[cfg(feature = "media-preview")]
 use xilem::{Blob, ImageFormat, peniko::ImageData};
@@ -48,6 +47,7 @@ pub async fn run_backend(
             }
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
             Outgoing::DecodeBackground(path) => decode_whole(path, proxy.clone()),
+            Outgoing::DecodeLogo(path) => decode_logo(path, proxy.clone()),
         }
     }
     for task in told {
@@ -96,6 +96,31 @@ fn decode_whole(path: PathBuf, proxy: MessageProxy<XEvent>) {
 
 #[cfg(not(feature = "media-preview"))]
 fn decode_whole(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
+
+/// Decodes the theme's logo: an SVG, or with `media-preview` any picture.
+fn decode_logo(path: PathBuf, proxy: MessageProxy<XEvent>) {
+    tokio::task::spawn_blocking(move || {
+        let drawing = std::fs::read_to_string(&path).ok();
+        let drawing = drawing.and_then(|svg| parse_svg_tree(&svg));
+        if let Some(logo) = drawing.map(Logo::Drawing).or_else(|| logo_pixels(&path)) {
+            let _ = proxy.message(XEvent::Logo(path, logo));
+        }
+    });
+}
+
+#[cfg(feature = "media-preview")]
+fn logo_pixels(path: &Path) -> Option<Logo> {
+    /// As wide as it is shown at most, on a screen with two pixels for each logical one.
+    const WIDTH: u32 = 208;
+
+    let logo = image::open(path).ok()?.thumbnail(WIDTH, WIDTH);
+    Some(Logo::Pixels(rgba_to_brush(logo.to_rgba8())))
+}
+
+#[cfg(not(feature = "media-preview"))]
+fn logo_pixels(_path: &Path) -> Option<Logo> {
+    None
+}
 
 /// A base64 JPEG minithumbnail as a brush.
 #[cfg(feature = "media-preview")]
