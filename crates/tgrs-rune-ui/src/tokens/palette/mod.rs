@@ -283,6 +283,12 @@ palette! {
     profile_cover = "profile.cover",
     /// Its buttons there.
     profile_button = "profile.button",
+    /// What a message says in the line over the text being written, and in that of pinned ones.
+    strip_text = "strip.text",
+    /// The icon of a reply or an edit in the first of them.
+    strip_icon = "strip.icon",
+    /// The icons of their buttons; #00000000 for that of other icon buttons.
+    strip_button = "strip.button",
 }
 
 impl NightPalette {

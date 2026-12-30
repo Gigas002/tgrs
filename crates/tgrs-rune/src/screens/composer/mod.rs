@@ -21,12 +21,18 @@ use tgrs_rune_ui::{
         picture::{contain, cover},
         tag::badge,
     },
-    molecules::row::two_line_row,
+    molecules::{
+        row::two_line_row,
+        strip::{self, strip_button},
+    },
     tokens::{NightPalette as P, Size},
 };
 
 use super::{context_menu::popup, edged};
 use crate::app::{TelegramApp, run};
+
+#[cfg(test)]
+mod tests;
 
 /// Width of the picker.
 const PICKER_WIDTH: f32 = 336.0;
@@ -131,25 +137,16 @@ impl TelegramApp {
             strips.push(kb);
         }
         if let Some(banner) = vm.banner {
-            let close = icon_button(Icon::Close.path(), false);
-            let mut words = col().grow(1.0).shrink().gap(1.0).child(strong_line(
-                banner.title,
-                Size::small(),
-                P::accent_text(),
-            ));
-            if !banner.snippet.is_empty() {
-                words = words.child(line(banner.snippet, Size::small(), P::text_secondary()));
-            }
-            let banner = row()
-                .key("banner")
-                .px(14.0)
-                .py(4.0)
-                .gap(8.0)
-                .items_center()
-                .fill(P::surface())
-                .child(words)
-                .child(close.on_press(run(Action::CancelReplyEdit)));
-            strips.push(banner);
+            let mark = if banner.editing {
+                Icon::EditFilled
+            } else {
+                Icon::ReplyFilled
+            };
+            let close = strip_button(Icon::Close.path())
+                .key("banner-close")
+                .on_press(run(Action::CancelReplyEdit));
+            let shown = strip::banner(mark.path(), &banner.title, &banner.snippet, close);
+            strips.push(shown.key("banner"));
         }
 
         // As high as the theme says, until the text needs more; the buttons stay in the

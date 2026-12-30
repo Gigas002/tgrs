@@ -9,3 +9,4 @@ pub mod pages;
 pub mod profile;
 pub mod row;
 pub mod steps;
+pub mod strip;

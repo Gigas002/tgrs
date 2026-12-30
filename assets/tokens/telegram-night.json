@@ -174,6 +174,11 @@
     "profile": {
       "cover": { "$type": "color", "$value": "{color.option.divider}", "$description": "behind the picture and the name of a profile in sections" },
       "button": { "$type": "color", "$value": "{color.surface.window}d6", "$description": "its buttons there" }
+    },
+    "strip": {
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what a message says in the line over the text being written, and in that of pinned ones" },
+      "icon": { "$type": "color", "$value": "{color.accent.button}", "$description": "the icon of a reply or an edit in the first of them" },
+      "button": { "$type": "color", "$value": "#00000000", "$description": "the icons of their buttons; #00000000 for that of other icon buttons" }
     }
   },
   "dimension": {
@@ -326,6 +331,22 @@
       "height": { "$type": "dimension", "$value": "520px", "$description": "its height; 0 for that of what is in it" },
       "radius": { "$type": "dimension", "$value": "12px", "$description": "its corners" },
       "top": { "$type": "dimension", "$value": "0px", "$description": "from the top of the window to it; 0 for the middle" }
+    },
+    "strip": {
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of the lines about a message: a reply or an edit, and pinned ones" },
+      "buttonSize": { "$type": "dimension", "$value": "20px", "$description": "the icons of their buttons" },
+      "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around those" },
+      "paddingBottom": { "$type": "dimension", "$value": "0px", "$description": "under their text, besides what centers it" }
+    },
+    "banner": {
+      "height": { "$type": "dimension", "$value": "0px", "$description": "the line of a reply or an edit; 0 for that of its text" },
+      "paddingLeft": { "$type": "dimension", "$value": "14px", "$description": "before what is in it" },
+      "paddingRight": { "$type": "dimension", "$value": "14px", "$description": "after its button" },
+      "paddingY": { "$type": "dimension", "$value": "4px", "$description": "over and under it" },
+      "iconSize": { "$type": "dimension", "$value": "0px", "$description": "its icon of a reply or an edit; 0 for none" },
+      "gap": { "$type": "dimension", "$value": "8px", "$description": "between the text and the button" },
+      "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between whom it is to and what they said" },
+      "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between the icon and the text" }
     }
   }
 }

@@ -125,6 +125,7 @@ fn button(key: String, vm: ButtonVm, look: PanelLook) -> El {
         text: vm.text,
         active: vm.active,
         main: vm.main,
+        color: None,
     };
     let button = panel_button(button, look);
     let button = button.key(key.clone());

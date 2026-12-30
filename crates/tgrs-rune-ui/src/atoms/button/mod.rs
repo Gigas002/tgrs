@@ -1,6 +1,6 @@
 //! Buttons, to give a press handler to.
 
-use rune::{Cursor, El, el, row, tok::TextStyle};
+use rune::{Color, Cursor, El, el, row, tok::TextStyle};
 
 use super::label::{strong, text};
 use crate::{
@@ -37,6 +37,8 @@ pub struct PanelButton {
     pub active: bool,
     /// It is the main thing to do.
     pub main: bool,
+    /// The color of its icon and its text; that of icon buttons if `None`.
+    pub color: Option<Color>,
 }
 
 /// What a [`text_button`] is for.
@@ -86,6 +88,7 @@ pub fn panel_button(button: PanelButton, look: PanelLook) -> El {
         text: words,
         active,
         main,
+        color,
     } = button;
     let style = Control::IconButton.style_unless(active);
     let color = if main {
@@ -93,7 +96,8 @@ pub fn panel_button(button: PanelButton, look: PanelLook) -> El {
     } else if active {
         P::accent_text()
     } else {
-        style.foreground.unwrap_or_else(P::text_secondary)
+        let usual = || style.foreground.unwrap_or_else(P::text_secondary);
+        color.unwrap_or_else(usual)
     };
     let hovered = Some(P::icon_hover()).filter(|hovered| hovered.a > 0.0 && !active && !main);
     let fill = if active {

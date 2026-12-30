@@ -72,6 +72,9 @@
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.text" = "#72879b"             # introDescriptionFg
 "signIn.title" = "#eeeeee"            # introTitleFg
+"strip.button" = "#737e87"            # historyReplyCancelFg
+"strip.icon" = "#5288c1"              # historyReplyIconFg
+"strip.text" = "#f5f5f5"              # historyComposeAreaFg
 "surface.activeHover" = "#2b5278"     # dialogsBgActive
 "surface.dim" = "#0000007f"           # layerBg
 "text.placeholder" = "#6d7883"        # placeholderFg
@@ -88,6 +91,14 @@
 "avatar.onlineRight" = 0              # dialogsOnlineBadgeSkip
 "avatar.onlineSize" = 10              # dialogsOnlineBadgeSize
 "badge.minWidth" = 19                 # dialogsUnreadHeight
+"banner.gap" = 11                     # msgReplyPadding
+"banner.height" = 49                  # historyReplyHeight
+"banner.iconGap" = 18                 # historyReplySkip
+"banner.iconSize" = 24                # historyReplyIcon
+"banner.lineGap" = 1.75
+"banner.paddingLeft" = 11             # historyReplyIconPosition
+"banner.paddingRight" = 0
+"banner.paddingY" = 0
 "chatList.avatarSize" = 46            # defaultDialogRow (dialogs.style)
 "chatList.gap" = 12                   # its nameLeft
 "chatList.kindSize" = 17              # dialogsChatIcon
@@ -162,6 +173,10 @@
 "service.paddingX" = 12               # msgServicePadding
 "service.textSize" = 13               # msgServiceFont
 "splitter.width" = 0                  # its edge is dragged
+"strip.buttonPadding" = 12.5          # historyReplyCancel, 49 wide
+"strip.buttonSize" = 24               # historyReplyCancel
+"strip.paddingBottom" = 1             # msgReplyPadding
+"strip.textSize" = 13                 # msgServiceNameFont, normalFont
 "toast.paddingX" = 19
 "toast.paddingY" = 12.5
 "toast.radius" = 8                    # defaultToast (widgets.style)

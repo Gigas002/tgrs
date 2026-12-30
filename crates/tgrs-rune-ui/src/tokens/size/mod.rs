@@ -249,6 +249,30 @@ sizes! {
     drawer_radius = "drawer.radius",
     /// From the top of the window to it; 0 for the middle.
     drawer_top = "drawer.top",
+    /// The text of the lines about a message: a reply or an edit, and pinned ones.
+    strip_text = "strip.textSize",
+    /// The icons of their buttons.
+    strip_button = "strip.buttonSize",
+    /// Around those.
+    strip_button_padding = "strip.buttonPadding",
+    /// Under their text, besides what centers it.
+    strip_bottom = "strip.paddingBottom",
+    /// The line of a reply or an edit; 0 for that of its text.
+    banner_height = "banner.height",
+    /// Before what is in it.
+    banner_left = "banner.paddingLeft",
+    /// After its button.
+    banner_right = "banner.paddingRight",
+    /// Over and under it.
+    banner_y = "banner.paddingY",
+    /// Its icon of a reply or an edit; 0 for none.
+    banner_icon = "banner.iconSize",
+    /// Between the text and the button.
+    banner_gap = "banner.gap",
+    /// Between whom it is to and what they said.
+    banner_line_gap = "banner.lineGap",
+    /// Between the icon and the text.
+    banner_icon_gap = "banner.iconGap",
 }
 
 fn sizes() -> Sizes {

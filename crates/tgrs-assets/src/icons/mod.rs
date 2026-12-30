@@ -110,6 +110,8 @@ icons! {
     Download = "download",
     /// Edit.
     Edit = "edit",
+    /// A filled pencil.
+    EditFilled = "edit_filled",
     /// Emoji, stickers and GIFs.
     Emoji = "emoji",
     /// A larger, thinner [`Self::Emoji`].
@@ -220,6 +222,8 @@ icons! {
     Replace = "replace",
     /// Reply.
     Reply = "reply",
+    /// A filled arrow back.
+    ReplyFilled = "reply_filled",
     /// Report to Telegram.
     Report = "report",
     /// Back to where a jump started.
