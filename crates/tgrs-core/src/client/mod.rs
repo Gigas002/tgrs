@@ -279,6 +279,12 @@ pub trait Authenticator {
     fn confirm_link(&mut self, link: &str);
     /// Telegram rejected the last answer.
     fn report_error(&mut self, message: &str);
+    /// Telegram can't be reached, and `message` says why. Whether to try again after a pause;
+    /// asked each time.
+    fn unreachable(&mut self, message: &str) -> bool {
+        self.report_error(message);
+        false
+    }
     /// What the backend knows for the next step.
     fn told(&mut self, _details: LoginDetails) {}
     /// What the user wants instead of the step they were asked for: called after each answer,

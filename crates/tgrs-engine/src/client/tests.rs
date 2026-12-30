@@ -46,6 +46,10 @@ struct ScriptedAuth {
     errors: Vec<String>,
     detours: Vec<Detour>,
     told: Vec<LoginDetails>,
+    /// How often it waits for Telegram to be reached.
+    patience: usize,
+    /// What it switches on when its patience ends.
+    network: Option<FakeTransport>,
 }
 
 impl ScriptedAuth {
@@ -60,6 +64,8 @@ impl ScriptedAuth {
             errors: Vec::new(),
             detours: Vec::new(),
             told: Vec::new(),
+            patience: 0,
+            network: None,
         }
     }
 
@@ -101,6 +107,19 @@ impl Authenticator for ScriptedAuth {
     }
     fn detour(&mut self) -> Option<Detour> {
         self.detours.pop()
+    }
+    fn unreachable(&mut self, message: &str) -> bool {
+        self.errors.push(message.to_owned());
+        if self.patience == 0 {
+            return false;
+        }
+        self.patience -= 1;
+        if self.patience == 0
+            && let Some(network) = &self.network
+        {
+            network.state().offline = false;
+        }
+        true
     }
 }
 
@@ -814,6 +833,41 @@ async fn updates_go_on_after_a_lost_connection() {
         .map(Duration::as_secs)
         .collect();
     assert_eq!(pauses, [1, 2, 4, 8, 16, 32, 60, 60, 1]);
+}
+
+#[tokio::test]
+async fn signing_in_waits_for_a_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(RecordingClock::default());
+    let scheduler = RequestScheduler::with_clock(clock.clone(), Default::default());
+    let (mut client, transport) = live_client(dir.path(), scheduler);
+    transport.state().offline = true;
+    let mut auth = ScriptedAuth {
+        patience: 6,
+        network: Some(transport.clone()),
+        ..ScriptedAuth::phone("+15551234567", "12345")
+    };
+
+    client.authorize(&mut auth).await;
+
+    assert!(client.is_authorized());
+    assert_eq!(auth.errors, ["NETWORK_OFFLINE"; 6]);
+    let paused: Duration = clock.0.lock().unwrap().iter().sum();
+    assert_eq!(paused, Duration::from_secs(1 + 2 + 4 + 8 + 8 + 8));
+}
+
+#[tokio::test]
+async fn nobody_there_doesnt_wait_for_a_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(RecordingClock::default());
+    let scheduler = RequestScheduler::with_clock(clock.clone(), Default::default());
+    let (mut client, transport) = live_client(dir.path(), scheduler);
+    transport.state().offline = true;
+
+    client.authorize(&mut Unattended).await;
+
+    assert!(!client.is_authorized());
+    assert!(clock.0.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

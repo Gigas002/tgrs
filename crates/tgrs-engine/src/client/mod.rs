@@ -106,6 +106,10 @@ const EXPIRY_INTERVAL: Duration = Duration::from_secs(30);
 /// Pauses between attempts to receive updates without a connection.
 const FIRST_RECONNECT_PAUSE: Duration = Duration::from_secs(1);
 const MAX_RECONNECT_PAUSE: Duration = Duration::from_secs(60);
+/// The longest pause while someone waits to sign in.
+const MAX_SIGN_IN_PAUSE: Duration = Duration::from_secs(8);
+/// How often a pause looks whether they still wait.
+const PAUSE_STEP: Duration = Duration::from_millis(250);
 
 impl EngineShared {
     /// Applies Telegram's updates as they come, until the session ends.
@@ -492,17 +496,9 @@ impl Client {
             }
         };
 
-        let mut challenge = match self
-            .shared
-            .transport
-            .auth_state(home_dc, existing_key.as_deref().map(Vec::as_slice))
-            .await
-        {
-            Ok(c) => c,
-            Err(err) => {
-                auth.report_error(&err.message);
-                return;
-            }
+        let key = existing_key.as_deref().map(Vec::as_slice);
+        let Some(mut challenge) = self.first_challenge(home_dc, key, auth).await else {
+            return;
         };
 
         const MAX_INTERACTIVE_STEPS: usize = 32;
@@ -694,6 +690,40 @@ impl Client {
             }
         }
         auth.report_error("authorization exceeded maximum step limit");
+    }
+
+    /// What Telegram asks first, once it can be reached; `None` if `auth` doesn't wait for that.
+    async fn first_challenge(
+        &self,
+        home_dc: i32,
+        key: Option<&[u8]>,
+        auth: &mut impl Authenticator,
+    ) -> Option<AuthChallenge> {
+        let mut pause = FIRST_RECONNECT_PAUSE;
+        loop {
+            let err = match self.shared.transport.auth_state(home_dc, key).await {
+                Ok(challenge) => return Some(challenge),
+                Err(err) => err,
+            };
+            if classify_error(&err) != RpcFailureKind::Transient {
+                auth.report_error(&err.message);
+                return None;
+            }
+            tracing::debug!(message = %err.message, ?pause, "can't reach Telegram");
+            if !auth.unreachable(&err.message) {
+                return None;
+            }
+            let mut left = pause;
+            while !left.is_zero() {
+                if !auth.can_answer() {
+                    return None;
+                }
+                let step = left.min(PAUSE_STEP);
+                self.shared.scheduler.pause(step).await;
+                left -= step;
+            }
+            pause = (pause * 2).min(MAX_SIGN_IN_PAUSE);
+        }
     }
 
     /// What the screens that sign in may know.
