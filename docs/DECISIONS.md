@@ -956,3 +956,24 @@ default (contradicts the milestone's opt-in contract).
 are expected out of the box, whereas `jxl` adds ~2.6 MB for a niche upload conversion; shipping
 release binaries with all features except `tdlib` and `turso` gives prebuilt users full
 functionality without C++ TDLib or experimental Turso dependencies.
+
+## 2026-12-30 Two looks from one `theme.toml`: `base` and parts (`#81`-`#85`)
+
+**Decision** (the user, QA selector): the look of 0.5.0 stays the default, and Telegram Desktop's
+is an alternative chosen by `theme.toml` alone. `base = "tdesktop"` lays `assets/themes/tdesktop.toml`
+under the user's file. That file may only hold entries any theme can have: whatever tells the looks
+apart is an entry of its own (`[sign_in]`, `[forms]`, tokens), never a check for the base's name.
+On the start page and in QR codes tgrs draws a mark of its own, a speech bubble with a "t", which
+`[sign_in] logo` replaces.
+
+**Why**: one line gives all of it, and every part can be mixed. A wrong entry in the user's file
+costs that entry, and the base's stays. Telegram's plane is a trademark an unofficial client must
+not use.
+
+**Alternatives**: only parts, with the look as an example file to copy (stale after every update);
+only a switch (nothing can be mixed).
+
+**Decided on the way**: the wording belongs to the layout (`page` says "Your Phone Number" and
+"Next"), for the texts describe what is around them. The order QR code first, number second is no
+entry: with `tgrs-engine` it is so in both looks, and TDLib can't leave a QR code. A frontend that
+can't draw an entry yet keeps the default for it: GPUI and Xilem have only the card.

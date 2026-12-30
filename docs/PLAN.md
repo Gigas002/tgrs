@@ -451,6 +451,49 @@ Store/Deflate ZIP codec on `flate2` (zero new third-party dependencies).
 - [x] 29.5 Opt-in `extended-profile` (`#53`): connected Telegram Login Widget websites (`WebSessions`), scannable `t.me` Profile QR code, birthday/personal-channel/profile-accent-color editor, and screen-privacy phone number masking (`4296828`).
 - [x] 29.6 Opt-in `tdesktop-theme` (`#75`): new workspace crate `crates/tgrs-tdesktop-theme` (`.tdesktop-palette` parser/serializer with alias-cycle detection, bounded Store/Deflate ZIP `.tdesktop-theme` reader/writer with zip-bomb & CRC-32 guards, bidirectional `theme.toml` converter) plus Cloud Themes (`getThemes`, `installTheme`, `createTheme`, `updateTheme`, `saveTheme`) and Cloud Theme Editor (`3ccebf1`).
 
+### M30. True 1:1 look, screen by screen: signing in (`feat/m9-ui-parity`, GitHub milestone M9, `#81`-`#85`)
+
+Decided with the user (QA selector, 2026-12-30): the look of today stays the default; the look
+of Telegram Desktop comes beside it and is chosen in `theme.toml` alone, applied when it is
+saved. `base = "tdesktop"` lays a built-in theme file under the user's own, made of nothing but
+public entries, so the two looks can be mixed entry by entry. Where Telegram Desktop shows the
+paper plane (Telegram's logo, `docs/COMPLIANCE.md` §2.2) tgrs draws a mark of its own: a speech
+bubble with a "t". Rune first, GPUI after its example, Xilem last.
+
+```toml
+base = "tdesktop"        # or "tgrs", the default
+
+[sign_in]
+layout = "page"          # or "card"
+cover = true             # the coloured top of the start page
+logo = "mine.svg"        # instead of tgrs's mark
+start_at_once = true     # don't wait for the connection to show the start page
+phone = "split"          # country, code and number; or "joined"
+countries = "box"        # or "list"
+numbered_steps = true    # under the QR code
+wide_buttons = true
+width = 300
+
+[forms]
+fields = "underlined"    # or "filled"; every form has them
+```
+
+What other screens need as well is a widget of `tgrs-rune-ui`, not a part of the sign-in screen:
+the QR code (the profile's; later invite links, folder links, proxies), the box over a dimmed
+window with a title, a search and buttons, the underlined field, the wide button, the link and
+the spinner.
+
+- [ ] 30.1 The first connection is tried again until there is a network, in every look (`#82`).
+- [ ] 30.2 One `Qr` in `tgrs-app` for signing in, the profile and the terminal.
+- [ ] 30.3 `base`, `[sign_in]` and `[forms]` in `theme.toml`, and the built-in `tdesktop` theme.
+- [ ] 30.4 The session's side: the start page at once, the split number, the wording.
+- [ ] 30.5 The widgets in `tgrs-rune-ui`, and tgrs's mark.
+- [ ] 30.6 `tgrs-rune` draws the page, the cover and the box of countries; the profile's QR code is a picture.
+- [ ] 30.7 Compared side by side with Telegram Desktop 7.5.4; the default look unchanged to the pixel.
+
+Left for later: `#86` (digit cells, the password's and the name's pages; until then they have the
+page's layout and fields), `#87` (Settings before signing in), GPUI and Xilem.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
