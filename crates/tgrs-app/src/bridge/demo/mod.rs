@@ -244,11 +244,12 @@ pub async fn run_demo_backend(
             }
             BackendCommand::LoadPinnedMessages => {
                 let cid = store.open_chat_id_i64();
-                let pinned = history
+                let pinned: Vec<_> = history
                     .get(&cid)
                     .and_then(|v| v.first().cloned())
                     .into_iter()
                     .collect();
+                store.set_open_chat_pinned(pinned.clone());
                 let _ = ev_tx.send(BackendEvent::PinnedLoaded(pinned));
             }
             BackendCommand::SearchMessages(q) => {

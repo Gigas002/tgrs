@@ -63,3 +63,11 @@ async fn the_other_side_of_an_open_chat_is_known() {
     assert!(online(after(others.to_vec()).await));
     assert!(!online(after(others[..1].to_vec()).await));
 }
+
+/// Regression: the demo told of the pinned messages and didn't keep them, so there was never a
+/// strip of them.
+#[tokio::test]
+async fn the_pinned_messages_are_kept_for_the_strip() {
+    let store = after(vec![BackendCommand::LoadPinnedMessages]).await;
+    assert_eq!(store.open_chat_pinned_snapshot().len(), 1);
+}
