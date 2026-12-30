@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - A relative `XDG_CACHE_HOME` is ignored, as the other XDG directories are and the specification says.
 - Unknown keys and sections in `config.toml` now log a warning naming the file and key/section and are skipped instead of being silently dropped or blocking startup, matching `theme.toml`.
 - `tgrs-xilem` CLI now reports its command name as `tgrs-xilem` (was `tgrs-gui`), and all three GUI binaries return exit code `2` on invalid configuration (matching `tgrs-ratatui`).
+- **Updated default Cargo features and release binary builds**: promoted `cdn`, `timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, and `extended-profile` to `default` (all remain individually feature-gated), moved `jxl` to opt-in (off by default, saving ~2.6 MB on source builds), and updated `.github/workflows/deploy.yml` to build release binaries with all features except `tdlib` and `turso` (`--features jxl,tdesktop-theme`).
 
 ### Fixed
 
