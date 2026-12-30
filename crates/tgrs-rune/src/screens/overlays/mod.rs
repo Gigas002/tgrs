@@ -87,7 +87,7 @@ impl TelegramApp {
         if !vm.tabs.is_empty() {
             body = body.child(chips(vm.tabs));
         }
-        body = body.children(vm.qr.map(|qr| self.qr_code(&qr)));
+        body = body.children(vm.qr.map(|qr| self.qr_code(Some(&qr))));
         for words in vm.lines {
             body = body.child(paragraph(words, Size::small(), P::text_secondary()));
         }

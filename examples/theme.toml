@@ -191,6 +191,10 @@
 # A picture (SVG, PNG, JPEG...) instead of that mark, on the cover and in QR codes; ~ is your
 # home, and a relative path is from this file's directory.
 #   logo = "~/Pictures/logo.svg"
+# Whoever has to sign in can start before there is a connection: what they choose is sent as
+# soon as there is one. Until then a ring turns where the QR code will be, and the connection
+# is told in the corner of the window instead of at its top.
+# start_at_once = false
 # joined (the phone number in one field) or split (the calling code in its own, with spaces put
 # into the rest while it is typed).
 # phone = "joined"

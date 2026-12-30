@@ -149,6 +149,96 @@ fn another_number_isnt_taken_for_its_code() {
     assert_eq!(s.auth.input, "");
 }
 
+/// Nobody is signed in and there is no connection, with a theme that starts at once.
+fn early_session() -> Session {
+    let mut s = session_at(AuthPrompt::Connecting);
+    s.auth.style.start_at_once = true;
+    assert_eq!(s.auth_vm().step, AuthStep::Connecting, "maybe signed in");
+    let details = LoginDetails {
+        leaves_qr: true,
+        ..Default::default()
+    };
+    s.update(Action::Backend(BackendEvent::SignInNeeded(details)));
+    s
+}
+
+fn asks_to_log_in(s: &mut Session) -> Vec<BackendCommand> {
+    let login = BackendEvent::AuthPrompt(AuthPrompt::Login);
+    s.update(Action::Backend(login)).commands
+}
+
+#[test]
+fn signing_in_can_start_without_a_connection() {
+    let mut s = early_session();
+    assert!(s.auth_vm().welcome);
+    let none: [BackendCommand; 0] = [];
+    assert_eq!(s.update(Action::AuthStart).commands, none);
+    let waiting = s.auth_vm();
+    assert!(waiting.step == AuthStep::Qr && waiting.qr_waits && waiting.qr.is_none());
+    assert!(waiting.phone_button.is_some());
+
+    let wanted = [BackendCommand::Auth(AuthAnswer::QrCode)];
+    assert_eq!(asks_to_log_in(&mut s), wanted);
+    assert!(s.auth_vm().qr_waits, "Telegram has yet to send it");
+    let link = "tg://login?token=x".into();
+    let code = BackendEvent::AuthPrompt(AuthPrompt::QrCode { link });
+    s.update(Action::Backend(code));
+    let there = s.auth_vm();
+    assert!(there.step == AuthStep::Qr && there.qr.is_some() && !there.qr_waits);
+}
+
+#[test]
+fn a_code_that_isnt_wanted_anymore_changes_nothing() {
+    let mut s = early_session();
+    s.update(Action::AuthStart);
+    s.update(Action::AuthUsePhone);
+    s.update(Action::SetAuthInput("+1555".into()));
+    assert_eq!(asks_to_log_in(&mut s), []);
+    assert_eq!(s.auth_vm().step, AuthStep::Phone);
+    assert_eq!(s.auth.input, "+1555", "typed without a connection");
+
+    // Asked for with one, and left before it was there
+    s.update(Action::UseQrLogin);
+    s.update(Action::AuthUsePhone);
+    let link = "tg://login?token=x".into();
+    let code = BackendEvent::AuthPrompt(AuthPrompt::QrCode { link });
+    s.update(Action::Backend(code));
+    assert_eq!(s.auth_vm().step, AuthStep::Phone);
+}
+
+#[test]
+fn a_number_given_without_a_connection_is_sent_once_there_is_one() {
+    let number = |s: &mut Session, text: &str| {
+        s.update(Action::AuthUsePhone);
+        s.update(Action::SetAuthInput(text.into()));
+        assert_eq!(s.update(Action::SubmitAuth).commands, []);
+        assert_eq!(s.auth_vm().step, AuthStep::Phone);
+    };
+    let mut s = early_session();
+    number(&mut s, "+15551234567");
+    let sent = AuthAnswer::Phone("+15551234567".into());
+    assert_eq!(asks_to_log_in(&mut s), [BackendCommand::Auth(sent)]);
+    s.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    assert!(s.auth_vm().hint.contains("+1 555"));
+
+    let mut s = early_session();
+    number(&mut s, "+15551234567");
+    s.update(Action::SetAuthInput("+1555123456".into()));
+    assert_eq!(asks_to_log_in(&mut s), [], "they are correcting it");
+    assert_eq!(s.auth.input, "+1555123456");
+}
+
+#[test]
+fn without_the_themes_wish_nothing_starts_before_the_connection() {
+    let mut s = early_session();
+    s.auth.style.start_at_once = false;
+    assert_eq!(s.auth_vm().step, AuthStep::Connecting);
+    assert_eq!(asks_to_log_in(&mut s), []);
+    assert!(s.auth_vm().welcome);
+    s.update(Action::AuthStart);
+    assert_eq!(s.auth_vm().step, AuthStep::Phone);
+}
+
 #[test]
 fn code_step_offers_sms_resend_and_back_to_phone() {
     let mut s = session_at(AuthPrompt::Login);

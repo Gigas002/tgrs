@@ -18,3 +18,4 @@ gui-all-messages = All messages
 gui-all-messages-hint = View entire forum
 gui-draft = Draft:
 gui-qr-code = QR code
+gui-qr-code-waits = Waiting for the QR code

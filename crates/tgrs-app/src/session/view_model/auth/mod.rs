@@ -3,6 +3,7 @@
 use tgrs_i18n::t;
 
 use crate::{
+    bridge::AuthPrompt,
     qr::Qr,
     session::{Session, auth::AuthStep},
     theme::sign_in::Layout,
@@ -78,6 +79,8 @@ pub struct AuthVm {
     pub steps: Vec<&'static str>,
     /// The QR code of the `tg://login` link.
     pub qr: Option<Qr>,
+    /// It isn't there yet.
+    pub qr_waits: bool,
     /// Country selector and formatted phone preview (Phone step only).
     pub country: Option<CountryPickerVm>,
     /// Still connecting: show a spinner, no form.
@@ -242,6 +245,8 @@ impl Session {
             .then_some(t!("auth-resend-sms")),
             steps,
             qr: self.qr().filter(|_| step == AuthStep::Qr).cloned(),
+            qr_waits: step == AuthStep::Qr
+                && !matches!(self.auth.prompt, AuthPrompt::QrCode { .. }),
             country,
             connecting: step == AuthStep::Connecting,
             notice: t!("auth-unofficial-notice"),

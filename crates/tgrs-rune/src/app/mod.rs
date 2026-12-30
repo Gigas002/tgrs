@@ -31,13 +31,14 @@ use tgrs_app::{
     },
 };
 use tgrs_assets::Icon;
-use tgrs_client::store::Store;
+use tgrs_client::{ConnectionState, store::Store};
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
         picture::contain,
         qr_code::{Plate, disc, qr_code},
+        spinner::{spinner_around, waiting},
         text_box::{Look, composer, text_box, underlined},
     },
     tokens::{NightPalette, Size},
@@ -111,6 +112,8 @@ pub struct TelegramApp {
     pub(crate) menu_at: [f32; 4],
     /// The password is shown.
     pub(crate) show_secret: bool,
+    /// The pointer is over what tells of the connection while somebody signs in.
+    connection_pointed: bool,
     /// The field of a form that is typed in; only fields with a line under them tell.
     typed_in: Option<Input>,
     /// Active panel splitter drag `(panel, side, start_x, start_width)`.
@@ -193,6 +196,7 @@ impl TelegramApp {
             rows: 0..0,
             menu_at: [0.0; 4],
             show_secret: false,
+            connection_pointed: false,
             typed_in: None,
             drag_resize: None,
             window_title: String::new(),
@@ -331,10 +335,16 @@ impl TelegramApp {
         Some(self.images.as_ref()?.load(bytes))
     }
 
-    /// `qr` as a picture on a white plate, as the theme's `[qr]` has it.
-    pub(crate) fn qr_code(&self, qr: &Qr) -> El {
-        let picture = self.image(Arc::clone(qr.bmp()));
-        let of = self.settings.theme.qr.plate(qr.width());
+    /// `qr` as a picture on a white plate, as the theme's `[qr]` has it; without one, the plate
+    /// waits for it.
+    pub(crate) fn qr_code(&self, qr: Option<&Qr>) -> El {
+        /// Modules of a code to sign in with, side by side.
+        const MODULES: usize = 41;
+        /// Width of what is inside the ring where codes have no mark.
+        const INSIDE: f32 = 44.0;
+
+        let picture = qr.and_then(|qr| self.image(Arc::clone(qr.bmp())));
+        let of = self.settings.theme.qr.plate(qr.map_or(MODULES, Qr::width));
         let plate = Plate {
             picture: of.picture,
             padding: of.padding,
@@ -344,6 +354,11 @@ impl TelegramApp {
         let mark = of
             .mark
             .map(|size| self.logo(size).unwrap_or_else(|| own(size)));
+        if qr.is_none() {
+            let size = of.mark.unwrap_or(INSIDE);
+            let waits = spinner_around(mark, size, NightPalette::qr_mark());
+            return qr_code(None, plate, Some(waits)).label(t!("gui-qr-code-waits"));
+        }
         qr_code(picture.as_ref().map(Image::pixels), plate, mark).label(t!("gui-qr-code"))
     }
 
@@ -441,6 +456,24 @@ impl TelegramApp {
                 .fill(NightPalette::surface_elevated())
                 .border_sides([0.0, 0.0, 1.0, 0.0], NightPalette::border())
                 .child(line(text, Size::small(), NightPalette::accent_text())),
+        )
+    }
+
+    /// The same in the corner, as Telegram Desktop has it: only waiting for a network is told
+    /// in words, unless they point at it.
+    fn connection_corner(&self) -> Option<El> {
+        /// From the edges of the window.
+        const SPACE: f32 = 7.0;
+
+        let text = self.session.connection_banner()?;
+        let waits = self.session.connection_state == ConnectionState::WaitingForNetwork;
+        let disc = waiting((waits || self.connection_pointed).then_some(text));
+        let point = |app: &mut Self, over, _: &mut Tx| app.connection_pointed = over;
+        Some(
+            disc.key("connection-corner")
+                .label(text)
+                .on_hover_change(point)
+                .pin(Some(SPACE), None, None, Some(SPACE)),
         )
     }
 
@@ -632,7 +665,12 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         Side::Top => (status, None),
         _ => (None, status),
     };
-    let connection = app.connection_banner();
+    let early = !app.session.auth.is_ready() && app.settings.theme.sign_in.start_at_once;
+    let (connection, corner) = if early {
+        (None, app.connection_corner())
+    } else {
+        (app.connection_banner(), None)
+    };
     let root = col()
         .w_full()
         .h_full()
@@ -645,7 +683,8 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
         .children(connection)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
-    root.children(app.status_toast())
+    root.children(corner)
+        .children(app.status_toast())
         .children(app.country_box(cx.window_size().1))
         .children(app.modal_overlay())
         .children(app.picker())

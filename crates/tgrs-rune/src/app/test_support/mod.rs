@@ -211,6 +211,12 @@ impl DemoApp {
         self.settle();
     }
 
+    /// Moves the pointer there.
+    pub(crate) fn point_at(&mut self, at: Place) {
+        self.runtime.pointer_move(at.0, at.1);
+        self.settle();
+    }
+
     /// Turns the mouse wheel there, up when `by` is above zero.
     pub(crate) fn wheel(&mut self, at: Place, by: f32) {
         self.runtime.pointer_move(at.0, at.1);

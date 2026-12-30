@@ -6,5 +6,6 @@ pub mod label;
 pub mod message_text;
 pub mod picture;
 pub mod qr_code;
+pub mod spinner;
 pub mod tag;
 pub mod text_box;

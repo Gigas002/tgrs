@@ -1033,12 +1033,11 @@ impl Session {
             }
             Action::SetAuthSecondary(text) => self.auth.secondary = text,
             Action::AuthStart => {
-                self.auth.welcome_dismissed = true;
-                self.auth.override_step = None;
-                self.auth.error = None;
                 if self.auth.details.leaves_qr {
-                    fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+                    fx.commands
+                        .extend(self.auth.want_qr().map(BackendCommand::Auth));
                 } else {
+                    self.auth.start();
                     fx.focus = Some(Input::Auth);
                 }
             }
@@ -1088,18 +1087,16 @@ impl Session {
                         self.auth.country_picker_open = false;
                     }
                     self.auth.error = None;
-                    fx.send(BackendCommand::Auth(answer));
+                    let answer = self.auth.give(answer);
+                    fx.commands.extend(answer.map(BackendCommand::Auth));
                 } else if self.auth.is_split() {
                     // `Enter` after the calling code
                     fx.focus = Some(Input::Auth);
                 }
             }
             Action::UseQrLogin => {
-                self.auth.welcome_dismissed = true;
-                self.auth.override_step = None;
-                self.auth.country_picker_open = false;
-                self.auth.error = None;
-                fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+                fx.commands
+                    .extend(self.auth.want_qr().map(BackendCommand::Auth));
             }
             Action::SignInWithPhone(phone) => {
                 self.auth.error = None;
@@ -1839,6 +1836,10 @@ impl Session {
                     fx.set_input(Input::AuthCountrySearch, "");
                     fx.focus = Some(Input::Auth);
                 }
+                if self.auth.prompt == AuthPrompt::Login {
+                    let given = self.auth.take_given();
+                    fx.commands.extend(given.map(BackendCommand::Auth));
+                }
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
             BackendEvent::AuthDetails(details) => {
@@ -1847,7 +1848,10 @@ impl Session {
                 }
                 self.auth.details = details;
             }
-            BackendEvent::SignInNeeded(details) => self.auth.details = details,
+            BackendEvent::SignInNeeded(details) => {
+                self.auth.needed = true;
+                self.auth.details = details;
+            }
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);

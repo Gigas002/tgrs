@@ -21,6 +21,8 @@ pub struct SignIn {
     pub countries: Countries,
     /// The start page has a colored cover.
     pub cover: bool,
+    /// Who has to sign in can start before there is a connection.
+    pub start_at_once: bool,
     /// The main button is as wide as the form, and the other things to do are links under it.
     pub wide_buttons: bool,
     /// What to do with a QR code is a list.
@@ -97,6 +99,7 @@ impl SignIn {
                     continue;
                 }
                 "cover" => &mut self.cover,
+                "start_at_once" => &mut self.start_at_once,
                 // A path is the theme's to read
                 "logo" => continue,
                 "wide_buttons" => &mut self.wide_buttons,

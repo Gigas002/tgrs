@@ -6,6 +6,7 @@ use tgrs_app::{
     session::{Action, Input},
     theme::Theme,
 };
+use tgrs_client::{ConnectionState, LoginDetails};
 use tgrs_rune_ui::tokens::{NightPalette, Size};
 
 use super::{input_key, test_support::DemoApp};
@@ -278,6 +279,45 @@ fn a_theme_lays_signing_in_out_over_the_window() {
     app.theme_is("");
     app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
     assert_eq!(app.rect("Start Messaging"), button);
+}
+
+#[test]
+fn a_theme_starts_signing_in_without_a_connection() {
+    let mut app = DemoApp::new();
+    app.theme_is("[sign_in]\nstart_at_once = true\ncover = true");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Connecting));
+    app.shows(&["Connecting to Telegram"]);
+    let details = LoginDetails {
+        leaves_qr: true,
+        ..Default::default()
+    };
+    app.backend_says(BackendEvent::SignInNeeded(details));
+    // The connection is told in the corner
+    let height = |app: &DemoApp| app.rect_of("connection-corner")[3];
+    app.backend_says(BackendEvent::ConnectionState(ConnectionState::Connecting));
+    let [x, y, width, _] = app.rect_of("connection-corner");
+    assert_eq!([x, y, width, height(&app)], [7.0, 763.0, 30.0, 30.0]);
+    app.point_at((20.0, 780.0));
+    assert!(app.rect_of("connection-corner")[2] > 60.0, "in words");
+    app.point_at((400.0, 400.0));
+    assert_eq!(app.rect_of("connection-corner")[2], 30.0);
+    let offline = BackendEvent::ConnectionState(ConnectionState::WaitingForNetwork);
+    app.backend_says(offline);
+    app.shows(&["Waiting for network"]);
+
+    app.click("Start Messaging");
+    // The plate is there already, and as large as with the code
+    let plate = app.rect("Waiting for the QR code");
+    assert_eq!(plate[2..], [240.0, 240.0]);
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
+    assert_eq!(app.rect("Waiting for the QR code"), plate);
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
+        link: "tg://login?token=x".into(),
+    }));
+    app.hides("Waiting for the QR code");
+    assert_eq!(app.rect("QR code"), plate);
+    app.backend_says(BackendEvent::ConnectionState(ConnectionState::Connected));
+    app.hides("Waiting for network");
 }
 
 #[test]

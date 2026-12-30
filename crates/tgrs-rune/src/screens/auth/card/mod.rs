@@ -34,7 +34,7 @@ impl TelegramApp {
             .child(header)
             .child(what)
             .children(error.map(|error| paragraph(error, Size::body(), P::danger())))
-            .children(vm.qr.as_ref().map(|qr| self.qr_code(qr)))
+            .children(self.sign_in_code(&vm))
             .children(self.form(&vm));
         let (main, others) = (self.main_button(&vm), self.other_buttons(&vm));
         card = if vm.show_input && !style.wide_buttons {

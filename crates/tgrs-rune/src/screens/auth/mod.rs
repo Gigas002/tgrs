@@ -10,7 +10,6 @@ use rune::{El, col, row};
 use tgrs_app::{
     session::{
         Action, Input,
-        auth::AuthStep,
         view_model::auth::{AuthVm, CountryPickerVm},
     },
     theme::sign_in::Layout,
@@ -54,12 +53,19 @@ impl TelegramApp {
             ],
             [Icon::Bell, Icon::Lock, Icon::Star, Icon::Topics],
         ];
-        let starts = matches!(vm.step, AuthStep::Welcome | AuthStep::Connecting);
-        (starts && self.settings.theme.sign_in.cover).then(|| {
+        let style = &self.settings.theme.sign_in;
+        // Whoever only waits for the connection there is signed in
+        let starts = vm.welcome || (vm.connecting && !style.start_at_once);
+        (starts && style.cover).then(|| {
             let mark = || icon(Icon::Mark.path(), MARK, P::on_accent());
             let mark = self.logo(MARK).unwrap_or_else(mark);
             cover(width, mark, ICONS.map(|side| side.map(Icon::path)))
         })
+    }
+
+    /// The code to sign in with, or the plate that waits for it.
+    fn sign_in_code(&self, vm: &AuthVm) -> Option<El> {
+        (vm.qr.is_some() || vm.qr_waits).then(|| self.qr_code(vm.qr.as_ref()))
     }
 
     /// To the step before.

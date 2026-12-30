@@ -129,7 +129,7 @@ impl TelegramApp {
 
     /// The QR code, and what to do with it.
     fn code_step(&self, vm: &AuthVm) -> Vec<El> {
-        let code = vm.qr.as_ref().map(|qr| self.qr_code(qr));
+        let code = self.sign_in_code(vm);
         let plate = col().w_full().min_h(204.0).justify_center().children(code);
         let title = strong(
             vm.title.clone(),

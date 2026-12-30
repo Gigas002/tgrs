@@ -45,6 +45,10 @@ pub struct AuthState {
     pub override_step: Option<AuthStep>,
     /// Whether the user has passed the initial Welcome screen.
     pub welcome_dismissed: bool,
+    /// Somebody has to sign in, though Telegram isn't reached yet.
+    pub needed: bool,
+    /// Answered before Telegram asked.
+    given: Option<AuthAnswer>,
     /// How the theme wants it.
     pub style: SignIn,
     /// A plus and the calling code, where that has a field of its own; `input` has the rest of
@@ -78,6 +82,8 @@ impl std::fmt::Debug for AuthState {
             .field("prompt", &self.prompt)
             .field("override_step", &self.override_step)
             .field("welcome_dismissed", &self.welcome_dismissed)
+            .field("needed", &self.needed)
+            .field("given", &self.given)
             .field("calling_code", &"<redacted>")
             .field("input", &"<redacted>")
             .field("secondary", &"<redacted>")
@@ -96,6 +102,8 @@ impl Default for AuthState {
             prompt: AuthPrompt::Connecting,
             override_step: None,
             welcome_dismissed: false,
+            needed: false,
+            given: None,
             style: SignIn::default(),
             calling_code: String::new(),
             input: String::new(),
@@ -158,6 +166,7 @@ impl AuthState {
             return step;
         }
         match self.prompt {
+            AuthPrompt::Connecting if self.is_early() => AuthStep::Welcome,
             AuthPrompt::Connecting => AuthStep::Connecting,
             AuthPrompt::Login => {
                 if self.welcome_dismissed {
@@ -194,19 +203,27 @@ impl AuthState {
     /// when advancing to a different prompt so re-prompting the same step after a backend error
     /// keeps the message visible.
     ///
-    /// Tells whether it changed anything: a QR code that is renewed leaves the page alone that
-    /// somebody went to from it.
+    /// Tells whether it changed anything: neither a QR code nor its renewal changes the page
+    /// that somebody went to from it, nor does the connection those that were there without it.
     pub fn set_prompt(&mut self, prompt: AuthPrompt) -> bool {
         let changed = self.prompt != prompt;
-        let was_qr_refresh = matches!(
-            (&self.prompt, &prompt),
-            (AuthPrompt::QrCode { .. }, AuthPrompt::QrCode { .. })
-        );
+        let stays = match &prompt {
+            AuthPrompt::QrCode { .. } => {
+                matches!(
+                    self.override_step,
+                    Some(AuthStep::Phone | AuthStep::Welcome)
+                )
+            }
+            AuthPrompt::Login => {
+                self.prompt == AuthPrompt::Connecting && self.override_step.is_some()
+            }
+            _ => false,
+        };
         let number_refused =
             !changed && prompt == AuthPrompt::Login && self.step() == AuthStep::Phone;
         self.asked = self.asked.wrapping_add(1);
         self.prompt = prompt;
-        if was_qr_refresh && self.override_step.is_some() {
+        if stays {
             return false;
         }
         self.override_step = None;
@@ -401,6 +418,47 @@ impl AuthState {
             }
             AuthStep::Connecting | AuthStep::Welcome | AuthStep::Ready => {}
         }
+    }
+
+    /// Whether the pages to choose how to sign in are there though Telegram isn't reached yet.
+    pub fn is_early(&self) -> bool {
+        self.prompt == AuthPrompt::Connecting && self.needed && self.style.start_at_once
+    }
+
+    /// From the start page to the phone number.
+    pub fn start(&mut self) {
+        self.welcome_dismissed = true;
+        self.error = None;
+        self.override_step = self.is_early().then_some(AuthStep::Phone);
+    }
+
+    /// A QR code to sign in with is wanted: gives what to send for it now, if anything.
+    pub fn want_qr(&mut self) -> Option<AuthAnswer> {
+        self.welcome_dismissed = true;
+        self.country_picker_open = false;
+        self.error = None;
+        self.override_step = self.style.start_at_once.then_some(AuthStep::Qr);
+        self.give(AuthAnswer::QrCode)
+    }
+
+    /// `answer` if Telegram has asked; if not, it is given as soon as it does.
+    pub fn give(&mut self, answer: AuthAnswer) -> Option<AuthAnswer> {
+        if self.is_early() {
+            self.given = Some(answer);
+            return None;
+        }
+        Some(answer)
+    }
+
+    /// What was given before Telegram asked, if it is still what the open page is for: they may
+    /// have gone to another one, or be typing another number.
+    pub fn take_given(&mut self) -> Option<AuthAnswer> {
+        let given = self.given.take()?;
+        let is_wanted = match &given {
+            AuthAnswer::QrCode => self.step() == AuthStep::Qr,
+            given => self.answer().as_ref() == Some(given),
+        };
+        is_wanted.then_some(given)
     }
 
     /// Switches from QR code view to the Phone entry step.
