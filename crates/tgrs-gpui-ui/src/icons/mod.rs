@@ -55,8 +55,11 @@ pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        // The components ask for theirs by a name, such as `icons/eye-off.svg`
+        let name = path.replace('-', "_");
         let svg = ICONS.with_borrow(|icons| {
             let icon = icons.values().find(|icon| icon.path == path);
+            let icon = icon.or_else(|| icons.get(name.as_str()));
             icon.map(|icon| icon.svg.clone().into_bytes())
         });
         Ok(svg.map(Cow::Owned))

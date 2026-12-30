@@ -24,3 +24,15 @@ fn an_icon_can_be_another_later_but_never_a_broken_one() {
     assert_eq!(drawn("icons/a.svg"), after);
     assert_eq!(served(&drawn("icons/b.svg")), None);
 }
+
+#[test]
+fn a_component_gets_its_icon_by_name() {
+    let icons = [
+        ("icons/eye.svg", "<svg/>"),
+        ("icons/eye_off.svg", "<svg />"),
+    ];
+    install_icons(icons, |_| true);
+    assert_eq!(served("icons/eye.svg").unwrap(), "<svg/>");
+    assert_eq!(served("icons/eye-off.svg").unwrap(), "<svg />");
+    assert_eq!(served("icons/none.svg"), None);
+}
