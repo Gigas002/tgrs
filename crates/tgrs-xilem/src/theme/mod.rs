@@ -1,11 +1,11 @@
-//! The design system's theme, from the shared one.
+//! The design system's theme and icons, from the shared theme.
 
 use std::{collections::HashMap, sync::Arc};
 
 use tgrs_app::theme::{Theme as Shared, controls::Control, fonts::Element, forms::Fields};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
-    icons::Icons,
+    icons::{Icons, install_icons},
     tokens::{
         Controls, Face, Faces, Form, Palette, Spacing, Style, Theme, Typography,
         default_properties,
@@ -27,14 +27,17 @@ pub struct Look {
     pub fonts: FontContext,
 }
 
-/// The look `theme` gives the app. What is drawn from now on names its fonts.
-pub fn look(theme: &Shared) -> Look {
-    let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
-    let theme = self::theme(theme, &mut fonts);
+/// The look `shared` gives the app. What is drawn from now on names its fonts and has
+/// its icons.
+pub fn look(shared: &Shared) -> Look {
+    let mut fonts = Fonts::load(&shared.fonts.family, &shared.fonts.fallback);
+    let theme = self::theme(shared, &mut fonts);
     let (scripts, math) = fonts.others();
     let mut families = fonts.families();
     families.extend(math);
     install_fonts(&families);
+    let icons = Icon::ALL.iter();
+    install_icons(icons.map(|icon| (icon.path(), shared.icons.svg(*icon))));
     Look {
         theme,
         properties: Arc::new(default_properties(theme)),
@@ -69,15 +72,15 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             text_size: theme.forms.text_size,
         },
         icons: Icons {
-            back: Icon::Back.svg(),
-            close: Icon::Close.svg(),
-            link: Icon::Link.svg(),
-            pin: Icon::Pin.svg(),
-            more: Icon::MoreHorizontal.svg(),
-            check: Icon::Check.svg(),
-            check_double: Icon::CheckDouble.svg(),
-            star: Icon::Star.svg(),
-            circle: Icon::Circle.svg(),
+            back: Icon::Back.path(),
+            close: Icon::Close.path(),
+            link: Icon::Link.path(),
+            pin: Icon::Pin.path(),
+            more: Icon::MoreHorizontal.path(),
+            check: Icon::Check.path(),
+            check_double: Icon::CheckDouble.path(),
+            star: Icon::Star.path(),
+            circle: Icon::Circle.path(),
         },
         show_avatars: theme.chat.avatars,
         bubble_tails: theme.chat.bubble_tails,

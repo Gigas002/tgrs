@@ -63,7 +63,7 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
                 )
             });
             let inner = flex_col((
-                svg_icon(f.icon.svg(), fg, 20.0),
+                svg_icon(f.icon.path(), fg, 20.0),
                 lettered(
                     f.label,
                     if active {
@@ -137,7 +137,7 @@ pub fn sidebar_view(state: &AppState, theme: Theme) -> Box<xilem::AnyWidgetView<
             time: c.time.clone(),
             unread_count: c.unread,
             unread_mention_count: c.unread_mentions,
-            read_icon: c.read.icon().map(Icon::svg),
+            read_icon: c.read.icon().map(Icon::path),
             is_muted: c.muted,
             is_pinned: c.pinned,
             is_selected: c.selected,
@@ -231,7 +231,7 @@ fn avatar_strip(chats: &[ChatRowVm], theme: Theme) -> impl WidgetView<AppState> 
 
 fn topics_view(vm: TopicListVm, width: f64, theme: Theme) -> impl WidgetView<AppState> + use<> {
     let header = flex_row((
-        svg_icon_button(Icon::Back.svg(), false, theme, |s: &mut AppState| {
+        svg_icon_button(Icon::Back.path(), false, theme, |s: &mut AppState| {
             s.dispatch(Action::CloseForumTopics);
         }),
         flex_col((

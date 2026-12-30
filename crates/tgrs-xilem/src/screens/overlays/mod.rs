@@ -222,7 +222,7 @@ fn menu_panel(vm: MenuVm, wide: f64, theme: Theme) -> Any {
             } else {
                 theme.palette.text_primary
             };
-            let icon = item.icon.map(|ic| svg_icon(ic.svg(), fg, 16.0));
+            let icon = item.icon.map(|ic| svg_icon(ic.path(), fg, 16.0));
             let text = lettered(item.label, theme.faces.button).color(fg);
             let line = flex_row((icon, text))
                 .main_axis_alignment(MainAxisAlignment::Start)

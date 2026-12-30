@@ -4,13 +4,20 @@ const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 
 #[test]
 fn an_icon_is_read_once_per_color() {
-    let white = colored(ICON, Color::WHITE);
+    install_icons([("icons/a.svg", ICON)]);
+    let white = colored("icons/a.svg", Color::WHITE);
     assert_eq!(white.size(), Size::new(24.0, 24.0));
-    assert!(Arc::ptr_eq(&white, &colored(ICON, Color::WHITE)));
-    assert!(!Arc::ptr_eq(&white, &colored(ICON, Color::BLACK)));
+    assert!(Arc::ptr_eq(&white, &colored("icons/a.svg", Color::WHITE)));
+    assert!(!Arc::ptr_eq(&white, &colored("icons/a.svg", Color::BLACK)));
 }
 
 #[test]
-fn a_broken_icon_draws_nothing() {
-    assert_eq!(*colored("<svg", Color::WHITE), Drawing::default());
+fn an_icon_can_be_another_later_but_never_a_broken_one() {
+    install_icons([("icons/a.svg", ICON)]);
+    assert_eq!(colored("icons/a.svg", Color::WHITE).size().width, 24.0);
+    install_icons([("icons/a.svg", ICON.replace("0 0 24 24", "0 0 32 32"))]);
+    assert_eq!(colored("icons/a.svg", Color::WHITE).size().width, 32.0);
+    install_icons([("icons/a.svg", "<svg"), ("icons/b.svg", "<svg")]);
+    assert_eq!(colored("icons/a.svg", Color::WHITE).size().width, 32.0);
+    assert_eq!(*colored("icons/b.svg", Color::WHITE), Drawing::default());
 }

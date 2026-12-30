@@ -365,7 +365,7 @@
 # bold = false
 #   family = "JetBrains Mono"
 
-# Other pictures for the icons (not in tgrs-xilem): the name of another one, or an SVG file whose
+# Other pictures for the icons: the name of another one, or an SVG file whose
 # parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
 # directory. The names are those of assets/icons, without .svg: about, add_contact, advanced,
 # archive, attach, attach_light, back, bell, bell_off, birthday, block, bot, calendar, chat,

@@ -90,7 +90,7 @@ fn start_cover(state: &AppState, vm: &AuthVm) -> Option<Any> {
     let starts = vm.welcome || (vm.connecting && !style.start_at_once);
     (starts && style.cover).then(|| {
         let theme = state.theme;
-        let own = || svg_icon(Icon::Mark.svg(), theme.palette.accent_fg, MARK).boxed();
+        let own = || svg_icon(Icon::Mark.path(), theme.palette.accent_fg, MARK).boxed();
         let mark = qr::logo(state, MARK).unwrap_or_else(own);
         let icons = ICONS.map(|side| side.map(Icon::svg));
         cover(state.size.width, mark, icons, theme).boxed()
@@ -128,7 +128,7 @@ fn sign_in_code(state: &mut AppState, vm: &AuthVm) -> Option<Any> {
 fn back_button(state: &AppState, vm: &AuthVm) -> Option<Any> {
     vm.can_go_back.then(|| {
         let back = act(Action::AuthBack);
-        svg_icon_button(Icon::Back.svg(), false, state.theme, back).boxed()
+        svg_icon_button(Icon::Back.path(), false, state.theme, back).boxed()
     })
 }
 
@@ -220,7 +220,7 @@ fn main_field(state: &AppState, vm: &AuthVm) -> Any {
     } else {
         Icon::Eye
     };
-    let eye = svg_icon_button(eye.svg(), false, state.theme, |s: &mut AppState| {
+    let eye = svg_icon_button(eye.path(), false, state.theme, |s: &mut AppState| {
         s.show_secret = !s.show_secret;
     });
     flex_row((field.flex(1.0), eye))
@@ -235,7 +235,7 @@ fn country_picker(country: &CountryPickerVm, state: &AppState) -> Any {
     let chosen = country.selected_label.clone();
     let toggle = act(Action::ToggleAuthCountryPicker);
     let button = if country.calling_code.is_some() {
-        select(chosen, Icon::Expand.svg(), theme, toggle)
+        select(chosen, Icon::Expand.path(), theme, toggle)
     } else {
         text_button(chosen, false, theme, toggle).boxed()
     };

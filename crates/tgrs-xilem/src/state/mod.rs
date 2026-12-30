@@ -35,7 +35,7 @@ const PREVIEWS: (usize, usize) = (32, 12);
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// What of `theme.toml` it draws that the session has to know.
-const PARTS: &[Part] = &[Part::SignIn, Part::Qr];
+const PARTS: &[Part] = &[Part::SignIn, Part::Qr, Part::OwnIcons];
 
 /// What a key press found on its way to the text boxes.
 #[derive(Debug)]

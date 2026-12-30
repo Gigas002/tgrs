@@ -1,4 +1,5 @@
 use tgrs_app::theme::{FILE_NAME, load};
+use tgrs_xilem_ui::icons::{Drawing, colored};
 
 use super::*;
 
@@ -23,4 +24,19 @@ fn another_theme_is_another_look() {
     assert_eq!(own.typography.body, 21.0);
     assert_eq!(own.faces.message.size, 21.0);
     assert_eq!(own.faces.sender, Face::new(None, 9.0, false));
+}
+
+#[test]
+fn a_theme_has_icons_of_its_own() {
+    let shape = |icon: Icon| colored(icon.path(), Color::WHITE);
+    look(&Shared::default());
+    for icon in Icon::ALL {
+        assert_ne!(*shape(*icon), Drawing::default(), "{icon:?}");
+    }
+    assert_ne!(shape(Icon::Pin), shape(Icon::PinFilled));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE_NAME);
+    std::fs::write(&path, "[icons]\npin = 'pin_filled'").unwrap();
+    look(&load(&path, dir.path()).unwrap().unwrap().0);
+    assert_eq!(shape(Icon::Pin), shape(Icon::PinFilled));
 }

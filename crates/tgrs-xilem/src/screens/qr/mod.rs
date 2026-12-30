@@ -27,7 +27,7 @@ pub(super) fn code(state: &mut AppState, qr: Option<&Qr>) -> Any {
         padding: of.padding.into(),
         radius: of.radius.into(),
     };
-    let own = |size| disc(Icon::Mark.svg(), size, theme).boxed();
+    let own = |size| disc(Icon::Mark.path(), size, theme).boxed();
     let size = of.mark.map(f64::from);
     let mark = size.map(|size| logo(state, size).unwrap_or_else(|| own(size)));
     match qr {

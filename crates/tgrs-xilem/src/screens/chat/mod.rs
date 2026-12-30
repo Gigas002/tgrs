@@ -132,7 +132,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             )
             .flex(1.0),
             svg_icon_button(
-                Icon::Pin.svg(),
+                Icon::Pin.path(),
                 false,
                 theme,
                 act(Action::Open(Open::PinnedMessages)),
@@ -304,7 +304,7 @@ fn message_view(
         }),
         is_sticker: m.media.as_ref().is_some_and(|md| md.is_sticker),
         meta: m.time.clone(),
-        read_icon: m.read.icon().map(Icon::svg),
+        read_icon: m.read.icon().map(Icon::path),
         reactions: m
             .reactions
             .iter()
@@ -476,7 +476,7 @@ fn composer_view(
             .gap(Length::px(1.0))
             .flex(1.0),
             svg_icon_button(
-                Icon::Close.svg(),
+                Icon::Close.path(),
                 false,
                 theme,
                 act(Action::CancelReplyEdit),
@@ -500,7 +500,7 @@ fn composer_view(
                 .flex(1.0),
             p.notice.map(|n| muted_label(n.to_owned(), theme)),
             svg_icon_button(
-                Icon::Close.svg(),
+                Icon::Close.path(),
                 false,
                 theme,
                 act(Action::CloseInlineResults),

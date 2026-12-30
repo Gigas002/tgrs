@@ -84,7 +84,7 @@ pub(in crate::screens) fn country_box(state: &AppState) -> Option<Any> {
     let country = country.filter(|country| country.open)?;
     let (input, purpose) = (Input::AuthCountrySearch, t!("auth-country-find"));
     let field = text_field(state, input, purpose, Look::Bare);
-    let glass = svg_icon(Icon::Search.svg(), theme.palette.text_secondary, 20.0);
+    let glass = svg_icon(Icon::Search.path(), theme.palette.text_secondary, 20.0);
     let search = flex_row((glass, field.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(12.0))
