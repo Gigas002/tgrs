@@ -9708,7 +9708,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-app"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures",
  "getrandom 0.4.4",
@@ -9737,7 +9737,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-assets"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "fontique",
  "serde_json",
@@ -9746,7 +9746,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-client"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "tgrs-core",
  "tgrs-engine",
@@ -9757,7 +9757,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "jiff 1.1.1",
  "tgrs-i18n",
@@ -9766,7 +9766,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-engine"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -9791,7 +9791,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-gpui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "gpui",
@@ -9809,7 +9809,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-gpui-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "gpui",
  "gpui-component",
@@ -9817,14 +9817,14 @@ dependencies = [
 
 [[package]]
 name = "tgrs-i18n"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "fluent-bundle",
 ]
 
 [[package]]
 name = "tgrs-linux"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ashpd 0.14.3",
  "notify-rust",
@@ -9838,7 +9838,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-ratatui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -9866,7 +9866,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-ratatui-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "image",
  "ratatui",
@@ -9878,7 +9878,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-rune"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "rune",
@@ -9894,14 +9894,14 @@ dependencies = [
 
 [[package]]
 name = "tgrs-rune-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "tgrs-tdesktop-theme"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "flate2",
  "thiserror 2.0.27",
@@ -9909,7 +9909,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-tdlib"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "jiff 1.1.1",
  "serde_json",
@@ -9923,7 +9923,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-windows"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clipboard-win",
  "image",
@@ -9937,7 +9937,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-xilem"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "image",
@@ -9956,7 +9956,7 @@ dependencies = [
 
 [[package]]
 name = "tgrs-xilem-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "usvg 0.47.0",
  "xilem",

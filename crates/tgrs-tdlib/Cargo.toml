@@ -27,8 +27,8 @@ tdesktop-theme = []
 
 [dependencies]
 jiff.workspace = true
-tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
-tgrs-core = { path = "../tgrs-core", version = "0.4" }
+tgrs-i18n = { path = "../tgrs-i18n", version = "0.5" }
+tgrs-core = { path = "../tgrs-core", version = "0.5" }
 serde_json.workspace = true
 tdlib-rs.workspace = true
 tokio.workspace = true
