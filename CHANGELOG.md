@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- **`base = "tdesktop"` in `theme.toml`: Telegram Desktop's look for signing in (`#81`–`#85`), in `tgrs-rune`.** The start page with its cover, the QR code and the phone number are where Telegram Desktop has them. The look of 0.5.0 stays the default. Both are made of the same entries, so they can be mixed, and changed while tgrs runs:
+  - `[sign_in]`: a card or the whole window (`layout`, `width`), a `cover` with tgrs's mark or your own `logo`, the calling code in its own field (`phone`), the countries in a box (`countries`), `wide_buttons`, `numbered_steps`, and `start_at_once` to choose how to sign in before there is a connection.
+  - `[forms]`: fields with a line under them, and the size of what is typed.
+  - `[qr]`: tgrs's mark in the middle, size, margin and corners of every QR code.
+  - More names for `[colors]`, such as `accent.buttonHover`, `signIn.*`, `qr.*` and `surface.dim`.
+- `Enter` in the search for a country takes the first one that is found.
+
+### Fixed
+
+- Starting without a network showed an error, and nothing happened when there was one. The graphical frontends now say that they wait for it, and go on by themselves (`#82`).
+- The QR codes of profiles couldn't be scanned.
+- When the QR code to sign in with was renewed, tgrs left the start page for it, and forgot what was typed into the search for a country.
+- A phone number that Telegram refused was gone, and after a QR code the error was shown beside the code instead of the number.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
