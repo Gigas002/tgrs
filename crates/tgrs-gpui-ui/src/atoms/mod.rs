@@ -2,6 +2,7 @@
 
 pub mod avatar;
 pub mod button;
+pub mod label;
 pub mod message_time;
 pub mod picture;
 pub mod qr_code;

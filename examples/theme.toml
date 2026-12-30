@@ -427,7 +427,7 @@
 # Where a message tells who it is from: always, or only in groups (tgrs-rune only).
 # sender_names = "always"
 # How the status under the name of an open chat begins: capital (Online) or small (online)
-# (tgrs-rune only).
+# (not in tgrs-xilem).
 # statuses = "capital"
 # Where the time of a message is: below its text or inline, at the end of the last line if there
 # is room (tgrs-rune only).
@@ -449,7 +449,7 @@
 # reactions = "chips"
 # The strip of pinned messages: numbered from the newest on, or parts, with a part of its bar for
 # each of them, numbered from the oldest on; one alone can then be hidden, until another is
-# pinned (tgrs-rune only).
+# pinned (not in tgrs-xilem).
 # pinned = "numbered"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one (tgrs-rune only).

@@ -10,7 +10,7 @@ use tgrs_app::{
     session::{
         Action, Menu, MessageOp, Open,
         view_model::{
-            chat::{ChatVm, RowVm, SponsoredVm, no_chat},
+            chat::{ChatVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm, no_chat},
             layout::ToastAt,
             message::{ALBUM_TILE_GAP, MessageVm},
         },
@@ -26,15 +26,17 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, icon, icon_button, text_button},
+        label::titles,
         picture::{self, Fit},
         selectable_text::{SelectableText, StyledRun},
-        tag::{date_pill, unread_badge},
+        tag::{date_pill, unread_badge, unread_bar},
     },
+    molecules::strip::{pinned, pinned_bar, pinned_bar_of, strip_button},
     tokens::{Control, Lettered, NightPalette, Outlined, Size, Typeface, clear},
 };
 use tgrs_i18n::t;
 
-use super::across;
+use super::{bar, chat_bar, outer_line};
 use crate::app::TelegramApp;
 
 fn corner_badge(count: i32) -> Div {
@@ -104,6 +106,66 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
     }
 }
 
+/// What can be done with the selected messages, in `place`.
+fn selection_bar(place: Div, vm: SelectionBarVm, cx: &mut Context<TelegramApp>) -> Div {
+    let buttons = [
+        (
+            "sel-fwd",
+            vm.forward,
+            ButtonKind::Primary,
+            Action::ForwardSelected,
+        ),
+        ("sel-copy", vm.copy, ButtonKind::Plain, Action::CopySelected),
+        (
+            "sel-del",
+            vm.delete,
+            ButtonKind::Danger,
+            Action::DeleteSelected(true),
+        ),
+    ];
+    let button = |id, label: String, kind, action: Action| {
+        let button = text_button(id, label, kind, cx);
+        button.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
+    };
+    let buttons = buttons.map(|(id, label, kind, action)| button(id, label, kind, action));
+    let cancel = button(
+        "sel-clear",
+        vm.cancel.to_owned(),
+        ButtonKind::Quiet,
+        Action::ClearSelection,
+    );
+    place
+        .px(px(14.0))
+        .gap(px(10.0))
+        .children(buttons)
+        .child(div().flex_1())
+        .child(cancel)
+}
+
+/// The strip of pinned messages, in `place`.
+fn pinned_strip(
+    place: Div,
+    vm: PinnedStripVm,
+    cx: &mut Context<TelegramApp>,
+) -> gpui::Stateful<Div> {
+    let bar = if vm.parts {
+        pinned_bar_of(vm.count - 1 - vm.index, vm.count)
+    } else {
+        pinned_bar()
+    };
+    let (size, action) = if vm.hides {
+        (Size::strip_button(), Action::HidePinned)
+    } else {
+        (Size::pinned_list(), Action::Open(Open::PinnedMessages))
+    };
+    let button = strip_button("btn-pin-strip-all", vm.icon.path(), size, cx);
+    let button =
+        button.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)));
+    pinned(place, bar.into_any_element(), vm.label, vm.snippet, button)
+        .id("pinned-strip")
+        .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::CyclePinned, cx)))
+}
+
 impl TelegramApp {
     pub(crate) fn render_chat_pane(
         &mut self,
@@ -135,7 +197,7 @@ impl TelegramApp {
         let places = self.settings.theme.panels.clone();
         let place = |panel: Panel| {
             let place = places.get(panel);
-            across(place.size, place.side)
+            chat_bar(bar(place.size), place.side)
         };
 
         let (mut left, right) = self.buttons(Panel::Header, cx);
@@ -147,133 +209,26 @@ impl TelegramApp {
                     .into_any_element(),
             );
         }
-        let header = place(Panel::Header).px(Size::lg()).justify_between();
-        let header =
-            if let Some(sel) = selection {
-                header
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(
-                                text_button("sel-fwd", sel.forward, ButtonKind::Primary, cx)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.dispatch(Action::ForwardSelected, cx)
-                                    })),
-                            )
-                            .child(
-                                text_button("sel-copy", sel.copy, ButtonKind::Plain, cx).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.dispatch(Action::CopySelected, cx)
-                                    }),
-                                ),
-                            )
-                            .child(
-                                text_button("sel-del", sel.delete, ButtonKind::Danger, cx)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.dispatch(Action::DeleteSelected(true), cx);
-                                    })),
-                            ),
-                    )
-                    .child(
-                        text_button("sel-clear", sel.cancel, ButtonKind::Quiet, cx).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.dispatch(Action::ClearSelection, cx);
-                            }),
-                        ),
-                    )
+        let header = place(Panel::Header);
+        let header = if let Some(selection) = selection {
+            selection_bar(header, selection, cx)
+        } else {
+            let color = if h.subtitle_active {
+                NightPalette::accent_text()
             } else {
-                header
-                    .gap(px(8.))
-                    .children(left)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .face(Typeface::panel_title())
-                                    .text_color(NightPalette::text_primary())
-                                    .child(h.title),
-                            )
-                            .when(!h.subtitle.is_empty(), |col| {
-                                col.child(
-                                    div()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .face(Typeface::panel_subtitle())
-                                        .text_color(if h.subtitle_active {
-                                            NightPalette::accent_text()
-                                        } else {
-                                            NightPalette::text_secondary()
-                                        })
-                                        .child(h.subtitle),
-                                )
-                            }),
-                    )
-                    .child(div().flex().items_center().gap(px(2.)).children(right))
+                NightPalette::text_secondary()
             };
-
-        let pinned_bar = pinned.map(|p| {
-            place(Panel::Pinned)
-                .id("pinned-strip")
-                .px(px(14.))
-                .hover(|s| s.bg(NightPalette::surface_hover()))
-                .cursor_pointer()
-                .justify_between()
-                .gap(px(10.))
-                .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::CyclePinned, cx)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .w(px(3.))
-                                .h(px(28.))
-                                .rounded(px(2.))
-                                .bg(NightPalette::accent_text())
-                                .flex_shrink_0(),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .child(
-                                    div()
-                                        .text_size(Size::small())
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(NightPalette::accent_text())
-                                        .child(p.label),
-                                )
-                                .child(
-                                    div()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .text_size(Size::small())
-                                        .text_color(NightPalette::text_secondary())
-                                        .child(p.snippet),
-                                ),
-                        ),
-                )
-                .child(
-                    icon_button("btn-pin-strip-all", Icon::Menu.path(), false, cx).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.dispatch(Action::Open(Open::PinnedMessages), cx);
-                        }),
-                    ),
-                )
-        });
+            let gap = px(if left.is_empty() { 0.0 } else { 8.0 });
+            let title = titles(h.title, h.subtitle, color);
+            header
+                .pl(Size::header_left())
+                .pr(Size::header_right())
+                .gap(Size::header_gap())
+                .children(left)
+                .child(title.gap(Size::header_line_gap()).ml(gap))
+                .children(right)
+        };
+        let pinned_bar = pinned.map(|pinned| pinned_strip(place(Panel::Pinned), pinned, cx));
 
         let timeline = list(
             self.timeline_list.clone(),
@@ -286,25 +241,17 @@ impl TelegramApp {
                     None => div().into_any_element(),
                     Some(RowVm::Day(day)) => div()
                         .w_full()
-                        .py(px(8.))
+                        .pt(Size::service_margin_top())
+                        .pb(Size::service_margin_bottom())
                         .flex()
                         .justify_center()
                         .child(date_pill(day))
                         .into_any_element(),
                     Some(RowVm::Unread(label)) => div()
                         .w_full()
-                        .my(px(6.))
-                        .py(px(5.))
-                        .bg(NightPalette::surface())
-                        .flex()
-                        .justify_center()
-                        .child(
-                            div()
-                                .text_size(Size::small())
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(NightPalette::accent_text())
-                                .child(label),
-                        )
+                        .pt(Size::unread_bar_top())
+                        .pb(Size::unread_bar_bottom())
+                        .child(unread_bar(label))
                         .into_any_element(),
                     Some(RowVm::Message(m)) => {
                         this.render_message_row(chat_id, &m, cx).into_any_element()
@@ -327,10 +274,25 @@ impl TelegramApp {
                 Panel::Composer => Some(this.render_composer(window, cx).into_any_element()),
                 _ => None,
             });
+            let drawn = drawn.enumerate().map(|(at, bar)| {
+                // The first is at the edge of the chat
+                let line = (at > 0).then(|| outer_line(side)).flatten();
+                match line {
+                    Some(line) => {
+                        let whole = div().relative().flex_shrink_0();
+                        whole.child(bar).child(line).into_any_element()
+                    }
+                    None => bar,
+                }
+            });
             drawn.collect()
         };
         let over = bars(self, Side::Top, cx);
         let under = bars(self, Side::Bottom, cx);
+
+        let lines = [(Side::Top, &over), (Side::Bottom, &under)];
+        let lines = lines.into_iter().filter(|(_, bars)| !bars.is_empty());
+        let lines: Vec<Div> = lines.filter_map(|(side, _)| outer_line(side)).collect();
 
         let mentions_y = if corner.down { 60. } else { 12. };
         let reactions_y = mentions_y + if corner.mentions > 0 { 48. } else { 0. };
@@ -344,6 +306,7 @@ impl TelegramApp {
             .children(self.render_status_toast(ToastAt::Messages, viewport_width))
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
+            .children(lines)
             .when(corner.reactions > 0, |w| {
                 w.child(
                     corner_button("btn-unread-reactions", reactions_y)

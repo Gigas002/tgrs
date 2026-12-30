@@ -46,8 +46,35 @@ fn beside(size: f32, side: Side) -> Div {
     }
 }
 
-/// A bar `size` high at the top or bottom `side` of the chat.
+/// A bar of a chat at the top or bottom `side` of it, with a line at its edge unless
+/// [`outer_line`] is there.
+fn chat_bar(bar: Div, side: Side) -> Div {
+    let bar = bar.bg(NightPalette::surface());
+    if Size::edge_out() > px(0.0) {
+        bar
+    } else {
+        edged(bar, side)
+    }
+}
+
+/// The line of the bar beyond the top or the bottom `side` of what this is for, where the theme
+/// has it out of the bar.
+fn outer_line(side: Side) -> Option<Div> {
+    let line = div().absolute().left_0().right_0().h(Size::edge_out());
+    let line = line.bg(NightPalette::border());
+    let line = match side {
+        Side::Top => line.top_0(),
+        _ => line.bottom_0(),
+    };
+    (Size::edge_out() > px(0.0)).then_some(line)
+}
+
+/// A bar `size` high at the top or bottom `side` of what it is on.
 pub(crate) fn across(size: f32, side: Side) -> Div {
-    let bar = div().h(px(size)).flex_shrink_0().flex().items_center();
-    edged(bar, side).bg(NightPalette::surface())
+    edged(bar(size), side).bg(NightPalette::surface())
+}
+
+fn bar(size: f32) -> Div {
+    let bar = div().w_full().h(px(size)).flex_shrink_0();
+    bar.flex().items_center()
 }

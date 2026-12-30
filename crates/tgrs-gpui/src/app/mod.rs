@@ -105,6 +105,8 @@ const PARTS: &[Part] = &[
     Part::Qr,
     Part::Dates,
     Part::Initials,
+    Part::Statuses,
+    Part::Pinned,
     Part::ChatList,
     Part::OwnIcons,
 ];

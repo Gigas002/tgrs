@@ -147,6 +147,84 @@ sizes! {
     folder_badge_x = "folder.badgePaddingX",
     /// Cut out around it.
     folder_badge_ring = "folder.badgeRing",
+    /// Before the open chat's name.
+    header_left = "header.paddingLeft",
+    /// After its last button.
+    header_right = "header.paddingRight",
+    /// Between the name and what is under it.
+    header_line_gap = "header.lineGap",
+    /// Between the buttons.
+    header_gap = "header.buttonGap",
+    /// At the sides of where messages are written.
+    composer_x = "composer.paddingX",
+    /// Over and under it.
+    composer_y = "composer.paddingY",
+    /// Between the buttons.
+    composer_gap = "composer.buttonGap",
+    /// Beside the text.
+    composer_text = "composer.textPadding",
+    /// The text of the lines about a message: a reply or an edit, and pinned ones.
+    strip_text = "strip.textSize",
+    /// The icons of their buttons.
+    strip_button = "strip.buttonSize",
+    /// Around those.
+    strip_button_padding = "strip.buttonPadding",
+    /// Under their text, besides what centers it.
+    strip_bottom = "strip.paddingBottom",
+    /// The line of a reply or an edit; 0 for that of its text.
+    banner_height = "banner.height",
+    /// Before what is in it.
+    banner_left = "banner.paddingLeft",
+    /// After its button.
+    banner_right = "banner.paddingRight",
+    /// Over and under it.
+    banner_y = "banner.paddingY",
+    /// Its icon of a reply or an edit; 0 for none.
+    banner_icon = "banner.iconSize",
+    /// Between the text and the button.
+    banner_gap = "banner.gap",
+    /// Between whom it is to and what they said.
+    banner_line_gap = "banner.lineGap",
+    /// Between the icon and the text.
+    banner_icon_gap = "banner.iconGap",
+    /// How far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1.
+    edge_out = "edge.out",
+    /// Before that bar.
+    pinned_left = "pinned.paddingLeft",
+    /// After the button.
+    pinned_right = "pinned.paddingRight",
+    /// The bar.
+    pinned_bar = "pinned.barWidth",
+    /// Its height.
+    pinned_bar_height = "pinned.barHeight",
+    /// Between it and the text.
+    pinned_bar_gap = "pinned.barGap",
+    /// Between the text and the button.
+    pinned_gap = "pinned.gap",
+    /// Between the title and what the message says.
+    pinned_line_gap = "pinned.lineGap",
+    /// The icon of the button that lists them.
+    pinned_list = "pinned.listSize",
+    /// The text of days between messages.
+    service_text = "service.textSize",
+    /// At the sides of that text.
+    service_x = "service.paddingX",
+    /// Over it.
+    service_top = "service.paddingTop",
+    /// Under it.
+    service_bottom = "service.paddingBottom",
+    /// Over a day between messages.
+    service_margin_top = "service.marginTop",
+    /// Under it.
+    service_margin_bottom = "service.marginBottom",
+    /// The text of the line over new messages.
+    unread_bar_text = "unreadBar.textSize",
+    /// Over and under it.
+    unread_bar_y = "unreadBar.paddingY",
+    /// Over that line.
+    unread_bar_top = "unreadBar.marginTop",
+    /// Under it.
+    unread_bar_bottom = "unreadBar.marginBottom",
 }
 
 fn sizes() -> Sizes {

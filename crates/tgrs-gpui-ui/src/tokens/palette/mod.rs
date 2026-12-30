@@ -228,6 +228,22 @@ palette! {
     folder_badge_muted = "folder.badgeMuted",
     /// The icons of the rail's buttons; #00000000 for that of other icon buttons.
     folder_button = "folder.button",
+    /// What a message says in the line over the text being written, and in that of pinned ones.
+    strip_text = "strip.text",
+    /// The icons of their buttons; #00000000 for that of other icon buttons.
+    strip_button = "strip.button",
+    /// The icon of a reply or an edit in the first of them.
+    strip_icon = "strip.icon",
+    /// The bar at its left.
+    pinned_bar = "pinned.bar",
+    /// The strip of pinned messages.
+    pinned_bg = "pinned.bg",
+    /// Days between messages.
+    service_color = "service.text",
+    /// Its text.
+    unread_bar_color = "unreadBar.text",
+    /// Behind it.
+    unread_bar_bg = "unreadBar.bg",
 }
 
 impl NightPalette {

@@ -119,15 +119,7 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 
 /// What tgrs-gpui doesn't draw yet (M9).
 const GPUI_LATER: &[&str] = &[
-    "banner.",
-    "composer.buttonGap",
-    "composer.padding",
-    "composer.textPadding",
     "drawer.",
-    "edge.",
-    "header.buttonGap",
-    "header.lineGap",
-    "header.padding",
     "menu.",
     "message.avatarGap",
     "message.farMargin",
@@ -150,14 +142,10 @@ const GPUI_LATER: &[&str] = &[
     "message.time",
     "option.",
     "picture.",
-    "pinned.",
     "profile.",
     "quote.",
     "reaction.",
-    "service.",
-    "strip.",
     "toast.",
-    "unreadBar.",
 ];
 
 /// What tgrs-xilem doesn't draw yet (M9).

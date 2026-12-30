@@ -5,3 +5,4 @@ pub mod cover;
 pub mod dialog;
 pub mod row;
 pub mod steps;
+pub mod strip;

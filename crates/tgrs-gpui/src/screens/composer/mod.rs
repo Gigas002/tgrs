@@ -2,7 +2,7 @@
 //! picker, drawn from the session's
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
-use gpui::{Context, Div, ObjectFit, Window, div, img, prelude::*, px};
+use gpui::{AnyElement, Context, Div, ObjectFit, Window, div, img, prelude::*, px};
 use gpui_component::{
     input::{IndentInline, MoveDown, MoveUp, Paste},
     scroll::ScrollableElement,
@@ -21,10 +21,11 @@ use tgrs_gpui_ui::{
         button::{chip, icon_button, tab},
         text_box::composer,
     },
+    molecules::strip::{self, strip_button},
     tokens::{NightPalette, Size},
 };
 
-use super::edged;
+use super::chat_bar;
 use crate::app::TelegramApp;
 
 impl TelegramApp {
@@ -128,44 +129,16 @@ impl TelegramApp {
         let inline_panel = vm.inline.map(|p| self.render_inline_panel(p, cx));
 
         let banner = vm.banner.map(|b| {
-            div()
-                .px(px(14.))
-                .py(px(6.))
-                .bg(NightPalette::surface())
-                .border_t_1()
-                .border_color(NightPalette::border())
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .text_size(Size::small())
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(NightPalette::accent_text())
-                                .child(b.title),
-                        )
-                        .when(!b.snippet.is_empty(), |col| {
-                            col.child(
-                                div()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_size(Size::small())
-                                    .text_color(NightPalette::text_secondary())
-                                    .child(b.snippet),
-                            )
-                        }),
-                )
-                .child(
-                    icon_button("cancel-reply-edit", Icon::Close.path(), false, cx).on_click(
-                        cx.listener(|this, _, _, cx| this.dispatch(Action::CancelReplyEdit, cx)),
-                    ),
-                )
+            let mark = if b.editing {
+                Icon::EditFilled
+            } else {
+                Icon::ReplyFilled
+            };
+            let size = Size::strip_button();
+            let close = strip_button("cancel-reply-edit", Icon::Close.path(), size, cx);
+            let close = close
+                .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::CancelReplyEdit, cx)));
+            strip::banner(mark.path(), b.title, b.snippet, close)
         });
 
         let (left, right) = self.buttons(Panel::Composer, cx);
@@ -228,24 +201,37 @@ impl TelegramApp {
             .flex_col()
             .children(autocomplete_panel)
             .children(link_preview_bar)
-            .children(inline_panel)
-            .children(banner);
+            .children(inline_panel);
         #[cfg(feature = "bot-keyboards")]
         let wrapper = wrapper.children(bot_start_bar).children(reply_kb_panel);
-        wrapper.child(
-            edged(div(), side)
-                .min_h(px(size))
-                .px(px(10.))
-                .py(px(4.))
-                .bg(NightPalette::surface())
+        // As high as the theme says, until the text needs more; the buttons stay in the last
+        // row
+        let space = (px(size) - Size::composer_y() * 2.0).max(px(0.0));
+        let row_of = |buttons: Vec<AnyElement>| {
+            div()
+                .min_h(space)
+                .flex_shrink_0()
                 .flex()
                 .items_center()
-                .gap(px(4.))
-                .children(left)
+                .gap(Size::composer_gap())
+                .children(buttons)
+        };
+        wrapper.children(banner).child(
+            chat_bar(div(), side)
+                .px(Size::composer_x())
+                .py(Size::composer_y())
+                .flex()
+                .items_end()
+                .gap(Size::composer_gap())
+                .child(row_of(left))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
+                        .min_h(space)
+                        .flex()
+                        .flex_col()
+                        .justify_center()
                         .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
                             if this.session.composer_autocomplete().is_some() {
                                 cx.stop_propagation();
@@ -273,7 +259,7 @@ impl TelegramApp {
                         .on_action(cx.listener(Self::format_composer))
                         .child(composer(&self.inputs.composer)),
                 )
-                .children(right),
+                .child(row_of(right)),
         )
     }
 

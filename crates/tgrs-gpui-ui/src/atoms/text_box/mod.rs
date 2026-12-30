@@ -46,11 +46,6 @@ impl Look {
     }
 }
 
-/// The height of a line of what is typed.
-fn line_height() -> Pixels {
-    line_of(&Typeface::input())
-}
-
 /// The height of a line in `face`.
 fn line_of(face: &Face) -> Pixels {
     face.size * (20.0 / 14.0)
@@ -287,23 +282,31 @@ pub fn composer_state(state: TextareaState) -> TextareaState {
 /// background or a border.
 pub fn composer(state: &Entity<TextareaState>) -> Div {
     let style = Control::Input.style();
+    let face = Typeface::input();
     let text = Textarea::new(state)
         .appearance(false)
         .text_color(style.foreground.unwrap_or_else(P::text_primary))
-        .face(Typeface::input())
-        .line_height(line_height());
+        .line_height(tight_line_of(&face))
+        .face(face);
+    // It has a padding of its own, whatever its style says
+    let own = gpui_component::Size::Medium;
     let framed = style.background.is_some() || style.line().is_some();
+    let beside = if framed {
+        px(10.0)
+    } else {
+        Size::composer_text()
+    };
+    let [x, y] = style.padding.unwrap_or([beside, px(6.0)]);
     div()
+        .px(x)
+        .py(y)
         .when(framed, |frame| {
-            let [x, y] = style.padding.unwrap_or_default();
             frame
-                .px(x)
-                .py(y)
                 .rounded(style.radius.unwrap_or_else(Size::radius))
                 .outlined(&style)
                 .when_some(style.background, Styled::bg)
         })
-        .child(text)
+        .child(div().mx(-own.input_px()).my(-own.input_py()).child(text))
 }
 
 #[cfg(test)]

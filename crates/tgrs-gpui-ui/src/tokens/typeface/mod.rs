@@ -47,6 +47,18 @@ impl Face {
     }
 }
 
+/// A size of the app's font.
+impl From<Pixels> for Face {
+    fn from(size: Pixels) -> Self {
+        Self {
+            family: None,
+            size,
+            weight: FontWeight::NORMAL,
+            line_height: None,
+        }
+    }
+}
+
 /// What can have a [`Face`].
 pub trait Lettered: Styled {
     /// Writes in `face`; what `face` has no family for keeps the one around it.

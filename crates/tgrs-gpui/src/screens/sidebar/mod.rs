@@ -20,6 +20,7 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar, dot},
         button::{icon, icon_button},
+        label::titles,
         tag::badge,
         text_box::search_box,
     },
@@ -210,7 +211,7 @@ impl TelegramApp {
 
         let head = match vm.inside {
             Some(title) => {
-                let title = titles(title, "");
+                let title = titles(title, "", NightPalette::text_secondary());
                 head(title, px(54.0), Action::ToggleArchiveFolder, cx)
             }
             None => {
@@ -309,7 +310,7 @@ impl TelegramApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let height = px(self.settings.theme.panels.get(Panel::Header).size);
-        let title = titles(vm.title, vm.subtitle);
+        let title = titles(vm.title, vm.subtitle, NightPalette::text_secondary());
         let head = head(title, height, Action::CloseForumTopics, cx);
         let all = ChatRow {
             avatar: Some(Avatar {
@@ -359,25 +360,6 @@ impl TelegramApp {
                 .children(topics),
         )
     }
-}
-
-/// A `title` over the `subtitle`, which is left out when empty.
-fn titles(title: impl Into<gpui::SharedString>, subtitle: impl Into<gpui::SharedString>) -> Div {
-    let title = div()
-        .truncate()
-        .face(Typeface::panel_title())
-        .text_color(NightPalette::text_primary())
-        .child(title.into());
-    let subtitle = Some(subtitle.into()).filter(|subtitle| !subtitle.is_empty());
-    let subtitle = subtitle.map(|subtitle| {
-        div()
-            .truncate()
-            .face(Typeface::panel_subtitle())
-            .text_color(NightPalette::text_secondary())
-            .child(subtitle)
-    });
-    let texts = div().flex_1().min_w_0().flex().flex_col();
-    texts.gap(px(1.0)).child(title).children(subtitle)
 }
 
 /// Over a list that is shown instead of the chats: its `title`, after the button that does
