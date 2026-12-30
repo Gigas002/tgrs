@@ -4,7 +4,9 @@ use tgrs_client::{CodeSent, LoginDetails, store::Store};
 
 use crate::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
-    session::{Action, Session, SessionConfig, SystemClock, auth::AuthStep, test_support::Harness},
+    session::{
+        Action, Input, Session, SessionConfig, SystemClock, auth::AuthStep, test_support::Harness,
+    },
     theme::sign_in::Layout,
 };
 
@@ -45,6 +47,19 @@ fn login_starts_with_welcome_and_advances_to_phone_and_country_picker() {
     let after = s.auth_vm().country.unwrap();
     assert!(!after.open);
     assert!(after.selected_label.contains("+994"));
+}
+
+#[test]
+fn closing_the_countries_goes_back_to_the_number() {
+    let mut s = session_at(AuthPrompt::Login);
+    s.update(Action::AuthStart);
+    for closes in [Action::ToggleAuthCountryPicker, Action::Dismiss] {
+        let opened = s.update(Action::ToggleAuthCountryPicker);
+        assert_eq!(opened.focus, Some(Input::AuthCountrySearch));
+        let closed = s.update(closes);
+        assert!(!s.auth_vm().country.unwrap().open);
+        assert_eq!(closed.focus, Some(Input::Auth));
+    }
 }
 
 #[test]

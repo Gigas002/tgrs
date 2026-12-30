@@ -3569,8 +3569,7 @@ impl Session {
         self.pending_replace_media = None;
         if self.menu.take().is_some() {
         } else if self.auth.country_picker_open {
-            self.auth.country_picker_open = false;
-            self.auth.country_query.clear();
+            self.update_into(Action::ToggleAuthCountryPicker, fx);
         } else if !self.overlay.is_none() {
             self.overlay = Overlay::None;
         } else if self.composer.picker.open {
