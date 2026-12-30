@@ -174,7 +174,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 25] {
         ("action-row", Look::new([12.0, 9.0], round).filled(row)),
         (
             "to-down",
-            Look::new([12.0, 6.0], theme.spacing.pill)
+            Look::new([0.0; 2], theme.spacing.pill)
                 .filled([p.to_down, p.surface_hover, p.surface_hover])
                 .themed(Style {
                     border: Some(p.border),

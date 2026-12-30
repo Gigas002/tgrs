@@ -6,7 +6,7 @@ use tgrs_app::{
     session::{
         Action, Input, Menu, Open,
         view_model::{
-            chat::{ChatVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
+            chat::{ChatVm, CornerVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
             layout::ToastAt,
         },
     },
@@ -24,17 +24,19 @@ use tgrs_xilem_ui::{
         date_pill::date_pill,
         divider::{h_divider, separator},
         label::{heading_label, label, muted_label},
+        line::line,
         picture::{self, Fit},
         text_box::text_box,
         unread_bar::unread_bar,
     },
     classes::ClassExt,
     focus::focus_on,
+    icons::svg_icon,
     molecules::{
         action_row::action_row,
         strip::{Bar, banner, pinned, strip_button},
     },
-    tokens::{Theme, sides},
+    tokens::{Face, Theme, sides},
 };
 use xilem::{
     InsertNewline, WidgetView,
@@ -47,8 +49,8 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, ZStackExt, flex_col, flex_row, portal, sized_box, virtual_scroll,
-        zstack,
+        FlexExt, ScrollDirection, ZStackExt, flex_col, flex_row, portal, sized_box, transformed,
+        virtual_scroll, zstack,
     },
 };
 
@@ -165,29 +167,6 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         xilem::core::MessageResult::Nop
     });
 
-    let mention_btn = (corner.mentions > 0).then(|| {
-        let next = act(Action::JumpNextMention);
-        corner_button("@".to_owned(), corner.mentions, theme, next)
-    });
-    let down_btn = corner.down.then(|| {
-        let text = if corner.can_return {
-            t!("gui-back")
-        } else {
-            "↓"
-        };
-        let down = act(Action::ScrollDownOrReturn(false));
-        corner_button(text.to_owned(), corner.unread, theme, down)
-    });
-    // Each by itself: a column of them would lie over the messages, and take their clicks
-    let above = |bottom: f64| Padding {
-        right: Length::px(12.0),
-        bottom: Length::px(bottom),
-        ..Padding::ZERO
-    };
-    let mention_btn = mention_btn
-        .map(|button| sized_box(button).padding(above(if corner.down { 48.0 } else { 12.0 })));
-    let down_btn = down_btn.map(|button| sized_box(button).padding(above(12.0)));
-
     let (mut header, mut pinned) = (Some(header), pinned_strip);
     let places = state.settings.theme.panels.clone();
     // Their lines are over what is next to them
@@ -227,8 +206,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let messages = zstack((
         background(state),
         timeline,
-        mention_btn,
-        down_btn,
+        corner_buttons(&corner, theme),
         lines,
         notice,
     ))
@@ -238,6 +216,39 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
         .boxed()
+}
+
+/// The buttons over the corner of the messages: down or back, and to what mentions or reacts to
+/// who uses the app.
+fn corner_buttons(vm: &CornerVm, theme: Theme) -> Vec<Any> {
+    let palette = theme.palette;
+    let down = vm.down.then(|| {
+        let (icon, color, unread) = if vm.can_return {
+            (Icon::Return, palette.accent_text, 0)
+        } else {
+            (Icon::Down, palette.text_primary, vm.unread)
+        };
+        let action = act(Action::ScrollDownOrReturn(false));
+        corner_button(svg_icon(icon.path(), color, 20.0), unread, theme, action).boxed()
+    });
+    let next = |sign: &str, color, count, action| {
+        let sign = line(sign, Face::new(None, theme.typography.body, true), color);
+        (count > 0).then(|| corner_button(sign, count, theme, act(action)).boxed())
+    };
+    let mention = Action::JumpNextMention;
+    let reaction = Action::JumpNextUnreadReaction;
+    let buttons = [
+        down,
+        next("@", palette.text_primary, vm.mentions, mention),
+        next("♥", palette.accent_text, vm.reactions, reaction),
+    ];
+    let buttons = buttons.into_iter().flatten().zip(0_u8..);
+    // Moved, for space around them would take the clicks on the messages
+    let above = buttons.map(|(button, at)| {
+        let up = 12.0 + 48.0 * f64::from(at);
+        transformed(button).translate((-16.0, -up)).boxed()
+    });
+    above.collect()
 }
 
 /// `view` as a bar over or under the messages, with a line in it where the theme has none out of

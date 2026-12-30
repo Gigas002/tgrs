@@ -3,7 +3,6 @@
 ## chat
 
 gui-config-hint = Shared config: ~/.config/tgrs/config.toml
-gui-back = ↩ Back
 gui-open = Open
 
 ## overlays

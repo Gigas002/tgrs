@@ -1,4 +1,7 @@
-use tgrs_app::session::{Action, MessageOp, Open, timeline::TimelineRow, view_model::chat::RowVm};
+use tgrs_app::{
+    bridge::BackendCommand,
+    session::{Action, MessageOp, Open, timeline::TimelineRow, view_model::chat::RowVm},
+};
 use xilem::masonry::kurbo::Rect;
 
 use crate::test_support::Window;
@@ -112,4 +115,35 @@ fn a_notice_takes_no_clicks_beside_it() {
     let notice = window.place("Theme applied").unwrap();
     window.clicks_at((notice.center().x, 795.0).into());
     assert!(window.place("Pinned messages").is_none());
+}
+
+#[test]
+fn what_is_unread_is_told_in_the_corner() {
+    let mut window = themed("");
+    window.has_no_backend();
+    window.state.at_bottom = false;
+    if let Some(chat) = window.state.session.store.chats().get_mut(&101) {
+        chat.unread_reaction_count = 3;
+    }
+    window.act(Action::SetComposerText(String::new()));
+    let corner = Rect::new(1200.0, 600.0, 1280.0, 750.0);
+    let buttons = window.buttons().into_iter();
+    let buttons: Vec<Rect> = buttons.filter(|it| corner.contains(it.center())).collect();
+    let [down, reactions] = buttons[..] else {
+        panic!("{buttons:?}");
+    };
+    assert_eq!((down.x1, down.width(), down.height()), (1264.0, 38.0, 38.0));
+    assert_eq!((reactions.x0, reactions.y1), (down.x0, down.y1 - 48.0));
+    let mut texts = window.texts().into_iter();
+    let count = texts.find(|(says, place)| says == "3" && corner.contains(place.center()));
+    let (_, count) = count.unwrap();
+    assert!(count.x0 > reactions.center().x && count.y0 < reactions.y0);
+    window.asked();
+    window.clicks("♥");
+    let asked = window.asked();
+    let next = |asked: &_| matches!(asked, BackendCommand::JumpNextUnreadReaction(101));
+    assert!(asked.iter().any(next), "{asked:?}");
+    // Beside them, a press is on what they are over
+    window.clicks_at((down.x0 - 3.0, down.center().y).into());
+    assert!(window.asked().is_empty());
 }
