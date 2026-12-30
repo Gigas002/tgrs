@@ -426,8 +426,7 @@
 # peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
 # Where a message tells who it is from: always, or only in groups (not in tgrs-xilem).
 # sender_names = "always"
-# How the status under the name of an open chat begins: capital (Online) or small (online)
-# (not in tgrs-xilem).
+# How the status under the name of an open chat begins: capital (Online) or small (online).
 # statuses = "capital"
 # Where the time of a message is: below its text or inline, at the end of the last line if there
 # is room (not in tgrs-xilem).
@@ -449,7 +448,7 @@
 # reactions = "chips"
 # The strip of pinned messages: numbered from the newest on, or parts, with a part of its bar for
 # each of them, numbered from the oldest on; one alone can then be hidden, until another is
-# pinned (not in tgrs-xilem).
+# pinned.
 # pinned = "numbered"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one (not in tgrs-xilem).

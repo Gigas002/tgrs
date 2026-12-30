@@ -7,7 +7,7 @@ use tgrs_app::{
     session::{
         Action, Input, Menu, MessageOp, Open,
         view_model::{
-            chat::{ChatVm, RowVm, SponsoredVm, no_chat},
+            chat::{ChatVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
             layout::ToastAt,
             message::MessageVm,
         },
@@ -24,8 +24,8 @@ use tgrs_xilem_ui::{
         badge::badge,
         button::{corner_button, svg_icon_button, text_button},
         date_pill::date_pill,
-        divider::separator,
-        label::{heading_label, label, muted_label, panel_subtitle, panel_title},
+        divider::{h_divider, separator},
+        label::{heading_label, label, muted_label},
         message_text::{MessageText, StyledRun, TextEvent},
         picture::{self, Fit},
         text_box::text_box,
@@ -35,16 +35,17 @@ use tgrs_xilem_ui::{
     molecules::{
         action_row::action_row,
         message_card::{LinkCardProps, MessageCardProps, message_card},
+        strip::{Bar, banner, pinned, strip_button},
     },
     pointer_area::AreaEvent,
     tokens::{Theme, sides},
 };
 use xilem::{
-    FontWeight, InsertNewline, WidgetView,
+    InsertNewline, WidgetView,
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{
-            Dimensions, LineBreaking, Padding,
+            Dimensions, Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
@@ -55,7 +56,7 @@ use xilem::{
     },
 };
 
-use super::{Any, across, act, buttons::buttons, status_toast};
+use super::{Any, across, act, bar, buttons::buttons, status_toast, titles};
 use crate::state::AppState;
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
@@ -78,6 +79,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         is_group,
     } = vm;
     let chat_id = h.chat_id;
+    let sizes = theme.spacing;
 
     let header: Any = if let Some(sel) = selection {
         flex_row((
@@ -93,56 +95,31 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             ),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(6.0))
-        .padding(sides([16.0, 0.0]))
+        .gap(Length::px(10.0))
+        .padding(sides([14.0, 0.0]))
         .boxed()
     } else {
         let (left, right) = buttons(state, Panel::Header, theme);
-        flex_row((
-            left,
-            flex_col((
-                panel_title(h.title, theme),
-                (!h.subtitle.is_empty())
-                    .then(|| panel_subtitle(h.subtitle, h.subtitle_active, theme)),
-            ))
-            .main_axis_alignment(MainAxisAlignment::Center)
-            .cross_axis_alignment(CrossAxisAlignment::Start)
-            .gap(Length::px(1.0))
-            .flex(1.0),
-            right,
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(4.0))
-        .padding(sides([16.0, 0.0]))
-        .boxed()
+        let color = if h.subtitle_active {
+            theme.palette.accent_text
+        } else {
+            theme.palette.text_secondary
+        };
+        let title = titles(&h.title, (&h.subtitle, color), sizes.header_line_gap, theme);
+        let gap = if left.is_empty() { 0.0 } else { 8.0 };
+        let title = sized_box(title).padding(Padding::left(Length::px(gap)));
+        flex_row((left, title.flex(1.0), right))
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::px(sizes.header_gap))
+            .padding(Padding {
+                left: Length::px(sizes.header_left),
+                right: Length::px(sizes.header_right),
+                ..Padding::ZERO
+            })
+            .boxed()
     };
 
-    let pinned_strip = pinned.map(|p| {
-        flex_row((
-            sized_box(label(""))
-                .dims((Length::px(3.0), Length::px(28.0)))
-                .background_color(theme.palette.accent_text)
-                .corner_radius(Length::px(2.0)),
-            action_row(
-                None,
-                p.label,
-                Some(p.snippet),
-                theme,
-                act(Action::CyclePinned),
-            )
-            .flex(1.0),
-            svg_icon_button(
-                Icon::Pin.path(),
-                false,
-                theme,
-                act(Action::Open(Open::PinnedMessages)),
-            ),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(8.0))
-        .padding(sides([14.0, 0.0]))
-        .boxed()
-    });
+    let pinned_strip = pinned.map(|pinned| pinned_strip(&pinned, theme).boxed());
 
     let row_count = state.session.timeline.rows.len();
     let jump_to = state.timeline_jump_to.take().filter(|&idx| idx < row_count);
@@ -212,33 +189,87 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
 
     let (mut header, mut pinned) = (Some(header), pinned_strip);
     let places = state.settings.theme.panels.clone();
+    // Their lines are over what is next to them
+    let out = sizes.edge_out > 0.0;
     let mut bars = |state: &mut AppState, side| -> Vec<Any> {
         let panels = state.session.panels_at(&places, side).into_iter();
         let drawn = panels.filter_map(|panel| {
-            let size = places.get(panel).size;
-            // The composer grows with its text
-            let (view, high) = match panel {
-                Panel::Header => (header.take()?, Some(size)),
-                Panel::Pinned => (pinned.take()?, Some(size)),
-                Panel::Composer => (composer_view(state, size, theme).boxed(), None),
+            let size = Some(places.get(panel).size);
+            Some(match panel {
+                Panel::Header => chat_bar(header.take()?, size, side, theme),
+                Panel::Pinned => chat_bar(pinned.take()?, size, side, theme),
+                Panel::Composer => composer_view(state, side, theme),
                 _ => return None,
-            };
-            Some(across(view, high, side, theme).boxed())
+            })
+        });
+        let edge = match side {
+            Side::Top => UnitPoint::TOP,
+            _ => UnitPoint::BOTTOM,
+        };
+        // The first is at the edge of the chat
+        let drawn = drawn.enumerate().map(|(at, view)| {
+            let line = (out && at > 0).then(|| h_divider(theme).alignment(edge));
+            zstack((view, line)).boxed()
         });
         drawn.collect()
     };
     let over = bars(state, Side::Top);
     let mut under = bars(state, Side::Bottom);
     under.reverse();
+    let line = |shown: bool, at| (out && shown).then(|| h_divider(theme).alignment(at));
+    let lines = (
+        line(!over.is_empty(), UnitPoint::TOP),
+        line(!under.is_empty(), UnitPoint::BOTTOM),
+    );
     let notice = status_toast(state, ToastAt::Messages, theme);
     let notice = notice.map(|toast| toast.alignment(UnitPoint::BOTTOM));
-    let messages = zstack((background(state), timeline, mention_btn, down_btn, notice))
-        .alignment(UnitPoint::BOTTOM_RIGHT);
+    let messages = zstack((
+        background(state),
+        timeline,
+        mention_btn,
+        down_btn,
+        lines,
+        notice,
+    ))
+    .alignment(UnitPoint::BOTTOM_RIGHT);
 
     flex_col((over, messages.flex(1.0), under))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
         .boxed()
+}
+
+/// `view` as a bar over or under the messages, with a line in it where the theme has none out of
+/// it.
+fn chat_bar(view: impl WidgetView<AppState>, high: Option<f32>, side: Side, theme: Theme) -> Any {
+    if theme.spacing.edge_out > 0.0 {
+        bar(view, high, theme).boxed()
+    } else {
+        across(view, high, side, theme).boxed()
+    }
+}
+
+/// The strip of pinned messages.
+fn pinned_strip(vm: &PinnedStripVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
+    let bar = if vm.parts {
+        Bar::Parts {
+            shown: vm.count - 1 - vm.index,
+            count: vm.count,
+        }
+    } else {
+        Bar::Whole
+    };
+    let (size, action) = if vm.hides {
+        (theme.spacing.strip_button, Action::HidePinned)
+    } else {
+        (
+            theme.spacing.pinned_list,
+            Action::Open(Open::PinnedMessages),
+        )
+    };
+    let button = strip_button(vm.icon.path(), size, theme, act(action));
+    let cycle = act(Action::CyclePinned);
+    pinned(bar, &vm.label, &vm.snippet, button, theme, cycle)
 }
 
 /// The theme's picture behind the messages, once it is decoded.
@@ -445,46 +476,20 @@ fn body_text(m: &MessageVm) -> MessageText {
     }
 }
 
-/// The composer, at least `size` high.
-fn composer_view(
-    state: &mut AppState,
-    size: f32,
-    theme: Theme,
-) -> impl WidgetView<AppState> + use<> {
+/// The composer at this `side` of the messages, as high as the theme says or as its text needs.
+fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
     let vm = state.session.composer_vm();
+    let sizes = theme.spacing;
 
     let banner = vm.banner.map(|b| {
-        let snippet = (!b.snippet.is_empty()).then(|| {
-            label(b.snippet)
-                .text_size(theme.typography.small)
-                .color(theme.palette.text_secondary)
-                .line_break_mode(LineBreaking::Clip)
-        });
-        flex_row((
-            sized_box(label(""))
-                .dims((Length::px(3.0), Length::px(28.0)))
-                .background_color(theme.palette.accent_text)
-                .corner_radius(Length::px(2.0)),
-            flex_col((
-                label(b.title)
-                    .text_size(theme.typography.small)
-                    .weight(FontWeight::SEMI_BOLD)
-                    .color(theme.palette.accent_text),
-                snippet,
-            ))
-            .cross_axis_alignment(CrossAxisAlignment::Start)
-            .gap(Length::px(1.0))
-            .flex(1.0),
-            svg_icon_button(
-                Icon::Close.path(),
-                false,
-                theme,
-                act(Action::CancelReplyEdit),
-            ),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(8.0))
-        .padding(Padding::from_vh(Length::px(4.0), Length::px(12.0)))
+        let mark = if b.editing {
+            Icon::EditFilled
+        } else {
+            Icon::ReplyFilled
+        };
+        let cancel = act(Action::CancelReplyEdit);
+        let close = strip_button(Icon::Close.path(), sizes.strip_button, theme, cancel);
+        banner(mark.path(), &b.title, &b.snippet, close, theme)
     });
 
     let inline_panel = vm.inline.map(|p| {
@@ -555,42 +560,50 @@ fn composer_view(
     let focus = state.focus_request(Input::Composer);
     let ctrl_enter = state.session.send_with_ctrl_enter();
     let (left, right) = buttons(state, Panel::Composer, theme);
-    let row = flex_row((
-        left,
-        focus_on(
-            focus,
-            text_box(text, vm.placeholder, theme, |s: &mut AppState, val| {
-                s.dispatch(Action::SetComposerText(val));
-            })
-            .insert_newline(if ctrl_enter {
-                InsertNewline::OnEnter
-            } else {
-                InsertNewline::OnShiftEnter
-            })
-            .on_enter(|s: &mut AppState, _| {
-                if !s.session.send_with_ctrl_enter() {
-                    s.dispatch(Action::SendComposer);
-                }
-            })
-            .with_class("composer")
-            // Only as high as its text, to be in the middle
-            .height(Dim::MaxContent),
-            |s: &mut AppState, focused| s.focus_moved(Input::Composer, focused),
-        )
-        .flex(1.0),
-        right,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(4.0))
-    .padding(sides([10.0, 0.0]));
-    // As high as the panel, or as its text
-    let least = sized_box(label("")).dims((Length::ZERO, Length::px(f64::from(size))));
-    let row = flex_row((least, row.flex(1.0)))
+    let text = text_box(text, vm.placeholder, theme, |s: &mut AppState, val| {
+        s.dispatch(Action::SetComposerText(val));
+    })
+    .insert_newline(if ctrl_enter {
+        InsertNewline::OnEnter
+    } else {
+        InsertNewline::OnShiftEnter
+    })
+    .on_enter(|s: &mut AppState, _| {
+        if !s.session.send_with_ctrl_enter() {
+            s.dispatch(Action::SendComposer);
+        }
+    })
+    .with_class("composer")
+    // Only as high as its text, to be in the middle
+    .height(Dim::MaxContent);
+    let text = focus_on(focus, text, |s: &mut AppState, focused| {
+        s.focus_moved(Input::Composer, focused);
+    })
+    .tight()
+    .hint(theme.faces.input);
+    // As high as the panel until the text needs more; the buttons stay beside its last line
+    let size = state.settings.theme.panels.get(Panel::Composer).size;
+    let space = (f64::from(size) - sizes.composer_y * 2.0).max(0.0);
+    let least = move || sized_box(label("")).dims((Length::ZERO, Length::px(space)));
+    let row_of = |buttons: Vec<Any>| {
+        let beside = flex_row(buttons)
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::px(sizes.composer_gap));
+        flex_row((least(), beside))
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::ZERO)
+    };
+    let text = flex_row((least(), text.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::ZERO);
-    flex_col((inline_panel, banner, row))
+    let row = flex_row((row_of(left), text.flex(1.0), row_of(right)))
+        .cross_axis_alignment(CrossAxisAlignment::End)
+        .gap(Length::px(sizes.composer_gap))
+        .padding(sides([sizes.composer_x, sizes.composer_y]));
+    flex_col((inline_panel, banner, chat_bar(row, None, side, theme)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::px(0.0))
+        .gap(Length::ZERO)
+        .boxed()
 }
 
 fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
@@ -642,3 +655,6 @@ fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + 
         .padding(Padding::from_vh(Length::px(6.0), Length::px(16.0)))
         .width(Dim::Stretch)
 }
+
+#[cfg(test)]
+mod tests;

@@ -9,6 +9,7 @@ pub mod dialog;
 pub mod message_card;
 pub mod modal_shell;
 pub mod steps;
+pub mod strip;
 
 pub use action_row::action_row;
 pub use chat_row::{ChatRow, chat_row};

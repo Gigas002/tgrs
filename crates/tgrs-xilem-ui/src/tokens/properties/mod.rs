@@ -77,7 +77,7 @@ impl Look {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 22] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 23] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -175,6 +175,10 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 22] {
                     border: Some(p.border),
                     ..Style::default()
                 }),
+        ),
+        (
+            "pinned",
+            Look::new([0.0; 2], 0.0).filled([p.pinned_bg, p.surface_hover, p.surface_hover]),
         ),
         ("folder", folder(p.bg)),
         ("folder-active", folder(p.folder_active_bg)),
@@ -284,9 +288,13 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     })
     .with(sides(input.padding.unwrap_or(own)));
     inputs.push_layer(Selector::classes(&["search"]), search);
+    let composer = Selector::classes(&["composer"]);
     if input.background.is_none() && width == 0.0 {
-        let bare = PropertySet::one(fill(Color::TRANSPARENT)).with(sides([6.0, 8.0]));
-        inputs.push_layer(Selector::classes(&["composer"]), bare);
+        let own = [theme.spacing.composer_text, 6.0];
+        let bare = PropertySet::one(fill(Color::TRANSPARENT));
+        inputs.push_layer(composer, bare.with(sides(input.padding.unwrap_or(own))));
+    } else {
+        inputs.push_layer(composer, sides(input.padding.unwrap_or([10.0, 6.0])));
     }
     properties.insert_stack::<TextInput>(inputs);
 

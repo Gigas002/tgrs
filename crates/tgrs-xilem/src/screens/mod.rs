@@ -62,11 +62,11 @@ fn marks(read: ReadMark) -> Option<Marks> {
     })
 }
 
-/// A panel's `title`, and under it the `subtitle` in `color` unless it is empty.
+/// A panel's `title`, and `gap` under it the `subtitle` in `color` unless it is empty.
 fn titles(
     title: &str,
-    subtitle: &str,
-    color: Color,
+    (subtitle, color): (&str, Color),
+    gap: f64,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let faces = theme.faces;
@@ -75,7 +75,7 @@ fn titles(
     let subtitle = subtitle.map(|words| line(words, faces.panel_subtitle, color));
     flex_col((title, subtitle))
         .cross_axis_alignment(CrossAxisAlignment::Start)
-        .gap(Length::px(1.0))
+        .gap(Length::px(gap))
         .height(Dim::MaxContent)
 }
 
@@ -177,22 +177,36 @@ fn lines_beside(panels: &[Beside], side: Side, theme: Theme) -> Vec<ZStackItem<A
     lines
 }
 
-/// `view` as a bar at the top or bottom `side`, with a line to the rest; `size` high if it
-/// has one.
+/// `view` as a bar `high` pixels high, or as high as it is.
+fn bar(
+    view: impl WidgetView<AppState>,
+    high: Option<f32>,
+    theme: Theme,
+) -> impl WidgetView<AppState> {
+    let high = high.map_or(Dim::MaxContent, |high| Length::px(f64::from(high)).into());
+    sized_box(view)
+        .dims((Dim::Stretch, high))
+        .background_color(theme.palette.surface)
+}
+
+/// `view` as a [`bar`] at the top or bottom `side`, with a line in it to the rest.
 fn across(
     view: impl WidgetView<AppState>,
-    size: Option<f32>,
+    high: Option<f32>,
     side: Side,
     theme: Theme,
 ) -> impl WidgetView<AppState> {
-    let line = |shown: bool| shown.then(|| h_divider(theme));
-    let high = size.map_or(Dim::Auto, |size| Length::px(f64::from(size)).into());
-    let view = sized_box(view)
-        .height(high)
-        .background_color(theme.palette.surface);
-    flex_col((line(side == Side::Bottom), view, line(side != Side::Bottom)))
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO)
+    let line = Length::px(1.0);
+    let (at, beside) = match side {
+        Side::Top => (UnitPoint::BOTTOM, Padding::bottom(line)),
+        _ => (UnitPoint::TOP, Padding::top(line)),
+    };
+    let view = sized_box(view).padding(beside);
+    let view = match high {
+        Some(_) => view.dims((Dim::Stretch, Dim::Stretch)),
+        None => view.dims((Dim::Stretch, Dim::MaxContent)),
+    };
+    zstack((bar(view, high, theme), h_divider(theme).alignment(at)))
 }
 
 /// The root view.

@@ -43,6 +43,8 @@ const PARTS: &[Part] = &[
     Part::Initials,
     Part::ChatList,
     Part::OwnIcons,
+    Part::Statuses,
+    Part::Pinned,
 ];
 
 /// What a key press found on its way to the text boxes.

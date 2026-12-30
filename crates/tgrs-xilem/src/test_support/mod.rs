@@ -39,7 +39,7 @@ use xilem::{
         core::{PointerButton, TextEvent, Widget, WidgetRef, keyboard::Key},
         kurbo::{Point, Rect},
         testing::{TestHarness, TestHarnessParams},
-        widgets::{Label, Passthrough, TextArea},
+        widgets::{Button, Label, Passthrough, TextArea},
     },
 };
 
@@ -69,8 +69,8 @@ impl RawProxy for NoProxy {
 }
 
 fn place_of(widget: &WidgetRef<'_, dyn Widget>) -> Rect {
-    let corner = widget.ctx().to_window(Point::ORIGIN);
-    Rect::from_origin_size(corner, widget.ctx().border_box().size())
+    let place = widget.ctx().border_box();
+    Rect::from_origin_size(widget.ctx().to_window(place.origin()), place.size())
 }
 
 /// The backend with the sample chats. It does something only when it is asked to.
@@ -182,6 +182,8 @@ impl Window {
         std::fs::write(path, file).unwrap();
         let change = watch.look().expect("the file is new");
         self.state.handle(XEvent::Theme(change));
+        let properties = Arc::clone(&self.state.properties);
+        self.harness.set_default_properties(properties);
         self.rebuild();
         self.settle();
     }
@@ -342,6 +344,16 @@ impl Window {
             }
         });
         !shapes.is_empty() && !shapes.contains(&0)
+    }
+
+    /// Where the buttons are.
+    pub(crate) fn buttons(&self) -> Vec<Rect> {
+        let mut places = Vec::new();
+        self.each(&mut |widget| {
+            let button = widget.downcast::<Button>().is_some();
+            places.extend(button.then(|| place_of(widget)));
+        });
+        places
     }
 
     /// Where the first thing is that is `wide`.

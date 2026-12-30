@@ -171,7 +171,7 @@ pub fn sidebar_view(state: &mut AppState, theme: Theme) -> Any {
 
     let head = match inside {
         Some(title) => head(
-            titles(title, "", theme.palette.text_secondary, theme).boxed(),
+            titles(title, ("", theme.palette.text_secondary), 0.0, theme).boxed(),
             HEAD,
             Action::ToggleArchiveFolder,
             theme,
@@ -331,7 +331,12 @@ fn topics_view(
 ) -> impl WidgetView<AppState> + use<> {
     let height = f64::from(state.settings.theme.panels.get(Panel::Header).size);
     let palette = theme.palette;
-    let title = titles(&vm.title, &vm.subtitle, palette.text_secondary, theme);
+    let title = titles(
+        &vm.title,
+        (&vm.subtitle, palette.text_secondary),
+        1.0,
+        theme,
+    );
     let header = head(title.boxed(), height, Action::CloseForumTopics, theme);
     let topic = |row: ChatRow, id: Option<i32>| {
         chat_row(

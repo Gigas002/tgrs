@@ -248,6 +248,16 @@ palette! {
     icon_active = "iconButton.activeBg",
     /// The button that sends.
     send = "composer.send",
+    /// What a message says in the line over the text being written, and in that of pinned ones.
+    strip_text = "strip.text",
+    /// The icons of their buttons; #00000000 for that of other icon buttons.
+    strip_button = "strip.button",
+    /// The bar at its left.
+    pinned_bar = "pinned.bar",
+    /// The icon of a reply or an edit in the first of them.
+    strip_icon = "strip.icon",
+    /// The strip of pinned messages.
+    pinned_bg = "pinned.bg",
 }
 
 impl Palette {

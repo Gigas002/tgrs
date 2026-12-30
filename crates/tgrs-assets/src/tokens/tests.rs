@@ -119,11 +119,7 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 
 /// What tgrs-xilem doesn't draw yet (M9).
 const XILEM_LATER: &[&str] = &[
-    "banner.",
-    "composer.",
     "drawer.",
-    "edge.",
-    "header.",
     "menu.",
     "message.avatarGap",
     "message.farMargin",
@@ -146,12 +142,10 @@ const XILEM_LATER: &[&str] = &[
     "message.time",
     "option.",
     "picture.",
-    "pinned.",
     "profile.",
     "quote.",
     "reaction.",
     "service.",
-    "strip.",
     "toast.",
     "unreadBar.",
 ];
