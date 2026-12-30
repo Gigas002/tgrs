@@ -767,6 +767,38 @@ fn a_status_stays_as_long_as_the_theme_says() {
     assert_eq!(h.session.next_change(), Some(Duration::from_millis(1500)));
 }
 
+/// What a frontend can't draw isn't told so.
+#[test]
+fn a_theme_changes_the_parts_that_are_drawn() {
+    let file = "base = 'tdesktop'".parse().unwrap();
+    let (theme, _) = crate::theme::parse(&file, "".as_ref(), "".as_ref());
+    let basic = SessionConfig::default().drawing(&[], &theme);
+    let usual = SessionConfig {
+        media_max_width: basic.media_max_width,
+        group_gap: basic.group_gap,
+        status_time: basic.status_time,
+        ..SessionConfig::default()
+    };
+    assert_eq!(basic, usual);
+
+    let signs_in = SessionConfig::default().drawing(&[Part::SignIn], &theme);
+    assert_eq!(signs_in.sign_in, theme.sign_in);
+    assert_eq!((signs_in.qr, signs_in.menus), (basic.qr, basic.menus));
+    assert_ne!(
+        (signs_in.qr, signs_in.sign_in),
+        (theme.qr.style(&theme.tokens), basic.sign_in)
+    );
+
+    // Each of them changes something there
+    for (at, part) in Part::ALL.iter().enumerate() {
+        let one = SessionConfig {
+            parts: &[],
+            ..SessionConfig::default().drawing(&Part::ALL[at..=at], &theme)
+        };
+        assert_ne!(one, basic, "{part:?}");
+    }
+}
+
 #[test]
 fn the_status_bar_tells_what_became_of_the_theme() {
     let mut h = Harness::new();

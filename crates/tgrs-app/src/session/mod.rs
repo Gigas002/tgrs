@@ -157,9 +157,9 @@ pub struct SessionConfig {
     pub send_with_ctrl_enter: bool,
     /// `[telegram.proxy]`: Telegram is reached through a proxy.
     pub proxied: bool,
-    /// The frontend draws all that `theme.toml` can ask for; without it, what follows stays
+    /// What the frontend can draw as `theme.toml` asks for it; the rest of what follows stays
     /// as it is by default.
-    pub full_theme: bool,
+    pub parts: &'static [Part],
     /// The screens to sign in with: the theme's `[sign_in]`.
     pub sign_in: SignIn,
     /// How QR codes are made: the theme's `[qr]`.
@@ -191,10 +191,61 @@ pub struct SessionConfig {
     pub hide_ids: bool,
 }
 
+/// A part of `theme.toml` that changes what the session tells, and not only how it is drawn: a
+/// frontend has to be made for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// `[sign_in]`.
+    SignIn,
+    /// `[qr]`.
+    Qr,
+    /// `[chat] dates`.
+    Dates,
+    /// `[chat] initials`.
+    Initials,
+    /// `[chat] sender_names`.
+    SenderNames,
+    /// `[chat] statuses`.
+    Statuses,
+    /// `[chat] pinned`.
+    Pinned,
+    /// `[chat] media`.
+    Pictures,
+    /// `[chat_list]`.
+    ChatList,
+    /// `[menus]`.
+    Menus,
+    /// `[icons] own`.
+    OwnIcons,
+    /// `[panels.info] profile`.
+    Profile,
+    /// `[panels.info] ids`.
+    ProfileIds,
+}
+
+impl Part {
+    /// All of them.
+    pub const ALL: &'static [Self] = &[
+        Self::SignIn,
+        Self::Qr,
+        Self::Dates,
+        Self::Initials,
+        Self::SenderNames,
+        Self::Statuses,
+        Self::Pinned,
+        Self::Pictures,
+        Self::ChatList,
+        Self::Menus,
+        Self::OwnIcons,
+        Self::Profile,
+        Self::ProfileIds,
+    ];
+}
+
 impl SessionConfig {
-    /// For a frontend that draws all that `theme.toml` can ask for.
-    pub fn with_full_theme(mut self, theme: &Theme) -> Self {
-        self.full_theme = true;
+    /// For a frontend that draws these `parts` of `theme`.
+    pub fn drawing(mut self, parts: &'static [Part], theme: &Theme) -> Self {
+        self.parts = parts;
         self.follow(theme);
         self
     }
@@ -204,20 +255,22 @@ impl SessionConfig {
         self.media_max_width = theme.chat.media_max_width;
         self.group_gap = theme.chat.group_window_secs;
         self.status_time = Some(theme.panels.status_time);
-        if self.full_theme {
-            self.sign_in = theme.sign_in;
-            self.qr = theme.qr.style(&theme.tokens);
-            self.dates = theme.chat.dates;
-            self.initials = theme.chat.initials;
-            self.sender_names = theme.chat.sender_names;
-            self.statuses = theme.chat.statuses;
-            self.chat_list = theme.chat_list;
-            self.pinned = theme.chat.pinned;
-            self.pictures = theme.chat.media;
-            self.menus = theme.menus;
-            self.own_icons = theme.icons.own;
-            self.profile = theme.panels.info_profile;
-            self.hide_ids = !theme.panels.info_ids;
+        for part in self.parts {
+            match part {
+                Part::SignIn => self.sign_in = theme.sign_in,
+                Part::Qr => self.qr = theme.qr.style(&theme.tokens),
+                Part::Dates => self.dates = theme.chat.dates,
+                Part::Initials => self.initials = theme.chat.initials,
+                Part::SenderNames => self.sender_names = theme.chat.sender_names,
+                Part::Statuses => self.statuses = theme.chat.statuses,
+                Part::Pinned => self.pinned = theme.chat.pinned,
+                Part::Pictures => self.pictures = theme.chat.media,
+                Part::ChatList => self.chat_list = theme.chat_list,
+                Part::Menus => self.menus = theme.menus,
+                Part::OwnIcons => self.own_icons = theme.icons.own,
+                Part::Profile => self.profile = theme.panels.info_profile,
+                Part::ProfileIds => self.hide_ids = !theme.panels.info_ids,
+            }
         }
     }
 }

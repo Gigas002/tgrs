@@ -5,7 +5,7 @@ use tgrs_core::model::{MessageEntry, TdMessageSender};
 use super::*;
 use crate::{
     bridge::demo::CHAT_ALICE,
-    session::{Action, test_support::Harness},
+    session::{Action, Part, test_support::Harness},
     theme::parse,
 };
 
@@ -33,7 +33,7 @@ fn a_theme_says_how_a_status_begins() {
         Path::new(""),
         Path::new(""),
     );
-    h.session.config = h.session.config.with_full_theme(&theme);
+    h.session.config = h.session.config.drawing(Part::ALL, &theme);
     assert_eq!(status(&h), "online");
 }
 
@@ -93,7 +93,7 @@ fn a_theme_writes_days_in_full() {
     assert!(matches!(h.session.row_vm(0, false), Some(RowVm::Day(day)) if day.contains(", 20")));
     let theme = "[chat]\ndates = 'long'".parse().unwrap();
     let (theme, _) = parse(&theme, Path::new(""), Path::new(""));
-    h.session.config = h.session.config.with_full_theme(&theme);
+    h.session.config = h.session.config.drawing(Part::ALL, &theme);
     let day = h.session.day_in_full(0);
     assert!(
         matches!(h.session.row_vm(0, false), Some(RowVm::Day(shown)) if Some(&shown) == day.as_ref())

@@ -2,7 +2,7 @@ use tgrs_core::model::{Media, MediaFile, MessageContentType, TextSpan, TextStyle
 
 use super::*;
 use crate::{
-    session::{Action, MessageOp, test_support::Harness},
+    session::{Action, MessageOp, Part, test_support::Harness},
     theme::Theme,
 };
 
@@ -30,7 +30,7 @@ fn a_theme_leaves_the_name_out_of_private_chats() {
     let mut h = Harness::new();
     let mut theme = Theme::default();
     theme.chat.sender_names = SenderNames::Groups;
-    h.session.config = h.session.config.with_full_theme(&theme);
+    h.session.config = h.session.config.drawing(Part::ALL, &theme);
     let msg = h.session.timeline.message(1).unwrap().clone();
     let named = |is_group| {
         h.session

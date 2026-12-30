@@ -20,7 +20,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
     session::{
-        Action, Clock, Effects, Input, Menu, Session, SessionConfig,
+        Action, Clock, Effects, Input, Menu, Part, Session, SessionConfig,
         auth::AuthStep,
         timeline::{TimelineRow, TimelineScroll},
         view_model::{decode_base64, layout::ToastAt},
@@ -188,7 +188,7 @@ impl TelegramApp {
         families: Option<Families>,
         clock: Arc<dyn Clock>,
     ) -> Self {
-        let config = SessionConfig::from(&settings).with_full_theme(&settings.theme);
+        let config = SessionConfig::from(&settings).drawing(Part::ALL, &settings.theme);
         let session = Session::new(store, config, clock);
         Self {
             settings,
