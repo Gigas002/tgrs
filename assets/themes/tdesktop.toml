@@ -36,3 +36,6 @@ mark = true
 size = 180                            # introQrMaxSize
 margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
+
+[motion]
+spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.style)

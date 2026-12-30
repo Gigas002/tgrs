@@ -224,6 +224,12 @@
 #   margin = 12
 # radius = 12
 
+# What moves (tgrs-rune only).
+# [motion]
+# The ring that turns while something is waited for: steady (always as long) or breathing (it
+# grows and shrinks).
+# spinner = "steady"
+
 # The panels. side is left or right for folders, chats and info, and top or bottom for the
 # others, which are over or under the messages; status is over or under everything. Of the
 # panels at a side, the one with the lowest order is at the edge. size is the width or the height.

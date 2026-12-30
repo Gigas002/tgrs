@@ -1,12 +1,27 @@
 //! Something is being waited for, and nobody knows how long.
 
-use rune::{Color, El, LineCap, LoopSpec, Path, Shape, canvas, el, row};
+use std::{cell::RefCell, f64::consts::PI};
+
+use rune::{Color, El, LineCap, LoopSpec, OwnedIcon, Path, Shape, canvas, el, icon, row};
 
 use super::label::line as text_line;
-use crate::tokens::{NightPalette as P, Size};
+use crate::tokens::{Motion, NightPalette as P, Size};
+
+#[cfg(test)]
+mod tests;
 
 /// A part of a ring, `size` wide, that turns; its line is `line` wide.
 pub fn spinner(size: f32, line: f32, color: Color) -> El {
+    let spinner = if Motion::get().breathing_spinner {
+        breathing(size, line, color)
+    } else {
+        steady(size, line, color)
+    };
+    spinner.role("progressbar")
+}
+
+/// One that is always as long.
+fn steady(size: f32, line: f32, color: Color) -> El {
     /// How much of the ring there is, in radians.
     const LENGTH: f32 = std::f32::consts::TAU * 0.3;
     /// Seconds a turn takes.
@@ -18,7 +33,80 @@ pub fn spinner(size: f32, line: f32, color: Color) -> El {
     canvas(arc)
         .size(size, size)
         .looping(LoopSpec::rotation(PERIOD))
-        .role("progressbar")
+}
+
+/// Seconds a [`breathing`] ring takes to grow and to shrink again.
+const BREATH: u32 = 3;
+/// How much of the ring there is at least and at most.
+const ARCS: [f64; 2] = [0.0625, 0.75];
+
+/// One that grows at its front and then shrinks at its end while it turns once a second, as
+/// Telegram Desktop's (`InfiniteRadialAnimation`).
+fn breathing(size: f32, line: f32, color: Color) -> El {
+    icon(ring(size, line), size).color(color).icon_anim_fps(0.0)
+}
+
+/// The picture of a [`breathing`] ring, the same one each time it is asked for.
+fn ring(size: f32, line: f32) -> OwnedIcon {
+    thread_local! {
+        static RINGS: RefCell<Vec<([f32; 2], OwnedIcon)>> = const { RefCell::new(Vec::new()) };
+    }
+    RINGS.with_borrow_mut(|rings| {
+        let of = [size, line];
+        if let Some((_, ring)) = rings.iter().find(|(known, _)| *known == of) {
+            return ring.clone();
+        }
+        let ring = OwnedIcon::from_parts(format!("ring {size} {line}"), size, ring_svg(size, line));
+        rings.push((of, ring.clone()));
+        ring
+    })
+}
+
+fn ring_svg(size: f32, line: f32) -> String {
+    /// When it begins and ends to grow, and to shrink, as parts of a breath.
+    const TIMES: &str = "0;0.166667;0.5;0.666667;1";
+    /// Even, but for growing and shrinking, which are half a wave of a sine.
+    const SPLINES: &str = "0 0 1 1;0.3642 0 0.6358 1;0 0 1 1;0.3642 0 0.6358 1";
+    /// Breaths until it is where it was at first: 16 times 11/16 of a turn.
+    const BREATHS: u32 = 16;
+
+    let (middle, radius) = (f64::from(size) / 2.0, f64::from(size - line) / 2.0);
+    let round = 2.0 * PI * radius;
+    let [least, most] = ARCS.map(|arc| arc * round);
+    let dashes = [least, least, most, most, least];
+    let dashes = dashes.map(|arc| format!("{arc:.3} {:.3}", round - arc));
+    // It goes on where its end was after the breath before
+    let ahead = (ARCS[1] - ARCS[0]) * 360.0;
+    let starts = (0..BREATHS).map(|breath| (f64::from(breath) * ahead) % 360.0);
+    let starts: Vec<_> = starts
+        .map(|angle| format!("{angle} {middle} {middle}"))
+        .collect();
+    let animate = |what: &str, values: &str| {
+        format!(
+            "<animate attributeName='{what}' dur='{BREATH}s' repeatCount='indefinite' \
+             calcMode='spline' keyTimes='{TIMES}' keySplines='{SPLINES}' values='{values}'/>"
+        )
+    };
+    let turn = |how: &str, seconds: u32, values: &str| {
+        format!(
+            "<animateTransform attributeName='transform' type='rotate' calcMode='{how}' \
+             dur='{seconds}s' repeatCount='indefinite' values='{values}'/>"
+        )
+    };
+    format!(
+        "<g><g><circle cx='{middle}' cy='{middle}' r='{radius}' fill='none' \
+         stroke='currentColor' stroke-width='{line}' stroke-linecap='round' \
+         stroke-dasharray='{}'>{}{}</circle>{}</g>{}</g>",
+        dashes[0],
+        animate("stroke-dasharray", &dashes.join(";")),
+        animate("stroke-dashoffset", &format!("0;0;0;0;{:.3}", least - most)),
+        turn("discrete", BREATH * BREATHS, &starts.join(";")),
+        turn(
+            "linear",
+            1,
+            &format!("0 {middle} {middle};360 {middle} {middle}")
+        ),
+    )
 }
 
 /// `inner`, which is `size` wide, with a spinner around it.

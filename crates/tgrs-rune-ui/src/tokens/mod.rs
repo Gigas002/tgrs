@@ -2,12 +2,14 @@
 
 mod control;
 mod form;
+mod motion;
 mod palette;
 mod size;
 mod typeface;
 
 pub use control::{Control, Style};
 pub use form::Form;
+pub use motion::Motion;
 pub use palette::{NightPalette, rgba};
 pub use size::Size;
 pub use typeface::{Font, Typeface, bold};
