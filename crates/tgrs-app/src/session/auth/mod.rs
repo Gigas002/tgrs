@@ -202,6 +202,8 @@ impl AuthState {
             (&self.prompt, &prompt),
             (AuthPrompt::QrCode { .. }, AuthPrompt::QrCode { .. })
         );
+        let number_refused =
+            !changed && prompt == AuthPrompt::Login && self.step() == AuthStep::Phone;
         self.asked = self.asked.wrapping_add(1);
         self.prompt = prompt;
         if was_qr_refresh && self.override_step.is_some() {
@@ -210,7 +212,9 @@ impl AuthState {
         self.override_step = None;
         self.country_picker_open = false;
         self.country_query.clear();
-        self.set_number("");
+        if !number_refused {
+            self.set_number("");
+        }
         self.secondary.clear();
         if changed {
             self.error = None;

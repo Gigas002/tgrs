@@ -114,6 +114,42 @@ fn a_renewed_qr_code_leaves_the_page_alone() {
 }
 
 #[test]
+fn a_refused_number_stays_to_be_corrected() {
+    let link = "tg://login?token=x".into();
+    for prompt in [AuthPrompt::QrCode { link }, AuthPrompt::Login] {
+        let mut s = session_at(prompt.clone());
+        s.update(Action::AuthUsePhone);
+        s.update(Action::SetAuthInput("+1555".into()));
+        let fx = s.update(Action::SubmitAuth);
+        let sent = BackendCommand::Auth(AuthAnswer::Phone("+1555".into()));
+        assert_eq!(fx.commands, [sent]);
+        assert_eq!(s.auth_vm().step, AuthStep::Phone, "nothing else was asked");
+
+        let refused = BackendEvent::AuthError("PHONE_NUMBER_INVALID".into());
+        s.update(Action::Backend(refused));
+        // Without a QR code to stay with, Telegram asks again
+        if prompt == AuthPrompt::Login {
+            s.update(Action::Backend(BackendEvent::AuthPrompt(prompt)));
+        }
+        let vm = s.auth_vm();
+        assert_eq!(vm.step, AuthStep::Phone);
+        assert_eq!(vm.error.as_deref(), Some("PHONE_NUMBER_INVALID"));
+        assert_eq!(s.auth.input, "+1555");
+    }
+}
+
+#[test]
+fn another_number_isnt_taken_for_its_code() {
+    let mut s = session_at(AuthPrompt::Code);
+    s.update(Action::AuthBack);
+    s.update(Action::SetAuthInput("+15551234567".into()));
+    s.update(Action::SubmitAuth);
+    s.update(Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::Code)));
+    assert_eq!(s.auth_vm().step, AuthStep::Code);
+    assert_eq!(s.auth.input, "");
+}
+
+#[test]
 fn code_step_offers_sms_resend_and_back_to_phone() {
     let mut s = session_at(AuthPrompt::Login);
     s.update(Action::AuthStart);

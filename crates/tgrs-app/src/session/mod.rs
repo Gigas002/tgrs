@@ -1085,7 +1085,6 @@ impl Session {
                     if let AuthAnswer::Phone(ref phone) = answer {
                         self.auth.last_phone =
                             self.auth.formatted_phone().unwrap_or_else(|| phone.clone());
-                        self.auth.override_step = None;
                         self.auth.country_picker_open = false;
                     }
                     self.auth.error = None;
