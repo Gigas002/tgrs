@@ -6,6 +6,7 @@ use tgrs_i18n::t;
 use crate::{
     qr::Qr,
     session::{Session, auth::AuthStep},
+    theme::sign_in::Layout,
 };
 
 /// One selectable country row inside the phone-number country picker.
@@ -39,6 +40,8 @@ pub struct CountryPickerVm {
 /// The sign-in screen as drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthVm {
+    /// What is asked for.
+    pub step: AuthStep,
     /// The heading.
     pub title: String,
     /// What to do.
@@ -69,6 +72,8 @@ pub struct AuthVm {
     pub phone_button: Option<&'static str>,
     /// Offer resending the verification code via SMS.
     pub resend_button: Option<&'static str>,
+    /// What to do with the QR code, one after the other, if the theme wants a list of it.
+    pub steps: Vec<&'static str>,
     /// The QR code of the `tg://login` link.
     pub qr: Option<Qr>,
     /// Country selector and formatted phone preview (Phone step only).
@@ -84,6 +89,9 @@ impl Session {
     pub fn auth_vm(&self) -> AuthVm {
         let step = self.auth.step();
         let details = &self.auth.details;
+        let style = &self.config.sign_in;
+        // The words tell what is around them
+        let page = style.layout == Layout::Page;
         let (title, hint) = match step {
             AuthStep::Connecting => (
                 t!("auth-connecting").to_owned(),
@@ -93,11 +101,22 @@ impl Session {
                 t!("auth-welcome-title").to_owned(),
                 t!("auth-welcome-hint").to_owned(),
             ),
+            AuthStep::Phone if page => (
+                t!("auth-page-phone").to_owned(),
+                t!("auth-page-phone-hint").to_owned(),
+            ),
             AuthStep::Phone => (
                 t!("auth-phone").to_owned(),
                 t!("auth-phone-hint").to_owned(),
             ),
-            AuthStep::Qr => (t!("auth-qr").to_owned(), t!("auth-qr-hint").to_owned()),
+            AuthStep::Qr => {
+                let title = if page {
+                    t!("auth-page-qr")
+                } else {
+                    t!("auth-qr")
+                };
+                (title.to_owned(), t!("auth-qr-hint").to_owned())
+            }
             AuthStep::Code => {
                 let phone = self.auth.formatted_phone().or_else(|| {
                     (!self.auth.last_phone.is_empty()).then(|| self.auth.last_phone.clone())
@@ -180,7 +199,23 @@ impl Session {
             }
         });
 
+        let steps = if step == AuthStep::Qr && style.numbered_steps {
+            vec![
+                t!("auth-qr-step-open"),
+                t!("auth-qr-step-link"),
+                t!("auth-qr-step-scan"),
+            ]
+        } else {
+            Vec::new()
+        };
+        let (by_qr, by_phone) = if page {
+            (t!("auth-page-use-qr"), t!("auth-page-use-phone"))
+        } else {
+            (t!("auth-use-qr"), t!("auth-use-phone"))
+        };
+
         AuthVm {
+            step,
             title,
             hint,
             error: self.auth.error.clone(),
@@ -192,17 +227,17 @@ impl Session {
             example: !matches!(step, AuthStep::Password | AuthStep::Registration),
             show_secondary: step == AuthStep::Registration,
             secondary_placeholder: t!("auth-last-name-optional"),
-            submit: if step == AuthStep::Welcome {
-                t!("auth-start")
-            } else {
-                t!("auth-continue")
+            submit: match step {
+                AuthStep::Welcome => t!("auth-start"),
+                AuthStep::Phone if page => t!("auth-page-next"),
+                _ => t!("auth-continue"),
             },
-            qr_button: (step == AuthStep::Phone).then_some(t!("auth-use-qr")),
-            phone_button: (step == AuthStep::Qr && details.leaves_qr)
-                .then_some(t!("auth-use-phone")),
+            qr_button: (step == AuthStep::Phone).then_some(by_qr),
+            phone_button: (step == AuthStep::Qr && details.leaves_qr).then_some(by_phone),
             resend_button: (step == AuthStep::Code
                 && details.code.as_ref().is_some_and(|c| c.by_app))
             .then_some(t!("auth-resend-sms")),
+            steps,
             qr: self.qr().filter(|_| step == AuthStep::Qr).cloned(),
             country,
             connecting: step == AuthStep::Connecting,

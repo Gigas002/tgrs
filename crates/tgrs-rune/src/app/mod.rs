@@ -571,7 +571,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             .children(chat)
             .children(right.into_iter().rev().map(|(_, panel)| panel))
     } else {
-        app.sign_in()
+        app.sign_in(cx.window_size().1)
     };
     let status = app.status_bar();
     let (over, under) = match app.settings.theme.panels.get(Panel::Status).side {

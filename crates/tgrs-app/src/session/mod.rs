@@ -45,7 +45,7 @@ use crate::{
     notifier::window_title,
     qr::{self, Qr},
     settings::{Media as MediaSettings, SharedSettings},
-    theme::{Theme, panels::Panel as ThemePanel, watch::Change},
+    theme::{Theme, panels::Panel as ThemePanel, sign_in::SignIn, watch::Change},
 };
 
 /// How many chats' avatars are fetched for the top of the list.
@@ -142,6 +142,8 @@ pub struct SessionConfig {
     /// The frontend draws all that `theme.toml` can ask for; without it, what follows stays
     /// as it is by default.
     pub full_theme: bool,
+    /// The screens to sign in with: the theme's `[sign_in]`.
+    pub sign_in: SignIn,
     /// How QR codes are made: the theme's `[qr]`.
     pub qr: qr::Style,
 }
@@ -159,6 +161,7 @@ impl SessionConfig {
         self.media_max_width = theme.chat.media_max_width;
         self.group_gap = theme.chat.group_window_secs;
         if self.full_theme {
+            self.sign_in = theme.sign_in;
             self.qr = theme.qr.style(&theme.tokens);
         }
     }

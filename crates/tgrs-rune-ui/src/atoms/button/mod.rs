@@ -2,7 +2,7 @@
 
 use rune::{Cursor, El, el, row, tok::TextStyle};
 
-use super::label::text;
+use super::label::{strong, text};
 use crate::{
     icons::{icon, name},
     tokens::{Control, NightPalette as P, Size, Typeface},
@@ -115,6 +115,24 @@ pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
         .hover_fill(hovered);
     let fg = style.foreground.unwrap_or(fg);
     style.on(button).child(text(label, Typeface::button(), fg))
+}
+
+/// The main thing to do on a page, as wide as there is space.
+pub fn wide_button(label: impl Into<String>) -> El {
+    let button = pressable(row().w_full().h(42.0).radius(Size::radius()).center())
+        .fill(P::button())
+        .hover_fill(P::button_hover());
+    let font = Typeface::scaled(14.0, 20.0);
+    button.child(strong(label, font, P::on_accent()))
+}
+
+/// Another thing to do, as a line of text with a line under it while the mouse is over it.
+pub fn link(label: impl Into<String>) -> El {
+    let font = Typeface::scaled(13.0, 18.0);
+    pressable(row().shrink_by(0.0))
+        .border_sides([0.0, 0.0, 1.0, 0.0], P::accent_text().alpha(0.0))
+        .hover_border(P::accent_text())
+        .child(text(label, font, P::accent_text()))
 }
 
 /// A small rounded button of a group, such as a tab or a filter.

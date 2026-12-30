@@ -1,0 +1,70 @@
+//! `[sign_in]`: the screens to sign in with.
+
+use super::reader::Reader;
+
+#[cfg(test)]
+mod tests;
+
+/// The narrowest and the widest form, in logical pixels.
+const WIDTHS: (f32, f32) = (240.0, 800.0);
+
+/// `[sign_in]`.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SignIn {
+    /// Where everything is, and what it says.
+    pub layout: Layout,
+    /// The form's width; `None` for the layout's own.
+    pub width: Option<f32>,
+    /// The main button is as wide as the form, and the other things to do are links under it.
+    pub wide_buttons: bool,
+    /// What to do with a QR code is a list.
+    pub numbered_steps: bool,
+}
+
+/// Where the parts of the screen are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Layout {
+    /// On a card in the middle of the window.
+    #[default]
+    Card,
+    /// All over the window, as in Telegram Desktop.
+    Page,
+}
+
+const LAYOUTS: [(&str, Layout); 2] = [("card", Layout::Card), ("page", Layout::Page)];
+
+impl SignIn {
+    /// The form's width.
+    pub fn width(&self) -> f32 {
+        self.width.unwrap_or(match self.layout {
+            Layout::Card => 420.0,
+            Layout::Page => 300.0,
+        })
+    }
+
+    /// Lays `[sign_in]` over these.
+    pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
+        for (name, value) in fields {
+            let entry = format!("[sign_in] {name}");
+            let flag = match name.as_str() {
+                "layout" => {
+                    let layout = reader.choice(&entry, value, &LAYOUTS);
+                    self.layout = layout.unwrap_or(self.layout);
+                    continue;
+                }
+                "width" => {
+                    let width = reader.number(&entry, value, WIDTHS.0, WIDTHS.1);
+                    self.width = width.or(self.width);
+                    continue;
+                }
+                "wide_buttons" => &mut self.wide_buttons,
+                "numbered_steps" => &mut self.numbered_steps,
+                _ => {
+                    reader.skip(&entry, "is unknown");
+                    continue;
+                }
+            };
+            *flag = reader.flag(&entry, value).unwrap_or(*flag);
+        }
+    }
+}

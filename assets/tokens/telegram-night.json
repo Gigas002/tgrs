@@ -39,6 +39,10 @@
       "line": { "$type": "color", "$value": "#313c49", "$description": "inputBorderFg: under a field of a form" },
       "lineActive": { "$type": "color", "$value": "{color.accent.primary}", "$description": "under the field that is typed in" }
     },
+    "signIn": {
+      "title": { "$type": "color", "$value": "{color.text.primary}", "$description": "titles of the screens to sign in with" },
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the text under them" }
+    },
     "qr": {
       "code": { "$type": "color", "$value": "#0e1621", "$description": "a QR code, on white" },
       "mark": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind tgrs's mark in the middle of a QR code" }

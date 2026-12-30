@@ -47,6 +47,8 @@
 # "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
 # "field.line" = "#313c49"                  # inputBorderFg: under a field of a form
 # "field.lineActive" = "#5288c1"            # under the field typed in; accent.primary unless set
+# "signIn.title" = "#f5f5f5"                # titles of the screens to sign in with; text.primary unless set
+# "signIn.text" = "#7f91a4"                 # the text under them; text.secondary unless set
 # "qr.code" = "#0e1621"                     # a QR code, on white
 # "qr.mark" = "#5288c1"                     # behind the mark in it; accent.primary unless set
 # "message.inBg" = "#182533"                # msgInBg
@@ -173,6 +175,17 @@
 #   hover = "surface.hover"      # under the pointer; bubbles and badges have none
 #   border = "accent.primary"
 #   border_width = 1
+
+# The screens to sign in with (tgrs-rune only).
+# [sign_in]
+# card (in the middle of the window) or page (all over it, with Telegram Desktop's words).
+# layout = "card"
+# The form's width; without it 420 on the card and 300 on the page.
+#   width = 420
+# The main button is as wide as the form, and the other things to do are links under it.
+# wide_buttons = false
+# What to do with a QR code is a numbered list.
+# numbered_steps = false
 
 # The text boxes of forms, such as signing in and editing the profile (tgrs-rune only).
 # [forms]

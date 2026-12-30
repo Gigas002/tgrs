@@ -187,6 +187,7 @@ fn the_example_shows_every_default() {
     assert_eq!(theme.fonts, night.fonts);
     assert_eq!(theme.background, night.background);
     assert_eq!(theme.chat, night.chat);
+    assert_eq!(theme.sign_in, night.sign_in);
     assert_eq!(theme.forms, night.forms);
     assert_eq!(theme.qr, night.qr);
     assert_eq!(theme.panels, night.panels);
@@ -199,8 +200,8 @@ fn the_example_shows_every_default() {
         }
     }
     let count = |section: &str| file[section].as_table().unwrap().len();
-    assert_eq!((count("colors"), count("sizes")), (52, 17));
-    for name in ["fonts", "forms", "qr", "panels"] {
+    assert_eq!((count("colors"), count("sizes")), (54, 17));
+    for name in ["fonts", "sign_in", "forms", "qr", "panels"] {
         assert!(file.contains_key(name), "{name}");
     }
     for control in controls::Control::ALL {

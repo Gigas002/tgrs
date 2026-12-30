@@ -243,6 +243,38 @@ fn a_theme_puts_a_line_under_the_fields_of_forms() {
 }
 
 #[test]
+fn a_theme_lays_signing_in_out_over_the_window() {
+    let mut app = DemoApp::new();
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
+    let button = app.rect("Start Messaging");
+    let theme =
+        "[sign_in]\nlayout = 'page'\nwidth = 300\nwide_buttons = true\nnumbered_steps = true";
+    app.theme_is(theme);
+    // Where Telegram Desktop has it in a window as high: the step is 406 high
+    assert_eq!(
+        app.rect_of("auth-start"),
+        [400.0, 197.0 + 266.0, 300.0, 42.0]
+    );
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
+        link: "tg://login?token=x".into(),
+    }));
+    app.shows(&["Scan From Mobile Telegram", "1.", "2.", "3.", "Unofficial"]);
+    app.hides("Scan QR Code");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Password));
+    let [x, y, width, _] = app.rect_of("submit");
+    assert_eq!([x, y, width], [400.0, 463.0, 300.0]);
+    // Each part is for itself: the card with the list
+    app.theme_is("[sign_in]\nnumbered_steps = true");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
+        link: "tg://login?token=x".into(),
+    }));
+    app.shows(&["Scan QR Code", "3."]);
+    app.theme_is("");
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Login));
+    assert_eq!(app.rect("Start Messaging"), button);
+}
+
+#[test]
 fn a_theme_puts_the_mark_into_every_qr_code() {
     let mut app = DemoApp::in_chat("Alice");
     app.click("info");

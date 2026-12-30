@@ -8,6 +8,7 @@ pub mod forms;
 pub mod panels;
 pub mod qr;
 pub mod reader;
+pub mod sign_in;
 pub mod watch;
 
 use std::{
@@ -28,6 +29,7 @@ use forms::Forms;
 use panels::Panels;
 use qr::QrCodes;
 use reader::Reader;
+use sign_in::SignIn;
 
 #[cfg(test)]
 mod tests;
@@ -39,12 +41,13 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 11] = [
+const SECTIONS: [&str; 12] = [
     "palette",
     "colors",
     "sizes",
     "fonts",
     "controls",
+    "sign_in",
     "forms",
     "qr",
     "background",
@@ -84,6 +87,8 @@ pub struct Theme {
     pub fonts: Fonts,
     /// The look of each kind of control.
     pub controls: Controls,
+    /// The screens to sign in with.
+    pub sign_in: SignIn,
     /// The text boxes of forms.
     pub forms: Forms,
     /// The QR codes.
@@ -154,6 +159,7 @@ impl Default for Theme {
         Self {
             fonts: Fonts::new(&tokens),
             controls: Controls::default(),
+            sign_in: SignIn::default(),
             forms: Forms::default(),
             qr: QrCodes::default(),
             background: Background {
@@ -227,6 +233,9 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     for fields in section(&mut reader, "controls") {
         theme.controls.read(&mut reader, fields, &theme.tokens);
+    }
+    for fields in section(&mut reader, "sign_in") {
+        theme.sign_in.read(&mut reader, fields);
     }
     for fields in section(&mut reader, "forms") {
         theme.forms.read(&mut reader, fields);

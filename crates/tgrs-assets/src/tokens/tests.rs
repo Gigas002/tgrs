@@ -111,7 +111,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
             // These two don't draw the parts of `theme.toml` yet that need them (M9)
-            let later = ["field.", "qr.", "text.placeholder"];
+            let later = ["field.", "qr.", "signIn.", "text.placeholder"];
             if design != "tgrs-rune-ui" && later.iter().any(|name_of| name.starts_with(name_of)) {
                 continue;
             }

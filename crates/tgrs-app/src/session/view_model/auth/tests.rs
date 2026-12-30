@@ -5,6 +5,7 @@ use tgrs_client::{CodeSent, LoginDetails, store::Store};
 use crate::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
     session::{Action, Session, SessionConfig, SystemClock},
+    theme::sign_in::Layout,
 };
 
 fn session_at(prompt: AuthPrompt) -> Session {
@@ -44,6 +45,26 @@ fn login_starts_with_welcome_and_advances_to_phone_and_country_picker() {
     let after = s.auth_vm().country.unwrap();
     assert!(!after.open);
     assert!(after.selected_label.contains("+994"));
+}
+
+#[test]
+fn the_words_belong_to_the_themes_layout() {
+    let mut s = session_at(AuthPrompt::QrCode {
+        link: "tg://login?token=x".into(),
+    });
+    assert_eq!(s.auth_vm().title, "Scan QR Code");
+    assert!(s.auth_vm().steps.is_empty());
+    s.config.sign_in.layout = Layout::Page;
+    s.config.sign_in.numbered_steps = true;
+    assert_eq!(s.auth_vm().title, "Scan From Mobile Telegram");
+    assert_eq!(s.auth_vm().steps.len(), 3);
+    s.update(Action::AuthUsePhone);
+    let phone = s.auth_vm();
+    assert_eq!(phone.title, "Your Phone Number");
+    assert_eq!(phone.hint.lines().count(), 2);
+    assert_eq!(phone.submit, "Next");
+    assert_eq!(phone.qr_button, Some("Quick log in using QR code"));
+    assert!(phone.steps.is_empty());
 }
 
 #[test]

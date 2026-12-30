@@ -87,6 +87,17 @@ auth-use-phone = Log in by phone number
 auth-resend-sms = Send code via SMS
 auth-country-search = Search country…
 auth-country-none = Choose country
+# Those of the page, as in Telegram Desktop.
+auth-page-phone = Your Phone Number
+auth-page-phone-hint = Please confirm your country code
+    and enter your phone number.
+auth-page-next = Next
+auth-page-qr = Scan From Mobile Telegram
+auth-page-use-qr = Quick log in using QR code
+auth-page-use-phone = Log in using phone number
+auth-qr-step-open = Open Telegram on your phone
+auth-qr-step-link = Go to Settings > Devices > Link Desktop Device
+auth-qr-step-scan = Scan this image to Log In
 auth-unofficial-notice = Unofficial client using the Telegram API. Account recovery: recover@telegram.org
 
 ## chat

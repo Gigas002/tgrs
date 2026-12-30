@@ -6,6 +6,8 @@
 "field.lineActive" = "#6396cb"        # activeLineFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
+"signIn.title" = "#eeeeee"            # introTitleFg
+"signIn.text" = "#72879b"             # introDescriptionFg
 "text.placeholder" = "#6d7883"        # placeholderFg
 
 [sizes]
@@ -14,6 +16,11 @@
 [fonts]
 family = "Open Sans"                  # its own copy of it
 size = 13                             # fsize (basic.style)
+
+[sign_in]
+layout = "page"
+wide_buttons = true
+numbered_steps = true
 
 [forms]
 fields = "underlined"

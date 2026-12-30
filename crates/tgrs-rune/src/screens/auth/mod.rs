@@ -1,13 +1,23 @@
-//! The multi-step sign-in screen (welcome, QR code, phone with country picker, codes,
-//! password, registration), drawn from the session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
+//! The screens to sign in with (start page, QR code, phone number with countries, codes,
+//! password, registration), drawn from the session's [`AuthVm`]. The theme's `[sign_in]` says
+//! where the parts are and which they are; here are those that every layout has.
+
+mod card;
+mod page;
 
 use rune::{El, ScrollSpec, col, row};
-use tgrs_app::session::{Action, Input, view_model::auth::CountryPickerVm};
+use tgrs_app::{
+    session::{
+        Action, Input,
+        view_model::auth::{AuthVm, CountryPickerVm},
+    },
+    theme::sign_in::Layout,
+};
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
-        button::{ButtonKind, icon_button, text_button},
-        label::{paragraph, strong},
+        button::{ButtonKind, icon_button, link, text_button, wide_button},
+        label::paragraph,
         text_box::Look,
     },
     molecules::row::two_line_row,
@@ -16,55 +26,71 @@ use tgrs_rune_ui::{
 
 use crate::app::{TelegramApp, run};
 
-/// Width of the card.
-const CARD: f32 = 420.0;
 /// Maximum height of the searchable country list.
 const COUNTRIES_MAX_HEIGHT: f32 = 200.0;
 
 impl TelegramApp {
-    pub(crate) fn sign_in(&self) -> El {
+    /// What is shown until somebody is signed in, in a window `height` high.
+    pub(crate) fn sign_in(&self, height: f32) -> El {
         let vm = self.session.auth_vm();
-        let mut header = row().items_center().gap(Size::sm());
-        if vm.can_go_back {
-            header = header.child(
-                icon_button(Icon::Back.path(), false)
-                    .key("auth-back")
-                    .on_press(run(Action::AuthBack)),
-            );
+        match self.settings.theme.sign_in.layout {
+            Layout::Card => self.sign_in_card(vm),
+            Layout::Page => self.sign_in_page(vm, height),
         }
-        header = header.child(strong(vm.title.clone(), Size::title(), P::text_primary()));
+    }
 
-        let mut card = col()
-            .key(vm.title)
-            .w(CARD)
-            .shrink()
-            .padding(28.0)
-            .gap(14.0)
-            .radius(14.0)
-            .fill(P::surface())
-            .border(1.0, P::popover_border())
-            .child(header)
-            .child(paragraph(vm.hint, Size::body(), P::text_secondary()));
-        if let Some(error) = vm.error {
-            card = card.child(paragraph(error, Size::body(), P::danger()));
-        }
-        if vm.welcome {
-            card = card.child(
-                text_button(vm.submit, ButtonKind::Primary)
-                    .key("auth-start")
-                    .on_press(run(Action::AuthStart)),
-            );
-        }
-        card = card.children(vm.qr.map(|qr| self.qr_code(&qr)));
-        if let Some(phone_btn) = vm.phone_button {
-            card = card.child(
-                text_button(phone_btn, ButtonKind::Plain)
-                    .key("auth-phone-btn")
-                    .on_press(run(Action::AuthUsePhone)),
-            );
-        }
-        if let Some(country) = vm.country {
-            card = self.add_country_picker(card, country);
+    /// To the step before.
+    fn back_button(vm: &AuthVm) -> Option<El> {
+        let button = || icon_button(Icon::Back.path(), false).key("auth-back");
+        let go = run(Action::AuthBack);
+        vm.can_go_back.then(|| button().on_press(go))
+    }
+
+    /// The button for what the step is there for.
+    fn main_button(&self, vm: &AuthVm) -> Option<El> {
+        let (key, action) = if vm.welcome {
+            ("auth-start", Action::AuthStart)
+        } else if vm.show_input {
+            ("submit", Action::SubmitAuth)
+        } else {
+            return None;
+        };
+        let button = if self.settings.theme.sign_in.wide_buttons {
+            wide_button(vm.submit)
+        } else {
+            text_button(vm.submit, ButtonKind::Primary)
+        };
+        Some(button.key(key).on_press(run(action)))
+    }
+
+    /// What else can be done.
+    fn other_buttons(&self, vm: &AuthVm) -> Vec<El> {
+        let links = self.settings.theme.sign_in.wide_buttons;
+        let button = |label: &'static str, kind, key: &'static str, action| {
+            let button = if links {
+                link(label).self_center()
+            } else {
+                text_button(label, kind)
+            };
+            button.key(key).on_press(run(action))
+        };
+        let plain = ButtonKind::Plain;
+        let phone = |label| button(label, plain, "auth-phone-btn", Action::AuthUsePhone);
+        let qr = |label| button(label, plain, "qr", Action::UseQrLogin);
+        let resend = |label| button(label, ButtonKind::Quiet, "resend", Action::ResendCode);
+        let buttons = [
+            vm.phone_button.map(phone),
+            vm.qr_button.map(qr),
+            vm.resend_button.map(resend),
+        ];
+        buttons.into_iter().flatten().collect()
+    }
+
+    /// Everything to type in or to choose from.
+    fn form(&self, vm: &AuthVm) -> Vec<El> {
+        let mut form = Vec::new();
+        if let Some(country) = &vm.country {
+            self.add_country_picker(&mut form, country);
         }
         if vm.show_input {
             let look = if vm.secret {
@@ -89,60 +115,44 @@ impl TelegramApp {
                         .on_press(|app: &mut Self| app.show_secret = !app.show_secret),
                 );
             }
-            card = card.child(line);
+            form.push(line);
         }
         if vm.show_secondary {
             let placeholder = vm.secondary_placeholder;
-            card = card.child(self.text_box(Input::AuthSecondary, placeholder, Look::Field));
+            form.push(self.text_box(Input::AuthSecondary, placeholder, Look::Field));
         }
-        if vm.show_input {
-            let submit = text_button(vm.submit, ButtonKind::Primary).key("submit");
-            let mut buttons = row()
-                .flex_wrap()
-                .gap(Size::sm())
-                .child(submit.on_press(run(Action::SubmitAuth)));
-            if let Some(qr) = vm.qr_button {
-                let button = text_button(qr, ButtonKind::Plain).key("qr");
-                buttons = buttons.child(button.on_press(run(Action::UseQrLogin)));
-            }
-            if let Some(resend) = vm.resend_button {
-                let button = text_button(resend, ButtonKind::Quiet).key("resend");
-                buttons = buttons.child(button.on_press(run(Action::ResendCode)));
-            }
-            card = card.child(buttons);
-        }
-        card = card.child(paragraph(vm.notice, Size::small(), P::text_secondary()));
-        col().center().px(16.0).child(card)
+        form
     }
 
-    fn add_country_picker(&self, mut card: El, country: CountryPickerVm) -> El {
-        card = card.child(
-            text_button(country.selected_label, ButtonKind::Plain)
+    fn add_country_picker(&self, form: &mut Vec<El>, country: &CountryPickerVm) {
+        form.push(
+            text_button(country.selected_label.clone(), ButtonKind::Plain)
                 .key("country-toggle")
                 .on_press(run(Action::ToggleAuthCountryPicker)),
         );
-        if let Some(formatted) = country.formatted_phone {
-            card = card.child(paragraph(formatted, Size::small(), P::accent_text()));
+        if let Some(formatted) = &country.formatted_phone {
+            form.push(paragraph(formatted, Size::small(), P::accent_text()));
         }
         if !country.open {
-            return card;
+            return;
         }
-        card = card.child(self.text_box(
+        form.push(self.text_box(
             Input::AuthCountrySearch,
             country.search_placeholder,
             Look::Search,
         ));
-        let rows = country.matches.into_iter().map(|c| {
+        let rows = country.matches.iter().map(|c| {
             let subtitle = format!("+{}", c.code);
             let icon_path = c.selected.then(|| Icon::Check.path());
             two_line_row(icon_path, c.name, &subtitle, true)
                 .key(c.iso2)
                 .on_press(run(Action::PickAuthCountry(c.iso2)))
         });
-        let list = col()
-            .max_h(COUNTRIES_MAX_HEIGHT)
-            .scroll(ScrollSpec::default())
-            .children(rows);
-        card.child(list)
+        form.push(
+            col()
+                .max_h(COUNTRIES_MAX_HEIGHT)
+                .scroll(ScrollSpec::default())
+                .children(rows),
+        );
     }
 }

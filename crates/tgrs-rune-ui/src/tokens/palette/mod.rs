@@ -79,6 +79,10 @@ palette! {
     field_line = "field.line",
     /// Under the field that is typed in.
     field_line_active = "field.lineActive",
+    /// Titles of the screens to sign in with.
+    sign_in_title = "signIn.title",
+    /// The text under them.
+    sign_in_text = "signIn.text",
     /// Behind tgrs's mark in the middle of a QR code.
     qr_mark = "qr.mark",
     /// Times in the chat list.
