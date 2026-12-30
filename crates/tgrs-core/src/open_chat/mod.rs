@@ -132,7 +132,9 @@ impl OpenChatMessageStore {
     /// loading the history brings the message then. Returns whether it was
     /// replaced.
     pub fn replace_message(&mut self, old_id: i64, entry: MessageEntry) -> bool {
-        self.replaced.insert(old_id);
+        if old_id != entry.id() {
+            self.replaced.insert(old_id);
+        }
         if self.cache.remove(&old_id).is_none() {
             return false;
         }

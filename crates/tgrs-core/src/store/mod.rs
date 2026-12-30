@@ -487,11 +487,11 @@ impl Store {
     /// A user's or chat's small profile photo, for incoming message avatars.
     pub fn sender_photo(&self, sender: TdMessageSender) -> Option<MediaFile> {
         match sender {
-            TdMessageSender::User(user_id) => self
-                .users()
-                .get(&user_id)
-                .and_then(|u| u.photo.clone())
-                .or_else(|| self.chats().get(&user_id).and_then(|c| c.photo.clone())),
+            TdMessageSender::User(user_id) => {
+                // Drop the `users` guard before touching `chats` to keep lock order consistent.
+                let from_user = self.users().get(&user_id).and_then(|u| u.photo.clone());
+                from_user.or_else(|| self.chats().get(&user_id).and_then(|c| c.photo.clone()))
+            }
             TdMessageSender::Chat(chat_id) => {
                 self.chats().get(&chat_id).and_then(|c| c.photo.clone())
             }
@@ -1185,7 +1185,9 @@ impl Store {
                 .cloned(),
             summary: Some(names.join(", ")),
             unread_count: i32::try_from(unread.len()).unwrap_or(i32::MAX),
-            unread_mention_count: archived.iter().map(|chat| chat.unread_mention_count).sum(),
+            unread_mention_count: archived.iter().fold(0i32, |acc, chat| {
+                acc.saturating_add(chat.unread_mention_count)
+            }),
             is_muted: unread.iter().all(|chat| chat.is_muted),
             ..ChatListEntry::default()
         })
@@ -1196,6 +1198,7 @@ impl Store {
         chats: &HashMap<i64, ChatRecord>,
         index: &BTreeSet<OrderedChat>,
     ) -> Vec<ChatListEntry> {
+        let users = self.users();
         let mut chat_list = Vec::with_capacity(index.len());
         for ord_chat in index.iter() {
             let mut entry = ChatListEntry {
@@ -1215,12 +1218,12 @@ impl Store {
                 entry.is_muted = chat.is_muted;
                 let private_user = if let ChatPeerKind::Private { user_id } = chat.peer {
                     entry.user_id = Some(user_id);
-                    self.users().get(&user_id).cloned()
+                    users.get(&user_id)
                 } else {
                     None
                 };
-                entry.is_online = private_user.as_ref().is_some_and(|u| u.status.is_online());
-                entry.kind = self.kind_of(chat, private_user.as_ref());
+                entry.is_online = private_user.is_some_and(|u| u.status.is_online());
+                entry.kind = self.kind_of(chat, private_user);
                 entry.photo = chat.photo.clone();
             }
             chat_list.push(entry);

@@ -156,3 +156,17 @@ fn cache_eviction_on_new_message() {
             .is_some()
     );
 }
+
+#[test]
+fn replace_message_with_same_id_keeps_updated_entry() {
+    // Regression: `replace_message` inserted `old_id` into `self.replaced` even when
+    // `old_id == entry.id()`, causing `insert_messages` to drop the replacement.
+    let mut store = OpenChatMessageStore::new();
+    store.insert_messages([make_entry(42)]);
+    let updated = MessageEntry::plain(42, crate::model::TdMessageSender::User(1), "updated", 100);
+    assert!(store.replace_message(42, updated));
+    assert_eq!(
+        store.get_message(42).unwrap().message_content_to_string(),
+        "updated"
+    );
+}
