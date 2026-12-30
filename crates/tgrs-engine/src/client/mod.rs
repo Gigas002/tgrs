@@ -1412,10 +1412,10 @@ impl Requests {
         let persisted = self
             .shared
             .db
-            .load_messages(from_chat_id, None, 0, usize::MAX)
+            .load_messages_by_id(from_chat_id, &message_ids)
             .await?;
         for msg in persisted {
-            if message_ids.contains(&msg.id()) && !msg.can_be_forwarded() {
+            if !msg.can_be_forwarded() {
                 return Err(ClientError::new(400, "CHAT_FORWARDS_RESTRICTED"));
             }
         }

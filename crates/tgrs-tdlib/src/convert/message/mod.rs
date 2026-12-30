@@ -502,14 +502,6 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
     }
 }
 
-/// Extract a substring by character range (start..end). Used for entity segments.
-fn text_slice_chars(text: &str, start: usize, end: usize) -> String {
-    text.chars()
-        .skip(start)
-        .take(end.saturating_sub(start))
-        .collect()
-}
-
 struct TdEntityMeta {
     style: TextStyle,
     url: Option<String>,
@@ -597,14 +589,14 @@ fn entity_meta(entity: &TextEntityType, slice: &str) -> Option<TdEntityMeta> {
     Some(meta)
 }
 
-/// Char index of every UTF-16 offset in `text` (TDLib's entity offsets),
-/// plus one past the end.
-fn utf16_to_char_indices(text: &str) -> Vec<usize> {
+/// UTF-8 byte index of every UTF-16 offset in `text` (TDLib's entity offsets),
+/// plus `text.len()` at the end. Computed once in O(N) so entity slices are O(1).
+fn utf16_to_byte_indices(text: &str) -> Vec<usize> {
     let mut indices = Vec::with_capacity(text.len() + 1);
-    for (index, c) in text.chars().enumerate() {
-        indices.extend(std::iter::repeat_n(index, c.len_utf16()));
+    for (byte_idx, c) in text.char_indices() {
+        indices.extend(std::iter::repeat_n(byte_idx, c.len_utf16()));
     }
-    indices.push(text.chars().count());
+    indices.push(text.len());
     indices
 }
 
@@ -621,29 +613,29 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
         };
     }
 
-    let chars = utf16_to_char_indices(text);
-    let char_count = text.chars().count();
-    let char_range = |offset: i32, length: i32| {
-        let to_char = |utf16: usize| chars[utf16.min(chars.len() - 1)];
+    let bytes = utf16_to_byte_indices(text);
+    let byte_len = text.len();
+    let byte_range = |offset: i32, length: i32| {
+        let to_byte = |utf16: usize| bytes[utf16.min(bytes.len() - 1)];
         let offset = usize::try_from(offset).unwrap_or(0);
         let length = usize::try_from(length).unwrap_or(0);
-        (to_char(offset), to_char(offset.saturating_add(length)))
+        (to_byte(offset), to_byte(offset.saturating_add(length)))
     };
 
     let mut code_blocks: Vec<(usize, usize)> = Vec::new();
     let mut active: Vec<(usize, usize, TdEntityMeta)> = Vec::new();
-    let mut cuts: Vec<usize> = vec![0, char_count];
+    let mut cuts: Vec<usize> = vec![0, byte_len];
 
     for e in entities {
-        let (start, end) = char_range(e.offset, e.length);
+        let (start, end) = byte_range(e.offset, e.length);
         if start >= end {
             continue;
         }
         if matches!(e.r#type, TextEntityType::Pre | TextEntityType::PreCode(_)) {
             code_blocks.push((start, end));
         }
-        let slice = text_slice_chars(text, start, end);
-        if let Some(meta) = entity_meta(&e.r#type, &slice) {
+        let slice = &text[start..end];
+        if let Some(meta) = entity_meta(&e.r#type, slice) {
             cuts.push(start);
             cuts.push(end);
             active.push((start, end, meta));
@@ -685,15 +677,20 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
             }
         }
 
-        let mut content = text_slice_chars(text, start, end);
-        if code_blocks.contains(&(start, end)) {
+        let slice = &text[start..end];
+        let content = if code_blocks.contains(&(start, end)) {
+            let mut s = String::with_capacity(slice.len() + 2);
             if !spans.is_empty() {
-                content = format!("\n{content}");
+                s.push('\n');
             }
-            if end < char_count {
-                content = format!("{content}\n");
+            s.push_str(slice);
+            if end < byte_len {
+                s.push('\n');
             }
-        }
+            s
+        } else {
+            slice.to_owned()
+        };
 
         if !content.is_empty() {
             spans.push(TextSpan {

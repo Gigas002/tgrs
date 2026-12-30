@@ -4,6 +4,7 @@
 //! needs stays here: the text boxes' editors, where the menu is, and the pictures.
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
     ops::Range,
     path::Path,
@@ -42,6 +43,9 @@ use crate::{
     design::{self, Families},
     screens::across,
 };
+
+/// Decoded minithumbnails kept before the cache starts over.
+const MINITHUMBNAILS: usize = 48;
 
 /// The key of the timeline's list.
 pub(crate) const TIMELINE: &str = "timeline";
@@ -83,7 +87,7 @@ pub struct TelegramApp {
     waker: Option<Waker>,
     images: Option<ImageCache>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
-    minithumbnails: HashMap<i64, Arc<[u8]>>,
+    minithumbnails: RefCell<HashMap<i64, Arc<[u8]>>>,
     /// The theme's picture behind the messages.
     pub(crate) background: Option<Image>,
     /// It is decoded and drawn.
@@ -148,7 +152,7 @@ impl TelegramApp {
             edits: INPUTS.map(|_| TextEdit::new("")),
             waker: None,
             images: None,
-            minithumbnails: HashMap::new(),
+            minithumbnails: RefCell::new(HashMap::new()),
             background: None,
             background_shown: false,
             at_bottom: true,
@@ -175,7 +179,7 @@ impl TelegramApp {
         self.asked.scroll = scroll.or(self.asked.scroll.take());
         self.asked.focus = focus.or(self.asked.focus);
         if media_evicted {
-            self.minithumbnails.clear();
+            self.minithumbnails.borrow_mut().clear();
             self.images = self.waker.clone().map(ImageCache::new);
         }
         for input in INPUTS {
@@ -269,12 +273,18 @@ impl TelegramApp {
         Some(self.images.as_ref()?.load(bytes))
     }
 
-    /// The tiny picture that came with the message.
+    /// The tiny picture that came with the message (decoded once and cached).
     pub(crate) fn minithumbnail(&self, message_id: i64, base64: &str) -> Option<Image> {
-        match self.minithumbnails.get(&message_id) {
-            Some(bytes) => self.image(Arc::clone(bytes)),
-            None => self.image(decode_base64(base64)?),
+        let mut cache = self.minithumbnails.borrow_mut();
+        if let Some(bytes) = cache.get(&message_id) {
+            return self.image(Arc::clone(bytes));
         }
+        let decoded: Arc<[u8]> = decode_base64(base64)?.into();
+        if cache.len() >= MINITHUMBNAILS {
+            cache.clear();
+        }
+        cache.insert(message_id, Arc::clone(&decoded));
+        self.image(decoded)
     }
 
     /// Opens the menu of a chat or a message at a place in the window.

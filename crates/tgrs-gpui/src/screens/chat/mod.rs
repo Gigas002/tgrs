@@ -750,16 +750,16 @@ impl TelegramApp {
                     })),
                 );
             let mut code_lines = div().w_full().px(px(8.)).py(px(6.)).flex().flex_col();
-            for raw_line in block.code.split('\n') {
+            for line_tokens in tgrs_core::syntax::split_spans_by_line(&block.code, &block.tokens) {
                 let mut line_row = div().flex().flex_wrap().face(Typeface::code());
-                if raw_line.is_empty() {
+                if line_tokens.is_empty() {
                     line_row = line_row.child(" ");
                 } else {
-                    for tok in tgrs_core::syntax::highlight_code(&block.language, raw_line) {
+                    for (slice, kind) in line_tokens {
                         line_row = line_row.child(
                             div()
-                                .text_color(gpui_syntax_color(tok.kind))
-                                .child(raw_line[tok.range].to_owned()),
+                                .text_color(gpui_syntax_color(kind))
+                                .child(slice.to_owned()),
                         );
                     }
                 }

@@ -820,9 +820,18 @@ impl Session {
         if self.composer.autocomplete_dismissed || self.composer.inline_query.is_some() {
             return None;
         }
-        let users_guard = self.store.users();
-        let users: Vec<&tgrs_core::model::UserRecord> = users_guard.values().collect();
-        composer::autocomplete::suggestions(&self.composer.text, &users, &self.timeline.messages)
+        let trigger = composer::autocomplete::detect_trigger(&self.composer.text)?;
+        if trigger.kind == composer::autocomplete::TriggerKind::Mention {
+            let users_guard = self.store.users();
+            let users: Vec<&tgrs_core::model::UserRecord> = users_guard.values().collect();
+            composer::autocomplete::suggestions(
+                &self.composer.text,
+                &users,
+                &self.timeline.messages,
+            )
+        } else {
+            composer::autocomplete::suggestions(&self.composer.text, &[], &self.timeline.messages)
+        }
     }
 
     /// What to do with the chat at `index` of the chat list in view, as

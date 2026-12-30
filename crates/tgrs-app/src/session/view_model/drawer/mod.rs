@@ -1778,10 +1778,8 @@ impl Session {
             initials: initials(&name),
             avatar: self
                 .store
-                .chat_list()
-                .iter()
-                .chain(self.store.archived_chat_list().iter())
-                .find(|c| c.chat_id == chat_id)
+                .chats()
+                .get(&chat_id)
                 .and_then(|c| c.photo.as_ref())
                 .and_then(|p| self.media.path(p.id).cloned()),
             name,

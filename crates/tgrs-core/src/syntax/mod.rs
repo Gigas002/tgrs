@@ -626,5 +626,32 @@ pub fn highlight_code(language: &str, code: &str) -> Vec<SyntaxSpan> {
     out
 }
 
+/// Splits precomputed `spans` (covering `code`) into per-line `(slice, kind)` rows
+/// in a single O(N) pass so renderers never re-run [`highlight_code`] per line or per frame.
+pub fn split_spans_by_line<'a>(
+    code: &'a str,
+    spans: &[SyntaxSpan],
+) -> Vec<Vec<(&'a str, SyntaxTokenKind)>> {
+    let mut lines: Vec<Vec<(&'a str, SyntaxTokenKind)>> = vec![Vec::new()];
+    for span in spans {
+        let Some(slice) = code.get(span.range.clone()) else {
+            continue;
+        };
+        let mut parts = slice.split('\n');
+        if let Some(first) = parts.next()
+            && !first.is_empty()
+        {
+            lines.last_mut().unwrap().push((first, span.kind));
+        }
+        for part in parts {
+            lines.push(Vec::new());
+            if !part.is_empty() {
+                lines.last_mut().unwrap().push((part, span.kind));
+            }
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests;
