@@ -21,7 +21,7 @@ use tgrs_app::{
     },
     theme::{
         self,
-        chat::Time,
+        chat::{TailShape, Time},
         panels::{Panel, Side},
     },
 };
@@ -39,7 +39,7 @@ use tgrs_rune_ui::{
         tag::{badge, date_pill, unread_bar},
     },
     icons::icon,
-    molecules::bubble::{Bubble, bubble, quote},
+    molecules::bubble::{Bubble, Tail, bubble, quote},
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
@@ -245,12 +245,17 @@ impl TelegramApp {
         };
         let [near, far] = [Size::message_margin(), Size::message_far_margin()];
         let max_width = (width - near - far - column).clamp(80.0, Size::bubble_width());
+        let chat = &self.settings.theme.chat;
+        let tail = chat.bubble_tails.then_some(match chat.tail_shape {
+            TailShape::Corner => Tail::Corner,
+            TailShape::Curve => Tail::Curve,
+        });
         let look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
             grouped: m.grouped,
             last_in_group: m.last_in_group,
-            tails: self.settings.theme.chat.bubble_tails,
+            tail,
             max_width,
         };
         let message_id = m.id;

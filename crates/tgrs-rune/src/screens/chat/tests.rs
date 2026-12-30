@@ -44,3 +44,23 @@ fn a_theme_puts_the_time_on_the_last_line() {
     assert_eq!(y + height, text(&app, "Hey! Testing").0);
     assert!(x > app.rect("Hey! Testing")[0] + 100.0);
 }
+
+/// Regression: bubbles had no tails but a sharper corner.
+#[test]
+fn a_theme_gives_the_last_bubble_of_a_group_a_tip() {
+    let tips = |app: &DemoApp| {
+        let elements = app.runtime.elements().into_iter();
+        let tips = elements.filter(|e| e.key.as_deref() == Some("tail"));
+        tips.map(|tip| tip.rect).collect::<Vec<_>>()
+    };
+    assert!(tips(&themed("")).is_empty());
+    let app = themed("[chat]\ntail_shape = 'curve'");
+    let edge = app.rect_of("header")[0];
+    let tips = tips(&app);
+    // Of the messages 1, 3 and 5: beside those of others, and of the user's
+    assert_eq!(tips.len(), 3, "{tips:?}");
+    assert_eq!((tips[0][0], tips[2][0]), (edge + 10.0, edge + 10.0));
+    assert!(tips[1][0] > edge + 400.0);
+    let bottom = |id: &str| app.rect_of(id)[1] + app.rect_of(id)[3] - 1.0;
+    assert_eq!(tips[2][1] + tips[2][3], bottom("message5"));
+}

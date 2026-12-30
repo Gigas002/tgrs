@@ -16,6 +16,8 @@ pub struct Chat {
     pub media_max_width: f32,
     /// Subtle tails / sharpened corner on the last bubble of a group.
     pub bubble_tails: bool,
+    /// What such a tail looks like.
+    pub tail_shape: TailShape,
     /// Consecutive messages from one sender within this many seconds group together (0 = off).
     pub group_window_secs: i32,
     /// How days are written.
@@ -31,6 +33,19 @@ pub struct Chat {
     /// A bubble is as wide as the longest line in it.
     pub fit_text: bool,
 }
+
+/// What the tail of a bubble looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TailShape {
+    /// A corner less round than the others.
+    #[default]
+    Corner,
+    /// A curved tip that stands out of the bubble.
+    Curve,
+}
+
+const TAIL_SHAPES: [(&str, TailShape); 2] =
+    [("corner", TailShape::Corner), ("curve", TailShape::Curve)];
 
 /// Where the time of a message is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -138,6 +153,7 @@ impl Default for Chat {
             compact: false,
             media_max_width: 340.0,
             bubble_tails: true,
+            tail_shape: TailShape::default(),
             group_window_secs: 600,
             dates: Dates::default(),
             initials: Initials::default(),
@@ -163,6 +179,10 @@ impl Chat {
                 }
                 "bubble_tails" => {
                     self.bubble_tails = reader.flag(&entry, value).unwrap_or(self.bubble_tails);
+                }
+                "tail_shape" => {
+                    let shape = reader.choice(&entry, value, &TAIL_SHAPES);
+                    self.tail_shape = shape.unwrap_or(self.tail_shape);
                 }
                 "group_window_secs" => match value.as_integer().and_then(|n| i32::try_from(n).ok())
                 {

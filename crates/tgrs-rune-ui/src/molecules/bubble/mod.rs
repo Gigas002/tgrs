@@ -1,11 +1,20 @@
 //! Message bubbles: as wide as what is in them, at the left or the right.
 
-use rune::{Color, El, col, el, row};
+use rune::{Color, El, Shape, canvas, col, el, row};
 
 use crate::{
     atoms::button::pressable,
     tokens::{Control, NightPalette as P, Size, Style},
 };
+
+/// What shows who the last bubble of a group is from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tail {
+    /// A sharper corner.
+    Corner,
+    /// A curved tip beside it.
+    Curve,
+}
 
 /// What a bubble looks like.
 #[derive(Debug, Clone, Copy)]
@@ -18,8 +27,8 @@ pub struct Bubble {
     pub grouped: bool,
     /// Last message of its group.
     pub last_in_group: bool,
-    /// Sharpen the tail corner on the last bubble of a group (`[chat] bubble_tails`).
-    pub tails: bool,
+    /// What the last bubble of a group has, if any.
+    pub tail: Option<Tail>,
     /// The widest it gets.
     pub max_width: f32,
 }
@@ -37,6 +46,26 @@ impl Bubble {
     }
 }
 
+/// Width and height of a curved tip.
+const TIP: [f32; 2] = [6.0, 10.0];
+
+/// The curved tip of a bubble filled with `fill`, at its bottom.
+fn tip(outgoing: bool, fill: Color) -> El {
+    let [width, height] = TIP;
+    let curve = if outgoing {
+        "M0 0C.4 4.2 2 7.2 5.7 8.8 6.3 9.1 6.1 10 5.4 10H0z"
+    } else {
+        "M6 0C5.6 4.2 4 7.2 .3 8.8-.3 9.1-.1 10 .6 10H6z"
+    };
+    let tip = canvas(Shape::new().fill_svg(curve, fill)).size(width, height);
+    let [left, right] = if outgoing {
+        [None, Some(-width)]
+    } else {
+        [Some(-width), None]
+    };
+    tip.a11y_hidden().pin(left, None, right, Some(0.0))
+}
+
 /// `content` under each other in `bubble`, to put in a row.
 pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     let column = col().max_w(bubble.max_width).shrink().gap(Size::part_gap());
@@ -45,23 +74,18 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     }
     let style = Control::bubble(bubble.outgoing).style();
     let radius = style.radius.unwrap_or_else(Size::bubble_radius);
-    let tail = radius.min(Size::bubble_tail());
+    let small = radius.min(Size::bubble_tail());
+    let above = if bubble.grouped { small } else { radius };
+    let tail = bubble.tail.filter(|_| bubble.last_in_group);
+    let below = match (bubble.last_in_group, tail) {
+        (true, None) => radius,
+        (true, Some(Tail::Curve)) => 0.0,
+        (true, Some(Tail::Corner)) | (false, _) => small,
+    };
     let (fill, corners) = if bubble.outgoing {
-        let top_right = if bubble.grouped { tail } else { radius };
-        let bottom_right = if !bubble.last_in_group || bubble.tails {
-            tail
-        } else {
-            radius
-        };
-        (P::bubble_out(), [radius, top_right, bottom_right, radius])
+        (P::bubble_out(), [radius, above, below, radius])
     } else {
-        let top_left = if bubble.grouped { tail } else { radius };
-        let bottom_left = if !bubble.last_in_group || bubble.tails {
-            tail
-        } else {
-            radius
-        };
-        (P::bubble_in(), [top_left, radius, radius, bottom_left])
+        (P::bubble_in(), [above, radius, radius, below])
     };
     let [x, y] = padding(bubble.outgoing);
     let column = column.px(x).py(y).fill(fill);
@@ -70,7 +94,12 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
         hover: None,
         ..style
     };
-    still.on(column).corners(corners).children(content)
+    let tip = (tail == Some(Tail::Curve)).then(|| {
+        let fill = style.background.unwrap_or(fill);
+        tip(bubble.outgoing, fill).key("tail")
+    });
+    let column = still.on(column).corners(corners);
+    column.children(content).children(tip)
 }
 
 /// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker

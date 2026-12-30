@@ -272,6 +272,8 @@
 # media_max_width = 340
 # Subtle tail / sharpened corner on the last bubble of a group.
 # bubble_tails = true
+# Its shape: corner, or curve for a tip that stands out of the bubble (tgrs-rune only).
+# tail_shape = "corner"
 # Consecutive messages from one sender within this many seconds group together (0 disables grouping).
 # group_window_secs = 600
 # How days are written: short (Dec 29, 2026 or Today, and 2026-12-29 in lists) or long

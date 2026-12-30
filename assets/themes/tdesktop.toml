@@ -161,6 +161,8 @@ folder_unread = "folder_unread_filled"
 pin = "pin_filled"
 
 [chat]
+tail_shape = "curve"                  # historyBubbleTailInLeft
+group_window_secs = 900               # kAttachMessageToPreviousSecondsDelta
 dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
 initials = "first_and_last"           # Ui::EmptyUserpic
 peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex

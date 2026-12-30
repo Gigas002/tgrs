@@ -22,10 +22,11 @@ fn a_compact_chat_has_smaller_gaps() {
 }
 
 #[test]
-fn a_theme_says_where_the_time_is_and_how_wide_a_bubble() {
-    let (theme, warnings) = read("[chat]\ntime = 'inline'\nfit_text = true");
+fn a_theme_says_what_a_bubble_is_like() {
+    let (theme, warnings) = read("[chat]\ntime = 'inline'\nfit_text = true\ntail_shape = 'curve'");
     assert_eq!(warnings, [""; 0]);
     assert_eq!((theme.chat.time, theme.chat.fit_text), (Time::Inline, true));
+    assert_eq!(theme.chat.tail_shape, TailShape::Curve);
 }
 
 #[test]

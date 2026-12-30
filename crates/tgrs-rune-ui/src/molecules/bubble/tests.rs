@@ -9,7 +9,7 @@ fn content_width_never_returns_negative() {
         bare: false,
         grouped: false,
         last_in_group: true,
-        tails: false,
+        tail: None,
         max_width: 4.0,
     };
     assert!(
