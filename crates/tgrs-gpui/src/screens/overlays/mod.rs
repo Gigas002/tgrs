@@ -156,7 +156,7 @@ impl TelegramApp {
             );
         }
         if let Some(qr) = &d.qr {
-            body = body.child(self.qr_code(qr));
+            body = body.child(self.qr_code(Some(qr)).py(px(8.)));
         }
         if !d.lines.is_empty() {
             body = body.child(div().flex().flex_col().gap(px(4.)).children(

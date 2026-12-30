@@ -53,7 +53,8 @@ impl TelegramApp {
                 Look::Field,
             ),
         ];
-        let qr = vm.qr.as_ref().map(|qr| self.qr_code(qr));
+        let shows_qr = vm.qr.is_some() || vm.qr_waits;
+        let qr = shows_qr.then(|| self.qr_code(vm.qr.as_ref()).py(px(8.)));
 
         div()
             .flex()

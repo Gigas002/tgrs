@@ -3,6 +3,8 @@
 pub mod avatar;
 pub mod button;
 pub mod picture;
+pub mod qr_code;
 pub mod selectable_text;
+pub mod spinner;
 pub mod tag;
 pub mod text_box;

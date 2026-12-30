@@ -171,7 +171,6 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "picture.",
                 "pinned.",
                 "profile.",
-                "qr.",
                 "quote.",
                 "reaction.",
                 "search.",
@@ -183,7 +182,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "toast.",
                 "unreadBar.",
             ];
-            let last = ["field.", "text.placeholder"];
+            let last = ["field.", "qr.", "text.placeholder"];
             let missing = match design {
                 "tgrs-rune-ui" => [].as_slice(),
                 "tgrs-gpui-ui" => &[later.as_slice()],

@@ -13,9 +13,9 @@ use std::{
 };
 
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding,
-    ListAlignment, ListState, Pixels, Point, Subscription, UniformListScrollHandle, Window, div,
-    img, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding,
+    ListAlignment, ListState, ObjectFit, Pixels, Point, RenderImage, Role, Stateful, Subscription,
+    UniformListScrollHandle, Window, div, img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
 use gpui_component::{
@@ -26,21 +26,25 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
     session::{
-        Action, Effects, Input, Session, SessionConfig, SystemClock,
+        Action, Effects, Input, Part, Session, SessionConfig, SystemClock,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
         view_model::{decode_base64, layout::ToastAt},
     },
     settings::SharedSettings,
     theme::{
+        Theme,
         panels::{Panel, Side},
         watch::Change,
     },
 };
+use tgrs_assets::Icon;
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::{
     atoms::{
         picture,
+        qr_code::{Plate, disc, qr_code},
+        spinner::spinner_around,
         text_box::{Look, composer_state, text_box},
     },
     tokens::{NightPalette, Size, text_font},
@@ -94,6 +98,8 @@ pub fn bind_app_keys(cx: &mut App) {
 
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
+/// What of `theme.toml` it draws that the session has to know.
+const PARTS: &[Part] = &[Part::Qr];
 /// How often backend events are drained.
 const EVENT_POLL: Duration = Duration::from_millis(16);
 
@@ -150,6 +156,14 @@ impl Inputs {
     }
 }
 
+/// The logo of `theme`, if it is a drawing.
+fn drawn_logo(theme: &Theme, cx: &App) -> Option<Arc<RenderImage>> {
+    /// As wide as it is shown at most, on a screen with two pixels for each logical one.
+    const WIDTH: u32 = 208;
+
+    picture::drawing(theme.logo.as_deref()?, WIDTH, cx)
+}
+
 /// The GPUI window's root view.
 pub struct TelegramApp {
     focus_handle: FocusHandle,
@@ -163,6 +177,8 @@ pub struct TelegramApp {
     auth_secret: bool,
     ctrl_enter_send: bool,
     qr: Option<(Qr, Arc<Image>)>,
+    /// The theme's logo, if it is a drawing.
+    logo: Option<Arc<RenderImage>>,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
     /// The open menu, where it was opened, and what closes it.
@@ -295,7 +311,9 @@ impl TelegramApp {
         })
         .detach();
 
-        let session = Session::new(store, SessionConfig::from(&settings), Arc::new(SystemClock));
+        let logo = drawn_logo(&settings.theme, cx);
+        let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
+        let session = Session::new(store, config, Arc::new(SystemClock));
         Self {
             focus_handle: cx.focus_handle(),
             settings,
@@ -308,6 +326,7 @@ impl TelegramApp {
             auth_secret: false,
             ctrl_enter_send,
             qr: None,
+            logo,
             sidebar_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
             menu: None,
@@ -323,11 +342,15 @@ impl TelegramApp {
         if let Change::Theme(theme, _) = change {
             design::install(&theme, cx);
             design::install_rems(&theme, window);
-            // Drawn again from the file, which may have changed too
-            if let Some(path) = &theme.background.image {
+            // Drawn again from the files, which may have changed too
+            for path in [&theme.background.image, &theme.logo].into_iter().flatten() {
                 picture::forget(path, cx);
             }
             self.settings.theme = *theme;
+            if let Some(before) = self.logo.take() {
+                cx.drop_image(before, Some(window));
+            }
+            self.logo = drawn_logo(&self.settings.theme, cx);
             self.timeline_list.remeasure();
         }
         cx.notify();
@@ -470,23 +493,53 @@ impl TelegramApp {
         Some(img)
     }
 
-    /// `qr` on a white plate; its picture is made once.
-    pub(crate) fn qr_code(&mut self, qr: &Qr) -> Div {
-        let image = match &self.qr {
+    /// `qr` on its plate, or a plate that waits for it. Its picture is made once.
+    pub(crate) fn qr_code(&mut self, qr: Option<&Qr>) -> Stateful<Div> {
+        /// Modules of a code to sign in with, side by side.
+        const MODULES: usize = 41;
+        /// Width of what is inside the ring where codes have no mark.
+        const INSIDE: f32 = 44.0;
+
+        let picture = qr.map(|qr| match &self.qr {
             Some((of, image)) if of == qr => image.clone(),
             _ => {
                 let image = Arc::new(Image::from_bytes(ImageFormat::Bmp, qr.bmp().to_vec()));
                 self.qr = Some((qr.clone(), image.clone()));
                 image
             }
+        });
+        let of = self.settings.theme.qr.plate(qr.map_or(MODULES, Qr::width));
+        let plate = Plate {
+            picture: of.picture,
+            padding: of.padding,
+            radius: of.radius,
         };
-        div().flex().justify_center().py(px(8.)).child(
-            div()
-                .p(px(10.))
-                .rounded(px(12.))
-                .bg(NightPalette::on_accent())
-                .child(img(image).w(px(220.)).h(px(220.))),
-        )
+        let own = |size| disc(Icon::Mark.path(), size).into_any_element();
+        let mark = of
+            .mark
+            .map(|size| self.logo(size).unwrap_or_else(|| own(size)));
+        let (mark, says) = if picture.is_some() {
+            (mark, t!("gui-qr-code"))
+        } else {
+            let size = of.mark.unwrap_or(INSIDE);
+            let waits = spinner_around(mark, size, NightPalette::qr_mark());
+            (Some(waits.into_any_element()), t!("gui-qr-code-waits"))
+        };
+        div()
+            .id("qr-code")
+            .role(Role::Image)
+            .aria_label(says)
+            .flex()
+            .justify_center()
+            .child(qr_code(picture, plate, mark))
+    }
+
+    /// The theme's picture instead of tgrs's mark, if it has one.
+    pub(crate) fn logo(&self, size: f32) -> Option<AnyElement> {
+        let path = self.settings.theme.logo.as_deref()?;
+        let logo = self.logo.clone().map_or_else(|| img(path), img);
+        let logo = logo.size(px(size)).object_fit(ObjectFit::Contain);
+        Some(logo.into_any_element())
     }
 
     /// Persistent banner shown while connecting, reconnecting, or catching up on updates.

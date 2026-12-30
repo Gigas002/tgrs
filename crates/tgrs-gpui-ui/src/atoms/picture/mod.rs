@@ -1,10 +1,10 @@
-//! A picture behind other things.
+//! Pictures from files: behind other things, and drawings.
 
 use std::{path::Path, sync::Arc};
 
 use gpui::{
-    App, Bounds, Corners, Div, ImageSource, ImgResourceLoader, Pixels, Resource, Size, canvas, div,
-    point, prelude::*, px, size,
+    App, Bounds, Corners, DevicePixels, Div, ImageSource, ImgResourceLoader, Pixels, RenderImage,
+    Resource, Size, SvgSize, canvas, div, point, prelude::*, px, size,
 };
 
 #[cfg(test)]
@@ -86,6 +86,19 @@ pub fn background(path: &Path, fit: Fit, opacity: f32) -> Div {
         .inset_0()
         .opacity(opacity)
         .child(picture.size_full())
+}
+
+/// The drawing (SVG) in the file at `path`, made `width` pixels wide: `img` makes it as large as
+/// the file says it is, which is often tiny. `None` for every other picture.
+pub fn drawing(path: &Path, width: u32, cx: &App) -> Option<Arc<RenderImage>> {
+    let bytes = std::fs::read(path).ok()?;
+    let renderer = cx.svg_renderer();
+    let drawing = renderer.parse_svg(&bytes).ok()?;
+    let width = DevicePixels(i32::try_from(width).ok()?);
+    // Only its width counts
+    renderer
+        .render_parsed(&drawing, SvgSize::Size(size(width, width)))
+        .ok()
 }
 
 /// Reads the file at `path` again when it is next drawn.
