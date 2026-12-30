@@ -165,6 +165,24 @@ sizes! {
     chat_sent_room = "chatList.sentRoom",
     /// The room for two.
     chat_read_room = "chatList.readRoom",
+    /// The bar beside a quote.
+    quote_bar = "quote.barWidth",
+    /// The corners of a quote.
+    quote_radius = "quote.radius",
+    /// Between the bar and the text.
+    quote_left = "quote.paddingLeft",
+    /// At the right of the text.
+    quote_right = "quote.paddingRight",
+    /// Over it.
+    quote_top = "quote.paddingTop",
+    /// Under it.
+    quote_bottom = "quote.paddingBottom",
+    /// Between who is quoted and what they said.
+    quote_line_gap = "quote.lineGap",
+    /// Over and under a quote.
+    quote_margin = "quote.margin",
+    /// The text of a quote.
+    quote_text = "quote.textSize",
 }
 
 fn sizes() -> Sizes {

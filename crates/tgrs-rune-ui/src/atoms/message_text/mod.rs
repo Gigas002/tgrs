@@ -47,6 +47,10 @@ pub struct MessageText<'a> {
     pub selection: Option<Range<usize>>,
     /// Its color, if it isn't the usual one.
     pub color: Option<Color>,
+    /// The user's own message: its links and code have the colors for that.
+    pub outgoing: bool,
+    /// Links have no line under them.
+    pub plain_links: bool,
     /// It gets as wide as its longest line, this at most; without it, a text of more than one
     /// line is as wide as allowed.
     pub fit: Option<f32>,
@@ -63,9 +67,16 @@ pub struct End {
 }
 
 /// The look of `run`.
-fn span(run: &StyledRun, spoilers: bool, plain: Color) -> Span {
+fn span(run: &StyledRun, props: &MessageText<'_>, plain: Color) -> Span {
+    let (link, code_color) = if props.outgoing {
+        (P::link_out(), P::code_out())
+    } else {
+        (P::link_in(), P::code_in())
+    };
     let mut color = if run.link || run.mention {
-        P::accent_text()
+        link
+    } else if run.code && code_color.a > 0.0 {
+        code_color
     } else {
         plain
     };
@@ -84,8 +95,9 @@ fn span(run: &StyledRun, spoilers: bool, plain: Color) -> Span {
     span.size = run.code.then_some(code.size);
     span.italic = run.italic;
     span.bg = run.code.then(P::code_bg);
-    span.underline = (run.underline || run.link).then_some(color);
-    if run.spoiler && !spoilers {
+    let underline = run.underline || (run.link && !props.plain_links);
+    span.underline = underline.then_some(color);
+    if run.spoiler && !props.spoilers {
         color = P::spoiler();
         span.bg = Some(color);
         span.underline = None;
@@ -128,10 +140,7 @@ pub fn message_text(props: &MessageText<'_>, end: Option<End>) -> El {
         .iter()
         .filter(|run| props.text.get(run.range.clone()).is_some());
     let plain = props.color.unwrap_or_else(P::text_primary);
-    let spans: Vec<Span> = runs
-        .clone()
-        .map(|run| span(run, props.spoilers, plain))
-        .collect();
+    let spans: Vec<Span> = runs.clone().map(|run| span(run, props, plain)).collect();
     let strikes = runs
         .filter(|run| run.strikethrough && (props.spoilers || !run.spoiler))
         .map(|run| (run.range.start, run.range.end, None));

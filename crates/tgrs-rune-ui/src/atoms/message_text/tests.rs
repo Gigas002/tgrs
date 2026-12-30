@@ -18,7 +18,11 @@ fn a_run_keeps_its_styles() {
         link: true,
         ..run(2..5)
     };
-    let span = span(&styled, true, P::text_primary());
+    let shown = MessageText {
+        spoilers: true,
+        ..MessageText::default()
+    };
+    let span = super::span(&styled, &shown, P::text_primary());
     assert_eq!((span.start, span.end), (2, 5));
     assert_eq!(span.weight, Some(600.0));
     assert!(span.italic && span.mono && span.bg.is_some());
@@ -33,9 +37,14 @@ fn a_hidden_spoiler_has_the_color_of_what_is_behind_it() {
         link: true,
         ..run(0..3)
     };
-    let shown = span(&hidden, true, P::text_primary());
+    let props = MessageText::default();
+    let all = MessageText {
+        spoilers: true,
+        ..MessageText::default()
+    };
+    let shown = span(&hidden, &all, P::text_primary());
     assert_eq!((shown.bg, shown.color), (None, Some(P::accent_text())));
-    let hidden = span(&hidden, false, P::text_primary());
+    let hidden = span(&hidden, &props, P::text_primary());
     assert_eq!(hidden.bg, hidden.color);
     assert_eq!(hidden.underline, None);
 }
@@ -75,8 +84,30 @@ fn a_text_is_as_wide_as_its_longest_line_and_its_end() {
         bold: true,
         ..run(18..21)
     };
-    let spans = [span(&bold, true, P::text_primary())];
+    let spans = [span(&bold, &MessageText::default(), P::text_primary())];
     let both = width(two, &spans, style, [0.0, 400.0], 900.0);
     assert!(both > alone("and") + 400.0, "{both}");
     assert!(wide("", [5.0, 40.0], 900.0) >= 40.0);
+}
+
+#[test]
+fn a_theme_draws_links_without_a_line() {
+    install_for_tests();
+    let link = StyledRun {
+        link: true,
+        ..run(0..3)
+    };
+    let props = MessageText {
+        outgoing: true,
+        plain_links: true,
+        ..MessageText::default()
+    };
+    let drawn = span(&link, &props, P::text_primary());
+    assert_eq!((drawn.color, drawn.underline), (Some(P::link_out()), None));
+    let underlined = StyledRun {
+        underline: true,
+        ..link
+    };
+    let drawn = span(&underlined, &props, P::text_primary());
+    assert_eq!(drawn.underline, Some(P::link_out()));
 }

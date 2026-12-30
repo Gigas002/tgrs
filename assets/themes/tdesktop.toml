@@ -35,9 +35,17 @@
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
 "field.lineActive" = "#6396cb"        # activeLineFg
+"message.codeBg" = "#00000000"         # none
+"message.inCode" = "#5a8cb7"          # msgInMonoFg
+"message.inFrom" = "#71bafa"          # msgInServiceFg
+"message.inLink" = "#70baf5"          # historyLinkInFg
+"message.outCode" = "#aed1f3"         # msgOutMonoFg
+"message.outFrom" = "#90caff"         # msgOutServiceFg
+"message.outLink" = "#83caff"         # historyLinkOutFg
 "message.sent" = "#6bbfff"            # historyOutIconFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
+"quote.text" = "#f5f5f5"              # historyTextInFg
 "service.text" = "#ffffff"            # msgServiceFg
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.text" = "#72879b"             # introDescriptionFg
@@ -84,6 +92,15 @@
 "message.timeDown" = 5                # msgDateDelta
 "message.timeHeight" = 1.385          # normalFont
 "message.timeRight" = 2               # msgDateDelta
+"quote.barWidth" = 3                  # historyQuoteStyle
+"quote.lineGap" = 1.75
+"quote.margin" = 2                    # historyReplyTop
+"quote.paddingBottom" = 2.875
+"quote.paddingLeft" = 8               # historyReplyPadding
+"quote.paddingRight" = 6              # historyReplyPadding
+"quote.paddingTop" = 2.875            # historyReplyPadding, in a line of 18
+"quote.radius" = 5                    # historyQuoteStyle
+"quote.textSize" = 13                 # normalFont
 "radius.control" = 6                  # introNextButton (intro.style)
 "search.marginLeft" = 7               # dialogsFilterPadding
 "search.marginRight" = 11             # dialogsFilterSkip
@@ -166,6 +183,9 @@ group_window_secs = 900               # kAttachMessageToPreviousSecondsDelta
 dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
 initials = "first_and_last"           # Ui::EmptyUserpic
 peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
+links = "plain"                       # kLinkUnderlineActive: only under the pointer
+link_row = false                      # there is none
+quotes = "colored"                    # Ui::Text::QuotePaintCache
 time = "inline"                       # Message::skipBlockWidth
 fit_text = true                       # Message::resizeContentGetHeight
 sender_names = "groups"               # Message::displayFromName
@@ -175,6 +195,9 @@ kinds = true                          # Dialogs::Ui::ChatTypeIcon
 authors = true                        # HistoryItem::toPreview
 media = "colored"
 snippet = 200
+
+[controls.bubble_out]
+foreground = "#e4ecf2"                # historyTextOutFg
 
 [controls.badge]
 padding = [5, 2]                      # dialogsUnreadPadding

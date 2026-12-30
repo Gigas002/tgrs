@@ -30,6 +30,20 @@ fn a_theme_says_what_a_bubble_is_like() {
 }
 
 #[test]
+fn a_theme_says_how_links_and_quotes_are_drawn() {
+    let (theme, warnings) = read("[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'");
+    assert_eq!(warnings, [""; 0]);
+    let Chat {
+        links,
+        link_row,
+        quotes,
+        ..
+    } = theme.chat;
+    let read = (links, link_row, quotes);
+    assert_eq!(read, (Links::Plain, false, Quotes::Colored));
+}
+
+#[test]
 fn people_have_the_colors_a_theme_lists() {
     let numbers = |file: &str| {
         let (theme, warnings) = read(file);

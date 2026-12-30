@@ -73,6 +73,12 @@
 # "message.codeBg" = "#0e162188"            # behind code inside a bubble
 # "message.spoiler" = "#3d4c5c"             # over a hidden spoiler
 # "message.sent" = "#7da8d3"                # the check marks after the time; message.outDate unless set
+# "message.inLink" = "#6ab3f3"              # links and mentions in an incoming message; text.accent unless set
+# "message.inFrom" = "#6ab3f3"              # who an incoming message is forwarded from, or replies to; text.accent unless set
+# "message.inCode" = "#00000000"            # code in an incoming message; clear for the color of the text around it
+# "message.outLink" = "#6ab3f3"             # links and mentions in an outgoing message; text.accent unless set
+# "message.outFrom" = "#6ab3f3"             # who an outgoing message is forwarded from, or replies to; text.accent unless set
+# "message.outCode" = "#00000000"           # code in an outgoing message; clear for the color of the text around it
 # "peer.1" = "#fb6169"                      # historyPeer1NameFg
 # "peer.2" = "#85de85"                      # historyPeer2NameFg
 # "peer.3" = "#f3bc5c"                      # historyPeer3NameFg
@@ -118,6 +124,7 @@
 # "service.text" = "#f5f5f5"                # days between messages; text.primary unless set
 # "unreadBar.text" = "#6ab3f3"              # its text; text.accent unless set
 # "unreadBar.bg" = "#17212b"                # behind it; surface.window unless set
+# "quote.text" = "#7f91a4"                  # what a message quotes; text.secondary unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -187,6 +194,15 @@
 # "unreadBar.paddingY" = 5        # over and under it
 # "unreadBar.marginTop" = 6       # over that line
 # "unreadBar.marginBottom" = 6    # under it
+# "quote.barWidth" = 2            # the bar beside a quote
+# "quote.radius" = 6              # the corners of a quote
+# "quote.paddingLeft" = 7         # between the bar and the text
+# "quote.paddingRight" = 8        # at the right of the text
+# "quote.paddingTop" = 3          # over it
+# "quote.paddingBottom" = 4       # under it
+# "quote.lineGap" = 1             # between who is quoted and what they said
+# "quote.margin" = 0              # over and under a quote
+# "quote.textSize" = 12.5         # the text of a quote; text.small unless set
 
 # [fonts]
 # family = "sans-serif"
@@ -289,6 +305,14 @@
 # Where the time of a message is: below its text or inline, at the end of the last line if there
 # is room (tgrs-rune only).
 # time = "below"
+# How links are drawn, besides their color: underlined or plain (tgrs-rune only).
+# links = "underlined"
+# The first link of a message without a preview once more, in a row under the text (tgrs-rune
+# only).
+# link_row = true
+# Behind quotes, replies and previews: plain (the color message.replyBg) or colored, like the
+# bar beside them, which has the color of who a reply is to (tgrs-rune only).
+# quotes = "plain"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one (tgrs-rune only).
 # fit_text = false

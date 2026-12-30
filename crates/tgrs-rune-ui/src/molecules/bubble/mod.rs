@@ -104,16 +104,38 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
 
 /// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker
 /// background. It is hovered and pressed as one.
-pub fn quote(clickable: bool, bar: Color, content: El) -> El {
-    let bar = el().w(2.0).radius(1.0).fill(bar);
+/// With `colored`, that is a shade of the bar.
+pub fn quote(clickable: bool, bar: Color, colored: bool, content: El) -> El {
+    let line = el().w(Size::quote_bar());
+    let content = content
+        .shrink()
+        .grow(1.0)
+        .pl(Size::quote_left())
+        .pr(Size::quote_right())
+        .pt(Size::quote_top())
+        .pb(Size::quote_bottom());
     let quote = row()
         .shrink()
-        .radius(6.0)
-        .fill(P::reply_bg())
-        .child(bar)
-        .child(content.shrink().grow(1.0).pl(7.0).pr(8.0).pt(3.0).pb(4.0));
+        .my(Size::quote_margin())
+        .radius(Size::quote_radius());
+    let quote = if colored {
+        let line = line.fill(bar.alpha(0.9));
+        quote
+            .fill(bar.alpha(0.12))
+            .clip_rounded(Size::quote_radius())
+            .child(line)
+    } else {
+        let line = line.radius(1.0).fill(bar);
+        quote.fill(P::reply_bg()).child(line)
+    };
+    let quote = quote.child(content);
     if clickable {
-        pressable(quote).hover_fill(P::surface_elevated())
+        let hovered = if colored {
+            bar.alpha(0.18)
+        } else {
+            P::surface_elevated()
+        };
+        pressable(quote).hover_fill(hovered)
     } else {
         quote
     }

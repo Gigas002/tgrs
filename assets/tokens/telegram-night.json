@@ -69,7 +69,13 @@
       "replyBg": { "$type": "color", "$value": "#0e162160", "$description": "behind a quote inside a bubble" },
       "codeBg": { "$type": "color", "$value": "#0e162188", "$description": "behind code inside a bubble" },
       "spoiler": { "$type": "color", "$value": "#3d4c5c", "$description": "over a hidden spoiler" },
-      "sent": { "$type": "color", "$value": "{color.message.outDate}", "$description": "the check marks after the time" }
+      "sent": { "$type": "color", "$value": "{color.message.outDate}", "$description": "the check marks after the time" },
+      "inLink": { "$type": "color", "$value": "{color.text.accent}", "$description": "links and mentions in an incoming message" },
+      "inFrom": { "$type": "color", "$value": "{color.text.accent}", "$description": "who an incoming message is forwarded from, or replies to" },
+      "inCode": { "$type": "color", "$value": "#00000000", "$description": "code in an incoming message; clear for the color of the text around it" },
+      "outLink": { "$type": "color", "$value": "{color.text.accent}", "$description": "links and mentions in an outgoing message" },
+      "outFrom": { "$type": "color", "$value": "{color.text.accent}", "$description": "who an outgoing message is forwarded from, or replies to" },
+      "outCode": { "$type": "color", "$value": "#00000000", "$description": "code in an outgoing message; clear for the color of the text around it" }
     },
     "peer": {
       "1": { "$type": "color", "$value": "#fb6169", "$description": "historyPeer1NameFg" },
@@ -129,6 +135,9 @@
     "unreadBar": {
       "text": { "$type": "color", "$value": "{color.text.accent}", "$description": "its text" },
       "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "behind it" }
+    },
+    "quote": {
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what a message quotes" }
     }
   },
   "dimension": {
@@ -227,6 +236,17 @@
       "paddingY": { "$type": "dimension", "$value": "5px", "$description": "over and under it" },
       "marginTop": { "$type": "dimension", "$value": "6px", "$description": "over that line" },
       "marginBottom": { "$type": "dimension", "$value": "6px", "$description": "under it" }
+    },
+    "quote": {
+      "barWidth": { "$type": "dimension", "$value": "2px", "$description": "the bar beside a quote" },
+      "radius": { "$type": "dimension", "$value": "6px", "$description": "the corners of a quote" },
+      "paddingLeft": { "$type": "dimension", "$value": "7px", "$description": "between the bar and the text" },
+      "paddingRight": { "$type": "dimension", "$value": "8px", "$description": "at the right of the text" },
+      "paddingTop": { "$type": "dimension", "$value": "3px", "$description": "over it" },
+      "paddingBottom": { "$type": "dimension", "$value": "4px", "$description": "under it" },
+      "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between who is quoted and what they said" },
+      "margin": { "$type": "dimension", "$value": "0px", "$description": "over and under a quote" },
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of a quote" }
     }
   }
 }

@@ -225,6 +225,20 @@ palette! {
     unread_bar_bg = "unreadBar.bg",
     /// The check marks after the time.
     message_sent = "message.sent",
+    /// Links and mentions in an incoming message.
+    link_in = "message.inLink",
+    /// Who an incoming message is forwarded from, or replies to.
+    from_in = "message.inFrom",
+    /// Code in an incoming message; clear for the color of the text around it.
+    code_in = "message.inCode",
+    /// Links and mentions in an outgoing message.
+    link_out = "message.outLink",
+    /// Who an outgoing message is forwarded from, or replies to.
+    from_out = "message.outFrom",
+    /// Code in an outgoing message; clear for the color of the text around it.
+    code_out = "message.outCode",
+    /// What a message quotes.
+    quote_color = "quote.text",
 }
 
 impl NightPalette {

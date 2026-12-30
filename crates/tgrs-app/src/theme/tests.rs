@@ -191,7 +191,7 @@ fn the_example_shows_every_default() {
         }
     }
     let count = |section: &str| file[section].as_table().unwrap().len();
-    assert_eq!((count("colors"), count("sizes")), (101, 66));
+    assert_eq!((count("colors"), count("sizes")), (108, 75));
     for name in [
         "fonts",
         "chat_list",

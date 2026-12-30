@@ -64,3 +64,17 @@ fn a_theme_gives_the_last_bubble_of_a_group_a_tip() {
     let bottom = |id: &str| app.rect_of(id)[1] + app.rect_of(id)[3] - 1.0;
     assert_eq!(tips[2][1] + tips[2][3], bottom("message5"));
 }
+
+#[test]
+fn a_theme_shows_a_link_only_where_it_is() {
+    let rows = |file: &str| {
+        let mut app = themed(file);
+        app.click("Linebender & GPUI");
+        let elements = app.runtime.elements().into_iter();
+        elements
+            .filter(|e| e.key.as_deref() == Some("link"))
+            .count()
+    };
+    assert_eq!(rows(""), 1);
+    assert_eq!(rows("[chat]\nlink_row = false"), 0);
+}

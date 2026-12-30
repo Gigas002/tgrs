@@ -32,7 +32,37 @@ pub struct Chat {
     pub time: Time,
     /// A bubble is as wide as the longest line in it.
     pub fit_text: bool,
+    /// How links are drawn, besides their color.
+    pub links: Links,
+    /// The first link of a message without a preview is there once more, under the text.
+    pub link_row: bool,
+    /// Behind quotes, replies and previews.
+    pub quotes: Quotes,
 }
+
+/// How links are drawn, besides their color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Links {
+    /// With a line under them.
+    #[default]
+    Underlined,
+    /// As other text.
+    Plain,
+}
+
+const LINKS: [(&str, Links); 2] = [("underlined", Links::Underlined), ("plain", Links::Plain)];
+
+/// Behind quotes, replies and previews.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Quotes {
+    /// The same color everywhere.
+    #[default]
+    Plain,
+    /// That of the bar beside it, which is that of who a reply is to.
+    Colored,
+}
+
+const QUOTES: [(&str, Quotes); 2] = [("plain", Quotes::Plain), ("colored", Quotes::Colored)];
 
 /// What the tail of a bubble looks like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -161,6 +191,9 @@ impl Default for Chat {
             sender_names: SenderNames::default(),
             time: Time::default(),
             fit_text: false,
+            links: Links::default(),
+            link_row: true,
+            quotes: Quotes::default(),
         }
     }
 }
@@ -207,6 +240,15 @@ impl Chat {
                     self.sender_names = names.unwrap_or(self.sender_names);
                 }
                 "time" => self.time = reader.choice(&entry, value, &TIMES).unwrap_or(self.time),
+                "links" => {
+                    self.links = reader.choice(&entry, value, &LINKS).unwrap_or(self.links);
+                }
+                "link_row" => {
+                    self.link_row = reader.flag(&entry, value).unwrap_or(self.link_row);
+                }
+                "quotes" => {
+                    self.quotes = reader.choice(&entry, value, &QUOTES).unwrap_or(self.quotes);
+                }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);
                 }

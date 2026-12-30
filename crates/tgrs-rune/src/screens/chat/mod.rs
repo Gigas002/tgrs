@@ -21,7 +21,7 @@ use tgrs_app::{
     },
     theme::{
         self,
-        chat::{TailShape, Time},
+        chat::{Links, Quotes, TailShape, Time},
         panels::{Panel, Side},
     },
 };
@@ -366,6 +366,8 @@ impl TelegramApp {
     fn message(&self, m: &MessageVm, width: f32) -> Vec<El> {
         let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
         let mut end = inline.then(|| time_at_end(&m.time, marks(m.read)));
+        let link_row = m.bare_link.as_ref();
+        let link_row = link_row.filter(|_| self.settings.theme.chat.link_row);
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
@@ -374,11 +376,11 @@ impl TelegramApp {
             parts.push(line(&*m.sender, font, color).key("sender"));
         }
         if let Some(from) = &m.forwarded {
-            let from = strong_line(&**from, Size::small(), P::accent_text());
+            let from = strong_line(&**from, Size::quote_text(), service_color(m));
             parts.push(from.key("forwarded"));
         }
         if let Some(reply) = &m.reply {
-            parts.push(reply_quote(m, reply));
+            parts.push(self.reply_quote(m, reply));
         }
         if !m.album.is_empty() {
             self.album(&m.album, width, &mut parts);
@@ -393,7 +395,7 @@ impl TelegramApp {
             let ends = m.code_blocks.is_empty()
                 && m.blockquotes.is_empty()
                 && m.link_card.is_none()
-                && m.bare_link.is_none()
+                && link_row.is_none()
                 && m.reactions.is_empty()
                 && !buttons;
             let end = if ends { end.take() } else { None };
@@ -403,12 +405,12 @@ impl TelegramApp {
             parts.push(code_block_card(m.id, block));
         }
         for bq in &m.blockquotes {
-            parts.push(expandable_quote_card(m.id, bq, reply_bar(m)));
+            parts.push(self.quote_card(m, bq));
         }
         if let Some(card) = &m.link_card {
-            parts.push(self.link_card(card, reply_bar(m), width));
+            parts.push(self.link_card(m, card, width));
         }
-        if let Some((url, shown)) = &m.bare_link {
+        if let Some((url, shown)) = link_row {
             let link = row()
                 .items_center()
                 .gap(4.0)
@@ -564,6 +566,8 @@ impl TelegramApp {
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
             color: Control::bubble(m.outgoing).style().foreground,
+            outgoing: m.outgoing,
+            plain_links: self.settings.theme.chat.links == Links::Plain,
             fit: self.settings.theme.chat.fit_text.then_some(width),
         };
         message_text(&text, end)
@@ -571,18 +575,59 @@ impl TelegramApp {
             .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
     }
 
-    fn link_card(&self, card: &LinkCardVm, bar: Color, width: f32) -> El {
+    /// Something the message of `m` quotes, beside a bar of the color `bar`.
+    fn quote(&self, bar: Color, clickable: bool, content: El) -> El {
+        let colored = self.settings.theme.chat.quotes == Quotes::Colored;
+        quote(clickable, bar, colored, content)
+    }
+
+    fn reply_quote(&self, m: &MessageVm, reply: &ReplyVm) -> El {
+        let who = reply.sender_seed.map(P::peer);
+        let colored = self.settings.theme.chat.quotes == Quotes::Colored;
+        let (bar, sender) = match who {
+            // In a message of the user's own everything is a shade of its color
+            _ if colored && m.outgoing => (reply_bar(m), service_color(m)),
+            Some(who) if colored => (who, who),
+            _ => (reply_bar(m), who.unwrap_or_else(|| service_color(m))),
+        };
+        let words = col()
+            .gap(Size::quote_line_gap())
+            .child(strong_line(&*reply.sender, Size::quote_text(), sender))
+            .child(line(&*reply.text, Size::quote_text(), P::quote_color()));
+        let quoted = self.quote(bar, reply.target.is_some(), words).key("reply");
+        match reply.target {
+            Some(target) => quoted.on_press(run(Action::JumpTo {
+                message_id: target,
+                from: Some(m.id),
+            })),
+            None => quoted,
+        }
+    }
+
+    fn quote_card(&self, m: &MessageVm, bq: &BlockquoteVm) -> El {
+        let (message_id, index) = (m.id, bq.index);
+        let words = paragraph(&*bq.text, Size::quote_text(), P::quote_color());
+        let mut body = col().shrink().gap(3.0).child(words);
+        if let Some(label) = bq.toggle_label {
+            body = body.child(strong(label, Size::quote_text(), service_color(m)));
+        }
+        self.quote(reply_bar(m), true, body)
+            .key(format!("quote-expand-{index}"))
+            .on_press(run(Action::ToggleBlockquote { message_id, index }))
+    }
+
+    fn link_card(&self, m: &MessageVm, card: &LinkCardVm, width: f32) -> El {
         let words = [
-            (&card.site_name, P::accent_text(), true),
+            (&card.site_name, service_color(m), true),
             (&card.title, P::text_primary(), true),
-            (&card.description, P::text_secondary(), false),
+            (&card.description, P::quote_color(), false),
         ];
         let words = words.into_iter().filter(|(words, ..)| !words.is_empty());
         let words = words.map(|(words, color, bold)| {
             if bold {
-                strong_paragraph(&**words, Size::small(), color)
+                strong_paragraph(&**words, Size::quote_text(), color)
             } else {
-                paragraph(&**words, Size::small(), color)
+                paragraph(&**words, Size::quote_text(), color)
             }
         });
         let words = col().shrink().gap(1.0).children(words);
@@ -600,7 +645,7 @@ impl TelegramApp {
                 row().gap(8.0).child(words.grow(1.0)).child(picture)
             }
         };
-        quote(true, bar, content)
+        self.quote(reply_bar(m), true, content)
             .key("card")
             .on_press(run(open_url(&card.url)))
     }
@@ -670,24 +715,6 @@ fn code_block_card(message_id: i64, block: &CodeBlockVm) -> El {
         .border(1.0, P::border())
         .child(header)
         .child(lines_col)
-}
-
-fn expandable_quote_card(message_id: i64, bq: &BlockquoteVm, bar: Color) -> El {
-    let idx = bq.index;
-    let mut body =
-        col()
-            .shrink()
-            .gap(3.0)
-            .child(paragraph(&*bq.text, Size::small(), P::text_secondary()));
-    if let Some(label) = bq.toggle_label {
-        body = body.child(strong(label, Size::small(), P::accent_text()));
-    }
-    quote(true, bar, body)
-        .key(format!("quote-expand-{idx}"))
-        .on_press(run(Action::ToggleBlockquote {
-            message_id,
-            index: idx,
-        }))
 }
 
 fn selection_bar(place: El, vm: SelectionBarVm) -> El {
@@ -830,19 +857,12 @@ fn reply_bar(m: &MessageVm) -> Color {
     }
 }
 
-fn reply_quote(m: &MessageVm, reply: &ReplyVm) -> El {
-    let sender_color = reply.sender_seed.map_or_else(P::accent_text, P::peer);
-    let words = col()
-        .gap(1.0)
-        .child(strong_line(&*reply.sender, Size::small(), sender_color))
-        .child(line(&*reply.text, Size::small(), P::text_secondary()));
-    let quoted = quote(reply.target.is_some(), reply_bar(m), words).key("reply");
-    match reply.target {
-        Some(target) => quoted.on_press(run(Action::JumpTo {
-            message_id: target,
-            from: Some(m.id),
-        })),
-        None => quoted,
+/// The color of who the message is forwarded from, and the like.
+fn service_color(m: &MessageVm) -> Color {
+    if m.outgoing {
+        P::from_out()
+    } else {
+        P::from_in()
     }
 }
 
