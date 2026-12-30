@@ -17,6 +17,7 @@ use std::{
 use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    qr::Qr,
     session::{
         Action, Effects, Input, Menu, Session, SessionConfig, SystemClock,
         timeline::{TimelineRow, TimelineScroll},
@@ -30,9 +31,11 @@ use tgrs_app::{
     },
 };
 use tgrs_client::store::Store;
+use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::{
         label::line,
+        qr_code::qr_code,
         text_box::{Look, composer, text_box},
     },
     tokens::{NightPalette, Size},
@@ -277,6 +280,15 @@ impl TelegramApp {
     /// The picture in these bytes.
     pub(crate) fn image(&self, bytes: impl Into<Arc<[u8]>>) -> Option<Image> {
         Some(self.images.as_ref()?.load(bytes))
+    }
+
+    /// `qr` as a picture on a white plate.
+    pub(crate) fn qr_code(&self, qr: &Qr) -> El {
+        /// Width and height of the code.
+        const SIDE: f32 = 220.0;
+
+        let picture = self.image(Arc::clone(qr.bmp()));
+        qr_code(picture.as_ref().map(Image::pixels), SIDE).label(t!("gui-qr-code"))
     }
 
     /// The tiny picture that came with the message (decoded once and cached).

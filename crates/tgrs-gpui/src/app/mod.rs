@@ -14,7 +14,7 @@ use std::{
 use gpui::{
     App, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat, KeyBinding,
     ListAlignment, ListState, Pixels, Point, Subscription, UniformListScrollHandle, Window, div,
-    prelude::*, px,
+    img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
 use gpui_component::{
@@ -449,16 +449,23 @@ impl TelegramApp {
         Some(img)
     }
 
-    /// The picture of `qr`, made once.
-    pub(crate) fn qr_image(&mut self, qr: &Qr) -> Arc<Image> {
-        match &self.qr {
+    /// `qr` on a white plate; its picture is made once.
+    pub(crate) fn qr_code(&mut self, qr: &Qr) -> Div {
+        let image = match &self.qr {
             Some((of, image)) if of == qr => image.clone(),
             _ => {
                 let image = Arc::new(Image::from_bytes(ImageFormat::Bmp, qr.bmp().to_vec()));
                 self.qr = Some((qr.clone(), image.clone()));
                 image
             }
-        }
+        };
+        div().flex().justify_center().py(px(8.)).child(
+            div()
+                .p(px(10.))
+                .rounded(px(12.))
+                .bg(NightPalette::on_accent())
+                .child(img(image).w(px(220.)).h(px(220.))),
+        )
     }
 
     /// Persistent banner shown while connecting, reconnecting, or catching up on updates.

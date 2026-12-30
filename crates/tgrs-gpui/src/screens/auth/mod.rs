@@ -1,7 +1,7 @@
 //! The multi-step sign-in screen (welcome, QR code, phone with country picker, codes,
 //! password, registration), drawn from the session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
-use gpui::{Context, Div, Window, div, img, prelude::*, px};
+use gpui::{Context, Div, Window, div, prelude::*, px};
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::session::{Action, Input, view_model::auth::CountryPickerVm};
 use tgrs_assets::Icon;
@@ -33,7 +33,7 @@ impl TelegramApp {
             );
         }
         self.set_auth_secret(vm.secret, window, cx);
-        let qr = vm.qr.as_ref().map(|qr| self.qr_image(qr));
+        let qr = vm.qr.as_ref().map(|qr| self.qr_code(qr));
 
         div()
             .flex()
@@ -96,17 +96,7 @@ impl TelegramApp {
                             ),
                         )
                     })
-                    .when_some(qr, |this, qr_img| {
-                        this.child(
-                            div().flex().justify_center().py(px(8.)).child(
-                                div()
-                                    .p(px(10.))
-                                    .rounded(px(12.))
-                                    .bg(NightPalette::on_accent())
-                                    .child(img(qr_img).w(px(220.)).h(px(220.))),
-                            ),
-                        )
-                    })
+                    .children(qr)
                     .when_some(vm.phone_button, |this, label| {
                         this.child(
                             text_button("auth-use-phone", label, ButtonKind::Plain, cx).on_click(

@@ -1,16 +1,13 @@
 //! The multi-step sign-in screen (welcome, QR code, phone with country picker, codes,
 //! password, registration), drawn from the session's [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
 
-use std::sync::Arc;
-
-use rune::{Color, El, ScrollSpec, col, el, row};
+use rune::{El, ScrollSpec, col, row};
 use tgrs_app::session::{Action, Input, view_model::auth::CountryPickerVm};
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
         button::{ButtonKind, icon_button, text_button},
         label::{paragraph, strong},
-        picture::contain,
         text_box::Look,
     },
     molecules::row::two_line_row,
@@ -21,8 +18,6 @@ use crate::app::{TelegramApp, run};
 
 /// Width of the card.
 const CARD: f32 = 420.0;
-/// Width and height of the QR code.
-const QR: f32 = 220.0;
 /// Maximum height of the searchable country list.
 const COUNTRIES_MAX_HEIGHT: f32 = 200.0;
 
@@ -60,13 +55,7 @@ impl TelegramApp {
                     .on_press(run(Action::AuthStart)),
             );
         }
-        if let Some(qr) = vm.qr
-            && let Some(code) = self.image(Arc::clone(qr.bmp()))
-        {
-            let code = contain(code.pixels(), QR, QR, 0.0);
-            let white = el().padding(10.0).radius(12.0).fill(Color::WHITE);
-            card = card.child(white.child(code).self_center());
-        }
+        card = card.children(vm.qr.map(|qr| self.qr_code(&qr)));
         if let Some(phone_btn) = vm.phone_button {
             card = card.child(
                 text_button(phone_btn, ButtonKind::Plain)

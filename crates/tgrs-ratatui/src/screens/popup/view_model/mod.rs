@@ -2,12 +2,15 @@
 //! of entries, each with the keys that run it.
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use tgrs_app::session::{
-    Action as SessionAction, Menu, MessageOp, Open, Session,
-    overlay::Overlay,
-    view_model::{
-        drawer::{DrawerInput, DrawerRow, DrawerTab, DrawerVm},
-        menu::MenuVm,
+use tgrs_app::{
+    qr::Qr,
+    session::{
+        Action as SessionAction, Menu, MessageOp, Open, Session,
+        overlay::Overlay,
+        view_model::{
+            drawer::{DrawerInput, DrawerRow, DrawerTab, DrawerVm},
+            menu::MenuVm,
+        },
     },
 };
 use tgrs_assets::Icon;
@@ -60,6 +63,8 @@ pub struct PopupVm {
     pub subtitle: String,
     /// Label and value of each profile field.
     pub fields: Vec<(String, String)>,
+    /// The lines of a QR code.
+    pub code: Vec<String>,
     /// Lines of text.
     pub lines: Vec<String>,
     /// The tabs, or the fields to edit.
@@ -170,6 +175,7 @@ fn drawer_popup(d: DrawerVm) -> PopupVm {
     let mut vm = PopupVm {
         title: d.title,
         subtitle: d.subtitle,
+        code: d.qr.as_ref().map(Qr::lines).unwrap_or_default(),
         lines: d.lines,
         input: d.input,
         notice: d.notice,

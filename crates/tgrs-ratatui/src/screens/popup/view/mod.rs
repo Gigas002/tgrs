@@ -4,6 +4,7 @@
 use ratatui::{
     Frame,
     layout::{Position, Rect},
+    style::{Color, Style},
     text::{Line, Span},
 };
 use tgrs_ratatui_ui::{atoms::pane, molecules::popup_list};
@@ -155,6 +156,10 @@ fn fixed_lines(theme: &Theme, vm: &PopupVm, width: usize) -> Vec<Line<'static>> 
             ]));
         }
     }
+    // Black on white in every theme, as scanners expect it
+    let scannable = Style::new().fg(Color::Black).bg(Color::White);
+    let code = vm.code.iter().cloned();
+    lines.extend(code.map(|line| Line::from(Span::styled(line, scannable))));
     for line in &vm.lines {
         lines.extend(wrap(line, width).into_iter().map(Line::from));
     }

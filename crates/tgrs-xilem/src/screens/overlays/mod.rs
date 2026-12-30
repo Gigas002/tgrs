@@ -26,7 +26,7 @@ use tgrs_xilem_ui::{
     },
     classes::ClassExt,
     focus::focus_on,
-    icons::svg_icon,
+    icons::{qr_code_card, svg_icon},
     molecules::{action_row::action_row, modal_shell::modal_shell},
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::{Control, Theme},
@@ -350,24 +350,20 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         .gap(Length::px(4.0))
     });
     let tabs = (!d.tabs.is_empty()).then(|| chips(d.tabs, wide, theme));
-    let mono = d.monospace_lines;
+    let qr = d.qr.and_then(|qr| state.qr_tree(&qr)).map(|tree| {
+        flex_row((qr_code_card(tree, 240.0, t!("gui-qr-code")),))
+            .main_axis_alignment(MainAxisAlignment::Center)
+            .width(Dim::Stretch)
+    });
     let lines = (!d.lines.is_empty()).then(|| {
         flex_col(
             d.lines
                 .into_iter()
-                .map(|l| {
-                    if mono {
-                        lettered(l, theme.faces.code)
-                            .color(theme.palette.text_secondary)
-                            .boxed()
-                    } else {
-                        muted_label(l, theme).boxed()
-                    }
-                })
+                .map(|l| muted_label(l, theme))
                 .collect::<Vec<_>>(),
         )
         .cross_axis_alignment(CrossAxisAlignment::Start)
-        .gap(Length::px(if mono { 0.0 } else { 4.0 }))
+        .gap(Length::px(4.0))
     });
     let focus = state.focus_request(Input::Overlay);
     let input = d.input.map(|i| {
@@ -495,6 +491,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         flex_col((
             profile,
             tabs,
+            qr,
             lines,
             input,
             notice,

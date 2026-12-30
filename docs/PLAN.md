@@ -483,8 +483,8 @@ the QR code (the profile's; later invite links, folder links, proxies), the box 
 window with a title, a search and buttons, the underlined field, the wide button, the link and
 the spinner.
 
-- [ ] 30.1 The first connection is tried again until there is a network, in every look (`#82`).
-- [ ] 30.2 One `Qr` in `tgrs-app` for signing in, the profile and the terminal.
+- [x] 30.1 The first connection is tried again until there is a network, in every look (`#82`).
+- [x] 30.2 One `Qr` in `tgrs-app` for signing in, the profile and the terminal.
 - [ ] 30.3 `base`, `[sign_in]` and `[forms]` in `theme.toml`, and the built-in `tdesktop` theme.
 - [ ] 30.4 The session's side: the start page at once, the split number, the wording.
 - [ ] 30.5 The widgets in `tgrs-rune-ui`, and tgrs's mark.

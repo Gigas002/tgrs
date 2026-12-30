@@ -18,7 +18,7 @@ use tgrs_rune_ui::{
         text_box::Look,
     },
     molecules::row::{person_row, two_line_row},
-    tokens::{NightPalette as P, Size, Typeface},
+    tokens::{NightPalette as P, Size},
 };
 
 use crate::app::{TelegramApp, run};
@@ -91,12 +91,9 @@ impl TelegramApp {
         if !vm.tabs.is_empty() {
             body = body.child(chips(vm.tabs));
         }
+        body = body.children(vm.qr.map(|qr| self.qr_code(&qr)));
         for words in vm.lines {
-            if vm.monospace_lines {
-                body = body.child(text(words, Typeface::code(), P::text_secondary()));
-            } else {
-                body = body.child(paragraph(words, Size::small(), P::text_secondary()));
-            }
+            body = body.child(paragraph(words, Size::small(), P::text_secondary()));
         }
         if let Some(input) = vm.input {
             body = body.child(self.text_box(Input::Overlay, input.placeholder, Look::Field));

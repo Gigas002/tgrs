@@ -158,23 +158,18 @@ impl TelegramApp {
                 ),
             );
         }
+        if let Some(qr) = &d.qr {
+            body = body.child(self.qr_code(qr));
+        }
         if !d.lines.is_empty() {
-            let mono = d.monospace_lines;
-            body = body.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(if mono { 0. } else { 4. }))
-                    .children(d.lines.into_iter().map(move |l| {
-                        let row = div().text_color(NightPalette::text_secondary());
-                        let row = if mono {
-                            row.face(Typeface::code())
-                        } else {
-                            row.text_size(Size::small())
-                        };
-                        row.child(l)
-                    })),
-            );
+            body = body.child(div().flex().flex_col().gap(px(4.)).children(
+                d.lines.into_iter().map(|l| {
+                    div()
+                        .text_color(NightPalette::text_secondary())
+                        .text_size(Size::small())
+                        .child(l)
+                }),
+            ));
         }
         if let Some(input) = d.input {
             body = body

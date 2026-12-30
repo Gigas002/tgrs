@@ -232,8 +232,6 @@ pub struct DrawerVm {
     pub notice: Option<String>,
     /// Lines of text (the shortcuts, the files to send).
     pub lines: Vec<String>,
-    /// Render [`Self::lines`] in a monospace font (e.g. Unicode QR codes).
-    pub monospace_lines: bool,
     /// A QR code, above everything else.
     pub qr: Option<Qr>,
     /// What is done to the whole list, above it (`Clear finished`).
@@ -260,7 +258,6 @@ impl DrawerVm {
             notice: None,
             lines: Vec::new(),
             qr: None,
-            monospace_lines: false,
             bulk: None,
             rows: Vec::new(),
             grid: Vec::new(),
@@ -1342,8 +1339,6 @@ impl Session {
                 let mut d = DrawerVm::titled(t!("drawer-profile-qr"));
                 d.subtitle = link.clone();
                 d.qr = self.qr().cloned();
-                d.lines = self.qr().map(Qr::lines).unwrap_or_default();
-                d.monospace_lines = true;
                 d.rows.push(DrawerRow::with_icon(
                     Icon::Link,
                     t!("drawer-profile-qr-copy"),

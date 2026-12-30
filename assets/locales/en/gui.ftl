@@ -17,4 +17,4 @@ gui-search = Search
 gui-all-messages = All messages
 gui-all-messages-hint = View entire forum
 gui-draft = Draft:
-gui-qr-code = Telegram login QR code
+gui-qr-code = QR code

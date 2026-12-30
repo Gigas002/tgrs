@@ -171,6 +171,18 @@ fn the_profile_opens_beside_the_chat() {
     app.hides("Chat Info");
 }
 
+#[cfg(feature = "extended-profile")]
+#[test]
+fn the_profiles_qr_code_is_a_picture() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.click("info");
+    app.click("Profile QR code");
+    let [_, _, width, height] = app.rect("QR code");
+    assert!(width == height && width > 200.0, "{width} x {height}");
+    // No line of it is written
+    app.hides("▀");
+}
+
 #[test]
 fn the_button_in_the_header_opens_the_chats_menu() {
     let mut app = DemoApp::in_chat("Alice");
