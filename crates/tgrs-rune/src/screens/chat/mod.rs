@@ -21,6 +21,7 @@ use tgrs_app::{
     },
     theme::{
         self,
+        chat::Time,
         panels::{Panel, Side},
     },
 };
@@ -32,7 +33,8 @@ use tgrs_rune_ui::{
         avatar::{Avatar, Face, avatar},
         button::{ButtonKind, chip_with_icon, icon_button, pressable, text_button},
         label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
-        message_text::{MessageText, StyledRun, message_text},
+        message_text::{End, MessageText, StyledRun, message_text},
+        message_time::{message_time, time_at_end},
         picture::{Fit, background, contain, cover},
         tag::{badge, date_pill, unread_bar},
     },
@@ -41,7 +43,7 @@ use tgrs_rune_ui::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
-use super::across;
+use super::{across, marks};
 use crate::app::{TIMELINE, TelegramApp, message_key, run};
 
 /// Width of a corner button.
@@ -357,6 +359,8 @@ impl TelegramApp {
 
     /// What is in the bubble, `width` wide at most.
     fn message(&self, m: &MessageVm, width: f32) -> Vec<El> {
+        let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
+        let mut end = inline.then(|| time_at_end(&m.time, marks(m.read)));
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
@@ -377,7 +381,18 @@ impl TelegramApp {
             self.media(m.id, media, width, &mut parts);
         }
         if !m.text.text.is_empty() && !m.bare {
-            parts.push(self.message_text(m));
+            #[cfg(feature = "bot-keyboards")]
+            let buttons = !m.inline_keyboard.is_empty();
+            #[cfg(not(feature = "bot-keyboards"))]
+            let buttons = false;
+            let ends = m.code_blocks.is_empty()
+                && m.blockquotes.is_empty()
+                && m.link_card.is_none()
+                && m.bare_link.is_none()
+                && m.reactions.is_empty()
+                && !buttons;
+            let end = if ends { end.take() } else { None };
+            parts.push(self.message_text(m, width, end));
         }
         for block in &m.code_blocks {
             parts.push(code_block_card(m.id, block));
@@ -430,7 +445,11 @@ impl TelegramApp {
             }
             parts.push(kb.key("inline-keyboard"));
         }
-        parts.push(meta(m).key("meta"));
+        if let Some(end) = end {
+            parts.push(end.element.self_end());
+        } else if !inline {
+            parts.push(meta(m).key("meta"));
+        }
         parts
     }
 
@@ -525,7 +544,8 @@ impl TelegramApp {
         }
     }
 
-    fn message_text(&self, m: &MessageVm) -> El {
+    /// The text of `m`, `width` wide at most, and what it ends with.
+    fn message_text(&self, m: &MessageVm, width: f32, end: Option<End>) -> El {
         let runs: Vec<StyledRun> = m
             .text
             .runs
@@ -533,15 +553,17 @@ impl TelegramApp {
             .map(|run| styled_run(run.range.clone(), run.style))
             .collect();
         let message_id = m.id;
-        message_text(&MessageText {
+        let text = MessageText {
             text: &m.text.text,
             runs: &runs,
             spoilers: !m.has_spoiler || m.spoiler_revealed,
             selection: m.text_selection.clone(),
             color: Control::bubble(m.outgoing).style().foreground,
-        })
-        .key("text")
-        .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
+            fit: self.settings.theme.chat.fit_text.then_some(width),
+        };
+        message_text(&text, end)
+            .key("text")
+            .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
     }
 
     fn link_card(&self, card: &LinkCardVm, bar: Color, width: f32) -> El {
@@ -828,13 +850,8 @@ fn meta(m: &MessageVm) -> El {
     } else {
         P::meta_in()
     };
-    let mut line = row()
-        .items_center()
-        .gap(3.0)
-        .child(text(&*m.time, Typeface::time(), color));
-    if let Some(path) = m.read.icon().map(Icon::path) {
-        line = line.child(icon(path, 13.0, color));
-    }
+    let marked = if m.bare { color } else { P::message_sent() };
+    let line = message_time(&m.time, marks(m.read), color, marked);
     if m.bare {
         let pill = el().px(7.0).py(1.0).radius(10.0).fill(P::date_pill());
         pill.child(line).self_end()

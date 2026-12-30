@@ -72,6 +72,7 @@
 # "message.replyBg" = "#0e162160"           # behind a quote inside a bubble
 # "message.codeBg" = "#0e162188"            # behind code inside a bubble
 # "message.spoiler" = "#3d4c5c"             # over a hidden spoiler
+# "message.sent" = "#7da8d3"                # the check marks after the time; message.outDate unless set
 # "peer.1" = "#fb6169"                      # historyPeer1NameFg
 # "peer.2" = "#85de85"                      # historyPeer2NameFg
 # "peer.3" = "#f3bc5c"                      # historyPeer3NameFg
@@ -136,6 +137,14 @@
 # "message.lineHeight" = 1.43     # a line of its text, for each pixel of the text
 # "message.nameHeight" = 1.25     # the line of its name, for each pixel of that
 # "message.partGap" = 3           # between what is in a message
+# "message.timeHeight" = 1.25     # a line of the time, for each pixel of its text
+# "message.timeGap" = 12          # between the last line of a text and the time in it
+# "message.timeRight" = 0         # how far the time is out of what else is in a message, to the right
+# "message.timeDown" = 0          # the same to the bottom
+# "message.markSize" = 13         # the check marks after the time
+# "message.markGap" = 3           # between the time and them
+# "message.sentRoom" = 13         # the room for one check mark; message.markSize unless set
+# "message.readRoom" = 13         # the room for two; message.markSize unless set
 # "space.xs" = 4                  # inside a control
 # "space.sm" = 8                  # between related items
 # "space.md" = 12                 # padding of a panel
@@ -161,6 +170,8 @@
 # "chatList.markGap" = 4          # between them and the time
 # "chatList.kindSize" = 16        # the icon before the names of groups, channels and bots
 # "chatList.pinSize" = 14         # the mark of a pinned chat
+# "chatList.sentRoom" = 13        # the room for one check mark; chatList.markSize unless set
+# "chatList.readRoom" = 13        # the room for two; chatList.markSize unless set
 # "search.paddingX" = 14          # at the sides of the text in the search box
 # "search.paddingY" = 7           # over and under it
 # "search.marginLeft" = 12        # from the search box of the chat list to its edge
@@ -231,8 +242,9 @@
 # Other pictures for the icons (tgrs-rune only): the name of another one, or an SVG file whose
 # parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
 # directory. The names are those of assets/icons, without .svg: attach, back, bell, bell_off,
-# bot, check, check_double, checkbox_off, checkbox_on, circle, close, down, download, edit,
-# emoji, expand, eye, eye_off, folder_all, folder_all_filled, folder_archive,
+# bot, check, check_double, check_double_light, check_light, checkbox_off, checkbox_on, circle,
+# close, down, download, edit, emoji, expand, eye, eye_off, folder_all, folder_all_filled,
+# folder_archive,
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
 # folder_unread_filled, forward, info, link, lock, mark, marker, menu, more, more_horizontal,
@@ -272,6 +284,12 @@
 # peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
 # Where a message tells who it is from: always, or only in groups (tgrs-rune only).
 # sender_names = "always"
+# Where the time of a message is: below its text or inline, at the end of the last line if there
+# is room (tgrs-rune only).
+# time = "below"
+# A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
+# more than one (tgrs-rune only).
+# fit_text = false
 
 # What the rows of the chat list tell.
 # [chat_list]

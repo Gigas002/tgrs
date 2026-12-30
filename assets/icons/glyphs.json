@@ -6,6 +6,8 @@
   "bot": "🤖",
   "check": "✓",
   "check_double": "✓✓",
+  "check_double_light": "✓✓",
+  "check_light": "✓",
   "checkbox_off": "☐",
   "checkbox_on": "☑",
   "circle": "○",

@@ -145,6 +145,26 @@ sizes! {
     unread_bar_top = "unreadBar.marginTop",
     /// Under it.
     unread_bar_bottom = "unreadBar.marginBottom",
+    /// A line of the time, for each pixel of its text.
+    time_line = "message.timeHeight",
+    /// Between the last line of a text and the time in it.
+    time_gap = "message.timeGap",
+    /// How far the time is out of what else is in a message, to the right.
+    time_right = "message.timeRight",
+    /// The same to the bottom.
+    time_down = "message.timeDown",
+    /// The check marks after the time.
+    message_mark = "message.markSize",
+    /// Between the time and them.
+    message_mark_gap = "message.markGap",
+    /// The room for one check mark.
+    sent_room = "message.sentRoom",
+    /// The room for two.
+    read_room = "message.readRoom",
+    /// The room for one check mark.
+    chat_sent_room = "chatList.sentRoom",
+    /// The room for two.
+    chat_read_room = "chatList.readRoom",
 }
 
 fn sizes() -> Sizes {

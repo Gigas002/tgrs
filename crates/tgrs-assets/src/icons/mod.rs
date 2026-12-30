@@ -62,6 +62,10 @@ icons! {
     Check = "check",
     /// Read by the recipient.
     CheckDouble = "check_double",
+    /// A read message, in thin lines.
+    CheckDoubleLight = "check_double_light",
+    /// A sent message, in thin lines.
+    CheckLight = "check_light",
     /// An option that is off.
     CheckboxOff = "checkbox_off",
     /// An option that is on.

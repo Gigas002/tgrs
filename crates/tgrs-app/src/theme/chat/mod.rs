@@ -26,7 +26,23 @@ pub struct Chat {
     pub peer_colors: PeerColors,
     /// Where a message tells who it is from.
     pub sender_names: SenderNames,
+    /// Where the time of a message is.
+    pub time: Time,
+    /// A bubble is as wide as the longest line in it.
+    pub fit_text: bool,
 }
+
+/// Where the time of a message is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Time {
+    /// Under its text.
+    #[default]
+    Below,
+    /// At the end of the last line, if there is room.
+    Inline,
+}
+
+const TIMES: [(&str, Time); 2] = [("below", Time::Below), ("inline", Time::Inline)];
 
 /// Where a message tells who it is from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -127,6 +143,8 @@ impl Default for Chat {
             initials: Initials::default(),
             peer_colors: PeerColors::default(),
             sender_names: SenderNames::default(),
+            time: Time::default(),
+            fit_text: false,
         }
     }
 }
@@ -167,6 +185,10 @@ impl Chat {
                 "sender_names" => {
                     let names = reader.choice(&entry, value, &SENDER_NAMES);
                     self.sender_names = names.unwrap_or(self.sender_names);
+                }
+                "time" => self.time = reader.choice(&entry, value, &TIMES).unwrap_or(self.time),
+                "fit_text" => {
+                    self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);
                 }
                 _ => reader.skip(&entry, "is unknown"),
             }

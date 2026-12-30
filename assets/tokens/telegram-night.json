@@ -68,7 +68,8 @@
       "textSelection": { "$type": "color", "$value": "#5288c170", "$description": "selected text" },
       "replyBg": { "$type": "color", "$value": "#0e162160", "$description": "behind a quote inside a bubble" },
       "codeBg": { "$type": "color", "$value": "#0e162188", "$description": "behind code inside a bubble" },
-      "spoiler": { "$type": "color", "$value": "#3d4c5c", "$description": "over a hidden spoiler" }
+      "spoiler": { "$type": "color", "$value": "#3d4c5c", "$description": "over a hidden spoiler" },
+      "sent": { "$type": "color", "$value": "{color.message.outDate}", "$description": "the check marks after the time" }
     },
     "peer": {
       "1": { "$type": "color", "$value": "#fb6169", "$description": "historyPeer1NameFg" },
@@ -147,7 +148,15 @@
       "avatarGap": { "$type": "dimension", "$value": "8px", "$description": "between the picture of a person and a message" },
       "lineHeight": { "$type": "dimension", "$value": "1.43px", "$description": "a line of its text, for each pixel of the text" },
       "nameHeight": { "$type": "dimension", "$value": "1.25px", "$description": "the line of its name, for each pixel of that" },
-      "partGap": { "$type": "dimension", "$value": "3px", "$description": "between what is in a message" }
+      "partGap": { "$type": "dimension", "$value": "3px", "$description": "between what is in a message" },
+      "timeHeight": { "$type": "dimension", "$value": "1.25px", "$description": "a line of the time, for each pixel of its text" },
+      "timeGap": { "$type": "dimension", "$value": "12px", "$description": "between the last line of a text and the time in it" },
+      "timeRight": { "$type": "dimension", "$value": "0px", "$description": "how far the time is out of what else is in a message, to the right" },
+      "timeDown": { "$type": "dimension", "$value": "0px", "$description": "the same to the bottom" },
+      "markSize": { "$type": "dimension", "$value": "13px", "$description": "the check marks after the time" },
+      "markGap": { "$type": "dimension", "$value": "3px", "$description": "between the time and them" },
+      "sentRoom": { "$type": "dimension", "$value": "{dimension.message.markSize}", "$description": "the room for one check mark" },
+      "readRoom": { "$type": "dimension", "$value": "{dimension.message.markSize}", "$description": "the room for two" }
     },
     "space": {
       "xs": { "$type": "dimension", "$value": "4px", "$description": "inside a control" },
@@ -192,7 +201,9 @@
       "markSize": { "$type": "dimension", "$value": "13px", "$description": "the check marks before the time" },
       "markGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the time" },
       "kindSize": { "$type": "dimension", "$value": "16px", "$description": "the icon before the names of groups, channels and bots" },
-      "pinSize": { "$type": "dimension", "$value": "14px", "$description": "the mark of a pinned chat" }
+      "pinSize": { "$type": "dimension", "$value": "14px", "$description": "the mark of a pinned chat" },
+      "sentRoom": { "$type": "dimension", "$value": "{dimension.chatList.markSize}", "$description": "the room for one check mark" },
+      "readRoom": { "$type": "dimension", "$value": "{dimension.chatList.markSize}", "$description": "the room for two" }
     },
     "search": {
       "paddingX": { "$type": "dimension", "$value": "14px", "$description": "at the sides of the text in the search box" },

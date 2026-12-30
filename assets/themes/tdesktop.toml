@@ -35,6 +35,7 @@
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
 "field.lineActive" = "#6396cb"        # activeLineFg
+"message.sent" = "#6bbfff"            # historyOutIconFg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
 "qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
 "service.text" = "#ffffff"            # msgServiceFg
@@ -61,9 +62,11 @@
 "chatList.gap" = 12                   # its nameLeft
 "chatList.kindSize" = 17              # dialogsChatIcon
 "chatList.lineGap" = 4                # its nameTop and textTop
-"chatList.markGap" = 1                # dialogsDateSkip
-"chatList.markSize" = 16              # dialogsSentIcon
+"chatList.markGap" = 0                # they have it in their rooms
+"chatList.markSize" = 17              # dialogsSentIcon
 "chatList.pinSize" = 16               # dialogsPinnedIcon
+"chatList.readRoom" = 20              # dialogsReceivedIcon
+"chatList.sentRoom" = 15              # dialogsSentIcon
 "message.avatarGap" = 7               # msgPhotoSkip
 "message.farMargin" = 56              # msgMargin
 "message.gap" = 6                     # msgMargin
@@ -72,8 +75,15 @@
 "message.lineHeight" = 1.385          # normalFont: 18 for 13
 "message.listBottom" = 8              # historyPaddingBottom
 "message.margin" = 16                 # msgMargin
+"message.markGap" = 9                 # historySendStateSpace
+"message.markSize" = 18               # historySentIcon
 "message.nameHeight" = 1.385          # semiboldFont
 "message.partGap" = 0
+"message.readRoom" = 15               # two stand out more
+"message.sentRoom" = 15
+"message.timeDown" = 5                # msgDateDelta
+"message.timeHeight" = 1.385          # normalFont
+"message.timeRight" = 2               # msgDateDelta
 "radius.control" = 6                  # introNextButton (intro.style)
 "search.marginLeft" = 7               # dialogsFilterPadding
 "search.marginRight" = 11             # dialogsFilterSkip
@@ -140,7 +150,9 @@ margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
 
 [icons]
-folder_all = "folder_all_filled"      # tgrs's own drawings in their manner
+check = "check_light"                 # tgrs's own drawings in their manner
+check_double = "check_double_light"
+folder_all = "folder_all_filled"
 folder_archive = "folder_archive_filled"
 folder_channels = "folder_channels_filled"
 folder_groups = "folder_groups_filled"
@@ -152,6 +164,8 @@ pin = "pin_filled"
 dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
 initials = "first_and_last"           # Ui::EmptyUserpic
 peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
+time = "inline"                       # Message::skipBlockWidth
+fit_text = true                       # Message::resizeContentGetHeight
 sender_names = "groups"               # Message::displayFromName
 
 [chat_list]

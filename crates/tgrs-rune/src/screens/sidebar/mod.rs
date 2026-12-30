@@ -26,7 +26,7 @@ use tgrs_rune_ui::{
     tokens::{NightPalette as P, Size, Typeface},
 };
 
-use super::beside;
+use super::{beside, marks};
 use crate::app::{TelegramApp, run};
 
 /// A list that scrolls in what is left of a column.
@@ -262,7 +262,7 @@ impl TelegramApp {
             avatar,
             title: &chat.name,
             kind: chat.kind.map(Icon::path),
-            read_icon: chat.read.icon().map(Icon::path),
+            marks: marks(chat.read),
             time: &chat.time,
             lead: &chat.lead,
             snippet: &chat.snippet,

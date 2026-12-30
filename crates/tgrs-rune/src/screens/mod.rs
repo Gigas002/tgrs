@@ -9,8 +9,16 @@ mod overlays;
 mod sidebar;
 
 use rune::{El, col, row};
-use tgrs_app::theme::panels::Side;
-use tgrs_rune_ui::tokens::NightPalette as P;
+use tgrs_app::{session::view_model::ReadMark, theme::panels::Side};
+use tgrs_rune_ui::{atoms::message_time::Marks, tokens::NightPalette as P};
+
+/// The check marks of a message.
+fn marks(read: ReadMark) -> Option<Marks<'static>> {
+    read.icon().map(|icon| Marks {
+        path: icon.path(),
+        two: read == ReadMark::Read,
+    })
+}
 
 /// `panel` with a line at its edge to the rest of the window, of which it is at `side`.
 fn edged(panel: El, side: Side) -> El {

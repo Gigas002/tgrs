@@ -223,6 +223,8 @@ palette! {
     unread_bar_color = "unreadBar.text",
     /// Behind it.
     unread_bar_bg = "unreadBar.bg",
+    /// The check marks after the time.
+    message_sent = "message.sent",
 }
 
 impl NightPalette {

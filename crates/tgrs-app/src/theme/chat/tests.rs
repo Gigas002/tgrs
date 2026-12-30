@@ -22,6 +22,13 @@ fn a_compact_chat_has_smaller_gaps() {
 }
 
 #[test]
+fn a_theme_says_where_the_time_is_and_how_wide_a_bubble() {
+    let (theme, warnings) = read("[chat]\ntime = 'inline'\nfit_text = true");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!((theme.chat.time, theme.chat.fit_text), (Time::Inline, true));
+}
+
+#[test]
 fn people_have_the_colors_a_theme_lists() {
     let numbers = |file: &str| {
         let (theme, warnings) = read(file);

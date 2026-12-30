@@ -7,6 +7,7 @@ use crate::{
         avatar::{Avatar, avatar},
         button::pressable,
         label::{line, strong_line, text},
+        message_time::Marks,
         tag::{badge, unread_colors},
     },
     icons::icon,
@@ -28,8 +29,8 @@ pub struct ChatRow<'a> {
     pub title: &'a str,
     /// The SVG before its name, for what kind of chat it is.
     pub kind: Option<&'static str>,
-    /// The read-receipt SVG drawn before the time.
-    pub read_icon: Option<&'static str>,
+    /// The check marks before the time.
+    pub marks: Option<Marks<'a>>,
     /// The time of the last message.
     pub time: &'a str,
     /// What is before the last message in a color of its own; may be empty.
@@ -108,8 +109,14 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     let name = style.foreground.unwrap_or_else(colors.name);
     let name_line = line(chat.title, Typeface::chat_name(), name).grow(1.0);
     let mut when = row().items_center().gap(Size::chat_mark_gap());
-    if let Some(path) = chat.read_icon {
-        when = when.child(icon(path, Size::chat_mark(), (colors.sent)()));
+    if let Some(marks) = chat.marks {
+        let size = Size::chat_mark();
+        let room = if marks.two {
+            Size::chat_read_room()
+        } else {
+            Size::chat_sent_room()
+        };
+        when = when.child(icon(marks.path, size, (colors.sent)()).mr(room - size));
     }
     let when = when.child(text(chat.time, Typeface::time(), (colors.date)()));
     let top = row().items_center().gap(4.0).h(20.0);
