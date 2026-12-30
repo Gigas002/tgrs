@@ -117,6 +117,8 @@ pub struct TelegramApp {
     pub(crate) rows: Range<usize>,
     /// What the open menu is at: the pointer or a button.
     pub(crate) menu_at: [f32; 4],
+    /// The entry of the menu whose own menu is open beside it.
+    pub(crate) submenu: Option<usize>,
     /// The password is shown.
     pub(crate) show_secret: bool,
     /// The pointer is over what tells of the connection while somebody signs in.
@@ -209,6 +211,7 @@ impl TelegramApp {
             at_bottom: true,
             rows: 0..0,
             menu_at: [0.0; 4],
+            submenu: None,
             show_secret: false,
             connection_pointed: false,
             typed_in: None,
@@ -434,6 +437,7 @@ impl TelegramApp {
     /// Opens the menu of a chat or a message at a place in the window.
     pub(crate) fn open_menu(&mut self, menu: Menu, at: [f32; 4]) {
         self.menu_at = at;
+        self.submenu = None;
         self.dispatch(Action::OpenMenu(menu));
     }
 

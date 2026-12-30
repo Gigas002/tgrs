@@ -242,6 +242,9 @@ media = "colored"
 snippet = 200
 archive = "row"                       # Data::Folder
 
+[menus]
+mute = "together"                     # MuteMenu::FillMuteMenu
+
 [controls.bubble_out]
 foreground = "#e4ecf2"                # historyTextOutFg
 

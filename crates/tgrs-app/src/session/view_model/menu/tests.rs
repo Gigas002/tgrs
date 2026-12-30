@@ -113,3 +113,28 @@ fn a_theme_gives_each_thing_in_a_menu_its_own_icon() {
         assert!(!own[..at].contains(icon), "{icon:?} in {own:?}");
     }
 }
+
+#[cfg(feature = "timed-ttl")]
+#[test]
+fn a_theme_puts_all_that_turns_the_sound_off_in_a_menu_of_its_own() {
+    let menu = |h: &mut Harness| {
+        let chat_id = CHAT_ALICE;
+        h.act(Action::OpenMenu(Menu::Chat { chat_id }));
+        h.session.menu_vm().unwrap()
+    };
+    let mut h = Harness::new();
+    h.session.config.menus.mute = Mute::Together;
+    let mut m = menu(&mut h);
+    let l = labels(&m);
+    assert!(!l.contains(&"Mute for…") && !l.contains(&"Mute"), "{l:?}");
+    let at = l.iter().position(|label| *label == "Mute notifications");
+    let submenu = m.items.swap_remove(at.unwrap()).submenu;
+    assert_eq!(submenu.len(), 4);
+    let fx = h.act(submenu[0].action.clone());
+    let hour = BackendCommand::MuteChatFor {
+        chat_id: CHAT_ALICE,
+        duration_secs: 3600,
+    };
+    assert_eq!(fx.commands, [hour]);
+    assert!(h.session.menu.is_none());
+}

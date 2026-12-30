@@ -181,6 +181,7 @@ fn the_example_shows_every_default() {
     assert_eq!(theme.forms, night.forms);
     assert_eq!(theme.qr, night.qr);
     assert_eq!(theme.motion, night.motion);
+    assert_eq!(theme.menus, night.menus);
     assert_eq!(theme.panels, night.panels);
     // Every token is there, with its value
     let file: toml::Table = toml::from_str(&toml).unwrap();
@@ -199,6 +200,7 @@ fn the_example_shows_every_default() {
         "forms",
         "qr",
         "motion",
+        "menus",
         "panels",
     ] {
         assert!(file.contains_key(name), "{name}");

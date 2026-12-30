@@ -5,6 +5,11 @@ use tgrs_assets::Icon;
 use tgrs_core::model::{ChatCommand, ChatKind, ChatState, MessageEntry};
 use tgrs_i18n::t;
 
+#[cfg(feature = "timed-ttl")]
+use crate::theme::menus::Mute;
+#[cfg(feature = "timed-ttl")]
+use tgrs_core::model::MuteDuration;
+
 use crate::{
     session::{Action, ChatOp, Menu, MessageOp, Session, text_selection::TextSelection},
     theme::icons::shared,
@@ -26,6 +31,8 @@ pub struct MenuItem {
     pub armed: bool,
     /// What a click does.
     pub action: Action,
+    /// The entries of the menu it opens beside itself, instead of doing `action`.
+    pub submenu: Vec<Self>,
 }
 
 /// The menu as drawn.
@@ -44,6 +51,7 @@ fn item(icon: Option<Icon>, label: impl Into<String>, action: Action) -> MenuIte
         danger: false,
         armed: false,
         action,
+        submenu: Vec::new(),
     }
 }
 
@@ -52,6 +60,22 @@ fn danger(icon: Option<Icon>, label: impl Into<String>, action: Action) -> MenuI
         danger: true,
         ..item(icon, label, action)
     }
+}
+
+/// For how long a chat can be without sound.
+#[cfg(feature = "timed-ttl")]
+fn mute_menu(chat_id: i64) -> Vec<MenuItem> {
+    let durations = MuteDuration::ALL.into_iter();
+    let durations = durations.filter(|duration| *duration != MuteDuration::Unmute);
+    let entry = |duration: MuteDuration| {
+        let icon = match duration {
+            MuteDuration::Forever => Icon::BellOff,
+            _ => Icon::MuteFor,
+        };
+        let mute = Action::Chat(ChatOp::MuteFor(duration), chat_id);
+        item(Some(icon), duration.label(), mute)
+    };
+    durations.map(entry).collect()
 }
 
 /// The icon of what `command` does to a chat in `state`.
@@ -126,6 +150,9 @@ impl Session {
         };
         for item in &mut vm.items {
             item.icon = item.icon.map(|icon| self.icon(icon));
+            for item in &mut item.submenu {
+                item.icon = item.icon.map(|icon| self.icon(icon));
+            }
         }
         Some(vm)
     }
@@ -149,11 +176,13 @@ impl Session {
         }
         #[cfg(feature = "timed-ttl")]
         if chat_id != 0 {
-            items.push(item(
-                Some(Icon::MuteFor),
-                t!("menu-mute-for"),
-                op(ChatOp::TimedMute),
-            ));
+            if self.config.menus.mute == Mute::Apart {
+                items.push(item(
+                    Some(Icon::MuteFor),
+                    t!("menu-mute-for"),
+                    op(ChatOp::TimedMute),
+                ));
+            }
             items.push(item(
                 Some(Icon::Timer),
                 t!("menu-auto-delete"),
@@ -167,6 +196,17 @@ impl Session {
             let label = capitalized(command.label(&st));
             let action = Self::chat_command(chat_id, command);
             let icon = Some(chat_command_icon(command, &st));
+            #[cfg(feature = "timed-ttl")]
+            if command == ChatCommand::ToggleMute
+                && !st.is_muted
+                && self.config.menus.mute == Mute::Together
+            {
+                items.push(MenuItem {
+                    submenu: mute_menu(chat_id),
+                    ..item(icon, t!("menu-mute-notifications"), action)
+                });
+                continue;
+            }
             items.push(match &action {
                 Action::Confirm { key, .. } if self.is_armed(key) => {
                     let label = t!("menu-once-more-to-confirm", label = command.label(&st));

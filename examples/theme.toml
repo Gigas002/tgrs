@@ -309,8 +309,8 @@
 # marker, menu, menu_light, more, more_horizontal, more_large, move_down, move_up, music,
 # mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, profile, qr_code,
 # question, quote, read, replace, reply, report, return, saved, schedule, search, search_light,
-# select, send, settings, star, stash, storage, timer, topics, unpin, unread, username, video,
-# voice.
+# select, send, settings, star, stash, storage, submenu, timer, topics, unpin, unread, username,
+# video, voice.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -466,6 +466,12 @@
 # spinner = "steady"
 # How floating notices come and go: pop (at once) or fade.
 # notices = "pop"
+
+# What is in the menus (tgrs-rune only).
+# [menus]
+# Turning a chat's sound off: apart (an entry for good and one for a while) or together (one
+# entry that opens a menu with both).
+# mute = "apart"
 
 # The panels. side is left or right for folders, chats and info, and top or bottom for the
 # others, which are over or under the messages; status is over or under everything. Of the

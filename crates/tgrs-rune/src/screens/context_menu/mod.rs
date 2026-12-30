@@ -2,10 +2,11 @@
 //! [`MenuVm`](tgrs_app::session::view_model::menu::MenuVm), with the reactions above it.
 
 use rune::{Align, El, Side, col, el, row};
-use tgrs_app::session::Action;
+use tgrs_app::session::{Action, view_model::menu::MenuItem};
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::button::{emoji_button, menu_item},
+    icons::icon,
     tokens::{Control, NightPalette as P, Size, Style},
 };
 
@@ -13,15 +14,13 @@ use crate::app::{TelegramApp, run};
 
 /// Between the reactions and the sides of a menu.
 const REACTIONS_PADDING: f32 = 6.0;
+/// The arrow of an entry that opens a menu of its own.
+const SUBMENU_ARROW: f32 = 14.0;
 
 impl TelegramApp {
     pub(crate) fn context_menu(&self) -> Option<El> {
         let vm = self.session.menu_vm()?;
-        let mut menu = popup("menu")
-            .role("menu")
-            .min_w(Size::menu_min_width())
-            .px(Size::menu_padding_x())
-            .py(Size::menu_padding_y());
+        let mut menu = entries("menu");
         if !vm.reactions.is_empty() {
             let reactions = vm
                 .reactions
@@ -34,18 +33,58 @@ impl TelegramApp {
                 .child(row().px(inset).gap(4.0).children(reactions))
                 .child(line);
         }
-        let items = vm.items.into_iter().enumerate().map(|(i, item)| {
-            let entry = menu_item(item.icon.map(Icon::path), item.label, item.danger)
-                .key(format!("entry {i}"))
-                .on_press(run(item.action));
+        let submenu = self.submenu.and_then(|at| {
+            let items = &vm.items.get(at)?.submenu;
+            let items = items.iter().enumerate();
+            let items = items.map(|(i, item)| entry(item).key(format!("sub-entry {i}")));
+            let submenu = entries("submenu").child(col().focus_group().children(items));
+            Some(submenu.anchored(key(at), Side::Right, Align::Start, 0.0))
+        });
+        let items = vm.items.iter().enumerate().map(|(i, item)| {
+            let opens = !item.submenu.is_empty();
+            let entry = entry(item).key(key(i)).on_hover(move |app: &mut Self| {
+                app.submenu = opens.then_some(i);
+            });
+            let entry = if opens {
+                entry.on_press(move |app: &mut Self| app.submenu = Some(i))
+            } else {
+                entry
+            };
             if i == 0 { entry.autofocus() } else { entry }
         });
         let menu = menu
             .child(col().focus_group().children(items))
+            .children(submenu)
             .anchored_rect(self.menu_at, Side::Bottom, Align::Start, 2.0)
             .modal(true, |app: &mut Self| app.dispatch(Action::CloseMenu));
         Some(menu)
     }
+}
+
+/// The key of an entry of the menu.
+fn key(at: usize) -> String {
+    format!("entry {at}")
+}
+
+/// An empty menu.
+fn entries(key: &'static str) -> El {
+    popup(key)
+        .role("menu")
+        .min_w(Size::menu_min_width())
+        .px(Size::menu_padding_x())
+        .py(Size::menu_padding_y())
+}
+
+/// An entry of a menu.
+fn entry(item: &MenuItem) -> El {
+    let shown = menu_item(item.icon.map(Icon::path), &*item.label, item.danger);
+    let shown = if item.submenu.is_empty() {
+        shown
+    } else {
+        let arrow = icon(Icon::Submenu.path(), SUBMENU_ARROW, P::text_secondary());
+        shown.child(row().grow(1.0).justify_end().child(arrow))
+    };
+    shown.on_press(run(item.action.clone()))
 }
 
 /// A panel over the rest of the window.

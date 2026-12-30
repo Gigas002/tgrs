@@ -30,6 +30,8 @@ use std::{
 };
 
 use tgrs_client::{SendAs, store::Store};
+#[cfg(feature = "timed-ttl")]
+use tgrs_core::model::MuteDuration;
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
     SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
@@ -55,6 +57,7 @@ use crate::{
         Theme,
         chat::{Dates, Initials, SenderNames, Statuses},
         chat_list::ChatList,
+        menus::Menus,
         panels::Panel as ThemePanel,
         sign_in::SignIn,
         watch::Change,
@@ -174,6 +177,8 @@ pub struct SessionConfig {
     pub statuses: Statuses,
     /// What the rows of the chat list tell: the theme's `[chat_list]`.
     pub chat_list: ChatList,
+    /// What is in the menus: the theme's `[menus]`.
+    pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
     pub own_icons: bool,
 }
@@ -199,6 +204,7 @@ impl SessionConfig {
             self.sender_names = theme.chat.sender_names;
             self.statuses = theme.chat.statuses;
             self.chat_list = theme.chat_list;
+            self.menus = theme.menus;
             self.own_icons = theme.icons.own;
         }
     }
@@ -281,6 +287,9 @@ pub enum ChatOp {
     /// Open the timed mute picker (`1h` / `8h` / `2d` / `Forever` / `Unmute`).
     #[cfg(feature = "timed-ttl")]
     TimedMute,
+    /// Turn its sound off for a while.
+    #[cfg(feature = "timed-ttl")]
+    MuteFor(MuteDuration),
     /// Open the per-chat auto-delete timer picker.
     #[cfg(feature = "timed-ttl")]
     AutoDelete,
@@ -2904,6 +2913,11 @@ impl Session {
             ChatOp::TimedMute => {
                 self.overlay = Overlay::TimedMutePicker { chat_id };
             }
+            #[cfg(feature = "timed-ttl")]
+            ChatOp::MuteFor(duration) => fx.send(BackendCommand::MuteChatFor {
+                chat_id,
+                duration_secs: duration.seconds(),
+            }),
             #[cfg(feature = "timed-ttl")]
             ChatOp::AutoDelete => {
                 self.overlay = Overlay::ChatAutoDeletePicker { chat_id };

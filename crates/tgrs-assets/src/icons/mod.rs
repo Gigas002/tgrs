@@ -242,6 +242,8 @@ icons! {
     Stash = "stash",
     /// What is kept on this computer.
     Storage = "storage",
+    /// Opens another menu beside this one.
+    Submenu = "submenu",
     /// Messages that go away.
     Timer = "timer",
     /// Topics of a forum.

@@ -8,6 +8,7 @@ pub mod controls;
 pub mod fonts;
 pub mod forms;
 pub mod icons;
+pub mod menus;
 pub mod motion;
 pub mod panels;
 pub mod qr;
@@ -33,6 +34,7 @@ use controls::Controls;
 use fonts::Fonts;
 use forms::Forms;
 use icons::Icons;
+use menus::Menus;
 use motion::Motion;
 use panels::Panels;
 use qr::QrCodes;
@@ -49,7 +51,7 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 15] = [
+const SECTIONS: [&str; 16] = [
     "palette",
     "colors",
     "sizes",
@@ -63,6 +65,7 @@ const SECTIONS: [&str; 15] = [
     "background",
     "chat",
     "chat_list",
+    "menus",
     "buttons",
     "panels",
 ];
@@ -116,6 +119,8 @@ pub struct Theme {
     pub chat: Chat,
     /// What the rows of the chat list tell.
     pub chat_list: ChatList,
+    /// What is in the menus.
+    pub menus: Menus,
     /// The buttons a panel can have.
     pub buttons: Buttons,
     /// Where the panels are, and what is on them.
@@ -176,6 +181,7 @@ impl Default for Theme {
             },
             chat: Chat::default(),
             chat_list: ChatList::default(),
+            menus: Menus::default(),
             panels: Panels::new(&buttons),
             buttons,
             tokens,
@@ -267,6 +273,9 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     for fields in section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);
+    }
+    for fields in section(&mut reader, "menus") {
+        theme.menus.read(&mut reader, fields);
     }
     for fields in section(&mut reader, "buttons") {
         theme.buttons.read(&mut reader, fields);
