@@ -176,3 +176,11 @@ fn the_example_shows_every_default() {
         assert!(shared.contains(action), "{action}");
     }
 }
+
+#[cfg(feature = "media-preview")]
+#[test]
+fn background_image_rejects_non_regular_files_without_opening() {
+    let dir = tempfile::tempdir().unwrap();
+    let msg = unusable(dir.path()).expect("directory must be rejected");
+    assert!(msg.contains("not a regular file"), "unexpected: {msg}");
+}

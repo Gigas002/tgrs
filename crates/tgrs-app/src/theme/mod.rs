@@ -232,6 +232,13 @@ impl Chat {
 /// Why the picture at `path` can't be drawn, if so.
 #[cfg(feature = "media-preview")]
 fn unusable(path: &Path) -> Option<String> {
+    match std::fs::metadata(path) {
+        Err(error) => return Some(format!("can't be read from {}: {error}", path.display())),
+        Ok(meta) if !meta.is_file() => {
+            return Some(format!("{} is not a regular file", path.display()));
+        }
+        Ok(_) => {}
+    }
     let size = image::ImageReader::open(path)
         .and_then(image::ImageReader::with_guessed_format)
         .map_err(image::ImageError::IoError)

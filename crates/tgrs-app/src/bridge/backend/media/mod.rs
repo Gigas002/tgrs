@@ -7,7 +7,7 @@ use std::{
 };
 use tgrs_i18n::t;
 
-use tgrs_core::model::{Media, TransferPurpose, TransferState};
+use tgrs_core::model::{Media, MediaKind, TransferPurpose, TransferState};
 
 use super::Backend;
 use crate::{
@@ -232,6 +232,13 @@ impl Backend {
             self.status(t!("media-none"));
             return;
         };
+        if !matches!(media.kind, MediaKind::Photo | MediaKind::Sticker) {
+            self.error(t!(
+                "media-cant-copy",
+                error = format!("cannot copy {} as an image", media.kind.label())
+            ));
+            return;
+        }
         let Some(path) = self.local_path(&media, TransferPurpose::Open).await else {
             return;
         };
@@ -333,6 +340,35 @@ fn gif_cache_dir() -> PathBuf {
     }
 }
 
+/// Maximum number of transcoded animated WebP files retained in the GIF cache.
+const MAX_GIF_CACHE_FILES: usize = 128;
+/// Upper bound on a single `ffmpeg` transcode before it is terminated.
+const FFMPEG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Evicts oldest `.webp` files in `cache_dir` beyond [`MAX_GIF_CACHE_FILES`].
+fn prune_gif_cache(cache_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("webp"))
+        .filter_map(|p| {
+            let modified = std::fs::metadata(&p).ok()?.modified().ok()?;
+            Some((modified, p))
+        })
+        .collect();
+    if files.len() <= MAX_GIF_CACHE_FILES {
+        return;
+    }
+    files.sort_by_key(|(modified, _)| *modified);
+    let excess = files.len() - MAX_GIF_CACHE_FILES;
+    for (_, path) in files.into_iter().take(excess) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 /// Transcodes a Telegram MP4/WebM animation ("GIF") into a cached animated WebP
 /// so a GUI can play it frame by frame.
 async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathBuf> {
@@ -349,8 +385,16 @@ async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathB
     }
     tokio::task::spawn_blocking(move || {
         std::fs::create_dir_all(&cache_dir).ok()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&cache_dir, std::fs::Permissions::from_mode(0o700));
+        }
         let tmp = cache_dir.join(format!("{file_id}.tmp.webp"));
-        let status = std::process::Command::new("ffmpeg")
+        let mut child = std::process::Command::new("ffmpeg")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .args(["-y", "-loglevel", "error", "-i"])
             .arg(&src)
             .args([
@@ -365,11 +409,33 @@ async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathB
                 "-an",
             ])
             .arg(&tmp)
-            .status()
+            .spawn()
             .ok()?;
-        if status.success() && tmp.is_file() {
-            std::fs::rename(&tmp, &dst).ok()?;
-            Some(dst)
+        let deadline = std::time::Instant::now() + FFMPEG_TIMEOUT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if std::time::Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        if status.is_some_and(|s| s.success()) && tmp.is_file() {
+            if std::fs::rename(&tmp, &dst).is_ok() {
+                prune_gif_cache(&cache_dir);
+                Some(dst)
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+                None
+            }
         } else {
             let _ = std::fs::remove_file(&tmp);
             None
