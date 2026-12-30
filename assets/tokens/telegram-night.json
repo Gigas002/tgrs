@@ -155,6 +155,9 @@
     },
     "composer": {
       "send": { "$type": "color", "$value": "{color.text.accent}", "$description": "the button that sends" }
+    },
+    "menu": {
+      "icon": { "$type": "color", "$value": "#00000000", "$description": "the icons in a menu; as the text if transparent" }
     }
   },
   "dimension": {
@@ -293,6 +296,14 @@
       "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around those" },
       "buttonGap": { "$type": "dimension", "$value": "{dimension.space.xs}", "$description": "between the buttons" },
       "textPadding": { "$type": "dimension", "$value": "4px", "$description": "beside the text" }
+    },
+    "menu": {
+      "minWidth": { "$type": "dimension", "$value": "200px", "$description": "the narrowest menu" },
+      "paddingX": { "$type": "dimension", "$value": "6px", "$description": "between the sides of a menu and its entries" },
+      "paddingY": { "$type": "dimension", "$value": "6px", "$description": "over the first entry and under the last" },
+      "entryRadius": { "$type": "dimension", "$value": "{dimension.radius.control}", "$description": "the corners of an entry under the pointer" },
+      "iconSize": { "$type": "dimension", "$value": "15px", "$description": "the icons in a menu" },
+      "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between an icon and its text" }
     }
   }
 }

@@ -61,7 +61,7 @@ fn chat_command_icon(command: ChatCommand, state: &ChatState) -> Icon {
         ChatCommand::ToggleMute => Icon::BellOff,
         ChatCommand::TogglePin if state.is_pinned => Icon::Unpin,
         ChatCommand::TogglePin => Icon::Pin,
-        ChatCommand::ToggleArchive => Icon::FolderArchive,
+        ChatCommand::ToggleArchive => Icon::Archive,
         ChatCommand::ToggleRead if state.is_unread => Icon::Read,
         ChatCommand::ToggleRead => Icon::Unread,
         ChatCommand::ToggleBlock => Icon::Block,

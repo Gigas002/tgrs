@@ -136,6 +136,7 @@
 # "iconButton.hoverIcon" = "#00000000"      # the icon of a button under the pointer; clear for its usual color
 # "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
 # "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
+# "menu.icon" = "#00000000"                 # the icons in a menu; as the text if transparent
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -237,6 +238,12 @@
 # "composer.buttonPadding" = 7    # around those
 # "composer.buttonGap" = 4        # between the buttons; space.xs unless set
 # "composer.textPadding" = 4      # beside the text
+# "menu.minWidth" = 200           # the narrowest menu
+# "menu.paddingX" = 6             # between the sides of a menu and its entries
+# "menu.paddingY" = 6             # over the first entry and under the last
+# "menu.entryRadius" = 8          # the corners of an entry under the pointer; radius.control unless set
+# "menu.iconSize" = 15            # the icons in a menu
+# "menu.iconGap" = 8              # between an icon and its text
 
 # [fonts]
 # family = "sans-serif"
@@ -292,9 +299,9 @@
 # Other pictures for the icons (tgrs-rune only): the name of another one, or an SVG file whose
 # parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
 # directory. The names are those of assets/icons, without .svg: about, add_contact, advanced,
-# attach, attach_light, back, bell, bell_off, birthday, block, bot, calendar, chat, check,
-# check_double, check_double_light, check_light, checkbox_off, checkbox_on, circle, clear,
-# close, code, contacts, copy, delete, devices, down, download, edit, emoji, emoji_light,
+# archive, attach, attach_light, back, bell, bell_off, birthday, block, bot, calendar, chat,
+# check, check_double, check_double_light, check_light, checkbox_off, checkbox_on, circle,
+# clear, close, code, contacts, copy, delete, devices, down, download, edit, emoji, emoji_light,
 # expand, eye, eye_off, file, folder, folder_all, folder_all_filled, folder_archive,
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,

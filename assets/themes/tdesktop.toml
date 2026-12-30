@@ -39,6 +39,7 @@
 "field.lineActive" = "#6396cb"        # activeLineFg
 "iconButton.activeBg" = "#00000000"
 "iconButton.hoverIcon" = "#dcdcdc"    # menuIconFgOver
+"menu.icon" = "#6c7883"               # menuIconFg
 "message.codeBg" = "#00000000"         # none
 "message.inCode" = "#5a8cb7"          # msgInMonoFg
 "message.inFrom" = "#71bafa"          # msgInServiceFg
@@ -99,6 +100,12 @@
 "header.menuPadding" = 4.5            # topBarSkip
 "header.paddingLeft" = 17             # topBarArrowPadding
 "header.paddingRight" = 9             # topBarMenuToggle
+"menu.entryRadius" = 0
+"menu.iconGap" = 15                   # menuWithIcons
+"menu.iconSize" = 24                  # its icons
+"menu.minWidth" = 156                 # defaultMenu (widgets.style)
+"menu.paddingX" = 0
+"menu.paddingY" = 5                   # popupMenuWithIcons
 "message.avatarGap" = 7               # msgPhotoSkip
 "message.farMargin" = 56              # msgMargin
 "message.gap" = 6                     # msgMargin
@@ -244,6 +251,11 @@ padding = [5, 2]                      # dialogsUnreadPadding
 [controls.icon_button]
 foreground = "#6c7883"                # menuIconFg, historyComposeIconFg
 hover = "#00000000"
+
+[controls.menu]
+radius = 8                            # defaultPopupMenu
+padding = [15, 5]                     # menuWithIcons
+border = "#00000000"
 
 [buttons.send]
 when = "typed"                        # computeSendButtonType

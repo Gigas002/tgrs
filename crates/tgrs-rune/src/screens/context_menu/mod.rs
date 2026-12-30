@@ -6,29 +6,37 @@ use tgrs_app::session::Action;
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::button::{emoji_button, menu_item},
-    tokens::{Control, NightPalette as P, Style},
+    tokens::{Control, NightPalette as P, Size, Style},
 };
 
 use crate::app::{TelegramApp, run};
 
-/// Narrowest menu.
-const MIN_WIDTH: f32 = 200.0;
+/// Between the reactions and the sides of a menu.
+const REACTIONS_PADDING: f32 = 6.0;
 
 impl TelegramApp {
     pub(crate) fn context_menu(&self) -> Option<El> {
         let vm = self.session.menu_vm()?;
-        let mut menu = popup("menu").role("menu").min_w(MIN_WIDTH);
+        let mut menu = popup("menu")
+            .role("menu")
+            .min_w(Size::menu_min_width())
+            .px(Size::menu_padding_x())
+            .py(Size::menu_padding_y());
         if !vm.reactions.is_empty() {
             let reactions = vm
                 .reactions
                 .into_iter()
                 .map(|(emoji, action)| emoji_button(emoji, 30.0).key(emoji).on_press(run(action)));
             let line = el().w_full().h(1.0).my(4.0).fill(P::separator());
-            menu = menu.child(row().gap(4.0).children(reactions)).child(line);
+            // They stay off the sides where the entries reach them
+            let inset = (REACTIONS_PADDING - Size::menu_padding_x()).max(0.0);
+            menu = menu
+                .child(row().px(inset).gap(4.0).children(reactions))
+                .child(line);
         }
         let items = vm.items.into_iter().enumerate().map(|(i, item)| {
             let entry = menu_item(item.icon.map(Icon::path), item.label, item.danger)
-                .key(i.to_string())
+                .key(format!("entry {i}"))
                 .on_press(run(item.action));
             if i == 0 { entry.autofocus() } else { entry }
         });
@@ -56,3 +64,6 @@ pub(crate) fn popup(key: &'static str) -> El {
     };
     style.on(popup).shadow(4.0, 16.0, P::bg().alpha(0.5))
 }
+
+#[cfg(test)]
+mod tests;

@@ -235,14 +235,21 @@ pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, dang
         .focusable(true)
         .cursor(Cursor::Pointer)
         .items_center()
-        .gap(8.0)
+        .gap(Size::menu_icon_gap())
         .px(x)
         .py(y)
-        .radius(Size::radius())
+        .radius(Size::menu_entry_radius())
         .focus_highlight(hovered)
         .hover_fill(hovered);
     if let Some(path) = icon_path {
-        entry = entry.child(icon(path, 15.0, color));
+        let own = P::menu_icon();
+        let shown = if danger || own.a == 0.0 {
+            icon(path, Size::menu_icon_size(), color)
+        } else {
+            entry = entry.hover_group();
+            icon(path, Size::menu_icon_size(), own).group_color(P::icon_hover())
+        };
+        entry = entry.child(shown);
     }
     entry.child(text(label, Typeface::button(), color))
 }

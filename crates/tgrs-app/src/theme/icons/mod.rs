@@ -113,7 +113,7 @@ pub const fn shared(icon: Icon) -> Icon {
         Icon::Birthday | Icon::Palette => Icon::Edit,
         Icon::Question => Icon::Topics,
         Icon::Devices => Icon::Online,
-        Icon::Storage => Icon::FolderArchive,
+        Icon::Archive | Icon::Storage => Icon::FolderArchive,
         other => other,
     }
 }

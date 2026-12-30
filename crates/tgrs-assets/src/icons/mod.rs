@@ -54,6 +54,8 @@ icons! {
     AddContact = "add_contact",
     /// More settings.
     Advanced = "advanced",
+    /// Put a chat into the archive.
+    Archive = "archive",
     /// Attach a file.
     Attach = "attach",
     /// A thinner [`Self::Attach`].

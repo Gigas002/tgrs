@@ -229,6 +229,18 @@ sizes! {
     search_gap = "search.buttonGap",
     /// Around the icons of those.
     search_button = "search.buttonPadding",
+    /// The narrowest menu.
+    menu_min_width = "menu.minWidth",
+    /// Between the sides of a menu and its entries.
+    menu_padding_x = "menu.paddingX",
+    /// Over the first entry and under the last.
+    menu_padding_y = "menu.paddingY",
+    /// The corners of an entry under the pointer.
+    menu_entry_radius = "menu.entryRadius",
+    /// The icons in a menu.
+    menu_icon_size = "menu.iconSize",
+    /// Between an icon and its text.
+    menu_icon_gap = "menu.iconGap",
 }
 
 fn sizes() -> Sizes {

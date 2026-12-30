@@ -142,6 +142,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "field.",
                 "header.",
                 "iconButton.",
+                "menu.",
                 "message.avatarGap",
                 "message.farMargin",
                 "message.gap",

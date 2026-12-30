@@ -261,6 +261,8 @@ palette! {
     send = "composer.send",
     /// Behind the icon of the archive, as a row over the chats.
     archive = "avatar.archive",
+    /// The icons in a menu; as the text if transparent.
+    menu_icon = "menu.icon",
 }
 
 impl NightPalette {
