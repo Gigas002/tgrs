@@ -136,12 +136,10 @@ fn tile(
     let brush = path.and_then(|p| s.image(p));
     let content: Any = match brush {
         Some(b) => sized_box(image(b).fit(ObjectFit::Cover))
-            .width(Length::px(size))
-            .height(Length::px(size))
+            .dims((Length::px(size), Length::px(size)))
             .boxed(),
         None => sized_box(fallback)
-            .width(Length::px(size))
-            .height(Length::px(size))
+            .dims((Length::px(size), Length::px(size)))
             .boxed(),
     };
     match action {
@@ -181,8 +179,7 @@ pub fn modal_overlay(state: &mut AppState) -> Option<Any> {
     let drawer = state.session.drawer_vm()?;
     let card = keep_clicks(
         sized_box(drawer_panel(state, drawer, 420.0, theme))
-            .width(Length::px(440.0))
-            .height(Length::px(540.0))
+            .dims((Length::px(440.0), Length::px(540.0)))
             .background_color(theme.palette.surface)
             .corner_radius(Length::px(12.0)),
     );

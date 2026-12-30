@@ -187,13 +187,15 @@ fn country_picker(
                 ),
                 |_: &mut AppState, _| (),
             ),
-            sized_box(portal(
-                flex_col(rows)
-                    .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                    .gap(Length::px(2.0)),
-            ))
-            .height(Length::px(180.0))
-            .width(Dim::Stretch),
+            sized_box(
+                portal(
+                    flex_col(rows)
+                        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+                        .gap(Length::px(2.0)),
+                )
+                .constrain_horizontal(true),
+            )
+            .dims((Dim::Stretch, Length::px(180.0))),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(theme.spacing.xs))

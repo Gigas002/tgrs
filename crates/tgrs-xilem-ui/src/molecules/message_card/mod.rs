@@ -168,8 +168,7 @@ pub fn message_card<
             let quote = button(
                 flex_row((
                     sized_box(label(""))
-                        .width(Length::px(2.0))
-                        .height(Dim::Stretch)
+                        .dims((Length::px(2.0), Dim::Stretch))
                         .background_color(reply_bar)
                         .corner_radius(Length::px(1.0)),
                     flex_col((
@@ -198,8 +197,7 @@ pub fn message_card<
     let (pw, ph) = props.preview_size;
     let preview = props.preview_image.map(|brush| {
         sized_box(image(brush).fit(ObjectFit::Contain))
-            .width(Length::px(pw))
-            .height(Length::px(ph))
+            .dims((Length::px(pw), Length::px(ph)))
             .corner_radius(Length::px(if props.is_sticker { 0.0 } else { 8.0 }))
     });
 
@@ -440,8 +438,7 @@ fn link_card<State: 'static>(
     .gap(Length::px(2.0));
     let picture = |thumbnail: ImageBrush, width: f64, height: f64| {
         sized_box(image(thumbnail).fit(ObjectFit::Cover))
-            .width(Length::px(width))
-            .height(Length::px(height))
+            .dims((Length::px(width), Length::px(height)))
             .corner_radius(Length::px(6.0))
     };
     let (beside, under) = match card.thumbnail {
@@ -459,8 +456,7 @@ fn link_card<State: 'static>(
     .gap(Length::px(6.0));
     flex_row((
         sized_box(label(""))
-            .width(Length::px(2.0))
-            .height(Dim::Stretch)
+            .dims((Length::px(2.0), Dim::Stretch))
             .background_color(bar),
         content.flex(1.0),
     ))

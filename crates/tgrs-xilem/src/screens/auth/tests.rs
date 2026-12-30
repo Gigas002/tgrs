@@ -1,4 +1,7 @@
-use tgrs_app::bridge::{AuthAnswer, AuthPrompt, BackendCommand};
+use tgrs_app::{
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand},
+    session::Action,
+};
 
 use crate::test_support::Window;
 
@@ -35,4 +38,15 @@ fn everything_said_on_the_card_is_inside_of_it() {
         // It is as high as they need, and no higher
         assert!(texts.iter().any(|(_, place)| inner.y1 - place.y1 < 1.0));
     }
+}
+
+#[test]
+fn the_countries_leave_the_number_in_sight() {
+    let mut window = Window::signing_in(AuthPrompt::Login);
+    window.act(Action::AuthUsePhone);
+    let before = window.place("Continue").unwrap();
+    window.clicks("Choose country");
+    let after = window.place("Continue").unwrap();
+    assert!(after.y0 > before.y0 && after.y1 < 800.0, "{after:?}");
+    assert!(window.place("Search country").unwrap().y0 > 0.0);
 }

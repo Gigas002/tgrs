@@ -124,8 +124,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let pinned_strip = pinned.map(|p| {
         flex_row((
             sized_box(label(""))
-                .width(Length::px(3.0))
-                .height(Length::px(28.0))
+                .dims((Length::px(3.0), Length::px(28.0)))
                 .background_color(theme.palette.accent_text)
                 .corner_radius(Length::px(2.0)),
             action_row(
@@ -479,8 +478,7 @@ fn composer_view(
         });
         flex_row((
             sized_box(label(""))
-                .width(Length::px(3.0))
-                .height(Length::px(28.0))
+                .dims((Length::px(3.0), Length::px(28.0)))
                 .background_color(theme.palette.accent_text)
                 .corner_radius(Length::px(2.0)),
             flex_col((
@@ -602,9 +600,7 @@ fn composer_view(
     .gap(Length::px(4.0))
     .padding(sides([10.0, 0.0]));
     // As high as the panel, or as its text
-    let least = sized_box(label(""))
-        .width(Length::ZERO)
-        .height(Length::px(f64::from(size)));
+    let least = sized_box(label("")).dims((Length::ZERO, Length::px(f64::from(size))));
     let row = flex_row((least, row.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::ZERO);

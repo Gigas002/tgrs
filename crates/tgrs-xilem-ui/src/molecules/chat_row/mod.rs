@@ -88,8 +88,7 @@ pub fn chat_row<
 
     let online_dot = props.is_online.then(|| {
         sized_box(label(""))
-            .width(Length::px(8.0))
-            .height(Length::px(8.0))
+            .dims((Length::px(8.0), Length::px(8.0)))
             .background_color(theme.palette.online)
             .corner_radius(Length::px(4.0))
     });
