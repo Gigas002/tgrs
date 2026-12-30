@@ -42,6 +42,7 @@ const PARTS: &[Part] = &[
     Part::Qr,
     Part::Initials,
     Part::ChatList,
+    Part::Dates,
     Part::OwnIcons,
     Part::Statuses,
     Part::Pinned,

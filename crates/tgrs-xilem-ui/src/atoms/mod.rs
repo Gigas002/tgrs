@@ -9,6 +9,7 @@ pub mod label;
 pub mod line;
 pub mod message_text;
 pub mod message_time;
+pub mod notice;
 pub mod picture;
 pub mod pointed;
 pub mod qr_code;
@@ -17,6 +18,7 @@ pub mod splitter;
 pub mod status_banner;
 pub mod tab;
 pub mod text_box;
+pub mod unread_bar;
 
 pub use avatar::avatar;
 pub use badge::badge;

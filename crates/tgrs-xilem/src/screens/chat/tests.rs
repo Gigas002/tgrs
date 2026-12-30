@@ -1,4 +1,4 @@
-use tgrs_app::session::{Action, MessageOp, Open};
+use tgrs_app::session::{Action, MessageOp, Open, timeline::TimelineRow, view_model::chat::RowVm};
 use xilem::masonry::kurbo::Rect;
 
 use crate::test_support::Window;
@@ -73,4 +73,43 @@ fn one_pinned_message_can_be_hidden() {
     // historyPinnedShowAll is where its cross is
     window.clicks_at((1280.0 - 24.5, 78.0).into());
     assert!(window.place("Pinned message").is_none());
+}
+
+/// The day of the first message, as it is shown.
+fn first_day(window: &Window) -> String {
+    let Some(RowVm::Day(day)) = window.state.session.row_vm(0, false) else {
+        panic!("a day is before the messages of it");
+    };
+    assert!(window.place(&day).is_some(), "{day}");
+    day
+}
+
+#[test]
+fn a_theme_says_how_days_are_written() {
+    let mut window = themed(THEME);
+    let long = first_day(&window);
+    window.theme_is("");
+    assert_ne!(first_day(&window), long);
+}
+
+#[test]
+fn a_line_is_over_what_is_new() {
+    let mut window = themed(THEME);
+    let new = TimelineRow::UnreadDivider(2);
+    window.state.session.timeline.rows.push(new);
+    window.act(Action::SetComposerText(String::new()));
+    let bar = window.place("2 unread messages").unwrap();
+    // In the middle of the chat
+    let middle = (LEFT + 1280.0) / 2.0;
+    assert!((bar.center().x - middle).abs() <= 1.0, "{bar:?}");
+}
+
+/// Regression: the space under the notice took the clicks on what is there.
+#[test]
+fn a_notice_takes_no_clicks_beside_it() {
+    let mut window = themed("");
+    window.act(Action::Open(Open::PinnedMessages));
+    let notice = window.place("Theme applied").unwrap();
+    window.clicks_at((notice.center().x, 795.0).into());
+    assert!(window.place("Pinned messages").is_none());
 }

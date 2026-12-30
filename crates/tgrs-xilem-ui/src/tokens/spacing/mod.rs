@@ -180,4 +180,30 @@ spacing! {
     pinned_line_gap = "pinned.lineGap",
     /// The icon of the button that lists them.
     pinned_list = "pinned.listSize",
+    /// The text of days between messages.
+    service_text = "service.textSize",
+    /// At the sides of that text.
+    service_x = "service.paddingX",
+    /// Over it.
+    service_top = "service.paddingTop",
+    /// Under it.
+    service_bottom = "service.paddingBottom",
+    /// Over a day between messages.
+    service_margin_top = "service.marginTop",
+    /// Under it.
+    service_margin_bottom = "service.marginBottom",
+    /// The text of the line over new messages.
+    unread_bar_text = "unreadBar.textSize",
+    /// Over and under it.
+    unread_bar_y = "unreadBar.paddingY",
+    /// Over that line.
+    unread_bar_top = "unreadBar.marginTop",
+    /// Under it.
+    unread_bar_bottom = "unreadBar.marginBottom",
+    /// Corners of a floating notice.
+    toast_radius = "toast.radius",
+    /// At the sides of its text.
+    toast_x = "toast.paddingX",
+    /// Over and under its text.
+    toast_y = "toast.paddingY",
 }

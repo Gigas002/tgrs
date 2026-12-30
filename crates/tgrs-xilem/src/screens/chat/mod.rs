@@ -29,6 +29,7 @@ use tgrs_xilem_ui::{
         message_text::{MessageText, StyledRun, TextEvent},
         picture::{self, Fit},
         text_box::text_box,
+        unread_bar::unread_bar,
     },
     classes::ClassExt,
     focus::focus_on,
@@ -62,7 +63,7 @@ use crate::state::AppState;
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let Some(vm) = state.session.chat_vm(state.at_bottom) else {
         let hint = flex_col((
-            date_pill(no_chat().to_owned(), theme),
+            date_pill(no_chat(), theme),
             muted_label(t!("gui-config-hint").to_owned(), theme),
         ))
         .main_axis_alignment(MainAxisAlignment::Center)
@@ -134,19 +135,14 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             .and_then(|r| s.session.row_vm(r, is_group));
         match row {
             None => sized_box(label("")).height(Length::px(24.0)).boxed(),
-            Some(RowVm::Day(day)) => sized_box(date_pill(day, theme))
-                .padding(Padding::from_vh(Length::px(8.0), Length::px(0.0)))
-                .width(Dim::Stretch)
-                .boxed(),
-            Some(RowVm::Unread(text)) => sized_box(
-                label(text)
-                    .text_size(theme.typography.small)
-                    .color(theme.palette.accent_text),
-            )
-            .padding(Padding::from_vh(Length::px(5.0), Length::px(16.0)))
-            .background_color(theme.palette.surface)
-            .width(Dim::Stretch)
-            .boxed(),
+            Some(RowVm::Day(day)) => {
+                let room = [sizes.service_margin_top, sizes.service_margin_bottom];
+                between(date_pill(&day, theme).boxed(), room)
+            }
+            Some(RowVm::Unread(text)) => {
+                let room = [sizes.unread_bar_top, sizes.unread_bar_bottom];
+                between(unread_bar(&text, theme).boxed(), room)
+            }
             Some(RowVm::Message(m)) => message_view(s, chat_id, &m, menu_target, theme).boxed(),
             Some(RowVm::Sponsored(sp)) => sponsored_view(&sp, theme).boxed(),
         }
@@ -270,6 +266,17 @@ fn pinned_strip(vm: &PinnedStripVm, theme: Theme) -> impl WidgetView<AppState> +
     let button = strip_button(vm.icon.path(), size, theme, act(action));
     let cycle = act(Action::CyclePinned);
     pinned(bar, &vm.label, &vm.snippet, button, theme, cycle)
+}
+
+/// `view` in the middle between messages, with this much `room` over and under it.
+fn between(view: Any, [top, bottom]: [f64; 2]) -> Any {
+    let room = Padding {
+        top: Length::px(top),
+        bottom: Length::px(bottom),
+        ..Padding::ZERO
+    };
+    let line = zstack((view,)).padding(room);
+    line.dims((Dim::Stretch, Dim::MaxContent)).boxed()
 }
 
 /// The theme's picture behind the messages, once it is decoded.

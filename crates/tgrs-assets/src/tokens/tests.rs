@@ -145,9 +145,6 @@ const XILEM_LATER: &[&str] = &[
     "profile.",
     "quote.",
     "reaction.",
-    "service.",
-    "toast.",
-    "unreadBar.",
 ];
 
 #[test]

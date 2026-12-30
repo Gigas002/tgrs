@@ -19,9 +19,9 @@ use tgrs_app::{
 use tgrs_xilem_ui::{
     atoms::{
         divider::{h_divider, v_divider},
-        label::label,
         line::line,
         message_time::Marks,
+        notice::notice,
         splitter::{SplitterEvent, splitter},
         status_banner::status_banner,
     },
@@ -266,23 +266,14 @@ fn status_toast(
     // The chat is beside its list however wide the window is
     let toast = state.session.status_toast(panels, f32::INFINITY);
     let (_, status) = toast.filter(|(at, _)| *at == there)?;
-    let (bg, fg) = if status.is_error {
-        (theme.palette.danger, theme.palette.accent_fg)
+    let toast = notice(status.text.clone(), status.is_error, theme);
+    let beside = Padding::horizontal(Length::px(13.0));
+    let toast = transformed(sized_box(toast).padding(beside));
+    Some(if there == ToastAt::Middle {
+        toast
     } else {
-        (theme.palette.surface_elevated, theme.palette.text_primary)
-    };
-    let text = label(status.text.clone())
-        .text_size(theme.typography.small)
-        .color(fg);
-    let pill = sized_box(text)
-        .padding(Padding::from_vh(Length::px(6.0), Length::px(14.0)))
-        .background_color(bg)
-        .corner_radius(Length::px(18.0));
-    let under = if there == ToastAt::Middle { 0.0 } else { 20.0 };
-    Some(sized_box(pill).padding(Padding {
-        bottom: Length::px(under),
-        ..Padding::ZERO
-    }))
+        toast.translate((0.0, -18.0))
+    })
 }
 
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {

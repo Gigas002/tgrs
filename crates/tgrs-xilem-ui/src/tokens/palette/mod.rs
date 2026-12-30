@@ -258,6 +258,24 @@ palette! {
     strip_icon = "strip.icon",
     /// The strip of pinned messages.
     pinned_bg = "pinned.bg",
+    /// A floating notice.
+    toast = "toast.bg",
+    /// Its text.
+    toast_text = "toast.text",
+    /// One that tells what went wrong.
+    toast_error = "toast.errorBg",
+    /// Its text.
+    toast_error_text = "toast.errorText",
+    /// Around a notice.
+    toast_border = "toast.border",
+    /// Behind it.
+    toast_shadow = "toast.shadow",
+    /// Days between messages.
+    service_color = "service.text",
+    /// Its text.
+    unread_bar_color = "unreadBar.text",
+    /// Behind it.
+    unread_bar_bg = "unreadBar.bg",
 }
 
 impl Palette {
