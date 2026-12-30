@@ -392,11 +392,8 @@ fn carets_stay_behind_the_same_letters() {
     assert_eq!(caret_after("a", 1, "another"), 7);
 }
 
-#[test]
-fn a_theme_puts_the_mark_into_every_qr_code() {
-    let mut app = DemoApp::in_chat("Alice");
-    app.click("info");
-    app.click("Profile QR code");
+/// The QR code that is shown gets the theme's mark and size, and loses them with the theme.
+fn takes_the_themes_mark(app: &mut DemoApp) {
     let plain = app.rect("QR code");
     assert_eq!(plain[2..], [240.0, 240.0]);
     app.theme_is("[qr]\nmark = true\nsize = 180\nmargin = 12");
@@ -408,6 +405,23 @@ fn a_theme_puts_the_mark_into_every_qr_code() {
     app.theme_is("");
     assert_eq!(app.rect("QR code"), plain);
     assert!(!app.runtime.state.session.config().qr.marked);
+}
+
+#[test]
+fn a_theme_puts_the_mark_into_every_qr_code() {
+    let mut app = DemoApp::new();
+    app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
+        link: "tg://login?token=x".into(),
+    }));
+    takes_the_themes_mark(&mut app);
+
+    #[cfg(feature = "extended-profile")]
+    {
+        let mut app = DemoApp::in_chat("Alice");
+        app.click("info");
+        app.click("Profile QR code");
+        takes_the_themes_mark(&mut app);
+    }
 }
 
 #[test]
