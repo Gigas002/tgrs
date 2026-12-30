@@ -157,6 +157,47 @@ fn moved_keys(file: &FileConfig) -> Vec<String> {
         .collect()
 }
 
+/// Warnings for unrecognized sections or keys in `config.toml` (warn & skip).
+fn unknown_keys(file: &FileConfig) -> Vec<String> {
+    let is_moved =
+        |section: &str, key: &str| MOVED.iter().any(|&(s, k, _)| s == section && k == key);
+    let mut out = Vec::new();
+    for (key, val) in &file.others {
+        if val.is_table() {
+            out.push(format!("config.toml: `[{key}]` is unknown and was ignored"));
+        } else {
+            out.push(format!("config.toml: `{key}` is unknown and was ignored"));
+        }
+    }
+    let sections: [(&str, &std::collections::BTreeMap<String, toml::Value>); 8] = [
+        ("app", &file.app.others),
+        ("tui", &file.tui.others),
+        ("gui", &file.gui.others),
+        ("logger", &file.logger.others),
+        ("telegram", &file.telegram.others),
+        ("credentials", &file.credentials.others),
+        ("notifications", &file.notifications.others),
+        ("media", &file.media.others),
+    ];
+    for (section, map) in sections {
+        for key in map.keys() {
+            if !is_moved(section, key) {
+                out.push(format!(
+                    "config.toml: `{section}.{key}` is unknown and was ignored"
+                ));
+            }
+        }
+    }
+    if let Some(proxy) = &file.telegram.proxy {
+        for key in proxy.others.keys() {
+            out.push(format!(
+                "config.toml: `telegram.proxy.{key}` is unknown and was ignored"
+            ));
+        }
+    }
+    out
+}
+
 impl Gui {
     fn resolve(file: &GuiFile) -> Self {
         let d = Self::default();
@@ -370,6 +411,7 @@ impl SharedSettings {
         let editor = resolve_editor(editor_cfg, lookup);
         let app = resolve_app(&file, download_dir, editor);
         let mut warnings = moved_keys(&file);
+        warnings.extend(unknown_keys(&file));
         let gui = Gui::resolve(&file.gui);
         let theme_file = match cli.theme.clone() {
             Some(path) => absolute(path)?,
@@ -852,5 +894,50 @@ inline_media_max_width = 500
         assert!(overridden.app.low_memory);
         assert!(overridden.telegram.use_message_database);
         assert!(overridden.media.auto_download_previews);
+    }
+
+    #[test]
+    fn unknown_config_keys_warn_and_file_config_debug_redacts_secrets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = tmp.path().join("config.toml");
+        std::fs::write(
+            &cfg,
+            "[app]\ntypo_key = true\n[telegram]\napi_hash = \"SECRET_HASH\"\nweird_tg = 1\n[telegram.proxy]\nserver = \"127.0.0.1\"\npassword = \"SECRET_PW\"\nsecret = \"SECRET_MT\"\nunknown_proxy = 2\n[mystery_section]\nfoo = 3\n",
+        )
+        .unwrap();
+        let home = tmp.path().to_path_buf();
+        let shared = SharedSettings::resolve(
+            SharedCliOverrides {
+                config: Some(cfg.clone()),
+                ..Default::default()
+            },
+            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
+        )
+        .unwrap();
+        assert!(shared.warnings.iter().any(|w| w.contains("app.typo_key")));
+        assert!(
+            shared
+                .warnings
+                .iter()
+                .any(|w| w.contains("telegram.weird_tg"))
+        );
+        assert!(
+            shared
+                .warnings
+                .iter()
+                .any(|w| w.contains("telegram.proxy.unknown_proxy"))
+        );
+        assert!(
+            shared
+                .warnings
+                .iter()
+                .any(|w| w.contains("[mystery_section]"))
+        );
+
+        let parsed = config::load(&cfg).unwrap().unwrap();
+        let dbg = format!("{parsed:?}");
+        assert!(!dbg.contains("SECRET_HASH"), "leaked api_hash: {dbg}");
+        assert!(!dbg.contains("SECRET_PW"), "leaked proxy password: {dbg}");
+        assert!(!dbg.contains("SECRET_MT"), "leaked proxy secret: {dbg}");
     }
 }

@@ -349,7 +349,8 @@ pub fn suggestions(
 
 /// Applies `suggestion` onto `text` at `trigger.start`, appending a trailing space.
 pub fn apply_suggestion(text: &str, trigger: &ActiveTrigger, suggestion: &Suggestion) -> String {
-    let prefix = &text[..trigger.start.min(text.len())];
+    let idx = text.floor_char_boundary(trigger.start.min(text.len()));
+    let prefix = &text[..idx];
     format!("{prefix}{} ", suggestion.insert)
 }
 

@@ -269,3 +269,32 @@ fn consecutive_media_with_same_album_id_fold_into_one_row_and_row_of_finds_every
     assert_eq!(t.row_of(12), Some(1));
     assert_eq!(t.row_of(13), Some(2));
 }
+
+#[test]
+fn prior_year_same_month_day_is_not_labeled_today_and_last_own_skips_stickers() {
+    let mut t = TimelineState::default();
+    let one_year_ago = BASE + DAY - 365 * DAY;
+    t.refresh(vec![msg(1, ALICE, one_year_ago)], &layout(0));
+    assert!(
+        matches!(&t.rows[0], TimelineRow::DateDivider(label) if label != "Today" && label.contains("2025")),
+        "unexpected divider: {:?}",
+        t.rows[0]
+    );
+
+    let sticker = tgrs_core::model::Media {
+        kind: tgrs_core::model::MediaKind::Sticker,
+        file: tgrs_core::model::MediaFile::default(),
+        file_name: String::new(),
+        mime_type: "image/webp".into(),
+        duration_secs: 0,
+        width: 512,
+        height: 512,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+    };
+    let own_text = msg(10, ME, BASE);
+    let own_sticker = MessageEntry::with_media(11, TdMessageSender::User(ME), sticker, BASE + 1);
+    t.refresh(vec![own_text, own_sticker], &layout(0));
+    assert_eq!(t.last_own_text_message(ME).map(MessageEntry::id), Some(10));
+}

@@ -116,9 +116,6 @@ impl Backend {
                 link_preview,
             } => {
                 let text = text.trim().to_owned();
-                if text.is_empty() {
-                    return;
-                }
                 if let Some(id) = edit_id {
                     self.send.run(async move {
                         if let Err(e) = this.requests.edit_message(id, text).await {
@@ -126,6 +123,9 @@ impl Backend {
                         }
                         this.changed(true, true);
                     });
+                    return;
+                }
+                if text.is_empty() {
                     return;
                 }
                 if chat_id == 0 {

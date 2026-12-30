@@ -14,7 +14,7 @@ use serde::Deserialize;
 /// The config file's name, in tgrs's config directory.
 pub const FILE_NAME: &str = "config.toml";
 
-/// Raw contents of `config.toml`. Unknown keys are ignored.
+/// Raw contents of `config.toml`. Unknown keys and sections are captured and reported as warnings.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct FileConfig {
@@ -34,6 +34,9 @@ pub struct FileConfig {
     pub notifications: NotificationsFile,
     /// `[media]`.
     pub media: MediaFile,
+    /// Unrecognized top-level keys or sections, warned and skipped at resolution time.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[app]`: shared application behavior.
@@ -95,7 +98,7 @@ pub struct GuiFile {
 }
 
 /// `[logger]`: tgrs's own log.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct LoggerFile {
     /// How much the log records; `--log-level`, `-v` and `-q` override it.
@@ -106,6 +109,9 @@ pub struct LoggerFile {
     pub rotation: Option<Rotation>,
     /// How many rotated log files are kept.
     pub keep: Option<usize>,
+    /// Unrecognized keys in `[logger]`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// Which Telegram backend engine to use (`[telegram] backend`).
@@ -120,7 +126,7 @@ pub enum TelegramBackend {
 }
 
 /// `[telegram]`: backend connection parameters.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct TelegramFile {
     /// Which Telegram backend to run (`grammers` or `tdlib`).
@@ -153,10 +159,29 @@ pub struct TelegramFile {
     pub log_redirect_stderr: Option<bool>,
     /// `[telegram.proxy]`: a proxy to Telegram, ignored without `server`.
     pub proxy: Option<ProxyFile>,
+    /// Unrecognized keys in `[telegram]`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
+}
+
+impl std::fmt::Debug for TelegramFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TelegramFile")
+            .field("backend", &self.backend)
+            .field("api_id", &self.api_id)
+            .field("api_hash", &self.api_hash.as_ref().map(|_| "<redacted>"))
+            .field("database_dir", &self.database_dir)
+            .field("use_file_database", &self.use_file_database)
+            .field("use_chat_info_database", &self.use_chat_info_database)
+            .field("use_message_database", &self.use_message_database)
+            .field("use_test_dc", &self.use_test_dc)
+            .field("proxy", &self.proxy)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `[telegram.proxy]`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ProxyFile {
     /// `type`: the proxy's protocol.
@@ -173,18 +198,38 @@ pub struct ProxyFile {
     pub http_only: Option<bool>,
     /// MTProto only: the hex-encoded secret.
     pub secret: Option<String>,
+    /// Unrecognized keys in `[telegram.proxy]`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
+}
+
+impl std::fmt::Debug for ProxyFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProxyFile")
+            .field("type", &self.r#type)
+            .field("server", &self.server)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("http_only", &self.http_only)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 /// `[credentials]`: where secrets are kept.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct CredentialsFile {
     /// Where the database key is kept.
     pub store: Option<CredentialStore>,
+    /// Unrecognized keys in `[credentials]`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[notifications]`: desktop notifications for new messages.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct NotificationsFile {
     /// Desktop notifications for new messages.
@@ -199,10 +244,13 @@ pub struct NotificationsFile {
     pub open_on_click: Option<bool>,
     /// The number of unread messages in the window/terminal title.
     pub unread_in_title: Option<bool>,
+    /// Unrecognized keys in `[notifications]`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// `[media]`: automatic downloads and the local file cache.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct MediaFile {
     /// Load previews of photos, videos and stickers without being asked.
@@ -213,6 +261,9 @@ pub struct MediaFile {
     pub cache_max_size_mb: Option<u64>,
     /// At start-up, delete cached files unused for this many days; 0 keeps them.
     pub cache_max_age_days: Option<u64>,
+    /// Unrecognized keys in `[media]`.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, toml::Value>,
 }
 
 /// Where the key of the encrypted database is kept.
