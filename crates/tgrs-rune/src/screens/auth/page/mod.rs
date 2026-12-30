@@ -148,7 +148,7 @@ impl TelegramApp {
         };
         let error = self.page_error(vm).map(|error| error.align(Align::Center));
         vec![
-            band(-18.0, 196.0, [plate]),
+            band(-18.0, 196.0, [plate, row().h(10.0)]),
             band(196.0, 232.0, [title.self_center()]),
             band(
                 232.0,

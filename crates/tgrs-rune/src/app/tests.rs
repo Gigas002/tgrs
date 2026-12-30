@@ -260,6 +260,10 @@ fn a_theme_lays_signing_in_out_over_the_window() {
         link: "tg://login?token=x".into(),
     }));
     app.shows(&["Scan From Mobile Telegram", "1.", "2.", "3.", "Unofficial"]);
+    // The codes of the other look are larger: what is under them makes room
+    let [_, top, _, height] = app.rect("QR code");
+    let title = app.rect("Scan From Mobile Telegram")[1];
+    assert!(title >= top + height + 10.0, "{title} is too close");
     app.hides("Scan QR Code");
     app.backend_says(BackendEvent::AuthPrompt(AuthPrompt::Password));
     let [x, y, width, _] = app.rect_of("submit");
