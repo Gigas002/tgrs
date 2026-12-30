@@ -60,15 +60,23 @@ fn a_run_that_doesnt_fit_the_text_is_left_out() {
             ..MessageText::default()
         },
         None,
+        |text| text,
     );
 }
 
 #[test]
 fn a_text_is_as_wide_as_its_longest_line_and_its_end() {
     install_for_tests();
-    let style = Typeface::message();
-    let wide = |text: &str, ends, widest| width(text, &[], style, ends, widest);
-    let alone = |text: &str| measure_with(text, &[], style, None, RichLayoutOptions::default()).0;
+    fn laid<'a>(text: &'a str, spans: &'a [Span], widest: f32) -> Laid<'a> {
+        Laid {
+            text,
+            spans,
+            style: Typeface::message(),
+            widest,
+        }
+    }
+    let wide = |text, ends, widest| laid(text, &[], widest).width(ends);
+    let alone = |text: &str| laid(text, &[], 900.0).wide(0..text.len());
     let line = alone("one line");
     assert_eq!(wide("one line", [0.0; 2], 900.0), line.ceil());
     assert_eq!(wide("one line", [5.0, 40.0], 900.0), (line + 45.0).ceil());
@@ -85,9 +93,46 @@ fn a_text_is_as_wide_as_its_longest_line_and_its_end() {
         ..run(18..21)
     };
     let spans = [span(&bold, &MessageText::default(), P::text_primary())];
-    let both = width(two, &spans, style, [0.0, 400.0], 900.0);
+    let both = laid(two, &spans, 900.0).width([0.0, 400.0]);
     assert!(both > alone("and") + 400.0, "{both}");
     assert!(wide("", [5.0, 40.0], 900.0) >= 40.0);
+}
+
+#[test]
+fn a_part_of_a_text_is_found_in_each_of_its_lines() {
+    install_for_tests();
+    let laid = Laid {
+        text: "one two\nthree",
+        spans: &[],
+        style: TextStyle::new(10.0, 400.0).lh(12.0),
+        widest: 900.0,
+    };
+    let places = laid.places(&(4..13));
+    assert_eq!(places.len(), 2, "{places:?}");
+    assert_eq!(places[0], [laid.wide(0..4), 0.0, laid.wide(4..7), 12.0]);
+    assert_eq!(places[1], [0.0, 12.0, laid.wide(8..13), 12.0]);
+    assert!(laid.places(&(7..8)).is_empty());
+}
+
+#[test]
+fn a_hidden_spoiler_can_be_a_cloud() {
+    install_for_tests();
+    let hidden = StyledRun {
+        spoiler: true,
+        ..run(0..3)
+    };
+    let shown = |text| {
+        let props = MessageText {
+            text,
+            dust: true,
+            ..MessageText::default()
+        };
+        span(&hidden, &props, P::text_primary())
+    };
+    let cloud = shown("abc");
+    assert_eq!((cloud.bg, cloud.color.unwrap().a), (None, 0.0));
+    // Its place isn't known in a text from right to left
+    assert_eq!(shown("שלום").bg, Some(P::spoiler()));
 }
 
 #[test]

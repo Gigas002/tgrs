@@ -21,7 +21,7 @@ use tgrs_app::{
     },
     theme::{
         self,
-        chat::{Links, Quotes, TailShape, Time},
+        chat::{Links, Quotes, Spoilers, TailShape, Time},
         panels::{Panel, Side},
     },
 };
@@ -560,6 +560,7 @@ impl TelegramApp {
             .map(|run| styled_run(run.range.clone(), run.style))
             .collect();
         let message_id = m.id;
+        let chat = &self.settings.theme.chat;
         let text = MessageText {
             text: &m.text.text,
             runs: &runs,
@@ -567,12 +568,15 @@ impl TelegramApp {
             selection: m.text_selection.clone(),
             color: Control::bubble(m.outgoing).style().foreground,
             outgoing: m.outgoing,
-            plain_links: self.settings.theme.chat.links == Links::Plain,
-            fit: self.settings.theme.chat.fit_text.then_some(width),
+            plain_links: chat.links == Links::Plain,
+            widest: width,
+            fit: chat.fit_text,
+            dust: chat.spoilers == Spoilers::Dust,
         };
-        message_text(&text, end)
-            .key("text")
-            .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
+        message_text(&text, end, move |text| {
+            text.key("text")
+                .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
+        })
     }
 
     /// Something the message of `m` quotes, beside a bar of the color `bar`.

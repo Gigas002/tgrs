@@ -186,6 +186,7 @@ peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
 links = "plain"                       # kLinkUnderlineActive: only under the pointer
 link_row = false                      # there is none
 quotes = "colored"                    # Ui::Text::QuotePaintCache
+spoilers = "dust"                     # Ui::SpoilerAnimation
 time = "inline"                       # Message::skipBlockWidth
 fit_text = true                       # Message::resizeContentGetHeight
 sender_names = "groups"               # Message::displayFromName

@@ -30,17 +30,16 @@ fn a_theme_says_what_a_bubble_is_like() {
 }
 
 #[test]
-fn a_theme_says_how_links_and_quotes_are_drawn() {
-    let (theme, warnings) = read("[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'");
+fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
+    let (theme, warnings) =
+        read("[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'\nspoilers = 'dust'");
     assert_eq!(warnings, [""; 0]);
-    let Chat {
-        links,
-        link_row,
-        quotes,
-        ..
-    } = theme.chat;
-    let read = (links, link_row, quotes);
-    assert_eq!(read, (Links::Plain, false, Quotes::Colored));
+    let chat = theme.chat;
+    assert_eq!((chat.links, chat.link_row), (Links::Plain, false));
+    assert_eq!(
+        (chat.quotes, chat.spoilers),
+        (Quotes::Colored, Spoilers::Dust)
+    );
 }
 
 #[test]

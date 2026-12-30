@@ -78,3 +78,17 @@ fn a_theme_shows_a_link_only_where_it_is() {
     assert_eq!(rows(""), 1);
     assert_eq!(rows("[chat]\nlink_row = false"), 0);
 }
+
+/// Regression: a hidden spoiler was a flat bar.
+#[test]
+fn a_cloud_over_a_spoiler_leaves_it_to_be_clicked() {
+    let mut app = themed("[chat]\nspoilers = 'dust'");
+    app.click("UI Design Notes");
+    let [x, y, _, height] = app.rect("bold italic");
+    let [_, below, ..] = app.rect("rust-lang.org");
+    assert!(height > 0.0 && below >= y + height, "{y} {height} {below}");
+    let shown = |app: &DemoApp| app.runtime.state.session.timeline.revealed_spoilers.len();
+    assert_eq!(shown(&app), 0);
+    app.click_at((x + 5.0, y + height - 5.0));
+    assert_eq!(shown(&app), 1);
+}

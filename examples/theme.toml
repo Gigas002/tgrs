@@ -313,6 +313,10 @@
 # Behind quotes, replies and previews: plain (the color message.replyBg) or colored, like the
 # bar beside them, which has the color of who a reply is to (tgrs-rune only).
 # quotes = "plain"
+# In the place of a hidden spoiler: bar (the color message.spoiler) or dust, dots in the color of
+# the text that come and go; they stand still when the system asks for less motion (tgrs-rune
+# only).
+# spoilers = "bar"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one (tgrs-rune only).
 # fit_text = false

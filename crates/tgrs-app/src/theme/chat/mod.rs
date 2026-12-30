@@ -38,7 +38,21 @@ pub struct Chat {
     pub link_row: bool,
     /// Behind quotes, replies and previews.
     pub quotes: Quotes,
+    /// What is in the place of hidden text.
+    pub spoilers: Spoilers,
 }
+
+/// What is in the place of hidden text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Spoilers {
+    /// A bar.
+    #[default]
+    Bar,
+    /// A cloud of dots that move, in the color of the text.
+    Dust,
+}
+
+const SPOILERS: [(&str, Spoilers); 2] = [("bar", Spoilers::Bar), ("dust", Spoilers::Dust)];
 
 /// How links are drawn, besides their color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -194,6 +208,7 @@ impl Default for Chat {
             links: Links::default(),
             link_row: true,
             quotes: Quotes::default(),
+            spoilers: Spoilers::default(),
         }
     }
 }
@@ -248,6 +263,10 @@ impl Chat {
                 }
                 "quotes" => {
                     self.quotes = reader.choice(&entry, value, &QUOTES).unwrap_or(self.quotes);
+                }
+                "spoilers" => {
+                    let spoilers = reader.choice(&entry, value, &SPOILERS);
+                    self.spoilers = spoilers.unwrap_or(self.spoilers);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

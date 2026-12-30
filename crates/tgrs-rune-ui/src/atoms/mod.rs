@@ -2,6 +2,7 @@
 
 pub mod avatar;
 pub mod button;
+pub mod dust;
 pub mod label;
 pub mod message_text;
 pub mod message_time;
