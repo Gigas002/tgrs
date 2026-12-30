@@ -271,11 +271,6 @@ icons! {
 }
 
 impl Icon {
-    /// The icon at `path` ([`Self::path`]).
-    pub fn at(path: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|icon| icon.path() == path)
-    }
-
     /// The character a terminal shows for it.
     pub fn glyph(self) -> &'static str {
         GLYPHS.get(self.name()).copied().unwrap_or("?")

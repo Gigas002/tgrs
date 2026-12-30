@@ -7,8 +7,9 @@ use gpui_component::{
     menu::PopupMenuItem,
 };
 
-use crate::tokens::{
-    Control, Face, Lettered, NightPalette as P, Outlined, Size, Style, Typeface, clear,
+use crate::{
+    icons,
+    tokens::{Control, Face, Lettered, NightPalette as P, Outlined, Size, Style, Typeface, clear},
 };
 
 /// Width and height of the icon in an [`icon_button`].
@@ -30,7 +31,7 @@ pub enum ButtonKind {
 /// `path`'s SVG in `color`.
 pub fn icon(path: &'static str, size: f32, color: Rgba) -> gpui::Svg {
     svg()
-        .path(path)
+        .path(icons::drawn(path))
         .size(px(size))
         .flex_shrink_0()
         .text_color(color)

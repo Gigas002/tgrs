@@ -1,12 +1,15 @@
-//! Fills the design system in with the theme and the system's fonts.
+//! Fills the design system in with the theme, the icons and the system's fonts.
 
 use std::collections::HashMap;
 
-use gpui::{App, Pixels, Window, px, rgba};
+use gpui::{App, Pixels, SvgRenderer, Window, px, rgba};
 use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields};
-use tgrs_assets::fonts::Fonts;
-use tgrs_gpui_ui::tokens::{
-    Control, Face, Form, NightPalette, Size, Style, Typeface, install_fallback, install_theme,
+use tgrs_assets::{Icon, fonts::Fonts};
+use tgrs_gpui_ui::{
+    icons::install_icons,
+    tokens::{
+        Control, Face, Form, NightPalette, Size, Style, Typeface, install_fallback, install_theme,
+    },
 };
 
 #[cfg(test)]
@@ -56,10 +59,19 @@ fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
     form.install();
 }
 
+/// The icons of `theme` from now on; `renderer` tells which can be drawn.
+fn install_drawings(theme: &Theme, renderer: &SvgRenderer) {
+    let icons = Icon::ALL
+        .iter()
+        .map(|icon| (icon.path(), theme.icons.svg(*icon)));
+    install_icons(icons, |svg| renderer.parse_svg(svg.as_bytes()).is_ok());
+}
+
 /// Draws with `theme` from now on. Has to run after `gpui_component::init`.
 pub fn install(theme: &Theme, cx: &mut App) {
     let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
     install_tokens(theme, &mut fonts);
+    install_drawings(theme, &cx.svg_renderer());
     install_fallback(fonts.families().into_iter().skip(1).collect());
     install_theme(
         fonts.text().unwrap_or_default(),

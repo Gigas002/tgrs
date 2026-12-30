@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
+use gpui::AssetSource;
 use tgrs_app::theme::{FILE_NAME, load};
+use tgrs_gpui_ui::icons::Icons;
 
 use super::*;
 
@@ -30,4 +34,14 @@ fn another_theme_replaces_the_tokens_and_the_text_size() {
         text_size: Some(px(16.0)),
     };
     assert_eq!(Form::get(), form);
+}
+
+#[test]
+fn every_icon_can_be_drawn() {
+    let renderer = SvgRenderer::new(Arc::new(Icons));
+    install_drawings(&Theme::default(), &renderer);
+    for icon in Icon::ALL {
+        let svg = Icons.load(&format!("{}?0", icon.path())).unwrap();
+        assert_eq!(svg.as_deref(), Some(icon.svg().as_bytes()), "{icon:?}");
+    }
 }
