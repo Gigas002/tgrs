@@ -520,7 +520,7 @@ spinner = "breathing"    # the ring's length changes while it turns; or "steady"
 - [x] 31.2 `[motion]`: the pages slide, the ring's length changes.
 - [x] 31.3 `#86` The code in cells, the password's and the name's page.
 - [x] 31.4 `#87` Settings before signing in: what works without an account.
-- [ ] 31.5 `[sign_in]`, `[forms]` and `[qr]` in GPUI, then in Xilem.
+- [x] 31.5 `[sign_in]`, `[forms]` and `[qr]` in GPUI, then in Xilem.
 
 ### M32. True 1:1 look: the main window (`feat/m9-ui-parity`, `#88`-`#105`)
 

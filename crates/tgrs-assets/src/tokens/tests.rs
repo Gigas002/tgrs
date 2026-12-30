@@ -178,14 +178,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "toast.",
                 "unreadBar.",
             ];
-            let last = ["field.cell", "field.error", "signIn.", "surface.dim"];
-            let missing = match design {
-                "tgrs-rune-ui" => [].as_slice(),
-                "tgrs-gpui-ui" => &[later.as_slice()],
-                _ => &[later.as_slice(), &last],
-            };
-            let mut missing = missing.iter().flat_map(|names| names.iter());
-            if missing.any(|name_of| name.starts_with(name_of)) {
+            if design != "tgrs-rune-ui" && later.iter().any(|of| name.starts_with(of)) {
                 continue;
             }
             // The compact mode's are chosen by `Tokens::size`

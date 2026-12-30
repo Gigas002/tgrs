@@ -55,12 +55,8 @@ use xilem::{
     },
 };
 
-use super::{Any, across, buttons::buttons, status_toast};
+use super::{Any, across, act, buttons::buttons, status_toast};
 use crate::state::AppState;
-
-fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
-    move |s: &mut AppState| s.dispatch(action.clone())
-}
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let Some(vm) = state.session.chat_vm(state.at_bottom) else {
@@ -387,6 +383,7 @@ fn message_view(
                     chat_id,
                     message_id: mid,
                 }),
+                AreaEvent::Hover(_) => return,
             });
         },
     )
@@ -413,6 +410,7 @@ fn body_text(m: &MessageVm) -> MessageText {
                 link: style.link,
                 mention: style.mention,
                 hidden: style.spoiler && !m.spoiler_revealed,
+                ..StyledRun::default()
             }
         })
         .collect();
@@ -424,15 +422,8 @@ fn body_text(m: &MessageVm) -> MessageText {
         text.push_str(&block.code);
         runs.push(StyledRun {
             range: start..text.len(),
-            bold: false,
-            italic: false,
-            underline: false,
-            strikethrough: false,
-            dim: false,
             code: true,
-            link: false,
-            mention: false,
-            hidden: false,
+            ..StyledRun::default()
         });
     }
     for bq in &m.blockquotes {
@@ -443,15 +434,8 @@ fn body_text(m: &MessageVm) -> MessageText {
         text.push_str(&bq.text);
         runs.push(StyledRun {
             range: start..text.len(),
-            bold: false,
-            italic: false,
-            underline: false,
-            strikethrough: false,
             dim: true,
-            code: false,
-            link: false,
-            mention: false,
-            hidden: false,
+            ..StyledRun::default()
         });
     }
     MessageText {

@@ -482,12 +482,12 @@
 #   border = "accent.primary"
 #   border_width = 1
 
-# The screens to sign in with (tgrs-rune and tgrs-gpui).
+# The screens to sign in with.
 # [sign_in]
 # card (in the middle of the window) or page (all over it, with Telegram Desktop's words, and
 # its way back from the phone number: to the QR code, then to the start page).
 # layout = "card"
-# The form's width; without it 420 on the card and 300 on the page.
+# The form's width; without it 420 on the card (440 in tgrs-xilem) and 300 on the page.
 #   width = 420
 # A colored cover at the top of the start page, with tgrs's mark.
 # cover = false

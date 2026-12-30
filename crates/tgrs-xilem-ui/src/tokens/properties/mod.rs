@@ -7,8 +7,8 @@ use xilem::{
         core::{DefaultProperties, PropertySet, PropertyStack, Selector},
         layout::Length,
         properties::{
-            Background, BorderColor, BorderWidth, CaretColor, ContentColor, CornerRadius,
-            PlaceholderColor, SelectionColor,
+            Background, BorderColor, BorderWidth, CaretColor, ContentColor, CornerRadius, Padding,
+            PlaceholderColor, SelectionColor, types::Gradient,
         },
         theme::default_property_set,
         widgets::{Button, Label, Prose, TextArea, TextInput},
@@ -19,6 +19,7 @@ use super::{
     control::{Control, Style, sides},
     theme::Theme,
 };
+use crate::atoms::button::{LINK_LINE, link_face};
 
 /// The look of a button.
 #[derive(Debug, Clone, Copy)]
@@ -76,7 +77,7 @@ impl Look {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 16] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 20] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -121,6 +122,19 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 16] {
                 .filled([p.button, p.button_hover, p.button_hover])
                 .themed(style(Control::Button).shape()),
         ),
+        (
+            "button-wide",
+            Look::new([0.0; 2], round).filled([p.button, p.button_hover, p.button_hover]),
+        ),
+        (
+            "button-quiet",
+            Look::new([15.0, 0.0], round).filled([clear, p.surface_elevated, p.surface_elevated]),
+        ),
+        ("select", Look::new([0.0; 2], 0.0)),
+        (
+            "country",
+            Look::new([22.0, 0.0], 0.0).filled([clear, p.surface_elevated, p.surface_elevated]),
+        ),
         ("chip", chip.filled(raised).themed(style(Control::Chip))),
         (
             "chip-active",
@@ -164,6 +178,26 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 16] {
     ]
 }
 
+/// A gradient from the top to the bottom.
+pub(crate) fn down(stops: &[(f32, Color)]) -> Gradient {
+    // Masonry says that an angle of 0 is upwards, but draws it like this
+    Gradient::new_linear(0.0).with_stops(stops)
+}
+
+/// The line under a link, as what is behind it: Masonry has no border for one side.
+fn underline(theme: &Theme) -> Background {
+    let line = f64::from(link_face(theme).line.unwrap_or_default());
+    let from = (line / (line + LINK_LINE)) as f32;
+    let color = theme.palette.accent_text;
+    let stops = [
+        (0.0, Color::TRANSPARENT),
+        (from, Color::TRANSPARENT),
+        (from, color),
+        (1.0, color),
+    ];
+    Background::Gradient(down(&stops))
+}
+
 /// What Masonry's widgets look like with `theme`. It knows by itself what is under the
 /// pointer, so the views needn't be built again when that changes.
 pub fn default_properties(theme: Theme) -> DefaultProperties {
@@ -201,6 +235,15 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
         buttons.push_layer(hovered(of()), fill(under_pointer));
         buttons.push_layer(active(of()), fill(pressed));
     }
+    let bare = || Selector::classes(&["link"]);
+    let around = PropertySet::one(fill(Color::TRANSPARENT))
+        .with(Padding::bottom(Length::px(LINK_LINE)))
+        .with(CornerRadius {
+            radius: Length::ZERO,
+        });
+    buttons.push_layer(bare(), around);
+    buttons.push_layer(hovered(bare()), underline(&theme));
+    buttons.push_layer(active(bare()), underline(&theme));
     properties.insert_stack::<Button>(buttons);
 
     let input = theme.controls.get(Control::Input);

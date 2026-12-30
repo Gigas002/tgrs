@@ -1043,3 +1043,12 @@ selection and a long password's end are where they belong, with no code of ours.
 dots over a text of no color, which only fit letters of one width; a text box of our own.
 **Cost**: unlike in `tgrs-rune` and `tgrs-gpui`, a password can still be copied out of the field,
 and a screen reader is given its text.
+
+## 2026-12-31 `tgrs-xilem` draws SVGs as lines and areas (`#81`)
+
+**Decision**: icons, QR codes and the clouds of the start page are drawn by a widget of
+`tgrs-xilem-ui` (`icons::drawing`) that gives Masonry the paths of an SVG. **Why**: Masonry's
+own SVG widget is a picture with one pixel for each logical one, which is blurry on every screen
+that has more. **Alternatives**: that widget with a picture of twice the size, which takes
+four times the memory and is only right for one scale. **Cost**: gradients, pictures and masks in
+an SVG aren't drawn; only a theme's `logo` can have them, and it keeps Masonry's widget.

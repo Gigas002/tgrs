@@ -26,6 +26,8 @@ use xilem::{
 pub struct Drawing {
     size: Size,
     shapes: Vec<Shape>,
+    /// Some of them are only seen in part.
+    clipped: bool,
 }
 
 /// A line or an area of a [`Drawing`].
@@ -51,15 +53,26 @@ impl Drawing {
         let size = tree.size();
         let mut shapes = Vec::new();
         add_group(tree.root(), 1.0, &mut shapes);
+        let seen = tree.root().abs_stroke_bounding_box();
+        let clipped = seen.left() < 0.0
+            || seen.top() < 0.0
+            || seen.right() > size.width()
+            || seen.bottom() > size.height();
         Some(Self {
             size: Size::new(size.width().into(), size.height().into()),
             shapes,
+            clipped,
         })
     }
 
     /// Its own width and height.
     pub fn size(&self) -> Size {
         self.size
+    }
+
+    /// How many lines and areas it has.
+    pub fn shapes(&self) -> usize {
+        self.shapes.len()
     }
 }
 
@@ -181,6 +194,9 @@ impl Widget for DrawingWidget {
         let scale = (area.width / own.width).min(area.height / own.height);
         let corner = Vec2::new(area.width, area.height) - own.to_vec2() * scale;
         let whole = Affine::scale(scale).then_translate(corner / 2.0);
+        if self.drawing.clipped {
+            painter.push_fill_clip(whole.transform_rect_bbox(own.to_rect()));
+        }
         for shape in &self.drawing.shapes {
             let place = whole * shape.place;
             match &shape.brush {
@@ -193,6 +209,9 @@ impl Widget for DrawingWidget {
                     line.transform(place).draw();
                 }
             }
+        }
+        if self.drawing.clipped {
+            painter.pop_clip();
         }
     }
 
@@ -261,7 +280,7 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for DrawingVi
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
-        if !Arc::ptr_eq(&self.drawing, &prev.drawing) {
+        if !Arc::ptr_eq(&self.drawing, &prev.drawing) && self.drawing != prev.drawing {
             element.widget.drawing = Arc::clone(&self.drawing);
             element.ctx.request_render();
         }

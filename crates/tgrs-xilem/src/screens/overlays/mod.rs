@@ -31,7 +31,7 @@ use tgrs_xilem_ui::{
     tokens::{Control, Theme},
 };
 use xilem::{
-    Color, WidgetView,
+    WidgetView,
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{
@@ -43,12 +43,8 @@ use xilem::{
     view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box, zstack},
 };
 
-use super::{Any, fields::text_field, qr};
+use super::{Any, act, fields::text_field, qr};
 use crate::state::AppState;
-
-fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
-    move |s: &mut AppState| s.dispatch(action.clone())
-}
 
 /// The panel's paddings and its scrollbar.
 const AROUND: f64 = 40.0;
@@ -176,16 +172,22 @@ pub fn modal_overlay(state: &mut AppState) -> Option<Any> {
     }
     let theme = state.theme;
     let drawer = state.session.drawer_vm()?;
+    // Before somebody is signed in, a box is only as high as what is in it
+    let height = if state.session.auth.is_ready() {
+        Length::px(540.0).into()
+    } else {
+        Dim::MaxContent
+    };
     let card = keep_clicks(
         sized_box(drawer_panel(state, drawer, 420.0, theme))
-            .dims((Length::px(440.0), Length::px(540.0)))
+            .dims((Length::px(440.0), height))
             .background_color(theme.palette.surface)
             .corner_radius(Length::px(12.0)),
     );
     let backdrop = pointer_area(
         sized_box(label(""))
             .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
-            .background_color(Color::from_rgba8(0, 0, 0, 140)),
+            .background_color(theme.palette.dim),
         |s: &mut AppState, event| {
             if matches!(event, AreaEvent::Press { .. }) {
                 s.dispatch(Action::CloseOverlay);

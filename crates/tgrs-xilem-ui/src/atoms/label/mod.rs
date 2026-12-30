@@ -1,8 +1,8 @@
 //! Typography label atoms (heading and muted secondary labels).
 
 use xilem::{
-    FontWeight, WidgetView,
-    masonry::{core::ArcStr, properties::LineBreaking},
+    Color, FontWeight, TextAlign, WidgetView,
+    masonry::{core::ArcStr, layout::Dim, parley::LineHeight, properties::LineBreaking},
     style::Style,
     view::{self, Label},
 };
@@ -16,10 +16,27 @@ pub fn label(text: impl Into<ArcStr>) -> Label {
 
 /// Text in `face`.
 pub fn lettered(text: impl Into<ArcStr>, face: Face) -> Label {
-    view::label(text)
+    let label = view::label(text)
         .font(face.family())
         .text_size(face.size)
-        .weight(face.weight)
+        .weight(face.weight);
+    match face.line {
+        Some(line) => label.line_height(LineHeight::Absolute(line)),
+        None => label,
+    }
+}
+
+/// `words` in `face`, in as many lines as they need and all the width there is.
+pub fn paragraph<State: 'static>(
+    words: &str,
+    face: Face,
+    color: Color,
+    align: TextAlign,
+) -> impl WidgetView<State> + use<State> {
+    let words = lettered(words, face).text_alignment(align).color(color);
+    words
+        .line_break_mode(LineBreaking::WordWrap)
+        .width(Dim::Stretch)
 }
 
 /// The title of a panel.

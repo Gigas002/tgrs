@@ -13,6 +13,8 @@ pub struct Face {
     pub size: f32,
     /// How bold it is.
     pub weight: FontWeight,
+    /// The height of its lines; `None` for the font's own.
+    pub line: Option<f32>,
 }
 
 impl Face {
@@ -23,6 +25,7 @@ impl Face {
             own: family.map(kept),
             size,
             weight: FontWeight::NORMAL,
+            line: None,
         };
         if bold { face.bold() } else { face }
     }
@@ -40,6 +43,15 @@ impl Face {
     #[must_use]
     pub const fn sized(self, size: f32) -> Self {
         Self { size, ..self }
+    }
+
+    /// The same font in lines `line` high.
+    #[must_use]
+    pub const fn in_lines(self, line: f32) -> Self {
+        Self {
+            line: Some(line),
+            ..self
+        }
     }
 
     /// The families it is drawn with, the first that has a character first.

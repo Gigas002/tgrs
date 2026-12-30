@@ -10,7 +10,7 @@ mod qr;
 pub mod sidebar;
 
 use tgrs_app::{
-    session::view_model::layout::ToastAt,
+    session::{Action, view_model::layout::ToastAt},
     theme::panels::{Panel, Side},
 };
 use tgrs_xilem_ui::{
@@ -29,7 +29,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, ZStackExt, flex_col, flex_row, sized_box, task, zstack},
+    view::{FlexExt, ZStackExt, flex_col, flex_row, resize_observer, sized_box, task, zstack},
 };
 
 use crate::{
@@ -39,6 +39,11 @@ use crate::{
 
 /// A view of any kind.
 type Any = Box<xilem::AnyWidgetView<AppState>>;
+
+/// What a press does: `action`.
+fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
+    move |state: &mut AppState| state.dispatch(action.clone())
+}
 
 /// `view` as a panel `size` wide at the left or right `side` of the window, with a line to
 /// the rest of it.
@@ -92,13 +97,10 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let body: Box<xilem::AnyWidgetView<AppState>> = if state.session.auth.is_ready() {
         main_workspace(state, theme).boxed()
     } else {
-        auth::auth_screen(state, theme).boxed()
+        auth::auth_screen(state).boxed()
     };
-    let modal = if state.session.auth.is_ready() {
-        overlays::modal_overlay(state)
-    } else {
-        None
-    };
+    let countries = auth::countries::country_box(state);
+    let modal = overlays::modal_overlay(state);
     let panels = &state.settings.theme.panels;
     let place = panels.get(Panel::Status);
     let status = state.session.status_shown(panels).map(|status| {
@@ -117,8 +119,9 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let toast = status_toast(state, ToastAt::Window, theme);
     let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
     let middle = status_toast(state, ToastAt::Middle, theme);
-    let layered = zstack((main_col, modal, toast, middle));
-    let ui = focus_scope(layered);
+    let layered = zstack((main_col, countries, modal, toast, middle));
+    let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
+    let ui = focus_scope(sized);
     xilem::core::fork(ui, backend_task)
 }
 

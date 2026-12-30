@@ -1,7 +1,8 @@
 use tgrs_app::{
-    bridge::{AuthAnswer, AuthPrompt, BackendCommand},
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
     session::Action,
 };
+use tgrs_client::{ConnectionState, LoginDetails};
 
 use xilem::masonry::kurbo::Point;
 
@@ -126,4 +127,93 @@ fn a_code_is_sharp_on_a_dense_screen() {
     let gray = |pixel: &u8| (0x40..0xe0).contains(pixel);
     assert!(row.contains(&0xff) && row.iter().any(|pixel| *pixel < 0x40));
     assert!(!row.windows(2).any(|two| two.iter().all(gray)), "{row:?}");
+}
+
+/// The window that asks `prompt` with Telegram Desktop's look.
+fn like_theirs(prompt: AuthPrompt) -> Window {
+    let mut window = Window::signing_in(prompt);
+    window.theme_is("base = \"tdesktop\"");
+    window
+}
+
+#[test]
+fn on_a_page_the_main_button_is_always_as_far_down() {
+    // A step begins 197 under the top of the window, and 26 more under the cover
+    for (prompt, button, top) in [
+        (AuthPrompt::Login, "Start Messaging", 223.0),
+        (AuthPrompt::EmailAddress, "Next", 197.0),
+        (AuthPrompt::Password, "Submit", 197.0),
+        (AuthPrompt::Registration, "Sign Up", 197.0),
+    ] {
+        let window = like_theirs(prompt);
+        let place = window.place(button).unwrap().center();
+        let middle = Point::new(640.0, top + 266.0 + 21.0);
+        assert!((place - middle).hypot() < 1.0, "{button}: {place}");
+    }
+}
+
+#[test]
+fn a_page_says_everything_in_the_window() {
+    for prompt in [AuthPrompt::Login, code(), AuthPrompt::Code] {
+        let window = like_theirs(prompt);
+        for (text, place) in window.texts() {
+            assert!(place.x0 >= 0.0 && place.x1 <= 1280.0, "{text}: {place}");
+            assert!(place.y0 >= 0.0 && place.y1 <= 800.0, "{text}: {place}");
+        }
+    }
+}
+
+#[test]
+fn a_press_beside_the_countries_closes_them() {
+    let mut window = like_theirs(AuthPrompt::Login);
+    window.act(Action::AuthUsePhone);
+    assert!(window.place("Select Country").is_none());
+    window.clicks("USA");
+    assert!(window.place("Select Country").is_some());
+    window.types("andor");
+    assert!(window.place("Andorra").is_some());
+    window.clicks_at(Point::new(100.0, 700.0));
+    assert!(window.place("Select Country").is_none());
+    assert!(!window.state.session.auth.country_picker_open);
+}
+
+#[test]
+fn a_country_has_its_code_in_a_field_of_its_own() {
+    let mut window = like_theirs(AuthPrompt::Login);
+    window.act(Action::AuthUsePhone);
+    window.clicks("USA");
+    window.types("andor");
+    window.clicks("Andorra");
+    window.types("312345");
+    let auth = &window.state.session.auth;
+    assert_eq!((&*auth.calling_code, &*auth.input), ("+376", "31 23 45"));
+    // Where the first field begins is the country's, too
+    let (code, number) = (window.place("+376"), window.place("31 23 45"));
+    assert!(code.unwrap().x1 <= number.unwrap().x0);
+}
+
+#[test]
+fn settings_can_be_opened_before_signing_in() {
+    let mut window = like_theirs(code());
+    window.clicks("SETTINGS");
+    assert!(window.place("Connection type").is_some());
+    // All around the box the window is darker
+    window.clicks_at(Point::new(100.0, 700.0));
+    assert!(window.place("Connection type").is_none());
+}
+
+#[test]
+fn only_who_points_at_the_corner_reads_that_it_connects() {
+    let mut window = like_theirs(AuthPrompt::Connecting);
+    let needed = BackendEvent::SignInNeeded(LoginDetails::default());
+    window.act(Action::Backend(needed));
+    let connecting = BackendEvent::ConnectionState(ConnectionState::Connecting);
+    window.act(Action::Backend(connecting));
+    let words = window.state.session.connection_banner().unwrap();
+    assert!(window.place("Start Messaging").is_some());
+    assert!(window.place(words).is_none());
+    window.points_at(Point::new(22.0, 778.0));
+    assert!(window.place(words).is_some());
+    window.points_at(Point::new(600.0, 600.0));
+    assert!(window.place(words).is_none());
 }

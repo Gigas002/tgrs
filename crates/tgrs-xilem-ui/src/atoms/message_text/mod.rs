@@ -3,7 +3,7 @@
 use std::{any::TypeId, marker::PhantomData, ops::Range};
 
 use xilem::{
-    Color, FontWeight, Pod, ViewCtx,
+    Color, FontWeight, Pod, ViewCtx, WidgetView,
     core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
     masonry::{
         accesskit::{Node, Role},
@@ -15,9 +15,10 @@ use xilem::{
         },
         imaging::Painter,
         kurbo::{Affine, Axis, Point, Rect, Size},
-        layout::{LenReq, Length},
-        parley::{Affinity, Cursor, Layout, Selection, style::FontStyle},
+        layout::{Dim, LenReq, Length},
+        parley::{Affinity, Cursor, Layout, LineHeight, Selection, style::FontStyle},
     },
+    style::Style,
 };
 
 use crate::tokens::{Face, Theme};
@@ -38,6 +39,8 @@ pub struct StyledRun {
     pub range: Range<usize>,
     /// Bold.
     pub bold: bool,
+    /// As bold as a title.
+    pub strong: bool,
     /// Italic.
     pub italic: bool,
     /// Underlined.
@@ -97,6 +100,8 @@ pub struct MessageTextWidget {
     width: f32,
     /// The byte the last drag was reported for.
     dragged_to: Option<usize>,
+    /// The mouse does nothing on it.
+    still: bool,
 }
 
 impl MessageTextWidget {
@@ -108,6 +113,7 @@ impl MessageTextWidget {
             wrapped_at: None,
             width: 0.0,
             dragged_to: None,
+            still: false,
         }
     }
 
@@ -138,6 +144,9 @@ impl MessageTextWidget {
             builder.push_default(StyleProperty::FontFamily(face.family()));
             builder.push_default(StyleProperty::FontSize(face.size));
             builder.push_default(StyleProperty::FontWeight(face.weight));
+            if let Some(line) = face.line {
+                builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(line)));
+            }
             builder.push_default(StyleProperty::Brush(TEXT));
             for run in &content.runs {
                 for style in styles(run, theme.faces.code) {
@@ -179,6 +188,8 @@ fn styles(run: &StyledRun, code: Face) -> Vec<StyleProperty> {
         Some(StyleProperty::Brush(brush)),
         run.bold
             .then_some(StyleProperty::FontWeight(FontWeight::BOLD)),
+        run.strong
+            .then_some(StyleProperty::FontWeight(FontWeight::SEMI_BOLD)),
         run.italic
             .then_some(StyleProperty::FontStyle(FontStyle::Italic)),
         run.code.then(|| StyleProperty::FontFamily(code.family())),
@@ -194,6 +205,10 @@ fn styles(run: &StyledRun, code: Face) -> Vec<StyleProperty> {
 
 impl Widget for MessageTextWidget {
     type Action = TextEvent;
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        !self.still
+    }
 
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
 
@@ -352,6 +367,7 @@ pub struct MessageTextView<F, State, Action> {
     content: MessageText,
     theme: Theme,
     on_event: F,
+    still: bool,
     phantom: PhantomData<fn() -> (State, Action)>,
 }
 
@@ -368,8 +384,38 @@ where
         content,
         theme,
         on_event,
+        still: false,
         phantom: PhantomData,
     }
+}
+
+/// `words` in `face`, the first `part` of them like that bold. They can't be selected.
+pub fn partly_strong<State: 'static>(
+    words: &str,
+    part: &str,
+    (face, color): (Face, Color),
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let part = Some(part).filter(|part| !part.is_empty());
+    let at = part.and_then(|part| Some((words.find(part)?, part.len())));
+    let strong = at.map(|(at, len)| StyledRun {
+        range: at..at + len,
+        strong: true,
+        ..StyledRun::default()
+    });
+    let content = MessageText {
+        text: words.into(),
+        runs: strong.into_iter().collect(),
+        selection: None,
+    };
+    let mut theme = theme;
+    (theme.faces.message, theme.palette.text_primary) = (face, color);
+    let words = message_text(content, theme, |_: &mut State, _| ());
+    MessageTextView {
+        still: true,
+        ..words
+    }
+    .width(Dim::Stretch)
 }
 
 impl<F, State: 'static, Action> ViewMarker for MessageTextView<F, State, Action> {}
@@ -384,7 +430,8 @@ where
     type ViewState = ();
 
     fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
-        let widget = MessageTextWidget::new(self.content.clone(), self.theme);
+        let mut widget = MessageTextWidget::new(self.content.clone(), self.theme);
+        widget.still = self.still;
         (ctx.with_action_widget(|ctx| ctx.create_pod(widget)), ())
     }
 

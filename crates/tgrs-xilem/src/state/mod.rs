@@ -25,7 +25,7 @@ use tgrs_xilem_ui::{atoms::picture::Logo, icons::Drawing, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{
     ImageBrush, WindowId,
-    masonry::{core::DefaultProperties, parley::FontContext},
+    masonry::{core::DefaultProperties, kurbo::Size, parley::FontContext},
 };
 
 use crate::theme::{Look, look};
@@ -35,7 +35,7 @@ const PREVIEWS: (usize, usize) = (32, 12);
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// What of `theme.toml` it draws that the session has to know.
-const PARTS: &[Part] = &[Part::Qr];
+const PARTS: &[Part] = &[Part::SignIn, Part::Qr];
 
 /// What a key press found on its way to the text boxes.
 #[derive(Debug)]
@@ -122,6 +122,8 @@ pub struct AppState {
     pub session: Session,
     /// The window.
     pub window: WindowId,
+    /// The size of what is drawn in it.
+    pub size: Size,
     /// The window is open.
     pub running: bool,
     /// The channels of the backend task, taken when it starts.
@@ -142,6 +144,10 @@ pub struct AppState {
     pub caret: Option<usize>,
     /// The password that is typed can be read.
     pub show_secret: bool,
+    /// The cell of a code that the next digit goes to, if there are digits in those before it.
+    pub code_at: usize,
+    /// The pointer is over what tells of the connection while somebody signs in.
+    pub connection_pointed: bool,
     /// Where the fonts of a theme go.
     fonts: Sender<FontContext>,
     tx: UnboundedSender<Outgoing>,
@@ -180,12 +186,14 @@ impl AppState {
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
         let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
         let session = Session::new(store, config, Arc::new(SystemClock));
+        let size = Size::new(settings.gui.window_width, settings.gui.window_height);
         let state = Self {
             settings,
             theme: look.theme,
             properties: look.properties,
             session,
             window: WindowId::next(),
+            size,
             running: true,
             backend: Some(BackendChannels {
                 requests,
@@ -202,6 +210,8 @@ impl AppState {
             focused: None,
             caret: None,
             show_secret: false,
+            code_at: 0,
+            connection_pointed: false,
             fonts,
             tx,
             previews: HashMap::new(),

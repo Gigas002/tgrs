@@ -1,134 +1,206 @@
-//! The multi-step sign-in screen, drawn from the session's
-//! [`AuthVm`](tgrs_app::session::view_model::auth::AuthVm).
+//! The screens to sign in with (start page, QR code, phone number with countries, codes,
+//! password, registration), drawn from the session's [`AuthVm`]. The theme's `[sign_in]` says
+//! where the parts are and which they are; here are those that every layout has.
 
-use tgrs_app::session::{
-    Action, Input,
-    view_model::auth::{AuthVm, CountryPickerVm},
+mod card;
+mod cells;
+pub(super) mod countries;
+mod page;
+
+use tgrs_app::{
+    session::{
+        Action, Input, Open,
+        overlay::SettingsPage,
+        view_model::auth::{AuthVm, CountryPickerVm},
+    },
+    theme::sign_in::Layout,
 };
 use tgrs_assets::Icon;
+use tgrs_client::ConnectionState;
+use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
-        button::{svg_icon_button, text_button},
-        label::{breakable, heading_label, label, muted_paragraph},
-        text_box::Look,
+        button::{dialog_button, link, svg_icon_button, text_button, wide_button},
+        label::label,
+        spinner::waiting,
+        text_box::{Look, select},
     },
     icons::svg_icon,
-    tokens::Theme,
+    molecules::cover::cover,
+    pointer_area::{AreaEvent, pointer_area},
 };
 use xilem::{
     WidgetView,
     masonry::{
-        layout::{Dim, Length},
-        properties::{
-            LineBreaking, Padding,
-            types::{CrossAxisAlignment, MainAxisAlignment},
-        },
+        layout::{Dim, Length, UnitPoint},
+        properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_col, flex_row, portal, sized_box},
+    view::{FlexExt, ZStackExt, flex_col, flex_row, sized_box, zstack},
 };
 
-use super::{Any, fields::text_field, qr};
+use super::{Any, act, fields::text_field, qr};
 use crate::state::AppState;
 
-pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {
+/// What is shown until somebody is signed in.
+pub fn auth_screen(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let vm = state.session.auth_vm();
-    let qr = vm
-        .qr
-        .as_ref()
-        .map(|code| (qr::code(state, Some(code)), code.link().to_owned()));
-    let field = main_field(state, &vm);
-    let second = vm.show_secondary.then(|| {
-        text_field(
-            state,
-            Input::AuthSecondary,
-            vm.secondary_placeholder,
-            Look::Field,
-        )
-    });
-
-    let header = flex_row((
-        vm.can_go_back.then(|| {
-            svg_icon_button(Icon::Back.svg(), false, theme, |s: &mut AppState| {
-                s.dispatch(Action::AuthBack);
-            })
-        }),
-        heading_label(vm.title, theme),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(theme.spacing.sm));
-
-    let country_view = vm.country.map(|country| country_picker(country, state));
-
-    let card = flex_col((
-        header,
-        muted_paragraph(vm.hint, theme),
-        vm.error.map(|err| {
-            label(err)
-                .text_size(theme.typography.small)
-                .color(theme.palette.danger)
-                .line_break_mode(LineBreaking::WordWrap)
-        }),
-        vm.welcome.then(|| {
-            text_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
-                s.dispatch(Action::AuthStart);
-            })
-        }),
-        qr.map(|(code, link)| {
-            flex_col((
-                flex_row((code,))
-                    .main_axis_alignment(MainAxisAlignment::Center)
-                    .width(Dim::Stretch),
-                muted_paragraph(breakable(&link), theme),
-            ))
-            .cross_axis_alignment(CrossAxisAlignment::Center)
-            .gap(Length::px(theme.spacing.sm))
-            .width(Dim::Stretch)
-        }),
-        vm.phone_button.map(|text| {
-            text_button(text.to_owned(), false, theme, |s: &mut AppState| {
-                s.dispatch(Action::AuthUsePhone);
-            })
-        }),
-        country_view,
-        field,
-        second,
-        vm.show_input.then(|| {
-            flex_row((
-                text_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
-                    s.dispatch(Action::SubmitAuth);
-                }),
-                vm.qr_button.map(|text| {
-                    text_button(text.to_owned(), false, theme, |s: &mut AppState| {
-                        s.dispatch(Action::UseQrLogin);
-                    })
-                }),
-                vm.resend_button.map(|text| {
-                    text_button(text.to_owned(), false, theme, |s: &mut AppState| {
-                        s.dispatch(Action::ResendCode);
-                    })
-                }),
-            ))
-            .gap(Length::px(theme.spacing.sm))
-        }),
-        muted_paragraph(vm.notice.to_owned(), theme),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Start)
-    .gap(Length::px(theme.spacing.md))
-    .padding(Length::px(24.0))
-    .background_color(theme.palette.surface)
-    .corner_radius(Length::px(theme.spacing.radius));
-
-    // A row settles how wide the card is before it asks how high it gets; a column would
-    // measure its text for the width of the window
-    let card = sized_box(card).dims((Length::px(440.0), Dim::MaxContent));
-    flex_row((card,))
-        .main_axis_alignment(MainAxisAlignment::Center)
-        .cross_axis_alignment(CrossAxisAlignment::Center)
+    let cover = start_cover(state, &vm);
+    let settings = settings_button(state, &vm);
+    let settings = settings.map(|button| button.alignment(UnitPoint::TOP_RIGHT));
+    let corner = connection_corner(state);
+    let corner = corner.map(|corner| corner.alignment(UnitPoint::BOTTOM_LEFT));
+    let screen = match state.settings.theme.sign_in.layout {
+        Layout::Card => card::card(state, vm, cover),
+        Layout::Page => page::page(state, vm, cover),
+    };
+    zstack((screen, settings, corner))
 }
 
-/// What the step is there to type in, if anything.
-fn main_field(state: &AppState, vm: &AuthVm) -> Option<Any> {
+/// The button at the top right for what can be set without an account.
+fn settings_button(state: &AppState, vm: &AuthVm) -> Option<Any> {
+    /// From the edges of the window.
+    const SPACE: f64 = 10.0;
+
+    let is_first = vm.welcome || vm.connecting;
+    (state.settings.theme.sign_in.settings && !is_first).then(|| {
+        let open = act(Action::Open(Open::Settings(SettingsPage::SignedOut)));
+        let button = dialog_button(&t!("drawer-settings").to_uppercase(), state.theme, open);
+        let button = sized_box(button).padding(Length::px(SPACE));
+        button.boxed()
+    })
+}
+
+/// The top of the start page.
+fn start_cover(state: &AppState, vm: &AuthVm) -> Option<Any> {
+    /// Width of the mark.
+    const MARK: f64 = 104.0;
+    /// What the client is for: people and chats at the left, what they have at the right.
+    const ICONS: [[Icon; 4]; 2] = [
+        [
+            Icon::FolderGroups,
+            Icon::Emoji,
+            Icon::FolderChannels,
+            Icon::Attach,
+        ],
+        [Icon::Bell, Icon::Lock, Icon::Star, Icon::Topics],
+    ];
+    let style = &state.settings.theme.sign_in;
+    // Whoever only waits for the connection there is signed in
+    let starts = vm.welcome || (vm.connecting && !style.start_at_once);
+    (starts && style.cover).then(|| {
+        let theme = state.theme;
+        let own = || svg_icon(Icon::Mark.svg(), theme.palette.accent_fg, MARK).boxed();
+        let mark = qr::logo(state, MARK).unwrap_or_else(own);
+        let icons = ICONS.map(|side| side.map(Icon::svg));
+        cover(state.size.width, mark, icons, theme).boxed()
+    })
+}
+
+/// That there is no connection, in the corner, as Telegram Desktop has it: only waiting for a
+/// network is told in words, unless they point at it.
+fn connection_corner(state: &AppState) -> Option<Any> {
+    /// From the edges of the window.
+    const SPACE: f64 = 7.0;
+
+    if !state.settings.theme.sign_in.start_at_once {
+        return None;
+    }
+    let text = state.session.connection_banner()?;
+    let waits = state.session.connection_state == ConnectionState::WaitingForNetwork;
+    let told = (waits || state.connection_pointed).then_some(text);
+    let disc = waiting(told, state.theme);
+    let disc = pointer_area(disc, |state: &mut AppState, event| {
+        if let AreaEvent::Hover(over) = event {
+            state.connection_pointed = over;
+        }
+    });
+    let place = sized_box(disc.with_hover()).padding(Length::px(SPACE));
+    Some(place.boxed())
+}
+
+/// The code to sign in with, or the plate that waits for it.
+fn sign_in_code(state: &mut AppState, vm: &AuthVm) -> Option<Any> {
+    (vm.qr.is_some() || vm.qr_waits).then(|| qr::code(state, vm.qr.as_ref()))
+}
+
+/// To the step before.
+fn back_button(state: &AppState, vm: &AuthVm) -> Option<Any> {
+    vm.can_go_back.then(|| {
+        let back = act(Action::AuthBack);
+        svg_icon_button(Icon::Back.svg(), false, state.theme, back).boxed()
+    })
+}
+
+/// The button for what the step is there for.
+fn main_button(state: &AppState, vm: &AuthVm) -> Option<Any> {
+    let action = if vm.welcome {
+        Action::AuthStart
+    } else if vm.show_input {
+        Action::SubmitAuth
+    } else {
+        return None;
+    };
+    Some(if state.settings.theme.sign_in.wide_buttons {
+        wide_button(vm.submit, state.theme, act(action)).boxed()
+    } else {
+        text_button(vm.submit.to_owned(), true, state.theme, act(action)).boxed()
+    })
+}
+
+/// What else can be done.
+fn other_buttons(state: &AppState, vm: &AuthVm) -> Vec<Any> {
+    let button = |label: Option<&str>, action| Some(other_button(state, label?, action));
+    let phone = button(vm.phone_button, Action::AuthUsePhone);
+    let qr = button(vm.qr_button, Action::UseQrLogin);
+    [phone, qr].into_iter().flatten().collect()
+}
+
+/// The button to get a code another way.
+fn resend_button(state: &AppState, vm: &AuthVm) -> Option<Any> {
+    Some(other_button(state, vm.resend_button?, Action::ResendCode))
+}
+
+/// A button that isn't the main one, which is a link in some themes.
+fn other_button(state: &AppState, label: &str, action: Action) -> Any {
+    if state.settings.theme.sign_in.wide_buttons {
+        link(label, state.theme, act(action)).boxed()
+    } else {
+        text_button(label.to_owned(), false, state.theme, act(action)).boxed()
+    }
+}
+
+/// Everything to type in or to choose from.
+fn form(state: &AppState, vm: &AuthVm) -> Vec<Any> {
+    let mut form = Vec::new();
+    if let Some(country) = &vm.country {
+        form.push(country_picker(country, state));
+    }
+    if let Some(name) = vm.country.as_ref().and_then(|country| country.calling_code) {
+        /// Width of the calling code, and of the space after it.
+        const CODE: (f64, f64) = (64.0, 11.0);
+        let code = text_field(state, Input::AuthCallingCode, name, Look::Short);
+        let number = text_field(state, Input::Auth, vm.placeholder, Look::AfterShort);
+        let line = flex_row((code.width(Length::px(CODE.0)), number.flex(1.0)))
+            .cross_axis_alignment(CrossAxisAlignment::Start)
+            .gap(Length::px(CODE.1))
+            .width(Dim::Stretch);
+        form.push(line.boxed());
+    } else if let Some(vm_cells) = &vm.cells {
+        form.push(cells::code_cells(state, vm_cells, &vm.title));
+    } else if vm.show_input {
+        form.push(main_field(state, vm));
+    }
+    if vm.show_secondary {
+        let purpose = vm.secondary_placeholder;
+        let field = text_field(state, Input::AuthSecondary, purpose, Look::Field);
+        form.push(field);
+    }
+    form
+}
+
+/// What the step is there to type in.
+fn main_field(state: &AppState, vm: &AuthVm) -> Any {
     let reveal = state.settings.theme.forms.reveal;
     let look = if vm.secret {
         Look::Secret {
@@ -139,11 +211,9 @@ fn main_field(state: &AppState, vm: &AuthVm) -> Option<Any> {
     } else {
         Look::Field
     };
-    let field = vm
-        .show_input
-        .then(|| text_field(state, Input::Auth, vm.placeholder, look))?;
+    let field = text_field(state, Input::Auth, vm.placeholder, look);
     if !vm.secret || !reveal {
-        return Some(field);
+        return field;
     }
     let eye = if state.show_secret {
         Icon::EyeOff
@@ -153,78 +223,43 @@ fn main_field(state: &AppState, vm: &AuthVm) -> Option<Any> {
     let eye = svg_icon_button(eye.svg(), false, state.theme, |s: &mut AppState| {
         s.show_secret = !s.show_secret;
     });
-    let line = flex_row((field.flex(1.0), eye))
+    flex_row((field.flex(1.0), eye))
         .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(4.0));
-    Some(line.boxed())
+        .gap(Length::px(4.0))
+        .boxed()
 }
 
-fn country_picker(country: CountryPickerVm, state: &AppState) -> impl WidgetView<AppState> + use<> {
+/// The country that was chosen, which opens the others.
+fn country_picker(country: &CountryPickerVm, state: &AppState) -> Any {
     let theme = state.theme;
-    let list = country.open.then(|| {
-        let rows: Vec<_> = country
-            .matches
-            .into_iter()
-            .map(|row| {
-                let iso2 = row.iso2;
-                let check = row
-                    .selected
-                    .then(|| svg_icon(theme.icons.check, theme.palette.accent_text, 14.0));
-                button(
-                    flex_row((
-                        check,
-                        label(row.name.to_owned())
-                            .text_size(theme.typography.body)
-                            .color(theme.palette.text_primary)
-                            .flex(1.0),
-                        label(format!("+{}", row.code))
-                            .text_size(theme.typography.small)
-                            .color(theme.palette.text_secondary),
-                    ))
-                    .cross_axis_alignment(CrossAxisAlignment::Center)
-                    .gap(Length::px(theme.spacing.xs))
-                    .width(Dim::Stretch),
-                    move |s: &mut AppState| s.dispatch(Action::PickAuthCountry(iso2)),
-                )
-                .padding(Padding::from_vh(Length::px(4.0), Length::px(8.0)))
-            })
-            .collect();
-        flex_col((
-            text_field(
-                state,
-                Input::AuthCountrySearch,
-                country.search_placeholder,
-                Look::Search,
-            ),
-            sized_box(
-                portal(
-                    flex_col(rows)
-                        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                        .gap(Length::px(2.0)),
-                )
-                .constrain_horizontal(true),
-            )
-            .dims((Dim::Stretch, Length::px(180.0))),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+    let chosen = country.selected_label.clone();
+    let toggle = act(Action::ToggleAuthCountryPicker);
+    let button = if country.calling_code.is_some() {
+        select(chosen, Icon::Expand.svg(), theme, toggle)
+    } else {
+        text_button(chosen, false, theme, toggle).boxed()
+    };
+    let formatted = country.formatted_phone.clone().map(|formatted| {
+        label(formatted)
+            .text_size(theme.typography.small)
+            .color(theme.palette.accent_text)
+    });
+    flex_col((button, formatted, countries::list(country, state)))
+        .cross_axis_alignment(CrossAxisAlignment::Start)
         .gap(Length::px(theme.spacing.xs))
         .width(Dim::Stretch)
-    });
+        .boxed()
+}
 
-    flex_col((
-        text_button(country.selected_label, false, theme, |s: &mut AppState| {
-            s.dispatch(Action::ToggleAuthCountryPicker)
-        }),
-        country.formatted_phone.map(|formatted| {
-            label(formatted)
-                .text_size(theme.typography.small)
-                .color(theme.palette.accent_text)
-        }),
-        list,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Start)
-    .gap(Length::px(theme.spacing.xs))
-    .width(Dim::Stretch)
+/// `inside` with that much space over, left of and under it.
+fn padded(inside: impl WidgetView<AppState>, [top, left, bottom]: [f64; 3]) -> Any {
+    let space = Padding {
+        top: Length::px(top),
+        left: Length::px(left),
+        bottom: Length::px(bottom),
+        ..Padding::ZERO
+    };
+    sized_box(inside).padding(space).boxed()
 }
 
 #[cfg(test)]

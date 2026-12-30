@@ -17,7 +17,7 @@ use xilem::{
 use crate::{
     classes::ClassExt,
     icons::svg_icon,
-    tokens::{Control, Theme},
+    tokens::{Control, Face, Theme},
 };
 
 /// The size of an icon on a button.
@@ -103,6 +103,52 @@ pub fn text_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         ("button", own.unwrap_or(theme.palette.text_primary))
     };
     lettered_button(text, look, theme, on_click)
+}
+
+/// The main thing to do on a page, as wide as there is space.
+pub fn wide_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    text: &str,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let text = lettered(text, theme.scaled(14.0, 20.0).bold()).color(theme.palette.accent_fg);
+    button(text, on_click)
+        .with_class("button-wide")
+        .dims((Dim::Stretch, Length::px(42.0)))
+}
+
+/// A button with nothing around its `text` until the pointer is over it: one of a box, and of
+/// a page where Telegram Desktop has the same one.
+pub fn dialog_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    text: &str,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let text = lettered(text, theme.scaled(14.0, 20.0).bold()).color(theme.palette.accent_text);
+    button(text, on_click)
+        .with_class("button-quiet")
+        .height(Length::px(34.0))
+}
+
+/// Another thing to do, as a line of text with a line under it while the mouse is over it.
+pub fn link<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    text: &str,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let text = lettered(text, link_face(&theme)).color(theme.palette.accent_text);
+    let height = f64::from(link_face(&theme).line.unwrap_or_default()) + LINK_LINE;
+    button(text, on_click)
+        .with_class("link")
+        .dims((Dim::MaxContent, Length::px(height)))
+}
+
+/// The height of the line under a [`link`].
+pub(crate) const LINK_LINE: f64 = 1.0;
+
+/// The font of a [`link`].
+pub(crate) fn link_face(theme: &Theme) -> Face {
+    theme.scaled(13.0, 18.0)
 }
 
 /// A button over the messages saying `text`, with how many are `unread`.

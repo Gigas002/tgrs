@@ -6,16 +6,18 @@ use xilem::{
         core::ArcStr,
         layout::{Dim, Length, UnitPoint},
         parley::LineHeight,
-        properties::Padding,
+        properties::{LineBreaking, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{TextInput, sized_box, text_input, zstack},
+    view::{FlexExt, TextInput, ZStackExt, button, flex_row, sized_box, text_input, zstack},
 };
 
 use super::label::lettered;
 use crate::{
+    classes::ClassExt,
     focus::focus_on,
-    tokens::{Control, Face, Theme, font::dots},
+    icons::svg_icon,
+    tokens::{Control, Face, Theme, font::dots, sides},
 };
 
 #[cfg(test)]
@@ -31,8 +33,15 @@ pub enum Look {
     Field,
     /// A field of a form that shows an example of what to type, not what it is for.
     Example,
+    /// A narrow field of a form with its text in the middle, before the one it belongs to.
+    Short,
+    /// The field after a [`Self::Short`] one. With a line under it, neither shows what it is
+    /// for.
+    AfterShort,
     /// A field to search with, which never has a line under it.
     Search,
+    /// Only the text, on what the caller draws.
+    Bare,
     /// A field for a secret.
     Secret {
         /// What is typed can be read.
@@ -91,7 +100,8 @@ pub fn field<State: 'static>(
     moved: impl Fn(&mut State, bool) + Send + Sync + 'static,
 ) -> Box<AnyWidgetView<State>> {
     let face = form_face(&theme);
-    let underlined = theme.form.underlined && field.look != Look::Search;
+    let framed = matches!(field.look, Look::Search | Look::Bare);
+    let underlined = theme.form.underlined && !framed;
     let empty = field.text.is_empty();
     let placeholder = if underlined {
         ArcStr::default()
@@ -103,8 +113,21 @@ pub fn field<State: 'static>(
         .on_enter(move |state, _| on_enter(state));
     let input = match field.look {
         Look::Secret { shown: false } => input.font(dots()),
+        Look::Short => input.text_alignment(TextAlign::Center),
         _ => input,
     };
+    if field.look == Look::Bare {
+        let input = input
+            .text_size(theme.faces.input.size)
+            .text_color(theme.palette.text_primary)
+            .padding(Padding::ZERO)
+            .background_color(Color::TRANSPARENT)
+            .border(Color::TRANSPARENT, Length::ZERO)
+            .dims((Dim::Stretch, Dim::MaxContent));
+        return focus_on(field.focus, input, moved)
+            .caret(field.caret)
+            .boxed();
+    }
     if !underlined {
         return focus_on(field.focus, input, moved)
             .caret(field.caret)
@@ -122,11 +145,15 @@ pub fn field<State: 'static>(
     });
     let [side, top, _] = FIELD_PADDING;
     let (height, line) = (field_height(face), f64::from(face.size) * 1.25);
+    let left = if field.look == Look::AfterShort {
+        side + 9.0
+    } else {
+        side
+    };
     let input = input
         .text_color(theme.palette.text_primary)
-        .text_alignment(TextAlign::Start)
         .padding(Padding {
-            left: Length::px(side),
+            left: Length::px(left),
             right: Length::px(side),
             top: Length::px(top),
             bottom: Length::px(height - top - line),
@@ -144,13 +171,73 @@ pub fn field<State: 'static>(
         .boxed()
 }
 
+/// A field of a form that isn't typed in: a press opens something to choose from, and it shows
+/// what was `chosen`. The SVG `arrow` tells it from the others.
+pub fn select<State: 'static>(
+    chosen: String,
+    arrow: &'static str,
+    theme: Theme,
+    on_click: impl Fn(&mut State) + Send + Sync + 'static,
+) -> Box<AnyWidgetView<State>> {
+    /// Width of the arrow's picture, over a line and in a box.
+    const ARROW: [f64; 2] = [22.0, 16.0];
+
+    let face = form_face(&theme);
+    let arrow = |size| svg_icon(arrow, theme.palette.text_secondary, size);
+    if !theme.form.underlined {
+        let style = theme.controls.get(Control::Input);
+        let chosen = lettered(chosen, face).color(theme.palette.text_primary);
+        let line = flex_row((chosen.flex(1.0), arrow(ARROW[1])))
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::px(theme.spacing.sm))
+            .width(Dim::Stretch);
+        let fill = style.background.unwrap_or(theme.palette.surface_elevated);
+        let radius = style.radius.unwrap_or(theme.spacing.radius);
+        let (width, color) = style.line(&theme.palette);
+        return button(line, on_click)
+            .with_class("select")
+            .padding(sides(style.padding.unwrap_or([12.0, 7.0])))
+            .background_color(fill)
+            .border(color, Length::px(width))
+            .corner_radius(Length::px(radius))
+            .boxed();
+    }
+    let [side, top, _] = FIELD_PADDING;
+    let height = field_height(face);
+    let at = |left: f64, right: f64, top: f64| Padding {
+        left: Length::px(left),
+        right: Length::px(right),
+        top: Length::px(top),
+        bottom: Length::ZERO,
+    };
+    let chosen = lettered(chosen, face.in_lines(face.size * 1.25))
+        .color(theme.palette.text_primary)
+        .line_break_mode(LineBreaking::Clip);
+    let chosen = sized_box(chosen)
+        .padding(at(side, side + ARROW[0], top))
+        .width(Dim::Stretch);
+    let arrow = sized_box(arrow(ARROW[0])).padding(at(0.0, side, 30.0));
+    let field = zstack((
+        line_under(false, height, theme),
+        chosen.alignment(UnitPoint::TOP_LEFT),
+        arrow.alignment(UnitPoint::TOP_RIGHT),
+    ))
+    .alignment(UnitPoint::TOP_LEFT)
+    .dims((Dim::Stretch, Length::px(height)));
+    button(field, on_click)
+        .with_class("select")
+        .dims((Dim::Stretch, Length::px(height)))
+        .boxed()
+}
+
 /// Where a field over a line says what it is for, if it does: how far under its top, and how
 /// large that is compared to what is typed. It is where the text comes while the field `waits`
 /// for it, and over it otherwise; an example is gone then.
 fn purpose_at(look: Look, waits: bool) -> Option<(f64, f32)> {
     match look {
+        Look::Short | Look::AfterShort => None,
         _ if waits => Some((FIELD_PADDING[1], 1.0)),
-        Look::Example | Look::Search => None,
+        Look::Example | Look::Search | Look::Bare => None,
         Look::Field | Look::Secret { .. } => Some((6.0, 0.8)),
     }
 }

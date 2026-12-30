@@ -2,9 +2,13 @@
 //! one component per module.
 
 pub mod action_row;
+pub mod cells;
 pub mod chat_row;
+pub mod cover;
+pub mod dialog;
 pub mod message_card;
 pub mod modal_shell;
+pub mod steps;
 
 pub use action_row::action_row;
 pub use chat_row::{ChatRowProps, chat_row};

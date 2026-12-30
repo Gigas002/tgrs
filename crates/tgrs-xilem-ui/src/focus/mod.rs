@@ -28,7 +28,7 @@ use xilem::{
 
 /// The widget that should have the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FocusRequest(WidgetId);
+pub struct FocusRequest(pub(crate) WidgetId);
 
 /// The text box inside got (`true`) or lost the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

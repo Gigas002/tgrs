@@ -28,7 +28,7 @@ use xilem::{
     },
     dpi::LogicalSize,
     masonry::{
-        core::{Widget, WidgetRef},
+        core::{TextEvent, Widget, WidgetRef, keyboard::Key},
         kurbo::{Point, Rect},
         testing::{TestHarness, TestHarnessParams},
         widgets::{Label, Passthrough, TextArea},
@@ -191,6 +191,25 @@ impl Window {
     /// Types `text` where the focus is.
     pub(crate) fn types(&mut self, text: &str) {
         self.harness.keyboard_type_chars(text);
+        self.settle();
+    }
+
+    /// Presses `key` where the focus is.
+    pub(crate) fn presses(&mut self, key: Key) {
+        self.harness.process_text_event(TextEvent::key_down(key));
+        self.settle();
+    }
+
+    /// Pastes `text` where the focus is.
+    pub(crate) fn pastes(&mut self, text: &str) {
+        let pasted = TextEvent::ClipboardPaste(text.to_owned());
+        self.harness.process_text_event(pasted);
+        self.settle();
+    }
+
+    /// Moves the pointer to `place` in the window.
+    pub(crate) fn points_at(&mut self, place: Point) {
+        self.harness.mouse_move(place);
         self.settle();
     }
 

@@ -1,7 +1,11 @@
 //! Combined GUI theme token bundle.
 
 use super::{
-    control::Controls, palette::Palette, spacing::Spacing, typeface::Faces, typography::Typography,
+    control::Controls,
+    palette::Palette,
+    spacing::Spacing,
+    typeface::{Face, Faces},
+    typography::Typography,
 };
 use crate::icons::Icons;
 
@@ -35,4 +39,16 @@ pub struct Theme {
     pub show_avatars: bool,
     /// Whether message bubbles draw directional corner tails.
     pub bubble_tails: bool,
+}
+
+impl Theme {
+    /// Text that is `size` high in Telegram Desktop, in lines `line` high: as much larger or
+    /// smaller than normal text here as there.
+    pub fn scaled(&self, size: f32, line: f32) -> Face {
+        /// The size of normal text there.
+        const THEIR_BODY: f32 = 13.0;
+
+        let scale = self.typography.body / THEIR_BODY;
+        Face::new(None, scale * size, false).in_lines(scale * line)
+    }
 }

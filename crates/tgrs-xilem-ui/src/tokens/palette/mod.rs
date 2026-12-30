@@ -117,6 +117,28 @@ palette! {
     online = "accent.online",
     /// Behind the mark in the middle of a QR code, and the ring while there is none.
     qr_mark = "qr.mark",
+    /// Over the window behind a box.
+    dim = "surface.dim",
+    /// The title of a step of signing in.
+    sign_in_title = "signIn.title",
+    /// What a step of signing in says.
+    sign_in_text = "signIn.text",
+    /// What went wrong while signing in.
+    sign_in_error = "signIn.error",
+    /// The top of the start page's cover.
+    sign_in_cover_top = "signIn.coverTop",
+    /// The bottom of it.
+    sign_in_cover_bottom = "signIn.coverBottom",
+    /// The clouds and icons on it.
+    sign_in_cover_art = "signIn.coverArt",
+    /// Behind a digit of a code.
+    field_cell = "field.cell",
+    /// Around one.
+    field_cell_line = "field.cellLine",
+    /// Around the one that is typed next.
+    field_cell_active = "field.cellActive",
+    /// Around those of a wrong code.
+    field_error = "field.error",
     /// Under a field of a form.
     field_line = "field.line",
     /// Under the field that is typed in.

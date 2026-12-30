@@ -36,6 +36,8 @@ pub enum AreaEvent {
     Release,
     /// The right button went down.
     Menu,
+    /// The pointer came over it, or left it: only told [with](PointerArea::with_hover) it.
+    Hover(bool),
 }
 
 /// Widget of [`pointer_area`] and [`keep_clicks`]: as large as its child.
@@ -43,6 +45,8 @@ pub struct PointerAreaWidget {
     child: WidgetPod<dyn Widget>,
     /// Report what happens; or else keep the left button's presses.
     reports: bool,
+    /// Report when the pointer comes and goes too.
+    hovers: bool,
     /// The current drag was reported.
     dragged: bool,
 }
@@ -52,6 +56,7 @@ impl PointerAreaWidget {
         Self {
             child: child.erased().to_pod(),
             reports,
+            hovers: false,
             dragged: false,
         }
     }
@@ -70,9 +75,14 @@ impl Widget for PointerAreaWidget {
 
     fn property_changed(&mut self, _ctx: &mut UpdateCtx<'_>, _property_type: TypeId) {}
 
-    fn update(&mut self, _ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
+    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         if let Update::HoveredChanged(false) | Update::ChildHoveredChanged(false) = event {
             self.dragged = false;
+        }
+        if let Update::ChildHoveredChanged(over) = event
+            && self.hovers
+        {
+            ctx.submit_action::<AreaEvent>(AreaEvent::Hover(*over));
         }
     }
 
@@ -162,7 +172,18 @@ impl Widget for PointerAreaWidget {
 pub struct PointerArea<V, F, State, Action> {
     child: V,
     on_event: Option<F>,
+    hovers: bool,
     phantom: PhantomData<fn() -> (State, Action)>,
+}
+
+impl<V, F, State, Action> PointerArea<V, F, State, Action> {
+    /// Also tells when the pointer comes and goes, after which the views are built again.
+    pub fn with_hover(self) -> Self {
+        Self {
+            hovers: true,
+            ..self
+        }
+    }
 }
 
 /// Calls `on_event` with what the mouse does on `child`.
@@ -176,6 +197,7 @@ where
     PointerArea {
         child,
         on_event: Some(on_event),
+        hovers: false,
         phantom: PhantomData,
     }
 }
@@ -195,6 +217,7 @@ where
     PointerArea {
         child,
         on_event: None,
+        hovers: false,
         phantom: PhantomData,
     }
 }
@@ -216,7 +239,8 @@ where
 
     fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
         let (child, state) = ctx.with_id(CHILD, |ctx| self.child.build(ctx, app_state));
-        let widget = PointerAreaWidget::new(child.new_widget, self.on_event.is_some());
+        let mut widget = PointerAreaWidget::new(child.new_widget, self.on_event.is_some());
+        widget.hovers = self.hovers;
         let pod = ctx.with_action_widget(|ctx| ctx.create_pod(widget));
         (pod, state)
     }

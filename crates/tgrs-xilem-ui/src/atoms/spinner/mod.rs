@@ -3,12 +3,17 @@
 use xilem::{
     AnyWidgetView, Color, WidgetView,
     masonry::{
-        layout::Length,
-        properties::{AnimationDuration, TrackColor, TrackThickness},
+        layout::{Dim, Length},
+        properties::{
+            AnimationDuration, Padding, TrackColor, TrackThickness, types::CrossAxisAlignment,
+        },
     },
     style::Style,
-    view::{self, zstack},
+    view::{self, flex_row, sized_box, zstack},
 };
+
+use super::label::label;
+use crate::tokens::Theme;
 
 /// A part of a ring, `size` wide, that turns; its line is `line` wide.
 pub fn spinner<State: 'static>(
@@ -24,6 +29,36 @@ pub fn spinner<State: 'static>(
         .prop(TrackThickness(Length::px(line)))
         .prop(AnimationDuration { seconds: 1.0 })
         .dims((Length::px(size), Length::px(size)))
+}
+
+/// A spinner on a disc, to put over a corner of the window; `text` beside it says what is
+/// waited for.
+pub fn waiting<State: 'static>(
+    text: Option<&'static str>,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    /// Width of the disc.
+    const DISC: f64 = 30.0;
+
+    let turns = zstack((spinner(20.0, 2.0, theme.palette.placeholder),));
+    let disc = Length::px(DISC - 2.0);
+    let text = text.map(|text| {
+        let text = label(text).text_size(theme.typography.body);
+        let text = text.color(theme.palette.text_secondary);
+        sized_box(text).padding(Padding {
+            left: Length::px(4.0),
+            right: Length::px(14.0),
+            ..Padding::ZERO
+        })
+    });
+    let line = flex_row((turns.dims((disc, disc)), text))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::ZERO);
+    sized_box(line)
+        .dims((Dim::MaxContent, Length::px(DISC)))
+        .background_color(theme.palette.surface)
+        .border(theme.palette.border, Length::px(1.0))
+        .corner_radius(Length::px(DISC / 2.0))
 }
 
 /// `inner`, which is `size` wide, with a spinner around it.
