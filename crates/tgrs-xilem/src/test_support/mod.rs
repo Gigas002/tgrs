@@ -20,7 +20,7 @@ use tgrs_app::{
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{
-    atoms::line::LineWidget,
+    atoms::{line::LineWidget, message_text::MessageTextWidget},
     icons::DrawingWidget,
     tokens::{default_properties, font::DOTS_FILE},
 };
@@ -167,6 +167,11 @@ impl Window {
         }
     }
 
+    /// Nothing answers the commands from now on: they are there to be looked at.
+    pub(crate) fn has_no_backend(&mut self) {
+        self.demo = None;
+    }
+
     /// Something happens in the session.
     pub(crate) fn act(&mut self, action: Action) {
         self.state.dispatch(action);
@@ -288,6 +293,16 @@ impl Window {
         self.clicks_at(place.center());
     }
 
+    /// Clicks with the right button in the middle of what says `text`.
+    pub(crate) fn asks_for_menu_of(&mut self, text: &str) {
+        let place = self.place(text).expect("it is there");
+        self.harness.mouse_move(place.center());
+        let button = Some(PointerButton::Secondary);
+        self.harness.mouse_button_press(button);
+        self.harness.mouse_button_release(button);
+        self.settle();
+    }
+
     /// Clicks at `place` in the window.
     pub(crate) fn clicks_at(&mut self, place: Point) {
         self.drags(place, place);
@@ -327,6 +342,7 @@ impl Window {
         self.each(&mut |widget| {
             let reads = widget.downcast::<Label>().is_some()
                 || widget.downcast::<LineWidget>().is_some()
+                || widget.downcast::<MessageTextWidget>().is_some()
                 || widget.downcast::<TextArea<true>>().is_some();
             if reads && let Some(text) = widget.get_debug_text() {
                 texts.push((text, place_of(widget)));

@@ -95,7 +95,7 @@ fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affine)> {
     })
 }
 
-/// Widget of [`background`] and [`photo`].
+/// Widget of [`background`], [`photo`] and [`contained`].
 pub struct BackgroundWidget {
     picture: ImageBrush,
     fit: Fit,
@@ -161,7 +161,7 @@ impl Widget for BackgroundWidget {
     }
 }
 
-/// View of [`background`] and [`photo`].
+/// View of [`background`], [`photo`] and [`contained`].
 struct Background<State> {
     picture: ImageBrush,
     fit: Fit,
@@ -197,6 +197,20 @@ pub fn photo<State: 'static>(
     Background {
         picture,
         fit: Fit::Cover,
+        corners,
+        phantom: PhantomData,
+    }
+    .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
+}
+
+/// All of `picture` in the middle of the space there is, with these `corners`.
+pub fn contained<State: 'static>(
+    picture: ImageBrush,
+    corners: [f64; 4],
+) -> impl WidgetView<State> + use<State> {
+    Background {
+        picture,
+        fit: Fit::Contain,
         corners,
         phantom: PhantomData,
     }

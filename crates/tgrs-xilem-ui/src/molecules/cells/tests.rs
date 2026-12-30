@@ -1,32 +1,5 @@
 use super::*;
-use crate::{
-    icons::Icons,
-    tokens::{Controls, Face, Faces, Form, Palette, Spacing, Style, Typography},
-};
-
-fn theme() -> Theme {
-    Theme {
-        palette: Palette::new(|_| 0xff, &[1]),
-        spacing: Spacing::new(|_| 8.0),
-        typography: Typography::new(|_| 14.0),
-        faces: Faces::new(|_| Face::new(None, 14.0, false)),
-        controls: Controls::new(|_| Style::default()),
-        form: Form::default(),
-        icons: Icons {
-            back: "",
-            close: "",
-            link: "",
-            pin: "",
-            more: "",
-            check: "",
-            check_double: "",
-            star: "",
-            circle: "",
-        },
-        show_avatars: true,
-        bubble_tails: true,
-    }
-}
+use crate::test_support::theme;
 
 #[test]
 fn a_shaken_cell_goes_from_side_to_side_and_back() {

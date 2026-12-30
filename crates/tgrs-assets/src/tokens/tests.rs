@@ -118,34 +118,7 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// What tgrs-xilem doesn't draw yet (M9).
-const XILEM_LATER: &[&str] = &[
-    "drawer.",
-    "menu.",
-    "message.avatarGap",
-    "message.farMargin",
-    "message.gap",
-    "message.groupGap",
-    "message.inCode",
-    "message.inFrom",
-    "message.inLink",
-    "message.lineHeight",
-    "message.listBottom",
-    "message.margin",
-    "message.mark",
-    "message.nameHeight",
-    "message.outCode",
-    "message.outFrom",
-    "message.outLink",
-    "message.partGap",
-    "message.readRoom",
-    "message.sent",
-    "message.time",
-    "option.",
-    "picture.",
-    "profile.",
-    "quote.",
-    "reaction.",
-];
+const XILEM_LATER: &[&str] = &["drawer.", "menu.", "option.", "picture.", "profile."];
 
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {

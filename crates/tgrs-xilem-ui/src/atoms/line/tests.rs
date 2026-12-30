@@ -1,22 +1,11 @@
-use xilem::{Blob, masonry::parley::fontique::Collection};
-
 use super::*;
-use crate::tokens::font::{DOTS_FILE, font_context};
+use crate::test_support;
 
-/// A line of dots, all as wide as each other, and what they are shaped with.
+/// A line of dots, and what they are shaped with.
 fn dots(parts: &[&str]) -> (LineWidget, FontContext, LayoutContext<BrushIndex>) {
-    let mut fonts = font_context(Vec::new(), &[]);
-    let _: &mut Collection = &mut fonts.collection;
-    fonts
-        .collection
-        .register_fonts(Blob::new(std::sync::Arc::new(DOTS_FILE)), None);
+    let (face, fonts, context) = test_support::dots(20.0);
     let parts = parts.iter().map(|part| Part::new(*part, Color::WHITE));
-    let face = Face::new(Some("tgrs Dots"), 20.0, false);
-    (
-        LineWidget::new(parts.collect(), face),
-        fonts,
-        LayoutContext::new(),
-    )
+    (LineWidget::new(parts.collect(), face), fonts, context)
 }
 
 #[test]

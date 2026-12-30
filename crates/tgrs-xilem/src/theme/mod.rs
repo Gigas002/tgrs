@@ -74,16 +74,9 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         icons: Icons {
             back: Icon::Back.path(),
             close: Icon::Close.path(),
-            link: Icon::Link.path(),
-            pin: Icon::Pin.path(),
-            more: Icon::MoreHorizontal.path(),
             check: Icon::Check.path(),
-            check_double: Icon::CheckDouble.path(),
-            star: Icon::Star.path(),
-            circle: Icon::Circle.path(),
         },
         show_avatars: theme.chat.avatars,
-        bubble_tails: theme.chat.bubble_tails,
     }
 }
 

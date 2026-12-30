@@ -46,6 +46,7 @@ const PARTS: &[Part] = &[
     Part::OwnIcons,
     Part::Statuses,
     Part::Pinned,
+    Part::SenderNames,
 ];
 
 /// What a key press found on its way to the text boxes.
@@ -143,6 +144,8 @@ pub struct AppState {
     pub window: WindowId,
     /// The size of what is drawn in it.
     pub size: Size,
+    /// How wide the chat is.
+    pub chat_width: f64,
     /// How wide the panel was whose splitter is dragged, when that was taken.
     pub panel_was: f32,
     /// The window is open.
@@ -217,6 +220,7 @@ impl AppState {
             session,
             window: WindowId::next(),
             size,
+            chat_width: 0.0,
             panel_was: 0.0,
             running: true,
             backend: Some(BackendChannels {

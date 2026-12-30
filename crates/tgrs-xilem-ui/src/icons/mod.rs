@@ -46,20 +46,8 @@ pub struct Icons {
     pub back: &'static str,
     /// Closes a panel.
     pub close: &'static str,
-    /// Before a link.
-    pub link: &'static str,
-    /// On a pinned chat.
-    pub pin: &'static str,
-    /// Opens a message's actions.
-    pub more: &'static str,
-    /// A selected message, or a sent receipt.
+    /// Something that is chosen.
     pub check: &'static str,
-    /// A read receipt.
-    pub check_double: &'static str,
-    /// A custom-emoji reaction badge.
-    pub star: &'static str,
-    /// A message that can be selected.
-    pub circle: &'static str,
 }
 
 /// The icon at `path`, read once per color; nothing when there is none.

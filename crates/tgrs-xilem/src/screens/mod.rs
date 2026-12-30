@@ -280,6 +280,8 @@ fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppStat
     state.chat_list = Some(state.session.chat_list_vm());
     let left = panels_beside(state, Side::Left, theme);
     let right = panels_beside(state, Side::Right, theme);
+    let beside: f64 = left.iter().chain(&right).map(|panel| panel.width).sum();
+    state.chat_width = state.size.width - beside;
     let lines = [(&left, Side::Left), (&right, Side::Right)];
     let lines = lines.map(|(panels, side)| lines_beside(panels, side, theme));
     let views = |panels: Vec<Beside>| panels.into_iter().map(|panel| panel.view);

@@ -1,0 +1,644 @@
+//! One message of the timeline: its bubble and what is in it.
+
+use tgrs_app::{
+    bridge::BackendCommand,
+    session::{
+        Action, Menu, MessageOp,
+        view_model::message::{
+            ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm,
+            ReplyVm,
+        },
+    },
+    theme::chat::{Links, Quotes, Reactions, Spoilers, TailShape, Time},
+};
+use tgrs_assets::Icon;
+use tgrs_client::syntax::{SyntaxTokenKind, split_spans_by_line};
+use tgrs_i18n::t;
+use tgrs_xilem_ui::{
+    arrange::{Item, Place, column, rows},
+    atoms::{
+        avatar::{Avatar, Face as Picture, avatar},
+        button::text_button,
+        line::line,
+        message_text::{End, Look, MessageText, StyledRun, TextEvent, message_text, still_text},
+        message_time::{message_time, time_at_end},
+        picture::{contained, photo},
+        pressable::{Fill, pressable},
+        reaction::{Reaction, chip, pill},
+    },
+    classes::ClassExt,
+    icons::svg_icon,
+    molecules::bubble::{Bubble, Tail, message_bubble, quote},
+    pointer_area::{AreaEvent, keep_clicks, pointer_area},
+    tokens::{Face, Theme, sides},
+};
+use xilem::{
+    Color, ImageBrush, WidgetView,
+    masonry::{
+        kurbo::Insets,
+        layout::{Dim, Length, UnitPoint},
+        properties::{Padding, types::CrossAxisAlignment},
+    },
+    style::Style,
+    view::{FlexExt, button, flex_row, sized_box, zstack},
+};
+
+use super::super::{Any, act, marks};
+use crate::state::AppState;
+
+#[cfg(test)]
+mod tests;
+
+/// Corners of what is in a bubble.
+const CORNER: f64 = 6.0;
+/// The most height the picture of a large preview gets.
+const LARGE_THUMBNAIL: f64 = 190.0;
+/// The size of that of a small one.
+const SMALL_THUMBNAIL: f64 = 54.0;
+/// The height of the lines of a small text, for each pixel of its size.
+const LINE: f32 = 1.25;
+
+/// Something in a bubble.
+type Part = Item<AppState>;
+
+/// The color of the bar beside something quoted in the message.
+const fn reply_bar(outgoing: bool, theme: &Theme) -> Color {
+    if outgoing {
+        theme.palette.reply_bar_out
+    } else {
+        theme.palette.reply_bar_in
+    }
+}
+
+/// The color of who the message is forwarded from, and the like.
+const fn service_color(outgoing: bool, theme: &Theme) -> Color {
+    if outgoing {
+        theme.palette.from_out
+    } else {
+        theme.palette.from_in
+    }
+}
+
+fn syntax_color(kind: SyntaxTokenKind, theme: &Theme) -> Color {
+    let palette = &theme.palette;
+    match kind {
+        SyntaxTokenKind::Keyword => Color::from_rgb8(0xc7, 0x92, 0xea),
+        SyntaxTokenKind::String => Color::from_rgb8(0xc3, 0xe8, 0x8d),
+        SyntaxTokenKind::Comment => palette.text_secondary,
+        SyntaxTokenKind::Number => Color::from_rgb8(0xf7, 0x8c, 0x6c),
+        SyntaxTokenKind::Type => Color::from_rgb8(0xff, 0xcb, 0x6b),
+        SyntaxTokenKind::Macro => Color::from_rgb8(0x82, 0xaa, 0xff),
+        SyntaxTokenKind::DiffAdd => Color::from_rgb8(0x81, 0xc7, 0x84),
+        SyntaxTokenKind::DiffDel => palette.danger,
+        SyntaxTokenKind::Punctuation | SyntaxTokenKind::Plain => palette.text_primary,
+    }
+}
+
+/// The font of small texts, `size` big.
+fn small(size: f64) -> Face {
+    let size = size as f32;
+    Face::new(None, size, false).in_lines(size * LINE)
+}
+
+/// `words` in as many lines as they need.
+fn paragraph(words: &str, face: Face, color: Color, theme: &Theme) -> Part {
+    let look = Look::new(face, color, theme);
+    Item::new(Place::Start, still_text(words, Vec::new(), look))
+}
+
+/// `view`, as large as this.
+fn sized(view: impl WidgetView<AppState>, [wide, high]: [f64; 2]) -> Any {
+    let size = (Length::px(wide), Length::px(high));
+    sized_box(view).dims(size).boxed()
+}
+
+/// What a press that opens `url` does.
+fn opens(url: String) -> impl Fn(&mut AppState) + Send + Sync + 'static {
+    act(Action::Command(BackendCommand::OpenUrl(url)))
+}
+
+/// The time and what happened to the message, at the bubble's right.
+fn meta(m: &MessageVm, theme: Theme) -> Part {
+    let palette = theme.palette;
+    let color = if m.bare {
+        palette.text_primary
+    } else if m.outgoing {
+        palette.meta_out
+    } else {
+        palette.meta_in
+    };
+    let marked = if m.bare { color } else { palette.message_sent };
+    let time = message_time(&m.time, marks(m.read), [color, marked], theme);
+    let time = sized_box(time);
+    let time = if m.bare {
+        time.padding(sides([7.0, 1.0]))
+            .background_color(palette.date_pill)
+            .corner_radius(Length::px(10.0))
+    } else {
+        // Of the same kind
+        time.padding(Padding::ZERO)
+            .background_color(Color::TRANSPARENT)
+            .corner_radius(Length::ZERO)
+    };
+    Item::new(Place::End, time)
+}
+
+/// The row of `m`, in which the mouse selects it, replies to it or opens its menu, which is open
+/// now if `asked`.
+pub(super) fn message_row(
+    s: &mut AppState,
+    chat_id: i64,
+    m: &MessageVm,
+    asked: bool,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
+    let (palette, sizes) = (theme.palette, theme.spacing);
+    let above = if m.grouped {
+        sizes.group_gap
+    } else {
+        sizes.message_gap
+    };
+    let beside = if m.avatar_column {
+        sizes.message_avatar + sizes.message_avatar_gap
+    } else {
+        0.0
+    };
+    let (near, far) = (sizes.message_margin, sizes.message_far_margin);
+    let widest = s.chat_width - near - far - beside;
+    let chat = &s.settings.theme.chat;
+    let tail = chat.bubble_tails.then_some(match chat.tail_shape {
+        TailShape::Corner => Tail::Corner,
+        TailShape::Curve => Tail::Curve,
+    });
+    let look = Bubble {
+        outgoing: m.outgoing,
+        bare: m.bare,
+        covered: false,
+        grouped: m.grouped,
+        last_in_group: m.last_in_group,
+        tail,
+        max_width: widest.min(sizes.bubble_width).max(80.0),
+    };
+    let picture = m.avatar_column.then(|| {
+        let shown = m.show_avatar.then(|| {
+            let photo = m.sender_avatar.as_deref().and_then(|path| s.photo(path));
+            let face = Avatar {
+                face: Picture::of(photo, m.initials.clone()),
+                colors: palette.picture(m.sender_seed),
+                dot: None,
+            };
+            avatar(face, sizes.message_avatar, theme)
+        });
+        let place = zstack((shown,)).alignment(UnitPoint::LEFT);
+        place.dims((Length::px(beside), Dim::MaxContent))
+    });
+    let bubble = message_bubble(look, parts(s, m, &look, theme), theme);
+    let (place, left, right) = if m.outgoing {
+        (Place::End, far, near)
+    } else {
+        (Place::Start, near, far)
+    };
+    let bubble = column(0.0, vec![Item::new(place, bubble)]);
+    let row = flex_row((picture, bubble.flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::End)
+        .gap(Length::ZERO)
+        .padding(Padding {
+            left: Length::px(left),
+            right: Length::px(right),
+            top: Length::px(above),
+            bottom: Length::px(sizes.message_gap_below),
+        })
+        .background_color(if m.selected || m.highlighted || asked {
+            palette.selection_overlay
+        } else {
+            Color::TRANSPARENT
+        })
+        .width(Dim::Stretch);
+    let message_id = m.id;
+    pointer_area(row, move |s: &mut AppState, event| {
+        s.dispatch(match event {
+            AreaEvent::Press { clicks, ctrl } => Action::MessagePress {
+                message_id,
+                clicks,
+                toggle: ctrl,
+            },
+            AreaEvent::Drag => Action::MessageDrag(message_id),
+            AreaEvent::Release => Action::MessageRelease,
+            AreaEvent::Menu => Action::OpenMenu(Menu::Message {
+                chat_id,
+                message_id,
+            }),
+            AreaEvent::Hover(_) => return,
+        });
+    })
+}
+
+/// The link of `m` that is there once more under its text.
+fn link_row<'a>(s: &AppState, m: &'a MessageVm) -> Option<&'a (String, String)> {
+    let shown = s.settings.theme.chat.link_row;
+    m.bare_link.as_ref().filter(|_| shown)
+}
+
+/// What is in the bubble with this `look`.
+fn parts(s: &mut AppState, m: &MessageVm, look: &Bubble, theme: Theme) -> Vec<Part> {
+    let (palette, sizes) = (theme.palette, theme.spacing);
+    let inline = s.settings.theme.chat.time == Time::Inline && !m.bare;
+    let mut end = inline.then(|| time_at_end(&m.time, marks(m.read), theme));
+    let link_row = link_row(s, m).cloned();
+    #[cfg(feature = "bot-keyboards")]
+    let buttons = !m.inline_keyboard.is_empty();
+    #[cfg(not(feature = "bot-keyboards"))]
+    let buttons = false;
+    let width = look.content_width(&theme);
+    let mut parts = Vec::new();
+    if m.show_sender {
+        let face = theme.faces.sender;
+        let face = face.in_lines(face.size * sizes.name_line as f32);
+        let name = line(&m.sender, face, palette.peer(m.sender_seed));
+        parts.push(Item::new(Place::Start, name));
+    }
+    if let Some(from) = &m.forwarded {
+        let color = service_color(m.outgoing, &theme);
+        let from = line(from, small(sizes.quote_text).bold(), color);
+        parts.push(Item::new(Place::Start, from));
+    }
+    if let Some(reply) = &m.reply {
+        parts.push(reply_quote(s, m, reply, theme));
+    }
+    if !m.album.is_empty() {
+        parts.push(album(s, &m.album, width, theme));
+    } else if let Some(shown) = &m.media {
+        media(s, m.id, shown, width, theme, &mut parts);
+    }
+    if !m.text.text.is_empty() && !m.bare {
+        let last = m.code_blocks.is_empty()
+            && m.blockquotes.is_empty()
+            && m.link_card.is_none()
+            && link_row.is_none()
+            && m.reactions.is_empty()
+            && !buttons;
+        let end = if last { end.take() } else { None };
+        parts.push(Item::new(Place::Start, body(s, m, end, theme)));
+    }
+    parts.extend(
+        m.code_blocks
+            .iter()
+            .map(|code| code_block(m.id, code, theme)),
+    );
+    let quotes = m.blockquotes.iter();
+    parts.extend(quotes.map(|quoted| quote_card(s, m, quoted, theme)));
+    if let Some(card) = &m.link_card {
+        parts.push(link_card(s, m, card, width, theme));
+    }
+    if let Some((url, shown)) = link_row {
+        let face = small(theme.typography.small.into());
+        let link = flex_row((
+            svg_icon(Icon::Link.path(), palette.accent_text, 13.0),
+            line(&shown, face, palette.accent_text),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(4.0));
+        let link = pressable(link, Fill::NONE, Some(opens(url)));
+        parts.push(Item::new(Place::Start, link));
+    }
+    if !m.reactions.is_empty() {
+        let end = if buttons { None } else { end.take() };
+        parts.push(reactions(s, m, end, theme));
+    }
+    #[cfg(feature = "bot-keyboards")]
+    if buttons {
+        parts.push(keyboard(m, theme));
+    }
+    if let Some(end) = end {
+        parts.push(end.alone(0.0));
+    } else if !inline {
+        parts.push(meta(m, theme));
+    }
+    parts
+}
+
+/// The small picture that is there before `media` is.
+fn small_picture(s: &mut AppState, message_id: i64, media: &MediaVm) -> Option<ImageBrush> {
+    match (&media.image, &media.minithumbnail) {
+        (Some(path), _) => s.image(path),
+        (None, Some(base64)) => s.minithumbnail(message_id, base64),
+        (None, None) => None,
+    }
+}
+
+/// Pictures, at most `width` wide together.
+fn album(s: &mut AppState, tiles: &[Vec<AlbumTileVm>], width: f64, theme: Theme) -> Part {
+    let palette = theme.palette;
+    let gap = f64::from(ALBUM_TILE_GAP);
+    let mut shown = Vec::new();
+    for tiles in tiles {
+        let all: f32 = tiles.iter().map(|tile| tile.width).sum();
+        let gaps = gap * tiles.len().saturating_sub(1) as f64;
+        // As in the other GUIs: a narrow window makes all of them smaller
+        let scale = ((width - gaps) / f64::from(all.max(1.0))).clamp(0.0, 1.0);
+        let tiles = tiles.iter().map(|tile| {
+            let size = [tile.width, tile.height].map(|side| f64::from(side) * scale);
+            let picture = match small_picture(s, tile.message_id, &tile.media) {
+                Some(picture) => photo(picture, [CORNER; 4]).boxed(),
+                None => {
+                    let face = small(theme.typography.small.into());
+                    let kind = line(tile.media.kind.label(), face, palette.text_secondary);
+                    zstack((kind,))
+                        .background_color(palette.surface_elevated)
+                        .corner_radius(Length::px(CORNER))
+                        .boxed()
+                }
+            };
+            let open = Action::Message(MessageOp::OpenMedia, tile.message_id);
+            pressable(sized(picture, size), Fill::NONE, Some(act(open)))
+        });
+        let row = flex_row(tiles.collect::<Vec<_>>()).gap(Length::px(gap));
+        shown.push(Item::new(Place::Start, row));
+    }
+    Item::new(Place::Start, column(gap, shown))
+}
+
+/// What a message shows besides its text, at most `width` wide: a picture, or the name of a file.
+fn media(
+    s: &mut AppState,
+    message_id: i64,
+    media: &MediaVm,
+    width: f64,
+    theme: Theme,
+    parts: &mut Vec<Part>,
+) {
+    let palette = theme.palette;
+    let open = Action::Message(MessageOp::OpenMedia, message_id);
+    if let Some(picture) = small_picture(s, message_id, media) {
+        let (wide, high) = media.size;
+        let scale = (width / f64::from(wide.max(1.0))).min(1.0);
+        let size = [wide, high].map(|side| f64::from(side) * scale);
+        let radius = if media.is_sticker {
+            0.0
+        } else {
+            theme.spacing.radius
+        };
+        let picture = sized(contained(picture, [radius; 4]), size);
+        let open = media.opens_externally.then(|| act(open.clone()));
+        let picture = pressable(picture, Fill::NONE, open);
+        parts.push(Item::new(Place::Start, picture));
+    }
+    if let Some(name) = &media.file_label {
+        let face = small(theme.typography.small.into());
+        let file = flex_row((
+            line(name, face, palette.text_primary).flex(1.0),
+            line(t!("gui-open"), face.bold(), palette.accent_text),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(8.0));
+        let file = button(file, act(open)).with_class("file");
+        parts.push(Item::new(Place::Whole, keep_clicks(file)));
+    }
+}
+
+/// The text of `m`, and what it ends with.
+fn body(
+    s: &AppState,
+    m: &MessageVm,
+    end: Option<End<AppState>>,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
+    let chat = &s.settings.theme.chat;
+    let runs = m.text.runs.iter().map(|run| {
+        let style = run.style;
+        StyledRun {
+            range: run.range.clone(),
+            bold: style.bold,
+            italic: style.italic,
+            underline: style.underline,
+            strikethrough: style.strikethrough,
+            dim: style.dim,
+            code: style.code,
+            link: style.link,
+            mention: style.mention,
+            hidden: style.spoiler && !m.spoiler_revealed,
+            ..StyledRun::default()
+        }
+    });
+    let content = MessageText {
+        text: m.text.text.as_str().into(),
+        runs: runs.collect(),
+        selection: m.text_selection.clone(),
+    };
+    let look = Look {
+        plain_links: chat.links == Links::Plain,
+        dust: chat.spoilers == Spoilers::Dust,
+        fit: chat.fit_text,
+        ..Look::of_message(m.outgoing, &theme)
+    };
+    let message_id = m.id;
+    let events = move |s: &mut AppState, event| {
+        s.dispatch(match event {
+            TextEvent::Press { at, clicks } => Action::TextPress {
+                message_id,
+                at,
+                clicks,
+            },
+            TextEvent::Drag { at } => Action::TextDrag { at },
+            TextEvent::Release => Action::TextRelease,
+        });
+    };
+    message_text(content, look, events).ends_with(end)
+}
+
+/// The reactions to `m`, and what the last row of them ends with.
+fn reactions(s: &AppState, m: &MessageVm, end: Option<End<AppState>>, theme: Theme) -> Part {
+    let sizes = theme.spacing;
+    let pills = s.settings.theme.chat.reactions == Reactions::Pills;
+    let shown = m.reactions.iter().map(|vm| {
+        let reaction = Reaction {
+            icon: vm.custom.then(|| Icon::Star.path()),
+            emoji: vm.emoji.clone(),
+            count: vm.count,
+            chosen: vm.chosen,
+            outgoing: m.outgoing,
+        };
+        let react = act(Action::Message(MessageOp::React(vm.emoji.clone()), m.id));
+        if pills {
+            Item::new(Place::Start, pill(&reaction, theme, react))
+        } else {
+            Item::new(Place::Start, chip(&reaction, theme, react))
+        }
+    });
+    let gap = sizes.reaction_gap;
+    let end = end.map(|end| {
+        let beside = end.gap - gap;
+        end.alone(beside)
+    });
+    let around = Insets::new(-sizes.reaction_inset, sizes.reaction_margin, 0.0, 0.0);
+    Item::new(Place::Whole, rows(gap, shown.chain(end).collect())).around(around)
+}
+
+/// The quotes have the color of who they are of.
+fn colored(s: &AppState) -> bool {
+    s.settings.theme.chat.quotes == Quotes::Colored
+}
+
+/// What `m` is a reply to.
+fn reply_quote(s: &AppState, m: &MessageVm, reply: &ReplyVm, theme: Theme) -> Part {
+    let who = reply.sender_seed.map(|seed| theme.palette.peer(seed));
+    let (own_bar, own) = (
+        reply_bar(m.outgoing, &theme),
+        service_color(m.outgoing, &theme),
+    );
+    let colored = colored(s);
+    let (bar, sender) = match who {
+        // In a message of the user's own everything is a shade of its color
+        _ if colored && m.outgoing => (own_bar, own),
+        Some(who) if colored => (who, who),
+        _ => (own_bar, who.unwrap_or(own)),
+    };
+    let sizes = theme.spacing;
+    let face = small(sizes.quote_text);
+    let words = [
+        line(&reply.sender, face.bold(), sender).boxed(),
+        line(&reply.text, face, theme.palette.quote_color).boxed(),
+    ];
+    let words = words.map(|words| Item::new(Place::Start, words));
+    let words = column(sizes.quote_line_gap, words.into());
+    let from = Some(m.id);
+    let jump = reply.target;
+    let jump = jump.map(|message_id| act(Action::JumpTo { message_id, from }));
+    quote(words, bar, colored, theme, jump)
+}
+
+/// A quote in the text of `m`, which can be long.
+fn quote_card(s: &AppState, m: &MessageVm, vm: &BlockquoteVm, theme: Theme) -> Part {
+    let (message_id, index) = (m.id, vm.index);
+    let face = small(theme.spacing.quote_text);
+    let mut words = vec![paragraph(&vm.text, face, theme.palette.quote_color, &theme)];
+    if let Some(toggle) = vm.toggle_label {
+        let color = service_color(m.outgoing, &theme);
+        words.push(Item::new(Place::Start, line(toggle, face.bold(), color)));
+    }
+    let toggle = Action::ToggleBlockquote { message_id, index };
+    let bar = reply_bar(m.outgoing, &theme);
+    quote(
+        column(3.0, words),
+        bar,
+        colored(s),
+        theme,
+        Some(act(toggle)),
+    )
+}
+
+/// The preview of a link of `m` in a text at most `width` wide.
+fn link_card(s: &mut AppState, m: &MessageVm, card: &LinkCardVm, width: f64, theme: Theme) -> Part {
+    let (palette, sizes) = (theme.palette, theme.spacing);
+    let face = small(sizes.quote_text);
+    let words = [
+        (
+            &card.site_name,
+            face.bold(),
+            service_color(m.outgoing, &theme),
+        ),
+        (&card.title, face.bold(), palette.text_primary),
+        (&card.description, face, palette.quote_color),
+    ];
+    let words = words.into_iter().filter(|(words, ..)| !words.is_empty());
+    let words = words.map(|(words, face, color)| paragraph(words, face, color, &theme));
+    let words = column(1.0, words.collect());
+    let picture = card.thumbnail.as_deref().and_then(|path| s.image(path));
+    let picture = picture.map(|picture| {
+        let size = if card.large {
+            let beside = sizes.quote_bar + sizes.quote_left + sizes.quote_right;
+            [
+                (width - beside).max(1.0),
+                LARGE_THUMBNAIL.min((width - beside).max(1.0) * 0.55),
+            ]
+        } else {
+            [SMALL_THUMBNAIL; 2]
+        };
+        sized(photo(picture, [CORNER; 4]), size)
+    });
+    let content: Any = if card.large {
+        let picture = picture.map(|picture| Item::new(Place::Start, picture));
+        let parts = std::iter::once(Item::new(Place::Start, words)).chain(picture);
+        column(4.0, parts.collect()).boxed()
+    } else {
+        flex_row((words.flex(1.0), picture))
+            .cross_axis_alignment(CrossAxisAlignment::Start)
+            .gap(Length::px(8.0))
+            .boxed()
+    };
+    let bar = reply_bar(m.outgoing, &theme);
+    let open = opens(card.url.clone());
+    quote(content, bar, colored(s), theme, Some(open))
+}
+
+/// Code in its own box, which can be copied.
+fn code_block(message_id: i64, block: &CodeBlockVm, theme: Theme) -> Part {
+    let palette = theme.palette;
+    let index = block.index;
+    let copy = act(Action::CopyCodeBlock { message_id, index });
+    let copy = text_button(block.copy_label.to_owned(), false, theme, copy);
+    let title = small(theme.typography.small.into()).bold();
+    let header = flex_row((
+        line(&block.header, title, palette.accent_text).flex(1.0),
+        keep_clicks(copy),
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(8.0));
+    let header = sized_box(header)
+        .padding(sides([8.0, 4.0]))
+        .background_color(palette.surface_elevated);
+
+    let mut text = String::with_capacity(block.code.len());
+    let mut runs = Vec::new();
+    let lines = split_spans_by_line(&block.code, &block.tokens);
+    for (at, tokens) in lines.into_iter().enumerate() {
+        if at > 0 {
+            text.push('\n');
+        }
+        for (words, kind) in tokens {
+            let start = text.len();
+            text.push_str(words);
+            runs.push(StyledRun {
+                range: start..text.len(),
+                color: Some(syntax_color(kind, &theme)),
+                ..StyledRun::default()
+            });
+        }
+    }
+    let face = theme.faces.code;
+    let look = Look::new(
+        face.in_lines(face.size * LINE),
+        palette.text_primary,
+        &theme,
+    );
+    let code = sized_box(still_text(text, runs, look)).padding(sides([8.0, 6.0]));
+    let parts = vec![
+        Item::new(Place::Whole, header),
+        Item::new(Place::Start, code),
+    ];
+    let block = sized_box(column(0.0, parts))
+        .background_color(palette.surface)
+        .border(palette.border, Length::px(1.0))
+        .corner_radius(Length::px(CORNER));
+    Item::new(Place::Whole, block).around(Insets::new(0.0, 3.0, 0.0, 0.0))
+}
+
+/// The buttons a bot put under its message.
+#[cfg(feature = "bot-keyboards")]
+fn keyboard(m: &MessageVm, theme: Theme) -> Part {
+    use tgrs_xilem_ui::atoms::button;
+
+    let message_id = m.id;
+    let rows = m.inline_keyboard.iter().map(|buttons| {
+        let buttons = buttons.iter().map(|button| {
+            let press = act(Action::PressInlineButton {
+                message_id,
+                action: button.action.clone(),
+            });
+            keep_clicks(button::chip(button.text.clone(), false, theme, press))
+        });
+        let row = flex_row(buttons.collect::<Vec<_>>()).gap(Length::px(4.0));
+        Item::new(Place::Start, row)
+    });
+    Item::new(Place::Start, column(4.0, rows.collect()))
+}

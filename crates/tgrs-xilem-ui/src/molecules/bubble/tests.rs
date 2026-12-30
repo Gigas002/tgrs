@@ -1,0 +1,52 @@
+use super::*;
+use crate::{test_support, tokens::Spacing};
+
+fn theme() -> Theme {
+    let spacing = Spacing::new(|name| match name {
+        "message.radiusLarge" => 16.0,
+        "message.radiusSmall" => 6.0,
+        _ => 10.0,
+    });
+    Theme {
+        spacing,
+        ..test_support::theme()
+    }
+}
+
+const LAST: Bubble = Bubble {
+    outgoing: false,
+    bare: false,
+    covered: false,
+    grouped: true,
+    last_in_group: true,
+    tail: Some(Tail::Corner),
+    max_width: 4.0,
+};
+
+#[test]
+fn what_is_in_a_bubble_has_some_width() {
+    assert_eq!(LAST.content_width(&theme()), 1.0);
+}
+
+#[test]
+fn the_corners_tell_who_wrote_it() {
+    let corners = |bubble: Bubble| bubble.corners(&theme());
+    assert_eq!(corners(LAST), [6.0, 16.0, 16.0, 6.0]);
+    let outgoing = Bubble {
+        outgoing: true,
+        grouped: false,
+        ..LAST
+    };
+    assert_eq!(corners(outgoing), [16.0, 16.0, 6.0, 16.0]);
+    let curved = Bubble {
+        tail: Some(Tail::Curve),
+        ..LAST
+    };
+    assert_eq!(corners(curved), [6.0, 16.0, 16.0, 0.0]);
+    // A picture over all of it has no tip
+    let covered = Bubble {
+        covered: true,
+        ..curved
+    };
+    assert_eq!(corners(covered), [6.0, 16.0, 16.0, 16.0]);
+}

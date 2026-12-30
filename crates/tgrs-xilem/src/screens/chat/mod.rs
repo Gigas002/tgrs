@@ -3,13 +3,11 @@
 //! [`ChatVm`], [`RowVm`]s and [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
 use tgrs_app::{
-    bridge::BackendCommand,
     session::{
-        Action, Input, Menu, MessageOp, Open,
+        Action, Input, Menu, Open,
         view_model::{
             chat::{ChatVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
             layout::ToastAt,
-            message::MessageVm,
         },
     },
     theme::{
@@ -26,7 +24,6 @@ use tgrs_xilem_ui::{
         date_pill::date_pill,
         divider::{h_divider, separator},
         label::{heading_label, label, muted_label},
-        message_text::{MessageText, StyledRun, TextEvent},
         picture::{self, Fit},
         text_box::text_box,
         unread_bar::unread_bar,
@@ -35,10 +32,8 @@ use tgrs_xilem_ui::{
     focus::focus_on,
     molecules::{
         action_row::action_row,
-        message_card::{LinkCardProps, MessageCardProps, message_card},
         strip::{Bar, banner, pinned, strip_button},
     },
-    pointer_area::AreaEvent,
     tokens::{Theme, sides},
 };
 use xilem::{
@@ -59,6 +54,10 @@ use xilem::{
 
 use super::{Any, across, act, bar, buttons::buttons, status_toast, titles};
 use crate::state::AppState;
+
+mod message;
+
+use message::message_row;
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let Some(vm) = state.session.chat_vm(state.at_bottom) else {
@@ -133,7 +132,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         let row = row_count
             .checked_sub(idx + 1)
             .and_then(|r| s.session.row_vm(r, is_group));
-        match row {
+        let shown = match row {
             None => sized_box(label("")).height(Length::px(24.0)).boxed(),
             Some(RowVm::Day(day)) => {
                 let room = [sizes.service_margin_top, sizes.service_margin_bottom];
@@ -143,9 +142,15 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
                 let room = [sizes.unread_bar_top, sizes.unread_bar_bottom];
                 between(unread_bar(&text, theme).boxed(), room)
             }
-            Some(RowVm::Message(m)) => message_view(s, chat_id, &m, menu_target, theme).boxed(),
+            Some(RowVm::Message(m)) => {
+                let asked = menu_target == Some(m.id);
+                message_row(s, chat_id, &m, asked, theme).boxed()
+            }
             Some(RowVm::Sponsored(sp)) => sponsored_view(&sp, theme).boxed(),
-        }
+        };
+        let under = if idx == 0 { sizes.list_bottom } else { 0.0 };
+        let shown = sized_box(shown).padding(Padding::bottom(Length::px(under)));
+        shown.width(Dim::Stretch)
     })
     .direction(ScrollDirection::BottomToTop)
     .jump_to(jump_to)
@@ -291,196 +296,6 @@ fn background(state: &AppState) -> Option<impl WidgetView<AppState> + use<>> {
     };
     let picture = state.background.clone()?;
     Some(picture::background(picture, fit, background.opacity))
-}
-
-fn message_view(
-    s: &mut AppState,
-    chat_id: i64,
-    m: &MessageVm,
-    menu_target: Option<i64>,
-    theme: Theme,
-) -> impl WidgetView<AppState> + use<> {
-    let mid = m.id;
-    let preview_image = m.media.as_ref().and_then(|md| match &md.image {
-        Some(path) => s.image(path),
-        None => md
-            .minithumbnail
-            .as_deref()
-            .and_then(|b64| s.minithumbnail(mid, b64)),
-    });
-    let link = m
-        .link_card
-        .as_ref()
-        .map(|c| c.url.clone())
-        .or_else(|| m.bare_link.as_ref().map(|(url, _)| url.clone()));
-    let link_card = m.link_card.as_ref().map(|card| LinkCardProps {
-        site_name: card.site_name.clone(),
-        title: card.title.clone(),
-        description: card.description.clone(),
-        thumbnail: card.thumbnail.as_ref().and_then(|path| s.image(path)),
-        large: card.large,
-    });
-    let reply_target = m.reply.as_ref().and_then(|r| r.target);
-    let multi = !s.session.timeline.selected.is_empty();
-    let props = MessageCardProps {
-        sender_id: m.sender_seed,
-        sender: m.sender.clone(),
-        initials: m.initials.clone(),
-        is_grouped: m.grouped,
-        is_last_in_group: m.last_in_group,
-        is_group_chat: m.avatar_column,
-        reply_preview: m
-            .reply
-            .as_ref()
-            .map(|r| (r.sender_seed, r.sender.clone(), r.text.clone())),
-        forward_origin: m.forwarded.clone(),
-        text: body_text(m),
-        media_label: m.media.as_ref().and_then(|md| md.file_label.clone()),
-        preview_image,
-        preview_size: m.media.as_ref().map_or((240.0, 180.0), |md| {
-            (f64::from(md.size.0), f64::from(md.size.1))
-        }),
-        is_sticker: m.media.as_ref().is_some_and(|md| md.is_sticker),
-        meta: m.time.clone(),
-        read_icon: m.read.icon().map(Icon::path),
-        reactions: m
-            .reactions
-            .iter()
-            .map(|r| {
-                (
-                    r.emoji.clone(),
-                    r.label.clone(),
-                    r.count,
-                    r.custom,
-                    r.chosen,
-                )
-            })
-            .collect(),
-        is_outgoing: m.outgoing,
-        is_selected: m.selected || m.highlighted || menu_target == Some(mid),
-        is_multi_select: multi,
-        open_label: m
-            .media
-            .as_ref()
-            .is_some_and(|md| md.opens_externally)
-            .then(|| t!("gui-open").to_owned()),
-        link_card,
-        first_link: m.bare_link.as_ref().map(|(_, label)| label.clone()),
-    };
-    message_card(
-        props,
-        theme,
-        move |st: &mut AppState| {
-            if st.session.timeline.selected.is_empty() {
-                st.dispatch(Action::OpenMenu(Menu::Message {
-                    chat_id,
-                    message_id: mid,
-                }));
-            } else {
-                st.dispatch(Action::ToggleSelect(mid));
-            }
-        },
-        move |st: &mut AppState| st.dispatch(Action::Message(MessageOp::OpenMedia, mid)),
-        move |st: &mut AppState| {
-            if let Some(url) = link.clone() {
-                st.dispatch(Action::Command(BackendCommand::OpenUrl(url)));
-            }
-        },
-        move |st: &mut AppState, emoji: String| {
-            st.dispatch(Action::Message(MessageOp::React(emoji), mid));
-        },
-        move |st: &mut AppState| {
-            if let Some(message_id) = reply_target {
-                st.dispatch(Action::JumpTo {
-                    message_id,
-                    from: Some(mid),
-                });
-            }
-        },
-        move |st: &mut AppState, event| {
-            st.dispatch(match event {
-                TextEvent::Press { at, clicks } => Action::TextPress {
-                    message_id: mid,
-                    at,
-                    clicks,
-                },
-                TextEvent::Drag { at } => Action::TextDrag { at },
-                TextEvent::Release => Action::TextRelease,
-            });
-        },
-        move |st: &mut AppState, event| {
-            st.dispatch(match event {
-                AreaEvent::Press { clicks, ctrl } => Action::MessagePress {
-                    message_id: mid,
-                    clicks,
-                    toggle: ctrl,
-                },
-                AreaEvent::Drag => Action::MessageDrag(mid),
-                AreaEvent::Release => Action::MessageRelease,
-                AreaEvent::Menu => Action::OpenMenu(Menu::Message {
-                    chat_id,
-                    message_id: mid,
-                }),
-                AreaEvent::Hover(_) => return,
-            });
-        },
-    )
-}
-
-/// The message's text for its bubble (including extracted code blocks and
-/// expandable blockquotes as plain text fallback in Xilem).
-fn body_text(m: &MessageVm) -> MessageText {
-    let mut text = m.text.text.clone();
-    let mut runs: Vec<StyledRun> = m
-        .text
-        .runs
-        .iter()
-        .map(|run| {
-            let style = run.style;
-            StyledRun {
-                range: run.range.clone(),
-                bold: style.bold,
-                italic: style.italic,
-                underline: style.underline,
-                strikethrough: style.strikethrough,
-                dim: style.dim,
-                code: style.code,
-                link: style.link,
-                mention: style.mention,
-                hidden: style.spoiler && !m.spoiler_revealed,
-                ..StyledRun::default()
-            }
-        })
-        .collect();
-    for block in &m.code_blocks {
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        let start = text.len();
-        text.push_str(&block.code);
-        runs.push(StyledRun {
-            range: start..text.len(),
-            code: true,
-            ..StyledRun::default()
-        });
-    }
-    for bq in &m.blockquotes {
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        let start = text.len();
-        text.push_str(&bq.text);
-        runs.push(StyledRun {
-            range: start..text.len(),
-            dim: true,
-            ..StyledRun::default()
-        });
-    }
-    MessageText {
-        text: text.into(),
-        runs,
-        selection: m.text_selection.clone(),
-    }
 }
 
 /// The composer at this `side` of the messages, as high as the theme says or as its text needs.
@@ -659,7 +474,7 @@ fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + 
     .corner_radius(Length::px(10.0));
 
     sized_box(card)
-        .padding(Padding::from_vh(Length::px(6.0), Length::px(16.0)))
+        .padding(sides([theme.spacing.lg, 6.0]))
         .width(Dim::Stretch)
 }
 

@@ -37,8 +37,6 @@ pub struct Theme {
     pub icons: Icons,
     /// Whether circular avatars are shown.
     pub show_avatars: bool,
-    /// Whether message bubbles draw directional corner tails.
-    pub bubble_tails: bool,
 }
 
 impl Theme {

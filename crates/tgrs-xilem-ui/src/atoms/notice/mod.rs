@@ -33,6 +33,7 @@ pub fn notice<State: 'static>(
         corners: [sizes.toast_radius; 4],
         background: fill,
         border: (1.0, palette.toast_border),
+        tip: None,
     };
     let size = theme.typography.small;
     let words = lettered(words, Face::new(None, size, false).in_lines(size * 1.25)).color(color);

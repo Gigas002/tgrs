@@ -77,7 +77,7 @@ impl Look {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 23] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 25] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -88,7 +88,6 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 23] {
     let blue = [p.accent, p.accent_hover, p.accent_hover];
     let row = [p.surface, p.surface_hover, p.surface_elevated];
     let clear = Color::TRANSPARENT;
-    let white = |alpha| Color::from_rgba8(0xFF, 0xFF, 0xFF, alpha);
 
     let chat = Look::new([10.0, 0.0], 0.0);
     let icon = Look::new([7.0; 2], 18.0)
@@ -108,6 +107,12 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 23] {
         };
         Look::new([0.0; 2], round_tab).filled([rest, hovered, hovered])
     };
+    let reaction = Look::new([7.0, 1.0], 10.0).filled([
+        p.surface_elevated,
+        p.surface_selected_hover,
+        p.surface_selected_hover,
+    ]);
+    let reaction = reaction.themed(style(Control::Chip));
     let strip = Look::new([0.0; 2], 10.0).filled([clear, p.surface_hover, p.surface_hover]);
     [
         ("chat-row", chat.filled(row).themed(style(Control::ChatRow))),
@@ -185,9 +190,15 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 23] {
         ("strip-chat", strip),
         ("strip-chat-active", strip.rest(p.surface_selected)),
         (
-            "bubble-action",
-            Look::new([0.0; 2], 6.0).filled([clear, white(0x18), white(0x26)]),
+            "file",
+            Look::new([8.0, 5.0], round).filled([
+                p.surface_elevated,
+                p.surface_hover,
+                p.surface_hover,
+            ]),
         ),
+        ("reaction", reaction),
+        ("reaction-chosen", reaction.rest(p.accent)),
     ]
 }
 
