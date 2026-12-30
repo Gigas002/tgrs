@@ -9,7 +9,7 @@ use xilem::{
         properties::types::CrossAxisAlignment,
     },
     style::Style,
-    view::{FlexExt, PointerButton, button_any_pointer, flex_col, flex_row, sized_box},
+    view::{FlexExt, button, flex_col, flex_row, sized_box},
 };
 
 use crate::{
@@ -120,18 +120,12 @@ fn last_message(chat: &ChatRow, colors: &Colors) -> Vec<Part> {
     parts
 }
 
-/// A row for `chat`, as wide as there is space: the left mouse button does `on_select`, the
-/// right one `on_context`.
-pub fn chat_row<
-    State: 'static,
-    FSel: Fn(&mut State) + Send + Sync + 'static,
-    FCtx: Fn(&mut State) + Send + Sync + 'static,
->(
+/// A row for `chat`, as wide as there is space; a press on it does `on_select`.
+pub fn chat_row<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     chat: ChatRow,
     theme: Theme,
-    on_select: FSel,
-    on_context: FCtx,
-) -> impl WidgetView<State> + use<State, FSel, FCtx> {
+    on_select: F,
+) -> impl WidgetView<State> + use<State, F> {
     let (sizes, faces) = (theme.spacing, theme.faces);
     let colors = Colors::new(&theme.palette, chat.selected);
     let own = theme.controls.get(Control::ChatRow).foreground;
@@ -205,11 +199,6 @@ pub fn chat_row<
     } else {
         "chat-row"
     };
-    let row = button_any_pointer(inside, move |state: &mut State, button| match button {
-        Some(PointerButton::Secondary) => on_context(state),
-        None | Some(PointerButton::Primary) => on_select(state),
-        _ => {}
-    });
     let height = Length::px(chat_row_height(&theme));
-    sized_box(row.with_class(class)).dims((Dim::Stretch, height))
+    sized_box(button(inside, on_select).with_class(class)).dims((Dim::Stretch, height))
 }

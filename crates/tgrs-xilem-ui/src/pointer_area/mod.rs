@@ -10,18 +10,19 @@ use xilem::{
     masonry::{
         accesskit::{Node, Role},
         core::{
-            AccessCtx, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx,
-            PointerButton, PointerEvent, PropertiesMut, PropertiesRef, RegisterCtx, Update,
-            UpdateCtx, Widget, WidgetMut, WidgetPod,
+            AccessCtx, ActionCtx, ChildrenIds, ErasedAction, EventCtx, LayoutCtx, MeasureCtx,
+            NewWidget, PaintCtx, PointerButton, PointerEvent, PropertiesMut, PropertiesRef,
+            RegisterCtx, Update, UpdateCtx, Widget, WidgetId, WidgetMut, WidgetPod,
         },
         imaging::Painter,
-        kurbo::{Axis, Point, Size},
+        kurbo::{Axis, Point, Rect, Size},
         layout::{LayoutSize, LenReq, Length, SizeDef},
+        widgets::ButtonPress,
     },
 };
 
 /// Something the mouse did on the area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AreaEvent {
     /// The left button went down, for the `clicks`th time, with or without `Ctrl`.
     Press {
@@ -34,8 +35,11 @@ pub enum AreaEvent {
     Drag,
     /// The left button went up.
     Release,
-    /// The right button went down.
-    Menu,
+    /// The right button went down, at this point in the window.
+    Menu(Rect),
+    /// The button that is the area was pressed, which is at this place in the window: only told
+    /// [with](PointerArea::with_button) it.
+    Button(Rect),
     /// The pointer came over it, or left it: only told [with](PointerArea::with_hover) it.
     Hover(bool),
 }
@@ -47,6 +51,8 @@ pub struct PointerAreaWidget {
     reports: bool,
     /// Report when the pointer comes and goes too.
     hovers: bool,
+    /// Report that the button inside was pressed instead of its own view.
+    is_button: bool,
     /// The current drag was reported.
     dragged: bool,
 }
@@ -57,6 +63,7 @@ impl PointerAreaWidget {
             child: child.erased().to_pod(),
             reports,
             hovers: false,
+            is_button: false,
             dragged: false,
         }
     }
@@ -107,7 +114,8 @@ impl Widget for PointerAreaWidget {
                 }
             }
             PointerEvent::Down(event) if event.button == Some(PointerButton::Secondary) => {
-                AreaEvent::Menu
+                let at = ctx.local_position(event.state.position);
+                AreaEvent::Menu(Rect::from_origin_size(ctx.to_window(at), Size::ZERO))
             }
             PointerEvent::Move(event) if event.current.buttons.contains(PointerButton::Primary) => {
                 if std::mem::replace(&mut self.dragged, true) {
@@ -120,6 +128,24 @@ impl Widget for PointerAreaWidget {
         };
         if self.reports {
             ctx.submit_action::<AreaEvent>(event);
+        }
+    }
+
+    fn on_action(
+        &mut self,
+        ctx: &mut ActionCtx<'_>,
+        _props: &mut PropertiesMut<'_>,
+        action: &ErasedAction,
+        _source: WidgetId,
+    ) {
+        let Some(ButtonPress { button }) = action.downcast_ref().filter(|_| self.is_button) else {
+            return;
+        };
+        ctx.set_handled();
+        if button.is_none_or(|button| button == PointerButton::Primary) {
+            let own = ctx.border_box();
+            let place = Rect::from_origin_size(ctx.to_window(own.origin()), own.size());
+            ctx.submit_action::<AreaEvent>(AreaEvent::Button(place));
         }
     }
 
@@ -173,6 +199,7 @@ pub struct PointerArea<V, F, State, Action> {
     child: V,
     on_event: Option<F>,
     hovers: bool,
+    is_button: bool,
     phantom: PhantomData<fn() -> (State, Action)>,
 }
 
@@ -181,6 +208,15 @@ impl<V, F, State, Action> PointerArea<V, F, State, Action> {
     pub fn with_hover(self) -> Self {
         Self {
             hovers: true,
+            ..self
+        }
+    }
+
+    /// The child is a button: also tells when and where it is pressed, however that is done.
+    /// Its own view isn't told.
+    pub fn with_button(self) -> Self {
+        Self {
+            is_button: true,
             ..self
         }
     }
@@ -198,6 +234,7 @@ where
         child,
         on_event: Some(on_event),
         hovers: false,
+        is_button: false,
         phantom: PhantomData,
     }
 }
@@ -218,6 +255,7 @@ where
         child,
         on_event: None,
         hovers: false,
+        is_button: false,
         phantom: PhantomData,
     }
 }
@@ -240,7 +278,7 @@ where
     fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
         let (child, state) = ctx.with_id(CHILD, |ctx| self.child.build(ctx, app_state));
         let mut widget = PointerAreaWidget::new(child.new_widget, self.on_event.is_some());
-        widget.hovers = self.hovers;
+        (widget.hovers, widget.is_button) = (self.hovers, self.is_button);
         let pod = ctx.with_action_widget(|ctx| ctx.create_pod(widget));
         (pod, state)
     }

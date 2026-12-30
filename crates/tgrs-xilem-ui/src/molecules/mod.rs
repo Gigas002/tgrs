@@ -7,6 +7,7 @@ pub mod cells;
 pub mod chat_row;
 pub mod cover;
 pub mod dialog;
+pub mod menu;
 pub mod modal_shell;
 pub mod photo;
 pub mod steps;

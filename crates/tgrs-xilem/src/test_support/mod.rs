@@ -36,7 +36,10 @@ use xilem::{
     },
     dpi::LogicalSize,
     masonry::{
-        core::{PointerButton, TextEvent, Widget, WidgetRef, keyboard::Key},
+        core::{
+            PointerButton, TextEvent, Widget, WidgetRef,
+            keyboard::{Key, NamedKey},
+        },
         kurbo::{Point, Rect},
         testing::{TestHarness, TestHarnessParams},
         widgets::{Button, Label, Passthrough, TextArea},
@@ -45,7 +48,7 @@ use xilem::{
 
 use crate::{
     screens::app_logic,
-    state::{AppState, Outgoing, XEvent},
+    state::{AppState, KeyPress, Outgoing, XEvent},
 };
 
 type Root = Box<AnyWidgetView<AppState>>;
@@ -270,6 +273,15 @@ impl Window {
     /// Presses `key` where the focus is.
     pub(crate) fn presses(&mut self, key: Key) {
         self.harness.process_text_event(TextEvent::key_down(key));
+        self.settle();
+    }
+
+    /// Presses `Escape`: what has the focus hears of it first, and then the app.
+    pub(crate) fn escapes(&mut self) {
+        self.presses(Key::Named(NamedKey::Escape));
+        let shortcut = KeyPress::Shortcut(Action::Dismiss);
+        self.state.handle(XEvent::Shortcut(shortcut));
+        self.rebuild();
         self.settle();
     }
 

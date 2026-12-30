@@ -63,7 +63,7 @@ pub struct LineWidget {
 }
 
 impl LineWidget {
-    fn new(parts: Vec<Part>, face: Face) -> Self {
+    pub(crate) fn new(parts: Vec<Part>, face: Face) -> Self {
         Self {
             parts,
             face,

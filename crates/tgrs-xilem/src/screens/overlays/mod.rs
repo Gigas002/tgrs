@@ -1,6 +1,4 @@
-//! The side panel. Xilem draws no popovers, so the open menu and the emoji/sticker/GIF
-//! picker show here too; otherwise the open overlay's
-//! [`DrawerVm`].
+//! The side panel: the emoji/sticker/GIF picker, or the open overlay's [`DrawerVm`].
 
 use tgrs_app::{
     session::{
@@ -9,7 +7,6 @@ use tgrs_app::{
         view_model::{
             composer::PickerVm,
             drawer::{DrawerTab, DrawerVm},
-            menu::MenuVm,
         },
     },
     theme::panels::Panel,
@@ -20,12 +17,10 @@ use tgrs_xilem_ui::{
     atoms::{
         avatar::{Avatar, Face, avatar},
         button::{chip, text_button},
-        label::{heading_label, label, lettered, muted_label},
+        label::{heading_label, label, muted_label},
         tab::tab,
         text_box::Look,
     },
-    classes::ClassExt,
-    icons::svg_icon,
     molecules::{action_row::action_row, modal_shell::modal_shell},
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::{Control, Theme},
@@ -146,18 +141,10 @@ fn tile(
     }
 }
 
-/// Whether a menu or the picker is open.
-pub fn is_popover_open(state: &AppState) -> bool {
-    state.session.menu_vm().is_some() || state.session.composer.picker.open
-}
-
 /// The side panel, when something is open.
 pub fn side_panel(state: &mut AppState) -> Option<Any> {
     let theme = state.theme;
     let wide = f64::from(state.settings.theme.panels.get(Panel::Info).size);
-    if let Some(menu) = state.session.menu_vm() {
-        return Some(menu_panel(menu, wide, theme));
-    }
     if let Some(picker) = state.session.composer_vm().picker {
         return Some(picker_panel(state, picker, wide, theme));
     }
@@ -201,56 +188,6 @@ pub fn modal_overlay(state: &mut AppState) -> Option<Any> {
             .dims((Dim::Stretch, Dim::Stretch))
             .boxed(),
     )
-}
-
-fn menu_panel(vm: MenuVm, wide: f64, theme: Theme) -> Any {
-    let reactions = (!vm.reactions.is_empty()).then(|| {
-        flow(
-            vm.reactions
-                .into_iter()
-                .map(|(emoji, action)| glyph_button(emoji.to_owned(), action))
-                .collect(),
-            wide,
-        )
-    });
-    let items: Vec<Any> = vm
-        .items
-        .into_iter()
-        .map(|item| {
-            let fg = if item.danger {
-                theme.palette.danger
-            } else {
-                theme.palette.text_primary
-            };
-            let icon = item.icon.map(|ic| svg_icon(ic.path(), fg, 16.0));
-            let text = lettered(item.label, theme.faces.button).color(fg);
-            let line = flex_row((icon, text))
-                .main_axis_alignment(MainAxisAlignment::Start)
-                .cross_axis_alignment(CrossAxisAlignment::Center)
-                .gap(Length::px(8.0))
-                .width(Dim::Stretch);
-            button(line, act(item.action))
-                .with_class("menu-item")
-                .boxed()
-        })
-        .collect();
-    modal_shell(
-        t!("gui-actions").to_owned(),
-        None,
-        flex_col((
-            reactions,
-            flex_col(items)
-                .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                .gap(Length::px(2.0)),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::px(8.0)),
-        theme,
-        Some(theme.controls.get(Control::Menu)),
-        None,
-        act(Action::CloseMenu),
-    )
-    .boxed()
 }
 
 fn picker_panel(state: &mut AppState, vm: PickerVm, wide: f64, theme: Theme) -> Any {

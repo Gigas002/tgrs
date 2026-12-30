@@ -4,7 +4,7 @@
 
 use tgrs_app::{
     session::{
-        Action, Input, Menu, Open,
+        Action, Input, Open,
         view_model::{
             chat::{ChatVm, CornerVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
             layout::ToastAt,
@@ -125,10 +125,6 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
 
     let row_count = state.session.timeline.rows.len();
     let jump_to = state.timeline_jump_to.take().filter(|&idx| idx < row_count);
-    let menu_target = match state.session.menu {
-        Some(Menu::Message { message_id, .. }) => Some(message_id),
-        _ => None,
-    };
     // Index 0 is the newest row, at the bottom; the session counts from the oldest.
     let timeline = virtual_scroll(row_count, move |s: &mut AppState, idx: usize| {
         let row = row_count
@@ -144,10 +140,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
                 let room = [sizes.unread_bar_top, sizes.unread_bar_bottom];
                 between(unread_bar(&text, theme).boxed(), room)
             }
-            Some(RowVm::Message(m)) => {
-                let asked = menu_target == Some(m.id);
-                message_row(s, chat_id, &m, asked, theme).boxed()
-            }
+            Some(RowVm::Message(m)) => message_row(s, chat_id, &m, theme).boxed(),
             Some(RowVm::Sponsored(sp)) => sponsored_view(&sp, theme).boxed(),
         };
         let under = if idx == 0 { sizes.list_bottom } else { 0.0 };

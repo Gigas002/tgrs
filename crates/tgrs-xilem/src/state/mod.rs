@@ -12,7 +12,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
     session::{
-        Action, Input, Part, Session, SessionConfig, SystemClock,
+        Action, Input, Menu, Part, Session, SessionConfig, SystemClock,
         shortcuts::{ComposerKey, apply_composer_format, format_all},
         timeline::{TimelineChange, TimelineScroll},
         view_model::chat_list::ChatListVm,
@@ -25,7 +25,11 @@ use tgrs_xilem_ui::{atoms::picture::Logo, icons::Drawing, tokens::Theme};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{
     ImageBrush, WindowId,
-    masonry::{core::DefaultProperties, kurbo::Size, parley::FontContext},
+    masonry::{
+        core::DefaultProperties,
+        kurbo::{Rect, Size},
+        parley::FontContext,
+    },
 };
 
 use crate::theme::{Look, look};
@@ -48,6 +52,7 @@ const PARTS: &[Part] = &[
     Part::Pinned,
     Part::SenderNames,
     Part::Pictures,
+    Part::Menus,
 ];
 
 /// What a key press found on its way to the text boxes.
@@ -165,6 +170,12 @@ pub struct AppState {
     pub at_bottom: bool,
     /// The text box that is typed in.
     pub focused: Option<Input>,
+    /// The last one that was.
+    typed: Option<Input>,
+    /// What the open menu is at, in the window.
+    pub menu_at: Rect,
+    /// The menu has heard of an `Escape` that is still to come here as a shortcut.
+    escaped: bool,
     /// Where the caret goes in a text box whose text the session made another of.
     pub caret: Option<usize>,
     /// The password that is typed can be read.
@@ -237,6 +248,9 @@ impl AppState {
             focus: (None, 0),
             at_bottom: true,
             focused: None,
+            typed: None,
+            menu_at: Rect::ZERO,
+            escaped: false,
             caret: None,
             show_secret: false,
             code_at: 0,
@@ -270,6 +284,7 @@ impl AppState {
     /// the session's text, so the new texts in the effects need nothing here.
     pub fn dispatch(&mut self, action: Action) {
         self.caret = None;
+        let had_menu = self.session.menu.is_some();
         let fx = self.session.update(action);
         if fx.quit {
             self.running = false;
@@ -289,7 +304,9 @@ impl AppState {
             Some(TimelineScroll::Bottom) => self.timeline_jump_to = Some(0),
             _ => {}
         }
-        if let Some(input) = fx.focus {
+        // A menu gives back the focus it took
+        let closed = had_menu && self.session.menu.is_none();
+        if let Some(input) = fx.focus.or(self.typed.filter(|_| closed)) {
             self.focus = (Some(input), self.focus.1 + 1);
         }
         if fx.media_evicted {
@@ -324,6 +341,20 @@ impl AppState {
         }
     }
 
+    /// Opens `menu` under what is `at` this place in the window.
+    pub fn open_menu(&mut self, menu: Menu, at: Rect) {
+        self.menu_at = at;
+        self.dispatch(Action::OpenMenu(menu));
+    }
+
+    /// The open menu closes by `Escape` if it `closes`, or else only that beside it.
+    pub fn menu_escaped(&mut self, closes: bool) {
+        self.escaped = true;
+        if closes {
+            self.dispatch(Action::CloseMenu);
+        }
+    }
+
     fn composer_key(&mut self, key: ComposerKey) {
         let text = &self.session.composer.text;
         match key {
@@ -347,7 +378,7 @@ impl AppState {
     /// `input` got (`gained`) or lost the focus.
     pub fn focus_moved(&mut self, input: Input, gained: bool) {
         if gained {
-            self.focused = Some(input);
+            (self.focused, self.typed) = (Some(input), Some(input));
         } else if self.focused == Some(input) {
             self.focused = None;
         }
@@ -396,6 +427,9 @@ impl AppState {
                 if self.settings.theme.logo.as_ref() == Some(&path) {
                     self.logo = Some(picture);
                 }
+            }
+            XEvent::Shortcut(KeyPress::Shortcut(Action::Dismiss)) if self.escaped => {
+                self.escaped = false;
             }
             XEvent::Shortcut(KeyPress::Shortcut(action)) => self.dispatch(action),
             XEvent::Shortcut(KeyPress::Composer(key)) if self.is_composing() => {

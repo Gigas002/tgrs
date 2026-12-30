@@ -310,6 +310,8 @@ palette! {
     picture_time_bg = "picture.timeBg",
     /// That time and that button.
     picture_time = "picture.timeText",
+    /// The icons in a menu; as the text if transparent.
+    menu_icon = "menu.icon",
 }
 
 impl Palette {

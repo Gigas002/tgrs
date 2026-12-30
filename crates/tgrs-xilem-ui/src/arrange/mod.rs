@@ -155,9 +155,9 @@ impl ArrangedWidget {
 /// Measuring a child, which two contexts can.
 pub(crate) trait Measures {
     /// How long `child` is along `axis` in this `space`, when it is `across` wide the other way.
-    fn length(
+    fn length<W: Widget + ?Sized>(
         &mut self,
-        child: &mut WidgetPod<dyn Widget>,
+        child: &mut WidgetPod<W>,
         space: LenReq,
         axis: Axis,
         across: Option<Length>,
@@ -165,7 +165,10 @@ pub(crate) trait Measures {
 }
 
 /// How large all of `child` is.
-pub(crate) fn whole_size<C: Measures>(ctx: &mut C, child: &mut WidgetPod<dyn Widget>) -> Size {
+pub(crate) fn whole_size<C: Measures, W: Widget + ?Sized>(
+    ctx: &mut C,
+    child: &mut WidgetPod<W>,
+) -> Size {
     let width = ctx.length(child, LenReq::MaxContent, Axis::Horizontal, None);
     let height = ctx.length(child, LenReq::MaxContent, Axis::Vertical, Some(width));
     Size::new(width.get(), height.get())
@@ -185,9 +188,9 @@ fn width_in<C: Measures>(ctx: &mut C, child: &mut WidgetPod<dyn Widget>, space: 
 }
 
 impl Measures for MeasureCtx<'_> {
-    fn length(
+    fn length<W: Widget + ?Sized>(
         &mut self,
-        child: &mut WidgetPod<dyn Widget>,
+        child: &mut WidgetPod<W>,
         space: LenReq,
         axis: Axis,
         across: Option<Length>,
@@ -198,9 +201,9 @@ impl Measures for MeasureCtx<'_> {
 }
 
 impl Measures for LayoutCtx<'_> {
-    fn length(
+    fn length<W: Widget + ?Sized>(
         &mut self,
-        child: &mut WidgetPod<dyn Widget>,
+        child: &mut WidgetPod<W>,
         space: LenReq,
         axis: Axis,
         across: Option<Length>,

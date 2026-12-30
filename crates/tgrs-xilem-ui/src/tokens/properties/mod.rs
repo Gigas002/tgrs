@@ -77,7 +77,7 @@ impl Look {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 25] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 24] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -157,20 +157,6 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 25] {
         ),
         ("tab", tab.themed(style(Control::Tab))),
         ("tab-active", tab.themed(style(Control::Tab).shape())),
-        (
-            "menu-item",
-            Look {
-                // The rest is the menu's own
-                style: Style::default(),
-                ..Look::new([12.0, 7.0], round)
-                    .filled([clear, p.surface_hover, p.surface_elevated])
-                    .themed(Style {
-                        background: None,
-                        radius: None,
-                        ..style(Control::Menu)
-                    })
-            },
-        ),
         ("action-row", Look::new([12.0, 9.0], round).filled(row)),
         (
             "to-down",

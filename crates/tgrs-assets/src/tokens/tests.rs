@@ -118,7 +118,7 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// What tgrs-xilem doesn't draw yet (M9).
-const XILEM_LATER: &[&str] = &["drawer.", "menu.", "option.", "profile."];
+const XILEM_LATER: &[&str] = &["drawer.", "option.", "profile."];
 
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {

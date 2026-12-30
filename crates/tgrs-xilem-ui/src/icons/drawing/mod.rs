@@ -158,6 +158,14 @@ pub struct DrawingWidget {
 }
 
 impl DrawingWidget {
+    /// One that says nothing to a screen reader.
+    pub(crate) const fn new(drawing: Arc<Drawing>) -> Self {
+        Self {
+            drawing,
+            name: None,
+        }
+    }
+
     /// What it shows.
     pub fn drawing(&self) -> &Drawing {
         &self.drawing

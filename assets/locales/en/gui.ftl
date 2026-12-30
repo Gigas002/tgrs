@@ -7,7 +7,6 @@ gui-open = Open
 
 ## overlays
 
-gui-actions = Actions
 gui-picker = Emoji, stickers & GIFs
 
 ## sidebar

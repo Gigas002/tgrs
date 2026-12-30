@@ -540,9 +540,10 @@
 # How floating notices come and go: pop (at once) or fade.
 # notices = "pop"
 
-# What is in the menus (not in tgrs-xilem).
+# What is in the menus.
 # [menus]
-# The main menu: page (like Settings) or drawer (from the left edge of the window).
+# The main menu: page (like Settings) or drawer (from the left edge of the window; not in
+# tgrs-xilem).
 # main = "page"
 # Turning a chat's sound off: apart (an entry for good and one for a while) or together (one
 # entry that opens a menu with both).

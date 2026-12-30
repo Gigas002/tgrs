@@ -145,13 +145,11 @@ fn meta(m: &MessageVm, theme: Theme) -> Part {
     Item::new(Place::End, time)
 }
 
-/// The row of `m`, in which the mouse selects it, replies to it or opens its menu, which is open
-/// now if `asked`.
+/// The row of `m`, in which the mouse selects it, replies to it or opens its menu.
 pub(super) fn message_row(
     s: &mut AppState,
     chat_id: i64,
     m: &MessageVm,
-    asked: bool,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
     let (palette, sizes) = (theme.palette, theme.spacing);
@@ -212,7 +210,7 @@ pub(super) fn message_row(
             top: Length::px(above),
             bottom: Length::px(sizes.message_gap_below),
         })
-        .background_color(if m.selected || m.highlighted || asked {
+        .background_color(if m.selected || m.highlighted {
             palette.selection_overlay
         } else {
             Color::TRANSPARENT
@@ -228,11 +226,14 @@ pub(super) fn message_row(
             },
             AreaEvent::Drag => Action::MessageDrag(message_id),
             AreaEvent::Release => Action::MessageRelease,
-            AreaEvent::Menu => Action::OpenMenu(Menu::Message {
-                chat_id,
-                message_id,
-            }),
-            AreaEvent::Hover(_) => return,
+            AreaEvent::Menu(at) => {
+                let menu = Menu::Message {
+                    chat_id,
+                    message_id,
+                };
+                return s.open_menu(menu, at);
+            }
+            AreaEvent::Hover(_) | AreaEvent::Button(_) => return,
         });
     })
 }

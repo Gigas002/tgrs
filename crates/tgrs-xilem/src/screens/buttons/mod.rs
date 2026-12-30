@@ -65,25 +65,32 @@ fn button(vm: ButtonVm, panel: Panel, theme: Theme) -> Any {
         main: vm.main,
         color: own.filter(|color| color.components[3] > 0.0),
     };
-    // Menus and the picker open in the info panel's place, not at the button
-    let action = match vm.press {
-        Press::Do(action) => *action,
-        Press::Menu(menu) => Action::OpenMenu(menu),
-        Press::Picker => Action::TogglePicker,
-    };
-    let is_send = matches!(action, Action::SendComposer);
-    let btn = panel_button(look, size, theme, move |s: &mut AppState| {
-        s.dispatch(action.clone());
-    });
-    if is_send {
-        pointer_area(btn, |s: &mut AppState, event| {
-            if event == AreaEvent::Menu {
-                s.dispatch(Action::OpenMenu(Menu::Send));
+    let drawn = |action: Option<Action>| {
+        panel_button(look, size, theme, move |s: &mut AppState| {
+            if let Some(action) = &action {
+                s.dispatch(action.clone());
             }
         })
-        .boxed()
-    } else {
-        btn.boxed()
+    };
+    match vm.press {
+        Press::Do(action) if matches!(*action, Action::SendComposer) => {
+            pointer_area(drawn(Some(*action)), |s: &mut AppState, event| {
+                if let AreaEvent::Menu(at) = event {
+                    s.open_menu(Menu::Send, at);
+                }
+            })
+            .boxed()
+        }
+        Press::Do(action) => drawn(Some(*action)),
+        Press::Menu(menu) => pointer_area(drawn(None), move |s: &mut AppState, event| {
+            if let AreaEvent::Button(place) = event {
+                s.open_menu(menu, place);
+            }
+        })
+        .with_button()
+        .boxed(),
+        // The picker opens in the info panel's place, not at the button
+        Press::Picker => drawn(Some(Action::TogglePicker)),
     }
 }
 

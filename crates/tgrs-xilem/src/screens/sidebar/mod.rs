@@ -24,6 +24,7 @@ use tgrs_xilem_ui::{
     focus::focus_on,
     icons::svg_icon,
     molecules::chat_row::{ChatRow, chat_row, chat_row_height},
+    pointer_area::{AreaEvent, pointer_area},
     tokens::Theme,
 };
 use xilem::{
@@ -250,7 +251,7 @@ fn archive_row(archive: &ArchiveVm, theme: Theme) -> impl WidgetView<AppState> +
         ..ChatRow::default()
     };
     let show = act(Action::ToggleArchiveFolder);
-    chat_row(row, theme, show, |_: &mut AppState| ())
+    chat_row(row, theme, show)
 }
 
 /// The picture of `chat`.
@@ -287,8 +288,12 @@ fn chat_of_list(
         icon: chat.pinned.then(|| Icon::Pin.path()),
         selected: chat.selected,
     };
-    let menu = act(Action::OpenMenu(Menu::Chat { chat_id }));
-    chat_row(row, theme, act(Action::OpenChat(chat_id)), menu)
+    let row = chat_row(row, theme, act(Action::OpenChat(chat_id)));
+    pointer_area(row, move |state: &mut AppState, event| {
+        if let AreaEvent::Menu(at) = event {
+            state.open_menu(Menu::Chat { chat_id }, at);
+        }
+    })
 }
 
 /// The pictures of the chats, beside a forum's topics.
@@ -338,15 +343,8 @@ fn topics_view(
         theme,
     );
     let header = head(title.boxed(), height, Action::CloseForumTopics, theme);
-    let topic = |row: ChatRow, id: Option<i32>| {
-        chat_row(
-            row,
-            theme,
-            act(Action::SelectTopic(id)),
-            |_: &mut AppState| (),
-        )
-        .boxed()
-    };
+    let topic =
+        |row: ChatRow, id: Option<i32>| chat_row(row, theme, act(Action::SelectTopic(id))).boxed();
     let all = ChatRow {
         avatar: Some(Avatar {
             face: Face::Icon(Icon::Topics.path(), palette.accent_text),

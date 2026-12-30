@@ -1,9 +1,10 @@
 //! The Xilem screens: sign-in, the workspace (folders rail, chat list, chat pane) and the
-//! side panel (the open menu, the picker or the drawer), each drawing a session view model.
+//! side panel (the picker or the drawer), each drawing a session view model.
 
 pub mod auth;
 mod buttons;
 pub mod chat;
+mod context_menu;
 mod fields;
 pub mod overlays;
 mod qr;
@@ -250,7 +251,8 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let toast = status_toast(state, ToastAt::Window, theme);
     let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
     let middle = status_toast(state, ToastAt::Middle, theme);
-    let layered = zstack((main_col, countries, modal, toast, middle));
+    let menu = context_menu::context_menu(state);
+    let layered = zstack((main_col, countries, modal, menu, toast, middle));
     let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
     let ui = focus_scope(sized);
     xilem::core::fork(ui, backend_task)
@@ -299,9 +301,9 @@ fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppStat
 fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Beside> {
     let places = state.settings.theme.panels.clone();
     let panels = state.session.panels_at(&places, side);
-    // Xilem draws no popovers: menus and the picker have the place of the info panel
-    let popover = overlays::is_popover_open(state);
-    let shown = |panel| panels.contains(&panel) || (panel == Panel::Info && popover);
+    // The picker has the place of the info panel
+    let picker = state.session.composer.picker.open;
+    let shown = |panel| panels.contains(&panel) || (panel == Panel::Info && picker);
     let panels = places.at(side, shown);
     let mut drawn = Vec::new();
     for panel in panels {
