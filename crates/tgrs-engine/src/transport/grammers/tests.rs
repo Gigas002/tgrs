@@ -1376,3 +1376,25 @@ qwIDAQAB
         "PKCS#1 and SPKI encodings of the same RSA key must share a fingerprint"
     );
 }
+
+#[test]
+fn counts_of_shared_media_are_told_apart_by_what_was_counted() {
+    let counter = |filter, count| {
+        let counter = tl::types::messages::SearchCounter {
+            inexact: false,
+            filter: media_filter(filter),
+            count,
+        };
+        tl::enums::messages::SearchCounter::Counter(counter)
+    };
+    // Telegram may answer in another order, and not to everything
+    let counters = vec![
+        counter(SharedMediaFilter::Links, 7),
+        counter(SharedMediaFilter::Photos, 12),
+    ];
+    let expected = [
+        (SharedMediaFilter::Photos, 12),
+        (SharedMediaFilter::Links, 7),
+    ];
+    assert_eq!(media_counts(counters), expected);
+}

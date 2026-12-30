@@ -47,13 +47,14 @@ use tgrs_core::model::{
     Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
     ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, DeviceKind,
     EntityTarget, ForwardOrigin, InlineBotResult, InlineQueryResponse, InlineResultKind,
-    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, MessageTopicRef,
-    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget,
-    OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
-    ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
-    StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo,
-    TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry,
-    UserFullRecord, UserKind, UserRecord, UserStatusKind, session::join_non_empty,
+    LinkPreview, Media, MediaCounts, MediaFile, MediaKind, MessageContentType, MessageEntry,
+    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
+    NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
+    SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
+    TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan,
+    TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    session::join_non_empty,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -3035,15 +3036,6 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let tl_filter = match filter {
-                SharedMediaFilter::Photos => tl::enums::MessagesFilter::InputMessagesFilterPhotos,
-                SharedMediaFilter::Videos => tl::enums::MessagesFilter::InputMessagesFilterVideo,
-                SharedMediaFilter::Files => tl::enums::MessagesFilter::InputMessagesFilterDocument,
-                SharedMediaFilter::Links => tl::enums::MessagesFilter::InputMessagesFilterUrl,
-                SharedMediaFilter::Music => tl::enums::MessagesFilter::InputMessagesFilterMusic,
-                SharedMediaFilter::Voice => tl::enums::MessagesFilter::InputMessagesFilterVoice,
-                SharedMediaFilter::Gifs => tl::enums::MessagesFilter::InputMessagesFilterGif,
-            };
             let resp = client
                 .invoke(&tl::functions::messages::Search {
                     peer: self.resolve_input_peer(chat_id),
@@ -3052,7 +3044,7 @@ impl MtprotoTransport for GrammersTransport {
                     saved_peer_id: None,
                     saved_reaction: None,
                     top_msg_id: topic.map(topic_top_msg_id),
-                    filter: tl_filter,
+                    filter: media_filter(filter),
                     min_date: 0,
                     max_date: 0,
                     offset_id: from_message_id as i32,
@@ -3065,6 +3057,26 @@ impl MtprotoTransport for GrammersTransport {
                 .await
                 .map_err(map_invocation_error)?;
             Ok(extract_messages(resp, chat_id, self))
+        })
+    }
+
+    fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<MediaCounts, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let counters = client
+                .invoke(&tl::functions::messages::GetSearchCounters {
+                    peer: self.resolve_input_peer(chat_id),
+                    saved_peer_id: None,
+                    top_msg_id: topic.map(topic_top_msg_id),
+                    filters: SharedMediaFilter::ALL.map(media_filter).to_vec(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(media_counts(counters))
         })
     }
 
@@ -5272,6 +5284,36 @@ fn peer_to_chat_id(peer: &tl::enums::Peer) -> i64 {
         tl::enums::Peer::Chat(c) => -c.chat_id,
         tl::enums::Peer::Channel(ch) => channel_to_bot_api_id(ch.channel_id),
     }
+}
+
+/// How Telegram names a kind of shared media.
+fn media_filter(filter: SharedMediaFilter) -> tl::enums::MessagesFilter {
+    use tl::enums::MessagesFilter;
+    match filter {
+        SharedMediaFilter::Photos => MessagesFilter::InputMessagesFilterPhotos,
+        SharedMediaFilter::Videos => MessagesFilter::InputMessagesFilterVideo,
+        SharedMediaFilter::Files => MessagesFilter::InputMessagesFilterDocument,
+        SharedMediaFilter::Links => MessagesFilter::InputMessagesFilterUrl,
+        SharedMediaFilter::Music => MessagesFilter::InputMessagesFilterMusic,
+        SharedMediaFilter::Voice => MessagesFilter::InputMessagesFilterVoice,
+        SharedMediaFilter::Gifs => MessagesFilter::InputMessagesFilterGif,
+    }
+}
+
+/// Telegram's `counters` in the order of [`SharedMediaFilter::ALL`], without any it wasn't
+/// asked for.
+fn media_counts(counters: Vec<tl::enums::messages::SearchCounter>) -> MediaCounts {
+    let count = |filter: SharedMediaFilter| {
+        let asked = media_filter(filter);
+        counters.iter().find_map(|counter| {
+            let tl::enums::messages::SearchCounter::Counter(counter) = counter;
+            (counter.filter == asked).then_some((filter, counter.count))
+        })
+    };
+    SharedMediaFilter::ALL
+        .into_iter()
+        .filter_map(count)
+        .collect()
 }
 
 fn topic_top_msg_id(topic: MessageTopicRef) -> i32 {

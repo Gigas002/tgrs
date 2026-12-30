@@ -13,8 +13,8 @@ use tokio::sync::Notify;
 #[cfg(feature = "sponsored-messages")]
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
-    BlockedSender, ChatRecord, ClientError, Destination, InlineQueryResponse, MessageEntry,
-    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
+    BlockedSender, ChatRecord, ClientError, Destination, InlineQueryResponse, MediaCounts,
+    MessageEntry, MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
     NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
     ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
     StickerSetEntry, TdChatList, TdMessageSender, TopicEntry, UserFullRecord, UserRecord,
@@ -1036,6 +1036,23 @@ impl MtprotoTransport for FakeTransport {
                         .collect()
                 })
                 .unwrap_or_default()
+        });
+        Box::pin(async move { res })
+    }
+
+    fn count_shared_media(
+        &self,
+        chat_id: i64,
+        _topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<MediaCounts, ClientError>> {
+        let state = self.state.lock().unwrap();
+        let res = Self::check_online(&state).map(|()| {
+            let messages = state.messages.get(&chat_id).into_iter().flatten();
+            let of = |filter: SharedMediaFilter| {
+                let count = messages.clone().filter(|m| filter.takes(m)).count();
+                (filter, count as i32)
+            };
+            SharedMediaFilter::ALL.map(of).to_vec()
         });
         Box::pin(async move { res })
     }

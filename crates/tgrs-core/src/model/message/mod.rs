@@ -545,7 +545,24 @@ impl SharedMediaFilter {
             Self::Gifs => t!("message-gifs"),
         }
     }
+
+    /// Whether `message` is one of these.
+    pub fn takes(self, message: &MessageEntry) -> bool {
+        let kind = match self {
+            Self::Links => return !message.links().is_empty(),
+            Self::Photos => MediaKind::Photo,
+            Self::Videos => MediaKind::Video,
+            Self::Files => MediaKind::Document,
+            Self::Music => MediaKind::Audio,
+            Self::Voice => MediaKind::Voice,
+            Self::Gifs => MediaKind::Animation,
+        };
+        message.media().is_some_and(|media| media.kind == kind)
+    }
 }
+
+/// How many messages of each kind a chat has.
+pub type MediaCounts = Vec<(SharedMediaFilter, i32)>;
 
 /// `text` without line breaks and other runs of spaces, cut to `max_chars`.
 pub fn one_line(text: &str, max_chars: usize) -> String {

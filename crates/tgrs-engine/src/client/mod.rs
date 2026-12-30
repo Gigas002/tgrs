@@ -14,10 +14,10 @@ use tgrs_core::client::{
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     BlockedSender, ChatSearchFilter, ClientError, Destination, ForwardOptions, InlineQueryResponse,
-    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
-    PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs,
-    SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
-    TdMessageSender, TopicEntry,
+    MediaCounts, MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings,
+    NotificationTarget, PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
+    ReportStep, SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, TdChatList, TdMessageSender, TopicEntry,
 };
 use tgrs_core::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
@@ -1837,6 +1837,21 @@ impl Requests {
                 }
             })
             .await
+    }
+
+    /// Counts the shared media of each kind in a chat or topic.
+    pub async fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<MediaCounts, ClientError> {
+        let transport = self.shared.transport.clone();
+        let lane = RequestLane::Interactive;
+        let counted = self.shared.scheduler.execute("messages.search", lane, || {
+            let t = transport.clone();
+            async move { t.count_shared_media(chat_id, topic).await }
+        });
+        counted.await
     }
 
     /// Fetches all pinned messages in a chat or topic.

@@ -521,6 +521,26 @@ async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
     assert_eq!(partial_failed, 1);
 }
 
+/// Message `id`, whose photo is the file `file_id`.
+fn photo_message(id: i64, file_id: i32) -> MessageEntry {
+    let photo = Media {
+        kind: MediaKind::Photo,
+        file: MediaFile {
+            id: file_id,
+            ..MediaFile::default()
+        },
+        file_name: String::new(),
+        mime_type: String::new(),
+        duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+    };
+    MessageEntry::with_media(id, TdMessageSender::User(10), photo, 1_700_000_000)
+}
+
 #[tokio::test]
 async fn the_file_of_a_deleted_message_leaves_the_cache() {
     // Regression: a photo stayed on disk after its sender deleted it.
@@ -534,22 +554,7 @@ async fn the_file_of_a_deleted_message_leaves_the_cache() {
         Arc::new(transport),
         RequestScheduler::new(),
     );
-    let photo = Media {
-        kind: MediaKind::Photo,
-        file: MediaFile {
-            id: 7,
-            ..MediaFile::default()
-        },
-        file_name: String::new(),
-        mime_type: String::new(),
-        duration_secs: 0,
-        width: 0,
-        height: 0,
-        minithumbnail: None,
-        preview: None,
-        thumbnail: None,
-    };
-    let message = MessageEntry::with_media(5, TdMessageSender::User(10), photo, 1_700_000_000);
+    let message = photo_message(5, 7);
     client
         .db()
         .upsert_messages(10, None, &[message])
@@ -1147,4 +1152,28 @@ async fn log_out_wipes_all_local_db_tables_cached_files_and_store() {
     assert_eq!(store.me(), 0);
     assert!(store.chats().is_empty());
     assert!(store.users().is_empty());
+}
+
+#[tokio::test]
+async fn the_shared_media_of_a_chat_are_counted_by_their_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let transport = FakeTransport::new();
+    let text = MessageEntry::plain(1, TdMessageSender::User(10), "hello", 1_700_000_000);
+    let messages = vec![photo_message(3, 8), photo_message(2, 7), text];
+    transport.state().messages.insert(10, messages);
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), ""),
+        EngineDb::memory(),
+        Arc::new(transport),
+        RequestScheduler::new(),
+    );
+    let counts = client
+        .requests()
+        .count_shared_media(10, None)
+        .await
+        .unwrap();
+    let there: Vec<_> = counts.iter().filter(|(_, count)| *count > 0).collect();
+    assert_eq!(counts.len(), SharedMediaFilter::ALL.len());
+    assert_eq!(there, [&(SharedMediaFilter::Photos, 2)]);
 }
