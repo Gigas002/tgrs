@@ -56,6 +56,8 @@
 "option.on" = "#5288c1"               # windowBgActive
 "option.text" = "#e9e8e8"             # windowBoldFg
 "option.value" = "#6ab3f3"            # windowActiveTextFg
+"pinned.bar" = "#429bdb"              # msgInReplyBarColor
+"pinned.bg" = "#1b2734"               # historyPinnedBg
 "profile.button" = "#17212bd6"        # boxBg, 84 %
 "profile.cover" = "#232e3c"           # boxDividerBg
 "qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
@@ -150,6 +152,14 @@
 "message.timeDown" = 5                # msgDateDelta
 "message.timeHeight" = 1.385          # normalFont
 "message.timeRight" = 2               # msgDateDelta
+"pinned.barGap" = 7                   # msgReplyBarSkip
+"pinned.barHeight" = 36               # msgReplyBarSize
+"pinned.barWidth" = 2                 # msgReplyBarSize
+"pinned.gap" = 11                     # msgReplyPadding
+"pinned.lineGap" = 1.75
+"pinned.listSize" = 32                # historyPinnedShowAll
+"pinned.paddingLeft" = 11             # msgReplyBarPos
+"pinned.paddingRight" = 0
 "quote.barWidth" = 3                  # historyQuoteStyle
 "quote.lineGap" = 1.75
 "quote.margin" = 2                    # historyReplyTop
@@ -265,6 +275,7 @@ fit_text = true                       # Message::resizeContentGetHeight
 sender_names = "groups"               # Message::displayFromName
 reactions = "pills"                   # history_view_reactions.cpp
 statuses = "small"                    # lng_status_online
+pinned = "parts"                      # Ui::MessageBar
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

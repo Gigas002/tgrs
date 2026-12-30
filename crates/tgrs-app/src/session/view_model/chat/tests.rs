@@ -216,3 +216,50 @@ fn sponsored_messages_omitted_without_feature() {
         .any(|r| matches!(r, RowVm::Sponsored(_)));
     assert!(!has_sponsored);
 }
+
+/// The strip with these messages pinned, the newest first.
+fn pin(h: &mut Harness, ids: &[i64]) -> Option<PinnedStripVm> {
+    let message = |id: &i64| h.session.timeline.message(*id).unwrap().clone();
+    let pinned = ids.iter().map(message).collect();
+    h.session.store.set_open_chat_pinned(pinned);
+    h.session.chat_vm(true).unwrap().pinned
+}
+
+#[test]
+fn a_theme_numbers_pinned_messages_from_the_oldest_on() {
+    let mut h = Harness::new();
+    let label = |h: &Harness, index: usize| {
+        let mut session = h.session.chat_vm(true).unwrap().pinned.unwrap();
+        assert_eq!(session.index, index);
+        std::mem::take(&mut session.label)
+    };
+    let labels = |h: &mut Harness, count: usize| -> Vec<String> {
+        let next = |index| {
+            h.session.timeline.pinned_index = index;
+            label(h, index)
+        };
+        (0..count).map(next).collect()
+    };
+    pin(&mut h, &[4, 2, 1]);
+    let numbered = ["#1", "#2", "#3"].map(|number| format!("Pinned message {number}"));
+    assert_eq!(labels(&mut h, 3), numbered);
+    h.session.config.pinned = PinnedStrip::Parts;
+    let parts = ["Pinned message", "Pinned message #2", "Pinned message #1"];
+    assert_eq!(labels(&mut h, 3), parts);
+    pin(&mut h, &[4, 1]);
+    assert_eq!(labels(&mut h, 2), ["Pinned message", "Previous message"]);
+}
+
+#[test]
+fn one_pinned_message_can_be_hidden_until_the_next() {
+    let mut h = Harness::new();
+    assert!(!pin(&mut h, &[1]).unwrap().hides);
+    h.session.config.pinned = PinnedStrip::Parts;
+    let strip = pin(&mut h, &[1]).unwrap();
+    assert!(strip.hides);
+    assert_eq!(strip.icon, Icon::Close);
+    h.act(Action::HidePinned);
+    assert_eq!(pin(&mut h, &[1]), None);
+    let strip = pin(&mut h, &[2, 1]).unwrap();
+    assert!(!strip.hides);
+}

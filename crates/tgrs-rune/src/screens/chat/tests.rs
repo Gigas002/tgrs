@@ -140,3 +140,24 @@ fn a_theme_puts_the_lines_of_the_bars_over_the_messages() {
     assert_eq!(app.rect_of("edge Top"), [left, 54.0, width, 1.0]);
     assert_eq!(app.rect_of("edge Bottom"), [left, 753.0, width, 1.0]);
 }
+
+/// The numbers are those of `defaultMessageBar` and `historyPinnedShowAll`.
+#[test]
+fn a_theme_gives_each_pinned_message_a_part_of_the_bar() {
+    let mut app = themed("base = 'tdesktop'");
+    let session = &app.runtime.state.session;
+    let message = |id| session.timeline.message(id).unwrap().clone();
+    let pinned = [4, 2, 1].map(message).to_vec();
+    session.store.set_open_chat_pinned(pinned);
+    app.theme_is("base = 'tdesktop'\n[chat]\ncompact = false");
+    let [left, top, width, height] = app.rect_of("pinned");
+    assert_eq!((top, height), (54.0, 49.0));
+    // The newest is the last
+    assert_eq!(app.rect_of("part 0")[..3], [left + 11.0, top + 6.0, 2.0]);
+    let [_, last, _, size] = app.rect_of("part 2");
+    assert_eq!(last + size, top + 6.0 + 36.0);
+    let title = app.rect("Pinned message");
+    assert_eq!((title[0], title[1]), (left + 20.0, top + 6.875));
+    let [x, y, w, h] = app.rect_of("all-pinned");
+    assert_eq!([x, y, w, h], [left + width - 49.0, top, 49.0, 49.0]);
+}

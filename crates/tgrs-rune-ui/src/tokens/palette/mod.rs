@@ -289,6 +289,10 @@ palette! {
     strip_icon = "strip.icon",
     /// The icons of their buttons; #00000000 for that of other icon buttons.
     strip_button = "strip.button",
+    /// The strip of pinned messages.
+    pinned_bg = "pinned.bg",
+    /// The bar at its left.
+    pinned_bar = "pinned.bar",
 }
 
 impl NightPalette {

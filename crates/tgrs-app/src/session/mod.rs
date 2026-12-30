@@ -24,7 +24,7 @@ pub mod timeline;
 pub mod view_model;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -55,7 +55,7 @@ use crate::{
     settings::{Media as MediaSettings, SharedSettings},
     theme::{
         Theme,
-        chat::{Dates, Initials, SenderNames, Statuses},
+        chat::{Dates, Initials, PinnedStrip, SenderNames, Statuses},
         chat_list::ChatList,
         menus::Menus,
         panels::{InfoProfile, Panel as ThemePanel},
@@ -177,6 +177,8 @@ pub struct SessionConfig {
     pub statuses: Statuses,
     /// What the rows of the chat list tell: the theme's `[chat_list]`.
     pub chat_list: ChatList,
+    /// What the strip of pinned messages tells: the theme's `[chat] pinned`.
+    pub pinned: PinnedStrip,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -208,6 +210,7 @@ impl SessionConfig {
             self.sender_names = theme.chat.sender_names;
             self.statuses = theme.chat.statuses;
             self.chat_list = theme.chat_list;
+            self.pinned = theme.chat.pinned;
             self.menus = theme.menus;
             self.own_icons = theme.icons.own;
             self.profile = theme.panels.info_profile;
@@ -596,6 +599,8 @@ pub enum Action {
     ScrollDownOrReturn(bool),
     /// Jump to the pinned message the strip shows and move the strip to the next one.
     CyclePinned,
+    /// Hide the pinned strip of the open chat until another message is pinned.
+    HidePinned,
     /// Jump to the next unread mention.
     JumpNextMention,
     /// Jump to the next message with an unread reaction.
@@ -854,6 +859,8 @@ pub struct Session {
     qr: Option<Qr>,
     /// When `Some(message_id)`, the next picked file replaces that message's media instead of sending new files.
     pending_replace_media: Option<i64>,
+    /// The newest pinned message of each chat whose strip is hidden.
+    hidden_pins: HashMap<i64, i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
     /// Locally stashed drafts for quick recall (`Ctrl+S`).
@@ -928,6 +935,7 @@ impl Session {
             layout: PanelLayout::default(),
             qr: None,
             pending_replace_media: None,
+            hidden_pins: HashMap::new(),
             armed: None,
             #[cfg(feature = "scheduled-messages")]
             stashed: Vec::new(),
@@ -1413,6 +1421,12 @@ impl Session {
                 }
             }
             Action::CyclePinned => self.cycle_pinned(&mut fx),
+            Action::HidePinned => {
+                let newest = self.store.open_chat_pinned_snapshot();
+                if let Some(newest) = newest.first() {
+                    self.hidden_pins.insert(self.open_chat_id(), newest.id());
+                }
+            }
             Action::JumpNextMention => {
                 let id = self.open_chat_id();
                 if id != 0 {

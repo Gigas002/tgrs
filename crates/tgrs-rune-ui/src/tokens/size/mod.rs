@@ -275,6 +275,22 @@ sizes! {
     banner_icon_gap = "banner.iconGap",
     /// How far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1.
     edge_out = "edge.out",
+    /// Before that bar.
+    pinned_left = "pinned.paddingLeft",
+    /// After the button.
+    pinned_right = "pinned.paddingRight",
+    /// The bar.
+    pinned_bar = "pinned.barWidth",
+    /// Its height.
+    pinned_bar_height = "pinned.barHeight",
+    /// Between it and the text.
+    pinned_bar_gap = "pinned.barGap",
+    /// Between the text and the button.
+    pinned_gap = "pinned.gap",
+    /// Between the title and what the message says.
+    pinned_line_gap = "pinned.lineGap",
+    /// The icon of the button that lists them.
+    pinned_list = "pinned.listSize",
 }
 
 fn sizes() -> Sizes {

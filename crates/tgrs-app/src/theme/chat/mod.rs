@@ -44,7 +44,25 @@ pub struct Chat {
     pub spoilers: Spoilers,
     /// What reactions look like.
     pub reactions: Reactions,
+    /// What the strip of pinned messages tells.
+    pub pinned: PinnedStrip,
 }
+
+/// What the strip of pinned messages tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PinnedStrip {
+    /// The number of the shown one, from the newest on.
+    #[default]
+    Numbered,
+    /// How many there are, by the parts of its bar, and the number from the oldest on; one alone
+    /// can be hidden.
+    Parts,
+}
+
+const PINNED: [(&str, PinnedStrip); 2] = [
+    ("numbered", PinnedStrip::Numbered),
+    ("parts", PinnedStrip::Parts),
+];
 
 /// What reactions look like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -241,6 +259,7 @@ impl Default for Chat {
             quotes: Quotes::default(),
             spoilers: Spoilers::default(),
             reactions: Reactions::default(),
+            pinned: PinnedStrip::default(),
         }
     }
 }
@@ -307,6 +326,9 @@ impl Chat {
                 "reactions" => {
                     let reactions = reader.choice(&entry, value, &REACTIONS);
                     self.reactions = reactions.unwrap_or(self.reactions);
+                }
+                "pinned" => {
+                    self.pinned = reader.choice(&entry, value, &PINNED).unwrap_or(self.pinned);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

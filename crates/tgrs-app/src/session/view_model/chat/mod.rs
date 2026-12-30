@@ -1,13 +1,14 @@
 //! The open chat's frame: the header (or the selection bar), the pinned strip, the corner
 //! buttons, and the timeline rows.
 
+use tgrs_assets::Icon;
 use tgrs_core::model::ChatKind;
 use tgrs_i18n::t;
 
 use super::message::MessageVm;
 use crate::{
     session::{Session, timeline::TimelineRow},
-    theme::chat::{Dates, Statuses},
+    theme::chat::{Dates, PinnedStrip, Statuses},
 };
 
 /// Characters of a pinned message shown in the strip.
@@ -42,7 +43,7 @@ pub struct SelectionBarVm {
 /// The pinned-message strip.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinnedStripVm {
-    /// `Pinned message` or `Pinned message #N`.
+    /// `Pinned message`, `Pinned message #N` or `Previous message`.
     pub label: String,
     /// The message, shortened.
     pub snippet: String,
@@ -52,6 +53,12 @@ pub struct PinnedStripVm {
     pub index: usize,
     /// How many are pinned.
     pub count: usize,
+    /// Its bar has a part for each of them, the oldest first.
+    pub parts: bool,
+    /// The icon of its button.
+    pub icon: Icon,
+    /// That button hides the strip; otherwise it lists them all.
+    pub hides: bool,
 }
 
 /// The floating buttons over the timeline.
@@ -129,6 +136,42 @@ pub fn unread_label(count: usize) -> String {
 }
 
 impl Session {
+    fn pinned_strip_vm(&self) -> Option<PinnedStripVm> {
+        // The newest first
+        let messages = self.store.open_chat_pinned_snapshot();
+        let newest = messages.first()?.id();
+        let parts = self.config.pinned == PinnedStrip::Parts;
+        if parts && self.hidden_pins.get(&self.open_chat_id()) == Some(&newest) {
+            return None;
+        }
+        let count = messages.len();
+        let index = self.timeline.pinned_index % count;
+        let message = &messages[index];
+        let numbered = |number: usize| t!("chat-view-pinned-message-number", number = number);
+        let label = match (parts, index) {
+            _ if count == 1 => t!("chat-view-pinned-message").to_owned(),
+            (false, _) => numbered(index + 1),
+            (true, 0) => t!("chat-view-pinned-message").to_owned(),
+            (true, _) if count == 2 => t!("chat-view-pinned-message-previous").to_owned(),
+            (true, _) => numbered(count - index),
+        };
+        let hides = parts && count == 1;
+        Some(PinnedStripVm {
+            label,
+            snippet: message.pinned_strip_preview(PINNED_SNIPPET),
+            message_id: message.id(),
+            index,
+            count,
+            parts,
+            icon: if hides {
+                Icon::Close
+            } else {
+                self.icon(Icon::PinnedList)
+            },
+            hides,
+        })
+    }
+
     /// The open chat's frame, or `None` with no chat open. `at_bottom` is whether the last
     /// row is in view.
     pub fn chat_vm(&self, at_bottom: bool) -> Option<ChatVm> {
@@ -183,23 +226,6 @@ impl Session {
             delete: t!("chat-view-delete", count = count),
             cancel: t!("chat-view-cancel"),
         });
-        let pinned_msgs = store.open_chat_pinned_snapshot();
-        let pinned = (!pinned_msgs.is_empty()).then(|| {
-            let total = pinned_msgs.len();
-            let idx = self.timeline.pinned_index % total;
-            let msg = &pinned_msgs[idx];
-            PinnedStripVm {
-                label: if total == 1 {
-                    t!("chat-view-pinned-message").to_owned()
-                } else {
-                    t!("chat-view-pinned-message-number", number = idx + 1)
-                },
-                snippet: msg.pinned_strip_preview(PINNED_SNIPPET),
-                message_id: msg.id(),
-                index: idx,
-                count: total,
-            }
-        });
         let (unread, mentions) = store.open_chat_unread_counts();
         let reactions = store.open_chat_unread_reactions();
         let can_return = !self.timeline.reply_returns.is_empty();
@@ -216,7 +242,7 @@ impl Session {
         Some(ChatVm {
             header,
             selection,
-            pinned,
+            pinned: self.pinned_strip_vm(),
             corner,
             is_group,
         })

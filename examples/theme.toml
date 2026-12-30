@@ -150,6 +150,8 @@
 # "strip.text" = "#7f91a4"                  # what a message says in the line over the text being written, and in that of pinned ones; text.secondary unless set
 # "strip.icon" = "#2f6ea5"                  # the icon of a reply or an edit in the first of them; accent.button unless set
 # "strip.button" = "#00000000"              # the icons of their buttons; #00000000 for that of other icon buttons
+# "pinned.bg" = "#17212b"                   # the strip of pinned messages; surface.window unless set
+# "pinned.bar" = "#6ab3f3"                  # the bar at its left; text.accent unless set
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -274,6 +276,14 @@
 # "banner.lineGap" = 1            # between whom it is to and what they said
 # "banner.iconGap" = 8            # between the icon and the text
 # "edge.out" = 0                  # how far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1
+# "pinned.paddingLeft" = 14       # before that bar
+# "pinned.paddingRight" = 14      # after the button
+# "pinned.barWidth" = 3           # the bar
+# "pinned.barHeight" = 28         # its height
+# "pinned.barGap" = 10            # between it and the text
+# "pinned.gap" = 10               # between the text and the button
+# "pinned.lineGap" = 0            # between the title and what the message says
+# "pinned.listSize" = 20          # the icon of the button that lists them; strip.buttonSize unless set
 
 # [fonts]
 # family = "sans-serif"
@@ -337,10 +347,10 @@
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
 # folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock, mark,
 # marker, members, menu, menu_light, more, more_horizontal, more_large, move_down, move_up,
-# music, mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, profile,
-# qr_code, question, quote, read, replace, reply, reply_filled, report, return, saved, schedule,
-# search, search_light, select, send, settings, star, stash, storage, submenu, timer, topics,
-# unpin, unread, username, video, voice.
+# music, mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, pinned_list,
+# profile, qr_code, question, quote, read, replace, reply, reply_filled, report, return, saved,
+# schedule, search, search_light, select, send, settings, star, stash, storage, submenu, timer,
+# topics, unpin, unread, username, video, voice.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -404,6 +414,10 @@
 # Reactions to a message: chips, small buttons like others ([controls.chip]), or pills, with
 # larger emoji and the colors and sizes reaction.* (tgrs-rune only).
 # reactions = "chips"
+# The strip of pinned messages: numbered from the newest on, or parts, with a part of its bar for
+# each of them, numbered from the oldest on; one alone can then be hidden, until another is
+# pinned (tgrs-rune only).
+# pinned = "numbered"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one (tgrs-rune only).
 # fit_text = false

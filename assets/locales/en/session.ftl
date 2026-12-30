@@ -140,6 +140,7 @@ chat-view-delete = Delete ({ $count })
 chat-view-cancel = Cancel
 chat-view-pinned-message = Pinned message
 chat-view-pinned-message-number = Pinned message #{ $number }
+chat-view-pinned-message-previous = Previous message
 chat-view-sponsored-badge = Sponsored
 chat-view-recommended-badge = Recommended
 chat-view-sponsored-about = About

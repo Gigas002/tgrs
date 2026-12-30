@@ -40,7 +40,10 @@ use tgrs_rune_ui::{
         tag::{badge, date_pill, unread_bar},
     },
     icons::icon,
-    molecules::bubble::{Bubble, Tail, bubble, quote},
+    molecules::{
+        bubble::{Bubble, Tail, bubble, quote},
+        strip::{self, pinned_bar, pinned_bar_of, strip_button},
+    },
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
@@ -823,22 +826,20 @@ fn chat_header(
 }
 
 fn pinned_strip(place: El, vm: PinnedStripVm) -> El {
-    let mark = el().w(3.0).h(28.0).radius(2.0).fill(P::accent_text());
-    let words = col()
-        .grow(1.0)
-        .shrink()
-        .child(strong_line(&*vm.label, Size::small(), P::accent_text()))
-        .child(line(vm.snippet, Size::small(), P::text_secondary()));
-    let all = icon_button(Icon::Menu.path(), false).key("all-pinned");
-    pressable(place)
+    let bar = if vm.parts {
+        pinned_bar_of(vm.count - 1 - vm.index, vm.count)
+    } else {
+        pinned_bar()
+    };
+    let (size, action) = if vm.hides {
+        (Size::strip_button(), Action::HidePinned)
+    } else {
+        (Size::pinned_list(), Action::Open(Open::PinnedMessages))
+    };
+    let button = strip_button(vm.icon.path(), size).key("all-pinned");
+    let button = button.on_press(run(action));
+    strip::pinned(place, bar, &vm.label, &vm.snippet, button)
         .key("pinned")
-        .px(14.0)
-        .label(vm.label)
-        .hover_fill(P::surface_hover())
-        .gap(10.0)
-        .child(mark)
-        .child(words)
-        .child(all.on_press(run(Action::Open(Open::PinnedMessages))))
         .on_press(run(Action::CyclePinned))
 }
 

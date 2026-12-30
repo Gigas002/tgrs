@@ -142,7 +142,7 @@ impl TelegramApp {
             } else {
                 Icon::ReplyFilled
             };
-            let close = strip_button(Icon::Close.path())
+            let close = strip_button(Icon::Close.path(), Size::strip_button())
                 .key("banner-close")
                 .on_press(run(Action::CancelReplyEdit));
             let shown = strip::banner(mark.path(), &banner.title, &banner.snippet, close);
