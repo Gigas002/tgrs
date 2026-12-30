@@ -18,7 +18,7 @@ use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
-        avatar::avatar_sized,
+        avatar::{Avatar, Face, avatar},
         button::{chip, text_button},
         label::{heading_label, label, lettered, muted_label},
         tab::tab,
@@ -334,7 +334,7 @@ fn picker_panel(state: &mut AppState, vm: PickerVm, wide: f64, theme: Theme) -> 
 fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> Any {
     let profile = d.profile.map(|p| {
         flex_col((
-            avatar_sized(p.initials, theme.palette.peer(p.chat_id), 72.0, theme),
+            picture(p.initials, p.chat_id, 72.0, theme),
             heading_label(p.name, theme),
             (!p.status.is_empty()).then(|| muted_label(p.status, theme)),
             flex_col(
@@ -443,7 +443,7 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
                     .map(|m| {
                         let role = m.role.map(|r| format!(" · {r}")).unwrap_or_default();
                         flex_row((
-                            avatar_sized(m.initials, theme.palette.peer(m.user_id), 34.0, theme),
+                            picture(m.initials, m.user_id, 34.0, theme),
                             flex_col((
                                 label(format!("{}{role}", m.name))
                                     .text_size(theme.typography.small)
@@ -502,6 +502,21 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         act(Action::CloseOverlay),
     )
     .boxed()
+}
+
+/// The picture of the person or chat `id`, without a photo.
+fn picture(
+    initials: String,
+    id: i64,
+    size: f64,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
+    let face = Avatar {
+        face: Face::Text(initials),
+        colors: theme.palette.picture(id),
+        dot: None,
+    };
+    avatar(face, size, theme)
 }
 
 #[cfg(test)]

@@ -1,54 +1,92 @@
-//! Circular initials avatar atom.
+//! The round picture of a person or a chat.
 
-use crate::atoms::label::label;
 use xilem::{
-    Color, FontWeight, WidgetView,
+    AnyWidgetView, Color, ImageBrush, WidgetView,
     masonry::{
-        layout::{Dim, Length},
-        properties::{
-            Dimensions,
-            types::{CrossAxisAlignment, MainAxisAlignment},
-        },
+        layout::{Length, UnitPoint},
+        properties::Padding,
     },
     style::Style,
-    view::{flex_row, sized_box},
+    view::{ZStackExt, sized_box, transformed, zstack},
 };
 
-use crate::tokens::Theme;
+use super::{label::label, line::line, picture::photo};
+use crate::{
+    icons::svg_icon,
+    tokens::{self, Theme, properties::down},
+};
 
-/// True circular initials avatar (`42×42`, fixed size so flex never squishes it).
-pub fn avatar<State: 'static>(
-    initials: String,
-    bg: Color,
-    theme: Theme,
-) -> impl WidgetView<State> + use<State> {
-    avatar_sized(initials, bg, 42.0, theme)
+/// Width of the ring around the dot of someone online.
+const RING: f64 = 2.0;
+
+/// What the circle shows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Face {
+    /// Initials, or another short text.
+    Text(String),
+    /// A photo.
+    Picture(ImageBrush),
+    /// The SVG at this path, in this color.
+    Icon(&'static str, Color),
 }
 
-/// Circular initials avatar at a custom diameter (`33px` for incoming group rows, `42px` for chat rows).
-pub fn avatar_sized<State: 'static>(
-    initials: String,
-    bg: Color,
+impl Face {
+    /// The `photo`, or the `initials` when there is none.
+    pub fn of(photo: Option<ImageBrush>, initials: String) -> Self {
+        photo.map_or(Self::Text(initials), Self::Picture)
+    }
+}
+
+/// An avatar.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Avatar {
+    /// What it shows.
+    pub face: Face,
+    /// The circle's colors at its top and its bottom.
+    pub colors: [Color; 2],
+    /// The dot of someone online and the ring around it, if they are.
+    pub dot: Option<[Color; 2]>,
+}
+
+/// The usual dot of someone who is `online`.
+pub fn dot(online: bool, theme: Theme) -> Option<[Color; 2]> {
+    online.then_some([theme.palette.online, theme.palette.surface])
+}
+
+/// An avatar `size` wide.
+pub fn avatar<State: 'static>(
+    avatar: Avatar,
     size: f64,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
-    let font_size = if size <= 35.0 {
-        theme.typography.small
-    } else {
-        theme.typography.body
+    let (palette, sizes) = (theme.palette, theme.spacing);
+    let inside: Box<AnyWidgetView<State>> = match avatar.face {
+        Face::Text(words) => {
+            let face = tokens::Face::new(None, (size * sizes.avatar_letters) as f32, true);
+            line(&words, face, palette.accent_fg).boxed()
+        }
+        Face::Picture(brush) => photo(brush, [size / 2.0; 4]).boxed(),
+        Face::Icon(path, color) => svg_icon(path, color, size / 2.0).boxed(),
     };
-    sized_box(
-        flex_row((label(initials)
-            .text_size(font_size)
-            .weight(FontWeight::SEMI_BOLD)
-            .color(theme.palette.accent_fg),))
-        .main_axis_alignment(MainAxisAlignment::Center)
-        .cross_axis_alignment(CrossAxisAlignment::Center),
-    )
-    .background_color(bg)
-    .corner_radius(Length::px(size / 2.0))
-    .dims(Dimensions::new(
-        Dim::Fixed(Length::px(size)),
-        Dim::Fixed(Length::px(size)),
-    ))
+    let square = (Length::px(size), Length::px(size));
+    let [top, bottom] = avatar.colors;
+    let circle = zstack((inside,))
+        .alignment(UnitPoint::CENTER)
+        .background_gradient(down(&[(0.0, top), (1.0, bottom)]))
+        .corner_radius(Length::px(size / 2.0))
+        .dims(square);
+    let dot = avatar.dot.map(|[color, ring]| {
+        let width = sizes.online_size;
+        let inner = sized_box(label(""))
+            .background_color(color)
+            .corner_radius(Length::px(width / 2.0))
+            .dims((Length::px(width), Length::px(width)));
+        let dot = sized_box(inner)
+            .background_color(ring)
+            .corner_radius(Length::px(width / 2.0 + RING))
+            .padding(Padding::all(Length::px(RING)));
+        let dot = transformed(dot).translate((RING - sizes.online_right, 0.0));
+        dot.alignment(UnitPoint::BOTTOM_RIGHT)
+    });
+    zstack((circle, dot)).dims(square)
 }

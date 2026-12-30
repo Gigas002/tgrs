@@ -7,6 +7,64 @@ const PEERS: [&str; 8] = [
     "peer.1", "peer.2", "peer.3", "peer.4", "peer.5", "peer.6", "peer.7", "peer.8",
 ];
 
+/// Those at the top of their pictures without a photo.
+const PICTURES: [&str; 8] = [
+    "avatar.1", "avatar.2", "avatar.3", "avatar.4", "avatar.5", "avatar.6", "avatar.7", "avatar.8",
+];
+/// Those at the bottom.
+const PICTURE_ENDS: [&str; 8] = [
+    "avatarEnd.1",
+    "avatarEnd.2",
+    "avatarEnd.3",
+    "avatarEnd.4",
+    "avatarEnd.5",
+    "avatarEnd.6",
+    "avatarEnd.7",
+    "avatarEnd.8",
+];
+
+/// The colors of a person or a chat.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Peer {
+    /// Of the name.
+    name: Color,
+    /// Of the picture without a photo, at its top and its bottom.
+    picture: [Color; 2],
+}
+
+/// The colors of people and chats, which are gone through with their IDs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Peers {
+    of: [Peer; PEERS.len()],
+    count: usize,
+}
+
+impl Peers {
+    /// Those whose tokens have the numbers `order`, from 1.
+    fn new(color: impl Fn(&str) -> u32, order: &[u8]) -> Self {
+        let number = |at: usize| usize::from(order.get(at).copied().unwrap_or(1));
+        let of = |at: usize| {
+            let token = |tokens: [&'static str; PEERS.len()]| {
+                let token = tokens.get(number(at).wrapping_sub(1));
+                rgba(color(token.unwrap_or(&tokens[0])))
+            };
+            Peer {
+                name: token(PEERS),
+                picture: [token(PICTURES), token(PICTURE_ENDS)],
+            }
+        };
+        Self {
+            of: std::array::from_fn(of),
+            count: order.len().clamp(1, PEERS.len()),
+        }
+    }
+
+    fn of(&self, id: i64) -> Peer {
+        let at = id.unsigned_abs() % self.count as u64;
+        self.of[at as usize]
+    }
+}
+
 fn rgba(color: u32) -> Color {
     let [r, g, b, a] = color.to_be_bytes();
     Color::from_rgba8(r, g, b, a)
@@ -18,16 +76,17 @@ macro_rules! palette {
         #[derive(Debug, Clone, Copy, PartialEq)]
         pub struct Palette {
             $($(#[$doc])* pub $role: Color,)*
-            peers: [Color; PEERS.len()],
+            peers: Peers,
         }
 
         impl Palette {
             /// Takes every color from `color`, which knows them by token name as
-            /// `0xRRGGBBAA`.
-            pub fn new(color: impl Fn(&str) -> u32) -> Self {
+            /// `0xRRGGBBAA`. `order` has the numbers of the tokens of people and chats, from
+            /// 1, and is gone through with their IDs.
+            pub fn new(color: impl Fn(&str) -> u32, order: &[u8]) -> Self {
                 Self {
                     $($role: rgba(color($token)),)*
-                    peers: PEERS.map(|token| rgba(color(token))),
+                    peers: Peers::new(color, order),
                 }
             }
         }
@@ -143,11 +202,62 @@ palette! {
     field_line = "field.line",
     /// Under the field that is typed in.
     field_line_active = "field.lineActive",
+    /// The check marks of the last message.
+    chat_sent = "chatList.sent",
+    /// The mark of a pinned chat.
+    chat_pin = "chatList.pin",
+    /// Who wrote it, or what kind of media it is.
+    chat_author = "chatList.author",
+    /// The open chat's name.
+    active_name = "chatList.activeName",
+    /// Its last message, and who wrote it.
+    active_text = "chatList.activeText",
+    /// The time of that.
+    active_date = "chatList.activeDate",
+    /// Its check marks.
+    active_sent = "chatList.activeSent",
+    /// Its mark if it is pinned.
+    active_pin = "chatList.activePin",
+    /// The word before its draft.
+    active_draft = "chatList.activeDraft",
+    /// Behind its count of unread messages when it is muted.
+    active_unread_muted = "chatList.activeUnreadMuted",
+    /// The dot when its person is online.
+    active_online = "chatList.activeOnline",
+    /// Around that dot.
+    active_ring = "chatList.activeRing",
+    /// Behind the icon of the archive, as a row over the chats.
+    archive = "avatar.archive",
+    /// Behind the open folder.
+    folder_active_bg = "folder.activeBg",
+    /// Its icon.
+    folder_active_icon = "folder.activeIcon",
+    /// Behind a folder under the pointer; #00000000 for nothing.
+    folder_hover = "folder.hoverBg",
+    /// Behind the count of a folder.
+    folder_badge = "folder.badge",
+    /// Behind that of the open one.
+    folder_badge_active = "folder.badgeActive",
+    /// Behind that of one with muted chats only.
+    folder_badge_muted = "folder.badgeMuted",
+    /// The icons of the rail's buttons; #00000000 for that of other icon buttons.
+    folder_button = "folder.button",
+    /// The icon of a button under the pointer; clear for its usual color.
+    icon_hover = "iconButton.hoverIcon",
+    /// Behind such a button while what it opens is open.
+    icon_active = "iconButton.activeBg",
+    /// The button that sends.
+    send = "composer.send",
 }
 
 impl Palette {
-    /// The color of the name and the picture of the person or chat `id`.
+    /// The color of the name of the person or chat `id`.
     pub fn peer(&self, id: i64) -> Color {
-        self.peers[(id.unsigned_abs() % 8) as usize]
+        self.peers.of(id).name
+    }
+
+    /// The colors at the top and at the bottom of their picture without a photo.
+    pub fn picture(&self, id: i64) -> [Color; 2] {
+        self.peers.of(id).picture
     }
 }

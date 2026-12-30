@@ -5,23 +5,28 @@
 use std::{
     ffi::OsString,
     fmt::Debug,
+    future::Future,
+    path::PathBuf,
+    pin::Pin,
     sync::{Arc, mpsc::channel},
+    task::{Context, Waker},
 };
 
 use tgrs_app::{
-    bridge::{AuthPrompt, BackendCommand, BackendEvent},
+    bridge::{AuthPrompt, BackendCommand, BackendEvent, demo::run_demo_backend},
     session::Action,
     settings::{SharedCliOverrides, SharedSettings},
     theme::watch::Watch,
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{
+    atoms::line::LineWidget,
     icons::DrawingWidget,
     tokens::{default_properties, font::DOTS_FILE},
 };
 use tokio::{
     runtime::Runtime,
-    sync::mpsc::{UnboundedReceiver, unbounded_channel},
+    sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
 };
 use xilem::{
     AnyWidgetView, Blob, ViewCtx, WidgetView,
@@ -31,7 +36,7 @@ use xilem::{
     },
     dpi::LogicalSize,
     masonry::{
-        core::{TextEvent, Widget, WidgetRef, keyboard::Key},
+        core::{PointerButton, TextEvent, Widget, WidgetRef, keyboard::Key},
         kurbo::{Point, Rect},
         testing::{TestHarness, TestHarnessParams},
         widgets::{Label, Passthrough, TextArea},
@@ -68,7 +73,14 @@ fn place_of(widget: &WidgetRef<'_, dyn Widget>) -> Rect {
     Rect::from_origin_size(corner, widget.ctx().border_box().size())
 }
 
-/// The app without a backend.
+/// The backend with the sample chats. It does something only when it is asked to.
+struct Demo {
+    runs: Pin<Box<dyn Future<Output = ()>>>,
+    commands: UnboundedSender<BackendCommand>,
+    events: UnboundedReceiver<BackendEvent>,
+}
+
+/// The app without a backend, or with that of the sample chats.
 pub(crate) struct Window {
     pub(crate) state: AppState,
     view: Root,
@@ -76,9 +88,25 @@ pub(crate) struct Window {
     ctx: ViewCtx,
     harness: TestHarness<Passthrough>,
     asked: UnboundedReceiver<Outgoing>,
+    store: Arc<Store>,
+    demo: Option<Demo>,
 }
 
 impl Window {
+    /// The window with the sample chats, none of them open.
+    pub(crate) fn with_chats() -> Self {
+        let mut window = Self::new(1.0);
+        let (commands, asked) = unbounded_channel();
+        let (tell, events) = unbounded_channel();
+        window.demo = Some(Demo {
+            runs: Box::pin(run_demo_backend(Arc::clone(&window.store), asked, tell)),
+            commands,
+            events,
+        });
+        window.settle();
+        window
+    }
+
     /// The window while the backend asks `prompt` of who signs in.
     pub(crate) fn signing_in(prompt: AuthPrompt) -> Self {
         Self::signing_in_at(1.0, prompt)
@@ -110,7 +138,8 @@ impl Window {
         let (fonts, _) = channel();
         let store = Arc::new(Store::default());
         let backend = (commands, events);
-        let mut state = AppState::new(settings, store, backend, pressed, themes, fonts);
+        let shared = Arc::clone(&store);
+        let mut state = AppState::new(settings, shared, backend, pressed, themes, fonts);
         let asked = state.backend.take().unwrap().requests;
         // Or else Masonry writes a log to a file; the first test has set it for all
         let _ = tracing::subscriber::set_global_default(tracing::subscriber::NoSubscriber::new());
@@ -133,6 +162,8 @@ impl Window {
             ctx,
             harness,
             asked,
+            store,
+            demo: None,
         }
     }
 
@@ -171,8 +202,40 @@ impl Window {
         self.view = next;
     }
 
-    /// Hands the widgets' actions to the views, until there are no more.
+    /// Lets everything happen that was asked for.
     fn settle(&mut self) {
+        self.hand_over();
+        while self.demo_answers() {
+            self.rebuild();
+            self.hand_over();
+        }
+    }
+
+    /// Hands the app's commands to the sample chats, and their events to the app; whether there
+    /// were any.
+    fn demo_answers(&mut self) -> bool {
+        let Some(demo) = &mut self.demo else {
+            return false;
+        };
+        while let Ok(asked) = self.asked.try_recv() {
+            if let Outgoing::Command(command) = asked {
+                let _ = demo.commands.send(command);
+            }
+        }
+        let _ = demo
+            .runs
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()));
+        let events: Vec<_> = std::iter::from_fn(|| demo.events.try_recv().ok()).collect();
+        let any = !events.is_empty();
+        for event in events {
+            self.state.handle(XEvent::Backend(event));
+        }
+        any
+    }
+
+    /// Hands the widgets' actions to the views, until there are no more.
+    fn hand_over(&mut self) {
         while let Some((action, widget)) = self.harness.pop_action_erased() {
             let Some(path) = self.ctx.get_id_path(widget).cloned() else {
                 continue;
@@ -225,9 +288,19 @@ impl Window {
 
     /// Clicks at `place` in the window.
     pub(crate) fn clicks_at(&mut self, place: Point) {
-        self.harness.mouse_move(place);
-        self.harness.mouse_button_press(None);
-        self.harness.mouse_button_release(None);
+        self.drags(place, place);
+    }
+
+    /// Drags what is at `from` to `to`.
+    pub(crate) fn drags(&mut self, from: Point, to: Point) {
+        self.harness.mouse_move(from);
+        self.harness
+            .mouse_button_press(Some(PointerButton::Primary));
+        self.settle();
+        self.harness.mouse_move(to);
+        self.settle();
+        self.harness
+            .mouse_button_release(Some(PointerButton::Primary));
         self.settle();
     }
 
@@ -251,6 +324,7 @@ impl Window {
         let mut texts = Vec::new();
         self.each(&mut |widget| {
             let reads = widget.downcast::<Label>().is_some()
+                || widget.downcast::<LineWidget>().is_some()
                 || widget.downcast::<TextArea<true>>().is_some();
             if reads && let Some(text) = widget.get_debug_text() {
                 texts.push((text, place_of(widget)));
@@ -308,6 +382,16 @@ impl Window {
         std::iter::from_fn(|| self.asked.try_recv().ok())
             .filter_map(|asked| match asked {
                 Outgoing::Command(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The pictures of people and chats that were asked for since the last time.
+    pub(crate) fn photos_asked_for(&mut self) -> Vec<PathBuf> {
+        std::iter::from_fn(|| self.asked.try_recv().ok())
+            .filter_map(|asked| match asked {
+                Outgoing::DecodePhoto(path) => Some(path),
                 _ => None,
             })
             .collect()

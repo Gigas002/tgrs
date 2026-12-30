@@ -3,9 +3,10 @@
 use crate::atoms::{
     badge::{badge, unread_colors},
     label::lettered,
+    pointed::pointed,
 };
 use xilem::{
-    Color, WidgetView,
+    AnyWidgetView, Color, WidgetView,
     masonry::{
         layout::{Dim, Length},
         properties::{Dimensions, types::CrossAxisAlignment},
@@ -17,13 +18,10 @@ use xilem::{
 use crate::{
     classes::ClassExt,
     icons::svg_icon,
-    tokens::{Control, Face, Theme},
+    tokens::{Control, Face, Theme, sides},
 };
 
-/// The size of an icon on a button.
-const ICON: f64 = 20.0;
-
-/// What a [`panel_button`] shows.
+/// A button of a panel, with an icon, a text or both.
 #[derive(Debug, Clone, Default)]
 pub struct PanelButton {
     /// Its SVG.
@@ -34,35 +32,78 @@ pub struct PanelButton {
     pub active: bool,
     /// It is the main thing to do.
     pub main: bool,
+    /// Its color, if it isn't that of the others.
+    pub color: Option<Color>,
 }
 
-/// `look` with round ends, filled only under the pointer or while it is active.
+/// How large the buttons of a panel are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanelLook {
+    /// Their icons.
+    pub icon: f64,
+    /// Around those: at their sides, and over and under them.
+    pub padding: [f64; 2],
+}
+
+impl Default for PanelLook {
+    fn default() -> Self {
+        Self {
+            icon: 20.0,
+            padding: [7.0; 2],
+        }
+    }
+}
+
+/// `look` for a panel whose buttons have the look `panel`, filled only under the pointer or
+/// while it is active.
 pub fn panel_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     look: PanelButton,
+    panel: PanelLook,
     theme: Theme,
     on_click: F,
-) -> impl WidgetView<State> + use<State, F> {
-    let color = if look.active || look.main {
-        theme.palette.accent_text
+) -> Box<AnyWidgetView<State>> {
+    let (palette, style) = (theme.palette, theme.controls.get(Control::IconButton));
+    let usual = look.color.or(style.foreground);
+    let color = if look.main {
+        palette.send
+    } else if look.active {
+        palette.accent_text
     } else {
-        let own = theme.controls.get(Control::IconButton).foreground;
-        own.unwrap_or(theme.palette.text_secondary)
+        usual.unwrap_or(palette.text_secondary)
     };
     let class = if look.active {
         "icon-btn-active"
     } else {
         "icon-btn"
     };
-    let text = look.text;
-    let inside = flex_row((
-        look.icon.map(|icon| svg_icon(icon, color, ICON)),
-        text.map(|text| lettered(text, theme.faces.button).color(color)),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(6.0))
-    // Else it takes all of a panel's width
-    .dims(Dimensions::new(Dim::MaxContent, Length::px(ICON).into()));
-    button(inside, on_click).with_class(class)
+    let inside = |color: Color| {
+        let icon = look.icon.map(|icon| svg_icon(icon, color, panel.icon));
+        let text = look.text.clone();
+        flex_row((
+            icon,
+            text.map(|text| lettered(text, theme.faces.button).color(color)),
+        ))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(6.0))
+        // Else it takes all of a panel's width
+        .dims(Dimensions::new(
+            Dim::MaxContent,
+            Length::px(panel.icon).into(),
+        ))
+    };
+    let of = |inside: Box<AnyWidgetView<State>>| {
+        button(inside, on_click)
+            .with_class(class)
+            .padding(sides(style.padding.unwrap_or(panel.padding)))
+            .corner_radius(Length::px(style.radius.unwrap_or(panel.icon)))
+    };
+    let hovered = palette.icon_hover;
+    if look.active || look.main || hovered.components[3] == 0.0 {
+        return of(inside(color).boxed()).boxed();
+    }
+    // The button is as large as with what is over it
+    let room = of(inside(Color::TRANSPARENT).boxed());
+    pointed(room, [inside(color), inside(hovered)]).boxed()
 }
 
 /// A round button with the SVG `icon`; `active` while what it opens is open.
@@ -77,7 +118,7 @@ pub fn svg_icon_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static
         active,
         ..PanelButton::default()
     };
-    panel_button(look, theme, on_click)
+    panel_button(look, PanelLook::default(), theme, on_click)
 }
 
 fn lettered_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(

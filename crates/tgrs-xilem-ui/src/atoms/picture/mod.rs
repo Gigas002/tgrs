@@ -12,7 +12,7 @@ use xilem::{
             RegisterCtx, UpdateCtx, Widget,
         },
         imaging::Painter,
-        kurbo::{Affine, Axis, Rect, Size, Vec2},
+        kurbo::{Affine, Axis, Rect, RoundedRectRadii, Size, Vec2},
         layout::{Dim, LenReq, Length},
         properties::Dimensions,
     },
@@ -95,10 +95,11 @@ fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affine)> {
     })
 }
 
-/// Widget of [`background`].
+/// Widget of [`background`] and [`photo`].
 pub struct BackgroundWidget {
     picture: ImageBrush,
     fit: Fit,
+    corners: [f64; 4],
 }
 
 impl Widget for BackgroundWidget {
@@ -134,8 +135,10 @@ impl Widget for BackgroundWidget {
         let image = &self.picture.image;
         let picture = Size::new(f64::from(image.width), f64::from(image.height));
         if let Some((seen, placed)) = placed(picture, ctx.content_box().size(), self.fit) {
+            let [top_left, top_right, bottom_right, bottom_left] = self.corners;
+            let radii = RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left);
             painter
-                .fill(seen, &self.picture)
+                .fill(seen.to_rounded_rect(radii), &self.picture)
                 .brush_transform(Some(placed))
                 .draw();
         }
@@ -158,10 +161,11 @@ impl Widget for BackgroundWidget {
     }
 }
 
-/// View of [`background`].
+/// View of [`background`] and [`photo`].
 struct Background<State> {
     picture: ImageBrush,
     fit: Fit,
+    corners: [f64; 4],
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -178,6 +182,22 @@ pub fn background<State: 'static>(
     Background {
         picture: picture.multiply_alpha(opacity),
         fit,
+        corners: [0.0; 4],
+        phantom: PhantomData,
+    }
+    .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
+}
+
+/// `picture` in all of the space there is, cut to that and to the `corners`, from the top left
+/// one clockwise.
+pub fn photo<State: 'static>(
+    picture: ImageBrush,
+    corners: [f64; 4],
+) -> impl WidgetView<State> + use<State> {
+    Background {
+        picture,
+        fit: Fit::Cover,
+        corners,
         phantom: PhantomData,
     }
     .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
@@ -193,6 +213,7 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
         let widget = BackgroundWidget {
             picture: self.picture.clone(),
             fit: self.fit,
+            corners: self.corners,
         };
         (ctx.create_pod(widget), ())
     }
@@ -205,9 +226,10 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
-        if (&self.picture, self.fit) != (&prev.picture, prev.fit) {
+        let is_same = self.picture == prev.picture;
+        if !is_same || (self.fit, self.corners) != (prev.fit, prev.corners) {
             element.widget.picture = self.picture.clone();
-            element.widget.fit = self.fit;
+            (element.widget.fit, element.widget.corners) = (self.fit, self.corners);
             element.ctx.request_render();
         }
     }

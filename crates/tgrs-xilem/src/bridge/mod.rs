@@ -46,6 +46,7 @@ pub async fn run_backend(
                 let _ = commands.send(cmd);
             }
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
+            Outgoing::DecodePhoto(path) => decode_photo(path, proxy.clone()),
             Outgoing::DecodeBackground(path) => decode_whole(path, proxy.clone()),
             Outgoing::DecodeLogo(path) => decode_logo(path, proxy.clone()),
         }
@@ -83,6 +84,25 @@ fn decode_in_background(path: PathBuf, proxy: MessageProxy<XEvent>) {
 
 #[cfg(not(feature = "media-preview"))]
 fn decode_in_background(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
+
+#[cfg(feature = "media-preview")]
+fn decode_photo(path: PathBuf, proxy: MessageProxy<XEvent>) {
+    /// As wide as it is shown at most, on a screen with two pixels for each logical one.
+    const WIDTH: u32 = 208;
+
+    tokio::task::spawn_blocking(move || {
+        if let Ok(mut picture) = image::open(&path) {
+            if picture.width().min(picture.height()) > WIDTH {
+                picture = picture.resize_to_fill(WIDTH, WIDTH, image::imageops::Triangle);
+            }
+            let picture = rgba_to_brush(picture.to_rgba8());
+            let _ = proxy.message(XEvent::Photo(path, picture));
+        }
+    });
+}
+
+#[cfg(not(feature = "media-preview"))]
+fn decode_photo(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
 
 #[cfg(feature = "media-preview")]
 fn decode_whole(path: PathBuf, proxy: MessageProxy<XEvent>) {

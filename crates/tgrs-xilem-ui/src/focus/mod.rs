@@ -22,9 +22,11 @@ use xilem::{
         kurbo::{Axis, Point, Size},
         layout::{LayoutSize, LenReq, Length, SizeDef},
         parley::{LineHeight, StyleProperty},
-        widgets::{TextArea, TextInput},
+        widgets::{Label, TextArea, TextInput},
     },
 };
+
+use crate::tokens::Face;
 
 /// The widget that should have the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub struct FocusWidget {
     tells: bool,
     /// Lines are as high as the letters need once it is in the window.
     tight: bool,
+    /// The font of its placeholder once it is there, if it isn't Masonry's.
+    hint: Option<Face>,
 }
 
 impl FocusWidget {
@@ -52,6 +56,7 @@ impl FocusWidget {
             asks: None,
             tells: false,
             tight: false,
+            hint: None,
         }
     }
 
@@ -82,9 +87,16 @@ impl Widget for FocusWidget {
                 if let Some(target) = self.asks.take() {
                     ctx.submit_action::<FocusRequest>(FocusRequest(target));
                 }
-                if self.tight {
-                    ctx.mutate_child_later(&mut self.child, |mut input| {
-                        set_tight(&mut input.downcast(), true);
+                let (tight, hint) = (self.tight, self.hint);
+                if tight || hint.is_some() {
+                    ctx.mutate_child_later(&mut self.child, move |mut input| {
+                        let mut input = input.downcast();
+                        if tight {
+                            set_tight(&mut input, true);
+                        }
+                        if let Some(face) = hint {
+                            set_hint(&mut input, face);
+                        }
                     });
                 }
             }
@@ -232,6 +244,19 @@ fn set_tight(input: &mut WidgetMut<'_, TextInput>, tight: bool) {
     TextArea::insert_style(&mut area, StyleProperty::LineHeight(line));
 }
 
+/// Writes the placeholder of `input` in `face`, its lines as high as those of a tight text.
+fn set_hint(input: &mut WidgetMut<'_, TextInput>, face: Face) {
+    let mut label = TextInput::placeholder_mut(input);
+    for style in [
+        StyleProperty::FontFamily(face.family()),
+        StyleProperty::FontSize(face.size),
+        StyleProperty::FontWeight(face.weight),
+        StyleProperty::LineHeight(LineHeight::FontSizeRelative(1.25)),
+    ] {
+        Label::insert_style(&mut label, style);
+    }
+}
+
 /// The text box, in the path of a message to it.
 const CHILD: ViewId = ViewId::new(0);
 
@@ -242,6 +267,7 @@ pub struct FocusOn<V, F, State, Action> {
     child: V,
     moved: F,
     tight: bool,
+    hint: Option<Face>,
     caret: Option<usize>,
     phantom: PhantomData<fn() -> (State, Action)>,
 }
@@ -251,6 +277,14 @@ impl<V, F, State, Action> FocusOn<V, F, State, Action> {
     pub fn tight(self) -> Self {
         Self {
             tight: true,
+            ..self
+        }
+    }
+
+    /// What it is for is written in `face`, not in Masonry's own font: that of what is typed.
+    pub fn hint(self, face: Face) -> Self {
+        Self {
+            hint: Some(face),
             ..self
         }
     }
@@ -281,6 +315,7 @@ where
         child,
         moved,
         tight: false,
+        hint: None,
         caret: None,
         phantom: PhantomData,
     }
@@ -316,6 +351,7 @@ where
         widget.asks = asks;
         widget.tells = true;
         widget.tight = self.tight;
+        widget.hint = self.hint;
         let pod = ctx.with_action_widget(|ctx| ctx.create_pod(widget));
         (pod, state)
     }
@@ -339,6 +375,9 @@ where
             });
             if self.tight != prev.tight {
                 set_tight(&mut input, self.tight);
+            }
+            if let Some(face) = self.hint.filter(|_| self.hint != prev.hint) {
+                set_hint(&mut input, face);
             }
             let text = text_of(&mut input);
             if let Some(caret) = self.caret

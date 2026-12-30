@@ -15,7 +15,7 @@ use xilem::{
 
 use crate::{
     atoms::{
-        avatar::avatar_sized,
+        avatar::{Avatar, Face, avatar},
         button::text_button,
         label::{label, lettered, muted_label},
         message_text::{MessageText, TextEvent, message_text},
@@ -134,7 +134,7 @@ pub fn message_card<
     } else {
         style.background.unwrap_or(theme.palette.bubble_in)
     };
-    let (gaps, palette) = (theme.spacing, theme.palette);
+    let (sizes, palette) = (theme.spacing, theme.palette);
     let reply_bar = if props.is_outgoing {
         palette.reply_bar_out
     } else {
@@ -320,14 +320,14 @@ pub fn message_card<
     let (pad, radius) = if transparent_sticker {
         ([2.0; 2], 0.0)
     } else {
-        let radius = style.radius.unwrap_or(gaps.bubble_radius);
+        let radius = style.radius.unwrap_or(sizes.bubble_radius);
         (
-            style.padding.unwrap_or([gaps.bubble_x, gaps.bubble_y]),
+            style.padding.unwrap_or([sizes.bubble_x, sizes.bubble_y]),
             radius,
         )
     };
     // Consecutive bubbles from one sender tighten their inner corners; the last points to who wrote it.
-    let small = radius.min(gaps.bubble_tail);
+    let small = radius.min(sizes.bubble_tail);
     let tails = theme.bubble_tails;
     let corners = if props.is_outgoing {
         let tr = if props.is_grouped { small } else { radius };
@@ -348,7 +348,7 @@ pub fn message_card<
     };
     let border = style.line(&palette);
     let shape = Shape {
-        max_width: gaps.bubble_width,
+        max_width: sizes.bubble_width,
         corners,
         background: bubble_bg,
         border,
@@ -379,16 +379,15 @@ pub fn message_card<
     let group_avatar: Option<Box<xilem::AnyWidgetView<State>>> =
         (!props.is_outgoing && props.is_group_chat).then(|| {
             if props.is_last_in_group {
-                avatar_sized(
-                    sender_initials,
-                    theme.palette.peer(props.sender_id),
-                    gaps.message_avatar,
-                    theme,
-                )
-                .boxed()
+                let face = Avatar {
+                    face: Face::Text(sender_initials),
+                    colors: theme.palette.picture(props.sender_id),
+                    dot: None,
+                };
+                avatar(face, sizes.message_avatar, theme).boxed()
             } else {
                 sized_box(label(""))
-                    .width(Length::px(gaps.message_avatar))
+                    .width(Length::px(sizes.message_avatar))
                     .boxed()
             }
         });
@@ -399,8 +398,8 @@ pub fn message_card<
         .cross_axis_alignment(CrossAxisAlignment::End)
         .gap(Length::px(8.0))
         .padding(Padding {
-            left: Length::px(gaps.lg),
-            right: Length::px(gaps.lg),
+            left: Length::px(sizes.lg),
+            right: Length::px(sizes.lg),
             top: Length::px(top_pad),
             bottom: Length::px(1.0),
         })

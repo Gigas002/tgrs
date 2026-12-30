@@ -32,10 +32,18 @@ use crate::theme::{Look, look};
 
 /// Decoded pictures kept (normal, low memory).
 const PREVIEWS: (usize, usize) = (32, 12);
+/// Pictures of people and chats kept (normal, low memory).
+const PHOTOS: (usize, usize) = (512, 128);
 /// Decoded minithumbnails kept before the cache starts over.
 const MINITHUMBNAILS: usize = 48;
 /// What of `theme.toml` it draws that the session has to know.
-const PARTS: &[Part] = &[Part::SignIn, Part::Qr, Part::OwnIcons];
+const PARTS: &[Part] = &[
+    Part::SignIn,
+    Part::Qr,
+    Part::Initials,
+    Part::ChatList,
+    Part::OwnIcons,
+];
 
 /// What a key press found on its way to the text boxes.
 #[derive(Debug)]
@@ -57,6 +65,8 @@ pub enum Outgoing {
     Command(BackendCommand),
     /// Decode this picture into frames.
     Decode(PathBuf),
+    /// Decode this picture of a person or a chat.
+    DecodePhoto(PathBuf),
     /// Decode this one as it is, for the background.
     DecodeBackground(PathBuf),
     /// Decode this one instead of the app's mark.
@@ -79,6 +89,12 @@ pub enum XEvent {
         /// Its frames.
         frames: Vec<ImageBrush>,
     },
+    /// The picture of a person or a chat decoded.
+    #[cfg_attr(
+        not(feature = "media-preview"),
+        expect(dead_code, reason = "only media-preview decodes pictures")
+    )]
+    Photo(PathBuf, ImageBrush),
     /// The background's picture decoded.
     #[cfg_attr(
         not(feature = "media-preview"),
@@ -154,6 +170,8 @@ pub struct AppState {
     previews: HashMap<PathBuf, Vec<ImageBrush>>,
     preview_order: VecDeque<PathBuf>,
     preview_requested: HashSet<PathBuf>,
+    /// The pictures of people and chats; `None` while one is decoded.
+    photos: HashMap<PathBuf, Option<ImageBrush>>,
     minithumbnails: HashMap<i64, ImageBrush>,
     /// The picture behind the messages, once it is decoded.
     pub background: Option<ImageBrush>,
@@ -217,6 +235,7 @@ impl AppState {
             previews: HashMap::new(),
             preview_order: VecDeque::new(),
             preview_requested: HashSet::new(),
+            photos: HashMap::new(),
             minithumbnails: HashMap::new(),
             background: None,
             logo: None,
@@ -342,11 +361,7 @@ impl AppState {
         match event {
             XEvent::Backend(ev) => self.dispatch(Action::Backend(ev)),
             XEvent::Decoded { path, frames } => {
-                let max = if self.settings.app.low_memory {
-                    PREVIEWS.1
-                } else {
-                    PREVIEWS.0
-                };
+                let max = self.most(PREVIEWS);
                 while self.previews.len() >= max {
                     let Some(oldest) = self.preview_order.pop_front() else {
                         break;
@@ -356,6 +371,9 @@ impl AppState {
                 }
                 self.preview_order.push_back(path.clone());
                 self.previews.insert(path, frames);
+            }
+            XEvent::Photo(path, picture) => {
+                self.photos.insert(path, Some(picture));
             }
             // Not if the theme has another by now
             XEvent::Background(path, picture) => {
@@ -406,6 +424,29 @@ impl AppState {
         if self.preview_requested.insert(path.to_path_buf()) {
             let _ = self.tx.send(Outgoing::Decode(path.to_path_buf()));
         }
+        None
+    }
+
+    /// The first of `limits`, or the second where memory is low.
+    fn most(&self, limits: (usize, usize)) -> usize {
+        if self.settings.app.low_memory {
+            limits.1
+        } else {
+            limits.0
+        }
+    }
+
+    /// The picture of a person or a chat at `path`, asking for it once when it isn't decoded
+    /// yet.
+    pub fn photo(&mut self, path: &Path) -> Option<ImageBrush> {
+        if let Some(photo) = self.photos.get(path) {
+            return photo.clone();
+        }
+        if self.photos.len() >= self.most(PHOTOS) {
+            self.photos.clear();
+        }
+        self.photos.insert(path.to_path_buf(), None);
+        let _ = self.tx.send(Outgoing::DecodePhoto(path.to_path_buf()));
         None
     }
 

@@ -6,7 +6,7 @@ use crate::{
 
 fn theme() -> Theme {
     Theme {
-        palette: Palette::new(|_| 0xff),
+        palette: Palette::new(|_| 0xff, &[1]),
         spacing: Spacing::new(|_| 8.0),
         typography: Typography::new(|_| 14.0),
         faces: Faces::new(|_| Face::new(None, 14.0, false)),

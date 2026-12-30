@@ -10,20 +10,25 @@ mod qr;
 pub mod sidebar;
 
 use tgrs_app::{
-    session::{Action, view_model::layout::ToastAt},
+    session::{
+        Action,
+        view_model::{ReadMark, layout::ToastAt},
+    },
     theme::panels::{Panel, Side},
 };
 use tgrs_xilem_ui::{
     atoms::{
         divider::{h_divider, v_divider},
         label::label,
+        line::line,
+        message_time::Marks,
         status_banner::status_banner,
     },
     focus::focus_scope,
     tokens::Theme,
 };
 use xilem::{
-    WidgetView,
+    Color, WidgetView,
     masonry::{
         layout::{Dim, Length, UnitPoint},
         properties::{Padding, types::CrossAxisAlignment},
@@ -43,6 +48,31 @@ type Any = Box<xilem::AnyWidgetView<AppState>>;
 /// What a press does: `action`.
 fn act(action: Action) -> impl Fn(&mut AppState) + Send + Sync + 'static {
     move |state: &mut AppState| state.dispatch(action.clone())
+}
+
+/// The check marks of a message.
+fn marks(read: ReadMark) -> Option<Marks> {
+    read.icon().map(|icon| Marks {
+        path: icon.path(),
+        two: read == ReadMark::Read,
+    })
+}
+
+/// A panel's `title`, and under it the `subtitle` in `color` unless it is empty.
+fn titles(
+    title: &str,
+    subtitle: &str,
+    color: Color,
+    theme: Theme,
+) -> impl WidgetView<AppState> + use<> {
+    let faces = theme.faces;
+    let title = line(title, faces.panel_title, theme.palette.text_primary);
+    let subtitle = Some(subtitle).filter(|subtitle| !subtitle.is_empty());
+    let subtitle = subtitle.map(|words| line(words, faces.panel_subtitle, color));
+    flex_col((title, subtitle))
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .gap(Length::px(1.0))
+        .height(Dim::MaxContent)
 }
 
 /// `view` as a panel `size` wide at the left or right `side` of the window, with a line to

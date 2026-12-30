@@ -11,6 +11,6 @@ pub mod modal_shell;
 pub mod steps;
 
 pub use action_row::action_row;
-pub use chat_row::{ChatRowProps, chat_row};
+pub use chat_row::{ChatRow, chat_row};
 pub use message_card::{MessageCardProps, message_card};
 pub use modal_shell::modal_shell;

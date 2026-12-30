@@ -1,11 +1,12 @@
-//! Full-width, borderless Telegram Desktop chat list row molecule.
+//! A chat or a forum's topic in a list.
 
-use crate::atoms::label::{label, lettered};
+use std::ops::Range;
+
 use xilem::{
-    WidgetView,
+    AnyWidgetView, Color, WidgetView,
     masonry::{
         layout::{Dim, Length},
-        properties::{LineBreaking, types::CrossAxisAlignment},
+        properties::types::CrossAxisAlignment,
     },
     style::Style,
     view::{FlexExt, PointerButton, button_any_pointer, flex_col, flex_row, sized_box},
@@ -13,169 +14,202 @@ use xilem::{
 
 use crate::{
     atoms::{
-        avatar::avatar,
+        avatar::{Avatar, avatar},
         badge::{badge, unread_colors},
+        line::{Part, line, line_of},
+        message_time::{Marks, check_marks},
     },
     classes::ClassExt,
     icons::svg_icon,
-    tokens::{Control, Theme},
+    tokens::{Control, Palette, Theme},
 };
 
-/// Plain display data for one chat row in the sidebar.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ChatRowProps {
-    /// Numeric id (for deterministic avatar tint).
-    pub id: i64,
-    /// The title's initials, for the avatar.
-    pub initials: String,
-    /// Chat display title.
-    pub title: String,
-    /// Last message preview snippet.
-    pub snippet: String,
-    /// Formatted last-message time.
-    pub time: String,
-    /// Unread message count.
-    pub unread_count: i32,
-    /// Unread mentions count (`@` badge).
-    pub unread_mention_count: i32,
-    /// Outgoing read-receipt SVG icon (when outgoing).
-    pub read_icon: Option<&'static str>,
-    /// Whether notifications are muted for this chat.
-    pub is_muted: bool,
-    /// Whether this chat is pinned.
-    pub is_pinned: bool,
-    /// Whether this chat is currently open.
-    pub is_selected: bool,
-    /// Whether the other party is currently online.
-    pub is_online: bool,
-    /// Before the snippet when it is an unsent draft, e.g. `Draft:`.
-    pub draft_label: Option<String>,
-    /// Sidebar width in logical pixels so rows span edge-to-edge without overflowing.
-    pub row_width: f64,
+#[cfg(test)]
+mod tests;
+
+/// Height of a [`chat_row`].
+pub fn chat_row_height(theme: &Theme) -> f64 {
+    let padding = theme.controls.get(Control::ChatRow).padding;
+    46.0 + padding.map_or(theme.spacing.sm, |[_, y]| y) * 2.0
 }
 
-/// Full-width, borderless Telegram Desktop chat list row with native hover state.
-///
-/// Primary (left) click opens the chat via `on_select`; secondary (right) click
-/// opens the chat context menu via `on_context`.
+/// A chat or a forum's topic in a list.
+#[derive(Debug, Clone, Default)]
+pub struct ChatRow {
+    /// Its picture, if they are shown.
+    pub avatar: Option<Avatar>,
+    /// Its name.
+    pub title: String,
+    /// The SVG before its name, for what kind of chat it is.
+    pub kind: Option<&'static str>,
+    /// The check marks before the time.
+    pub marks: Option<Marks>,
+    /// The time of the last message.
+    pub time: String,
+    /// What is before the last message in a color of its own; may be empty.
+    pub lead: String,
+    /// The last message.
+    pub snippet: String,
+    /// The parts of it that have the color of the name.
+    pub bright: Vec<Range<usize>>,
+    /// The word before a draft.
+    pub draft: Option<String>,
+    /// Someone mentioned the user.
+    pub mentioned: bool,
+    /// How many messages are unread.
+    pub unread: i32,
+    /// It makes no sound.
+    pub muted: bool,
+    /// The SVG shown in the place of the count when all is read.
+    pub icon: Option<&'static str>,
+    /// It is open.
+    pub selected: bool,
+}
+
+/// The colors of what is on a [`chat_row`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Colors {
+    name: Color,
+    date: Color,
+    sent: Color,
+    lead: Color,
+    text: Color,
+    draft: Color,
+    icon: Color,
+}
+
+impl Colors {
+    fn new(p: &Palette, selected: bool) -> Self {
+        if selected {
+            return Self {
+                name: p.active_name,
+                date: p.active_date,
+                sent: p.active_sent,
+                lead: p.active_text,
+                text: p.active_text,
+                draft: p.active_draft,
+                icon: p.active_pin,
+            };
+        }
+        Self {
+            name: p.text_primary,
+            date: p.text_date,
+            sent: p.chat_sent,
+            lead: p.chat_author,
+            text: p.text_secondary,
+            draft: p.draft,
+            icon: p.chat_pin,
+        }
+    }
+}
+
+/// The last message in one line, after what is before it.
+fn last_message(chat: &ChatRow, colors: &Colors) -> Vec<Part> {
+    let mut parts = Vec::new();
+    if !chat.lead.is_empty() {
+        parts.push(Part::new(format!("{} ", chat.lead), colors.lead));
+    }
+    let words = &chat.snippet;
+    let mut from = 0;
+    for bright in &chat.bright {
+        parts.push(Part::new(&words[from..bright.start], colors.text));
+        parts.push(Part::new(&words[bright.clone()], colors.name));
+        from = bright.end;
+    }
+    parts.push(Part::new(&words[from..], colors.text));
+    parts
+}
+
+/// A row for `chat`, as wide as there is space: the left mouse button does `on_select`, the
+/// right one `on_context`.
 pub fn chat_row<
     State: 'static,
     FSel: Fn(&mut State) + Send + Sync + 'static,
     FCtx: Fn(&mut State) + Send + Sync + 'static,
 >(
-    props: ChatRowProps,
+    chat: ChatRow,
     theme: Theme,
     on_select: FSel,
     on_context: FCtx,
 ) -> impl WidgetView<State> + use<State, FSel, FCtx> {
-    let class = if props.is_selected {
+    let (sizes, faces) = (theme.spacing, theme.faces);
+    let colors = Colors::new(&theme.palette, chat.selected);
+    let own = theme.controls.get(Control::ChatRow).foreground;
+    let name = own.filter(|_| !chat.selected).unwrap_or(colors.name);
+
+    // The texts are as high as this, whatever is beside them
+    let high = |line: Box<AnyWidgetView<State>>| line.dims((Dim::Stretch, Length::px(20.0)));
+    let marks = chat.marks.map(|marks| {
+        let room = [sizes.chat_sent_room, sizes.chat_read_room];
+        check_marks(marks, colors.sent, sizes.chat_mark, room)
+    });
+    let when = flex_row((marks, line(&chat.time, faces.time, colors.date)))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(sizes.chat_mark_gap))
+        .width(Dim::MaxContent);
+    let kind = chat.kind.map(|path| svg_icon(path, name, sizes.chat_kind));
+    let title = flex_row((kind, line(&chat.title, faces.chat_name, name).flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(3.0));
+    let top = flex_row((title.flex(1.0), when))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(4.0));
+
+    let draft = chat.draft.as_deref();
+    let draft = draft.map(|draft| line(draft, faces.chat_preview, colors.draft));
+    let mention = chat.mentioned.then(|| {
+        let colors = (theme.palette.badge_unread, theme.palette.accent_fg);
+        badge("@".to_owned(), colors, theme)
+    });
+    let count = (chat.unread > 0).then(|| {
+        let colors = unread_colors(chat.selected, chat.muted, theme);
+        badge(chat.unread.to_string(), colors, theme)
+    });
+    let icon = chat.icon.filter(|_| chat.unread <= 0);
+    let icon = icon.map(|path| svg_icon(path, colors.icon, sizes.chat_pin_size));
+    let under = flex_row((
+        draft,
+        line_of(last_message(&chat, &colors), faces.chat_preview).flex(1.0),
+        mention,
+        count,
+        icon,
+    ))
+    .cross_axis_alignment(CrossAxisAlignment::Center)
+    .gap(Length::px(6.0));
+
+    let picture = chat.avatar.map(|face| {
+        let dot = |dot: [Color; 2]| {
+            if chat.selected {
+                [theme.palette.active_online, theme.palette.active_ring]
+            } else {
+                dot
+            }
+        };
+        let face = Avatar {
+            dot: face.dot.map(dot),
+            ..face
+        };
+        avatar(face, sizes.chat_avatar, theme)
+    });
+    let texts = flex_col((high(top.boxed()), high(under.boxed())))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(sizes.chat_line_gap))
+        // Only as high as they are, to be in the middle
+        .height(Dim::MaxContent);
+    let inside = flex_row((picture, texts.flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(sizes.chat_gap))
+        .width(Dim::Stretch);
+    let class = if chat.selected {
         "chat-row-selected"
     } else {
         "chat-row"
     };
-    let style = theme.controls.get(Control::ChatRow);
-    let name_color = style.foreground.filter(|_| !props.is_selected);
-    let time_color = if props.is_selected {
-        theme.palette.meta_out
-    } else {
-        theme.palette.text_date
-    };
-    let snippet_color = if props.is_selected {
-        theme.palette.text_primary
-    } else {
-        theme.palette.text_secondary
-    };
-
-    let online_dot = props.is_online.then(|| {
-        sized_box(label(""))
-            .dims((Length::px(8.0), Length::px(8.0)))
-            .background_color(theme.palette.online)
-            .corner_radius(Length::px(4.0))
+    let row = button_any_pointer(inside, move |state: &mut State, button| match button {
+        Some(PointerButton::Secondary) => on_context(state),
+        None | Some(PointerButton::Primary) => on_select(state),
+        _ => {}
     });
-
-    let read_svg = props.read_icon.map(|icon| svg_icon(icon, time_color, 13.0));
-
-    let title_line = flex_row((
-        lettered(props.title.clone(), theme.faces.chat_name)
-            .color(name_color.unwrap_or(theme.palette.text_primary))
-            .line_break_mode(LineBreaking::Clip)
-            .flex(1.0),
-        online_dot,
-        read_svg,
-        lettered(props.time, theme.faces.time).color(time_color),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(6.0))
-    .width(Dim::Stretch);
-
-    let draft_prefix = props
-        .draft_label
-        .map(|draft| lettered(draft, theme.faces.chat_preview).color(theme.palette.draft));
-
-    let mention_badge = (props.unread_mention_count > 0)
-        .then(|| badge("@".to_owned(), unread_colors(false, false, theme), theme));
-
-    let unread_badge = (props.unread_count > 0).then(|| {
-        let colors = unread_colors(props.is_selected, props.is_muted, theme);
-        badge(props.unread_count.to_string(), colors, theme)
-    });
-
-    let pin_icon = (props.unread_count == 0 && props.is_pinned).then(|| {
-        let color = if props.is_selected {
-            theme.palette.meta_out
-        } else {
-            theme.palette.text_secondary
-        };
-        svg_icon(theme.icons.pin, color, 14.0)
-    });
-
-    let bottom_line = flex_row((
-        draft_prefix,
-        lettered(props.snippet, theme.faces.chat_preview)
-            .color(snippet_color)
-            .line_break_mode(LineBreaking::Clip)
-            .flex(1.0),
-        mention_badge,
-        unread_badge,
-        pin_icon,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(6.0))
-    .width(Dim::Stretch);
-
-    let avatar_view = theme
-        .show_avatars
-        .then(|| avatar(props.initials.clone(), theme.palette.peer(props.id), theme));
-
-    let [pad, _] = style.padding.unwrap_or([12.0, 9.0]);
-    let around = 2.0 * (pad + style.line(&theme.palette).0);
-    let inner_w = (props.row_width - around).max(160.0);
-    let text_col_w = if theme.show_avatars {
-        (inner_w - 42.0 - 11.0).max(100.0)
-    } else {
-        inner_w
-    };
-
-    let inner = flex_row((
-        avatar_view,
-        sized_box(
-            flex_col((title_line, bottom_line))
-                .cross_axis_alignment(CrossAxisAlignment::Stretch)
-                .gap(Length::px(3.0)),
-        )
-        .width(Length::px(text_col_w)),
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(11.0))
-    .width(Length::px(inner_w));
-
-    sized_box(
-        button_any_pointer(inner, move |s: &mut State, btn| match btn {
-            Some(PointerButton::Secondary) => on_context(s),
-            None | Some(PointerButton::Primary) => on_select(s),
-            _ => {}
-        })
-        .with_class(class),
-    )
-    .width(Length::px(props.row_width))
+    let height = Length::px(chat_row_height(&theme));
+    sized_box(row.with_class(class)).dims((Dim::Stretch, height))
 }

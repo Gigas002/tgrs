@@ -62,7 +62,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         })
         .collect();
     Theme {
-        palette: Palette::new(|name| tokens.color(name)),
+        palette: Palette::new(|name| tokens.color(name), theme.chat.peer_colors.numbers()),
         spacing: Spacing::new(|name| tokens.size(name)),
         typography: Typography::new(|name| tokens.size(name)),
         faces: Faces::new(|name| faces[name]),

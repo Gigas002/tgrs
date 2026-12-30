@@ -14,5 +14,5 @@ fn a_style_replaces_the_look_of_a_button() {
     });
     assert_eq!(themed.fills, [red, blue, blue]);
     assert_eq!((themed.padding, themed.radius), ([1.0, 2.0], 9.0));
-    assert_eq!(themed.active().fills, [blue; 3]);
+    assert_eq!(themed.rest(blue).fills, [blue; 3]);
 }

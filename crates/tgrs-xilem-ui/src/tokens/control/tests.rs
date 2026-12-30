@@ -14,7 +14,7 @@ fn each_control_has_the_style_of_its_name() {
 
 #[test]
 fn a_border_needs_its_color_or_its_width() {
-    let palette = Palette::new(|_| 0x8080_80ff);
+    let palette = Palette::new(|_| 0x8080_80ff, &[1]);
     let red = Color::from_rgba8(0xff, 0, 0, 0xff);
     let style = Style::default();
     assert_eq!(style.line(&palette).0, 0.0);

@@ -69,15 +69,15 @@ impl Look {
         }
     }
 
-    /// The same while what it stands for is shown.
-    const fn active(self) -> Self {
+    /// With `fill` where the pointer isn't over it.
+    const fn rest(self, fill: Color) -> Self {
         let [_, hovered, pressed] = self.fills;
-        self.filled([hovered, pressed, pressed])
+        self.filled([fill, hovered, pressed])
     }
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 20] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 22] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -90,7 +90,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 20] {
     let clear = Color::TRANSPARENT;
     let white = |alpha| Color::from_rgba8(0xFF, 0xFF, 0xFF, alpha);
 
-    let chat = Look::new([12.0, 9.0], 0.0);
+    let chat = Look::new([10.0, 0.0], 0.0);
     let icon = Look::new([7.0; 2], 18.0)
         .filled([clear, p.surface_elevated, p.surface_elevated_hover])
         .themed(style(Control::IconButton));
@@ -98,7 +98,17 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 20] {
     let button = Look::new([14.0, 6.0], round);
     let chip = Look::new([14.0, 6.0], theme.spacing.pill);
     let tab = Look::new([10.0, 6.0], 6.0);
-    let folder = Look::new([4.0, 6.0], 10.0).filled([clear, p.surface_hover, p.surface_hover]);
+    let round_tab = theme.spacing.folder_radius;
+    let folder = |rest: Color| {
+        // One without a color of its own for that stays as it is
+        let hovered = if p.folder_hover.components[3] > 0.0 {
+            p.folder_hover
+        } else {
+            rest
+        };
+        Look::new([0.0; 2], round_tab).filled([rest, hovered, hovered])
+    };
+    let strip = Look::new([0.0; 2], 10.0).filled([clear, p.surface_hover, p.surface_hover]);
     [
         ("chat-row", chat.filled(row).themed(style(Control::ChatRow))),
         (
@@ -111,7 +121,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 20] {
             .themed(style(Control::ChatRow).shape()),
         ),
         ("icon-btn", icon),
-        ("icon-btn-active", icon.active()),
+        ("icon-btn-active", icon.rest(p.icon_active)),
         (
             "button",
             button.filled(raised).themed(style(Control::Button)),
@@ -166,11 +176,10 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 20] {
                     ..Style::default()
                 }),
         ),
-        ("folder", folder),
-        (
-            "folder-active",
-            folder.filled([p.surface_elevated, p.surface_hover, p.surface_hover]),
-        ),
+        ("folder", folder(p.bg)),
+        ("folder-active", folder(p.folder_active_bg)),
+        ("strip-chat", strip),
+        ("strip-chat-active", strip.rest(p.surface_selected)),
         (
             "bubble-action",
             Look::new([0.0; 2], 6.0).filled([clear, white(0x18), white(0x26)]),
@@ -269,10 +278,12 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     if let Some(color) = input.hover {
         inputs.push_layer(hovered(Selector::new()), fill(color));
     }
-    let round = CornerRadius {
+    let own = [theme.spacing.search_x, theme.spacing.search_y];
+    let search = PropertySet::one(CornerRadius {
         radius: Length::px(input.radius.unwrap_or(theme.spacing.pill)),
-    };
-    inputs.push_layer(Selector::classes(&["search"]), round);
+    })
+    .with(sides(input.padding.unwrap_or(own)));
+    inputs.push_layer(Selector::classes(&["search"]), search);
     if input.background.is_none() && width == 0.0 {
         let bare = PropertySet::one(fill(Color::TRANSPARENT)).with(sides([6.0, 8.0]));
         inputs.push_layer(Selector::classes(&["composer"]), bare);

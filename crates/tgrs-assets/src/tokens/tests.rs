@@ -119,17 +119,11 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 
 /// What tgrs-xilem doesn't draw yet (M9).
 const XILEM_LATER: &[&str] = &[
-    "avatar.",
-    "avatarEnd.",
-    "badge.",
     "banner.",
-    "chatList.",
     "composer.",
     "drawer.",
     "edge.",
-    "folder.",
     "header.",
-    "iconButton.",
     "menu.",
     "message.avatarGap",
     "message.farMargin",
@@ -156,7 +150,6 @@ const XILEM_LATER: &[&str] = &[
     "profile.",
     "quote.",
     "reaction.",
-    "search.",
     "service.",
     "splitter.",
     "strip.",
@@ -170,7 +163,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
     let shared = sources(&["tgrs-app/src/theme/fonts", "tgrs-app/src/theme/qr"]);
     // How the design systems name the groups of roles
     let functions = ["P::", "NightPalette::", "Size::"].as_slice();
-    let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
+    let fields = ["palette.", "p.", "spacing.", "sizes.", "typography."].as_slice();
     for (design, frontend, groups, later) in [
         ("tgrs-gpui-ui", "tgrs-gpui", functions, [].as_slice()),
         ("tgrs-xilem-ui", "tgrs-xilem", fields, XILEM_LATER),
