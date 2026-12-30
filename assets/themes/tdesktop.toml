@@ -129,6 +129,7 @@ pin = "pin_filled"
 dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
 initials = "first_and_last"           # Ui::EmptyUserpic
 peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
+sender_names = "groups"               # Message::displayFromName
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

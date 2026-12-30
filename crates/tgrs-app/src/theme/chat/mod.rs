@@ -24,7 +24,24 @@ pub struct Chat {
     pub initials: Initials,
     /// The colors of people and chats.
     pub peer_colors: PeerColors,
+    /// Where a message tells who it is from.
+    pub sender_names: SenderNames,
 }
+
+/// Where a message tells who it is from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SenderNames {
+    /// In every chat.
+    #[default]
+    Always,
+    /// Only where more than one can be meant.
+    Groups,
+}
+
+const SENDER_NAMES: [(&str, SenderNames); 2] = [
+    ("always", SenderNames::Always),
+    ("groups", SenderNames::Groups),
+];
 
 /// How days are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -109,6 +126,7 @@ impl Default for Chat {
             dates: Dates::default(),
             initials: Initials::default(),
             peer_colors: PeerColors::default(),
+            sender_names: SenderNames::default(),
         }
     }
 }
@@ -146,6 +164,10 @@ impl Chat {
                         reader.skip(&entry, "must be a list of one to eight numbers from 1 to 8")
                     }
                 },
+                "sender_names" => {
+                    let names = reader.choice(&entry, value, &SENDER_NAMES);
+                    self.sender_names = names.unwrap_or(self.sender_names);
+                }
                 _ => reader.skip(&entry, "is unknown"),
             }
         }

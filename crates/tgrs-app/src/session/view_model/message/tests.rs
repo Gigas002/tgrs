@@ -1,7 +1,10 @@
 use tgrs_core::model::{MessageContentType, TextSpan, TextStyle};
 
 use super::*;
-use crate::session::{Action, MessageOp, test_support::Harness};
+use crate::{
+    session::{Action, MessageOp, test_support::Harness},
+    theme::Theme,
+};
 
 fn vm(h: &Harness, id: i64) -> MessageVm {
     let msg = h.session.timeline.message(id).unwrap().clone();
@@ -19,6 +22,22 @@ fn outgoing_and_incoming_messages() {
     assert_eq!(theirs.read, ReadMark::None);
     assert!(theirs.text.text.starts_with("Hey!"));
     assert!(theirs.text.runs.is_empty());
+}
+
+/// Regression: a theme like Telegram Desktop repeated the name of a private chat in it.
+#[test]
+fn a_theme_leaves_the_name_out_of_private_chats() {
+    let mut h = Harness::new();
+    let mut theme = Theme::default();
+    theme.chat.sender_names = SenderNames::Groups;
+    h.session.config = h.session.config.with_full_theme(&theme);
+    let msg = h.session.timeline.message(1).unwrap().clone();
+    let named = |is_group| {
+        h.session
+            .message_vm(&msg, false, true, is_group)
+            .show_sender
+    };
+    assert_eq!((named(false), named(true)), (false, true));
 }
 
 #[test]

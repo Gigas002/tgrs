@@ -10,7 +10,10 @@ use tgrs_core::{
 };
 
 use super::{ReadMark, color_seed, ellipsize, initials};
-use crate::session::{Session, text_selection::TextSelection};
+use crate::{
+    session::{Session, text_selection::TextSelection},
+    theme::chat::SenderNames,
+};
 
 /// Characters of a replied-to message shown in the reply header.
 const REPLY_SNIPPET: usize = 48;
@@ -598,6 +601,7 @@ impl Session {
         } else {
             None
         };
+        let named_always = self.config.sender_names == SenderNames::Always;
         let has_spoiler = msg.has_spoiler();
         let text_selection = self
             .timeline
@@ -609,7 +613,7 @@ impl Session {
             outgoing,
             initials: initials(&sender, self.config.initials),
             sender_avatar,
-            show_sender: !outgoing && !grouped && !bare,
+            show_sender: !outgoing && !grouped && !bare && (is_group || named_always),
             show_avatar: !outgoing && is_group && last_in_group,
             avatar_column: !outgoing && is_group,
             sender,

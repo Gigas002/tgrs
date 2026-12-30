@@ -247,6 +247,8 @@
 # Which of the colors peer.* and avatar.* people and chats have: a list of their numbers, which
 # their IDs go through again and again (tgrs-rune only).
 # peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
+# Where a message tells who it is from: always, or only in groups (tgrs-rune only).
+# sender_names = "always"
 
 # What the rows of the chat list tell.
 # [chat_list]

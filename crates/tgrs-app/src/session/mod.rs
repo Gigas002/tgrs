@@ -53,7 +53,7 @@ use crate::{
     settings::{Media as MediaSettings, SharedSettings},
     theme::{
         Theme,
-        chat::{Dates, Initials},
+        chat::{Dates, Initials, SenderNames},
         chat_list::ChatList,
         panels::Panel as ThemePanel,
         sign_in::SignIn,
@@ -168,6 +168,8 @@ pub struct SessionConfig {
     pub dates: Dates,
     /// The letters in a picture without a photo: the theme's `[chat] initials`.
     pub initials: Initials,
+    /// Where a message tells who it is from: the theme's `[chat] sender_names`.
+    pub sender_names: SenderNames,
     /// What the rows of the chat list tell: the theme's `[chat_list]`.
     pub chat_list: ChatList,
 }
@@ -190,6 +192,7 @@ impl SessionConfig {
             self.qr = theme.qr.style(&theme.tokens);
             self.dates = theme.chat.dates;
             self.initials = theme.chat.initials;
+            self.sender_names = theme.chat.sender_names;
             self.chat_list = theme.chat_list;
         }
     }
