@@ -301,6 +301,36 @@ sizes! {
     picture_time_x = "picture.timePaddingX",
     /// Over and under it.
     picture_time_y = "picture.timePaddingY",
+    /// A folder in the rail.
+    folder_height = "folder.height",
+    /// Between two of them.
+    folder_gap = "folder.gap",
+    /// At their sides.
+    folder_x = "folder.paddingX",
+    /// Between them and the buttons of the rail.
+    folder_list_gap = "folder.listGap",
+    /// Corners of a folder.
+    folder_radius = "folder.radius",
+    /// The bar at the left of the open one; 0 for none.
+    folder_bar = "folder.barWidth",
+    /// A folder's icon.
+    folder_icon = "folder.iconSize",
+    /// The space it is in the middle of.
+    folder_icon_height = "folder.iconHeight",
+    /// Between that and the name.
+    folder_text_gap = "folder.textGap",
+    /// Over the count of a folder.
+    folder_badge_top = "folder.badgeTop",
+    /// At its right.
+    folder_badge_right = "folder.badgeRight",
+    /// The narrowest space it is at the left of.
+    folder_badge_room = "folder.badgeRoom",
+    /// Its height; 0 for that of other counts.
+    folder_badge_height = "folder.badgeHeight",
+    /// At the sides of its digits if folder.badgeHeight is set.
+    folder_badge_x = "folder.badgePaddingX",
+    /// Cut out around it.
+    folder_badge_ring = "folder.badgeRing",
 }
 
 fn sizes() -> Sizes {

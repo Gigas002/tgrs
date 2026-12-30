@@ -143,6 +143,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
                 "drawer.",
                 "edge.",
                 "field.",
+                "folder.",
                 "header.",
                 "iconButton.",
                 "menu.",

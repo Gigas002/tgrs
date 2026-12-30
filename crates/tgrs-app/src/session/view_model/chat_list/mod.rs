@@ -26,6 +26,8 @@ pub struct FolderVm {
     pub icon: Icon,
     /// Chats in it with unread messages.
     pub unread: usize,
+    /// All of those are muted.
+    pub muted: bool,
     /// It is the folder shown.
     pub active: bool,
 }
@@ -200,16 +202,17 @@ impl Session {
                 } else {
                     &main
                 };
-                let unread = list
+                let unread: Vec<_> = list
                     .iter()
                     .filter(|c| folder == ChatFolderFilter::Archived || folder.matches(c))
                     .filter(|c| is_unread(c))
-                    .count();
+                    .collect();
                 FolderVm {
                     folder,
                     label: folder.label(),
                     icon: folder_icon(folder),
-                    unread,
+                    unread: unread.len(),
+                    muted: unread.iter().all(|chat| chat.is_muted),
                     active: self.sidebar.folder == folder,
                 }
             })

@@ -3,7 +3,7 @@
 
 use std::{borrow::Cow, rc::Rc};
 
-use rune::{Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
+use rune::{Color, Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     session::{
         Action, Input, Menu,
@@ -84,10 +84,17 @@ fn panel_splitter(panel: Panel, side: Side, width: f32) -> El {
         )
 }
 
+/// A panel beside the chat.
+pub(crate) struct Beside {
+    pub(crate) panel: El,
+    pub(crate) width: f32,
+    /// A line is between it and what is next to it, where there is no space for it.
+    pub(crate) lined: bool,
+}
+
 impl TelegramApp {
-    /// The panels at the left or right `side` of the window with their widths, from the edge
-    /// inwards.
-    pub(crate) fn beside(&self, side: Side, window_width: f32) -> Vec<(f32, El)> {
+    /// The panels at the left or right `side` of the window, from the edge inwards.
+    pub(crate) fn beside(&self, side: Side, window_width: f32) -> Vec<Beside> {
         let panels = &self.settings.theme.panels;
         let narrow = self.session.is_narrow(window_width);
         let list = self.session.adaptive_panels_at(panels, side, window_width);
@@ -111,8 +118,14 @@ impl TelegramApp {
                 Panel::Info => self.drawer(place)?,
                 Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => return None,
             };
+            let shown = |width, el| Beside {
+                panel: el,
+                width,
+                // The rail has another color
+                lined: panel != Panel::Folders,
+            };
             if narrow {
-                Some((size, drawn_panel))
+                Some(shown(size, drawn_panel))
             } else {
                 let width = Size::splitter();
                 if width <= 0.0 {
@@ -124,7 +137,7 @@ impl TelegramApp {
                         _ => handle.pin(None, Some(0.0), Some(0.0), Some(0.0)),
                     };
                     let panel = row().h_full().shrink_by(0.0).child(drawn_panel);
-                    return Some((size, panel.child(handle)));
+                    return Some(shown(size, panel.child(handle)));
                 }
                 let handle = panel_splitter(panel, side, width);
                 let combined = match side {
@@ -140,7 +153,7 @@ impl TelegramApp {
                         .child(drawn_panel),
                     Side::Top | Side::Bottom => drawn_panel,
                 };
-                Some((size + width, combined))
+                Some(shown(size + width, combined))
             }
         };
         list.into_iter().filter_map(drawn).collect()
@@ -149,12 +162,13 @@ impl TelegramApp {
     fn folders(&self, place: El) -> El {
         let vm = self.session.chat_list_vm();
         let [above, below] = self.buttons(Panel::Folders);
-        let folders = col().gap(4.0).children(vm.folders.iter().map(folder_tab));
+        let folders = vm.folders.iter().map(folder_tab);
+        let folders = col().gap(Size::folder_gap()).children(folders);
         place
             .fill(P::bg())
-            .px(5.0)
+            .px(Size::folder_x())
             .py(10.0)
-            .gap(4.0)
+            .gap(Size::folder_list_gap())
             .items_center()
             .children(above)
             .child(list("folder-list").w_full().child(folders))
@@ -388,38 +402,67 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
 fn folder_tab(folder: &FolderVm) -> El {
     let (fg, bg) = if folder.active {
-        (P::folder_active(), P::surface_elevated())
+        (P::folder_active(), P::folder_active_bg())
     } else {
         (P::folder(), P::bg())
     };
+    let behind = P::folder_hover();
+    let hover = if behind.a > 0.0 { behind } else { bg };
+    let glyph = if folder.active {
+        P::folder_active_icon()
+    } else {
+        fg
+    };
+    let glyph = icon(folder.icon.path(), Size::folder_icon(), glyph);
     let label = if folder.active {
         strong(folder.label, Typeface::folder(), fg)
     } else {
         text(folder.label, Typeface::folder(), fg)
     };
-    let mut tab = pressable(col().w_full().h(50.0).gap(3.0).center())
+    let mut tab = pressable(col().w_full().h(Size::folder_height()).center())
         .key(folder.label.to_string())
         .label(folder.label)
         .a11y_selected(folder.active)
-        .radius(10.0)
+        .radius(Size::folder_radius())
         .fill(bg)
-        .hover_fill(P::surface_hover())
-        .child(icon(folder.icon.path(), 20.0, fg))
-        .child(label.truncate());
-    if folder.active {
-        let bar = el().w(3.0).h(28.0).radius(2.0).fill(P::accent_text());
-        tab = tab.child(bar.pin(Some(-5.0), Some(11.0), None, None));
+        .hover_fill(hover)
+        .child(el().h(Size::folder_icon_height()).center().child(glyph))
+        .child(label.truncate().mt(Size::folder_text_gap()));
+    let bar = Size::folder_bar();
+    if folder.active && bar > 0.0 {
+        let height = 28.0;
+        let top = (Size::folder_height() - height) / 2.0;
+        let bar = el().w(bar).h(height).radius(2.0).fill(P::accent_text());
+        tab = tab.child(bar.pin(Some(-Size::folder_x()), Some(top), None, None));
     }
     if folder.unread > 0 {
-        let bg = if folder.active {
-            P::badge_unread()
-        } else {
-            P::badge_muted()
-        };
-        let count = badge(folder.unread.to_string(), bg, P::on_accent());
-        tab = tab.child(count.pin(None, Some(3.0), Some(3.0), None));
+        let count = folder_count(folder, bg);
+        let place = [Size::folder_badge_top(), Size::folder_badge_right()];
+        tab = tab.child(count.pin(None, Some(place[0]), Some(place[1]), None));
     }
     tab.on_press(run(Action::SetFolder(folder.folder)))
+}
+
+/// How many chats of `folder` are unread, on its tab filled with `bg`.
+fn folder_count(folder: &FolderVm, bg: Color) -> El {
+    let fill = match (folder.active, folder.muted) {
+        (true, _) => P::folder_badge_active(),
+        (false, true) => P::folder_badge_muted(),
+        (false, false) => P::folder_badge(),
+    };
+    let mut count = badge(folder.unread.to_string(), fill, P::on_accent());
+    let height = Size::folder_badge_height();
+    if height > 0.0 {
+        count = count.h(height).min_w(height).py(0.0);
+        count = count.px(Size::folder_badge_x()).radius(height / 2.0);
+    }
+    let ring = Size::folder_badge_ring();
+    if ring > 0.0 {
+        count = count.outline(ring, 0.0, bg);
+    }
+    row()
+        .min_w(Size::folder_badge_room())
+        .child(count.key("folder-count"))
 }
 
 #[cfg(test)]

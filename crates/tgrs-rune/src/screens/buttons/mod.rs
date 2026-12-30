@@ -1,6 +1,6 @@
 //! The buttons the theme puts on a panel.
 
-use rune::{Align, El, PointerPress, Tx};
+use rune::{Align, Color, El, PointerPress, Tx};
 use tgrs_app::{
     session::{
         Action, Menu,
@@ -10,7 +10,7 @@ use tgrs_app::{
 };
 use tgrs_rune_ui::{
     atoms::button::{PanelButton, PanelLook, panel_button},
-    tokens::Size,
+    tokens::{NightPalette as P, Size},
 };
 
 use crate::app::{TIMELINE, TelegramApp, run};
@@ -39,7 +39,9 @@ impl TelegramApp {
             let buttons = self.buttons_vm(panel, last).into_iter().enumerate();
             let draw = |(at, vm): (usize, ButtonVm)| {
                 let look = look(panel, &vm.press);
-                button(button_key(panel, last, at), vm, look)
+                let own = (panel == Panel::Folders).then(P::folder_button);
+                let color = own.filter(|color| color.a > 0.0);
+                button(button_key(panel, last, at), vm, look, color)
             };
             buttons.map(draw).collect()
         })
@@ -119,13 +121,13 @@ fn look(panel: Panel, press: &Press) -> PanelLook {
     }
 }
 
-fn button(key: String, vm: ButtonVm, look: PanelLook) -> El {
+fn button(key: String, vm: ButtonVm, look: PanelLook, color: Option<Color>) -> El {
     let button = PanelButton {
         icon: vm.icon.map(|icon| icon.path()),
         text: vm.text,
         active: vm.active,
         main: vm.main,
-        color: None,
+        color,
     };
     let button = panel_button(button, look);
     let button = button.key(key.clone());

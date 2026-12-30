@@ -297,6 +297,20 @@ palette! {
     picture_time_bg = "picture.timeBg",
     /// That time and that button.
     picture_time = "picture.timeText",
+    /// Behind the open folder.
+    folder_active_bg = "folder.activeBg",
+    /// Its icon.
+    folder_active_icon = "folder.activeIcon",
+    /// Behind a folder under the pointer; #00000000 for nothing.
+    folder_hover = "folder.hoverBg",
+    /// Behind the count of a folder.
+    folder_badge = "folder.badge",
+    /// Behind that of the open one.
+    folder_badge_active = "folder.badgeActive",
+    /// Behind that of one with muted chats only.
+    folder_badge_muted = "folder.badgeMuted",
+    /// The icons of the rail's buttons; #00000000 for that of other icon buttons.
+    folder_button = "folder.button",
 }
 
 impl NightPalette {

@@ -52,7 +52,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::{
     design::{self, Families},
-    screens::across,
+    screens::{Beside, across},
 };
 
 /// Decoded minithumbnails kept before the cache starts over.
@@ -707,20 +707,20 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             app.beside(Side::Left, width),
             app.beside(Side::Right, width),
         );
-        let taken: f32 = left.iter().chain(&right).map(|(size, _)| size).sum();
+        let taken: f32 = left.iter().chain(&right).map(|beside| beside.width).sum();
         // With no space between the panels the lines there are over what is beside them
         let lined = Size::splitter() <= 0.0 && !app.session.is_narrow(width);
         let line = |x| {
             let line = el().w(1.0).h_full().fill(NightPalette::border());
             line.absolute(x, 0.0).inert().key(format!("edge {x}"))
         };
-        let ends = |panels: &[(f32, El)]| {
-            let sizes = panels.iter().map(|(size, _)| *size);
-            let ends = sizes.scan(0.0, |end, size| {
-                *end += size;
-                Some(*end)
+        let ends = |panels: &[Beside]| {
+            let ends = panels.iter().scan(0.0, |end, beside| {
+                *end += beside.width;
+                Some((*end, beside.lined))
             });
-            ends.collect::<Vec<_>>()
+            let lined = ends.filter(|(_, lined)| *lined);
+            lined.map(|(end, _)| end).collect::<Vec<_>>()
         };
         let mut lines = Vec::new();
         if lined {
@@ -735,9 +735,9 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             )
         });
         row()
-            .children(left.into_iter().map(|(_, panel)| panel))
+            .children(left.into_iter().map(|beside| beside.panel))
             .children(chat)
-            .children(right.into_iter().rev().map(|(_, panel)| panel))
+            .children(right.into_iter().rev().map(|beside| beside.panel))
             .children(lines)
     } else {
         app.sign_in((width, height))

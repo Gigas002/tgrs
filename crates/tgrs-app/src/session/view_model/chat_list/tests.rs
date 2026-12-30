@@ -17,6 +17,8 @@ fn folders_count_unread_chats_and_mark_the_active_one() {
     assert!(all.active && all.unread == 2 && all.icon == tgrs_assets::Icon::FolderAll);
     let archive = vm.folders.last().unwrap();
     assert_eq!((archive.label, archive.unread), ("Archive", 1));
+    // The channel in it is muted, and Alice, who wrote as well, isn't
+    assert!(archive.muted && !all.muted);
 }
 
 #[test]

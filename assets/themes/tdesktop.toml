@@ -38,6 +38,13 @@
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
 "field.lineActive" = "#6396cb"        # activeLineFg
+"folder.activeBg" = "#25303e"         # sideBarBgActive
+"folder.activeIcon" = "#5eb5f7"       # sideBarIconFgActive
+"folder.badge" = "#5eb5f7"            # sideBarBadgeBg
+"folder.badgeActive" = "#5eb5f7"      # sideBarBadgeBgActive
+"folder.badgeMuted" = "#768c9e"       # sideBarBadgeBgMuted
+"folder.button" = "#768c9e"           # sideBarIconFg
+"folder.hoverBg" = "#00000000"        # SideBarButton is a RippleButton
 "iconButton.activeBg" = "#00000000"
 "iconButton.hoverIcon" = "#dcdcdc"    # menuIconFgOver
 "menu.icon" = "#e9e8e8"               # menuIconColor
@@ -122,6 +129,20 @@
 "drawer.top" = 33                     # infoLayerTopMinimal: 1/24 of the window
 "drawer.width" = 392                  # boxWideWidth
 "edge.out" = 1                        # historyScroll (chat.style): bottomsh
+"folder.badgeHeight" = 17             # badgeHeight
+"folder.badgeRight" = 10              # defaultScrollArea
+"folder.badgeRing" = 2                # badgeStroke
+"folder.badgeRoom" = 23               # badgePosition
+"folder.badgeTop" = 7                 # badgePosition
+"folder.barWidth" = 0
+"folder.gap" = 0
+"folder.height" = 62                  # windowFiltersButton (window.style)
+"folder.iconHeight" = 34              # windowFiltersButton
+"folder.iconSize" = 30                # the 24 px of its picture
+"folder.listGap" = 10                 # windowFiltersMainMenu
+"folder.paddingX" = 0
+"folder.radius" = 0
+"folder.textGap" = 0
 "header.buttonGap" = 0
 "header.buttonPadding" = 9.5          # topBarSearch, 40 wide
 "header.iconSize" = 21                # topBarSearch
@@ -311,8 +332,10 @@ when = "typed"                        # computeSendButtonType
 [buttons.silent]
 when = "channel"                      # hasSilentToggle
 
+# Telegram Desktop shows the folders if there are any of one's own, with the button of the main
+# menu over them: visible = true here, and left = [] for the chats
 [panels.folders]
-visible = false                       # it is there with folders of one's own
+visible = false
 size = 72                             # windowFiltersWidth (window.style)
 
 [panels.chats]

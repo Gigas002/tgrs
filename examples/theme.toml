@@ -154,6 +154,13 @@
 # "pinned.bar" = "#6ab3f3"                  # the bar at its left; text.accent unless set
 # "picture.timeBg" = "#00000054"            # behind the time on a picture and the button that plays a video
 # "picture.timeText" = "#fffffff2"          # that time and that button
+# "folder.activeBg" = "#232e3c"             # behind the open folder; surface.elevated unless set
+# "folder.activeIcon" = "#64b9fa"           # its icon; text.sidebarActive unless set
+# "folder.hoverBg" = "#202b36"              # behind a folder under the pointer; #00000000 for nothing; surface.hover unless set
+# "folder.badge" = "#3e546a"                # behind the count of a folder; accent.unreadMuted unless set
+# "folder.badgeActive" = "#4082bc"          # behind that of the open one; accent.unread unless set
+# "folder.badgeMuted" = "#3e546a"           # behind that of one with muted chats only; accent.unreadMuted unless set
+# "folder.button" = "#00000000"             # the icons of the rail's buttons; #00000000 for that of other icon buttons
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -291,6 +298,21 @@
 # "picture.timeMargin" = 4        # between the edges of such a picture and the time on it
 # "picture.timePaddingX" = 8      # at the sides of that time
 # "picture.timePaddingY" = 2      # over and under it
+# "folder.height" = 50            # a folder in the rail
+# "folder.gap" = 4                # between two of them
+# "folder.paddingX" = 5           # at their sides
+# "folder.listGap" = 4            # between them and the buttons of the rail
+# "folder.radius" = 10            # corners of a folder
+# "folder.barWidth" = 3           # the bar at the left of the open one; 0 for none
+# "folder.iconSize" = 20          # a folder's icon
+# "folder.iconHeight" = 20        # the space it is in the middle of; folder.iconSize unless set
+# "folder.textGap" = 3            # between that and the name
+# "folder.badgeTop" = 3           # over the count of a folder
+# "folder.badgeRight" = 3         # at its right
+# "folder.badgeRoom" = 0          # the narrowest space it is at the left of
+# "folder.badgeHeight" = 0        # its height; 0 for that of other counts
+# "folder.badgePaddingX" = 4      # at the sides of its digits if folder.badgeHeight is set
+# "folder.badgeRing" = 0          # cut out around it
 
 # [fonts]
 # family = "sans-serif"

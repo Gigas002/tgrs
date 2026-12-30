@@ -187,6 +187,15 @@
     "picture": {
       "timeBg": { "$type": "color", "$value": "#00000054", "$description": "behind the time on a picture and the button that plays a video" },
       "timeText": { "$type": "color", "$value": "#fffffff2", "$description": "that time and that button" }
+    },
+    "folder": {
+      "activeBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind the open folder" },
+      "activeIcon": { "$type": "color", "$value": "{color.text.sidebarActive}", "$description": "its icon" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.hover}", "$description": "behind a folder under the pointer; #00000000 for nothing" },
+      "badge": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind the count of a folder" },
+      "badgeActive": { "$type": "color", "$value": "{color.accent.unread}", "$description": "behind that of the open one" },
+      "badgeMuted": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind that of one with muted chats only" },
+      "button": { "$type": "color", "$value": "#00000000", "$description": "the icons of the rail's buttons; #00000000 for that of other icon buttons" }
     }
   },
   "dimension": {
@@ -375,6 +384,23 @@
       "timeMargin": { "$type": "dimension", "$value": "4px", "$description": "between the edges of such a picture and the time on it" },
       "timePaddingX": { "$type": "dimension", "$value": "8px", "$description": "at the sides of that time" },
       "timePaddingY": { "$type": "dimension", "$value": "2px", "$description": "over and under it" }
+    },
+    "folder": {
+      "height": { "$type": "dimension", "$value": "50px", "$description": "a folder in the rail" },
+      "gap": { "$type": "dimension", "$value": "4px", "$description": "between two of them" },
+      "paddingX": { "$type": "dimension", "$value": "5px", "$description": "at their sides" },
+      "listGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the buttons of the rail" },
+      "radius": { "$type": "dimension", "$value": "10px", "$description": "corners of a folder" },
+      "barWidth": { "$type": "dimension", "$value": "3px", "$description": "the bar at the left of the open one; 0 for none" },
+      "iconSize": { "$type": "dimension", "$value": "20px", "$description": "a folder's icon" },
+      "iconHeight": { "$type": "dimension", "$value": "{dimension.folder.iconSize}", "$description": "the space it is in the middle of" },
+      "textGap": { "$type": "dimension", "$value": "3px", "$description": "between that and the name" },
+      "badgeTop": { "$type": "dimension", "$value": "3px", "$description": "over the count of a folder" },
+      "badgeRight": { "$type": "dimension", "$value": "3px", "$description": "at its right" },
+      "badgeRoom": { "$type": "dimension", "$value": "0px", "$description": "the narrowest space it is at the left of" },
+      "badgeHeight": { "$type": "dimension", "$value": "0px", "$description": "its height; 0 for that of other counts" },
+      "badgePaddingX": { "$type": "dimension", "$value": "4px", "$description": "at the sides of its digits if folder.badgeHeight is set" },
+      "badgeRing": { "$type": "dimension", "$value": "0px", "$description": "cut out around it" }
     }
   }
 }

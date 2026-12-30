@@ -9,6 +9,8 @@ mod main_menu;
 mod overlays;
 mod sidebar;
 
+pub(crate) use sidebar::Beside;
+
 use rune::{El, col, el, row};
 use tgrs_app::{session::view_model::ReadMark, theme::panels::Side};
 use tgrs_rune_ui::{

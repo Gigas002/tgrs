@@ -32,6 +32,24 @@ fn a_theme_measures_the_chat_list() {
     assert_eq!((header[0], header[3]), (left + 300.0, 54.0));
 }
 
+/// The numbers are those of `windowFiltersButton` and `windowFiltersMainMenu`.
+#[test]
+fn a_theme_measures_the_folders() {
+    let app =
+        themed("base = 'tdesktop'\n[panels.folders]\nvisible = true\n[panels.chats]\nleft = []");
+    assert_eq!(app.rect_of("All"), [0.0, 54.0, 72.0, 62.0]);
+    assert_eq!(app.rect_of("Unread"), [0.0, 116.0, 72.0, 62.0]);
+    // badgePosition from the middle, and badgeHeight
+    let [x, y, _, height] = app.rect_of("folder-count");
+    assert_eq!([x, y, height], [36.0 + 3.0, 54.0 + 7.0, 17.0]);
+    // No line but the color of the rail is between it and the chats
+    let elements = app.runtime.elements().into_iter();
+    let lines = elements.filter_map(|e| e.key.filter(|key| key.starts_with("edge ")));
+    let lines: Vec<String> = lines.collect();
+    assert!(!lines.contains(&"edge 72".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"edge 372".to_owned()), "{lines:?}");
+}
+
 #[test]
 fn a_panel_without_a_splitter_is_sized_at_its_edge() {
     let mut app = themed("[sizes]\n'splitter.width' = 0");
