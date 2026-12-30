@@ -89,15 +89,16 @@ impl From<MemorySessionError> for EngineSessionError {
 pub struct EngineSessionAdapter {
     memory: MemorySession,
     db: EngineDb,
-    encryption_key: Zeroizing<String>,
+    encryption_key: Arc<Mutex<Zeroizing<String>>>,
     /// `access_hash` of the channels seen, without which their missed updates can't be asked for.
     channel_hashes: Mutex<HashMap<i64, i64>>,
 }
 
 impl fmt::Debug for EngineSessionAdapter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let encrypted = !self.encryption_key.lock().unwrap().is_empty();
         f.debug_struct("EngineSessionAdapter")
-            .field("encrypted", &!self.encryption_key.is_empty())
+            .field("encrypted", &encrypted)
             .finish_non_exhaustive()
     }
 }
@@ -105,6 +106,16 @@ impl fmt::Debug for EngineSessionAdapter {
 impl EngineSessionAdapter {
     /// Creates a new session adapter; seeds official Telegram test DCs when `use_test_dc` is true.
     pub fn new(db: EngineDb, encryption_key: Zeroizing<String>, use_test_dc: bool) -> Self {
+        Self::with_shared_key(db, Arc::new(Mutex::new(encryption_key)), use_test_dc)
+    }
+
+    /// Creates a session adapter sharing `encryption_key` with [`crate::client::Client`] so
+    /// key rotation immediately applies to newly negotiated DC keys.
+    pub fn with_shared_key(
+        db: EngineDb,
+        encryption_key: Arc<Mutex<Zeroizing<String>>>,
+        use_test_dc: bool,
+    ) -> Self {
         let memory = MemorySession::default();
         if use_test_dc {
             // Official Telegram test datacenter endpoints (DC 1..=3).
@@ -256,15 +267,15 @@ impl Session for EngineSessionAdapter {
         Box::pin(async move {
             self.memory.set_dc_option(&dc_option).await?;
             if let Some(auth_key) = dc_option.auth_key {
+                let current_key = self.encryption_key.lock().unwrap().clone();
                 // Only write if the DB does not already hold an encrypted key while our copy is
-                // still empty (which happens after `Client::set_database_encryption_key` rotates
-                // keys into the system keychain).
-                let should_write = !self.encryption_key.is_empty()
+                // still empty.
+                let should_write = !current_key.is_empty()
                     || !self.db.has_encrypted_auth_keys().await.unwrap_or(false);
                 if should_write {
                     let now = unix_now();
                     self.db
-                        .save_auth_key(dc_option.id, &self.encryption_key, &auth_key, now)
+                        .save_auth_key(dc_option.id, &current_key, &auth_key, now)
                         .await
                         .map_err(|e| EngineSessionError(e.to_string()))?;
                 }
@@ -593,8 +604,23 @@ impl GrammersTransport {
     ///
     /// Does not open any network sockets until the first RPC is invoked.
     pub fn new(params: ClientParams, db: EngineDb) -> Self {
-        let enc_key = Zeroizing::new(params.database_encryption_key.clone());
-        let session = Arc::new(EngineSessionAdapter::new(db, enc_key, params.use_test_dc));
+        let enc_key = Arc::new(Mutex::new(Zeroizing::new(
+            params.database_encryption_key.clone(),
+        )));
+        Self::with_shared_key(params, db, enc_key)
+    }
+
+    /// Creates a live `grammers` transport sharing `encryption_key` with [`crate::client::Client`].
+    pub fn with_shared_key(
+        params: ClientParams,
+        db: EngineDb,
+        encryption_key: Arc<Mutex<Zeroizing<String>>>,
+    ) -> Self {
+        let session = Arc::new(EngineSessionAdapter::with_shared_key(
+            db,
+            encryption_key,
+            params.use_test_dc,
+        ));
         Self {
             params,
             session,
@@ -1009,13 +1035,11 @@ impl MtprotoTransport for GrammersTransport {
             // Seed any other persisted DC keys (e.g. for multi-DC media/avatar downloads)
             // before setting the account's home DC key.
             if let Ok(dcs) = self.session.db.list_auth_key_dcs().await {
+                let current_key = self.session.encryption_key.lock().unwrap().clone();
                 for other_dc in dcs {
                     if other_dc != dc_id
-                        && let Ok(Some(key)) = self
-                            .session
-                            .db
-                            .load_auth_key(other_dc, &self.session.encryption_key)
-                            .await
+                        && let Ok(Some(key)) =
+                            self.session.db.load_auth_key(other_dc, &current_key).await
                         && key.len() == 256
                     {
                         let _ = self.session.seed_auth_key(other_dc, &key).await;

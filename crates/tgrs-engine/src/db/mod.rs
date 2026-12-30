@@ -538,6 +538,19 @@ impl EngineDb {
         }
     }
 
+    /// Wipes every persisted user-data table (`auth_keys`, `chats`, `users`, `topics`,
+    /// `messages`, `message_expiry`, `history_gaps`, `send_queue`, `files`, and non-schema
+    /// `meta` rows) and reclaims freed disk pages.
+    pub async fn wipe_all(&self) -> Result<(), DbError> {
+        match self {
+            Self::Memory(m) => m.wipe_all(),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(s) => s.wipe_all(),
+            #[cfg(feature = "turso")]
+            Self::Turso(t) => t.wipe_all().await,
+        }
+    }
+
     async fn list_auth_key_blobs(&self) -> Result<Vec<(i32, Vec<u8>)>, DbError> {
         match self {
             Self::Memory(m) => m.list_auth_key_blobs(),

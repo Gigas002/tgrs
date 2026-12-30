@@ -56,7 +56,7 @@ pub fn engine_capabilities() -> BackendCapabilities {
 }
 
 struct EngineShared {
-    encryption_key: Mutex<Zeroizing<String>>,
+    encryption_key: Arc<Mutex<Zeroizing<String>>>,
     store: Arc<Store>,
     db: EngineDb,
     transport: Arc<dyn MtprotoTransport>,
@@ -279,13 +279,21 @@ impl Client {
         } else {
             EngineDb::memory()
         };
-        let transport = Arc::new(GrammersTransport::new(params.clone(), db.clone()));
-        Ok(Self::with_components(
+        let shared_key = Arc::new(Mutex::new(Zeroizing::new(
+            params.database_encryption_key.clone(),
+        )));
+        let transport = Arc::new(GrammersTransport::with_shared_key(
+            params.clone(),
+            db.clone(),
+            Arc::clone(&shared_key),
+        ));
+        Ok(Self::with_components_and_key(
             store,
             params,
             db,
             transport,
             RequestScheduler::new(),
+            shared_key,
         ))
     }
 
@@ -298,6 +306,20 @@ impl Client {
         transport: Arc<dyn MtprotoTransport>,
         scheduler: RequestScheduler,
     ) -> Self {
+        let shared_key = Arc::new(Mutex::new(Zeroizing::new(
+            params.database_encryption_key.clone(),
+        )));
+        Self::with_components_and_key(store, params, db, transport, scheduler, shared_key)
+    }
+
+    fn with_components_and_key(
+        store: Arc<Store>,
+        params: ClientParams,
+        db: EngineDb,
+        transport: Arc<dyn MtprotoTransport>,
+        scheduler: RequestScheduler,
+        encryption_key: Arc<Mutex<Zeroizing<String>>>,
+    ) -> Self {
         let encrypted = !params.database_encryption_key.is_empty();
         db.set_encryption_key(&params.database_encryption_key);
         let files = FileManager::new(
@@ -308,9 +330,8 @@ impl Client {
             scheduler.clone(),
         );
         let applier = UpdateApplier::new(store.clone(), db.clone(), UpdateState::default());
-        let encryption_key = Zeroizing::new(params.database_encryption_key);
         let shared = Arc::new(EngineShared {
-            encryption_key: Mutex::new(encryption_key),
+            encryption_key,
             store,
             db,
             transport,
@@ -707,14 +728,25 @@ impl Client {
     pub async fn set_database_encryption_key(&mut self, key: String) -> Result<(), ClientError> {
         let new_key = Zeroizing::new(key);
         let old_key = self.shared.encryption_key();
+        let now = unix_now();
         self.shared
             .db
-            .rotate_auth_keys(&old_key, &new_key, unix_now())
+            .rotate_auth_keys(&old_key, &new_key, now)
             .await?;
-        self.shared
+        if let Err(err) = self
+            .shared
             .db
             .rotate_record_encryption(&old_key, &new_key)
-            .await?;
+            .await
+        {
+            // Roll back auth-key rotation so auth keys and record encryption stay in sync.
+            let _ = self
+                .shared
+                .db
+                .rotate_auth_keys(&new_key, &old_key, now)
+                .await;
+            return Err(err.into());
+        }
         self.shared.db.set_encryption_key(&new_key);
         let is_encrypted = !new_key.is_empty();
         *self.shared.encryption_key.lock().unwrap() = new_key;
@@ -785,11 +817,14 @@ impl Client {
     /// Waits for background work to complete after [`Self::close`].
     pub async fn join(&mut self) {}
 
-    /// Signs out on Telegram and destroys locally stored auth keys.
+    /// Signs out on Telegram and destroys all locally persisted auth keys, cached data,
+    /// downloaded files, and in-memory store state.
     pub async fn log_out(&mut self) {
         self.stop_background().await;
         let _ = self.shared.transport.log_out().await;
-        let _ = self.shared.db.delete_all_auth_keys().await;
+        let _ = self.shared.files.clear_cache(None).await;
+        let _ = self.shared.db.wipe_all().await;
+        self.shared.store.clear();
         self.shared.authorized.store(false, Ordering::Release);
     }
 

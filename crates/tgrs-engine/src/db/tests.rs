@@ -683,3 +683,50 @@ async fn sqlite_preserves_contact_and_reply_markup_across_round_trip() {
     assert_eq!(loaded[0].contact(), Some(&contact));
     assert_eq!(loaded[0].reply_markup(), Some(&markup));
 }
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn delete_chat_and_clear_chat_messages_remove_orphan_expiry_and_send_queue_rows() {
+    let db = EngineDb::open_sqlite_in_memory().unwrap();
+    let expiring = MessageEntry::plain(1, TdMessageSender::User(2), "secret", 1_700_000_000)
+        .with_expires_at(Some(1_700_000_060));
+    db.upsert_messages(10, None, &[expiring]).await.unwrap();
+    assert_eq!(
+        db.expired_messages(1_700_000_100).await.unwrap(),
+        vec![(10, 1)]
+    );
+    db.clear_chat_messages(10).await.unwrap();
+    assert!(
+        db.expired_messages(1_700_000_100).await.unwrap().is_empty(),
+        "clear_chat_messages must remove message_expiry rows"
+    );
+
+    let expiring2 = MessageEntry::plain(2, TdMessageSender::User(2), "secret2", 1_700_000_000)
+        .with_expires_at(Some(1_700_000_060));
+    db.upsert_messages(20, None, &[expiring2]).await.unwrap();
+    db.enqueue_send(&QueuedSend {
+        local_id: -1,
+        chat_id: 20,
+        topic_id: None,
+        reply_to: None,
+        reply_quote: None,
+        link_preview: Default::default(),
+        silent: false,
+        text: "queued".into(),
+        state: SendQueueState::Pending,
+        error: String::new(),
+        created_at: 1_700_000_000,
+        attempts: 0,
+    })
+    .await
+    .unwrap();
+    db.delete_chat(20).await.unwrap();
+    assert!(
+        db.expired_messages(1_700_000_100).await.unwrap().is_empty(),
+        "delete_chat must remove message_expiry rows"
+    );
+    assert!(
+        db.load_send_queue().await.unwrap().is_empty(),
+        "delete_chat must remove queued sends for the deleted chat"
+    );
+}

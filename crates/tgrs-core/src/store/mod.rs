@@ -78,6 +78,35 @@ pub struct Store {
 }
 
 impl Store {
+    /// Wipes all cached chats, users, groups, messages, transfers, and account identity
+    /// from memory (used on sign-out).
+    pub fn clear(&self) {
+        self.me.store(0, Ordering::Relaxed);
+        self.open_chat_id.store(ChatId::NONE, Ordering::Relaxed);
+        self.open_chat_is_forum.store(false, Ordering::Relaxed);
+        self.open_topic_id.store(0, Ordering::Relaxed);
+        self.last_acknowledged_message_id
+            .store(0, Ordering::Relaxed);
+        self.from_message_id.store(0, Ordering::Relaxed);
+        self.history_loading.store(false, Ordering::Relaxed);
+        self.transfers.lock().unwrap().clear();
+        self.activities.lock().unwrap().clear();
+        self.users.lock().unwrap().clear();
+        self.basic_groups.lock().unwrap().clear();
+        self.supergroups.lock().unwrap().clear();
+        self.chats.lock().unwrap().clear();
+        self.chats_index.lock().unwrap().clear();
+        self.archive_index.lock().unwrap().clear();
+        self.users_full_info.lock().unwrap().clear();
+        self.basic_groups_full_info.lock().unwrap().clear();
+        self.supergroups_full_info.lock().unwrap().clear();
+        *self.open_chat_messages.lock().unwrap() = OpenChatMessageStore::default();
+        self.open_chat_pinned.lock().unwrap().clear();
+        self.open_chat_sponsored.lock().unwrap().clear();
+        *self.open_chat_user.lock().unwrap() = None;
+        self.open_chat_topics.lock().unwrap().clear();
+    }
+
     /// Users by id.
     pub fn users(&self) -> MutexGuard<'_, HashMap<i64, UserRecord>> {
         self.users.lock().unwrap()

@@ -973,3 +973,97 @@ async fn send_message_preserves_reply_quote_and_avoids_local_id_collision_after_
     let queue = db.load_send_queue().await.unwrap();
     assert_eq!(queue.len(), 2, "must preserve both failed sends: {queue:?}");
 }
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn log_out_wipes_all_local_db_tables_cached_files_and_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::open_sqlite(dir.path().join("engine.db")).unwrap();
+    let transport = Arc::new(FakeTransport::new());
+    let mut client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), "secret-key"),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::new(),
+    );
+
+    // Seed auth key, user, chat, message, send_queue, cached file on disk, and Store.
+    db.save_auth_key(2, "secret-key", &[0x55; 256], 1_700_000_000)
+        .await
+        .unwrap();
+    db.save_me_id(42).await.unwrap();
+    let user = tgrs_core::model::UserRecord {
+        id: 42,
+        first_name: "Alice".into(),
+        ..Default::default()
+    };
+    db.upsert_user(&user, 1_700_000_000).await.unwrap();
+    let chat = ChatRecord {
+        id: 10,
+        title: "Private".into(),
+        peer: ChatPeerKind::Private { user_id: 42 },
+        ..Default::default()
+    };
+    db.upsert_chat(&chat, 1_700_000_000).await.unwrap();
+    db.upsert_messages(
+        10,
+        None,
+        &[MessageEntry::plain(
+            1,
+            TdMessageSender::User(42),
+            "confidential",
+            1_700_000_000,
+        )],
+    )
+    .await
+    .unwrap();
+    db.enqueue_send(&QueuedSend {
+        local_id: -1,
+        chat_id: 10,
+        topic_id: None,
+        reply_to: None,
+        reply_quote: None,
+        link_preview: Default::default(),
+        silent: false,
+        text: "pending secret".into(),
+        state: SendQueueState::Pending,
+        error: String::new(),
+        created_at: 1_700_000_000,
+        attempts: 0,
+    })
+    .await
+    .unwrap();
+    let cached_file = dir.path().join("files/file_7.bin");
+    std::fs::create_dir_all(cached_file.parent().unwrap()).unwrap();
+    std::fs::write(&cached_file, b"cached photo bytes").unwrap();
+    db.upsert_file(&crate::db::CachedFileRecord {
+        file_id: 7,
+        chat_id: 10,
+        local_path: cached_file.to_string_lossy().into_owned(),
+        size: 18,
+        downloaded_size: 18,
+        completed: true,
+        last_accessed: 1_700_000_000,
+    })
+    .await
+    .unwrap();
+    client.hydrate_from_db().await.unwrap();
+    assert_eq!(store.me(), 42);
+    assert!(!store.chats().is_empty());
+
+    client.log_out().await;
+
+    assert!(db.list_auth_key_dcs().await.unwrap().is_empty());
+    assert!(db.load_chats().await.unwrap().is_empty());
+    assert!(db.load_users().await.unwrap().is_empty());
+    assert!(db.load_messages(10, None, 0, 10).await.unwrap().is_empty());
+    assert!(db.load_send_queue().await.unwrap().is_empty());
+    assert!(db.load_all_files().await.unwrap().is_empty());
+    assert_eq!(db.load_me_id().await.unwrap(), 0);
+    assert!(!cached_file.exists(), "cached media file must be deleted");
+    assert_eq!(store.me(), 0);
+    assert!(store.chats().is_empty());
+    assert!(store.users().is_empty());
+}
