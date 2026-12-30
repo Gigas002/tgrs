@@ -58,6 +58,28 @@ pub fn muted_label<State: 'static>(
         .line_break_mode(LineBreaking::Clip)
 }
 
+/// A [`muted_label`] in as many lines as it needs.
+pub fn muted_paragraph<State: 'static>(
+    text: String,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    label(text)
+        .text_size(theme.typography.small)
+        .color(theme.palette.text_secondary)
+        .line_break_mode(LineBreaking::WordWrap)
+}
+
+/// `text`, such as a link, that can go on in the next line after any of its characters.
+pub fn breakable(text: &str) -> String {
+    let mut anywhere = String::with_capacity(text.len() * 4);
+    for letter in text.chars() {
+        anywhere.push(letter);
+        // Room for a break that isn't seen
+        anywhere.push('\u{200B}');
+    }
+    anywhere
+}
+
 /// Heading inside of a panel.
 pub fn heading_label<State: 'static>(
     text: String,

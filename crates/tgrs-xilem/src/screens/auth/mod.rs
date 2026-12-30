@@ -7,7 +7,7 @@ use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         button::{svg_icon_button, text_button},
-        label::{heading_label, label, muted_label},
+        label::{breakable, heading_label, label, muted_paragraph},
         text_box::text_box,
     },
     focus::focus_on,
@@ -19,7 +19,7 @@ use xilem::{
     masonry::{
         layout::{Dim, Length},
         properties::{
-            Padding,
+            LineBreaking, Padding,
             types::{CrossAxisAlignment, MainAxisAlignment},
         },
     },
@@ -58,11 +58,12 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
 
     let card = flex_col((
         header,
-        muted_label(vm.hint, theme),
+        muted_paragraph(vm.hint, theme),
         vm.error.map(|err| {
             label(err)
                 .text_size(theme.typography.small)
                 .color(theme.palette.danger)
+                .line_break_mode(LineBreaking::WordWrap)
         }),
         vm.welcome.then(|| {
             text_button(vm.submit.to_owned(), true, theme, |s: &mut AppState| {
@@ -76,7 +77,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
                         .main_axis_alignment(MainAxisAlignment::Center)
                         .width(Dim::Stretch)
                 }),
-                muted_label(link, theme),
+                muted_paragraph(breakable(&link), theme),
             ))
             .cross_axis_alignment(CrossAxisAlignment::Center)
             .gap(Length::px(theme.spacing.sm))
@@ -125,7 +126,7 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
             ))
             .gap(Length::px(theme.spacing.sm))
         }),
-        muted_label(vm.notice.to_owned(), theme),
+        muted_paragraph(vm.notice.to_owned(), theme),
     ))
     .cross_axis_alignment(CrossAxisAlignment::Start)
     .gap(Length::px(theme.spacing.md))
@@ -133,7 +134,10 @@ pub fn auth_screen(state: &mut AppState, theme: Theme) -> impl WidgetView<AppSta
     .background_color(theme.palette.surface)
     .corner_radius(Length::px(theme.spacing.radius));
 
-    flex_col((sized_box(card).width(Length::px(440.0)),))
+    // A row settles how wide the card is before it asks how high it gets; a column would
+    // measure its text for the width of the window
+    let card = sized_box(card).dims((Length::px(440.0), Dim::MaxContent));
+    flex_row((card,))
         .main_axis_alignment(MainAxisAlignment::Center)
         .cross_axis_alignment(CrossAxisAlignment::Center)
 }

@@ -13,3 +13,26 @@ fn a_name_is_typed_and_sent() {
     };
     assert_eq!(name, "Ann");
 }
+
+#[test]
+fn everything_said_on_the_card_is_inside_of_it() {
+    let link = "tg://login?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA".to_owned();
+    for prompt in [
+        AuthPrompt::Login,
+        AuthPrompt::QrCode { link },
+        AuthPrompt::EmailAddress,
+        AuthPrompt::Password,
+        AuthPrompt::Registration,
+    ] {
+        let window = Window::signing_in(prompt);
+        let inner = window.as_wide_as(440.0).unwrap().inset(-24.0);
+        let texts = window.texts();
+        // Heights are rounded, to at most a pixel more
+        let around = inner.inflate(0.0, 1.0);
+        for (text, place) in &texts {
+            assert_eq!(place.union(around), around, "{text}");
+        }
+        // It is as high as they need, and no higher
+        assert!(texts.iter().any(|(_, place)| inner.y1 - place.y1 < 1.0));
+    }
+}

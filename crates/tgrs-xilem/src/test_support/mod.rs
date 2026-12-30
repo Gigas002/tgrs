@@ -59,6 +59,11 @@ impl RawProxy for NoProxy {
     }
 }
 
+fn place_of(widget: &WidgetRef<'_, dyn Widget>) -> Rect {
+    let corner = widget.ctx().to_window(Point::ORIGIN);
+    Rect::from_origin_size(corner, widget.ctx().border_box().size())
+}
+
 /// The app without a backend.
 pub(crate) struct Window {
     pub(crate) state: AppState,
@@ -179,24 +184,42 @@ impl Window {
 
     /// Everything that can be read, and where it is.
     pub(crate) fn texts(&self) -> Vec<(String, Rect)> {
-        fn add(texts: &mut Vec<(String, Rect)>, widget: &WidgetRef<'_, dyn Widget>) {
-            if widget.ctx().is_stashed() {
-                return;
-            }
+        let mut texts = Vec::new();
+        self.each(&mut |widget| {
             let reads = widget.downcast::<Label>().is_some()
                 || widget.downcast::<TextArea<true>>().is_some();
             if reads && let Some(text) = widget.get_debug_text() {
-                let size = widget.ctx().border_box().size();
-                let corner = widget.ctx().to_window(Point::ORIGIN);
-                texts.push((text, Rect::from_origin_size(corner, size)));
+                texts.push((text, place_of(widget)));
             }
+        });
+        texts
+    }
+
+    /// Where the first thing is that is `wide`.
+    pub(crate) fn as_wide_as(&self, wide: f64) -> Option<Rect> {
+        let mut found = None;
+        self.each(&mut |widget| {
+            let place = Some(place_of(widget)).filter(|place| place.width() == wide);
+            found = found.or(place);
+        });
+        found
+    }
+
+    /// Calls `look` with everything there is to see, from the outside in.
+    fn each(&self, look: &mut impl FnMut(&WidgetRef<'_, dyn Widget>)) {
+        fn go(
+            widget: &WidgetRef<'_, dyn Widget>,
+            look: &mut impl FnMut(&WidgetRef<'_, dyn Widget>),
+        ) {
+            if widget.ctx().is_stashed() {
+                return;
+            }
+            look(widget);
             for child in widget.children() {
-                add(texts, &child);
+                go(&child, look);
             }
         }
-        let mut texts = Vec::new();
-        add(&mut texts, &self.harness.root_widget().as_dyn());
-        texts
+        go(&self.harness.root_widget().as_dyn(), look);
     }
 
     /// Where the first thing is that says `text`, alone or in more.
