@@ -49,6 +49,11 @@ extended-profile = [
     "tgrs-tdlib?/extended-profile",
     "tgrs-engine?/extended-profile",
 ]
+# Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
+tdesktop-theme = [
+    "tgrs-tdlib?/tdesktop-theme",
+    "tgrs-engine?/tdesktop-theme",
+]
 
 [dependencies]
 tgrs-core = { path = "../tgrs-core", version = "0.4" }

@@ -460,6 +460,48 @@ pub enum BackendCommand {
     /// Update or clear the user's profile accent color.
     #[cfg(feature = "extended-profile")]
     UpdateProfileColor(Option<i32>),
+    /// Load Telegram Cloud Themes (`account.getThemes`).
+    #[cfg(feature = "tdesktop-theme")]
+    LoadCloudThemes,
+    /// Install a Telegram Cloud Theme (`account.installTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    InstallCloudTheme {
+        /// Theme id.
+        id: i64,
+        /// Theme access hash.
+        access_hash: i64,
+        /// Dark/Night base theme.
+        is_dark: bool,
+    },
+    /// Create a new Telegram Cloud Theme (`account.createTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    CreateCloudTheme(tgrs_core::model::CloudThemeDraft),
+    /// Update an existing Telegram Cloud Theme (`account.updateTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    UpdateCloudTheme {
+        /// Theme id.
+        id: i64,
+        /// Theme access hash.
+        access_hash: i64,
+        /// Updated draft fields.
+        draft: tgrs_core::model::CloudThemeDraft,
+    },
+    /// Save or unsave a Telegram Cloud Theme (`account.saveTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    SaveCloudTheme {
+        /// Theme id.
+        id: i64,
+        /// Theme access hash.
+        access_hash: i64,
+        /// True to unsave, false to save.
+        unsave: bool,
+    },
+    /// Import a local `.tdesktop-theme` or `.tdesktop-palette` file into `theme.toml`.
+    #[cfg(feature = "tdesktop-theme")]
+    ImportTdesktopTheme(String),
+    /// Export the current `theme.toml` into a `.tdesktop-theme` ZIP archive in downloads.
+    #[cfg(feature = "tdesktop-theme")]
+    ExportTdesktopTheme,
     /// Update a notification option.
     SetNotificationOption {
         /// Whose option.
@@ -702,4 +744,7 @@ pub enum BackendEvent {
     /// Connected Telegram Login Widget web sessions loaded.
     #[cfg(feature = "extended-profile")]
     WebSessionsLoaded(Vec<tgrs_core::model::WebAuthorization>),
+    /// Telegram Cloud Themes loaded.
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemesLoaded(Vec<tgrs_core::model::CloudTheme>),
 }

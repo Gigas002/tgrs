@@ -26,6 +26,8 @@ scheduled-messages = []
 bot-keyboards = []
 # Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
 extended-profile = []
+# Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
+tdesktop-theme = []
 
 [dependencies]
 base64.workspace = true

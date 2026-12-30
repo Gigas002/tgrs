@@ -2375,6 +2375,69 @@ impl Requests {
             .await
             .client_err()
     }
+
+    /// Lists cloud themes (requires the native `grammers` backend; TDLib does not expose cloud theme CRUD).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn get_cloud_themes(&self) -> Result<Vec<tgrs_core::model::CloudTheme>, TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud themes require the native grammers backend",
+        ))
+    }
+
+    /// Installs a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn install_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _is_dark: bool,
+    ) -> Result<(), TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud themes require the native grammers backend",
+        ))
+    }
+
+    /// Creates a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn create_cloud_theme(
+        &self,
+        _draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud theme editor requires the native grammers backend",
+        ))
+    }
+
+    /// Updates a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn update_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud theme editor requires the native grammers backend",
+        ))
+    }
+
+    /// Saves or unsaves a cloud theme (requires the native `grammers` backend).
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn save_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _unsave: bool,
+    ) -> Result<(), TdError> {
+        Err(TdError::new(
+            501,
+            "Cloud themes require the native grammers backend",
+        ))
+    }
 }
 
 /// Whether `state` waits for something only the user knows.

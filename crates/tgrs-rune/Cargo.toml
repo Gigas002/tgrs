@@ -34,6 +34,7 @@ contacts = ["tgrs-app/contacts", "tgrs-client/contacts"]
 scheduled-messages = ["tgrs-app/scheduled-messages", "tgrs-client/scheduled-messages"]
 bot-keyboards = ["tgrs-app/bot-keyboards", "tgrs-client/bot-keyboards"]
 extended-profile = ["tgrs-app/extended-profile", "tgrs-client/extended-profile"]
+tdesktop-theme = ["tgrs-app/tdesktop-theme", "tgrs-client/tdesktop-theme"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4", features = ["fonts"] }

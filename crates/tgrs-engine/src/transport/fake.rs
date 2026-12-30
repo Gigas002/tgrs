@@ -1561,6 +1561,71 @@ impl MtprotoTransport for FakeTransport {
         Box::pin(async move { Ok(()) })
     }
 
+    #[cfg(feature = "tdesktop-theme")]
+    fn get_cloud_themes(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::CloudTheme>, ClientError>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn install_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _is_dark: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            Ok(tgrs_core::model::CloudTheme {
+                id: 1001,
+                access_hash: 1,
+                slug: "custom".to_owned(),
+                title: draft.title,
+                accent_color: draft.accent_color,
+                is_default: false,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            Ok(tgrs_core::model::CloudTheme {
+                id,
+                access_hash,
+                slug: "custom".to_owned(),
+                title: draft.title,
+                accent_color: draft.accent_color,
+                is_default: false,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn save_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _unsave: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

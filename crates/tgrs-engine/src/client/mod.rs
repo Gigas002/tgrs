@@ -2708,6 +2708,91 @@ impl Requests {
             })
             .await
     }
+
+    /// Lists cloud themes installed or available on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn get_cloud_themes(&self) -> Result<Vec<tgrs_core::model::CloudTheme>, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.getThemes", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.get_cloud_themes().await }
+            })
+            .await
+    }
+
+    /// Installs a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.installTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.install_cloud_theme(id, access_hash, is_dark).await }
+            })
+            .await
+    }
+
+    /// Creates a new Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.createTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = draft.clone();
+                async move { t.create_cloud_theme(d).await }
+            })
+            .await
+    }
+
+    /// Updates an existing Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.updateTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                let d = draft.clone();
+                async move { t.update_cloud_theme(id, access_hash, d).await }
+            })
+            .await
+    }
+
+    /// Saves or unsaves a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> Result<(), ClientError> {
+        let transport = self.shared.transport.clone();
+        self.shared
+            .scheduler
+            .execute("account.saveTheme", RequestLane::Interactive, || {
+                let t = transport.clone();
+                async move { t.save_cloud_theme(id, access_hash, unsave).await }
+            })
+            .await
+    }
 }
 
 /// File transfer handle for `tgrs-engine`.

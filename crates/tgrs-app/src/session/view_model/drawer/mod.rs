@@ -1379,6 +1379,111 @@ impl Session {
                 }
                 d
             }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::CloudThemes { themes } => {
+                let mut d = DrawerVm::titled(t!("drawer-cloud-themes"));
+                d.back = Some(Action::Open(Open::Settings(SettingsPage::Root)));
+                d.bulk = Some(DrawerRow::with_icon(
+                    Icon::Edit,
+                    t!("drawer-create-cloud-theme"),
+                    t!("drawer-create-cloud-theme-hint"),
+                    Some(Action::Open(Open::CloudThemeEditor(None))),
+                ));
+                d.rows.push(DrawerRow::with_icon(
+                    Icon::Download,
+                    t!("drawer-import-tdesktop-theme"),
+                    t!("drawer-import-tdesktop-theme-hint"),
+                    Some(Action::Open(Open::ImportTdesktopTheme)),
+                ));
+                d.rows.push(DrawerRow::with_icon(
+                    Icon::FolderArchive,
+                    t!("drawer-export-tdesktop-theme"),
+                    "",
+                    cmd(BackendCommand::ExportTdesktopTheme),
+                ));
+                match themes {
+                    None => d.notice = Some(t!("drawer-loading").to_owned()),
+                    Some(list) if list.is_empty() => {
+                        d.notice = Some(t!("drawer-no-cloud-themes").to_owned());
+                    }
+                    Some(list) => {
+                        for th in list {
+                            let hex = tgrs_core::model::format_rgb_hex(th.accent_color);
+                            let mode = if th.is_dark { "dark" } else { "light" };
+                            let seed = format!("{} {hex} {mode}", th.title);
+                            let sub = format!("@{slug} · {hex} · {mode}", slug = th.slug);
+                            d.rows.push(DrawerRow {
+                                sides: vec![
+                                    side(
+                                        t!("drawer-edit-cloud-theme"),
+                                        Action::Open(Open::CloudThemeEditor(Some((
+                                            th.id,
+                                            th.access_hash,
+                                            seed,
+                                        )))),
+                                    ),
+                                    side(
+                                        t!("drawer-save-cloud-theme"),
+                                        Action::Command(BackendCommand::SaveCloudTheme {
+                                            id: th.id,
+                                            access_hash: th.access_hash,
+                                            unsave: false,
+                                        }),
+                                    ),
+                                    side(
+                                        t!("drawer-unsave-cloud-theme"),
+                                        Action::Command(BackendCommand::SaveCloudTheme {
+                                            id: th.id,
+                                            access_hash: th.access_hash,
+                                            unsave: true,
+                                        }),
+                                    ),
+                                ],
+                                ..DrawerRow::new(
+                                    th.title.clone(),
+                                    sub,
+                                    cmd(BackendCommand::InstallCloudTheme {
+                                        id: th.id,
+                                        access_hash: th.access_hash,
+                                        is_dark: th.is_dark,
+                                    }),
+                                )
+                            });
+                        }
+                    }
+                }
+                d
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::CloudThemeEditor { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-cloud-theme-editor"));
+                d.back = Some(Action::Open(Open::CloudThemes));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-create-cloud-theme-hint"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-save"),
+                    t!("drawer-create-cloud-theme-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::ImportTdesktopTheme { .. } => {
+                let mut d = DrawerVm::titled(t!("drawer-import-tdesktop-theme"));
+                d.back = Some(Action::Open(Open::CloudThemes));
+                d.input = Some(DrawerInput {
+                    placeholder: t!("drawer-import-tdesktop-theme-hint"),
+                    hint: "",
+                });
+                d.rows.push(DrawerRow::new(
+                    t!("drawer-import-tdesktop-theme"),
+                    t!("drawer-import-tdesktop-theme-hint"),
+                    Some(Action::SubmitOverlay),
+                ));
+                d
+            }
         })
     }
 
@@ -1479,6 +1584,13 @@ impl Session {
                         t!("drawer-advanced"),
                         t!("drawer-advanced-hint"),
                         open(Open::Settings(SettingsPage::Advanced)),
+                    ),
+                    #[cfg(feature = "tdesktop-theme")]
+                    DrawerRow::with_icon(
+                        Icon::Edit,
+                        t!("drawer-cloud-themes"),
+                        t!("drawer-cloud-themes-hint"),
+                        open(Open::CloudThemes),
                     ),
                     DrawerRow::toggle(
                         t!("drawer-send-ctrl-enter"),

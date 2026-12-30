@@ -374,6 +374,18 @@ drawer-link-channel = Link channel: { $title }
 drawer-accent-color = Profile accent: { $label }
 drawer-hide-phone = Hide phone number in profile
 drawer-hide-phone-hint = Mask phone numbers on screen for privacy
+drawer-cloud-themes = Themes & Cloud Editor
+drawer-cloud-themes-hint = Import/export .tdesktop-theme and manage cloud themes
+drawer-no-cloud-themes = No cloud themes found
+drawer-create-cloud-theme = Create cloud theme…
+drawer-create-cloud-theme-hint = Title #accent [#out] [dark|light]
+drawer-edit-cloud-theme = Edit
+drawer-save-cloud-theme = Save
+drawer-unsave-cloud-theme = Unsave
+drawer-import-tdesktop-theme = Import .tdesktop-theme / .tdesktop-palette
+drawer-import-tdesktop-theme-hint = Path to .tdesktop-theme or .tdesktop-palette file
+drawer-export-tdesktop-theme = Export current theme.toml to .tdesktop-theme
+drawer-cloud-theme-editor = Cloud Theme Editor
 
 ## message
 

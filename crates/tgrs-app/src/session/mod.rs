@@ -306,6 +306,15 @@ pub enum Open {
     /// Open extended profile editor (birthday, personal channel, profile accent color).
     #[cfg(feature = "extended-profile")]
     ExtendedProfileEditor,
+    /// Open Cloud Themes & `.tdesktop-theme` import/export manager.
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemes,
+    /// Open Cloud Theme Editor (`None` to create, `Some((id, access_hash, seed_text))` to update).
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemeEditor(Option<(i64, i64, String)>),
+    /// Open `.tdesktop-theme` / `.tdesktop-palette` file path import prompt.
+    #[cfg(feature = "tdesktop-theme")]
+    ImportTdesktopTheme,
     /// Notification settings (of a chat, or the defaults).
     NotificationSettings(Option<i64>),
     /// Open a chat by `@username`.
@@ -2083,6 +2092,12 @@ impl Session {
                     *sessions = Some(list);
                 }
             }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendEvent::CloudThemesLoaded(list) => {
+                if let Overlay::CloudThemes { themes } = &mut self.overlay {
+                    *themes = Some(list);
+                }
+            }
         }
     }
 
@@ -3137,6 +3152,32 @@ impl Session {
                 fx.focus = Some(Input::Overlay);
                 self.overlay = Overlay::ExtendedProfileEditor { birthday: current };
             }
+            #[cfg(feature = "tdesktop-theme")]
+            Open::CloudThemes => {
+                self.overlay = Overlay::CloudThemes { themes: None };
+                fx.send(BackendCommand::LoadCloudThemes);
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Open::CloudThemeEditor(existing) => {
+                let (editing, seed) = match existing {
+                    Some((id, hash, text)) => (Some((id, hash)), text),
+                    None => (None, String::new()),
+                };
+                fx.set_input(Input::Overlay, seed.clone());
+                fx.focus = Some(Input::Overlay);
+                self.overlay = Overlay::CloudThemeEditor {
+                    editing,
+                    draft_input: seed,
+                };
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Open::ImportTdesktopTheme => {
+                self.overlay = Overlay::ImportTdesktopTheme {
+                    path: String::new(),
+                };
+                fx.set_input(Input::Overlay, "");
+                fx.focus = Some(Input::Overlay);
+            }
             Open::NotificationSettings(chat) => {
                 self.overlay = Overlay::NotificationSettings { settings: None };
                 fx.send(BackendCommand::LoadNotificationSettings(chat));
@@ -3330,6 +3371,39 @@ impl Session {
                     fx.send(BackendCommand::UpdateBirthday(Some(parsed)));
                 } else {
                     self.set_status(t!("extended-profile-invalid-birthday"), true);
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::CloudThemeEditor {
+                editing,
+                draft_input,
+            } => {
+                let target = *editing;
+                let raw = draft_input.clone();
+                if let Some(draft) = tgrs_core::model::parse_cloud_theme_draft(&raw) {
+                    self.overlay = Overlay::CloudThemes { themes: None };
+                    fx.set_input(Input::Overlay, "");
+                    match target {
+                        Some((id, access_hash)) => {
+                            fx.send(BackendCommand::UpdateCloudTheme {
+                                id,
+                                access_hash,
+                                draft,
+                            });
+                        }
+                        None => fx.send(BackendCommand::CreateCloudTheme(draft)),
+                    }
+                } else {
+                    self.set_status(t!("cloud-theme-invalid-draft"), true);
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            Overlay::ImportTdesktopTheme { path } => {
+                let trimmed = path.trim().to_owned();
+                if !trimmed.is_empty() {
+                    self.overlay = Overlay::CloudThemes { themes: None };
+                    fx.set_input(Input::Overlay, "");
+                    fx.send(BackendCommand::ImportTdesktopTheme(trimmed));
                 }
             }
             _ => {}

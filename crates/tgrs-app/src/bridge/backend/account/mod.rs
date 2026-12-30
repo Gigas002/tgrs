@@ -433,6 +433,119 @@ impl Backend {
                     Err(e) => self.error(t!("extended-profile-failed", error = e.message)),
                 }
             }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::LoadCloudThemes => match requests.get_cloud_themes().await {
+                Ok(themes) => self.emit(BackendEvent::CloudThemesLoaded(themes)),
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::InstallCloudTheme {
+                id,
+                access_hash,
+                is_dark,
+            } => match requests.install_cloud_theme(id, access_hash, is_dark).await {
+                Ok(()) => self.status(t!("cloud-theme-installed")),
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::CreateCloudTheme(draft) => {
+                match requests.create_cloud_theme(draft).await {
+                    Ok(created) => {
+                        self.status(t!("cloud-theme-created", title = created.title));
+                        if let Ok(themes) = requests.get_cloud_themes().await {
+                            self.emit(BackendEvent::CloudThemesLoaded(themes));
+                        }
+                    }
+                    Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::UpdateCloudTheme {
+                id,
+                access_hash,
+                draft,
+            } => match requests.update_cloud_theme(id, access_hash, draft).await {
+                Ok(updated) => {
+                    self.status(t!("cloud-theme-updated", title = updated.title));
+                    if let Ok(themes) = requests.get_cloud_themes().await {
+                        self.emit(BackendEvent::CloudThemesLoaded(themes));
+                    }
+                }
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::SaveCloudTheme {
+                id,
+                access_hash,
+                unsave,
+            } => match requests.save_cloud_theme(id, access_hash, unsave).await {
+                Ok(()) => {
+                    self.status(if unsave {
+                        t!("cloud-theme-unsaved")
+                    } else {
+                        t!("cloud-theme-saved")
+                    });
+                    if let Ok(themes) = requests.get_cloud_themes().await {
+                        self.emit(BackendEvent::CloudThemesLoaded(themes));
+                    }
+                }
+                Err(e) => self.error(t!("cloud-theme-failed", error = e.message)),
+            },
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::ImportTdesktopTheme(path_str) => {
+                let dirs = crate::platform::dirs::BaseDirs::from_lookup(&|k| std::env::var_os(k));
+                let expanded = dirs.as_ref().map_or_else(
+                    || std::path::PathBuf::from(&path_str),
+                    |d| crate::utils::expand_tilde(std::path::Path::new(&path_str), &d.home),
+                );
+                let out_dir = dirs
+                    .as_ref()
+                    .map(|d| d.config_home.join("tgrs"))
+                    .unwrap_or_else(|| self.config.download_dir.clone());
+                match std::fs::read(&expanded).and_then(|bytes| {
+                    std::fs::create_dir_all(&out_dir)?;
+                    let (toml, _) =
+                        tgrs_tdesktop_theme::convert::import_tdesktop_bytes(&bytes, Some(&out_dir))
+                            .map_err(|e| std::io::Error::other(e.to_string()))?;
+                    let target = out_dir.join(crate::theme::FILE_NAME);
+                    std::fs::write(&target, toml)?;
+                    Ok(target)
+                }) {
+                    Ok(target) => self.status(t!(
+                        "cloud-theme-imported",
+                        path = target.display().to_string()
+                    )),
+                    Err(e) => self.error(t!("cloud-theme-failed", error = e.to_string())),
+                }
+            }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::ExportTdesktopTheme => {
+                let cfg_dir =
+                    crate::platform::dirs::BaseDirs::from_lookup(&|k| std::env::var_os(k))
+                        .map(|d| d.config_home.join("tgrs"))
+                        .unwrap_or_else(|| self.config.download_dir.clone());
+                let src = cfg_dir.join(crate::theme::FILE_NAME);
+                let toml_text = std::fs::read_to_string(&src).unwrap_or_default();
+                let out_path = self
+                    .config
+                    .download_dir
+                    .join("tgrs-exported.tdesktop-theme");
+                match tgrs_tdesktop_theme::convert::export_theme_toml_to_tdesktop_zip(
+                    &toml_text, None,
+                )
+                .map_err(|e| std::io::Error::other(e.to_string()))
+                .and_then(|bytes| {
+                    std::fs::create_dir_all(&self.config.download_dir)?;
+                    std::fs::write(&out_path, bytes)?;
+                    Ok(())
+                }) {
+                    Ok(()) => self.status(t!(
+                        "cloud-theme-exported",
+                        path = out_path.display().to_string()
+                    )),
+                    Err(e) => self.error(t!("cloud-theme-failed", error = e.to_string())),
+                }
+            }
             other => tracing::error!("no request for {other:?}"),
         }
     }

@@ -735,6 +735,20 @@ pub async fn run_demo_backend(
                     },
                 ]));
             }
+            #[cfg(feature = "tdesktop-theme")]
+            BackendCommand::LoadCloudThemes => {
+                let _ = ev_tx.send(BackendEvent::CloudThemesLoaded(vec![
+                    tgrs_core::model::CloudTheme {
+                        id: 1,
+                        access_hash: 100,
+                        slug: "night".to_owned(),
+                        title: "Night Blue".to_owned(),
+                        accent_color: 0x0052_88c1,
+                        is_default: true,
+                        is_dark: true,
+                    },
+                ]));
+            }
             #[cfg(feature = "contacts")]
             BackendCommand::LoadContacts => {
                 let _ = ev_tx.send(BackendEvent::ContactsLoaded(vec![

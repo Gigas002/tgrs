@@ -700,6 +700,46 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
     fn update_profile_color(&self, color_id: Option<i32>)
     -> BoxFuture<'_, Result<(), ClientError>>;
 
+    /// Lists cloud themes installed or available on the account (`account.getThemes`).
+    #[cfg(feature = "tdesktop-theme")]
+    fn get_cloud_themes(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::CloudTheme>, ClientError>>;
+
+    /// Installs a cloud theme on the account (`account.installTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
+    /// Creates a new Telegram Cloud Theme (`account.createTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>>;
+
+    /// Updates an existing Telegram Cloud Theme (`account.updateTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>>;
+
+    /// Saves or unsaves a cloud theme on the account (`account.saveTheme`).
+    #[cfg(feature = "tdesktop-theme")]
+    fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>>;
+
     /// Downloads one chunk of `file_id` starting at `offset`.
     fn download_file_chunk(
         &self,
@@ -1286,6 +1326,46 @@ impl MtprotoTransport for UnwiredTransport {
     fn update_profile_color(
         &self,
         _color_id: Option<i32>,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "tdesktop-theme")]
+    fn get_cloud_themes(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::CloudTheme>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "tdesktop-theme")]
+    fn install_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _is_dark: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "tdesktop-theme")]
+    fn create_cloud_theme(
+        &self,
+        _draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "tdesktop-theme")]
+    fn update_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    #[cfg(feature = "tdesktop-theme")]
+    fn save_cloud_theme(
+        &self,
+        _id: i64,
+        _access_hash: i64,
+        _unsave: bool,
     ) -> BoxFuture<'_, Result<(), ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }

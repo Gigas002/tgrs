@@ -336,6 +336,26 @@ pub enum Overlay {
         /// Birthday input string (`DD.MM` or `DD.MM.YYYY`, empty clears).
         birthday: String,
     },
+    /// Telegram Cloud Themes manager & `.tdesktop-theme` import/export hub.
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemes {
+        /// Loaded cloud themes; `None` while loading.
+        themes: Option<Vec<tgrs_core::model::CloudTheme>>,
+    },
+    /// Create or edit a Telegram Cloud Theme (`Title #accent [#out] [dark|light]`).
+    #[cfg(feature = "tdesktop-theme")]
+    CloudThemeEditor {
+        /// `Some((id, access_hash))` when editing an existing cloud theme; `None` to create new.
+        editing: Option<(i64, i64)>,
+        /// Draft specification string.
+        draft_input: String,
+    },
+    /// Import a local `.tdesktop-theme` or `.tdesktop-palette` file path into `theme.toml`.
+    #[cfg(feature = "tdesktop-theme")]
+    ImportTdesktopTheme {
+        /// Local path typed by the user.
+        path: String,
+    },
 }
 
 impl Overlay {
@@ -356,6 +376,10 @@ impl Overlay {
             Self::SchedulePrompt { input, .. } => Some(input),
             #[cfg(feature = "extended-profile")]
             Self::ExtendedProfileEditor { birthday } => Some(birthday),
+            #[cfg(feature = "tdesktop-theme")]
+            Self::CloudThemeEditor { draft_input, .. } => Some(draft_input),
+            #[cfg(feature = "tdesktop-theme")]
+            Self::ImportTdesktopTheme { path } => Some(path),
             Self::SendAsPrompt { caption, .. } => Some(caption),
             Self::SearchMessages { query, .. }
             | Self::GlobalSearch { query, .. }
@@ -384,6 +408,9 @@ impl Overlay {
             Self::SchedulePrompt { input: s, .. } => *s = text,
             #[cfg(feature = "extended-profile")]
             Self::ExtendedProfileEditor { birthday: s } => *s = text,
+            #[cfg(feature = "tdesktop-theme")]
+            Self::CloudThemeEditor { draft_input: s, .. }
+            | Self::ImportTdesktopTheme { path: s } => *s = text,
             Self::FindChat { query, lookup } => {
                 *query = text;
                 *lookup = Lookup::Typing;

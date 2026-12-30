@@ -51,11 +51,14 @@ scheduled-messages = ["tgrs-client/scheduled-messages"]
 bot-keyboards = ["tgrs-client/bot-keyboards"]
 # Opt-in web sessions, profile QR code, birthday, personal channel, accent color, and phone mask (#53).
 extended-profile = ["tgrs-client/extended-profile"]
+# Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
+tdesktop-theme = ["dep:tgrs-tdesktop-theme", "tgrs-client/tdesktop-theme"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.4" }
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }
 tgrs-core = { path = "../tgrs-core", version = "0.4" }
+tgrs-tdesktop-theme = { path = "../tgrs-tdesktop-theme", version = "0.4", optional = true }
 tgrs-client = { path = "../tgrs-client", version = "0.4", default-features = false }
 futures.workspace = true
 getrandom = { workspace = true, optional = true }

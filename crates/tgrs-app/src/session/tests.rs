@@ -1419,3 +1419,83 @@ fn extended_profile_web_sessions_qr_birthday_accent_and_phone_mask_work() {
     h.act(Action::ToggleHidePhoneNumber);
     assert!(h.session.hide_phone_number);
 }
+
+#[cfg(feature = "tdesktop-theme")]
+#[test]
+fn cloud_themes_editor_and_tdesktop_theme_import_export_work() {
+    let mut h = Harness::new();
+
+    // Open CloudThemes loads themes and shows import/export + theme rows.
+    let fx = h.act(Action::Open(Open::CloudThemes));
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::LoadCloudThemes]
+    ));
+    h.act(Action::Backend(BackendEvent::CloudThemesLoaded(vec![
+        tgrs_core::model::CloudTheme {
+            id: 7,
+            access_hash: 77,
+            slug: "ocean".to_owned(),
+            title: "Ocean".to_owned(),
+            accent_color: 0x0052_88c1,
+            is_default: false,
+            is_dark: true,
+        },
+    ])));
+    let d = h.session.drawer_vm().unwrap();
+    // 2 rows for import/export + 1 cloud theme row.
+    assert_eq!(d.rows.len(), 3);
+    // Clicking the cloud theme installs it.
+    let fx = h.act(d.rows[2].action.clone().unwrap());
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::InstallCloudTheme {
+            id: 7,
+            access_hash: 77,
+            is_dark: true,
+        }]
+    ));
+
+    // CloudThemeEditor creates a new theme from "Title #accent #out dark".
+    h.act(Action::Open(Open::CloudThemeEditor(None)));
+    h.act(Action::SetOverlayInput(
+        "Midnight #5288c1 #2b5278 dark".to_owned(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::CreateCloudTheme(draft)]
+            if draft.title == "Midnight"
+                && draft.accent_color == 0x0052_88c1
+                && draft.out_color == 0x002b_5278
+                && draft.is_dark
+    ));
+
+    // CloudThemeEditor updates an existing theme.
+    h.act(Action::Open(Open::CloudThemeEditor(Some((
+        7,
+        77,
+        "Ocean #5288c1 dark".to_owned(),
+    )))));
+    h.act(Action::SetOverlayInput("Ocean v2 #6ab3f3 dark".to_owned()));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::UpdateCloudTheme {
+            id: 7,
+            access_hash: 77,
+            draft,
+        }] if draft.title == "Ocean v2" && draft.accent_color == 0x006a_b3f3
+    ));
+
+    // ImportTdesktopTheme submits ImportTdesktopTheme command.
+    h.act(Action::Open(Open::ImportTdesktopTheme));
+    h.act(Action::SetOverlayInput(
+        "/tmp/custom.tdesktop-theme".to_owned(),
+    ));
+    let fx = h.act(Action::SubmitOverlay);
+    assert!(matches!(
+        fx.commands.as_slice(),
+        [BackendCommand::ImportTdesktopTheme(p)] if p == "/tmp/custom.tdesktop-theme"
+    ));
+}

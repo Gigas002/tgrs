@@ -52,6 +52,15 @@ web-sessions-all-disconnected = All connected websites disconnected
 extended-profile-updated = Profile setting updated
 extended-profile-failed = Extended profile error: { $error }
 extended-profile-invalid-birthday = Enter birthday as DD.MM or DD.MM.YYYY (or leave blank to clear)
+cloud-theme-installed = Cloud theme installed
+cloud-theme-created = Cloud theme “{ $title }” created
+cloud-theme-updated = Cloud theme “{ $title }” updated
+cloud-theme-saved = Cloud theme saved
+cloud-theme-unsaved = Cloud theme removed from saved
+cloud-theme-imported = Imported theme to { $path }
+cloud-theme-exported = Exported theme to { $path }
+cloud-theme-failed = Theme error: { $error }
+cloud-theme-invalid-draft = Enter “Title #rrggbb [#out_rrggbb] [dark|light]”
 
 ## chats
 

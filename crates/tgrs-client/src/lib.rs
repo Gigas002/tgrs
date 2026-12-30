@@ -1070,6 +1070,54 @@ impl Requests {
     pub async fn update_profile_color(&self, color_id: Option<i32>) -> Result<(), ClientError> {
         delegate_req_result!(self, update_profile_color(color_id))
     }
+
+    /// Lists cloud themes installed or available on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn get_cloud_themes(&self) -> Result<Vec<tgrs_core::model::CloudTheme>, ClientError> {
+        delegate_req_result!(self, get_cloud_themes())
+    }
+
+    /// Installs a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, install_cloud_theme(id, access_hash, is_dark))
+    }
+
+    /// Creates a new Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        delegate_req_result!(self, create_cloud_theme(draft))
+    }
+
+    /// Updates an existing Telegram Cloud Theme.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> Result<tgrs_core::model::CloudTheme, ClientError> {
+        delegate_req_result!(self, update_cloud_theme(id, access_hash, draft))
+    }
+
+    /// Saves or unsaves a cloud theme on the account.
+    #[cfg(feature = "tdesktop-theme")]
+    pub async fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> Result<(), ClientError> {
+        delegate_req_result!(self, save_cloud_theme(id, access_hash, unsave))
+    }
 }
 
 #[derive(Debug, Clone)]

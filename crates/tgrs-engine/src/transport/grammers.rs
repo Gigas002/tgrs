@@ -4449,6 +4449,188 @@ impl MtprotoTransport for GrammersTransport {
         })
     }
 
+    #[cfg(feature = "tdesktop-theme")]
+    fn get_cloud_themes(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<tgrs_core::model::CloudTheme>, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let res = client
+                .invoke(&tl::functions::account::GetThemes {
+                    format: "tdesktop".to_owned(),
+                    hash: 0,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            let tl::enums::account::Themes::Themes(list) = res else {
+                return Ok(Vec::new());
+            };
+            Ok(list
+                .themes
+                .into_iter()
+                .map(|tl::enums::Theme::Theme(t)| {
+                    let (accent_color, is_dark) = t
+                        .settings
+                        .as_ref()
+                        .and_then(|v| v.first())
+                        .map(|tl::enums::ThemeSettings::Settings(s)| {
+                            let dark = matches!(
+                                s.base_theme,
+                                tl::enums::BaseTheme::Night | tl::enums::BaseTheme::Tinted
+                            );
+                            ((s.accent_color as u32) & 0x00ff_ffff, dark)
+                        })
+                        .unwrap_or((0x0052_88c1, true));
+                    tgrs_core::model::CloudTheme {
+                        id: t.id,
+                        access_hash: t.access_hash,
+                        slug: t.slug,
+                        title: t.title,
+                        accent_color,
+                        is_default: t.default,
+                        is_dark,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn install_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        is_dark: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::InstallTheme {
+                    dark: is_dark,
+                    theme: Some(tl::enums::InputTheme::Theme(tl::types::InputTheme {
+                        id,
+                        access_hash,
+                    })),
+                    format: Some("tdesktop".to_owned()),
+                    base_theme: Some(if is_dark {
+                        tl::enums::BaseTheme::Night
+                    } else {
+                        tl::enums::BaseTheme::Day
+                    }),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn create_cloud_theme(
+        &self,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let slug = format!("tgrs{:x}", random_i64().unsigned_abs() & 0xffff_ffff);
+            let settings = tl::enums::InputThemeSettings::Settings(tl::types::InputThemeSettings {
+                message_colors_animated: false,
+                base_theme: if draft.is_dark {
+                    tl::enums::BaseTheme::Night
+                } else {
+                    tl::enums::BaseTheme::Day
+                },
+                accent_color: (draft.accent_color & 0x00ff_ffff) as i32,
+                outbox_accent_color: Some((draft.out_color & 0x00ff_ffff) as i32),
+                message_colors: None,
+                wallpaper: None,
+                wallpaper_settings: None,
+            });
+            let tl::enums::Theme::Theme(t) = client
+                .invoke(&tl::functions::account::CreateTheme {
+                    slug,
+                    title: draft.title,
+                    document: None,
+                    settings: Some(vec![settings]),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(tgrs_core::model::CloudTheme {
+                id: t.id,
+                access_hash: t.access_hash,
+                slug: t.slug,
+                title: t.title,
+                accent_color: draft.accent_color,
+                is_default: t.default,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn update_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        draft: tgrs_core::model::CloudThemeDraft,
+    ) -> BoxFuture<'_, Result<tgrs_core::model::CloudTheme, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let settings = tl::enums::InputThemeSettings::Settings(tl::types::InputThemeSettings {
+                message_colors_animated: false,
+                base_theme: if draft.is_dark {
+                    tl::enums::BaseTheme::Night
+                } else {
+                    tl::enums::BaseTheme::Day
+                },
+                accent_color: (draft.accent_color & 0x00ff_ffff) as i32,
+                outbox_accent_color: Some((draft.out_color & 0x00ff_ffff) as i32),
+                message_colors: None,
+                wallpaper: None,
+                wallpaper_settings: None,
+            });
+            let tl::enums::Theme::Theme(t) = client
+                .invoke(&tl::functions::account::UpdateTheme {
+                    format: "tdesktop".to_owned(),
+                    theme: tl::enums::InputTheme::Theme(tl::types::InputTheme { id, access_hash }),
+                    slug: None,
+                    title: Some(draft.title),
+                    document: None,
+                    settings: Some(vec![settings]),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(tgrs_core::model::CloudTheme {
+                id: t.id,
+                access_hash: t.access_hash,
+                slug: t.slug,
+                title: t.title,
+                accent_color: draft.accent_color,
+                is_default: t.default,
+                is_dark: draft.is_dark,
+            })
+        })
+    }
+
+    #[cfg(feature = "tdesktop-theme")]
+    fn save_cloud_theme(
+        &self,
+        id: i64,
+        access_hash: i64,
+        unsave: bool,
+    ) -> BoxFuture<'_, Result<(), ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            client
+                .invoke(&tl::functions::account::SaveTheme {
+                    theme: tl::enums::InputTheme::Theme(tl::types::InputTheme { id, access_hash }),
+                    unsave,
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(())
+        })
+    }
+
     fn download_file_chunk(
         &self,
         file_id: i32,

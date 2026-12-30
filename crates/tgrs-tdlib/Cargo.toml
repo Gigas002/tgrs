@@ -16,6 +16,7 @@ contacts = []
 scheduled-messages = []
 bot-keyboards = []
 extended-profile = []
+tdesktop-theme = []
 
 [dependencies]
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.4" }

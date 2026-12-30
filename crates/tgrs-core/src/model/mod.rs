@@ -8,6 +8,8 @@ pub mod bot;
 /// Chat list rows and chat kinds.
 pub mod chat;
 pub mod chat_command;
+/// Cloud themes and cloud theme editor drafts.
+pub mod cloud_theme;
 /// Telegram contacts book and shared contact cards.
 pub mod contact;
 /// Backend-neutral client error type.
@@ -57,6 +59,7 @@ pub use chat::{
     SupergroupFullRecord, SupergroupRecord, move_pinned,
 };
 pub use chat_command::ChatCommand;
+pub use cloud_theme::{CloudTheme, CloudThemeDraft, format_rgb_hex, parse_cloud_theme_draft};
 pub use contact::{ContactRecord, MessageContact, parse_add_contact_input};
 pub use error::ClientError;
 pub use extended_profile::{Birthdate, ProfileColorOption, WebAuthorization, parse_birthdate};
