@@ -1834,11 +1834,12 @@ impl Session {
     fn on_event(&mut self, event: BackendEvent, fx: &mut Effects) {
         match event {
             BackendEvent::AuthPrompt(prompt) => {
-                self.auth.set_prompt(prompt);
-                fx.set_input(Input::Auth, self.auth.input.clone());
-                fx.set_input(Input::AuthSecondary, "");
-                fx.set_input(Input::AuthCountrySearch, "");
-                fx.focus = Some(Input::Auth);
+                if self.auth.set_prompt(prompt) {
+                    fx.set_input(Input::Auth, self.auth.input.clone());
+                    fx.set_input(Input::AuthSecondary, "");
+                    fx.set_input(Input::AuthCountrySearch, "");
+                    fx.focus = Some(Input::Auth);
+                }
             }
             BackendEvent::AuthError(message) => self.auth.error = Some(message),
             BackendEvent::AuthDetails(details) => {

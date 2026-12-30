@@ -193,7 +193,10 @@ impl AuthState {
     /// Moves to a new backend prompt, clearing fields and local overrides; clears `error` only
     /// when advancing to a different prompt so re-prompting the same step after a backend error
     /// keeps the message visible.
-    pub fn set_prompt(&mut self, prompt: AuthPrompt) {
+    ///
+    /// Tells whether it changed anything: a QR code that is renewed leaves the page alone that
+    /// somebody went to from it.
+    pub fn set_prompt(&mut self, prompt: AuthPrompt) -> bool {
         let changed = self.prompt != prompt;
         let was_qr_refresh = matches!(
             (&self.prompt, &prompt),
@@ -201,9 +204,8 @@ impl AuthState {
         );
         self.asked = self.asked.wrapping_add(1);
         self.prompt = prompt;
-        if was_qr_refresh && self.override_step == Some(AuthStep::Phone) {
-            // The user is typing their phone number while QR refreshes in the background.
-            return;
+        if was_qr_refresh && self.override_step.is_some() {
+            return false;
         }
         self.override_step = None;
         self.country_picker_open = false;
@@ -213,6 +215,7 @@ impl AuthState {
         if changed {
             self.error = None;
         }
+        true
     }
 
     /// Updates the main input text and auto-detects the country on the Phone step.

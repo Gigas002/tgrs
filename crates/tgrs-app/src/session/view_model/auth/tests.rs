@@ -4,7 +4,7 @@ use tgrs_client::{CodeSent, LoginDetails, store::Store};
 
 use crate::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
-    session::{Action, Session, SessionConfig, SystemClock},
+    session::{Action, Session, SessionConfig, SystemClock, auth::AuthStep},
     theme::sign_in::Layout,
 };
 
@@ -88,6 +88,29 @@ fn qr_can_switch_to_phone_when_backend_supports_detours() {
         fx.commands.as_slice(),
         [BackendCommand::Auth(AuthAnswer::Phone(p))] if p == "+15551234567"
     ));
+}
+
+#[test]
+fn a_renewed_qr_code_leaves_the_page_alone() {
+    let code = |token: u8| {
+        let link = format!("tg://login?token={token}");
+        Action::Backend(BackendEvent::AuthPrompt(AuthPrompt::QrCode { link }))
+    };
+    let mut s = session_at(AuthPrompt::Login);
+    s.update(code(1));
+    s.update(Action::AuthUsePhone);
+    s.update(Action::ToggleAuthCountryPicker);
+    s.update(Action::SetAuthCountryQuery("azer".into()));
+    let fx = s.update(code(2));
+    assert_eq!((fx.inputs.len(), fx.focus), (0, None), "the search goes on");
+    assert_eq!(s.auth_vm().country.unwrap().matches.len(), 1);
+
+    s.update(Action::AuthBack);
+    assert!(s.auth_vm().welcome);
+    s.update(code(3));
+    assert!(s.auth_vm().welcome, "nobody asked for the code again");
+    s.update(Action::AuthStart);
+    assert_eq!(s.auth_vm().step, AuthStep::Qr);
 }
 
 #[test]
