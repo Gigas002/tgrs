@@ -35,9 +35,26 @@ fn a_theme_gives_each_setting_one_line() {
 }
 
 #[test]
+fn a_page_of_settings_goes_back_and_closes_where_its_icons_are() {
+    let mut app = in_settings("base = 'tdesktop'");
+    app.click("Notifications");
+    app.settle();
+    click_on(&mut app, "drawer-back");
+    app.shows(&["Ferris", "Log out"]);
+    click_on(&mut app, "drawer-close");
+    app.hides("Log out");
+}
+
+#[test]
 fn settings_are_explained_without_a_theme() {
     let app = in_settings("");
     app.shows(&["Settings", "Edit profile", "Configure desktop alerts"]);
     let [_, _, width, height] = app.rect_of("modal-card");
     assert_eq!([width, height], [440.0, 520.0]);
+}
+
+fn click_on(app: &mut DemoApp, key: &str) {
+    let [x, y, w, h] = app.rect_of(key);
+    app.click_at((x + w / 2.0, y + h / 2.0));
+    app.settle();
 }

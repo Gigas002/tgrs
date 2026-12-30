@@ -74,23 +74,20 @@ impl TelegramApp {
         let words = strong_line(&*title, Typeface::scaled(16.0, 22.0), P::option_text());
         let subtitle =
             subtitle.map(|words| line(words, Typeface::scaled(13.0, 18.0), P::option_hint()));
-        let button = |icon: Icon| {
+        // The icon takes the press, whatever is around it
+        let button = |icon: Icon, key, action| {
+            let icon = icon_button(icon.path(), false).key(key);
             el().w(HEAD_BUTTON)
                 .center()
-                .child(icon_button(icon.path(), false))
+                .child(icon.on_press(run(action)))
         };
         let back = vm.back.take().map(|action| {
             let space = TITLE_AFTER_BACK - HEAD_BUTTON - BACK_LEFT;
-            button(Icon::Back)
-                .key("drawer-back")
+            button(Icon::Back, "drawer-back", action)
                 .ml(BACK_LEFT)
                 .mr(space)
-                .on_press(run(action))
         });
-        let close = button(Icon::Close)
-            .key("drawer-close")
-            .mr(CLOSE_RIGHT)
-            .on_press(run(Action::CloseOverlay));
+        let close = button(Icon::Close, "drawer-close", Action::CloseOverlay).mr(CLOSE_RIGHT);
         let head = row()
             .w_full()
             .h(height)
