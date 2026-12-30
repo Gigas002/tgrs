@@ -60,8 +60,8 @@ pub struct MessageText {
     pub plain_links: bool,
     /// The widest it may get.
     pub widest: Pixels,
-    /// It is as wide as its longest line; without it, a text of more than one line is as wide
-    /// as allowed.
+    /// It is as wide as its longest row; without it, a text that is wrapped is as wide as
+    /// allowed.
     pub fit: bool,
     /// Hidden spoilers are clouds of dots, not bars.
     pub dust: bool,
@@ -435,6 +435,11 @@ impl Laid {
         self.lines.iter().map(Line::rows).sum()
     }
 
+    /// It has more rows than it was written with.
+    fn is_wrapped(&self) -> bool {
+        self.rows() > self.lines.len()
+    }
+
     fn parts(&self) -> Vec<Part<'_>> {
         let mut parts = Vec::new();
         let mut above = 0;
@@ -684,7 +689,7 @@ impl Element for SelectableText {
             let widest = room.unwrap_or(text.widest);
             let laid = text.lay(&of, widest, window);
             let sized = sized(&laid, widest, ends);
-            if text.fit || laid.rows() < 2 {
+            if text.fit || !laid.is_wrapped() {
                 sized
             } else {
                 size(widest, sized.height)

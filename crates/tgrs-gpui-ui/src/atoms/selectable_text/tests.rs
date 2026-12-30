@@ -152,3 +152,11 @@ fn the_time_is_in_the_last_row_if_there_is_room() {
     assert_eq!(sized(&text, px(100.0), end(40.0)), size(px(65.0), px(60.0)));
     assert_eq!(sized(&text, px(50.0), end(40.0)), size(px(40.0), px(72.0)));
 }
+
+#[test]
+fn a_text_of_two_lines_is_not_a_wrapped_one() {
+    let mut text = laid("abcdefgh", 8);
+    text.lines.extend(laid("abc", 8).lines);
+    assert_eq!((text.rows(), text.is_wrapped()), (2, false));
+    assert!(laid("abcdefgh", 3).is_wrapped());
+}
