@@ -2,7 +2,7 @@
 
 use gpui::{BoxShadow, Div, SharedString, div, point, prelude::*, px};
 
-use crate::tokens::{Face, Lettered, NightPalette as P, Size, natural_line};
+use crate::tokens::{Face, Lettered, NightPalette as P, Size, text_line};
 
 /// The widest it gets.
 const WIDTH: f32 = 480.0;
@@ -30,7 +30,7 @@ pub fn notice(words: impl Into<SharedString>, failed: bool) -> Div {
         .border_1()
         .border_color(P::toast_border())
         .shadow(vec![shadow])
-        .line_height(natural_line())
+        .line_height(text_line())
         .face(Face::from(Size::small()))
         .text_color(color)
         .child(words.into())

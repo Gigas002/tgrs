@@ -11,5 +11,5 @@ pub use control::{Control, Outlined, Style};
 pub use form::Form;
 pub use palette::{NightPalette, clear};
 pub use size::Size;
-pub use theme::{install_fallback, install_theme, natural_line, text_font};
+pub use theme::{install_fallback, install_theme, text_font, text_line};
 pub use typeface::{Face, Lettered, Typeface};

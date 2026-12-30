@@ -49,7 +49,7 @@ use tgrs_gpui_ui::{
         spinner::{spinner_around, waiting},
         text_box::{Look, composer_state, text_box},
     },
-    tokens::{NightPalette, Size, natural_line, text_font},
+    tokens::{NightPalette, Size, text_font, text_line},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -758,7 +758,7 @@ impl Render for TelegramApp {
             .flex_col()
             .font(text_font(font_family))
             .when(self.session.auth.is_ready(), |window| {
-                window.line_height(natural_line())
+                window.line_height(text_line())
             })
             .bg(NightPalette::bg())
             .text_color(NightPalette::text_primary())
