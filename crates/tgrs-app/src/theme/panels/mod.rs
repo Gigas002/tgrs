@@ -1,5 +1,7 @@
 //! `[panels]`: where each panel is, how big, and the buttons on it.
 
+use std::time::Duration;
+
 use super::{
     buttons::{Button, Buttons},
     reader::Reader,
@@ -118,6 +120,8 @@ pub struct Panels {
     places: Vec<Place>,
     /// How status notices are shown (`[panels.status] style`).
     pub status_style: StatusStyle,
+    /// For how long each of them is (`[panels.status] seconds`).
+    pub status_time: Duration,
     /// How non-profile overlays are shown (`[panels.info] mode`).
     pub info_mode: InfoMode,
     /// Keep a compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip`).
@@ -163,6 +167,7 @@ impl Panels {
         Self {
             places: Panel::ALL.iter().enumerate().map(place).collect(),
             status_style: StatusStyle::Toast,
+            status_time: Duration::from_secs(5),
             info_mode: InfoMode::Modal,
             topics_avatar_strip: true,
         }
@@ -210,6 +215,11 @@ impl Panels {
                     self.status_style = reader
                         .choice(&entry, value, STATUS_STYLES)
                         .unwrap_or(self.status_style);
+                }
+                (Panel::Status, "seconds") => {
+                    if let Some(seconds) = reader.number(&entry, value, 0.5, 60.0) {
+                        self.status_time = Duration::from_secs_f32(seconds);
+                    }
                 }
                 (Panel::Info, "mode") => {
                     self.info_mode = reader

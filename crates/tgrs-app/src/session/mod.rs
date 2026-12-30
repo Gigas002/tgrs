@@ -6,6 +6,8 @@
 //! returned [`Effects::commands`] to the backend, applies the other [`Effects`] to its
 //! widgets (scroll, input boxes, focus), and draws from the session's state. All wording,
 //! what's enabled, what a click does, and which requests go out are decided here, once.
+//! What goes away by itself does so once the frontend runs [`Action::TimePassed`], after the
+//! time [`Session::next_change`] says.
 
 use tgrs_i18n::t;
 
@@ -21,7 +23,11 @@ pub mod text_selection;
 pub mod timeline;
 pub mod view_model;
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::HashSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
@@ -96,7 +102,7 @@ pub trait Clock: Send + Sync {
     /// Seconds since the Unix epoch.
     fn now_unix(&self) -> i64;
     /// The monotonic time, for how long ago someone started typing.
-    fn now_instant(&self) -> std::time::Instant;
+    fn now_instant(&self) -> Instant;
     /// Time zone used when formatting timestamps for display.
     fn time_zone(&self) -> jiff::tz::TimeZone {
         jiff::tz::TimeZone::UTC
@@ -112,8 +118,8 @@ impl Clock for SystemClock {
         jiff::Timestamp::now().as_second()
     }
 
-    fn now_instant(&self) -> std::time::Instant {
-        std::time::Instant::now()
+    fn now_instant(&self) -> Instant {
+        Instant::now()
     }
 
     fn time_zone(&self) -> jiff::tz::TimeZone {
@@ -148,6 +154,9 @@ pub struct SessionConfig {
     pub sign_in: SignIn,
     /// How QR codes are made: the theme's `[qr]`.
     pub qr: qr::Style,
+    /// How long a [`Status`] is shown: the theme's `[panels.status] seconds`; without it, until
+    /// the next one.
+    pub status_time: Option<Duration>,
 }
 
 impl SessionConfig {
@@ -162,6 +171,7 @@ impl SessionConfig {
     fn follow(&mut self, theme: &Theme) {
         self.media_max_width = theme.chat.media_max_width;
         self.group_gap = theme.chat.group_window_secs;
+        self.status_time = Some(theme.panels.status_time);
         if self.full_theme {
             self.sign_in = theme.sign_in;
             self.qr = theme.qr.style(&theme.tokens);
@@ -192,6 +202,8 @@ pub struct Status {
     pub text: String,
     /// It reports a failure.
     pub is_error: bool,
+    /// When it goes away.
+    until: Option<Instant>,
 }
 
 /// A text box a frontend draws; the session says when its text changes or it takes focus.
@@ -495,6 +507,8 @@ pub enum Action {
     },
     /// Forget what waits to be confirmed: another entry is highlighted.
     Disarm,
+    /// The time [`Session::next_change`] told of is over.
+    TimePassed,
 
     /// Load more chats (the view reached the end of the chat list).
     LoadMoreChats,
@@ -996,6 +1010,7 @@ impl Session {
 
     /// Applies an action.
     pub fn update(&mut self, action: Action) -> Effects {
+        self.end_status();
         let fx = self.apply(action);
         self.follow_qr();
         fx
@@ -1005,7 +1020,7 @@ impl Session {
         let mut fx = Effects::default();
         let armed = match &action {
             // Something happening in the background isn't a change of mind
-            Action::Backend(_) => self.armed.clone(),
+            Action::Backend(_) | Action::TimePassed => self.armed.clone(),
             _ => self.armed.take(),
         };
         match action {
@@ -1013,6 +1028,7 @@ impl Session {
                 self.armed = armed;
                 self.on_event(event, &mut fx);
             }
+            Action::TimePassed => self.armed = armed,
             // Taken above
             Action::Disarm => {}
             Action::Confirm { key, action } => {
@@ -2299,10 +2315,26 @@ impl Session {
     }
 
     fn set_status(&mut self, text: impl Into<String>, is_error: bool) {
+        let now = self.clock.now_instant();
         self.status = Some(Status {
             text: text.into(),
             is_error,
+            until: self.config.status_time.map(|time| now + time),
         });
+    }
+
+    /// Takes the status away once it was shown for long enough.
+    fn end_status(&mut self) {
+        let now = self.clock.now_instant();
+        let is_over = |status: &mut Status| status.until.is_some_and(|until| until <= now);
+        self.status.take_if(is_over);
+    }
+
+    /// How long until what is shown changes although nothing happens. The frontend then runs
+    /// [`Action::TimePassed`] and draws it again.
+    pub fn next_change(&self) -> Option<Duration> {
+        let until = self.status.as_ref()?.until?;
+        Some(until.saturating_duration_since(self.clock.now_instant()))
     }
 
     fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {

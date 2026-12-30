@@ -13,6 +13,7 @@ use clap::Parser;
 use rune::{App, AppSpec, Waker};
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
+    session::SystemClock,
     settings::SharedSettings,
 };
 use tgrs_client::store::Store;
@@ -86,7 +87,14 @@ fn main() -> ExitCode {
     let families = Families::new(&settings.theme, &Families::default());
     design::install(&settings.theme, Some(&families));
     let files = families.files.clone().leak();
-    let app = TelegramApp::new(settings, store, commands, events, Some(families));
+    let app = TelegramApp::new(
+        settings,
+        store,
+        commands,
+        events,
+        Some(families),
+        Arc::new(SystemClock),
+    );
     // The arguments are this program's, not Rune's
     let run = window(app, files, Some(setup))
         .args(Vec::<String>::new())

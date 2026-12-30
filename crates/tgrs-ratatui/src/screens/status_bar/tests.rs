@@ -44,7 +44,8 @@ fn the_hints_follow_the_focus() {
     assert_eq!(hints_with_focus(Some(ComponentName::Sessions)), "");
 }
 
-/// A status message shows for 5 seconds by the context's clock, then the hints come back.
+/// A status message shows for as long as the theme says, 5 seconds by the context's clock,
+/// then the hints come back.
 #[test]
 fn a_status_message_expires_after_five_seconds() {
     let clock = std::sync::Arc::new(crate::ui::clock::ManualClock::default());

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 use crate::theme::{
     buttons::{BuiltIn, Kind},
@@ -81,15 +83,17 @@ fn ux_panel_modes_can_be_configured() {
     let (defaults, warnings) = read("");
     assert_eq!(warnings, [""; 0]);
     assert_eq!(defaults.status_style, StatusStyle::Toast);
+    assert_eq!(defaults.status_time, Duration::from_secs(5));
     assert_eq!(defaults.info_mode, InfoMode::Modal);
     assert!(defaults.topics_avatar_strip);
 
     let (panels, warnings) = read(
-        "[panels.status]\nstyle = 'bar'\n[panels.info]\nmode = 'panel'\n\
+        "[panels.status]\nstyle = 'bar'\nseconds = 1.5\n[panels.info]\nmode = 'panel'\n\
          [panels.chats]\ntopics_avatar_strip = false",
     );
     assert_eq!(warnings, [""; 0]);
     assert_eq!(panels.status_style, StatusStyle::Bar);
+    assert_eq!(panels.status_time, Duration::from_millis(1500));
     assert_eq!(panels.info_mode, InfoMode::Panel);
     assert!(!panels.topics_avatar_strip);
 }

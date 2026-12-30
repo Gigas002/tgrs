@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use rune::ImageCache;
 use tgrs_app::{
@@ -216,6 +216,20 @@ fn a_password_is_shown_only_when_asked_for() {
     app.theme_is("[forms]\nreveal = false");
     app.hides("eye");
     app.hides("secret");
+}
+
+#[test]
+fn a_notice_goes_away_by_itself() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.backend_says(BackendEvent::Status("Sent".to_owned(), false));
+    app.wait(Duration::from_secs(4));
+    app.shows(&["Sent"]);
+    app.wait(Duration::from_secs(1));
+    app.hides("Sent");
+    app.theme_is("[panels.status]\nseconds = 1.5");
+    app.backend_says(BackendEvent::Status("Sent".to_owned(), false));
+    app.wait(Duration::from_millis(1500));
+    app.hides("Sent");
 }
 
 #[test]

@@ -9,15 +9,17 @@ use std::{
     path::PathBuf,
     pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex,
         mpsc::{Sender, channel},
     },
     task::{Context, Waker},
+    time::{Duration, Instant},
 };
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
+    session::Clock,
     settings::{SharedCliOverrides, SharedSettings},
     theme::watch::{Change, Watch},
 };
@@ -40,6 +42,22 @@ pub(crate) type Place = (f32, f32);
 /// How far from its place something is, and whether it leaves; `None` if it isn't there.
 pub(crate) type Way = Option<(Place, bool)>;
 
+/// A clock that stands still unless it is told that time passes.
+struct ManualClock {
+    started: Instant,
+    passed: Mutex<Duration>,
+}
+
+impl Clock for ManualClock {
+    fn now_unix(&self) -> i64 {
+        1_797_314_400 + self.passed.lock().unwrap().as_secs() as i64
+    }
+
+    fn now_instant(&self) -> Instant {
+        self.started + *self.passed.lock().unwrap()
+    }
+}
+
 /// The app as it runs, over the demo's chats: Alice, a forum about Rust, a group about design
 /// and an archived channel.
 pub(crate) struct DemoApp {
@@ -49,6 +67,7 @@ pub(crate) struct DemoApp {
     answers: UnboundedReceiver<BackendEvent>,
     to_app: UnboundedSender<BackendEvent>,
     themes: Sender<Change>,
+    clock: Arc<ManualClock>,
     backend: Pin<Box<dyn Future<Output = ()>>>,
     sent: Vec<BackendCommand>,
 }
@@ -67,7 +86,18 @@ impl DemoApp {
         let store = Arc::new(Store::default());
         let (commands, asked) = unbounded_channel();
         let (to_app, received) = unbounded_channel();
-        let mut app = TelegramApp::new(settings, Arc::clone(&store), commands, received, None);
+        let clock = Arc::new(ManualClock {
+            started: Instant::now(),
+            passed: Mutex::default(),
+        });
+        let mut app = TelegramApp::new(
+            settings,
+            Arc::clone(&store),
+            commands,
+            received,
+            None,
+            Arc::clone(&clock) as Arc<dyn Clock>,
+        );
         let (theme_changed, themes) = channel();
         app.themes = themes;
         let (to_backend, commands_rx) = unbounded_channel();
@@ -80,6 +110,7 @@ impl DemoApp {
             answers,
             to_app,
             themes: theme_changed,
+            clock,
             backend: Box::pin(run_demo_backend(store, commands_rx, events)),
             sent: Vec::new(),
         };
@@ -121,6 +152,13 @@ impl DemoApp {
                 return;
             }
         }
+    }
+
+    /// Lets `time` pass, in which nobody does anything.
+    pub(crate) fn wait(&mut self, time: Duration) {
+        *self.clock.passed.lock().unwrap() += time;
+        self.runtime.frame(time.as_secs_f64());
+        self.settle();
     }
 
     /// The backend says `event`.

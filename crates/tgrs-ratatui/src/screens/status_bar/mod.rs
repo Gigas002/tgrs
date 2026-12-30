@@ -32,7 +32,8 @@ pub struct StatusBar {
     command_tx: Option<UnboundedSender<Action>>,
     /// Indicates whether the `StatusBar` is focused or not.
     focused: bool,
-    /// Optional short status message; cleared after STATUS_MESSAGE_DURATION or on next key press.
+    /// Optional short status message; cleared after the theme's `[panels.status] seconds` or on
+    /// the next key press.
     status_message: Option<String>,
     /// When the status message was set (for 5s auto-clear).
     status_message_set_at: Option<Instant>,
@@ -42,8 +43,6 @@ pub struct StatusBar {
     bar: Bar,
 }
 
-/// How long a status message is shown before the hints come back.
-const STATUS_MESSAGE_DURATION_SECS: u64 = 5;
 /// Implementation of `StatusBar` struct.
 impl StatusBar {
     /// Create a new instance of the `StatusBar` struct.
@@ -92,12 +91,12 @@ impl StatusBar {
         self
     }
 
-    /// Drops the status message once it has shown for
-    /// [`STATUS_MESSAGE_DURATION_SECS`] by the context's clock.
+    /// Drops the status message once it has shown for as long as the theme says, by the
+    /// context's clock.
     fn expire_message(&mut self) {
         if let Some(set_at) = self.status_message_set_at
             && self.app_context.now().saturating_duration_since(set_at)
-                >= std::time::Duration::from_secs(STATUS_MESSAGE_DURATION_SECS)
+                >= self.app_context.look().panels.status_time
         {
             self.status_message = None;
             self.status_message_set_at = None;

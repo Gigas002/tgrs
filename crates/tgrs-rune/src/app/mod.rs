@@ -12,14 +12,15 @@ use std::{
         Arc,
         mpsc::{Receiver, channel},
     },
+    time::Duration,
 };
 
-use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, Waker, col, row};
+use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, WakeKey, Waker, col, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     qr::Qr,
     session::{
-        Action, Effects, Input, Menu, Session, SessionConfig, SystemClock,
+        Action, Clock, Effects, Input, Menu, Session, SessionConfig,
         auth::AuthStep,
         timeline::{TimelineRow, TimelineScroll},
         view_model::decode_base64,
@@ -58,6 +59,8 @@ const MINITHUMBNAILS: usize = 48;
 
 /// The key of the timeline's list.
 pub(crate) const TIMELINE: &str = "timeline";
+/// The alarm for what changes by itself.
+const TIME: WakeKey = WakeKey::new(1);
 /// How wide a drawing (SVG) behind the messages is made.
 const BACKGROUND: f32 = 1920.0;
 /// How wide the theme's logo is made: as wide as it is shown at most.
@@ -170,17 +173,18 @@ pub(crate) fn run(action: Action) -> impl Fn(&mut TelegramApp) + 'static {
 }
 
 impl TelegramApp {
-    /// The app over the backend that takes `commands` and reports `events`; without
-    /// `families`, Rune picks the fonts.
+    /// The app over the backend that takes `commands` and reports `events`, reading the time
+    /// from `clock`; without `families`, Rune picks the fonts.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
         commands: UnboundedSender<BackendCommand>,
         events: UnboundedReceiver<BackendEvent>,
         families: Option<Families>,
+        clock: Arc<dyn Clock>,
     ) -> Self {
         let config = SessionConfig::from(&settings).with_full_theme(&settings.theme);
-        let session = Session::new(store, config, Arc::new(SystemClock));
+        let session = Session::new(store, config, clock);
         Self {
             settings,
             session,
@@ -644,6 +648,14 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     for action in std::mem::take(&mut app.later) {
         app.dispatch(action);
         changed = true;
+    }
+
+    if app.session.next_change() == Some(Duration::ZERO) {
+        app.dispatch(Action::TimePassed);
+        changed = true;
+    }
+    if let Some(time) = app.session.next_change() {
+        tx.wake_after_key(TIME, time);
     }
 
     let asked = std::mem::take(&mut app.asked);

@@ -734,6 +734,40 @@ fn ctrl_clicks_and_drags_select_messages() {
 }
 
 #[test]
+fn a_status_goes_away() {
+    let mut h = Harness::new();
+    assert_eq!(h.session.next_change(), None);
+    h.session.set_status("Copied", false);
+    assert_eq!(h.session.next_change(), Some(Duration::from_secs(5)));
+    h.wait(Duration::from_secs(4));
+    assert_eq!(h.session.next_change(), Some(Duration::from_secs(1)));
+    // Each has its own time
+    h.session.set_status("Pasted", false);
+    h.wait(Duration::from_secs(4));
+    assert_eq!(h.session.status.as_ref().unwrap().text, "Pasted");
+    // What was asked once still waits for the answer
+    let confirm = Action::Confirm {
+        key: "leave".to_owned(),
+        action: Box::new(Action::Disarm),
+    };
+    h.act(confirm);
+    h.wait(Duration::from_secs(1));
+    assert!(h.session.status.is_none());
+    assert_eq!(h.session.armed.as_deref(), Some("leave"));
+    assert_eq!(h.session.next_change(), None);
+}
+
+#[test]
+fn a_status_stays_as_long_as_the_theme_says() {
+    let mut h = Harness::new();
+    let mut theme = Theme::default();
+    theme.panels.status_time = Duration::from_millis(1500);
+    h.session
+        .tell_theme(&Change::Theme(Box::new(theme), Vec::new()));
+    assert_eq!(h.session.next_change(), Some(Duration::from_millis(1500)));
+}
+
+#[test]
 fn the_status_bar_tells_what_became_of_the_theme() {
     let mut h = Harness::new();
     let mut told = |change| {

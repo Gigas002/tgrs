@@ -44,6 +44,9 @@ size = 180                            # introQrMaxSize
 margin = 12                           # introQrBackgroundSkip
 radius = 8                            # introQrBackgroundRadius
 
+[panels.status]
+seconds = 1.5                         # Ui::Toast::kDefaultDuration
+
 [motion]
 pages = "slide"                       # Ui::SlideAnimation (intro_step.cpp)
 spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.style)
