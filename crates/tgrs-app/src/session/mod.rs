@@ -1848,6 +1848,7 @@ impl Session {
                 }
                 self.auth.details = details;
             }
+            BackendEvent::SignInNeeded(details) => self.auth.details = details,
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
                     self.refresh_sidebar(fx);

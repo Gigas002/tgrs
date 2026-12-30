@@ -616,6 +616,8 @@ pub enum BackendEvent {
     AuthError(String),
     /// What the backend knows for the step it asks for next.
     AuthDetails(LoginDetails),
+    /// Somebody has to sign in, though Telegram isn't reached yet; what is known until then.
+    SignInNeeded(LoginDetails),
     /// Shared [`tgrs_client::store::Store`] changed; selectively refresh sidebar and/or timeline.
     StoreUpdated {
         /// Sidebar chat list changed.

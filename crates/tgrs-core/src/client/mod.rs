@@ -262,6 +262,9 @@ pub trait Authenticator {
     fn can_answer(&self) -> bool {
         true
     }
+    /// The database holds no session, so somebody has to sign in. Told before Telegram is
+    /// reached, with what is known until then.
+    fn sign_in_needed(&mut self, _details: LoginDetails) {}
     /// How to log in.
     fn login(&mut self) -> Login;
     /// The code Telegram sent.

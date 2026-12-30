@@ -38,6 +38,18 @@ fn the_connection_is_there_once_telegram_answers() {
 }
 
 #[test]
+fn signing_in_is_needed_before_telegram_answers() {
+    let (mut auth, mut events) = authenticator();
+    let details = LoginDetails {
+        leaves_qr: true,
+        ..Default::default()
+    };
+    auth.sign_in_needed(details.clone());
+    assert_eq!(events.try_recv(), Ok(BackendEvent::SignInNeeded(details)));
+    assert!(events.try_recv().is_err(), "nothing about the connection");
+}
+
+#[test]
 fn quitting_ends_the_wait_for_a_network() {
     let (mut auth, _events) = authenticator();
     auth.quitting.store(true, Ordering::Relaxed);

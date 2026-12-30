@@ -46,6 +46,7 @@ struct ScriptedAuth {
     errors: Vec<String>,
     detours: Vec<Detour>,
     told: Vec<LoginDetails>,
+    needed: Vec<LoginDetails>,
     /// How often it waits for Telegram to be reached.
     patience: usize,
     /// What it switches on when its patience ends.
@@ -64,6 +65,7 @@ impl ScriptedAuth {
             errors: Vec::new(),
             detours: Vec::new(),
             told: Vec::new(),
+            needed: Vec::new(),
             patience: 0,
             network: None,
         }
@@ -78,6 +80,9 @@ impl ScriptedAuth {
 }
 
 impl Authenticator for ScriptedAuth {
+    fn sign_in_needed(&mut self, details: LoginDetails) {
+        self.needed.push(details);
+    }
     fn login(&mut self) -> Login {
         self.login.clone()
     }
@@ -854,6 +859,28 @@ async fn signing_in_waits_for_a_network() {
     assert_eq!(auth.errors, ["NETWORK_OFFLINE"; 6]);
     let paused: Duration = clock.0.lock().unwrap().iter().sum();
     assert_eq!(paused, Duration::from_secs(1 + 2 + 4 + 8 + 8 + 8));
+}
+
+#[tokio::test]
+async fn who_has_to_sign_in_hears_it_without_a_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut client, transport) = live_client(dir.path(), RequestScheduler::new());
+    transport.state().offline = true;
+    let mut auth = ScriptedAuth::phone("+15551234567", "12345");
+    client.authorize(&mut auth).await;
+    assert!(auth.told.is_empty(), "Telegram wasn't reached");
+    assert_eq!(auth.needed.len(), 1);
+    assert!(auth.needed[0].leaves_qr);
+
+    // Signed in: nothing has to be done the next time, whether there is a network or not
+    transport.state().offline = false;
+    client.authorize(&mut auth).await;
+    assert!(client.is_authorized());
+    transport.state().offline = true;
+    let mut next = ScriptedAuth::phone("", "");
+    client.authorize(&mut next).await;
+    assert!(next.needed.is_empty());
+    assert_eq!(next.errors, ["NETWORK_OFFLINE"]);
 }
 
 #[tokio::test]

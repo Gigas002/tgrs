@@ -246,6 +246,10 @@ impl Authenticator for ChannelAuthenticator {
         }
     }
 
+    fn sign_in_needed(&mut self, details: LoginDetails) {
+        let _ = self.ev_tx.send(BackendEvent::SignInNeeded(details));
+    }
+
     fn unreachable(&mut self, message: &str) -> bool {
         tracing::warn!("can't reach Telegram: {message}");
         self.connection_is(ConnectionState::WaitingForNetwork);

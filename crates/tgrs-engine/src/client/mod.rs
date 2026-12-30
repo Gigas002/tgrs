@@ -497,6 +497,9 @@ impl Client {
         };
 
         let key = existing_key.as_deref().map(Vec::as_slice);
+        if key.is_none() {
+            auth.sign_in_needed(self.login_details(None));
+        }
         let Some(mut challenge) = self.first_challenge(home_dc, key, auth).await else {
             return;
         };
