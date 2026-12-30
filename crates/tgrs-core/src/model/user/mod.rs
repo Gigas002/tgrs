@@ -1,7 +1,9 @@
 //! Backend-neutral user and presence types.
 
-use super::{MediaFile, message::format_timestamp};
+use jiff::{civil::Date, tz::TimeZone};
 use tgrs_i18n::t;
+
+use super::{MediaFile, message::format_timestamp_at};
 
 /// Online / last-seen presence for a Telegram user.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -33,12 +35,13 @@ impl UserStatusKind {
         matches!(self, Self::Online { .. })
     }
 
-    /// Human-readable status text (e.g. `online`, `recently`, or formatted timestamp).
-    pub fn status_text(self) -> String {
+    /// Human-readable status text (e.g. `online`, `recently`, or formatted timestamp)
+    /// as seen on `today` in `tz`.
+    pub fn status_text_at(self, today: Date, tz: &TimeZone) -> String {
         match self {
             Self::Empty => String::new(),
             Self::Online { .. } => t!("status-online").to_owned(),
-            Self::Offline { was_online } => format_timestamp(was_online),
+            Self::Offline { was_online } => format_timestamp_at(was_online, today, tz),
             Self::Recently => t!("status-recently").to_owned(),
             Self::LastWeek => t!("status-within-a-week").to_owned(),
             Self::LastMonth => t!("status-within-a-month").to_owned(),

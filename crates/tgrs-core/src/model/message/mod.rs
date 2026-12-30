@@ -6,24 +6,20 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
-/// A unix timestamp in the system's time zone.
-pub fn local_time(timestamp: i32) -> ZonedDateTime {
+/// Converts a unix timestamp into `tz` without consulting any system clock.
+pub fn time_in_zone(timestamp: i32, tz: &TimeZone) -> ZonedDateTime {
     Timestamp::from_second(i64::from(timestamp))
         .unwrap_or(Timestamp::UNIX_EPOCH)
-        .to_zoned_datetime(TimeZone::system())
+        .to_zoned_datetime(tz.clone())
 }
 
-/// Today's date in the system's time zone.
-fn today() -> Date {
-    ZonedDateTime::now().date()
+/// Formats a unix timestamp for display in `tz` as seen on `today`:
+/// `HH:MM` today, `Yesterday HH:MM`, otherwise the date.
+pub fn format_timestamp_at(timestamp: i32, today: Date, tz: &TimeZone) -> String {
+    format_timestamp_on(&time_in_zone(timestamp, tz), today)
 }
 
-/// Formats a unix timestamp for display: `HH:MM` today, `Yesterday HH:MM`, otherwise the date.
-pub fn format_timestamp(timestamp: i32) -> String {
-    format_timestamp_on(&local_time(timestamp), today())
-}
-
-/// [`format_timestamp`] as seen on `today`.
+/// [`format_timestamp_at`] for an already-converted [`ZonedDateTime`].
 pub fn format_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
     let format = if time.date() == today {
         "%H:%M"
@@ -38,13 +34,13 @@ pub fn format_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
     time.strftime(format).to_string()
 }
 
-/// Formats a unix timestamp for a list row, where columns are scarce:
+/// Formats a unix timestamp for a list row in `tz` as seen on `today`:
 /// `HH:MM` today, the weekday within the last week, otherwise the date.
-pub fn format_short_timestamp(timestamp: i32) -> String {
-    format_short_timestamp_on(&local_time(timestamp), today())
+pub fn format_short_timestamp_at(timestamp: i32, today: Date, tz: &TimeZone) -> String {
+    format_short_timestamp_on(&time_in_zone(timestamp, tz), today)
 }
 
-/// [`format_short_timestamp`] as seen on `today`.
+/// [`format_short_timestamp_at`] for an already-converted [`ZonedDateTime`].
 pub fn format_short_timestamp_on(time: &ZonedDateTime, today: Date) -> String {
     let format = match time.date().duration_until(today).as_hours() / 24 {
         0 => "%H:%M",
@@ -323,10 +319,9 @@ pub struct MediaFile {
 }
 
 impl MediaFile {
-    /// The local path when the file is completely on disk.
+    /// The local path reported as completely downloaded (pure metadata; no filesystem IO).
     pub fn downloaded_path(&self) -> Option<&str> {
-        (self.is_downloaded && !self.local_path.is_empty() && Path::new(&self.local_path).is_file())
-            .then_some(self.local_path.as_str())
+        (self.is_downloaded && !self.local_path.is_empty()).then_some(self.local_path.as_str())
     }
 }
 
@@ -436,14 +431,15 @@ pub fn format_duration(secs: i32) -> String {
 /// Byte count with a binary unit, e.g. `1.5 MiB`.
 pub fn format_size(bytes: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut value = bytes.max(0) as f64;
+    let clamped = bytes.max(0);
+    let mut value = clamped as f64;
     let mut unit = 0;
     while value >= 1024.0 && unit < UNITS.len() - 1 {
         value /= 1024.0;
         unit += 1;
     }
     if unit == 0 {
-        format!("{bytes} B")
+        format!("{clamped} B")
     } else {
         format!("{value:.1} {}", UNITS[unit])
     }
@@ -551,6 +547,9 @@ impl SharedMediaFilter {
 
 /// `text` without line breaks and other runs of spaces, cut to `max_chars`.
 pub fn one_line(text: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
     let words: Vec<&str> = text.split_whitespace().collect();
     let line = words.join(" ");
     if line.chars().count() <= max_chars {
@@ -719,7 +718,10 @@ fn parse_iso_day_bounds(input: &str) -> Option<(i32, i32)> {
     let end = jiff::tz::Offset::UTC
         .to_timestamp(date.at(23, 59, 59, 0))
         .ok()?;
-    Some((start.as_second() as i32, end.as_second() as i32))
+    Some((
+        i32::try_from(start.as_second()).ok()?,
+        i32::try_from(end.as_second()).ok()?,
+    ))
 }
 
 /// One message hit returned by a cross-chat global message search.
@@ -1072,7 +1074,7 @@ impl MessageEntry {
             return text;
         }
         match self.content_type() {
-            MessageContentType::Media(media) => media.summary(),
+            MessageContentType::Media(media) => one_line(&media.summary(), max_chars),
             MessageContentType::Text => t!("message-empty").to_string(),
             MessageContentType::Other => t!("message-attachment").to_string(),
         }

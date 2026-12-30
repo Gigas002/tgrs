@@ -32,7 +32,7 @@ fn main() -> ExitCode {
         Ok(s) => s,
         Err(e) => {
             eprintln!("tgrs-gpui: {e}");
-            return ExitCode::FAILURE;
+            return ExitCode::from(2);
         }
     };
 

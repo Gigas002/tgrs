@@ -159,14 +159,22 @@ impl TelegramApp {
             );
         }
         if !d.lines.is_empty() {
-            body = body.child(div().flex().flex_col().gap(px(4.)).children(
-                d.lines.into_iter().map(|l| {
-                    div()
-                        .text_size(Size::small())
-                        .text_color(NightPalette::text_secondary())
-                        .child(l)
-                }),
-            ));
+            let mono = d.monospace_lines;
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(if mono { 0. } else { 4. }))
+                    .children(d.lines.into_iter().map(move |l| {
+                        let row = div().text_color(NightPalette::text_secondary());
+                        let row = if mono {
+                            row.face(Typeface::code())
+                        } else {
+                            row.text_size(Size::small())
+                        };
+                        row.child(l)
+                    })),
+            );
         }
         if let Some(input) = d.input {
             body = body

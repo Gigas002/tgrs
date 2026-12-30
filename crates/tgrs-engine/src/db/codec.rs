@@ -6,8 +6,9 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, EntityTarget, ForwardOrigin, LinkPreview, Media,
-    MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction, TdChatList, TdMessageReplyTo,
+    ChatPeerKind, ChatPosition, ChatRecord, EntityTarget, ForwardOrigin, InlineButton,
+    InlineButtonAction, LinkPreview, Media, MediaFile, MediaKind, MessageContact,
+    MessageContentType, MessageEntry, Reaction, ReplyMarkup, TdChatList, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender, TextLine, TextSpan, TextStyle,
     TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
@@ -511,6 +512,150 @@ impl From<StoredReaction> for Reaction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct StoredMessageContact {
+    pub phone_number: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub user_id: i64,
+}
+
+impl From<&MessageContact> for StoredMessageContact {
+    fn from(c: &MessageContact) -> Self {
+        Self {
+            phone_number: c.phone_number.clone(),
+            first_name: c.first_name.clone(),
+            last_name: c.last_name.clone(),
+            user_id: c.user_id,
+        }
+    }
+}
+
+impl From<StoredMessageContact> for MessageContact {
+    fn from(c: StoredMessageContact) -> Self {
+        Self {
+            phone_number: c.phone_number,
+            first_name: c.first_name,
+            last_name: c.last_name,
+            user_id: c.user_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) enum StoredInlineButtonAction {
+    Callback(Vec<u8>),
+    Url(String),
+    CopyText(String),
+    SwitchInline { query: String, same_peer: bool },
+}
+
+impl From<&InlineButtonAction> for StoredInlineButtonAction {
+    fn from(a: &InlineButtonAction) -> Self {
+        match a {
+            InlineButtonAction::Callback(data) => Self::Callback(data.clone()),
+            InlineButtonAction::Url(u) => Self::Url(u.clone()),
+            InlineButtonAction::CopyText(t) => Self::CopyText(t.clone()),
+            InlineButtonAction::SwitchInline { query, same_peer } => Self::SwitchInline {
+                query: query.clone(),
+                same_peer: *same_peer,
+            },
+        }
+    }
+}
+
+impl From<StoredInlineButtonAction> for InlineButtonAction {
+    fn from(a: StoredInlineButtonAction) -> Self {
+        match a {
+            StoredInlineButtonAction::Callback(data) => Self::Callback(data),
+            StoredInlineButtonAction::Url(u) => Self::Url(u),
+            StoredInlineButtonAction::CopyText(t) => Self::CopyText(t),
+            StoredInlineButtonAction::SwitchInline { query, same_peer } => {
+                Self::SwitchInline { query, same_peer }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct StoredInlineButton {
+    pub text: String,
+    pub action: StoredInlineButtonAction,
+}
+
+impl From<&InlineButton> for StoredInlineButton {
+    fn from(b: &InlineButton) -> Self {
+        Self {
+            text: b.text.clone(),
+            action: (&b.action).into(),
+        }
+    }
+}
+
+impl From<StoredInlineButton> for InlineButton {
+    fn from(b: StoredInlineButton) -> Self {
+        Self {
+            text: b.text,
+            action: b.action.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) enum StoredReplyMarkup {
+    Inline(Vec<Vec<StoredInlineButton>>),
+    Reply {
+        rows: Vec<Vec<String>>,
+        one_time: bool,
+        placeholder: String,
+    },
+    Remove,
+}
+
+impl From<&ReplyMarkup> for StoredReplyMarkup {
+    fn from(m: &ReplyMarkup) -> Self {
+        match m {
+            ReplyMarkup::InlineKeyboard(rows) => Self::Inline(
+                rows.iter()
+                    .map(|row| row.iter().map(Into::into).collect())
+                    .collect(),
+            ),
+            ReplyMarkup::ReplyKeyboard {
+                rows,
+                one_time,
+                placeholder,
+            } => Self::Reply {
+                rows: rows.clone(),
+                one_time: *one_time,
+                placeholder: placeholder.clone(),
+            },
+            ReplyMarkup::RemoveKeyboard => Self::Remove,
+        }
+    }
+}
+
+impl From<StoredReplyMarkup> for ReplyMarkup {
+    fn from(m: StoredReplyMarkup) -> Self {
+        match m {
+            StoredReplyMarkup::Inline(rows) => Self::InlineKeyboard(
+                rows.into_iter()
+                    .map(|row| row.into_iter().map(Into::into).collect())
+                    .collect(),
+            ),
+            StoredReplyMarkup::Reply {
+                rows,
+                one_time,
+                placeholder,
+            } => Self::ReplyKeyboard {
+                rows,
+                one_time,
+                placeholder,
+            },
+            StoredReplyMarkup::Remove => Self::RemoveKeyboard,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct StoredMessage {
     pub id: i64,
     pub sender: StoredSender,
@@ -528,6 +673,10 @@ pub(crate) struct StoredMessage {
     pub expires_at: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media_album_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<StoredMessageContact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_markup: Option<StoredReplyMarkup>,
 }
 
 impl From<&MessageEntry> for StoredMessage {
@@ -556,6 +705,8 @@ impl From<&MessageEntry> for StoredMessage {
             can_be_forwarded: m.can_be_forwarded(),
             expires_at: m.expires_at(),
             media_album_id: m.media_album_id(),
+            contact: m.contact().map(Into::into),
+            reply_markup: m.reply_markup().map(Into::into),
         }
     }
 }
@@ -588,6 +739,8 @@ impl From<StoredMessage> for MessageEntry {
         .with_forward_origin(m.forward_origin.map(Into::into))
         .with_expires_at(m.expires_at)
         .with_media_album_id(m.media_album_id)
+        .with_contact(m.contact.map(Into::into))
+        .with_reply_markup(m.reply_markup.map(Into::into))
     }
 }
 

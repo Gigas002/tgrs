@@ -99,3 +99,33 @@ fn qr_refresh_does_not_kick_user_off_phone_entry() {
     assert_eq!(s.step(), AuthStep::Phone);
     assert_eq!(s.input, "+1555");
 }
+
+#[test]
+fn password_preserves_spaces_and_auth_debug_redacts_secrets() {
+    let s = state(AuthPrompt::Password, "  my pass  ", "");
+    assert_eq!(s.answer(), Some(AuthAnswer::Text("  my pass  ".into())));
+
+    let state_dbg = format!("{s:?}");
+    assert!(
+        !state_dbg.contains("my pass"),
+        "leaked password: {state_dbg}"
+    );
+
+    let ans_dbg = format!("{:?}", AuthAnswer::Text("top-secret-code".into()));
+    assert!(
+        !ans_dbg.contains("top-secret-code"),
+        "leaked answer: {ans_dbg}"
+    );
+
+    let qr_dbg = format!(
+        "{:?}",
+        AuthPrompt::QrCode {
+            link: "tg://login?token=SECRET_QR_TOKEN".into(),
+            qr_png: vec![1, 2, 3],
+        }
+    );
+    assert!(
+        !qr_dbg.contains("SECRET_QR_TOKEN"),
+        "leaked QR token: {qr_dbg}"
+    );
+}

@@ -31,7 +31,7 @@ pub enum AuthStep {
 }
 
 /// The sign-in screen's state.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AuthState {
     /// The step the backend last asked for.
     pub prompt: AuthPrompt,
@@ -57,6 +57,23 @@ pub struct AuthState {
     pub details: LoginDetails,
     /// How often a step was asked for: the same one may be asked for again.
     pub asked: u32,
+}
+
+impl std::fmt::Debug for AuthState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthState")
+            .field("prompt", &self.prompt)
+            .field("override_step", &self.override_step)
+            .field("welcome_dismissed", &self.welcome_dismissed)
+            .field("input", &"<redacted>")
+            .field("secondary", &"<redacted>")
+            .field("last_phone", &"<redacted>")
+            .field("country_iso2", &self.country_iso2)
+            .field("country_picker_open", &self.country_picker_open)
+            .field("error", &self.error)
+            .field("asked", &self.asked)
+            .finish()
+    }
 }
 
 impl Default for AuthState {
@@ -258,27 +275,35 @@ impl AuthState {
         self.sync_country_from_input();
     }
 
-    /// The answer to the current step from the typed fields (trimmed); `None` when the step
+    /// The answer to the current step from the typed fields; `None` when the step
     /// takes no typed answer or the main field is blank.
+    ///
+    /// Passwords are kept verbatim (leading/trailing spaces may be intentional).
     pub fn answer(&self) -> Option<AuthAnswer> {
-        if self.step() == AuthStep::Phone {
-            return normalized_phone(&self.input).map(AuthAnswer::Phone);
-        }
-        let primary = self.input.trim().to_owned();
-        let secondary = self.secondary.trim().to_owned();
-        if primary.is_empty() {
-            return None;
-        }
         match self.step() {
-            AuthStep::Registration => Some(AuthAnswer::Registration(primary, secondary)),
-            AuthStep::Code | AuthStep::EmailAddress | AuthStep::EmailCode | AuthStep::Password => {
-                Some(AuthAnswer::Text(primary))
+            AuthStep::Phone => normalized_phone(&self.input).map(AuthAnswer::Phone),
+            AuthStep::Password => {
+                (!self.input.is_empty()).then(|| AuthAnswer::Text(self.input.clone()))
             }
-            AuthStep::Connecting
-            | AuthStep::Welcome
-            | AuthStep::Phone
-            | AuthStep::Qr
-            | AuthStep::Ready => None,
+            step => {
+                let primary = self.input.trim().to_owned();
+                let secondary = self.secondary.trim().to_owned();
+                if primary.is_empty() {
+                    return None;
+                }
+                match step {
+                    AuthStep::Registration => Some(AuthAnswer::Registration(primary, secondary)),
+                    AuthStep::Code | AuthStep::EmailAddress | AuthStep::EmailCode => {
+                        Some(AuthAnswer::Text(primary))
+                    }
+                    AuthStep::Connecting
+                    | AuthStep::Welcome
+                    | AuthStep::Phone
+                    | AuthStep::Qr
+                    | AuthStep::Password
+                    | AuthStep::Ready => None,
+                }
+            }
         }
     }
 }

@@ -92,6 +92,21 @@ impl MemoryStorage {
         inner.topics.retain(|&(cid, _), _| cid != chat_id);
         inner.messages.retain(|&(cid, _), _| cid != chat_id);
         inner.gaps.retain(|g| g.chat_id != chat_id);
+        inner.send_queue.retain(|_, q| q.chat_id != chat_id);
+        Ok(())
+    }
+
+    pub(crate) fn wipe_all(&self) -> Result<(), DbError> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.auth_keys.clear();
+        inner.chats.clear();
+        inner.users.clear();
+        inner.topics.clear();
+        inner.messages.clear();
+        inner.gaps.clear();
+        inner.send_queue.clear();
+        inner.files.clear();
+        inner.meta.clear();
         Ok(())
     }
 
@@ -249,6 +264,9 @@ impl MemoryStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let needle = query.to_lowercase();
         let inner = self.inner.lock().unwrap();
         let mut out = Vec::new();

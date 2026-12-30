@@ -332,7 +332,7 @@ impl UpdateApplier {
                 (false, false, *st)
             } else if pts <= st.pts {
                 (true, false, *st)
-            } else if pts == st.pts + count {
+            } else if st.pts.checked_add(count) == Some(pts) {
                 st.pts = pts;
                 (false, false, *st)
             } else {

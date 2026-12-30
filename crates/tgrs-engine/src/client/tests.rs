@@ -893,3 +893,177 @@ async fn edit_message_preserves_media_attachment_and_parses_markdown_caption() {
             .any(|s| { s.text == "new" && s.style == tgrs_core::model::TextStyle::BOLD })
     );
 }
+
+#[tokio::test]
+async fn send_message_preserves_reply_quote_and_avoids_local_id_collision_after_hydrate() {
+    use tgrs_core::model::{LinkPreviewOptions, TdMessageReplyTo, TextQuote};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let transport = Arc::new(FakeTransport::new());
+    let client = Client::with_components(
+        store,
+        test_params(dir.path(), ""),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::new(),
+    );
+
+    // Pre-seed an existing failed send at local_id = -1 (simulating restart).
+    db.enqueue_send(&QueuedSend {
+        local_id: -1,
+        chat_id: 10,
+        topic_id: None,
+        reply_to: None,
+        reply_quote: None,
+        link_preview: Default::default(),
+        silent: false,
+        text: "earlier failed".into(),
+        state: SendQueueState::Failed,
+        error: "offline".into(),
+        created_at: 1_700_000_000,
+        attempts: 1,
+    })
+    .await
+    .unwrap();
+    client.hydrate_from_db().await.unwrap();
+
+    // 1. Online send preserves reply_quote through QueuedSend -> dispatch_queued_send.
+    let sent = client
+        .requests()
+        .send_message(
+            Destination {
+                chat_id: 10,
+                reply_to: Some(5),
+                reply_quote: Some(TextQuote {
+                    text: "quoted snippet".into(),
+                    position: 3,
+                }),
+                link_preview: LinkPreviewOptions {
+                    is_disabled: true,
+                    show_above_text: true,
+                    prefer_small_media: false,
+                },
+                ..Destination::default()
+            },
+            "replying".into(),
+        )
+        .await
+        .unwrap();
+    match sent.reply_to() {
+        Some(TdMessageReplyTo::Message(r)) => {
+            assert_eq!(r.quote.as_deref(), Some("quoted snippet"));
+        }
+        other => panic!("expected reply_to with quote, got {other:?}"),
+    }
+
+    // 2. A new failed send must not overwrite the pre-existing local_id = -1 row.
+    transport.state().next_send_error = Some(ClientError::new(400, "MESSAGE_TOO_LONG"));
+    let _ = client
+        .requests()
+        .send_message(
+            Destination {
+                chat_id: 10,
+                ..Destination::default()
+            },
+            "second failed".into(),
+        )
+        .await;
+    let queue = db.load_send_queue().await.unwrap();
+    assert_eq!(queue.len(), 2, "must preserve both failed sends: {queue:?}");
+}
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn log_out_wipes_all_local_db_tables_cached_files_and_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let db = EngineDb::open_sqlite(dir.path().join("engine.db")).unwrap();
+    let transport = Arc::new(FakeTransport::new());
+    let mut client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), "secret-key"),
+        db.clone(),
+        transport.clone(),
+        RequestScheduler::new(),
+    );
+
+    // Seed auth key, user, chat, message, send_queue, cached file on disk, and Store.
+    db.save_auth_key(2, "secret-key", &[0x55; 256], 1_700_000_000)
+        .await
+        .unwrap();
+    db.save_me_id(42).await.unwrap();
+    let user = tgrs_core::model::UserRecord {
+        id: 42,
+        first_name: "Alice".into(),
+        ..Default::default()
+    };
+    db.upsert_user(&user, 1_700_000_000).await.unwrap();
+    let chat = ChatRecord {
+        id: 10,
+        title: "Private".into(),
+        peer: ChatPeerKind::Private { user_id: 42 },
+        ..Default::default()
+    };
+    db.upsert_chat(&chat, 1_700_000_000).await.unwrap();
+    db.upsert_messages(
+        10,
+        None,
+        &[MessageEntry::plain(
+            1,
+            TdMessageSender::User(42),
+            "confidential",
+            1_700_000_000,
+        )],
+    )
+    .await
+    .unwrap();
+    db.enqueue_send(&QueuedSend {
+        local_id: -1,
+        chat_id: 10,
+        topic_id: None,
+        reply_to: None,
+        reply_quote: None,
+        link_preview: Default::default(),
+        silent: false,
+        text: "pending secret".into(),
+        state: SendQueueState::Pending,
+        error: String::new(),
+        created_at: 1_700_000_000,
+        attempts: 0,
+    })
+    .await
+    .unwrap();
+    let cached_file = dir.path().join("files/file_7.bin");
+    std::fs::create_dir_all(cached_file.parent().unwrap()).unwrap();
+    std::fs::write(&cached_file, b"cached photo bytes").unwrap();
+    db.upsert_file(&crate::db::CachedFileRecord {
+        file_id: 7,
+        chat_id: 10,
+        local_path: cached_file.to_string_lossy().into_owned(),
+        size: 18,
+        downloaded_size: 18,
+        completed: true,
+        last_accessed: 1_700_000_000,
+    })
+    .await
+    .unwrap();
+    client.hydrate_from_db().await.unwrap();
+    assert_eq!(store.me(), 42);
+    assert!(!store.chats().is_empty());
+
+    client.log_out().await;
+
+    assert!(db.list_auth_key_dcs().await.unwrap().is_empty());
+    assert!(db.load_chats().await.unwrap().is_empty());
+    assert!(db.load_users().await.unwrap().is_empty());
+    assert!(db.load_messages(10, None, 0, 10).await.unwrap().is_empty());
+    assert!(db.load_send_queue().await.unwrap().is_empty());
+    assert!(db.load_all_files().await.unwrap().is_empty());
+    assert_eq!(db.load_me_id().await.unwrap(), 0);
+    assert!(!cached_file.exists(), "cached media file must be deleted");
+    assert_eq!(store.me(), 0);
+    assert!(store.chats().is_empty());
+    assert!(store.users().is_empty());
+}

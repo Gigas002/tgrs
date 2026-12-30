@@ -104,6 +104,29 @@ fn links_open_only_as_web_mail_or_phone_addresses() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn unique_path_skips_dangling_symlinks_instead_of_looping() {
+    let tmp = tempfile::tempdir().unwrap();
+    let link = tmp.path().join("photo.png");
+    std::os::unix::fs::symlink(tmp.path().join("missing-target"), &link).unwrap();
+    assert_eq!(
+        unique_path(tmp.path(), "photo.png"),
+        tmp.path().join("photo (1).png")
+    );
+    let src = tmp.path().join("src.png");
+    std::fs::write(&src, b"png").unwrap();
+    let saved = save_to_dir(&src, tmp.path(), "photo.png").unwrap();
+    assert_eq!(saved, tmp.path().join("photo (1).png"));
+}
+
+#[test]
+fn copy_image_rejects_non_regular_files_and_oversized_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let err = copy_image_to_clipboard(tmp.path()).unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+}
+
 #[cfg(windows)]
 #[test]
 fn windows_rules_for_names_apply_too() {

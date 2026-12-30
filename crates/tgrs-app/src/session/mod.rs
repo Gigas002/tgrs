@@ -27,7 +27,7 @@ use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
     ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
     SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
-    format_timestamp, one_line, parse_username,
+    format_short_timestamp_at, format_timestamp_at, one_line, parse_username, time_in_zone,
 };
 
 use self::{
@@ -37,7 +37,7 @@ use self::{
     overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
     sidebar::SidebarState,
     text_selection::TextSelection,
-    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label},
+    timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
     view_model::layout::{NarrowPane, PanelLayout},
 };
 use crate::{
@@ -70,12 +70,36 @@ pub fn invalid_username() -> &'static str {
 /// Characters of a message quoted in the reply bar.
 const REPLY_SNIPPET: usize = 64;
 
+/// Resolves a numeric user id, username, or display name substring against cached users.
+fn resolve_sender_hint_in_store(store: &Store, hint: &str) -> Option<i64> {
+    if let Ok(id) = hint.parse::<i64>() {
+        return Some(id);
+    }
+    let needle = hint.to_ascii_lowercase();
+    let users = store.users();
+    for user in users.values() {
+        if user
+            .active_usernames
+            .iter()
+            .any(|u| u.eq_ignore_ascii_case(&needle))
+            || user.full_name().to_ascii_lowercase().contains(&needle)
+        {
+            return Some(user.id);
+        }
+    }
+    None
+}
+
 /// The current time, injected so the session runs in tests without a clock.
 pub trait Clock: Send + Sync {
     /// Seconds since the Unix epoch.
     fn now_unix(&self) -> i64;
     /// The monotonic time, for how long ago someone started typing.
     fn now_instant(&self) -> std::time::Instant;
+    /// Time zone used when formatting timestamps for display.
+    fn time_zone(&self) -> jiff::tz::TimeZone {
+        jiff::tz::TimeZone::UTC
+    }
 }
 
 /// The system clock.
@@ -89,6 +113,10 @@ impl Clock for SystemClock {
 
     fn now_instant(&self) -> std::time::Instant {
         std::time::Instant::now()
+    }
+
+    fn time_zone(&self) -> jiff::tz::TimeZone {
+        jiff::tz::TimeZone::system()
     }
 }
 
@@ -753,6 +781,22 @@ impl std::fmt::Debug for Session {
 }
 
 impl Session {
+    pub(crate) fn today(&self) -> jiff::civil::Date {
+        time_in_zone(self.clock.now_unix() as i32, &self.clock.time_zone()).date()
+    }
+
+    pub(crate) fn local_time(&self, timestamp: i32) -> jiff::ZonedDateTime {
+        time_in_zone(timestamp, &self.clock.time_zone())
+    }
+
+    pub(crate) fn format_timestamp(&self, timestamp: i32) -> String {
+        format_timestamp_at(timestamp, self.today(), &self.clock.time_zone())
+    }
+
+    pub(crate) fn format_short_timestamp(&self, timestamp: i32) -> String {
+        format_short_timestamp_at(timestamp, self.today(), &self.clock.time_zone())
+    }
+
     /// A session over `store`, before sign-in.
     pub fn new(store: Arc<Store>, config: SessionConfig, clock: Arc<dyn Clock>) -> Self {
         Self {
@@ -796,9 +840,18 @@ impl Session {
         if self.composer.autocomplete_dismissed || self.composer.inline_query.is_some() {
             return None;
         }
-        let users_guard = self.store.users();
-        let users: Vec<&tgrs_core::model::UserRecord> = users_guard.values().collect();
-        composer::autocomplete::suggestions(&self.composer.text, &users, &self.timeline.messages)
+        let trigger = composer::autocomplete::detect_trigger(&self.composer.text)?;
+        if trigger.kind == composer::autocomplete::TriggerKind::Mention {
+            let users_guard = self.store.users();
+            let users: Vec<&tgrs_core::model::UserRecord> = users_guard.values().collect();
+            composer::autocomplete::suggestions(
+                &self.composer.text,
+                &users,
+                &self.timeline.messages,
+            )
+        } else {
+            composer::autocomplete::suggestions(&self.composer.text, &[], &self.timeline.messages)
+        }
     }
 
     /// What to do with the chat at `index` of the chat list in view, as
@@ -1082,6 +1135,11 @@ impl Session {
                 self.composer.reset_for_chat(draft.clone());
                 fx.set_input(Input::Composer, draft);
                 self.timeline.clear_for_chat_switch();
+                self.pending_replace_media = None;
+                #[cfg(feature = "bot-keyboards")]
+                {
+                    self.dismissed_reply_keyboard_msg = None;
+                }
                 fx.timeline = Some(TimelineChange::Reset { len: 0 });
                 if matches!(self.overlay, Overlay::Topics) {
                     self.overlay = Overlay::None;
@@ -1238,7 +1296,7 @@ impl Session {
             } => {
                 self.menu = None;
                 self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
-                    let text = m.message_content_to_string();
+                    let text = crate::session::view_model::message::text_vm(m).text;
                     TextSelection::press(message_id, text, at, clicks)
                 });
             }
@@ -1752,7 +1810,21 @@ impl Session {
                 self.overlay = Overlay::None;
                 self.menu = None;
                 self.auth = AuthState::default();
+                self.timeline.clear_for_chat_switch();
+                self.sidebar = SidebarState::default();
+                self.composer = ComposerState::default();
+                self.media = MediaState::default();
+                self.pending_replace_media = None;
+                self.unread = 0;
+                #[cfg(feature = "scheduled-messages")]
+                self.stashed.clear();
+                #[cfg(feature = "bot-keyboards")]
+                {
+                    self.dismissed_reply_keyboard_msg = None;
+                }
                 self.connection_state = tgrs_client::ConnectionState::Connected;
+                fx.timeline = Some(TimelineChange::Reset { len: 0 });
+                fx.media_evicted = true;
                 self.set_status(t!("account-signed-out"), false);
             }
             BackendEvent::FilesPicked(paths) => {
@@ -2167,12 +2239,14 @@ impl Session {
 
     /// Re-reads the open chat's messages and fetches the newest ones' previews.
     fn refresh_timeline(&mut self, fx: &mut Effects) {
+        let tz = self.clock.time_zone();
         let layout = RowLayout {
-            today: day_label(self.clock.now_unix() as i32),
+            today: day_label_in_zone(self.clock.now_unix() as i32, &tz),
             me: self.store.me(),
             last_read_inbox: self.store.open_chat_last_read_inbox(),
             today_text: t!("notice-today").to_owned(),
             group_gap: self.config.group_gap,
+            tz: Some(tz),
         };
         let messages = self.store.ordered_messages_snapshot();
         #[cfg(feature = "sponsored-messages")]
@@ -2307,6 +2381,11 @@ impl Session {
         fx.set_input(Input::Composer, draft);
         self.timeline.clear_for_chat_switch();
         self.menu = None;
+        self.pending_replace_media = None;
+        #[cfg(feature = "bot-keyboards")]
+        {
+            self.dismissed_reply_keyboard_msg = None;
+        }
         self.sidebar.forum_chat_id = self.store.is_forum(chat_id).then_some(chat_id);
         let max = if self.config.low_memory {
             MAX_FILES_LOW_MEMORY
@@ -2398,7 +2477,8 @@ impl Session {
                 self.timeline.revealed_spoilers.insert(id);
                 return;
             }
-            if let Some(target) = msg.entity_at_byte(at) {
+            if let Some(target) = crate::session::view_model::message::body_entity_at_byte(msg, at)
+            {
                 self.activate_entity(target, fx);
             }
         }
@@ -2435,7 +2515,7 @@ impl Session {
                 fx.focus = Some(Input::Composer);
             }
             EntityTarget::FormattedDate(ts) => {
-                self.set_status(format_timestamp(ts), false);
+                self.set_status(self.format_timestamp(ts), false);
             }
         }
     }
@@ -3116,9 +3196,10 @@ impl Session {
             }
             #[cfg(feature = "extended-profile")]
             Open::ProfileQr(target_chat_id) => {
+                let tz = self.clock.time_zone();
                 let link = self
                     .store
-                    .profile(target_chat_id)
+                    .profile(target_chat_id, self.today(), &tz)
                     .and_then(|p| p.usernames.first().cloned())
                     .map(|u| format!("https://t.me/{u}"))
                     .unwrap_or_else(|| format!("tg://user?id={target_chat_id}"));
@@ -3143,9 +3224,10 @@ impl Session {
             }
             #[cfg(feature = "extended-profile")]
             Open::ExtendedProfileEditor => {
+                let tz = self.clock.time_zone();
                 let current = self
                     .store
-                    .profile(self.store.me())
+                    .profile(self.store.me(), self.today(), &tz)
                     .and_then(|p| p.birthdate)
                     .unwrap_or_default();
                 fx.set_input(Input::Overlay, current.clone());
@@ -3195,7 +3277,13 @@ impl Session {
     }
 
     fn dismiss(&mut self, fx: &mut Effects) {
+        self.pending_replace_media = None;
         if self.menu.take().is_some() {
+        } else if self.auth.country_picker_open {
+            self.auth.country_picker_open = false;
+            self.auth.country_query.clear();
+        } else if !self.overlay.is_none() {
+            self.overlay = Overlay::None;
         } else if self.composer.picker.open {
             self.composer.picker.open = false;
         } else if self.composer_autocomplete().is_some() {
@@ -3207,8 +3295,6 @@ impl Session {
             self.timeline.selected.clear();
         } else if self.composer.reply_to.is_some() || self.composer.editing.is_some() {
             self.update_into(Action::CancelReplyEdit, fx);
-        } else if !self.overlay.is_none() {
-            self.overlay = Overlay::None;
         } else if self.sidebar.forum_chat_id.take().is_some() {
         }
     }
@@ -3222,25 +3308,6 @@ impl Session {
         fx.focus = more.focus.or(fx.focus);
         fx.media_evicted |= more.media_evicted;
         fx.quit |= more.quit;
-    }
-
-    fn resolve_sender_hint(&self, hint: &str) -> Option<i64> {
-        if let Ok(id) = hint.parse::<i64>() {
-            return Some(id);
-        }
-        let needle = hint.to_ascii_lowercase();
-        let users = self.store.users();
-        for user in users.values() {
-            if user
-                .active_usernames
-                .iter()
-                .any(|u| u.eq_ignore_ascii_case(&needle))
-                || user.full_name().to_ascii_lowercase().contains(&needle)
-            {
-                return Some(user.id);
-            }
-        }
-        None
     }
 
     fn submit_overlay(&mut self, fx: &mut Effects) {
@@ -3263,10 +3330,17 @@ impl Session {
                 let sender_hint = from_hint;
                 let can_run = !clean_q.is_empty() || !effective.is_empty() || sender_hint.is_some();
                 if can_run {
-                    *results = Search::Searching;
                     let resolved_sender = sender_hint
                         .as_deref()
-                        .and_then(|hint| self.resolve_sender_hint(hint));
+                        .and_then(|hint| resolve_sender_hint_in_store(&self.store, hint));
+                    if let Some(hint) = sender_hint.as_deref()
+                        && resolved_sender.is_none()
+                    {
+                        let msg = format!("Unknown sender `{hint}`");
+                        self.set_status(msg, true);
+                        return;
+                    }
+                    *results = Search::Searching;
                     if let Some(sid) = resolved_sender {
                         effective.sender_id = Some(sid);
                     }
@@ -3316,7 +3390,10 @@ impl Session {
                     self.send_report(option_id, text, fx);
                 }
             }
-            Overlay::SendAsPrompt { .. } => self.update_into(Action::SendFilesAs(true), fx),
+            Overlay::SendAsPrompt { paths, .. } => {
+                let as_photos = paths.iter().any(crate::photo::can_send_as_photo);
+                self.update_into(Action::SendFilesAs(as_photos), fx);
+            }
             #[cfg(feature = "contacts")]
             Overlay::AddContact { query } => {
                 let raw = query.clone();
@@ -3401,7 +3478,7 @@ impl Session {
             Overlay::ImportTdesktopTheme { path } => {
                 let trimmed = path.trim().to_owned();
                 if !trimmed.is_empty() {
-                    self.overlay = Overlay::CloudThemes { themes: None };
+                    self.overlay = Overlay::None;
                     fx.set_input(Input::Overlay, "");
                     fx.send(BackendCommand::ImportTdesktopTheme(trimmed));
                 }

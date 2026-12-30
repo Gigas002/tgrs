@@ -350,15 +350,24 @@ fn drawer_panel(state: &mut AppState, d: DrawerVm, wide: f64, theme: Theme) -> A
         .gap(Length::px(4.0))
     });
     let tabs = (!d.tabs.is_empty()).then(|| chips(d.tabs, wide, theme));
+    let mono = d.monospace_lines;
     let lines = (!d.lines.is_empty()).then(|| {
         flex_col(
             d.lines
                 .into_iter()
-                .map(|l| muted_label(l, theme))
+                .map(|l| {
+                    if mono {
+                        lettered(l, theme.faces.code)
+                            .color(theme.palette.text_secondary)
+                            .boxed()
+                    } else {
+                        muted_label(l, theme).boxed()
+                    }
+                })
                 .collect::<Vec<_>>(),
         )
         .cross_axis_alignment(CrossAxisAlignment::Start)
-        .gap(Length::px(4.0))
+        .gap(Length::px(if mono { 0.0 } else { 4.0 }))
     });
     let focus = state.focus_request(Input::Overlay);
     let input = d.input.map(|i| {

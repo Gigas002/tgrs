@@ -5,10 +5,7 @@ use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::{
-    model::{
-        MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle,
-        format_short_timestamp, format_size, local_time,
-    },
+    model::{MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_size},
     syntax::{SyntaxSpan, highlight_code},
 };
 
@@ -326,16 +323,51 @@ fn seed_of(sender: TdMessageSender) -> i64 {
     }
 }
 
-/// A message's lines joined with `\n`, with the styled stretches; offsets match
-/// [`MessageEntry::message_content_to_string`].
+/// Returns true when `span` is extracted into its own rich card (`CodeBlockVm`
+/// or expandable `BlockquoteVm`) so it is not duplicated in the plain body text.
+fn is_extracted_block(span: &tgrs_core::model::TextSpan) -> bool {
+    (span.code_language.is_some() && !span.text.trim_matches('\n').is_empty())
+        || (span.style.dim && span.quote_expandable && !span.text.trim().is_empty())
+}
+
+/// Visits the non-extracted lines and spans of `msg` in the exact layout order
+/// produced by [`text_vm`], passing `None` for line breaks and `Some(span)` for spans.
+fn visit_body_spans(
+    msg: &MessageEntry,
+    mut visit: impl FnMut(Option<&tgrs_core::model::TextSpan>),
+) {
+    let mut emitted_line = false;
+    for line in msg.content() {
+        let had_extracted = line.iter().any(is_extracted_block);
+        let kept_any_non_ws = line
+            .iter()
+            .any(|s| !is_extracted_block(s) && !s.text.trim().is_empty());
+        // Skip lines that only contained extracted code blocks / expandable quotes
+        // (and whitespace separators between them).
+        if had_extracted && !kept_any_non_ws {
+            continue;
+        }
+        if emitted_line {
+            visit(None);
+        }
+        emitted_line = true;
+        for span in line {
+            if is_extracted_block(span) {
+                continue;
+            }
+            visit(Some(span));
+        }
+    }
+}
+
+/// A message's body lines joined with `\n`, with styled stretches, omitting
+/// fenced code blocks and expandable blockquotes that render as dedicated cards.
 pub fn text_vm(msg: &MessageEntry) -> TextVm {
     let mut text = String::new();
     let mut runs = Vec::new();
-    for (i, line) in msg.content().iter().enumerate() {
-        if i > 0 {
-            text.push('\n');
-        }
-        for span in line {
+    visit_body_spans(msg, |item| match item {
+        None => text.push('\n'),
+        Some(span) => {
             let start = text.len();
             text.push_str(&span.text);
             if text.len() > start && span.style != TextStyle::default() {
@@ -345,8 +377,28 @@ pub fn text_vm(msg: &MessageEntry) -> TextVm {
                 });
             }
         }
-    }
+    });
     TextVm { text, runs }
+}
+
+/// Returns the interactive entity at `byte_offset` within [`text_vm`]'s body text.
+pub fn body_entity_at_byte(
+    msg: &MessageEntry,
+    byte_offset: usize,
+) -> Option<tgrs_core::model::EntityTarget> {
+    let mut cursor = 0usize;
+    let mut found = None;
+    visit_body_spans(msg, |item| match item {
+        None => cursor += 1,
+        Some(span) => {
+            let end = cursor + span.text.len();
+            if found.is_none() && byte_offset >= cursor && byte_offset < end {
+                found = span.interactive_target();
+            }
+            cursor = end;
+        }
+    });
+    found
 }
 
 impl Session {
@@ -435,8 +487,11 @@ impl Session {
         } else {
             ReadMark::Sent
         };
-        let time = format_short_timestamp(msg.timestamp());
-        let clock = local_time(msg.timestamp()).strftime("%H:%M").to_string();
+        let time = self.format_short_timestamp(msg.timestamp());
+        let clock = self
+            .local_time(msg.timestamp())
+            .strftime("%H:%M")
+            .to_string();
         let meta = if msg.is_edited() {
             t!("bubble-edited", time = time, suffix = read.suffix())
         } else {

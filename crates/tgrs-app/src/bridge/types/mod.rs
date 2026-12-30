@@ -13,7 +13,7 @@ use tgrs_core::model::{
 };
 
 /// Interactive login step requested by TDLib.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum AuthPrompt {
     /// Starting TDLib and checking session state.
     Connecting,
@@ -40,8 +40,28 @@ pub enum AuthPrompt {
     Ready,
 }
 
+impl std::fmt::Debug for AuthPrompt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Connecting => f.write_str("Connecting"),
+            Self::Login => f.write_str("Login"),
+            Self::QrCode { qr_png, .. } => f
+                .debug_struct("QrCode")
+                .field("link", &"<redacted>")
+                .field("qr_png_bytes", &qr_png.len())
+                .finish(),
+            Self::Code => f.write_str("Code"),
+            Self::EmailAddress => f.write_str("EmailAddress"),
+            Self::EmailCode => f.write_str("EmailCode"),
+            Self::Password => f.write_str("Password"),
+            Self::Registration => f.write_str("Registration"),
+            Self::Ready => f.write_str("Ready"),
+        }
+    }
+}
+
 /// Answer sent back to the TDLib `Authenticator`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum AuthAnswer {
     /// Phone number login.
     Phone(String),
@@ -53,6 +73,18 @@ pub enum AuthAnswer {
     Registration(String, String),
     /// Send the login code again, another way.
     ResendCode,
+}
+
+impl std::fmt::Debug for AuthAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Phone(_) => f.write_str("Phone(<redacted>)"),
+            Self::QrCode => f.write_str("QrCode"),
+            Self::Text(_) => f.write_str("Text(<redacted>)"),
+            Self::Registration(_, _) => f.write_str("Registration(<redacted>)"),
+            Self::ResendCode => f.write_str("ResendCode"),
+        }
+    }
 }
 
 /// What a frontend asks of the backend.

@@ -1,11 +1,12 @@
 //! Conversions for active sessions and unconfirmed sign-in alerts.
 
+use jiff::{ZonedDateTime, tz::TimeZone};
 use tdlib_rs::{
     enums::{SessionDeviceType, SessionType},
     types::{Session, UnconfirmedSession},
 };
 use tgrs_core::model::{
-    DeviceKind, SessionEntry, SignInAlert, format_timestamp, session::join_non_empty,
+    DeviceKind, SessionEntry, SignInAlert, format_timestamp_at, session::join_non_empty,
 };
 use tgrs_i18n::t;
 
@@ -43,7 +44,11 @@ pub fn session_entry_from_td(session: &Session) -> SessionEntry {
         last_active: if session.is_current {
             t!("status-online").to_owned()
         } else {
-            format_timestamp(session.last_active_date)
+            format_timestamp_at(
+                session.last_active_date,
+                ZonedDateTime::now().date(),
+                &TimeZone::system(),
+            )
         },
         device_kind: device_kind(&session.device_type),
     }

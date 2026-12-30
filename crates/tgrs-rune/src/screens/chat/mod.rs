@@ -468,7 +468,11 @@ impl TelegramApp {
             (None, None) => None,
         };
         if let Some(image) = image {
-            let scale = (width / media.size.0).min(1.0);
+            let scale = if media.size.0 > 0.0 {
+                (width.max(1.0) / media.size.0).min(1.0)
+            } else {
+                1.0
+            };
             let radius = if media.is_sticker { 0.0 } else { 8.0 };
             let (width, height) = (media.size.0 * scale, media.size.1 * scale);
             let shown = contain(image.pixels(), width, height, radius);
@@ -534,7 +538,7 @@ impl TelegramApp {
             }
         });
         let words = col().shrink().gap(1.0).children(words);
-        let width = width - 17.0;
+        let width = (width - 17.0).max(1.0);
         let picture = card.thumbnail.as_deref();
         let content = match picture.and_then(|path| self.picture(path, width)) {
             None => words,
@@ -595,18 +599,17 @@ fn code_block_card(message_id: i64, block: &CodeBlockVm) -> El {
                 })),
         );
     let mut lines_col = col().w_full().px(8.0).py(6.0).gap(2.0);
-    for (line_idx, raw_line) in block.code.split('\n').enumerate() {
+    for (line_idx, line_tokens) in
+        tgrs_core::syntax::split_spans_by_line(&block.code, &block.tokens)
+            .into_iter()
+            .enumerate()
+    {
         let mut line_row = row().flex_wrap();
-        if raw_line.is_empty() {
+        if line_tokens.is_empty() {
             line_row = line_row.child(text(" ", Typeface::code(), P::text_primary()));
         } else {
-            let line_tokens = tgrs_core::syntax::highlight_code(&block.language, raw_line);
-            for tok in line_tokens {
-                line_row = line_row.child(text(
-                    &raw_line[tok.range],
-                    Typeface::code(),
-                    syntax_token_color(tok.kind),
-                ));
+            for (slice, kind) in line_tokens {
+                line_row = line_row.child(text(slice, Typeface::code(), syntax_token_color(kind)));
             }
         }
         lines_col = lines_col.child(line_row.key(format!("code-line-{line_idx}")));

@@ -157,6 +157,47 @@ fn moved_keys(file: &FileConfig) -> Vec<String> {
         .collect()
 }
 
+/// Warnings for unrecognized sections or keys in `config.toml` (warn & skip).
+fn unknown_keys(file: &FileConfig) -> Vec<String> {
+    let is_moved =
+        |section: &str, key: &str| MOVED.iter().any(|&(s, k, _)| s == section && k == key);
+    let mut out = Vec::new();
+    for (key, val) in &file.others {
+        if val.is_table() {
+            out.push(format!("config.toml: `[{key}]` is unknown and was ignored"));
+        } else {
+            out.push(format!("config.toml: `{key}` is unknown and was ignored"));
+        }
+    }
+    let sections: [(&str, &std::collections::BTreeMap<String, toml::Value>); 8] = [
+        ("app", &file.app.others),
+        ("tui", &file.tui.others),
+        ("gui", &file.gui.others),
+        ("logger", &file.logger.others),
+        ("telegram", &file.telegram.others),
+        ("credentials", &file.credentials.others),
+        ("notifications", &file.notifications.others),
+        ("media", &file.media.others),
+    ];
+    for (section, map) in sections {
+        for key in map.keys() {
+            if !is_moved(section, key) {
+                out.push(format!(
+                    "config.toml: `{section}.{key}` is unknown and was ignored"
+                ));
+            }
+        }
+    }
+    if let Some(proxy) = &file.telegram.proxy {
+        for key in proxy.others.keys() {
+            out.push(format!(
+                "config.toml: `telegram.proxy.{key}` is unknown and was ignored"
+            ));
+        }
+    }
+    out
+}
+
 impl Gui {
     fn resolve(file: &GuiFile) -> Self {
         let d = Self::default();
@@ -370,6 +411,7 @@ impl SharedSettings {
         let editor = resolve_editor(editor_cfg, lookup);
         let app = resolve_app(&file, download_dir, editor);
         let mut warnings = moved_keys(&file);
+        warnings.extend(unknown_keys(&file));
         let gui = Gui::resolve(&file.gui);
         let theme_file = match cli.theme.clone() {
             Some(path) => absolute(path)?,
@@ -683,174 +725,4 @@ fn detect_system_version() -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn device_model_prefers_real_dmi_and_skips_oem_placeholders() {
-        assert_eq!(
-            format_device_model("tgrs-gpui", Some("ThinkPad X1 Carbon\n"), Some("archbox")),
-            "tgrs-gpui (ThinkPad X1 Carbon)"
-        );
-        assert_eq!(
-            format_device_model(
-                "tgrs-xilem",
-                Some("To Be Filled By O.E.M.\n"),
-                Some("workstation\n")
-            ),
-            "tgrs-xilem (workstation)"
-        );
-        assert_eq!(
-            format_device_model("tgrs-ratatui", Some("System Product Name"), Some("   ")),
-            format!(
-                "tgrs-ratatui ({} {})",
-                std::env::consts::OS,
-                std::env::consts::ARCH
-            )
-        );
-    }
-
-    #[test]
-    fn os_release_parser_reads_pretty_name() {
-        let sample = "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n";
-        assert_eq!(
-            parse_os_release_pretty_name(sample),
-            Some("Arch Linux".to_owned())
-        );
-        assert_eq!(parse_os_release_pretty_name("ID=linux\n"), None);
-    }
-
-    #[test]
-    fn tui_and_gui_sections_resolve_with_app_fallback() {
-        let tmp = tempfile::tempdir().unwrap();
-        let cfg = tmp.path().join("config.toml");
-        std::fs::write(
-            &cfg,
-            r#"
-[app]
-mouse_support = false
-show_status_bar = false
-editor = "nano"
-
-[tui]
-mouse_support = true
-show_title_bar = false
-editor = "hx"
-
-[gui]
-font_family = "Noto Sans"
-font_size = 15.5
-window_width = 1280
-window_height = 800
-sidebar_width = 320
-show_avatars = false
-compact_mode = true
-inline_media_max_width = 500
-"#,
-        )
-        .unwrap();
-
-        let home = tmp.path().to_path_buf();
-        let shared = SharedSettings::resolve(
-            SharedCliOverrides {
-                config: Some(cfg),
-                ..Default::default()
-            },
-            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
-        )
-        .unwrap();
-
-        // [tui] takes precedence over [app]
-        assert!(shared.app.mouse_support);
-        assert_eq!(shared.app.editor, vec!["hx"]);
-
-        // [gui] resolves all fields
-        assert!((shared.gui.window_width - 1280.0).abs() < f64::EPSILON);
-        assert!((shared.gui.window_height - 800.0).abs() < f64::EPSILON);
-
-        // The look is the theme's: each old key is told, and changes nothing
-        assert_eq!(shared.theme, Theme::default());
-        assert_eq!(shared.warnings.len(), MOVED.len() - 3);
-        for (section, key, moved) in MOVED {
-            let told = |w: &String| w.contains(&format!("{section}.{key}")) && w.contains(moved);
-            let unset = [
-                ("gui", "fonts_fallback"),
-                ("tui", "show_status_bar"),
-                ("app", "show_title_bar"),
-            ];
-            let set = !unset.contains(&(section, key));
-            assert_eq!(shared.warnings.iter().any(told), set, "{key}");
-        }
-    }
-
-    #[test]
-    fn the_theme_is_beside_the_config_or_where_the_command_line_says() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path();
-        let resolve = |theme: Option<PathBuf>| {
-            let cli = SharedCliOverrides {
-                theme,
-                ..Default::default()
-            };
-            SharedSettings::resolve(cli, &|k| {
-                (k == "HOME" || k == "XDG_CONFIG_HOME").then(|| home.as_os_str().to_owned())
-            })
-        };
-        let beside = home.join("tgrs").join(theme::FILE_NAME);
-        let shared = resolve(None).unwrap();
-        assert_eq!(shared.theme, Theme::default());
-        assert_eq!(shared.theme_file, beside);
-
-        std::fs::create_dir(home.join("tgrs")).unwrap();
-        std::fs::write(&beside, "[chat]\navatars = false\nfoo = 1").unwrap();
-        let shared = resolve(None).unwrap();
-        assert!(!shared.theme.chat.avatars);
-        let skipped = ["theme.toml: [chat] foo is unknown and was ignored"];
-        assert_eq!(shared.warnings, skipped);
-
-        let other = home.join("other.toml");
-        let missing = resolve(Some(other.clone())).unwrap_err();
-        assert!(missing.to_string().contains("other.toml"), "{missing}");
-        std::fs::write(&other, "[chat]\ncompact = true").unwrap();
-        let shared = resolve(Some(other.clone())).unwrap();
-        assert!(shared.theme.chat.compact && shared.theme.chat.avatars);
-        assert_eq!(shared.theme_file, other);
-    }
-
-    #[test]
-    fn low_memory_disables_message_db_and_auto_previews_unless_overridden() {
-        let tmp = tempfile::tempdir().unwrap();
-        let cfg = tmp.path().join("config.toml");
-        std::fs::write(&cfg, "[app]\nlow_memory = true\n").unwrap();
-        let home = tmp.path().to_path_buf();
-        let shared = SharedSettings::resolve(
-            SharedCliOverrides {
-                config: Some(cfg.clone()),
-                ..Default::default()
-            },
-            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
-        )
-        .unwrap();
-        assert!(shared.app.low_memory);
-        assert!(!shared.telegram.use_message_database);
-        assert!(!shared.media.auto_download_previews);
-
-        // Explicit opt-in overrides still win even with low_memory = true.
-        std::fs::write(
-            &cfg,
-            "[app]\nlow_memory = true\n[telegram]\nuse_message_database = true\n[media]\nauto_download_previews = true\n",
-        )
-        .unwrap();
-        let overridden = SharedSettings::resolve(
-            SharedCliOverrides {
-                config: Some(cfg),
-                ..Default::default()
-            },
-            &|k| (k == "HOME").then(|| home.as_os_str().to_owned()),
-        )
-        .unwrap();
-        assert!(overridden.app.low_memory);
-        assert!(overridden.telegram.use_message_database);
-        assert!(overridden.media.auto_download_previews);
-    }
-}
+mod tests;

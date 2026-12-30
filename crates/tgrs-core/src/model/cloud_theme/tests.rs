@@ -16,3 +16,14 @@ fn parses_cloud_theme_editor_drafts() {
     assert_eq!(parse_cloud_theme_draft("NoColor"), None);
     assert_eq!(parse_cloud_theme_draft("#5288c1"), None);
 }
+
+#[test]
+fn cloud_theme_draft_preserves_dark_or_light_in_title() {
+    // Regression: words like "Dark" or "Light" inside the title were stripped as mode flags.
+    let d = parse_cloud_theme_draft("Solarized Dark #5288c1").unwrap();
+    assert_eq!(d.title, "Solarized Dark");
+    assert!(d.is_dark);
+    let d2 = parse_cloud_theme_draft("Dark #5288c1 light").unwrap();
+    assert_eq!(d2.title, "Dark");
+    assert!(!d2.is_dark);
+}

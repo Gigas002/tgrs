@@ -40,6 +40,10 @@ pub enum KeyPress {
     Shortcut(Action),
     /// A key of the composer, if that has the focus.
     Composer(ComposerKey),
+    /// Context-aware `Ctrl+K`: insert link in a non-empty focused composer, else focus search.
+    CtrlK,
+    /// `Ctrl+Enter`: sends when `[app] send_with_ctrl_enter` is enabled.
+    CtrlEnter,
 }
 
 /// What the app asks of its backend task.
@@ -204,6 +208,9 @@ impl AppState {
     /// the session's text, so the new texts in the effects need nothing here.
     pub fn dispatch(&mut self, action: Action) {
         let fx = self.session.update(action);
+        if fx.quit {
+            self.running = false;
+        }
         for cmd in fx.commands {
             let _ = self.tx.send(Outgoing::Command(cmd));
         }
@@ -311,6 +318,18 @@ impl AppState {
                 self.composer_key(key);
             }
             XEvent::Shortcut(KeyPress::Composer(_)) => {}
+            XEvent::Shortcut(KeyPress::CtrlK) => {
+                if self.composer_focused && !self.session.composer.text.trim().is_empty() {
+                    self.composer_key(ComposerKey::InsertLink);
+                } else {
+                    self.dispatch(Action::FocusChatFilter);
+                }
+            }
+            XEvent::Shortcut(KeyPress::CtrlEnter) => {
+                if self.composer_focused && self.session.send_with_ctrl_enter() {
+                    self.dispatch(Action::SendComposer);
+                }
+            }
             XEvent::Theme(change) => self.follow_theme(change),
             XEvent::AnimationTick => {
                 if self.previews.values().any(|f| f.len() > 1) {

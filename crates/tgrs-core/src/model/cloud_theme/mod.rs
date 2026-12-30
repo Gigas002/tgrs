@@ -57,9 +57,13 @@ pub fn parse_cloud_theme_draft(input: &str) -> Option<CloudThemeDraft> {
     for &tok in &tokens {
         if let Some(rgb) = parse_rgb_hex(tok) {
             hex_colors.push(rgb);
-        } else if tok.eq_ignore_ascii_case("light") || tok.eq_ignore_ascii_case("day") {
+        } else if !hex_colors.is_empty()
+            && (tok.eq_ignore_ascii_case("light") || tok.eq_ignore_ascii_case("day"))
+        {
             is_dark = false;
-        } else if tok.eq_ignore_ascii_case("dark") || tok.eq_ignore_ascii_case("night") {
+        } else if !hex_colors.is_empty()
+            && (tok.eq_ignore_ascii_case("dark") || tok.eq_ignore_ascii_case("night"))
+        {
             is_dark = true;
         } else {
             title_parts.push(tok);

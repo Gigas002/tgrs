@@ -28,3 +28,9 @@ fn non_empty_input_keeps_authenticator_open() {
     assert_eq!(line, "+15550100");
     assert!(auth.can_answer());
 }
+
+#[test]
+fn format_error_strips_terminal_escapes() {
+    let formatted = format_error("bad\x1b]0;evil\x07\x1b[31m code\x07");
+    assert_eq!(formatted, "tgrs: bad code");
+}

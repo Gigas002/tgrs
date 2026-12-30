@@ -64,8 +64,24 @@ pub fn uri_path(path: &str) -> Option<&str> {
     path.starts_with('/').then_some(path)
 }
 
+/// Allowed schemes for [`open_url`].
+const ALLOWED_URL_SCHEMES: &[&str] = &["http", "https", "mailto", "tel", "tg"];
+
 /// Opens `url` in the default browser (or mail/phone application).
 pub async fn open_url(url: &str) -> io::Result<()> {
+    let scheme = url.split_once(':').map(|(s, _)| s).unwrap_or("");
+    if !ALLOWED_URL_SCHEMES
+        .iter()
+        .any(|allowed| allowed.eq_ignore_ascii_case(scheme))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            t!(
+                "media-invalid-uri",
+                error = format!("disallowed scheme `{scheme}`")
+            ),
+        ));
+    }
     let uri = ashpd::Uri::parse(url).map_err(|e| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -82,7 +98,8 @@ pub async fn open_url(url: &str) -> io::Result<()> {
 /// Opens the file `path` with the default application (e.g. mpv for videos, an image viewer
 /// for photos).
 pub async fn open_file(path: &Path) -> io::Result<()> {
-    let file = fs::File::open(path)?;
+    let file = fs::File::open(path)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
     let failed = |e: ashpd::Error| {
         io::Error::other(t!(
             "media-xdg-portal-openfile-failed",
@@ -95,7 +112,8 @@ pub async fn open_file(path: &Path) -> io::Result<()> {
 
 /// Reveals `path` in the desktop file manager via XDG Desktop Portal `OpenDirectory`.
 pub async fn show_in_folder(path: &Path) -> io::Result<()> {
-    let file = fs::File::open(path)?;
+    let file = fs::File::open(path)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
     let failed = |e: ashpd::Error| {
         io::Error::other(t!(
             "media-xdg-portal-openfile-failed",

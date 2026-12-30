@@ -98,6 +98,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
         notifications: settings.notifications.clone(),
         media: settings.media,
         download_dir: settings.app.download_dir.clone(),
+        config_dir: settings.config_dir.clone(),
     };
     if let Err(e) = connection.sign_in(&mut auth, &config).await {
         connection.close(&mut auth).await;
@@ -227,8 +228,6 @@ async fn run_tui(
     }
     tui_backend.exit();
     tracing::info!("quitting");
-    // Clear the terminal and move the cursor to the top left corner.
-    let _ = io::Write::write_all(&mut io::stdout().lock(), b"\x1b[2J\x1b[1;1H");
     result
 }
 
@@ -267,6 +266,22 @@ async fn handle_tui_backend_one_event(
 
             if focused == Some(ComponentName::LeaderMenu) {
                 return handle_leader_key(&app_context, &key_event);
+            }
+            // When `[app] send_with_ctrl_enter` is enabled, swap Enter and Ctrl+Enter in the prompt.
+            if focused == Some(ComponentName::Prompt)
+                && key == KeyCode::Enter
+                && app_context.session().send_with_ctrl_enter()
+            {
+                if modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+                    app_context.action_tx().send(Action::PromptSendMessage)?;
+                    return Ok(());
+                }
+                if modifiers.is_empty() {
+                    app_context
+                        .action_tx()
+                        .send(Action::Key(key, modifiers.into()))?;
+                    return Ok(());
+                }
             }
             // The chat search takes typed characters as text, and Esc ends it
             let typing = focused == Some(ComponentName::ChatList) && app_context.is_typing();
@@ -329,10 +344,11 @@ async fn consume_until_single_action(
 ) {
     let start = app_context.now();
     loop {
-        if let Some(event) = events.next().await
-            && let Some(ActionBinding::Single { action, .. }) = map_event_action.get(&event)
-        {
-            app_context.action_tx().send(action.clone()).unwrap();
+        let Some(event) = events.next().await else {
+            break;
+        };
+        if let Some(ActionBinding::Single { action, .. }) = map_event_action.get(&event) {
+            let _ = app_context.action_tx().send(action.clone());
             break;
         }
         if app_context.now().duration_since(start).as_secs() > 1 {

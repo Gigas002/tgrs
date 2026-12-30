@@ -30,7 +30,8 @@ impl BaseDirs {
         F: Fn(&str) -> Option<OsString>,
     {
         let home = absolute_var(lookup, "HOME")?;
-        let base = |var, fallback: &str| absolute_var(lookup, var).unwrap_or(home.join(fallback));
+        let base =
+            |var, fallback: &str| absolute_var(lookup, var).unwrap_or_else(|| home.join(fallback));
 
         Some(Self {
             config_home: base("XDG_CONFIG_HOME", ".config"),

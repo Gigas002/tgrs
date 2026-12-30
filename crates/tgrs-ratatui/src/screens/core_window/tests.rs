@@ -653,3 +653,27 @@ fn leaving_the_prompt_saves_the_draft() {
         Some(tgrs_app::bridge::BackendCommand::SaveDraft { text, .. }) if text == "later"
     ));
 }
+
+#[test]
+fn multiple_key_binding_does_not_panic_in_handle_events() {
+    use crate::config::{KeymapFile, keymap as keymap_file};
+    use crate::settings::{Keymap, Settings};
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use tgrs_client::store::Store;
+
+    let mut settings = Settings::for_tests();
+    let user: KeymapFile = toml::from_str(
+        r#"
+        [chat]
+        keymap = [{ keys = ["w", "w"], command = "quit" }]
+        "#,
+    )
+    .unwrap();
+    settings.keymap = Keymap::resolve(&keymap_file::bundled(), Some(&user)).unwrap();
+    let ctx = Arc::new(AppContext::new(&settings, Arc::new(Store::default())));
+    let mut window = CoreWindow::new(ctx);
+    window.focus_only(Some(ComponentName::Chat));
+
+    let res = window.handle_events(Some(Event::Key(KeyCode::Char('w'), KeyModifiers::NONE)));
+    assert_eq!(res.unwrap(), Some(Action::Unknown));
+}

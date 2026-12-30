@@ -17,14 +17,19 @@ path = "src/main.rs"
 
 [features]
 default = [
+    "bot-keyboards",
+    "cdn",
+    "contacts",
+    "extended-profile",
     "file-chooser",
     "grammers",
-    "jxl",
     "keychain",
     "media-preview",
     "notifications",
+    "scheduled-messages",
     "sponsored-messages",
     "sqlite",
+    "timed-ttl",
 ]
 # Pick files to send in the desktop's file dialog (XDG desktop portal).
 file-chooser = ["tgrs-app/file-chooser"]

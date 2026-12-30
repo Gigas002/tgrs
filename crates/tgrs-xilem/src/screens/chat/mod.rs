@@ -389,26 +389,71 @@ fn message_view(
     )
 }
 
-/// The message's text for its bubble.
+/// The message's text for its bubble (including extracted code blocks and
+/// expandable blockquotes as plain text fallback in Xilem).
 fn body_text(m: &MessageVm) -> MessageText {
-    let runs = m.text.runs.iter().map(|run| {
-        let style = run.style;
-        StyledRun {
-            range: run.range.clone(),
-            bold: style.bold,
-            italic: style.italic,
-            underline: style.underline,
-            strikethrough: style.strikethrough,
-            dim: style.dim,
-            code: style.code,
-            link: style.link,
-            mention: style.mention,
-            hidden: style.spoiler && !m.spoiler_revealed,
+    let mut text = m.text.text.clone();
+    let mut runs: Vec<StyledRun> = m
+        .text
+        .runs
+        .iter()
+        .map(|run| {
+            let style = run.style;
+            StyledRun {
+                range: run.range.clone(),
+                bold: style.bold,
+                italic: style.italic,
+                underline: style.underline,
+                strikethrough: style.strikethrough,
+                dim: style.dim,
+                code: style.code,
+                link: style.link,
+                mention: style.mention,
+                hidden: style.spoiler && !m.spoiler_revealed,
+            }
+        })
+        .collect();
+    for block in &m.code_blocks {
+        if !text.is_empty() {
+            text.push('\n');
         }
-    });
+        let start = text.len();
+        text.push_str(&block.code);
+        runs.push(StyledRun {
+            range: start..text.len(),
+            bold: false,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            dim: false,
+            code: true,
+            link: false,
+            mention: false,
+            hidden: false,
+        });
+    }
+    for bq in &m.blockquotes {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        let start = text.len();
+        text.push_str(&bq.text);
+        runs.push(StyledRun {
+            range: start..text.len(),
+            bold: false,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            dim: true,
+            code: false,
+            link: false,
+            mention: false,
+            hidden: false,
+        });
+    }
     MessageText {
-        text: m.text.text.as_str().into(),
-        runs: runs.collect(),
+        text: text.into(),
+        runs,
         selection: m.text_selection.clone(),
     }
 }
@@ -522,6 +567,7 @@ fn composer_view(
 
     let text = state.session.composer.text.clone();
     let focus = state.focus_request(Input::Composer);
+    let ctrl_enter = state.session.send_with_ctrl_enter();
     let (left, right) = buttons(state, Panel::Composer, theme);
     let row = flex_row((
         left,
@@ -530,8 +576,16 @@ fn composer_view(
             text_box(text, vm.placeholder, theme, |s: &mut AppState, val| {
                 s.dispatch(Action::SetComposerText(val));
             })
-            .insert_newline(InsertNewline::OnShiftEnter)
-            .on_enter(|s: &mut AppState, _| s.dispatch(Action::SendComposer))
+            .insert_newline(if ctrl_enter {
+                InsertNewline::OnEnter
+            } else {
+                InsertNewline::OnShiftEnter
+            })
+            .on_enter(|s: &mut AppState, _| {
+                if !s.session.send_with_ctrl_enter() {
+                    s.dispatch(Action::SendComposer);
+                }
+            })
             .with_class("composer")
             // Only as high as its text, to be in the middle
             .height(Dim::MaxContent),

@@ -177,4 +177,38 @@ mod formatted_entities {
             None
         );
     }
+
+    #[test]
+    fn transfer_percent_and_audience_next_do_not_overflow_or_panic() {
+        use crate::model::{
+            Audience, Media, MediaFile, MediaKind, Transfer, TransferPurpose, TransferState,
+        };
+        // Regression: `Transfer::percent` overflowed `i64` for sizes > i64::MAX / 100
+        // and `Audience::next(&[])` panicked with divide-by-zero.
+        let mut t = Transfer::new(
+            Media {
+                kind: MediaKind::Document,
+                file: MediaFile {
+                    id: 1,
+                    local_path: String::new(),
+                    is_downloaded: false,
+                    size: i64::MAX - 1,
+                },
+                preview: None,
+                thumbnail: None,
+                minithumbnail: None,
+                file_name: "huge.bin".to_owned(),
+                mime_type: String::new(),
+                width: 0,
+                height: 0,
+                duration_secs: 0,
+            },
+            TransferPurpose::Open,
+            1,
+        );
+        t.downloaded = (i64::MAX - 1) / 2;
+        t.state = TransferState::Downloading;
+        assert_eq!(t.percent(), Some(50));
+        assert_eq!(Audience::Contacts.next(&[]), Audience::Contacts);
+    }
 }

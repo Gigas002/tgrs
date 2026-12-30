@@ -13,5 +13,7 @@ pub mod dialog;
 pub mod dirs;
 #[cfg(windows)]
 pub mod files;
+#[cfg(all(not(windows), test))]
+mod files;
 #[cfg(all(windows, feature = "notifications"))]
 pub mod notifications;

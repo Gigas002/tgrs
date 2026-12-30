@@ -37,6 +37,8 @@ pub struct BackendConfig {
     pub media: Media,
     /// Where media is saved.
     pub download_dir: PathBuf,
+    /// Where configuration and theme files live (`$XDG_CONFIG_HOME/tgrs`).
+    pub config_dir: PathBuf,
 }
 
 impl From<&SharedSettings> for BackendConfig {
@@ -45,6 +47,7 @@ impl From<&SharedSettings> for BackendConfig {
             notifications: s.notifications.clone(),
             media: s.media,
             download_dir: s.app.download_dir.clone(),
+            config_dir: s.config_dir.clone(),
         }
     }
 }

@@ -53,3 +53,18 @@ fn detects_first_http_or_https_url() {
     );
     assert_eq!(detect_url("no link here"), None);
 }
+
+#[test]
+fn apply_suggestion_handles_mid_utf8_trigger_start_without_panicking() {
+    let trigger = ActiveTrigger {
+        kind: TriggerKind::Emoji,
+        start: 2, // inside 4-byte emoji "😀"
+        query: "roc".into(),
+    };
+    let suggestion = Suggestion {
+        label: "🚀".into(),
+        detail: ":rocket:".into(),
+        insert: "🚀".into(),
+    };
+    assert_eq!(apply_suggestion("😀:roc", &trigger, &suggestion), "🚀 ");
+}

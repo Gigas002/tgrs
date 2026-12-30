@@ -46,3 +46,32 @@ fn detects_alias_cycles_and_unknown_aliases() {
     let err = parse_palette("windowBg: #12345;\n").unwrap_err();
     assert!(matches!(err, ThemeError::PaletteSyntax { line: 1, .. }));
 }
+
+#[test]
+fn strips_utf8_bom_and_rejects_empty_palette() {
+    let p = parse_palette("\u{feff}windowBg: #17212b;\n").unwrap();
+    assert_eq!(
+        p.colors.get("windowBg").map(String::as_str),
+        Some("#17212b")
+    );
+
+    assert!(matches!(
+        parse_palette("   // only comments\n/* nothing here */\n"),
+        Err(ThemeError::PaletteSyntax { line: 1, .. })
+    ));
+}
+
+#[test]
+fn resolves_deep_alias_chain_iteratively_without_stack_overflow() {
+    let depth = 5_000;
+    let mut src = String::from("c0: #112233;\n");
+    for i in 1..=depth {
+        use std::fmt::Write;
+        let _ = writeln!(src, "c{i}: c{};", i - 1);
+    }
+    let p = parse_palette(&src).unwrap();
+    assert_eq!(
+        p.colors.get(&format!("c{depth}")).map(String::as_str),
+        Some("#112233")
+    );
+}

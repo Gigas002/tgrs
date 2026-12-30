@@ -75,3 +75,13 @@ fn inline_and_block_code_use_code_font_size() {
     assert!(!text.needs_mixed_shaping(13..18));
     assert_eq!(text.line_size(13..18), px(20.0));
 }
+
+#[test]
+fn safe_slice_handles_mid_utf8_and_out_of_bounds_ranges() {
+    let s = "hi😀bye";
+    // Mid-emoji byte offsets (emoji is bytes 2..6) must clamp instead of panicking.
+    assert_eq!(safe_slice(s, 3, 5), "😀");
+    assert_eq!(safe_slice(s, 0, 999), s);
+    assert_eq!(safe_slice(s, 999, 1005), "");
+    assert_eq!(safe_slice(s, 6, 2), "");
+}

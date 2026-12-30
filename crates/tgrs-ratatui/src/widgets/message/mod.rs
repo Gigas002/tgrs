@@ -19,7 +19,7 @@ use tgrs_app::session::view_model::ReadMark;
 use tgrs_assets::Icon;
 use tgrs_core::model::{
     Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
-    TextLine, TextStyle, format_duration, format_size, format_timestamp_on, local_time,
+    TextLine, TextStyle, format_duration, format_size, format_timestamp_on,
 };
 use tgrs_i18n::t;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -27,6 +27,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 use crate::{
     app::context::AppContext,
     settings::{BorderSurface, HighlightGroup, Theme},
+    ui::terminal::{sanitize_terminal_line, sanitize_terminal_text},
 };
 
 /// Columns before message content, where the selected message's card border goes.
@@ -208,7 +209,10 @@ pub fn full_props(
         mine: myself,
         edited: if entry.is_edited() { edited_str } else { "" }.to_owned(),
         status: status.to_owned(),
-        time: format_timestamp_on(&local_time(entry.timestamp()), app_context.today()),
+        time: format_timestamp_on(
+            &crate::ui::clock::local_time(entry.timestamp()),
+            app_context.today(),
+        ),
         reply,
         text: entry.content().to_vec(),
     }
@@ -225,7 +229,7 @@ pub fn render_full(props: &FullProps, theme: &Theme, wrap_width: i32) -> Text<'s
     let secondary = theme.style(HighlightGroup::MessageSecondary);
     let mut text = Text::default();
     text.extend(vec![Line::from(vec![
-        Span::styled(props.sender.clone(), name_style),
+        Span::styled(sanitize_terminal_line(&props.sender), name_style),
         Span::raw(" "),
         Span::raw(props.edited.clone()),
         Span::raw(" "),
@@ -236,7 +240,7 @@ pub fn render_full(props: &FullProps, theme: &Theme, wrap_width: i32) -> Text<'s
     if let Some(reply) = &props.reply {
         text.extend(vec![Line::from(vec![
             Span::styled(reply.prefix.clone(), secondary),
-            Span::styled(reply.name.clone(), secondary),
+            Span::styled(sanitize_terminal_line(&reply.name), secondary),
         ])]);
         if let Some(lines) = &reply.lines {
             text.extend(wrap_text_lines(lines, &secondary.into(), wrap_width));
@@ -264,10 +268,11 @@ fn wrap_text_lines(
             let mut current_line = Line::default();
 
             for span in line.iter() {
+                let clean = sanitize_terminal_text(&span.text);
                 let text = if content_style.masks(span.style) {
-                    mask_spoiler(&span.text)
+                    mask_spoiler(&clean)
                 } else {
-                    span.text.clone()
+                    clean
                 };
                 if text.contains('\n') {
                     // Split this span on newlines
@@ -319,20 +324,22 @@ fn wrap_text_lines(
             for span in line.iter() {
                 let hidden = content_style.masks(span.style);
                 let style = content_style.merge(span.style);
+                let clean = sanitize_terminal_text(&span.text);
                 if !hidden && let Some(lang) = &span.code_language {
+                    let clean_lang = sanitize_terminal_line(lang);
                     if !current_line.spans.is_empty() {
                         lines.push(std::mem::take(&mut current_line));
                         current_line_width = 0;
                     }
-                    if !lang.is_empty() {
+                    if !clean_lang.is_empty() {
                         lines.push(Line::from(Span::styled(
-                            format!("── {lang} ──"),
+                            format!("── {clean_lang} ──"),
                             Style::default().fg(Color::Cyan).add_modifier(Modifier::DIM),
                         )));
                     }
-                    for code_line in span.text.trim_matches('\n').split('\n') {
+                    for code_line in clean.trim_matches('\n').split('\n') {
                         let mut rendered_line = Line::default();
-                        for tok in tgrs_core::syntax::highlight_code(lang, code_line) {
+                        for tok in tgrs_core::syntax::highlight_code(&clean_lang, code_line) {
                             let fg = match tok.kind {
                                 tgrs_core::syntax::SyntaxTokenKind::Keyword => Color::Magenta,
                                 tgrs_core::syntax::SyntaxTokenKind::String => Color::Green,
@@ -358,7 +365,7 @@ fn wrap_text_lines(
                     }
                     continue;
                 }
-                for c in span.text.chars() {
+                for c in clean.chars() {
                     // Handle newline characters by starting a new line
                     if c == '\n' {
                         lines.push(std::mem::take(&mut current_line));
@@ -439,7 +446,7 @@ pub fn starts_new_day(previous: Option<&MessageEntry>, entry: &MessageEntry) -> 
 }
 
 fn local_date(timestamp: i32) -> Date {
-    local_time(timestamp).date()
+    crate::ui::clock::local_time(timestamp).date()
 }
 
 /// A message as the chat lays it out, as plain values.
@@ -527,7 +534,9 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
     // Room for the card's borders on both sides
     let content_width = width.saturating_sub(2 * usize::from(MESSAGE_PREFIX_WIDTH));
     let myself = entry.sender_id() == store.me();
-    let time = local_time(entry.timestamp()).strftime("%H:%M").to_string();
+    let time = crate::ui::clock::local_time(entry.timestamp())
+        .strftime("%H:%M")
+        .to_string();
     let (attachment, text) = match entry.content_type() {
         // The first line is the media summary, replaced by the label
         MessageContentType::Media(media) => {
@@ -563,7 +572,7 @@ pub fn props(entry: &MessageEntry, row: MessageRow, app_context: &AppContext, wi
     });
     Props {
         date: row.new_day.then(|| {
-            local_time(entry.timestamp())
+            crate::ui::clock::local_time(entry.timestamp())
                 .strftime(" %Y-%m-%d ")
                 .to_string()
         }),
@@ -664,7 +673,7 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
     }
     if let Some(forwarded) = &props.forwarded_from {
         body.push(vec![Span::styled(
-            truncate_display_width(forwarded, content_width),
+            truncate_display_width(&sanitize_terminal_line(forwarded), content_width),
             theme.style(HighlightGroup::MessageSecondary),
         )]);
     }
@@ -673,7 +682,7 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
     }
     if let Some(attachment) = &props.attachment {
         body.push(vec![Span::styled(
-            attachment.clone(),
+            sanitize_terminal_line(attachment),
             theme.style(HighlightGroup::MessageAttachment),
         )]);
     }
@@ -693,7 +702,7 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
             body.push(vec![
                 bar.clone(),
                 Span::styled(
-                    truncate_display_width(&preview.header, inner_w),
+                    truncate_display_width(&sanitize_terminal_line(&preview.header), inner_w),
                     theme.style(HighlightGroup::MessageLink),
                 ),
             ]);
@@ -702,7 +711,7 @@ pub fn render(props: &Props, theme: &Theme, width: u16) -> MessageLines {
             body.push(vec![
                 bar,
                 Span::styled(
-                    truncate_display_width(&preview.description, inner_w),
+                    truncate_display_width(&sanitize_terminal_line(&preview.description), inner_w),
                     theme.style(HighlightGroup::MessageSecondary),
                 ),
             ]);
@@ -761,7 +770,10 @@ fn reaction_lines(props: &Props, theme: &Theme, width: usize) -> Vec<Vec<Span<'s
         } else {
             HighlightGroup::Reaction
         };
-        chips.push(Span::styled(chip.label.clone(), theme.style(group)));
+        chips.push(Span::styled(
+            sanitize_terminal_line(&chip.label),
+            theme.style(group),
+        ));
     }
     let mut lines: Vec<Vec<Span<'static>>> = Vec::new();
     let mut used = 0;
@@ -811,7 +823,8 @@ fn header_spans(header: &Header, theme: &Theme, width: usize) -> Vec<Span<'stati
     } else {
         HighlightGroup::MessageAuthor
     };
-    let author = truncate_display_width(&header.author, width.saturating_sub(trailer_width).max(1));
+    let clean_author = sanitize_terminal_line(&header.author);
+    let author = truncate_display_width(&clean_author, width.saturating_sub(trailer_width).max(1));
     let mut spans = vec![Span::styled(author, theme.style(author_group))];
     spans.extend(trailer);
     spans
@@ -826,7 +839,8 @@ fn reply_spans(reply: &Reply, theme: &Theme, width: usize) -> Vec<Span<'static>>
     )];
     let mut used = 2;
     if !reply.name.is_empty() {
-        let name = truncate_display_width(&reply.name, width.saturating_sub(used).max(1));
+        let clean_name = sanitize_terminal_line(&reply.name);
+        let name = truncate_display_width(&clean_name, width.saturating_sub(used).max(1));
         used += name.width() + 1;
         spans.push(Span::styled(
             name,
@@ -834,8 +848,9 @@ fn reply_spans(reply: &Reply, theme: &Theme, width: usize) -> Vec<Span<'static>>
         ));
         spans.push(Span::raw(" "));
     }
+    let clean_preview = sanitize_terminal_line(&reply.preview);
     spans.push(Span::styled(
-        truncate_display_width(&reply.preview, width.saturating_sub(used).max(1)),
+        truncate_display_width(&clean_preview, width.saturating_sub(used).max(1)),
         secondary,
     ));
     spans

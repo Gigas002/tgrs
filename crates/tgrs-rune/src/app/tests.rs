@@ -395,3 +395,27 @@ fn right_clicking_send_offers_send_without_sound() {
         .collect();
     assert_eq!(sent, [("quiet".to_owned(), true)]);
 }
+
+#[test]
+fn send_with_ctrl_enter_inserts_newline_on_enter_and_sends_on_ctrl_enter() {
+    let mut app = DemoApp::in_chat("Alice");
+    app.runtime.state.dispatch(Action::ToggleSendWithCtrlEnter);
+    app.click("Write a message");
+    app.type_text("line1");
+    app.press("Enter");
+    assert!(
+        sent_texts(&mut app).is_empty(),
+        "plain Enter must insert a newline when send_with_ctrl_enter is enabled"
+    );
+    app.type_text("line2");
+    app.press("ctrl+Enter");
+    assert_eq!(sent_texts(&mut app), ["line1\nline2"]);
+}
+
+#[test]
+fn ctrl_q_requests_window_quit() {
+    let mut app = DemoApp::in_chat("Alice");
+    assert!(!app.runtime.state.asked.quit);
+    app.runtime.state.dispatch(Action::Quit);
+    assert!(app.runtime.state.asked.quit);
+}

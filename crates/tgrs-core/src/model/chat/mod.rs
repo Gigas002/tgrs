@@ -268,11 +268,21 @@ impl PartialOrd for OrderedChat {
 
 impl Ord for OrderedChat {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use super::td_enums::TdChatList;
+        fn list_key(list: TdChatList) -> (u8, i32) {
+            match list {
+                TdChatList::Main => (0, 0),
+                TdChatList::Archive => (1, 0),
+                TdChatList::Folder(id) => (2, id),
+            }
+        }
         other
             .position
             .order
             .cmp(&self.position.order)
             .then_with(|| other.chat_id.cmp(&self.chat_id))
+            .then_with(|| other.position.is_pinned.cmp(&self.position.is_pinned))
+            .then_with(|| list_key(self.position.list).cmp(&list_key(other.position.list)))
     }
 }
 

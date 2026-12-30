@@ -734,7 +734,7 @@ impl TelegramApp {
                 )
                 .child(
                     text_button(
-                        ("copy-code", mid as usize * 32 + idx),
+                        gpui::ElementId::Name(format!("copy-code-{mid}-{idx}").into()),
                         block.copy_label,
                         ButtonKind::Plain,
                         cx,
@@ -750,16 +750,16 @@ impl TelegramApp {
                     })),
                 );
             let mut code_lines = div().w_full().px(px(8.)).py(px(6.)).flex().flex_col();
-            for raw_line in block.code.split('\n') {
+            for line_tokens in tgrs_core::syntax::split_spans_by_line(&block.code, &block.tokens) {
                 let mut line_row = div().flex().flex_wrap().face(Typeface::code());
-                if raw_line.is_empty() {
+                if line_tokens.is_empty() {
                     line_row = line_row.child(" ");
                 } else {
-                    for tok in tgrs_core::syntax::highlight_code(&block.language, raw_line) {
+                    for (slice, kind) in line_tokens {
                         line_row = line_row.child(
                             div()
-                                .text_color(gpui_syntax_color(tok.kind))
-                                .child(raw_line[tok.range].to_owned()),
+                                .text_color(gpui_syntax_color(kind))
+                                .child(slice.to_owned()),
                         );
                     }
                 }
@@ -785,7 +785,9 @@ impl TelegramApp {
             let idx = bq.index;
             let bar = reply_bar(outgoing);
             let mut frame = div()
-                .id(("quote-toggle", mid as usize * 32 + idx))
+                .id(gpui::ElementId::Name(
+                    format!("quote-toggle-{mid}-{idx}").into(),
+                ))
                 .mt(px(3.))
                 .px(px(9.))
                 .py(px(6.))
@@ -935,9 +937,8 @@ impl TelegramApp {
                 m.reactions.iter().enumerate().map(|(ridx, r)| {
                     let emoji = r.emoji.clone();
                     let pill = div()
-                        .id((
-                            "msg-react",
-                            (mid as usize).wrapping_mul(31).wrapping_add(ridx),
+                        .id(gpui::ElementId::Name(
+                            format!("msg-react-{mid}-{ridx}").into(),
                         ))
                         .flex()
                         .items_center()
@@ -984,11 +985,8 @@ impl TelegramApp {
                             let label = btn.text.clone();
                             let action = btn.action.clone();
                             div()
-                                .id((
-                                    "msg-ikb",
-                                    (mid as usize)
-                                        .wrapping_mul(97)
-                                        .wrapping_add(r_idx * 16 + c_idx),
+                                .id(gpui::ElementId::Name(
+                                    format!("msg-ikb-{mid}-{r_idx}-{c_idx}").into(),
                                 ))
                                 .flex_1()
                                 .px(px(8.))

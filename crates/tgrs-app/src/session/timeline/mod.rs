@@ -8,7 +8,7 @@ use std::{
 };
 
 use tgrs_core::model::{
-    MessageEntry, ReplyReturnStack, SponsoredMessage, TdMessageSender, local_time,
+    MessageEntry, ReplyReturnStack, SponsoredMessage, TdMessageSender, time_in_zone,
 };
 
 use super::text_selection::TextSelection;
@@ -310,11 +310,18 @@ impl TimelineState {
             .extend(self.messages[lo..=hi].iter().map(MessageEntry::id));
     }
 
-    /// The newest message `me` sent with text, for `Up` in an empty composer.
+    /// The newest message `me` sent with editable text or caption, for `Up` in an empty composer.
     pub fn last_own_text_message(&self, me: i64) -> Option<&MessageEntry> {
         self.messages.iter().rev().find(|m| {
-            matches!(m.sender(), TdMessageSender::User(uid) if uid == me)
-                && !m.message_content_to_string().trim().is_empty()
+            if !matches!(m.sender(), TdMessageSender::User(uid) if uid == me) {
+                return false;
+            }
+            match m.media() {
+                Some(md) => {
+                    md.kind.has_caption() && m.caption().is_some_and(|c| !c.trim().is_empty())
+                }
+                None => !m.message_content_to_string().trim().is_empty(),
+            }
         })
     }
 }
@@ -332,11 +339,21 @@ pub struct RowLayout {
     pub today_text: String,
     /// Seconds between two messages of one group at most.
     pub group_gap: i32,
+    /// Time zone used when computing day labels (`None` defaults to UTC).
+    pub tz: Option<jiff::tz::TimeZone>,
 }
 
-/// The day label of a Unix time in local time (`Dec 15`).
+/// The day label of a Unix time in `tz` (`Dec 15, 2026`), including the year so prior-year
+/// messages on the same calendar month/day never collide with `Today`.
+pub fn day_label_in_zone(unix_secs: i32, tz: &jiff::tz::TimeZone) -> String {
+    time_in_zone(unix_secs, tz)
+        .strftime("%b %d, %Y")
+        .to_string()
+}
+
+/// The day label of a Unix time in UTC (`Dec 15`).
 pub fn day_label(unix_secs: i32) -> String {
-    local_time(unix_secs).strftime("%b %d").to_string()
+    day_label_in_zone(unix_secs, &jiff::tz::TimeZone::UTC)
 }
 
 /// Lays out messages (oldest first) as rows: a pill when the day changes, the unread
@@ -353,7 +370,11 @@ pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<Timeline
     } else {
         0
     };
-    let days: Vec<String> = messages.iter().map(|m| day_label(m.timestamp())).collect();
+    let tz = layout.tz.clone().unwrap_or(jiff::tz::TimeZone::UTC);
+    let days: Vec<String> = messages
+        .iter()
+        .map(|m| day_label_in_zone(m.timestamp(), &tz))
+        .collect();
     let mut rows = Vec::with_capacity(messages.len() + 8);
     let mut divider_done = false;
     let mut idx = 0;
@@ -413,8 +434,9 @@ pub fn build_rows(messages: &[MessageEntry], layout: &RowLayout) -> Vec<Timeline
             divider_done = true;
         }
         let close_to = |anchor: &MessageEntry, other: &MessageEntry| {
+            let max_gap = u64::try_from(layout.group_gap).unwrap_or(0);
             other.sender() == sender
-                && (anchor.timestamp() - other.timestamp()).abs() <= layout.group_gap
+                && i64::from(anchor.timestamp()).abs_diff(i64::from(other.timestamp())) <= max_gap
         };
         let is_grouped = !new_day && idx > 0 && close_to(m, &messages[idx - 1]);
         let is_last_in_group = messages

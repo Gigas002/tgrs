@@ -92,17 +92,15 @@ pub fn parse_birthdate(input: &str) -> Option<Birthdate> {
     if parts.len() != 2 && parts.len() != 3 {
         return None;
     }
+    if parts
+        .iter()
+        .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
     let day: i32 = parts[0].parse().ok()?;
     let month: i32 = parts[1].parse().ok()?;
     if !(1..=12).contains(&month) {
-        return None;
-    }
-    let max_day = match month {
-        2 => 29,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    if !(1..=max_day).contains(&day) {
         return None;
     }
     let year = if parts.len() == 3 {
@@ -114,6 +112,16 @@ pub fn parse_birthdate(input: &str) -> Option<Birthdate> {
     } else {
         None
     };
+    let is_leap = year.is_none_or(|y| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0);
+    let max_day = match month {
+        2 if is_leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1..=max_day).contains(&day) {
+        return None;
+    }
     Some(Birthdate { day, month, year })
 }
 

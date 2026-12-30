@@ -126,12 +126,16 @@ pub fn draw_lines(
     offset: usize,
     min_width: u16,
 ) -> Rect {
-    let content_width = all_lines.iter().map(Line::width).max().unwrap_or(0) as u16;
-    let width = (content_width + 4)
+    let content_width =
+        u16::try_from(all_lines.iter().map(Line::width).max().unwrap_or(0)).unwrap_or(u16::MAX);
+    let title_width = u16::try_from(title.width()).unwrap_or(u16::MAX);
+    let lines_len = u16::try_from(all_lines.len()).unwrap_or(u16::MAX);
+    let width = content_width
+        .saturating_add(4)
         .max(min_width)
-        .max(title.width() as u16 + 6)
+        .max(title_width.saturating_add(6))
         .min(area.width);
-    let height = (all_lines.len() as u16 + 2).min(area.height);
+    let height = lines_len.saturating_add(2).min(area.height);
     let popup = Rect::new(
         area.x + area.width.saturating_sub(width) / 2,
         area.y + area.height.saturating_sub(height) / 2,
@@ -155,7 +159,7 @@ pub fn draw_lines(
     let shown: Vec<Line<'static>> = all_lines.into_iter().skip(offset).take(visible).collect();
     // A column of padding on both sides, like concord's modals
     let content = Rect::new(
-        inner.x + 1,
+        inner.x.saturating_add(1),
         inner.y,
         inner.width.saturating_sub(2),
         inner.height,

@@ -3,9 +3,7 @@
 use std::path::PathBuf;
 use tgrs_i18n::t;
 
-use tgrs_core::model::{
-    ChatFolderFilter, ChatListEntry, TdMessageSender, format_short_timestamp, one_line,
-};
+use tgrs_core::model::{ChatFolderFilter, ChatListEntry, TdMessageSender, one_line};
 
 use super::{ReadMark, initials};
 use tgrs_assets::Icon;
@@ -185,7 +183,7 @@ impl Session {
                 };
                 (
                     m.pinned_strip_preview(SNIPPET),
-                    format_short_timestamp(m.timestamp()),
+                    self.format_short_timestamp(m.timestamp()),
                     read,
                 )
             })
@@ -226,7 +224,7 @@ impl Session {
                     .map(|m| {
                         (
                             m.pinned_strip_preview(SNIPPET),
-                            format_short_timestamp(m.timestamp()),
+                            self.format_short_timestamp(m.timestamp()),
                         )
                     })
                     .unwrap_or_default();

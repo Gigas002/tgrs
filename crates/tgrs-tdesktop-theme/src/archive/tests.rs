@@ -93,3 +93,54 @@ fn rejects_truncated_corrupt_crc_and_zip_bomb_archives() {
         Err(ThemeError::ArchiveLimitExceeded(_))
     ));
 }
+
+#[test]
+fn writer_enforces_palette_and_combined_size_limits_and_flat_names() {
+    // Rejects nested directory paths in wallpaper name, allows benign double dots.
+    let nested = TdesktopThemeArchive {
+        colors_palette: "windowBg: #17212b;\n".to_owned(),
+        wallpaper: Some(ThemeWallpaper {
+            file_name: "sub/background.png".to_owned(),
+            bytes: vec![1, 2, 3],
+            tiled: false,
+        }),
+    };
+    assert!(matches!(
+        write_tdesktop_theme(&nested),
+        Err(ThemeError::InvalidArchive(_))
+    ));
+
+    let double_dot = TdesktopThemeArchive {
+        colors_palette: "windowBg: #17212b;\n".to_owned(),
+        wallpaper: Some(ThemeWallpaper {
+            file_name: "bg..v2.png".to_owned(),
+            bytes: vec![1, 2, 3],
+            tiled: false,
+        }),
+    };
+    assert!(write_tdesktop_theme(&double_dot).is_ok());
+
+    // Rejects palette > MAX_PALETTE_BYTES.
+    let huge_palette = TdesktopThemeArchive {
+        colors_palette: " ".repeat(MAX_PALETTE_BYTES + 1),
+        wallpaper: None,
+    };
+    assert!(matches!(
+        write_tdesktop_theme(&huge_palette),
+        Err(ThemeError::ArchiveLimitExceeded(_))
+    ));
+
+    // Rejects combined uncompressed > MAX_TOTAL_UNCOMPRESSED.
+    let combined_overflow = TdesktopThemeArchive {
+        colors_palette: " ".repeat(1024),
+        wallpaper: Some(ThemeWallpaper {
+            file_name: "background.png".to_owned(),
+            bytes: vec![0u8; MAX_TOTAL_UNCOMPRESSED],
+            tiled: false,
+        }),
+    };
+    assert!(matches!(
+        write_tdesktop_theme(&combined_overflow),
+        Err(ThemeError::ArchiveLimitExceeded(_))
+    ));
+}

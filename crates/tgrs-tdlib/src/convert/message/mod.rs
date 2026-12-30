@@ -1,5 +1,6 @@
 //! Conversions from TDLib messages, files, link previews, and reactions into [`tgrs_core`] models.
 
+use jiff::{ZonedDateTime, tz::TimeZone};
 use tdlib_rs::enums::{
     LinkPreviewType, MessageContent, MessageOrigin, MessageReplyTo, MessageSender, ReactionType,
     StickerFormat, TextEntityType, ThumbnailFormat,
@@ -8,7 +9,7 @@ use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 use tgrs_core::model::{
     EntityTarget, ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
     MessageEntry, Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle,
-    format_timestamp,
+    format_timestamp_at,
 };
 use tgrs_i18n::t;
 
@@ -32,7 +33,7 @@ pub fn media_file_from_td(file: &tdlib_rs::types::File) -> MediaFile {
 pub fn reaction_emoji(reaction: &ReactionType) -> String {
     match reaction {
         ReactionType::Emoji(e) => e.emoji.clone(),
-        ReactionType::CustomEmoji(_) => "✨".to_owned(),
+        ReactionType::CustomEmoji(_) => Reaction::CUSTOM.to_owned(),
         ReactionType::Paid => "⭐".to_owned(),
     }
 }
@@ -474,7 +475,11 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
         MessageContent::MessageVideoChatScheduled(scheduled) => (
             single_line(t!(
                 "message-video-chat-scheduled",
-                time = format_timestamp(scheduled.start_date)
+                time = format_timestamp_at(
+                    scheduled.start_date,
+                    ZonedDateTime::now().date(),
+                    &TimeZone::system()
+                )
             )),
             MessageContentType::Other,
         ),
@@ -495,14 +500,6 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
         }
         _ => (vec![Vec::new()], MessageContentType::Other),
     }
-}
-
-/// Extract a substring by character range (start..end). Used for entity segments.
-fn text_slice_chars(text: &str, start: usize, end: usize) -> String {
-    text.chars()
-        .skip(start)
-        .take(end.saturating_sub(start))
-        .collect()
 }
 
 struct TdEntityMeta {
@@ -592,14 +589,14 @@ fn entity_meta(entity: &TextEntityType, slice: &str) -> Option<TdEntityMeta> {
     Some(meta)
 }
 
-/// Char index of every UTF-16 offset in `text` (TDLib's entity offsets),
-/// plus one past the end.
-fn utf16_to_char_indices(text: &str) -> Vec<usize> {
+/// UTF-8 byte index of every UTF-16 offset in `text` (TDLib's entity offsets),
+/// plus `text.len()` at the end. Computed once in O(N) so entity slices are O(1).
+fn utf16_to_byte_indices(text: &str) -> Vec<usize> {
     let mut indices = Vec::with_capacity(text.len() + 1);
-    for (index, c) in text.chars().enumerate() {
-        indices.extend(std::iter::repeat_n(index, c.len_utf16()));
+    for (byte_idx, c) in text.char_indices() {
+        indices.extend(std::iter::repeat_n(byte_idx, c.len_utf16()));
     }
-    indices.push(text.chars().count());
+    indices.push(text.len());
     indices
 }
 
@@ -616,29 +613,29 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
         };
     }
 
-    let chars = utf16_to_char_indices(text);
-    let char_count = text.chars().count();
-    let char_range = |offset: i32, length: i32| {
-        let to_char = |utf16: usize| chars[utf16.min(chars.len() - 1)];
+    let bytes = utf16_to_byte_indices(text);
+    let byte_len = text.len();
+    let byte_range = |offset: i32, length: i32| {
+        let to_byte = |utf16: usize| bytes[utf16.min(bytes.len() - 1)];
         let offset = usize::try_from(offset).unwrap_or(0);
         let length = usize::try_from(length).unwrap_or(0);
-        (to_char(offset), to_char(offset.saturating_add(length)))
+        (to_byte(offset), to_byte(offset.saturating_add(length)))
     };
 
     let mut code_blocks: Vec<(usize, usize)> = Vec::new();
     let mut active: Vec<(usize, usize, TdEntityMeta)> = Vec::new();
-    let mut cuts: Vec<usize> = vec![0, char_count];
+    let mut cuts: Vec<usize> = vec![0, byte_len];
 
     for e in entities {
-        let (start, end) = char_range(e.offset, e.length);
+        let (start, end) = byte_range(e.offset, e.length);
         if start >= end {
             continue;
         }
         if matches!(e.r#type, TextEntityType::Pre | TextEntityType::PreCode(_)) {
             code_blocks.push((start, end));
         }
-        let slice = text_slice_chars(text, start, end);
-        if let Some(meta) = entity_meta(&e.r#type, &slice) {
+        let slice = &text[start..end];
+        if let Some(meta) = entity_meta(&e.r#type, slice) {
             cuts.push(start);
             cuts.push(end);
             active.push((start, end, meta));
@@ -680,15 +677,20 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
             }
         }
 
-        let mut content = text_slice_chars(text, start, end);
-        if code_blocks.contains(&(start, end)) {
+        let slice = &text[start..end];
+        let content = if code_blocks.contains(&(start, end)) {
+            let mut s = String::with_capacity(slice.len() + 2);
             if !spans.is_empty() {
-                content = format!("\n{content}");
+                s.push('\n');
             }
-            if end < char_count {
-                content = format!("{content}\n");
+            s.push_str(slice);
+            if end < byte_len {
+                s.push('\n');
             }
-        }
+            s
+        } else {
+            slice.to_owned()
+        };
 
         if !content.is_empty() {
             spans.push(TextSpan {
@@ -707,107 +709,4 @@ fn format_message_content(message: &FormattedText) -> Vec<TextLine> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::Instant;
-    use tgrs_core::open_chat::OpenChatMessageStore;
-
-    fn sample_td_message(i: i64) -> tdlib_rs::types::Message {
-        tdlib_rs::types::Message {
-            id: i,
-            sender_id: MessageSender::User(tdlib_rs::types::MessageSenderUser { user_id: 42 }),
-            receiver_id: None,
-            chat_id: 100,
-            sending_state: None,
-            scheduling_state: None,
-            is_outgoing: false,
-            is_pinned: false,
-            is_from_offline: false,
-            can_be_saved: true,
-            has_timestamped_media: false,
-            is_channel_post: false,
-            is_paid_star_suggested_post: false,
-            is_paid_gram_suggested_post: false,
-            contains_unread_mention: false,
-            contains_unread_poll_votes: false,
-            date: 1_700_000_000 + i as i32,
-            edit_date: 0,
-            forward_info: None,
-            import_info: None,
-            interaction_info: None,
-            unread_reactions: Vec::new(),
-            fact_check: None,
-            suggested_post_info: None,
-            reply_to: None,
-            topic_id: None,
-            self_destruct_type: None,
-            self_destruct_in: 0.0,
-            auto_delete_in: 0.0,
-            via_bot_user_id: 0,
-            guest_bot_caller_id: None,
-            sender_business_bot_user_id: 0,
-            sender_boost_count: 0,
-            sender_tag: String::new(),
-            paid_message_star_count: 0,
-            author_signature: String::new(),
-            media_album_id: 0,
-            effect_id: 0,
-            restriction_info: None,
-            summary_language_code: String::new(),
-            content: MessageContent::MessageText(tdlib_rs::types::MessageText {
-                text: FormattedText {
-                    text: format!(
-                        "Hello from Telegram benchmark message #{i} - checking wire serialization, model conversion, and store ingestion"
-                    ),
-                    entities: Vec::new(),
-                },
-                link_preview: None,
-                link_preview_options: None,
-            }),
-            ephemeral_content: None,
-            reply_markup: None,
-        }
-    }
-
-    #[test]
-    #[ignore = "performance benchmark; run with cargo test -p tgrs-tdlib --release -- bench_tdlib_pipeline --ignored --nocapture"]
-    fn bench_tdlib_pipeline() {
-        const N: usize = 1_000;
-        let msgs: Vec<tdlib_rs::types::Message> = (1..=N as i64).map(sample_td_message).collect();
-
-        // 1. JSON FFI encode (what crosses libtdjson boundary)
-        let t0 = Instant::now();
-        let encoded: Vec<Vec<u8>> = msgs
-            .iter()
-            .map(|m| serde_json::to_vec(m).unwrap())
-            .collect();
-        let encode_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let total_bytes: usize = encoded.iter().map(Vec::len).sum();
-
-        // 2. JSON FFI decode (what arrives from libtdjson)
-        let t1 = Instant::now();
-        let decoded: Vec<tdlib_rs::types::Message> = encoded
-            .iter()
-            .map(|b| serde_json::from_slice(b).unwrap())
-            .collect();
-        let decode_ms = t1.elapsed().as_secs_f64() * 1000.0;
-
-        // 3. Model conversion (TDLib Message -> MessageEntry)
-        let t2 = Instant::now();
-        let entries: Vec<MessageEntry> = decoded.iter().map(message_entry_from_td).collect();
-        let convert_ms = t2.elapsed().as_secs_f64() * 1000.0;
-
-        // 4. OpenChat insertion
-        let t3 = Instant::now();
-        let mut open = OpenChatMessageStore::new();
-        open.insert_messages(entries);
-        let store_ms = t3.elapsed().as_secs_f64() * 1000.0;
-        assert!(!open.is_empty());
-
-        println!(
-            "BENCH tdlib-rs ({N} msgs): avg_wire_bytes={} encode={encode_ms:.3}ms decode={decode_ms:.3}ms convert={convert_ms:.3}ms store={store_ms:.3}ms total={:.3}ms",
-            total_bytes / N,
-            encode_ms + decode_ms + convert_ms + store_ms
-        );
-    }
-}
+mod tests;

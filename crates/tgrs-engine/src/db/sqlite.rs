@@ -53,7 +53,21 @@ impl SqliteStorage {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
         }
-        Self::init(conn)
+        let storage = Self::init(conn)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let perms = std::fs::Permissions::from_mode(0o600);
+            for suffix in ["-wal", "-shm"] {
+                let mut sidecar = path.as_os_str().to_os_string();
+                sidecar.push(suffix);
+                let sidecar = std::path::PathBuf::from(sidecar);
+                if sidecar.exists() {
+                    let _ = std::fs::set_permissions(&sidecar, perms.clone());
+                }
+            }
+        }
+        Ok(storage)
     }
 
     /// Opens an in-memory SQLite database (useful for tests and benchmarks).
@@ -348,11 +362,47 @@ impl SqliteStorage {
         tx.execute("DELETE FROM messages WHERE chat_id = ?1", params![chat_id])
             .map_err(|e| DbError::Backend(e.to_string()))?;
         tx.execute(
+            "DELETE FROM message_expiry WHERE chat_id = ?1",
+            params![chat_id],
+        )
+        .map_err(|e| DbError::Backend(e.to_string()))?;
+        tx.execute(
             "DELETE FROM history_gaps WHERE chat_id = ?1",
             params![chat_id],
         )
         .map_err(|e| DbError::Backend(e.to_string()))?;
+        tx.execute(
+            "DELETE FROM send_queue WHERE chat_id = ?1",
+            params![chat_id],
+        )
+        .map_err(|e| DbError::Backend(e.to_string()))?;
         tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
+        Ok(())
+    }
+
+    pub(crate) fn wipe_all(&self) -> Result<(), DbError> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn
+            .transaction()
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        for table in [
+            "auth_keys",
+            "chats",
+            "users",
+            "topics",
+            "messages",
+            "message_expiry",
+            "history_gaps",
+            "send_queue",
+            "files",
+        ] {
+            tx.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|e| DbError::Backend(e.to_string()))?;
+        }
+        tx.execute("DELETE FROM meta WHERE key != 'schema_version'", [])
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        tx.commit().map_err(|e| DbError::Backend(e.to_string()))?;
+        let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
         Ok(())
     }
 
@@ -689,6 +739,11 @@ impl SqliteStorage {
         tx.execute("DELETE FROM messages WHERE chat_id = ?1", params![chat_id])
             .map_err(|e| DbError::Backend(e.to_string()))?;
         tx.execute(
+            "DELETE FROM message_expiry WHERE chat_id = ?1",
+            params![chat_id],
+        )
+        .map_err(|e| DbError::Backend(e.to_string()))?;
+        tx.execute(
             "DELETE FROM history_gaps WHERE chat_id = ?1",
             params![chat_id],
         )
@@ -703,6 +758,9 @@ impl SqliteStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let key = self.key();
         let needle = query.to_lowercase();
         let conn = self.conn.lock().unwrap();

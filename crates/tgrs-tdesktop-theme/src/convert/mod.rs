@@ -1,7 +1,6 @@
 //! Bidirectional mapping between Telegram Desktop palette tokens and `tgrs`'s `theme.toml`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use crate::{
     ThemeError,
@@ -75,6 +74,26 @@ pub fn palette_to_tgrs_colors(palette: &Palette) -> BTreeMap<String, String> {
     out
 }
 
+/// Escapes a string for safe inclusion inside a TOML basic string literal (`"..."`).
+fn escape_toml_basic_string(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Converts a `.tdesktop-palette` string (and optional `(wallpaper_file_name, tiled)`) into `theme.toml`.
 pub fn tdesktop_palette_to_theme_toml(
     palette_src: &str,
@@ -85,14 +104,14 @@ pub fn tdesktop_palette_to_theme_toml(
     let mut toml = String::from("# Imported from Telegram Desktop theme\n\n[colors]\n");
     for (k, v) in colors {
         toml.push('"');
-        toml.push_str(&k);
+        toml.push_str(&escape_toml_basic_string(&k));
         toml.push_str("\" = \"");
-        toml.push_str(&v);
+        toml.push_str(&escape_toml_basic_string(&v));
         toml.push_str("\"\n");
     }
     if let Some((file_name, tiled)) = wallpaper {
         toml.push_str("\n[background]\nimage = \"");
-        toml.push_str(&file_name.replace('"', ""));
+        toml.push_str(&escape_toml_basic_string(file_name));
         toml.push_str("\"\nfit = \"");
         toml.push_str(if tiled { "tile" } else { "cover" });
         toml.push_str("\"\n");
@@ -100,31 +119,19 @@ pub fn tdesktop_palette_to_theme_toml(
     Ok(toml)
 }
 
-/// Converts a `.tdesktop-theme` ZIP (or raw `.tdesktop-palette` UTF-8) byte buffer into `theme.toml`.
-///
-/// When `asset_output_dir` is `Some(dir)` and the ZIP embeds a wallpaper image, the image is
-/// written into `dir` and referenced in `[background]`.
-pub fn import_tdesktop_bytes(
-    bytes: &[u8],
-    asset_output_dir: Option<&Path>,
-) -> Result<(String, Option<String>), ThemeError> {
-    if bytes.starts_with(b"PK\x03\x04") {
+/// Converts a `.tdesktop-theme` ZIP (or raw `.tdesktop-palette` UTF-8) byte buffer into
+/// `(theme_toml, optional_wallpaper)` without performing any filesystem IO.
+pub fn import_tdesktop_bytes(bytes: &[u8]) -> Result<(String, Option<ThemeWallpaper>), ThemeError> {
+    if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
         let archive = read_tdesktop_theme(bytes)?;
-        let mut wallpaper_ref: Option<(String, bool)> = None;
-        if let Some(wp) = &archive.wallpaper {
-            if let Some(dir) = asset_output_dir {
-                let target = dir.join(&wp.file_name);
-                std::fs::write(&target, &wp.bytes).map_err(|e| ThemeError::Io(e.to_string()))?;
-            }
-            wallpaper_ref = Some((wp.file_name.clone(), wp.tiled));
-        }
         let toml = tdesktop_palette_to_theme_toml(
             &archive.colors_palette,
-            wallpaper_ref
+            archive
+                .wallpaper
                 .as_ref()
-                .map(|(name, tiled)| (name.as_str(), *tiled)),
+                .map(|wp| (wp.file_name.as_str(), wp.tiled)),
         )?;
-        Ok((toml, wallpaper_ref.map(|(name, _)| name)))
+        Ok((toml, archive.wallpaper))
     } else {
         let text = std::str::from_utf8(bytes)
             .map_err(|_| ThemeError::InvalidArchive("palette file is not UTF-8".to_owned()))?;
@@ -133,20 +140,48 @@ pub fn import_tdesktop_bytes(
     }
 }
 
+/// Strips a trailing `#` comment that appears outside quoted string literals.
+fn strip_toml_comment(line: &str) -> &str {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => return &line[..idx],
+                _ => {}
+            }
+        }
+    }
+    line
+}
+
 /// Extracts `[colors]` entries from a `tgrs` `theme.toml` string (zero-dep parser).
 pub fn parse_tgrs_theme_colors(theme_toml: &str) -> BTreeMap<String, String> {
+    let theme_toml = theme_toml.strip_prefix('\u{feff}').unwrap_or(theme_toml);
     let mut colors = BTreeMap::new();
     let mut in_colors = false;
     for raw_line in theme_toml.lines() {
-        let line = raw_line.split('#').next().unwrap_or("").trim();
-        // Wait: hex colors contain `#`, so only strip comments outside quotes!
-        let trimmed = raw_line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        let trimmed = strip_toml_comment(raw_line).trim();
+        if trimmed.is_empty() {
             continue;
         }
         if trimmed.starts_with('[') && trimmed.ends_with(']') {
             in_colors = trimmed == "[colors]";
-            let _ = line;
             continue;
         }
         if !in_colors {

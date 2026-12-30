@@ -128,3 +128,57 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
     assert_eq!(transfer.state, TransferState::Done);
     assert!(transfer.media.file.is_downloaded);
 }
+
+#[test]
+fn ordered_chat_eq_is_consistent_with_ord() {
+    // Regression: `OrderedChat` derived `Eq` on `position.is_pinned` while `Ord` ignored it,
+    // violating `BTreeSet`'s `a.cmp(b) == Equal <=> a == b` contract.
+    let a = crate::model::OrderedChat {
+        chat_id: 10,
+        position: ChatPosition {
+            list: TdChatList::Main,
+            order: 100,
+            is_pinned: false,
+        },
+    };
+    let b = crate::model::OrderedChat {
+        chat_id: 10,
+        position: ChatPosition {
+            list: TdChatList::Main,
+            order: 100,
+            is_pinned: true,
+        },
+    };
+    assert_eq!(a.cmp(&b) == std::cmp::Ordering::Equal, a == b);
+}
+
+#[test]
+fn sender_photo_does_not_lock_chats_while_holding_users() {
+    // Regression: `sender_photo` held the `users` MutexGuard across `self.chats()`,
+    // creating a lock-order inversion against `chat_list` / `profile` (`chats -> users`).
+    let store = Store::default();
+    store.users().insert(
+        5,
+        UserRecord {
+            id: 5,
+            first_name: "Alice".to_owned(),
+            ..UserRecord::default()
+        },
+    );
+    store.chats().insert(
+        5,
+        ChatRecord {
+            id: 5,
+            title: "Alice".to_owned(),
+            photo: Some(MediaFile {
+                id: 99,
+                local_path: String::new(),
+                is_downloaded: false,
+                size: 10,
+            }),
+            ..ChatRecord::default()
+        },
+    );
+    let photo = store.sender_photo(TdMessageSender::User(5)).unwrap();
+    assert_eq!(photo.id, 99);
+}

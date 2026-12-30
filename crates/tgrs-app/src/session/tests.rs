@@ -266,15 +266,18 @@ fn dismiss_closes_the_innermost_thing_first() {
     h.act(Action::OpenMenu(Menu::Chat {
         chat_id: CHAT_ALICE,
     }));
+    // 1. Context menu closes first.
     h.act(Action::Dismiss);
-    assert!(h.session.menu.is_none() && !h.session.timeline.selected.is_empty());
+    assert!(h.session.menu.is_none() && matches!(h.session.overlay, Overlay::CommandGuide));
+    // 2. Visible modal overlay closes before background selection or reply state.
+    h.act(Action::Dismiss);
+    assert!(h.session.overlay.is_none() && !h.session.timeline.selected.is_empty());
+    // 3. Message selection clears next.
     h.act(Action::Dismiss);
     assert!(h.session.timeline.selected.is_empty() && h.session.composer.reply_to.is_some());
+    // 4. Composer reply/edit clears last.
     h.act(Action::Dismiss);
     assert!(h.session.composer.reply_to.is_none());
-    assert!(matches!(h.session.overlay, Overlay::CommandGuide));
-    h.act(Action::Dismiss);
-    assert!(h.session.overlay.is_none());
 }
 
 #[test]
@@ -1488,7 +1491,8 @@ fn cloud_themes_editor_and_tdesktop_theme_import_export_work() {
         }] if draft.title == "Ocean v2" && draft.accent_color == 0x006a_b3f3
     ));
 
-    // ImportTdesktopTheme submits ImportTdesktopTheme command.
+    // ImportTdesktopTheme submits ImportTdesktopTheme command and closes the overlay
+    // instead of leaving an unloaded spinner behind.
     h.act(Action::Open(Open::ImportTdesktopTheme));
     h.act(Action::SetOverlayInput(
         "/tmp/custom.tdesktop-theme".to_owned(),
@@ -1498,4 +1502,33 @@ fn cloud_themes_editor_and_tdesktop_theme_import_export_work() {
         fx.commands.as_slice(),
         [BackendCommand::ImportTdesktopTheme(p)] if p == "/tmp/custom.tdesktop-theme"
     ));
+    assert!(h.session.drawer_vm().is_none());
+}
+
+#[test]
+fn dismiss_closes_overlay_before_composer_and_logged_out_wipes_session_state() {
+    let mut h = Harness::new();
+    h.act(Action::Message(MessageOp::Reply, 1));
+    h.act(Action::Open(Open::SearchMessages));
+    assert!(h.session.drawer_vm().is_some());
+    assert_eq!(
+        h.session.composer.reply_to.as_ref().map(|(id, _)| *id),
+        Some(1)
+    );
+
+    // First Esc closes the visible overlay, keeping the background reply state intact.
+    h.act(Action::Dismiss);
+    assert!(h.session.drawer_vm().is_none());
+    assert_eq!(
+        h.session.composer.reply_to.as_ref().map(|(id, _)| *id),
+        Some(1)
+    );
+
+    // Logging out wipes timeline, sidebar, composer, and unread counters.
+    h.act(Action::Backend(BackendEvent::UnreadCount(5)));
+    h.act(Action::Backend(BackendEvent::LoggedOut));
+    assert!(h.session.timeline.messages.is_empty());
+    assert!(h.session.sidebar.chats.is_empty());
+    assert!(h.session.composer.reply_to.is_none());
+    assert_eq!(h.session.unread, 0);
 }

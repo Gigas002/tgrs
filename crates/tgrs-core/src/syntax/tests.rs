@@ -75,3 +75,14 @@ fn handles_empty_unterminated_and_unicode_input_without_panicking() {
         }
     }
 }
+
+#[test]
+fn split_spans_by_line_preserves_multiline_tokens() {
+    let code = "/* line one\nline two */\nlet x = 1;";
+    let spans = highlight_code("rust", code);
+    let lines = super::split_spans_by_line(code, &spans);
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0], vec![("/* line one", SyntaxTokenKind::Comment)]);
+    assert_eq!(lines[1], vec![("line two */", SyntaxTokenKind::Comment)]);
+    assert_eq!(lines[2][0], ("let", SyntaxTokenKind::Keyword));
+}

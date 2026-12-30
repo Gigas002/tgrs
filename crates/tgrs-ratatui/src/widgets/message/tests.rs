@@ -100,8 +100,10 @@ fn the_timestamp_reads_against_the_clocks_day() {
 
     use crate::{app::context::AppContext, ui::clock::ManualClock};
 
-    let day = local_time(NOON).date();
-    let time = local_time(NOON).strftime("%H:%M").to_string();
+    let day = crate::ui::clock::local_time(NOON).date();
+    let time = crate::ui::clock::local_time(NOON)
+        .strftime("%H:%M")
+        .to_string();
     let shown = |today| {
         let app_context = AppContext::for_tests_with_clock(Arc::new(ManualClock::on(today)));
         full_props(&message(1, NOON), false, &app_context, true).time
@@ -302,4 +304,25 @@ fn forwarded_header_and_link_preview_render_in_message() {
             .any(|l| l.contains("▎ New compiler improvements")),
         "{lines:?}"
     );
+}
+
+#[test]
+fn render_strips_escape_sequences_from_untrusted_message_and_sender() {
+    let app_context = crate::ui::tests::create_test_app_context();
+    let entry = MessageEntry::plain(
+        99,
+        TdMessageSender::User(7),
+        "hello\x1b]0;pwned\x07\x1b[31m world\x07",
+        NOON,
+    );
+    let mut built = props(&entry, row(), &app_context, 50);
+    built.header.as_mut().unwrap().author = "Alice\x1b]2;evil\x07".to_owned();
+    let lines = text_of(&render(&built, &Theme::default(), 50).lines);
+    let joined = lines.join("\n");
+    assert!(!joined.contains('\x1b'), "ESC leaked: {joined:?}");
+    assert!(!joined.contains('\x07'), "BEL leaked: {joined:?}");
+    assert!(!joined.contains("pwned"), "OSC payload leaked: {joined:?}");
+    assert!(!joined.contains("evil"), "OSC author leaked: {joined:?}");
+    assert!(joined.contains("Alice"), "{joined:?}");
+    assert!(joined.contains("hello world"), "{joined:?}");
 }

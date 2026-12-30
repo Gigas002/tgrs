@@ -295,15 +295,115 @@ impl TuiBackend {
     }
 }
 
+/// Strips terminal escape sequences (CSI, OSC, DCS/PM/APC/SOS, 2-byte ESC) and
+/// C0/C1 control characters from untrusted text so remote strings cannot inject
+/// terminal commands.
+///
+/// When `multiline` is `true`, `\n` (including `\r\n`) is preserved; otherwise
+/// line breaks are flattened to spaces. Tabs become spaces; normal Unicode
+/// (including emoji ZWJ and combining marks) is kept intact.
+fn sanitize_terminal(input: &str, multiline: bool) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            // 7-bit ESC introducer
+            '\x1b' => match chars.peek().copied() {
+                // CSI: ESC [ params intermediates final (0x40..=0x7E)
+                Some('[') => {
+                    chars.next();
+                    for ch in chars.by_ref() {
+                        if ('@'..='~').contains(&ch) {
+                            break;
+                        }
+                    }
+                }
+                // OSC: ESC ] ... (BEL | ST)
+                // DCS / SOS / PM / APC: ESC P/X/^/_ ... ST
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let is_osc = chars.next() == Some(']');
+                    while let Some(ch) = chars.next() {
+                        if ch == '\u{009c}' || (is_osc && ch == '\x07') {
+                            break;
+                        }
+                        if ch == '\x1b' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                // Two-byte escape sequence (e.g. ESC c, ESC 7, ESC =); skip one non-control byte.
+                Some(next) if !next.is_control() => {
+                    chars.next();
+                }
+                _ => {}
+            },
+            // 8-bit CSI
+            '\u{009b}' => {
+                for ch in chars.by_ref() {
+                    if ('@'..='~').contains(&ch) {
+                        break;
+                    }
+                }
+            }
+            // 8-bit OSC / DCS / SOS / PM / APC
+            '\u{009d}' | '\u{0090}' | '\u{0098}' | '\u{009e}' | '\u{009f}' => {
+                let is_osc = c == '\u{009d}';
+                while let Some(ch) = chars.next() {
+                    if ch == '\u{009c}' || (is_osc && ch == '\x07') {
+                        break;
+                    }
+                    if ch == '\x1b' && chars.peek() == Some(&'\\') {
+                        chars.next();
+                        break;
+                    }
+                }
+            }
+            '\r' => {
+                if !multiline {
+                    if chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    out.push(' ');
+                }
+            }
+            '\n' => {
+                if multiline {
+                    out.push('\n');
+                } else {
+                    out.push(' ');
+                }
+            }
+            '\t' => out.push(' '),
+            ch if ch.is_control() => {}
+            ch => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Strips ANSI escape sequences and C0/C1 control characters from multiline text,
+/// preserving `\n` line breaks.
+pub fn sanitize_terminal_text(input: &str) -> String {
+    sanitize_terminal(input, true)
+}
+
+/// Strips ANSI escape sequences, C0/C1 control characters, and line breaks for
+/// single-line terminal surfaces (window titles, headers, errors).
+pub fn sanitize_terminal_line(input: &str) -> String {
+    sanitize_terminal(input, false)
+}
+
 /// Saves the terminal's title on its stack (xterm), to restore on exit;
 /// terminals without a stack ignore it.
 pub fn save_window_title() {
     let _ = io::Write::write_all(&mut std::io::stderr(), b"\x1b[22;0t");
 }
 
-/// Sets the terminal's title.
+/// Sets the terminal's title, stripping any control or escape sequences first.
 pub fn set_window_title(title: &str) {
-    if let Err(e) = crossterm::execute!(std::io::stderr(), crossterm::terminal::SetTitle(title)) {
+    let clean = sanitize_terminal_line(title);
+    if let Err(e) = crossterm::execute!(std::io::stderr(), crossterm::terminal::SetTitle(clean)) {
         tracing::warn!("failed to set the window title: {e}");
     }
 }
@@ -322,3 +422,6 @@ impl crate::ui::events::Events for TuiBackend {
         TuiBackend::try_next(self)
     }
 }
+
+#[cfg(test)]
+mod tests;

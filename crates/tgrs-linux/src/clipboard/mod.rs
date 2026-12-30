@@ -5,16 +5,35 @@ use std::io::Read;
 
 use wl_clipboard_rs::{copy, paste};
 
+#[cfg(test)]
+mod tests;
+
+/// Maximum bytes read from a Wayland clipboard pipe (64 MiB) to prevent OOM DoS.
+pub const MAX_CLIPBOARD_BYTES: usize = 64 * 1024 * 1024;
+
+/// Reads up to `limit` bytes from `reader`, failing cleanly if more bytes remain.
+fn read_bounded(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let max = (limit as u64).saturating_add(1);
+    reader
+        .take(max)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > limit {
+        return Err(format!("clipboard content exceeds {limit} byte limit"));
+    }
+    Ok(bytes)
+}
+
 /// What is on the clipboard as `mime`; nothing if it isn't offered.
 fn read(mime: paste::MimeType<'_>) -> Result<Option<Vec<u8>>, String> {
     use paste::{ClipboardType, Error, Seat};
-    let (mut pipe, _) = match paste::get_contents(ClipboardType::Regular, Seat::Unspecified, mime) {
+    let (pipe, _) = match paste::get_contents(ClipboardType::Regular, Seat::Unspecified, mime) {
         Ok(contents) => contents,
         Err(Error::ClipboardEmpty | Error::NoSeats | Error::NoMimeType) => return Ok(None),
         Err(e) => return Err(e.to_string()),
     };
-    let mut bytes = Vec::new();
-    pipe.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let bytes = read_bounded(pipe, MAX_CLIPBOARD_BYTES)?;
     Ok(Some(bytes))
 }
 

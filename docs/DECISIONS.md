@@ -938,3 +938,21 @@ share/edit official Telegram Desktop & Cloud themes and enable contacts, schedul
 TTL controls, and extended profile tools without pulling in the heavy `zip` crate family.
 **Alternatives**: bundling `zip` crate (new transitive deps/advisories) or enabling M5 features by
 default (contradicts the milestone's opt-in contract).
+
+## 2026-12-30 Promote `cdn` and core M5 features to default; move `jxl` to opt-in; deploy all except `tdlib`/`turso`
+
+**Decision** (the user, after M5 merge & Audit 3):
+- **Partly supersedes the 2026-12-30 M5 opt-in default decision**: promote `cdn` (zero extra
+  dependencies in `grammers-crypto` / `grammers-client`), `timed-ttl`, `contacts`,
+  `scheduled-messages`, `bot-keyboards`, and `extended-profile` into `default` across
+  `tgrs-engine`, `tgrs-tdlib` (except `cdn`), `tgrs-client`, `tgrs-app`, and all four frontends.
+  All remain individually feature-gated so `--no-default-features` stays slim.
+- Move `jxl` (`jxl-rs`, ~2.6 MB binary overhead) out of `default` to opt-in alongside
+  `tdesktop-theme`, `tdlib`, and `turso`.
+- `.github/workflows/deploy.yml` builds release binaries with `--features jxl,tdesktop-theme`
+  (all features enabled except `tdlib` and `turso`).
+
+**Why**: the five M5 core features and `cdn` add negligible compile/binary overhead once merged and
+are expected out of the box, whereas `jxl` adds ~2.6 MB for a niche upload conversion; shipping
+release binaries with all features except `tdlib` and `turso` gives prebuilt users full
+functionality without C++ TDLib or experimental Turso dependencies.

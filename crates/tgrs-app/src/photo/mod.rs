@@ -33,11 +33,14 @@ fn is_convertible(path: &Path) -> bool {
 }
 
 /// `paths` ready to send `send_as`: with [`SendAs::Photos`], each image that
-/// needs it is replaced by a converted copy in the temporary directory. One
+/// needs it is replaced by a converted copy in a private cache directory. One
 /// that can't be converted is sent as a file; the second list says why.
 /// Slow for large images: call it off the async runtime.
 pub fn prepare(paths: Vec<String>, send_as: SendAs) -> (Vec<String>, Vec<String>) {
-    prepare_in(paths, send_as, &std::env::temp_dir().join("tgrs-photos"))
+    let dir = crate::platform::dirs::cache_home(&|k| std::env::var_os(k))
+        .map(|cache| cache.join("tgrs").join("photos"))
+        .unwrap_or_else(|| std::env::temp_dir().join("tgrs-photos"));
+    prepare_in(paths, send_as, &dir)
 }
 
 /// [`prepare`], with converted photos saved in `dir`.
@@ -71,6 +74,9 @@ fn prepare_in(paths: Vec<String>, send_as: SendAs, dir: &Path) -> (Vec<String>, 
     (paths, problems)
 }
 
+#[cfg(feature = "jxl")]
+static PHOTO_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// A JPEG of the JPEG XL at `path`, saved in `dir`.
 #[cfg(feature = "jxl")]
 fn convert(path: &Path, dir: &Path) -> Result<PathBuf, String> {
@@ -78,15 +84,34 @@ fn convert(path: &Path, dir: &Path) -> Result<PathBuf, String> {
     let jpeg = jxl_to_jpeg(&bytes)?;
     std::fs::create_dir_all(dir)
         .map_err(|e| t!("photo-cant-save-the-photo", error = e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
     let stem = path
         .file_stem()
         .map_or_else(|| "photo".into(), |s| s.to_string_lossy());
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    let out = dir.join(format!("{stem}-{stamp}.jpg"));
-    std::fs::write(&out, jpeg)
-        .map_err(|e| t!("photo-cant-save-the-photo", error = e.to_string()))?;
+    let seq = PHOTO_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let out = dir.join(format!("{stem}-{stamp}-{seq}.jpg"));
+    {
+        use std::io::Write;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts
+            .open(&out)
+            .map_err(|e| t!("photo-cant-save-the-photo", error = e.to_string()))?;
+        f.write_all(&jpeg)
+            .map_err(|e| t!("photo-cant-save-the-photo", error = e.to_string()))?;
+    }
     Ok(out)
 }
 
@@ -165,6 +190,7 @@ fn decode_jxl(mut input: &[u8]) -> Result<Decoded, String> {
                 let len = width
                     .checked_mul(height)
                     .and_then(|n| n.checked_mul(4))
+                    .filter(|&n| n <= SAMPLE_LIMIT)
                     .ok_or(t!("photo-the-image-is-too-large"))?;
                 pixels = Some((width, height, vec![0; len]));
             }

@@ -16,9 +16,7 @@ use ratatui::{
 };
 use tgrs_assets::Icon;
 use tgrs_client::store::Store;
-use tgrs_core::model::{
-    ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on, local_time,
-};
+use tgrs_core::model::{ChatListEntry, MessageEntry, TopicEntry, format_short_timestamp_on};
 use tgrs_i18n::t;
 use tgrs_ratatui_ui::atoms::pane;
 use unicode_width::UnicodeWidthStr;
@@ -185,7 +183,9 @@ pub fn topic_props(topic: &TopicEntry, store: &Store, today: Date, open: bool) -
 
 /// The short time of `last_message`, as seen on `today`.
 fn time(last_message: Option<&MessageEntry>, today: Date) -> Option<String> {
-    last_message.map(|message| format_short_timestamp_on(&local_time(message.timestamp()), today))
+    last_message.map(|message| {
+        format_short_timestamp_on(&crate::ui::clock::local_time(message.timestamp()), today)
+    })
 }
 
 /// `You: text`, `Name: text` in groups, or the text of the last message.

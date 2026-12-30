@@ -87,9 +87,25 @@ impl Main {
 
     /// Runs the shortcut `event` is, if any; whether Masonry shouldn't see it.
     fn take_shortcut(&self, event: &KeyEvent) -> bool {
+        if self.modifiers.control_key()
+            && !self.modifiers.alt_key()
+            && !self.modifiers.shift_key()
+            && event.logical_key == Key::Named(NamedKey::Enter)
+        {
+            if event.state == ElementState::Pressed {
+                let _ = self.shortcuts.send(KeyPress::CtrlEnter);
+            }
+            return true;
+        }
         let Some(chord) = pressed(self.modifiers, &event.logical_key) else {
             return false;
         };
+        if chord == "ctrl-k" {
+            if event.state == ElementState::Pressed {
+                let _ = self.shortcuts.send(KeyPress::CtrlK);
+            }
+            return true;
+        }
         let (press, also_for_text) = match (shortcut(&chord), composer_key(&chord)) {
             (Some(action), _) => (KeyPress::Shortcut(action), also_for_text(&chord)),
             (None, Some(key)) => (

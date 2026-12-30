@@ -94,9 +94,31 @@ pub async fn show_in_folder(path: &Path) -> io::Result<()> {
     files::show_in_folder(path).await
 }
 
+/// Maximum image size read into memory for [`copy_image_to_clipboard`] (64 MiB).
+const MAX_CLIPBOARD_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Copies an image file at `path` onto the system clipboard with an inferred MIME type.
 pub fn copy_image_to_clipboard(path: &Path) -> io::Result<()> {
-    let bytes = fs::read(path)?;
+    let meta = fs::metadata(path)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+    if !meta.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{}: not a regular file", path.display()),
+        ));
+    }
+    if meta.len() > MAX_CLIPBOARD_IMAGE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{}: image exceeds {} MiB clipboard limit",
+                path.display(),
+                MAX_CLIPBOARD_IMAGE_BYTES / (1024 * 1024)
+            ),
+        ));
+    }
+    let bytes =
+        fs::read(path).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
     let mime = match path
         .extension()
         .and_then(|e| e.to_str())
@@ -115,9 +137,10 @@ pub fn copy_image_to_clipboard(path: &Path) -> io::Result<()> {
 /// files: `name.ext` becomes `name (1).ext`, `name (2).ext`, ...
 pub fn save_to_dir(source: &Path, dir: &Path, file_name: &str) -> io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
-    let mut input = fs::File::open(source)?;
+    let mut input = fs::File::open(source)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", source.display())))?;
     let file_name = sanitize_file_name(file_name);
-    loop {
+    for _ in 0..10_000 {
         let dest = unique_path(dir, &file_name);
         // `create_new` fails instead of replacing a file created meanwhile
         match fs::OpenOptions::new()
@@ -137,6 +160,13 @@ pub fn save_to_dir(source: &Path, dir: &Path, file_name: &str) -> io::Result<Pat
             Err(e) => return Err(e),
         }
     }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!(
+            "couldn't allocate a unique file name for `{file_name}` in {}",
+            dir.display()
+        ),
+    ))
 }
 
 /// A file name that stays inside the target directory: path separators and
@@ -155,10 +185,16 @@ pub fn sanitize_file_name(name: &str) -> String {
     }
 }
 
-/// `dir/file_name`, or the first `dir/stem (n).ext` that doesn't exist.
+/// `dir/file_name`, or the first `dir/stem (n).ext` that doesn't exist (including symlinks).
 pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
+    let is_unused = |p: &Path| {
+        matches!(
+            fs::symlink_metadata(p),
+            Err(ref e) if e.kind() == io::ErrorKind::NotFound
+        )
+    };
     let candidate = dir.join(file_name);
-    if !candidate.exists() {
+    if is_unused(&candidate) {
         return candidate;
     }
     let path = Path::new(file_name);
@@ -171,6 +207,6 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
         .unwrap_or_default();
     (1..)
         .map(|n| dir.join(format!("{stem} ({n}){extension}")))
-        .find(|candidate| !candidate.exists())
+        .find(|candidate| is_unused(candidate))
         .expect("an unused file name exists")
 }

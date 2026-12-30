@@ -78,6 +78,35 @@ pub struct Store {
 }
 
 impl Store {
+    /// Wipes all cached chats, users, groups, messages, transfers, and account identity
+    /// from memory (used on sign-out).
+    pub fn clear(&self) {
+        self.me.store(0, Ordering::Relaxed);
+        self.open_chat_id.store(ChatId::NONE, Ordering::Relaxed);
+        self.open_chat_is_forum.store(false, Ordering::Relaxed);
+        self.open_topic_id.store(0, Ordering::Relaxed);
+        self.last_acknowledged_message_id
+            .store(0, Ordering::Relaxed);
+        self.from_message_id.store(0, Ordering::Relaxed);
+        self.history_loading.store(false, Ordering::Relaxed);
+        self.transfers.lock().unwrap().clear();
+        self.activities.lock().unwrap().clear();
+        self.users.lock().unwrap().clear();
+        self.basic_groups.lock().unwrap().clear();
+        self.supergroups.lock().unwrap().clear();
+        self.chats.lock().unwrap().clear();
+        self.chats_index.lock().unwrap().clear();
+        self.archive_index.lock().unwrap().clear();
+        self.users_full_info.lock().unwrap().clear();
+        self.basic_groups_full_info.lock().unwrap().clear();
+        self.supergroups_full_info.lock().unwrap().clear();
+        *self.open_chat_messages.lock().unwrap() = OpenChatMessageStore::default();
+        self.open_chat_pinned.lock().unwrap().clear();
+        self.open_chat_sponsored.lock().unwrap().clear();
+        *self.open_chat_user.lock().unwrap() = None;
+        self.open_chat_topics.lock().unwrap().clear();
+    }
+
     /// Users by id.
     pub fn users(&self) -> MutexGuard<'_, HashMap<i64, UserRecord>> {
         self.users.lock().unwrap()
@@ -370,12 +399,16 @@ impl Store {
     }
 
     /// The open private chat's other party's status, e.g. `Online`; empty otherwise.
-    pub fn open_chat_user_status(&self) -> String {
+    pub fn open_chat_user_status(
+        &self,
+        today: jiff::civil::Date,
+        tz: &jiff::tz::TimeZone,
+    ) -> String {
         if let Some(user) = self.open_chat_user().as_ref() {
             return match user.status {
                 UserStatusKind::Empty => String::new(),
                 UserStatusKind::Online { .. } => t!("store-online").to_string(),
-                status => t!("store-last-seen", when = status.status_text()),
+                status => t!("store-last-seen", when = status.status_text_at(today, tz)),
             };
         }
         String::new()
@@ -487,11 +520,11 @@ impl Store {
     /// A user's or chat's small profile photo, for incoming message avatars.
     pub fn sender_photo(&self, sender: TdMessageSender) -> Option<MediaFile> {
         match sender {
-            TdMessageSender::User(user_id) => self
-                .users()
-                .get(&user_id)
-                .and_then(|u| u.photo.clone())
-                .or_else(|| self.chats().get(&user_id).and_then(|c| c.photo.clone())),
+            TdMessageSender::User(user_id) => {
+                // Drop the `users` guard before touching `chats` to keep lock order consistent.
+                let from_user = self.users().get(&user_id).and_then(|u| u.photo.clone());
+                from_user.or_else(|| self.chats().get(&user_id).and_then(|c| c.photo.clone()))
+            }
             TdMessageSender::Chat(chat_id) => {
                 self.chats().get(&chat_id).and_then(|c| c.photo.clone())
             }
@@ -897,7 +930,12 @@ impl Store {
     }
 
     /// The profile of a chat from what's cached; `None` for an unknown chat.
-    pub fn profile(&self, chat_id: i64) -> Option<Profile> {
+    pub fn profile(
+        &self,
+        chat_id: i64,
+        today: jiff::civil::Date,
+        tz: &jiff::tz::TimeZone,
+    ) -> Option<Profile> {
         let source = self.profile_source(chat_id)?;
         let (title, kind) = {
             let chats = self.chats();
@@ -933,7 +971,7 @@ impl Store {
                     profile.status = match user.kind {
                         UserKind::Bot => String::new(),
                         _ if profile.is_me => t!("status-online").to_owned(),
-                        _ => user.status.status_text(),
+                        _ => user.status.status_text_at(today, tz),
                     };
                 }
                 if let Some(full) = self.users_full_info().get(&user_id) {
@@ -1069,7 +1107,12 @@ impl Store {
     }
 
     /// Returns a lightweight preview of members for a group/supergroup Info panel.
-    pub fn chat_members_preview(&self, chat_id: i64) -> Vec<MemberPreview> {
+    pub fn chat_members_preview(
+        &self,
+        chat_id: i64,
+        today: jiff::civil::Date,
+        tz: &jiff::tz::TimeZone,
+    ) -> Vec<MemberPreview> {
         let mut out = Vec::new();
         let mut seen = std::collections::HashSet::new();
 
@@ -1101,7 +1144,7 @@ impl Store {
                     let status = if is_online {
                         t!("status-online").to_owned()
                     } else {
-                        u.status.status_text()
+                        u.status.status_text_at(today, tz)
                     };
                     out.push(MemberPreview {
                         user_id: uid,
@@ -1137,7 +1180,7 @@ impl Store {
                     let status = if is_online {
                         t!("status-online").to_owned()
                     } else {
-                        u.status.status_text()
+                        u.status.status_text_at(today, tz)
                     };
                     out.push(MemberPreview {
                         user_id: uid,
@@ -1185,7 +1228,9 @@ impl Store {
                 .cloned(),
             summary: Some(names.join(", ")),
             unread_count: i32::try_from(unread.len()).unwrap_or(i32::MAX),
-            unread_mention_count: archived.iter().map(|chat| chat.unread_mention_count).sum(),
+            unread_mention_count: archived.iter().fold(0i32, |acc, chat| {
+                acc.saturating_add(chat.unread_mention_count)
+            }),
             is_muted: unread.iter().all(|chat| chat.is_muted),
             ..ChatListEntry::default()
         })
@@ -1196,6 +1241,7 @@ impl Store {
         chats: &HashMap<i64, ChatRecord>,
         index: &BTreeSet<OrderedChat>,
     ) -> Vec<ChatListEntry> {
+        let users = self.users();
         let mut chat_list = Vec::with_capacity(index.len());
         for ord_chat in index.iter() {
             let mut entry = ChatListEntry {
@@ -1215,12 +1261,12 @@ impl Store {
                 entry.is_muted = chat.is_muted;
                 let private_user = if let ChatPeerKind::Private { user_id } = chat.peer {
                     entry.user_id = Some(user_id);
-                    self.users().get(&user_id).cloned()
+                    users.get(&user_id)
                 } else {
                     None
                 };
-                entry.is_online = private_user.as_ref().is_some_and(|u| u.status.is_online());
-                entry.kind = self.kind_of(chat, private_user.as_ref());
+                entry.is_online = private_user.is_some_and(|u| u.status.is_online());
+                entry.kind = self.kind_of(chat, private_user);
                 entry.photo = chat.photo.clone();
             }
             chat_list.push(entry);

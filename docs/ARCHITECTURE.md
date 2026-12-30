@@ -12,8 +12,11 @@ onto this repository.
 | ----- | ----- | ---- |
 | `tgrs-assets` | Resources | The shared icons and design tokens, embedded from the repository's `assets/`, and the system's fonts |
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` from the Fluent files of `assets/locales/` |
-| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, open-chat message cache (`open_chat/`); no IO, no TDLib |
-| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs`, TDLib-backed `store/`, and async `client/` |
+| `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, client contracts (`client/`), backend-neutral `store/`, open-chat message cache (`open_chat/`); no IO, no clock, no backend |
+| `tgrs-tdesktop-theme` | Domain (opt-in) | Pure `.tdesktop-palette` / `.tdesktop-theme` parser, serializer, bounded ZIP archive codec, and bidirectional `theme.toml` converter (feature `tdesktop-theme`) |
+| `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs` and async `client/` (optional feature `tdlib`) |
+| `tgrs-engine` | Backend adapter | Native Rust MTProto engine (`grammers`, default backend): encrypted `engine.db`, `scheduler/`, `files/`, `updates/`, `transport/`, `replay/` |
+| `tgrs-client` | Backend facade | Unified `Client`, `Requests`, `Files`, `Store`, and `capabilities()`, selecting `tgrs-engine` or `tgrs-tdlib` by feature and config |
 | `tgrs-linux` | Platform (Linux) | What Linux does for `tgrs-app`: clipboard, file dialog, opening files, XDG directories, notifications; empty on Windows |
 | `tgrs-windows` | Platform (Windows) | The same functions for Windows: clipboard, file dialog, opening files, directories, notifications; empty on other systems |
 | `tgrs-app` | Application & services | Shared view-models (`session/`: each screen's state, `Action`, `update` → `Effects`), shared config, settings, logger, keychain, desktop services over the crate of the system (`tgrs-linux`, `tgrs-windows`), JXL photo conversion, attachments, and every request to Telegram (`bridge/`: `Connection` signs in, `Backend` turns `BackendCommand`s into requests and `BackendEvent`s; the GUIs run it on a thread of its own, the TUI on its own runtime; the offline demo answers the same commands) |
@@ -179,7 +182,7 @@ crates/
 ```
 
 Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long as
-the layers stay apart. **This repository** keeps its crates at the root, not in `crates/`:
+the layers stay apart. **This repository** keeps its crates under `crates/<name>/`:
 §0 lists them. Shared dependency versions live in `[workspace.dependencies]`, the
 workspace's own crates included; crates use `name.workspace = true`. Every crate has
 `[lints] workspace = true`.
@@ -222,8 +225,10 @@ flowchart LR
 
 - The format is **TOML**. A user-named path (`--config`) must exist; the default location
   (`dirs::config_dir()/<name>/config.toml`) is read only if present; `--no-config` skips it.
-- Deserialization structs use `#[serde(deny_unknown_fields)]`: a typo is an error that names
-  the key, never silently ignored. Errors name the file.
+- Unknown keys or sections in `config.toml` and `theme.toml` are **warned and skipped**
+  (naming the file and key/section in startup warnings) so forward-compatible configs and
+  moved keys never block startup, while TOML syntax errors and invalid field types remain
+  errors that name the file.
 - `examples/config.toml` shows **every key with its default value**, and a test resolves it
   and compares with `Settings::default()`, so the example can't drift.
 - Behaviour is configured by flags and the config file, not by environment variables

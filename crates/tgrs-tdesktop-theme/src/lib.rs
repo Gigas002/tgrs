@@ -43,7 +43,7 @@ pub enum ThemeError {
     /// A `.tdesktop-theme` archive did not contain `colors.tdesktop-theme`.
     #[error("archive is missing `colors.tdesktop-theme`")]
     MissingColorsFile,
-    /// Writing extracted wallpaper bytes to disk failed.
-    #[error("failed to write theme asset: {0}")]
+    /// Compression or encoding of theme archive data failed.
+    #[error("failed to encode theme archive: {0}")]
     Io(String),
 }

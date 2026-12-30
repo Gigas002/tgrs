@@ -55,30 +55,44 @@ pub struct Explorer {
 }
 
 impl Explorer {
-    /// An explorer in `dir`, or in the working directory when `dir` can't be read.
+    /// An explorer in `dir`, falling back to the working directory, temp directory,
+    /// or filesystem root when `dir` cannot be read.
     ///
     /// `entries_label` says how many entries a folder has.
     ///
     /// # Errors
     ///
-    /// Neither folder can be read.
+    /// None of the candidate folders can be read.
     pub fn new(
         dir: PathBuf,
         theme: &Theme,
         entries_label: fn(usize) -> String,
     ) -> io::Result<Self> {
-        let inner = match FileExplorerBuilder::default()
-            .working_dir(dir)
-            .theme(look(theme, entries_label))
-            .build()
-        {
-            Ok(inner) => inner,
-            Err(_) => FileExplorerBuilder::build_with_theme(look(theme, entries_label))?,
-        };
-        Ok(Self {
-            inner,
-            entries_label,
-        })
+        let mut candidates = vec![dir];
+        if let Ok(cwd) = std::env::current_dir() {
+            candidates.push(cwd);
+        }
+        candidates.push(std::env::temp_dir());
+        #[cfg(unix)]
+        candidates.push(PathBuf::from("/"));
+
+        let mut last_err = None;
+        for candidate in candidates {
+            match FileExplorerBuilder::default()
+                .working_dir(candidate)
+                .theme(look(theme, entries_label))
+                .build()
+            {
+                Ok(inner) => {
+                    return Ok(Self {
+                        inner,
+                        entries_label,
+                    });
+                }
+                Err(err) => last_err = Some(err),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| io::Error::other("no readable starting directory")))
     }
 
     /// Takes the look of `theme`.

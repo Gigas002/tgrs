@@ -199,7 +199,11 @@ fn the_name_wins_over_the_time_when_the_row_is_narrow() {
         "hi",
         1_700_000_000,
     ));
-    let time = tgrs_core::model::format_short_timestamp(1_700_000_000);
+    let time = tgrs_core::model::format_short_timestamp_at(
+        1_700_000_000,
+        app_context.today(),
+        &jiff::tz::TimeZone::system(),
+    );
 
     // Wide enough for both
     let rows = row_text(&chat_row(&entry, &app_context, 60, false));

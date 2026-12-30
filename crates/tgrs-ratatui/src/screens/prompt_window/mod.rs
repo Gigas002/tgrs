@@ -355,10 +355,12 @@ impl Input {
             tracing::warn!("can't copy the prompt: {e}");
         }
     }
-    /// Paste text into the `Input` struct.
+    /// Paste text into the `Input` struct, stripping terminal escape sequences
+    /// and control characters.
     /// The text is pasted at the current cursor position.
     fn paste(&mut self, text: String) {
-        for c in text.chars() {
+        let clean = crate::ui::terminal::sanitize_terminal_text(&text);
+        for c in clean.chars() {
             if c == '\n' {
                 self.insert_newline();
             } else {

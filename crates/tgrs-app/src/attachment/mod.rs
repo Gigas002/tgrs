@@ -163,16 +163,40 @@ pub fn clipboard_attachments() -> Result<Vec<PathBuf>, String> {
     Err(t!("attachment-empty").to_owned())
 }
 
-/// Saves `bytes` of a pasted image as `clipboard-<time>.<ext>` in the
-/// temporary directory.
+static CLIPBOARD_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Saves `bytes` of a pasted image as `clipboard-<time>-<seq>.<ext>` in a
+/// user-private cache directory.
 fn save_pasted(bytes: &[u8], ext: &str) -> Result<PathBuf, String> {
-    let dir = std::env::temp_dir().join("tgrs-clipboard");
+    let dir = crate::platform::dirs::cache_home(&|k| std::env::var_os(k))
+        .map(|cache| cache.join("tgrs").join("clipboard"))
+        .unwrap_or_else(|| std::env::temp_dir().join("tgrs-clipboard"));
     std::fs::create_dir_all(&dir).map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    let path = dir.join(format!("clipboard-{stamp}.{ext}"));
-    std::fs::write(&path, bytes).map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
+    let seq = CLIPBOARD_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = dir.join(format!("clipboard-{stamp}-{seq}.{ext}"));
+    {
+        use std::io::Write;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts
+            .open(&path)
+            .map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
+        f.write_all(bytes)
+            .map_err(|e| t!("attachment-not-saved", error = e.to_string()))?;
+    }
     Ok(path)
 }
 

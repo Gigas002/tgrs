@@ -74,6 +74,7 @@ pub fn normalize_hex_color(raw: &str) -> Option<String> {
 
 /// Parses a `.tdesktop-palette` text into a resolved [`Palette`].
 pub fn parse_palette(src: &str) -> Result<Palette, ThemeError> {
+    let src = src.strip_prefix('\u{feff}').unwrap_or(src);
     let cleaned = strip_comments(src);
     let mut raw: BTreeMap<String, (usize, RawValue)> = BTreeMap::new();
 
@@ -122,35 +123,48 @@ pub fn parse_palette(src: &str) -> Result<Palette, ThemeError> {
         }
     }
 
-    let mut resolved = BTreeMap::new();
+    if raw.is_empty() {
+        return Err(ThemeError::PaletteSyntax {
+            line: 1,
+            reason: "palette defines no colors".to_owned(),
+        });
+    }
+
+    let mut resolved: BTreeMap<String, String> = BTreeMap::new();
+    let mut chain: Vec<&str> = Vec::new();
+    let mut visiting: HashSet<&str> = HashSet::new();
     for key in raw.keys() {
-        let color = resolve_key(key, &raw, &mut HashSet::new())?;
-        resolved.insert(key.clone(), color);
+        if resolved.contains_key(key) {
+            continue;
+        }
+        chain.clear();
+        visiting.clear();
+        let mut current: &str = key.as_str();
+        let final_color = loop {
+            if let Some(color) = resolved.get(current) {
+                break color.clone();
+            }
+            if !visiting.insert(current) {
+                return Err(ThemeError::AliasCycle {
+                    name: current.to_owned(),
+                });
+            }
+            chain.push(current);
+            let Some((_, val)) = raw.get(current) else {
+                return Err(ThemeError::UnknownAlias {
+                    name: current.to_owned(),
+                });
+            };
+            match val {
+                RawValue::Color(hex) => break hex.clone(),
+                RawValue::Alias(target) => current = target.as_str(),
+            }
+        };
+        for member in &chain {
+            resolved.insert((*member).to_owned(), final_color.clone());
+        }
     }
     Ok(Palette { colors: resolved })
-}
-
-fn resolve_key(
-    key: &str,
-    raw: &BTreeMap<String, (usize, RawValue)>,
-    visiting: &mut HashSet<String>,
-) -> Result<String, ThemeError> {
-    if !visiting.insert(key.to_owned()) {
-        return Err(ThemeError::AliasCycle {
-            name: key.to_owned(),
-        });
-    }
-    let Some((_, val)) = raw.get(key) else {
-        return Err(ThemeError::UnknownAlias {
-            name: key.to_owned(),
-        });
-    };
-    let result = match val {
-        RawValue::Color(hex) => Ok(hex.clone()),
-        RawValue::Alias(target) => resolve_key(target, raw, visiting),
-    };
-    visiting.remove(key);
-    result
 }
 
 /// Serializes a [`Palette`] into deterministic `.tdesktop-palette` format.

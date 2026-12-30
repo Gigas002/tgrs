@@ -288,3 +288,30 @@ async fn a_message_that_comes_twice_counts_once() {
     let last = store.chat_list().remove(0).last_message;
     assert_eq!(last.map(|m| m.id()), Some(51));
 }
+
+#[tokio::test]
+async fn advance_pts_handles_i32_max_without_overflow_panic() {
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let applier = UpdateApplier::new(
+        store,
+        db,
+        UpdateState {
+            pts: i32::MAX - 1,
+            ..UpdateState::default()
+        },
+    );
+    let outcome = applier
+        .apply(EngineUpdate::NewMessage {
+            chat_id: 1,
+            topic: None,
+            message: MessageEntry::plain(1, TdMessageSender::User(2), "hi", 1_700_000_000),
+            pts: Some(i32::MAX),
+            pts_count: 5,
+            silent: false,
+            chat_order: None,
+        })
+        .await
+        .unwrap();
+    assert!(outcome.gap_detected);
+}

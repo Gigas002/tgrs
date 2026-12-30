@@ -25,7 +25,7 @@ fn outgoing_and_incoming_messages() {
 fn the_time_of_day_shows_however_old_a_message_is() {
     let h = Harness::new();
     let mut old = MessageEntry::plain(1, TdMessageSender::User(2), "hi", 0);
-    let clock = tgrs_core::model::local_time(0)
+    let clock = tgrs_core::model::time_in_zone(0, &jiff::tz::TimeZone::UTC)
         .strftime("%H:%M")
         .to_string();
     let vm = |h: &Harness, m: &MessageEntry| h.session.message_vm(m, true, false, false);
@@ -277,4 +277,85 @@ fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
     assert_eq!(vm.album[0].len(), 2);
     assert_eq!(vm.album[0][0].message_id, 201);
     assert_eq!(vm.album[0][1].message_id, 202);
+}
+
+#[test]
+fn code_blocks_and_expandable_blockquotes_are_not_duplicated_in_body_text() {
+    use crate::bridge::BackendCommand;
+    use tgrs_core::model::EntityTarget;
+
+    let mut h = Harness::new();
+    let msg = MessageEntry::from_parts(
+        105,
+        TdMessageSender::User(2),
+        vec![
+            vec![TextSpan::plain("Intro")],
+            vec![TextSpan {
+                text: "fn main() {}".into(),
+                style: TextStyle::CODE,
+                url: None,
+                target: None,
+                code_language: Some("rust".into()),
+                quote_expandable: false,
+            }],
+            vec![TextSpan {
+                text: "Hidden collapsible quote".into(),
+                style: TextStyle::DIM,
+                url: None,
+                target: None,
+                code_language: None,
+                quote_expandable: true,
+            }],
+            vec![TextSpan {
+                text: "@alice".into(),
+                style: TextStyle::MENTION,
+                url: None,
+                target: Some(EntityTarget::Mention("alice".into())),
+                code_language: None,
+                quote_expandable: false,
+            }],
+        ],
+        MessageContentType::Text,
+        None,
+        None,
+        1_700_000_000,
+        false,
+        false,
+        Vec::new(),
+        true,
+    );
+    h.session.timeline.messages.push(msg.clone());
+    let idx = h.session.timeline.messages.len() - 1;
+    h.session.timeline.index.insert(105, idx);
+
+    let v = h.session.message_vm(&msg, false, true, false);
+    assert_eq!(v.code_blocks.len(), 1);
+    assert_eq!(v.blockquotes.len(), 1);
+    assert!(
+        !v.text.text.contains("fn main() {}"),
+        "code block should not be duplicated in body text: {:?}",
+        v.text.text
+    );
+    assert!(
+        !v.text.text.contains("Hidden collapsible quote"),
+        "expandable blockquote should not be duplicated in body text: {:?}",
+        v.text.text
+    );
+    assert!(v.text.text.contains("Intro"), "{:?}", v.text.text);
+    let at = v
+        .text
+        .text
+        .find("@alice")
+        .expect("@alice present in body text");
+    h.act(Action::TextPress {
+        message_id: 105,
+        at: at + 1,
+        clicks: 1,
+    });
+    let fx = h.session.update(Action::TextRelease);
+    assert!(
+        matches!(fx.commands.as_slice(), [BackendCommand::FindUsername(u)] if u == "alice"),
+        "clicking @alice after extracted blocks must resolve at deduplicated byte offset, got {:?}",
+        fx.commands
+    );
 }

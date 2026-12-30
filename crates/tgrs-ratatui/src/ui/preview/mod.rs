@@ -71,7 +71,10 @@ impl ChatPreviews {
         Some(Action::LoadPreview(PreviewRequest {
             message_id,
             file_id: file.id,
-            path: file.downloaded_path().map(str::to_owned),
+            path: file
+                .downloaded_path()
+                .filter(|p| std::path::Path::new(p).is_file())
+                .map(str::to_owned),
         }))
     }
 

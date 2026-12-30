@@ -92,8 +92,11 @@ impl Audience {
         }
     }
 
-    /// The next of `allowed`, wrapping around.
+    /// The next of `allowed`, wrapping around (returns `self` if `allowed` is empty).
     pub fn next(self, allowed: &[Audience]) -> Audience {
+        if allowed.is_empty() {
+            return self;
+        }
         let index = allowed.iter().position(|a| *a == self).unwrap_or(0);
         allowed[(index + 1) % allowed.len()]
     }

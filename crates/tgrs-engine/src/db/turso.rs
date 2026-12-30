@@ -22,6 +22,7 @@ use super::{
 pub struct TursoStorage {
     _db: Arc<Database>,
     conn: Connection,
+    tx_lock: Arc<tokio::sync::Mutex<()>>,
     encryption_key: Arc<Mutex<Zeroizing<String>>>,
 }
 
@@ -88,6 +89,7 @@ impl TursoStorage {
         Ok(Self {
             _db: Arc::new(db),
             conn,
+            tx_lock: Arc::new(tokio::sync::Mutex::new(())),
             encryption_key: Arc::new(Mutex::new(Zeroizing::new(String::new()))),
         })
     }
@@ -105,6 +107,7 @@ impl TursoStorage {
         old_key: &str,
         new_key: &str,
     ) -> Result<usize, DbError> {
+        let _tx = self.tx_lock.lock().await;
         self.conn
             .execute("BEGIN", ())
             .await
@@ -262,6 +265,7 @@ impl TursoStorage {
                     .execute("COMMIT", ())
                     .await
                     .map_err(|e| DbError::Backend(e.to_string()))?;
+                let _ = self.conn.execute("VACUUM", ()).await;
                 self.set_encryption_key(new_key);
                 Ok(count)
             }
@@ -409,28 +413,68 @@ impl TursoStorage {
     }
 
     pub(crate) async fn delete_chat(&self, chat_id: i64) -> Result<(), DbError> {
+        let _tx = self.tx_lock.lock().await;
         self.conn
             .execute("BEGIN", ())
             .await
             .map_err(|e| DbError::Backend(e.to_string()))?;
         let res: Result<(), DbError> = async {
+            for sql in [
+                "DELETE FROM chats WHERE chat_id = ?1",
+                "DELETE FROM topics WHERE chat_id = ?1",
+                "DELETE FROM messages WHERE chat_id = ?1",
+                "DELETE FROM message_expiry WHERE chat_id = ?1",
+                "DELETE FROM history_gaps WHERE chat_id = ?1",
+                "DELETE FROM send_queue WHERE chat_id = ?1",
+            ] {
+                self.conn
+                    .execute(sql, params![chat_id])
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+            }
+            Ok(())
+        }
+        .await;
+        match res {
+            Ok(()) => {
+                self.conn
+                    .execute("COMMIT", ())
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                Ok(())
+            }
+            Err(err) => {
+                let _ = self.conn.execute("ROLLBACK", ()).await;
+                Err(err)
+            }
+        }
+    }
+
+    pub(crate) async fn wipe_all(&self) -> Result<(), DbError> {
+        let _tx = self.tx_lock.lock().await;
+        self.conn
+            .execute("BEGIN", ())
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let res: Result<(), DbError> = async {
+            for table in [
+                "auth_keys",
+                "chats",
+                "users",
+                "topics",
+                "messages",
+                "message_expiry",
+                "history_gaps",
+                "send_queue",
+                "files",
+            ] {
+                self.conn
+                    .execute(&format!("DELETE FROM {table}"), ())
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+            }
             self.conn
-                .execute("DELETE FROM chats WHERE chat_id = ?1", params![chat_id])
-                .await
-                .map_err(|e| DbError::Backend(e.to_string()))?;
-            self.conn
-                .execute("DELETE FROM topics WHERE chat_id = ?1", params![chat_id])
-                .await
-                .map_err(|e| DbError::Backend(e.to_string()))?;
-            self.conn
-                .execute("DELETE FROM messages WHERE chat_id = ?1", params![chat_id])
-                .await
-                .map_err(|e| DbError::Backend(e.to_string()))?;
-            self.conn
-                .execute(
-                    "DELETE FROM history_gaps WHERE chat_id = ?1",
-                    params![chat_id],
-                )
+                .execute("DELETE FROM meta WHERE key != 'schema_version'", ())
                 .await
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             Ok(())
@@ -442,6 +486,7 @@ impl TursoStorage {
                     .execute("COMMIT", ())
                     .await
                     .map_err(|e| DbError::Backend(e.to_string()))?;
+                let _ = self.conn.execute("VACUUM", ()).await;
                 Ok(())
             }
             Err(err) => {
@@ -545,6 +590,7 @@ impl TursoStorage {
         }
         let key = self.key();
         let tid = i64::from(topic_id.unwrap_or(0));
+        let _tx = self.tx_lock.lock().await;
         self.conn
             .execute("BEGIN", ())
             .await
@@ -783,21 +829,46 @@ impl TursoStorage {
         chat_id: i64,
         message_ids: &[i64],
     ) -> Result<(), DbError> {
-        for &mid in message_ids {
-            for sql in [
-                "DELETE FROM messages WHERE chat_id = ?1 AND message_id = ?2",
-                "DELETE FROM message_expiry WHERE chat_id = ?1 AND message_id = ?2",
-            ] {
+        if message_ids.is_empty() {
+            return Ok(());
+        }
+        let _tx = self.tx_lock.lock().await;
+        self.conn
+            .execute("BEGIN", ())
+            .await
+            .map_err(|e| DbError::Backend(e.to_string()))?;
+        let res: Result<(), DbError> = async {
+            for &mid in message_ids {
+                for sql in [
+                    "DELETE FROM messages WHERE chat_id = ?1 AND message_id = ?2",
+                    "DELETE FROM message_expiry WHERE chat_id = ?1 AND message_id = ?2",
+                ] {
+                    self.conn
+                        .execute(sql, params![chat_id, mid])
+                        .await
+                        .map_err(|e| DbError::Backend(e.to_string()))?;
+                }
+            }
+            Ok(())
+        }
+        .await;
+        match res {
+            Ok(()) => {
                 self.conn
-                    .execute(sql, params![chat_id, mid])
+                    .execute("COMMIT", ())
                     .await
                     .map_err(|e| DbError::Backend(e.to_string()))?;
+                Ok(())
+            }
+            Err(err) => {
+                let _ = self.conn.execute("ROLLBACK", ()).await;
+                Err(err)
             }
         }
-        Ok(())
     }
 
     pub(crate) async fn clear_messages(&self) -> Result<(), DbError> {
+        let _tx = self.tx_lock.lock().await;
         self.conn
             .execute_batch(CLEAR_MESSAGES)
             .await
@@ -805,18 +876,38 @@ impl TursoStorage {
     }
 
     pub(crate) async fn clear_chat_messages(&self, chat_id: i64) -> Result<(), DbError> {
+        let _tx = self.tx_lock.lock().await;
         self.conn
-            .execute("DELETE FROM messages WHERE chat_id = ?1", params![chat_id])
+            .execute("BEGIN", ())
             .await
             .map_err(|e| DbError::Backend(e.to_string()))?;
-        self.conn
-            .execute(
+        let res: Result<(), DbError> = async {
+            for sql in [
+                "DELETE FROM messages WHERE chat_id = ?1",
+                "DELETE FROM message_expiry WHERE chat_id = ?1",
                 "DELETE FROM history_gaps WHERE chat_id = ?1",
-                params![chat_id],
-            )
-            .await
-            .map_err(|e| DbError::Backend(e.to_string()))?;
-        Ok(())
+            ] {
+                self.conn
+                    .execute(sql, params![chat_id])
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+            }
+            Ok(())
+        }
+        .await;
+        match res {
+            Ok(()) => {
+                self.conn
+                    .execute("COMMIT", ())
+                    .await
+                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                Ok(())
+            }
+            Err(err) => {
+                let _ = self.conn.execute("ROLLBACK", ()).await;
+                Err(err)
+            }
+        }
     }
 
     pub(crate) async fn search_messages(
@@ -825,6 +916,9 @@ impl TursoStorage {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(i64, MessageEntry)>, DbError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let key = self.key();
         let needle = query.to_lowercase();
         let mut rows = match chat_id {
