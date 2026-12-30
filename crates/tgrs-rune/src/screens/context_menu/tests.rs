@@ -37,3 +37,15 @@ fn an_entry_opens_a_menu_beside_itself() {
     let mute = |command: &BackendCommand| matches!(command, BackendCommand::MuteChatFor { .. });
     assert!(app.sent().iter().any(mute));
 }
+
+#[cfg(feature = "timed-ttl")]
+#[test]
+fn a_menu_is_as_wide_as_the_arrow_of_an_entry_needs() {
+    let mut app = DemoApp::new();
+    app.theme_is("base = 'tdesktop'");
+    app.right_click("You: Shared");
+    let [x, _, width, _] = app.rect_of("menu");
+    let [words, _, long, _] = app.rect("Mute notifications");
+    // At the right of a text, and the 24 of the arrow with itemRightSkip after them
+    assert_eq!(x + width, words + long + 15.0 + 24.0 + 6.0);
+}

@@ -8,6 +8,9 @@ use crate::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
+/// From the arrow of an entry of a menu to the right end of the entry.
+const ARROW_RIGHT: f32 = 6.0;
+
 /// How large the buttons of a panel are.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PanelLook {
@@ -223,6 +226,11 @@ pub fn tab(label: impl Into<String>, active: bool) -> El {
     tab.child(line.pin(Some(0.0), None, Some(0.0), Some(0.0)))
 }
 
+/// At the sides of an entry of a menu, and over and under it.
+fn menu_padding() -> [f32; 2] {
+    Control::Menu.style().padding.unwrap_or([12.0, 6.0])
+}
+
 /// An entry of a menu, as wide as the menu; `danger` for what destroys something.
 pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, danger: bool) -> El {
     let color = if danger {
@@ -233,7 +241,7 @@ pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, dang
     };
     let style = Control::Menu.style();
     let hovered = style.hover.unwrap_or_else(P::surface_elevated);
-    let [x, y] = style.padding.unwrap_or([12.0, 6.0]);
+    let [x, y] = menu_padding();
     let mut entry = row()
         .role("menuitem")
         .focusable(true)
@@ -250,6 +258,19 @@ pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, dang
         entry = entry.child(icon(path, Size::menu_icon_size(), own.unwrap_or(color)));
     }
     entry.child(text(label, Typeface::button(), color))
+}
+
+/// An `entry` of a menu, which opens another one, with the arrow at `path` at its right end.
+pub fn menu_arrow(entry: El, path: &'static str) -> El {
+    let size = Size::menu_icon_size();
+    let own = Some(P::menu_icon()).filter(|own| own.a > 0.0);
+    let arrow = icon(path, size, own.unwrap_or_else(P::text_secondary));
+    let place = row()
+        .pin(None, Some(0.0), Some(ARROW_RIGHT), Some(0.0))
+        .items_center()
+        .child(arrow);
+    let [x, _] = menu_padding();
+    entry.pr(x + size + ARROW_RIGHT).child(place)
 }
 
 /// An emoji to pick, in a square `size` wide.

@@ -5,8 +5,7 @@ use rune::{Align, El, Side, col, el, row};
 use tgrs_app::session::{Action, view_model::menu::MenuItem};
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
-    atoms::button::{emoji_button, menu_item},
-    icons::icon,
+    atoms::button::{emoji_button, menu_arrow, menu_item},
     tokens::{Control, NightPalette as P, Size, Style},
 };
 
@@ -14,8 +13,6 @@ use crate::app::{TelegramApp, run};
 
 /// Between the reactions and the sides of a menu.
 const REACTIONS_PADDING: f32 = 6.0;
-/// The arrow of an entry that opens a menu of its own.
-const SUBMENU_ARROW: f32 = 14.0;
 
 impl TelegramApp {
     pub(crate) fn context_menu(&self) -> Option<El> {
@@ -81,8 +78,7 @@ fn entry(item: &MenuItem) -> El {
     let shown = if item.submenu.is_empty() {
         shown
     } else {
-        let arrow = icon(Icon::Submenu.path(), SUBMENU_ARROW, P::text_secondary());
-        shown.child(row().grow(1.0).justify_end().child(arrow))
+        menu_arrow(shown, Icon::Submenu.path())
     };
     shown.on_press(run(item.action.clone()))
 }
