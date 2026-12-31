@@ -31,6 +31,22 @@ fn key_presses_are_written_as_the_session_knows_them() {
 }
 
 #[test]
+fn some_keys_choose_a_suggestion() {
+    let does = |modifiers, key| {
+        let chord = pressed(modifiers, &Key::Named(key)).unwrap();
+        suggestion_key(&chord)
+    };
+    let none = ModifiersState::empty();
+    let down = does(none, NamedKey::ArrowDown);
+    assert!(matches!(down, Some(Action::StepAutocomplete(1))));
+    let up = does(none, NamedKey::ArrowUp);
+    assert!(matches!(up, Some(Action::StepAutocomplete(-1))));
+    let tab = does(none, NamedKey::Tab);
+    assert!(matches!(tab, Some(Action::AcceptAutocomplete(None))));
+    assert!(does(ModifiersState::CONTROL, NamedKey::Tab).is_none());
+}
+
+#[test]
 fn every_key_a_shortcut_uses_is_known() {
     for (chord, _) in tgrs_app::session::shortcuts::shortcuts() {
         let key = chord.rsplit('-').next().unwrap();

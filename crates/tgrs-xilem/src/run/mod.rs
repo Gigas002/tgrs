@@ -3,7 +3,11 @@
 //! letter of `Ctrl+F`. Files dropped on the window are taken here too (winit tells of them
 //! on X11 only).
 
-use std::sync::{Arc, mpsc::Receiver};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc::Receiver,
+};
 
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use tgrs_app::session::{
@@ -32,6 +36,7 @@ pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
     default_properties: DefaultProperties,
     fonts: Receiver<FontContext>,
+    suggests: Arc<AtomicBool>,
     shortcuts: UnboundedSender<KeyPress>,
 ) -> Result<(), EventLoopError>
 where
@@ -53,6 +58,7 @@ where
         driver: Box::new(driver),
         fonts,
         modifiers: ModifiersState::empty(),
+        suggests,
         shortcuts,
         dropped: Vec::new(),
     };
@@ -66,6 +72,8 @@ struct Main {
     /// The fonts to draw text with from now on.
     fonts: Receiver<FontContext>,
     modifiers: ModifiersState,
+    /// Some keys choose what the composer's text goes on with.
+    suggests: Arc<AtomicBool>,
     shortcuts: UnboundedSender<KeyPress>,
     /// Files dropped, which come one by one.
     dropped: Vec<String>,
@@ -99,6 +107,13 @@ impl Main {
         let Some(chord) = pressed(self.modifiers, &event.logical_key) else {
             return false;
         };
+        let chooses = suggestion_key(&chord).filter(|_| self.suggests.load(Ordering::Relaxed));
+        if let Some(action) = chooses {
+            if event.state == ElementState::Pressed {
+                let _ = self.shortcuts.send(KeyPress::Shortcut(action));
+            }
+            return true;
+        }
         if chord == "ctrl-k" {
             if event.state == ElementState::Pressed {
                 let _ = self.shortcuts.send(KeyPress::CtrlK);
@@ -118,6 +133,16 @@ impl Main {
         }
         !also_for_text
     }
+}
+
+/// What `chord` does while the composer shows what its text can go on with.
+fn suggestion_key(chord: &str) -> Option<Action> {
+    Some(match chord {
+        "up" => Action::StepAutocomplete(-1),
+        "down" => Action::StepAutocomplete(1),
+        "tab" => Action::AcceptAutocomplete(None),
+        _ => return None,
+    })
 }
 
 /// The chord of `key` with the `modifiers` held; none for a key no shortcut uses.

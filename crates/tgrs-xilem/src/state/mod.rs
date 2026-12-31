@@ -4,7 +4,11 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, mpsc::Sender},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::Sender,
+    },
     time::Duration,
 };
 
@@ -176,6 +180,8 @@ pub struct AppState {
     pub focused: Option<Input>,
     /// The last one that was.
     typed: Option<Input>,
+    /// The composer shows what its text can go on with, which keys choose from.
+    pub suggests: Arc<AtomicBool>,
     /// What the open menu is at, in the window.
     pub menu_at: Rect,
     /// Where the emoji, stickers and GIFs are.
@@ -255,6 +261,7 @@ impl AppState {
             at_bottom: true,
             focused: None,
             typed: None,
+            suggests: Arc::default(),
             menu_at: Rect::ZERO,
             picker_at: Corner::default(),
             escaped: false,
@@ -323,6 +330,13 @@ impl AppState {
             self.preview_requested.retain(|p| kept.contains(p));
             self.minithumbnails.clear();
         }
+        self.tell_suggests();
+    }
+
+    /// Tells the window's keys whether there is something to go on with.
+    fn tell_suggests(&self) {
+        let suggests = self.is_composing() && self.session.composer_autocomplete().is_some();
+        self.suggests.store(suggests, Ordering::Relaxed);
     }
 
     /// Draws with what `theme.toml` holds now, if it can be used.
@@ -396,6 +410,7 @@ impl AppState {
         } else if self.focused == Some(input) {
             self.focused = None;
         }
+        self.tell_suggests();
     }
 
     /// The composer has the focus.

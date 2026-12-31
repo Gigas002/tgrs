@@ -58,6 +58,7 @@ use xilem::{
 use super::{Any, across, act, bar, buttons::buttons, status_toast, titles};
 use crate::state::AppState;
 
+mod hints;
 mod message;
 
 use message::message_row;
@@ -423,10 +424,33 @@ fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::End)
         .gap(Length::px(sizes.composer_gap))
         .padding(sides([sizes.composer_x, sizes.composer_y]));
-    flex_col((inline_panel, banner, chat_bar(row, None, side, theme)))
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO)
-        .boxed()
+    // The nearest to the text last
+    let mut strips = Vec::new();
+    strips.extend(vm.autocomplete.map(|vm| hints::suggestions(vm, theme)));
+    let preview = vm.link_preview.as_ref();
+    strips.extend(preview.map(|vm| hints::link_preview(vm, theme)));
+    strips.extend(inline_panel.map(WidgetView::boxed));
+    #[cfg(feature = "bot-keyboards")]
+    {
+        strips.extend(vm.show_bot_start.then(|| hints::start(theme)));
+        strips.extend(vm.reply_keyboard.map(|rows| hints::answers(rows, theme)));
+    }
+    strips.extend(banner.map(WidgetView::boxed));
+    let line = chat_bar(row, None, side, theme);
+    let column = |views| {
+        flex_col(views)
+            .cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .gap(Length::ZERO)
+            .boxed()
+    };
+    // The line has its place whatever is beside it, or else a new strip would take the focus
+    // out of its text
+    if side == Side::Top {
+        strips.reverse();
+        column(vec![line, column(strips)])
+    } else {
+        column(vec![column(strips), line])
+    }
 }
 
 fn sponsored_view(s: &SponsoredVm, theme: Theme) -> impl WidgetView<AppState> + use<> {
