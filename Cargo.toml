@@ -162,6 +162,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "c397816ebc749b1707de3
     "animated-icons",
     "bmp",
     "cpu-boot",
+    "css-grid",
     "gif",
     "icons",
     "jpeg",

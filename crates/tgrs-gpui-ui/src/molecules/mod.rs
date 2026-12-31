@@ -1,5 +1,6 @@
 //! Pieces made of several atoms.
 
+pub mod bot_buttons;
 pub mod bubble;
 pub mod cells;
 pub mod cover;

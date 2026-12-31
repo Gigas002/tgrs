@@ -5,6 +5,8 @@
 use std::path::Path;
 
 use rune::{El, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
+#[cfg(feature = "bot-keyboards")]
+use tgrs_app::theme::chat::BotButtons;
 use tgrs_app::{
     session::{
         Action,
@@ -28,6 +30,8 @@ use tgrs_rune_ui::{
     tokens::{NightPalette as P, Size},
 };
 
+#[cfg(feature = "bot-keyboards")]
+use super::bot_buttons;
 use super::{chat_bar, context_menu::popup};
 use crate::app::{TelegramApp, run};
 
@@ -116,20 +120,22 @@ impl TelegramApp {
             );
         }
         #[cfg(feature = "bot-keyboards")]
-        if let Some(rows) = vm.reply_keyboard {
+        let below = self.settings.theme.chat.bot_buttons == BotButtons::Wide;
+        #[cfg(feature = "bot-keyboards")]
+        if let Some(rows) = vm.reply_keyboard.as_ref().filter(|_| !below) {
             let mut kb = col()
                 .key("reply-keyboard")
                 .px(12.0)
                 .py(4.0)
                 .gap(4.0)
                 .fill(P::surface());
-            for (r_idx, row_btns) in rows.into_iter().enumerate() {
+            for (r_idx, row_btns) in rows.iter().enumerate() {
                 let mut r = row().gap(4.0).key(format!("rkb-r-{r_idx}"));
-                for (c_idx, label) in row_btns.into_iter().enumerate() {
+                for (c_idx, label) in row_btns.iter().enumerate() {
                     r = r.child(
                         chip(label.clone(), false)
                             .key(format!("rkb-{r_idx}-{c_idx}"))
-                            .on_press(run(Action::SendReplyKeyboardButton(label))),
+                            .on_press(run(Action::SendReplyKeyboardButton(label.clone()))),
                     );
                 }
                 kb = kb.child(r);
@@ -178,6 +184,11 @@ impl TelegramApp {
         strips.push(line);
         if side == Side::Top {
             strips.reverse();
+        }
+        #[cfg(feature = "bot-keyboards")]
+        if let Some(rows) = vm.reply_keyboard.as_ref().filter(|_| below) {
+            let under = if side == Side::Top { 1 } else { strips.len() };
+            strips.insert(under, bot_buttons::answers(rows));
         }
         col().shrink_by(0.0).children(strips)
     }

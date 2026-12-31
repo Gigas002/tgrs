@@ -126,6 +126,7 @@ const PARTS: &[Part] = &[
     Part::Amounts,
     Part::Files,
     Part::Bare,
+    Part::BotButtons,
     Part::Menus,
     Part::Profile,
     Part::ProfileIds,

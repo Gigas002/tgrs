@@ -1,6 +1,8 @@
 //! The screens, each drawing one view model of the session.
 
 mod auth;
+#[cfg(feature = "bot-keyboards")]
+mod bot_buttons;
 mod buttons;
 mod chat;
 mod composer;

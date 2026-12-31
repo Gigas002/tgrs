@@ -58,6 +58,8 @@ use xilem::{
 use super::{Any, across, act, bar, buttons::buttons, status_toast, titles};
 use crate::state::AppState;
 
+#[cfg(feature = "bot-keyboards")]
+mod bot_buttons;
 mod hints;
 mod message;
 
@@ -424,6 +426,14 @@ fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::End)
         .gap(Length::px(sizes.composer_gap))
         .padding(sides([sizes.composer_x, sizes.composer_y]));
+    #[cfg(feature = "bot-keyboards")]
+    let below = state.settings.theme.chat.bot_buttons == theme::chat::BotButtons::Wide;
+    #[cfg(feature = "bot-keyboards")]
+    let answers = vm.reply_keyboard.as_ref().filter(|_| below);
+    #[cfg(feature = "bot-keyboards")]
+    let answers = answers.map(|rows| bot_buttons::answers(rows, theme));
+    #[cfg(not(feature = "bot-keyboards"))]
+    let answers = None;
     // The nearest to the text last
     let mut strips = Vec::new();
     strips.extend(vm.autocomplete.map(|vm| hints::suggestions(vm, theme)));
@@ -433,7 +443,8 @@ fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
     #[cfg(feature = "bot-keyboards")]
     {
         strips.extend(vm.show_bot_start.then(|| hints::start(theme)));
-        strips.extend(vm.reply_keyboard.map(|rows| hints::answers(rows, theme)));
+        let answers = vm.reply_keyboard.filter(|_| !below);
+        strips.extend(answers.map(|rows| hints::answers(rows, theme)));
     }
     strips.extend(banner.map(WidgetView::boxed));
     let line = chat_bar(row, None, side, theme);
@@ -447,9 +458,11 @@ fn composer_view(state: &mut AppState, side: Side, theme: Theme) -> Any {
     // out of its text
     if side == Side::Top {
         strips.reverse();
-        column(vec![line, column(strips)])
+        let line = vec![line].into_iter().chain(answers).collect();
+        column(vec![column(line), column(strips)])
     } else {
-        column(vec![column(strips), line])
+        let line = vec![line].into_iter().chain(answers).collect();
+        column(vec![column(strips), column(line)])
     }
 }
 

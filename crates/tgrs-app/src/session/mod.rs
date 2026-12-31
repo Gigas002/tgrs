@@ -59,7 +59,8 @@ use crate::{
     theme::{
         Theme,
         chat::{
-            Amounts, Bare, Dates, Files, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses,
+            Amounts, Bare, BotButtons, Dates, Files, Initials, MediaPlace, PinnedStrip,
+            SenderNames, Statuses,
         },
         chat_list::ChatList,
         menus::Menus,
@@ -192,6 +193,8 @@ pub struct SessionConfig {
     pub files: Files,
     /// What has no bubble: the theme's `[chat] bare`.
     pub bare: Bare,
+    /// Where the buttons of bots are: the theme's `[chat] bot_buttons`.
+    pub bot_buttons: BotButtons,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -228,6 +231,8 @@ pub enum Part {
     Files,
     /// `[chat] bare`.
     Bare,
+    /// `[chat] bot_buttons`.
+    BotButtons,
     /// `[chat_list]`.
     ChatList,
     /// `[menus]`.
@@ -254,6 +259,7 @@ impl Part {
         Self::Amounts,
         Self::Files,
         Self::Bare,
+        Self::BotButtons,
         Self::ChatList,
         Self::Menus,
         Self::OwnIcons,
@@ -270,12 +276,13 @@ impl SessionConfig {
         self
     }
 
-    /// How messages show the media in them.
+    /// How messages show what is in them besides their text.
     pub(crate) fn media_look(&self) -> MediaLook {
         MediaLook {
             pictures: self.pictures,
             files: self.files,
             bare: self.bare,
+            bot_buttons: self.bot_buttons,
         }
     }
 
@@ -297,6 +304,7 @@ impl SessionConfig {
                 Part::Amounts => self.amounts = theme.chat.amounts,
                 Part::Files => self.files = theme.chat.files,
                 Part::Bare => self.bare = theme.chat.bare,
+                Part::BotButtons => self.bot_buttons = theme.chat.bot_buttons,
                 Part::ChatList => self.chat_list = theme.chat_list,
                 Part::Menus => self.menus = theme.menus,
                 Part::OwnIcons => self.own_icons = theme.icons.own,

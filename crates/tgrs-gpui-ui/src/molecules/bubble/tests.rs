@@ -14,6 +14,7 @@ fn installed() -> Bubble {
         covered: false,
         grouped: true,
         last_in_group: true,
+        over_buttons: false,
         tail: Some(Tail::Corner),
         max_width: px(4.0),
     }
@@ -46,4 +47,17 @@ fn the_corners_tell_who_wrote_it() {
         ..curved
     };
     assert_eq!(corners(covered), [6.0, 16.0, 16.0, 16.0]);
+    // Buttons under it end the message
+    let over = Bubble {
+        over_buttons: true,
+        ..curved
+    };
+    assert_eq!(corners(over), [6.0, 16.0, 6.0, 6.0]);
+    assert_eq!(over.shown_tail(), None);
+    assert_eq!(over.corners_of_buttons(), [px(16.0); 2]);
+    let followed = Bubble {
+        last_in_group: false,
+        ..over
+    };
+    assert_eq!(followed.corners_of_buttons(), [px(6.0), px(16.0)]);
 }

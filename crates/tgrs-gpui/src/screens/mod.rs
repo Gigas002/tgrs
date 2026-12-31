@@ -1,6 +1,8 @@
 //! The screens of `tgrs-gpui`, each drawing one of the session's view models.
 
 pub mod auth;
+#[cfg(feature = "bot-keyboards")]
+mod bot_buttons;
 mod buttons;
 pub mod chat;
 pub mod composer;
@@ -9,12 +11,17 @@ pub mod main_menu;
 pub mod overlays;
 pub mod sidebar;
 
-use gpui::{Div, div, prelude::*, px};
-use tgrs_app::{session::view_model::ReadMark, theme::panels::Side};
+use gpui::{Context, Div, Stateful, div, prelude::*, px};
+use tgrs_app::{
+    session::{Action, view_model::ReadMark},
+    theme::panels::Side,
+};
 use tgrs_gpui_ui::{
     atoms::message_time::Marks,
     tokens::{NightPalette, Size},
 };
+
+use crate::app::TelegramApp;
 
 /// The check marks of a message.
 fn marks(read: ReadMark) -> Option<Marks> {
@@ -22,6 +29,11 @@ fn marks(read: ReadMark) -> Option<Marks> {
         path: icon.path(),
         two: read == ReadMark::Read,
     })
+}
+
+/// `element`, which does `action` when it is clicked.
+fn on_click(element: Stateful<Div>, action: Action, cx: &Context<TelegramApp>) -> Stateful<Div> {
+    element.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
 }
 
 /// `panel` with a line at its edge to the rest of the window, of which it is at `side`.

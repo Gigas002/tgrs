@@ -61,7 +61,7 @@ pub(super) fn suggestions(vm: AutocompleteVm, theme: Theme) -> Any {
         };
         let fill = Fill {
             colors: [usual, palette.surface_hover],
-            radius: theme.spacing.radius,
+            corners: [theme.spacing.radius; 4],
             bar: None,
         };
         let accept = act(Action::AcceptAutocomplete(Some(item.index)));

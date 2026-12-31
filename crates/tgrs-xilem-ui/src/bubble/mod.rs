@@ -144,7 +144,9 @@ impl Widget for BubbleWidget {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         let bounded = Size::new(size.width.min(self.max_width()), size.height);
-        let child_size = ctx.compute_size(&mut self.child, SizeDef::fit(bounded), bounded.into());
+        // Buttons under it may be wider than what is in it, which is as wide then
+        let whole = SizeDef::fixed(bounded);
+        let child_size = ctx.compute_size(&mut self.child, whole, bounded.into());
         ctx.run_layout(&mut self.child, child_size);
         ctx.place_child(&mut self.child, Point::ZERO);
         ctx.derive_baselines(&self.child);

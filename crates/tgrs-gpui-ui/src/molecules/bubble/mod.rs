@@ -32,6 +32,8 @@ pub struct Bubble {
     pub grouped: bool,
     /// Last message of its group.
     pub last_in_group: bool,
+    /// Buttons are under it.
+    pub over_buttons: bool,
     /// What the last bubble of a group has, if any.
     pub tail: Option<Tail>,
     /// The widest it gets.
@@ -53,14 +55,38 @@ impl Bubble {
     /// The tail it has, if any.
     fn shown_tail(&self) -> Option<Tail> {
         let tip = |tail: &Tail| !self.covered || *tail != Tail::Curve;
-        self.tail.filter(|_| self.last_in_group).filter(tip)
+        let last = self.last_in_group && !self.over_buttons;
+        self.tail.filter(|_| last).filter(tip)
+    }
+
+    /// How round its corners are, and those of the messages of a group beside each other.
+    fn radii(&self) -> [Pixels; 2] {
+        let style = Control::bubble(self.outgoing).style();
+        let radius = style.radius.unwrap_or_else(Size::bubble_radius);
+        [radius, radius.min(Size::bubble_tail())]
+    }
+
+    /// How round the lower corners of the buttons under it are, the left one first.
+    pub fn corners_of_buttons(&self) -> [Pixels; 2] {
+        let [radius, small] = self.radii();
+        match (self.last_in_group, self.outgoing) {
+            (true, _) => [radius; 2],
+            (false, true) => [radius, small],
+            (false, false) => [small, radius],
+        }
     }
 
     /// How round its corners are, from the top left on.
     pub fn corners(&self) -> [Pixels; 4] {
-        let style = Control::bubble(self.outgoing).style();
-        let radius = style.radius.unwrap_or_else(Size::bubble_radius);
-        let small = radius.min(Size::bubble_tail());
+        let [radius, small] = self.radii();
+        if self.over_buttons {
+            let above = Self {
+                over_buttons: false,
+                ..*self
+            };
+            let [left, right, ..] = above.corners();
+            return [left, right, small, small];
+        }
         let above = if self.grouped { small } else { radius };
         let below = match (self.last_in_group, self.shown_tail()) {
             (true, None) => radius,

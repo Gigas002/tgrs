@@ -1344,6 +1344,8 @@ fn scheduled_messages_prompt_list_and_local_stash_work() {
 #[cfg(feature = "bot-keyboards")]
 #[test]
 fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
+    use crate::{session::view_model::message::button_mark, theme::chat::BotButtons};
+    use tgrs_assets::Icon;
     use tgrs_core::model::{CallbackAnswer, InlineButton, InlineButtonAction, ReplyMarkup};
     let mut h = Harness::new();
 
@@ -1370,6 +1372,16 @@ fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
     ]])));
     let last_msg = h.session.message_vm(&kb_msg, false, true, false);
     assert_eq!(last_msg.inline_keyboard[0].len(), 3);
+    assert!(last_msg.has_buttons_inside() && last_msg.has_more_under_media());
+    h.session.config.bot_buttons = BotButtons::Wide;
+    let below = h.session.message_vm(&kb_msg, false, true, false);
+    assert!(below.buttons_below && !below.has_buttons_inside());
+    assert!(!last_msg.buttons_below);
+    let marks = below.inline_keyboard[0]
+        .iter()
+        .map(|b| button_mark(&b.action));
+    let expected = [None, Some(Icon::ButtonCopy), Some(Icon::ButtonLink)];
+    assert!(marks.eq(expected));
     h.session.timeline.messages.push(kb_msg);
 
     // Pressing Callback emits PressBotCallback and BotCallbackAnswered shows status + opens URL.

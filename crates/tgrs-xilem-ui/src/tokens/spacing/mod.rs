@@ -278,6 +278,26 @@ spacing! {
     reaction_right = "reaction.paddingRight",
     /// How far the reactions stand out at the left.
     reaction_inset = "reaction.inset",
+    /// A button of a bot under its message.
+    bot_button_height = "botButton.height",
+    /// Between those, and over the first.
+    bot_button_gap = "botButton.gap",
+    /// At the sides of what they say.
+    bot_button_x = "botButton.padding",
+    /// A button to answer a bot with.
+    answer_button_height = "answerButton.height",
+    /// Between those.
+    answer_button_gap = "answerButton.gap",
+    /// At the sides of what they say.
+    answer_button_x = "answerButton.padding",
+    /// What they say.
+    answer_button_text = "answerButton.textSize",
+    /// At the left of all of them.
+    answers_left = "answerButton.marginLeft",
+    /// At their right.
+    answers_right = "answerButton.marginRight",
+    /// Over and under all of them.
+    answers_y = "answerButton.marginY",
     /// Between a picture from edge to edge of its bubble and what is over or under it.
     picture_gap = "picture.gap",
     /// Between the pictures of an album from edge to edge.

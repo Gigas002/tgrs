@@ -94,11 +94,23 @@ impl<State: 'static, Action: 'static> Item<State, Action> {
     }
 }
 
-/// The widget of [`column`] and [`rows`].
+/// How things are to each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// Under each other.
+    Column,
+    /// Beside each other, in as many rows as they need.
+    Rows,
+    /// Beside each other, and equally wide.
+    Cells,
+}
+
+/// The widget of [`column`], [`rows`] and [`cells`].
 pub struct ArrangedWidget {
     children: Vec<(WidgetPod<dyn Widget>, How)>,
-    in_rows: bool,
+    way: Way,
     gap: f64,
+    widest: f64,
 }
 
 /// Where things as large as `sizes` are in rows at most `width` wide, `gap` apart from each
@@ -133,7 +145,7 @@ impl ArrangedWidget {
         let width = match space {
             LenReq::FitContent(space) => {
                 let space = Length::px((space.get() - beside).max(0.0));
-                if how.place == Place::Whole && !self.in_rows {
+                if how.place == Place::Whole && self.way != Way::Rows {
                     space
                 } else {
                     width_in(ctx, child, LenReq::FitContent(space))
@@ -149,6 +161,12 @@ impl ArrangedWidget {
     fn room_of<C: Measures>(&mut self, ctx: &mut C, at: usize, space: LenReq) -> Size {
         let size = self.size_of(ctx, at, space);
         self.children[at].1.room(size)
+    }
+
+    /// How wide each of the cells is that are `width` wide together.
+    fn cell(&self, width: f64) -> f64 {
+        let count = self.children.len().max(1) as f64;
+        ((width - self.gap * (count - 1.0)) / count).max(0.0)
     }
 
     fn ends(&self) -> bool {
@@ -242,11 +260,30 @@ impl Widget for ArrangedWidget {
         cross_length: Option<Length>,
     ) -> Length {
         let children = 0..self.children.len();
+        if self.way == Way::Cells {
+            let cell = cross_length.map(|width| self.cell(width.get()));
+            let space = match (axis, len_req) {
+                (Axis::Vertical, _) => cell.map_or(LenReq::MaxContent, |width| {
+                    LenReq::FitContent(Length::px(width))
+                }),
+                (_, LenReq::MinContent) => LenReq::MinContent,
+                _ => LenReq::MaxContent,
+            };
+            let sizes = children.map(|at| self.room_of(ctx, at, space));
+            return Length::px(match axis {
+                Axis::Vertical => sizes.map(|size| size.height).fold(0.0, f64::max),
+                Axis::Horizontal => {
+                    let widest = sizes.map(|size| size.width).fold(0.0, f64::max);
+                    let count = self.children.len();
+                    widest * count as f64 + self.gap * count.saturating_sub(1) as f64
+                }
+            });
+        }
         let space = match axis {
             Axis::Horizontal => len_req,
             Axis::Vertical => cross_length.map_or(LenReq::MaxContent, LenReq::FitContent),
         };
-        if self.in_rows {
+        if self.way == Way::Rows {
             let sizes: Vec<_> = children.map(|at| self.room_of(ctx, at, space)).collect();
             let width = match space {
                 LenReq::FitContent(space) => space.get(),
@@ -277,11 +314,15 @@ impl Widget for ArrangedWidget {
             };
             width_in(ctx, child, space).get() + beside
         });
-        Length::px(widths.fold(0.0, f64::max))
+        Length::px(widths.fold(0.0, f64::max).min(self.widest))
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
-        let space = LenReq::FitContent(Length::px(size.width));
+        let wide = match self.way {
+            Way::Column | Way::Rows => size.width,
+            Way::Cells => self.cell(size.width),
+        };
+        let space = LenReq::FitContent(Length::px(wide));
         let children = 0..self.children.len();
         let sizes: Vec<_> = children.map(|at| self.size_of(ctx, at, space)).collect();
         let rooms: Vec<_> = sizes
@@ -289,20 +330,27 @@ impl Widget for ArrangedWidget {
             .zip(&self.children)
             .map(|(size, (_, how))| how.room(*size))
             .collect();
-        let places = if self.in_rows {
-            in_rows(&rooms, self.ends(), self.gap, size.width).0
-        } else {
-            let mut top = 0.0;
-            let places = rooms.iter().zip(&self.children).map(|(room, (_, how))| {
-                let left = match how.place {
-                    Place::Whole | Place::Start => 0.0,
-                    Place::End => size.width - room.width,
-                };
-                let place = Point::new(left, top);
-                top += room.height + self.gap;
-                place
-            });
-            places.collect()
+        let places: Vec<_> = match self.way {
+            Way::Rows => in_rows(&rooms, self.ends(), self.gap, size.width).0,
+            Way::Cells => {
+                let left = |at| at as f64 * (wide + self.gap);
+                (0..rooms.len())
+                    .map(|at| Point::new(left(at), 0.0))
+                    .collect()
+            }
+            Way::Column => {
+                let mut top = 0.0;
+                let places = rooms.iter().zip(&self.children).map(|(room, (_, how))| {
+                    let left = match how.place {
+                        Place::Whole | Place::Start => 0.0,
+                        Place::End => size.width - room.width,
+                    };
+                    let place = Point::new(left, top);
+                    top += room.height + self.gap;
+                    place
+                });
+                places.collect()
+            }
         };
         for (at, (child, how)) in self.children.iter_mut().enumerate() {
             let size = ctx.compute_size(child, SizeDef::fixed(sizes[at]), sizes[at].into());
@@ -337,12 +385,13 @@ impl Widget for ArrangedWidget {
     }
 }
 
-/// View of [`column`] and [`rows`].
+/// View of [`column`], [`rows`] and [`cells`].
 #[must_use = "View values do nothing unless provided to Xilem."]
 pub struct Arranged<State: 'static, Action: 'static> {
     items: Vec<Item<State, Action>>,
-    in_rows: bool,
+    way: Way,
     gap: f64,
+    widest: f64,
 }
 
 /// `items` under each other, `gap` apart, as wide as the widest of them.
@@ -352,8 +401,9 @@ pub fn column<State: 'static, Action: 'static>(
 ) -> Arranged<State, Action> {
     Arranged {
         items,
-        in_rows: false,
+        way: Way::Column,
         gap,
+        widest: f64::INFINITY,
     }
 }
 
@@ -364,8 +414,31 @@ pub fn rows<State: 'static, Action: 'static>(
 ) -> Arranged<State, Action> {
     Arranged {
         items,
-        in_rows: true,
+        way: Way::Rows,
         gap,
+        widest: f64::INFINITY,
+    }
+}
+
+/// `items` beside each other, `gap` apart and equally wide: as the widest of them, or less where
+/// there is no room for that.
+pub fn cells<State: 'static, Action: 'static>(
+    gap: f64,
+    items: Vec<Item<State, Action>>,
+) -> Arranged<State, Action> {
+    Arranged {
+        items,
+        way: Way::Cells,
+        gap,
+        widest: f64::INFINITY,
+    }
+}
+
+impl<State: 'static, Action: 'static> Arranged<State, Action> {
+    /// Not wider than `most`, if they are a column.
+    pub const fn at_most(mut self, most: f64) -> Self {
+        self.widest = most;
+        self
     }
 }
 
@@ -388,8 +461,9 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Arranged<
         }
         let widget = ArrangedWidget {
             children,
-            in_rows: self.in_rows,
+            way: self.way,
             gap: self.gap,
+            widest: self.widest,
         };
         (ctx.create_pod(widget), states)
     }
@@ -404,11 +478,12 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Arranged<
     ) {
         let same = |at: usize| self.items[at].how == prev.items[at].how;
         let kept = self.items.len().min(prev.items.len());
-        let changed = (self.in_rows, self.gap) != (prev.in_rows, prev.gap)
+        let changed = (self.way, self.gap, self.widest) != (prev.way, prev.gap, prev.widest)
             || self.items.len() != prev.items.len()
             || !(0..kept).all(same);
         if changed {
-            (element.widget.in_rows, element.widget.gap) = (self.in_rows, self.gap);
+            (element.widget.way, element.widget.gap) = (self.way, self.gap);
+            element.widget.widest = self.widest;
             element.ctx.request_layout();
         }
         for (at, item) in self.items.iter().enumerate().take(kept) {

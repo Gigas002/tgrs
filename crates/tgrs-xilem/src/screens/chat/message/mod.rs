@@ -44,6 +44,8 @@ use xilem::{
 };
 
 use super::super::{Any, act, marks};
+#[cfg(feature = "bot-keyboards")]
+use super::bot_buttons;
 use crate::state::AppState;
 
 mod files;
@@ -179,6 +181,7 @@ pub(super) fn message_row(
         covered: floats,
         grouped: m.grouped,
         last_in_group: m.last_in_group,
+        over_buttons: m.buttons_below,
         tail,
         max_width: widest.min(most).max(80.0),
     };
@@ -197,7 +200,13 @@ pub(super) fn message_row(
     });
     let covered = pictures::covered(s, m, look);
     let parts = parts(s, m, &covered.unwrap_or(look), covered.is_some(), theme);
-    let bubble = message_bubble(covered.unwrap_or(look), parts, theme);
+    let bubble = message_bubble(covered.unwrap_or(look), parts, theme).boxed();
+    #[cfg(feature = "bot-keyboards")]
+    let bubble = if m.buttons_below {
+        bot_buttons::under_message(bubble, m, &covered.unwrap_or(look), theme)
+    } else {
+        bubble
+    };
     let (place, left, right) = if m.outgoing {
         (Place::End, far, near)
     } else {
@@ -265,10 +274,7 @@ fn parts(
     let inline = s.settings.theme.chat.time == Time::Inline && !m.bare;
     let mut end = inline.then(|| time_at_end(&m.time, marks(m.read), theme));
     let link_row = link_row(s, m).cloned();
-    #[cfg(feature = "bot-keyboards")]
-    let buttons = !m.inline_keyboard.is_empty();
-    #[cfg(not(feature = "bot-keyboards"))]
-    let buttons = false;
+    let buttons = m.has_buttons_inside();
     let width = look.content_width(&theme);
     let floats = pictures::floats(s, m);
     let mut parts = Vec::new();

@@ -54,7 +54,22 @@ pub struct Chat {
     pub files: Files,
     /// What has no bubble.
     pub bare: Bare,
+    /// Where the buttons of bots are.
+    pub bot_buttons: BotButtons,
 }
+
+/// Where the buttons of bots are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BotButtons {
+    /// Small ones, as others: in the bubble of a message, and over the text to send.
+    #[default]
+    Chips,
+    /// Rows of them from side to side: under the bubble, and under the text to send.
+    Wide,
+}
+
+const BOT_BUTTONS: [(&str, BotButtons); 2] =
+    [("chips", BotButtons::Chips), ("wide", BotButtons::Wide)];
 
 /// What has no bubble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -321,6 +336,7 @@ impl Default for Chat {
             amounts: Amounts::default(),
             files: Files::default(),
             bare: Bare::default(),
+            bot_buttons: BotButtons::default(),
         }
     }
 }
@@ -403,6 +419,10 @@ impl Chat {
                 }
                 "bare" => {
                     self.bare = reader.choice(&entry, value, &BARE).unwrap_or(self.bare);
+                }
+                "bot_buttons" => {
+                    let buttons = reader.choice(&entry, value, &BOT_BUTTONS);
+                    self.bot_buttons = buttons.unwrap_or(self.bot_buttons);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

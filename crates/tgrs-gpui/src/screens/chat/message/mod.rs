@@ -34,7 +34,9 @@ use tgrs_gpui_ui::{
 };
 use tgrs_i18n::t;
 
-use super::super::marks;
+#[cfg(feature = "bot-keyboards")]
+use super::super::bot_buttons;
+use super::super::{marks, on_click};
 use crate::app::TelegramApp;
 
 mod files;
@@ -165,6 +167,7 @@ impl TelegramApp {
             covered: floats,
             grouped: m.grouped,
             last_in_group: m.last_in_group,
+            over_buttons: m.buttons_below,
             tail,
             max_width: max_width.min(widest).max(px(80.0)),
         };
@@ -183,6 +186,13 @@ impl TelegramApp {
             div().w(column).flex_shrink_0().children(shown)
         });
         let parts = self.message_parts(m, &look, pictures, window, cx);
+        let bubble = bubble(look, parts);
+        #[cfg(feature = "bot-keyboards")]
+        let bubble = if m.buttons_below {
+            bot_buttons::under_message(bubble, m, &look, cx)
+        } else {
+            bubble
+        };
         div()
             .w_full()
             .pl(if m.outgoing { far } else { near })
@@ -224,7 +234,7 @@ impl TelegramApp {
                 }
             }))
             .children(picture)
-            .child(bubble(look, parts))
+            .child(bubble)
     }
 
     /// The link of `m` that is there once more under its text.
@@ -249,10 +259,7 @@ impl TelegramApp {
         let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
         let mut end = inline.then(|| time_at_end(m.time.clone(), marks(m.read)));
         let link_row = self.link_row(m).cloned();
-        #[cfg(feature = "bot-keyboards")]
-        let buttons = !m.inline_keyboard.is_empty();
-        #[cfg(not(feature = "bot-keyboards"))]
-        let buttons = false;
+        let buttons = m.has_buttons_inside();
         let floats = self.floats(m);
         let mut parts = Vec::new();
         if m.show_sender {
@@ -661,11 +668,6 @@ impl TelegramApp {
         let quoted = self.quote(id, reply_bar(m.outgoing), true, content);
         opens(quoted, card.url.clone(), cx).into_any_element()
     }
-}
-
-/// `element`, which does `action` when it is clicked.
-fn on_click(element: Stateful<Div>, action: Action, cx: &Context<TelegramApp>) -> Stateful<Div> {
-    element.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
 }
 
 /// `element`, which opens `url` when it is clicked.

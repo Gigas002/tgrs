@@ -308,6 +308,18 @@ palette! {
     reaction_out_chosen = "reaction.outChosen",
     /// How many chose what the user did.
     reaction_chosen_text = "reaction.chosenText",
+    /// A button of a bot under its message.
+    bot_button = "botButton.bg",
+    /// It under the pointer.
+    bot_button_hover = "botButton.hoverBg",
+    /// What it says.
+    bot_button_text = "botButton.text",
+    /// A button to answer a bot with.
+    answer_button = "answerButton.bg",
+    /// It under the pointer.
+    answer_button_hover = "answerButton.hoverBg",
+    /// What it says.
+    answer_button_text = "answerButton.text",
     /// Behind the time on a picture and the button that plays a video.
     picture_time_bg = "picture.timeBg",
     /// That time and that button.

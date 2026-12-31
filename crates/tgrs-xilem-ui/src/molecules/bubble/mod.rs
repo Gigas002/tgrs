@@ -39,6 +39,8 @@ pub struct Bubble {
     pub grouped: bool,
     /// Last message of its group.
     pub last_in_group: bool,
+    /// Buttons are under it.
+    pub over_buttons: bool,
     /// What the last bubble of a group has, if any.
     pub tail: Option<Tail>,
     /// The widest it gets.
@@ -60,14 +62,38 @@ impl Bubble {
     /// The tail it has, if any.
     fn shown_tail(&self) -> Option<Tail> {
         let tip = |tail: &Tail| !self.covered || *tail != Tail::Curve;
-        self.tail.filter(|_| self.last_in_group).filter(tip)
+        let last = self.last_in_group && !self.over_buttons;
+        self.tail.filter(|_| last).filter(tip)
+    }
+
+    /// How round its corners are, and those of the messages of a group beside each other.
+    fn radii(&self, theme: &Theme) -> [f64; 2] {
+        let style = theme.controls.bubble(self.outgoing);
+        let radius = style.radius.unwrap_or(theme.spacing.bubble_radius);
+        [radius, radius.min(theme.spacing.bubble_tail)]
+    }
+
+    /// How round the lower corners of the buttons under it are, the left one first.
+    pub fn corners_of_buttons(&self, theme: &Theme) -> [f64; 2] {
+        let [radius, small] = self.radii(theme);
+        match (self.last_in_group, self.outgoing) {
+            (true, _) => [radius; 2],
+            (false, true) => [radius, small],
+            (false, false) => [small, radius],
+        }
     }
 
     /// How round its corners are, from the top left one clockwise.
     pub fn corners(&self, theme: &Theme) -> [f64; 4] {
-        let style = theme.controls.bubble(self.outgoing);
-        let radius = style.radius.unwrap_or(theme.spacing.bubble_radius);
-        let small = radius.min(theme.spacing.bubble_tail);
+        let [radius, small] = self.radii(theme);
+        if self.over_buttons {
+            let above = Self {
+                over_buttons: false,
+                ..*self
+            };
+            let [left, right, ..] = above.corners(theme);
+            return [left, right, small, small];
+        }
         let above = if self.grouped { small } else { radius };
         let below = match (self.last_in_group, self.shown_tail()) {
             (true, None) => radius,
@@ -162,7 +188,7 @@ where
     };
     let fill = Fill {
         colors,
-        radius: sizes.quote_radius,
+        corners: [sizes.quote_radius; 4],
         bar: Some(Bar {
             width: sizes.quote_bar,
             color,

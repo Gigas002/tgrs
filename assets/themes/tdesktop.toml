@@ -2,6 +2,9 @@
 # own entries. It holds nothing but entries any theme.toml can have; see examples/theme.toml.
 
 [colors]
+"answerButton.bg" = "#242f3d"          # botKbBg
+"answerButton.hoverBg" = "#2d3a49"     # botKbDownBg
+"answerButton.text" = "#e9e9e9"        # botKbColor
 "accent.buttonHover" = "#3476ab"      # activeButtonBgOver
 "avatar.1" = "#ff845e"                # historyPeer1UserpicBg
 "avatar.2" = "#9ad164"                # historyPeer2UserpicBg
@@ -20,6 +23,9 @@
 "avatarEnd.6" = "#d95574"             # historyPeer6UserpicBg2
 "avatarEnd.7" = "#359ad4"             # historyPeer7UserpicBg2
 "avatarEnd.8" = "#f68136"             # historyPeer8UserpicBg2
+"botButton.bg" = "#213040d5"           # msgServiceBg
+"botButton.hoverBg" = "#28394bd8"      # msgBotKbOverBgAdd on it
+"botButton.text" = "#ffffff"           # msgServiceFg
 "chatList.activeDate" = "#ffffff"     # dialogsDateFgActive
 "chatList.activeDraft" = "#a9caf0"    # dialogsDraftFgActive
 "chatList.activeName" = "#ffffff"     # dialogsNameFgActive
@@ -309,6 +315,7 @@ media_max_width = 430                 # maxMediaSize
 amounts = "long"                      # Ui::FormatDurationAndSizeText
 files = "circle"                      # Document::draw
 bare = "floating"                     # Media::customInfoLayout
+bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

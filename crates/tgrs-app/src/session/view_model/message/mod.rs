@@ -6,12 +6,16 @@ pub mod file;
 pub mod picture;
 
 use std::{ops::Range, path::PathBuf};
+#[cfg(feature = "bot-keyboards")]
+use tgrs_assets::Icon;
 use tgrs_i18n::t;
 
+#[cfg(feature = "bot-keyboards")]
+use tgrs_core::model::InlineButtonAction;
 use tgrs_core::{
     model::{
-        Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
-        TextStyle,
+        Media, MediaKind, MessageContentType, MessageEntry, ReplyMarkup, TdMessageReplyTo,
+        TdMessageSender, TextStyle,
     },
     syntax::{SyntaxSpan, highlight_code},
 };
@@ -20,7 +24,7 @@ use self::file::FileVm;
 use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
-    theme::chat::{Bare, Files, MediaPlace, SenderNames},
+    theme::chat::{Bare, BotButtons, Files, MediaPlace, SenderNames},
 };
 
 /// Characters of a replied-to message shown in the reply header.
@@ -91,7 +95,7 @@ pub struct MediaVm {
     pub opens_externally: bool,
 }
 
-/// How messages show the media in them.
+/// How messages show what is in them besides their text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MediaLook {
     /// Where pictures are.
@@ -100,6 +104,8 @@ pub struct MediaLook {
     pub files: Files,
     /// What has no bubble.
     pub bare: Bare,
+    /// Where the buttons of bots are.
+    pub bot_buttons: BotButtons,
 }
 
 impl MediaLook {
@@ -267,9 +273,11 @@ pub struct MessageVm {
     pub bare_link: Option<(String, String)>,
     /// The reactions.
     pub reactions: Vec<ReactionVm>,
-    /// Inline bot keyboard button rows rendered beneath this message bubble.
+    /// The rows of buttons a bot put under the message.
     #[cfg(feature = "bot-keyboards")]
     pub inline_keyboard: Vec<Vec<tgrs_core::model::InlineButton>>,
+    /// These are under its bubble, and not in it.
+    pub buttons_below: bool,
     /// `edited 12:30 ✓✓`.
     pub meta: String,
     /// `edited 12:30`, with the time of day however old it is.
@@ -290,11 +298,19 @@ impl MessageVm {
 
     /// Something is under the media.
     pub fn has_more_under_media(&self) -> bool {
+        self.has_words()
+            || self.link_card.is_some()
+            || !self.reactions.is_empty()
+            || self.has_buttons_inside()
+    }
+
+    /// A bot put buttons under it, and they are in its bubble.
+    pub fn has_buttons_inside(&self) -> bool {
         #[cfg(feature = "bot-keyboards")]
         let buttons = !self.inline_keyboard.is_empty();
         #[cfg(not(feature = "bot-keyboards"))]
         let buttons = false;
-        self.has_words() || self.link_card.is_some() || !self.reactions.is_empty() || buttons
+        buttons && !self.buttons_below
     }
 
     /// It has a text, or something quoted in that.
@@ -305,6 +321,17 @@ impl MessageVm {
     /// Something is over the media.
     pub fn has_more_over_media(&self) -> bool {
         self.show_sender || self.forwarded.is_some() || self.reply.is_some()
+    }
+}
+
+/// What is in the corner of a button that does `action`, where a theme has it so.
+#[cfg(feature = "bot-keyboards")]
+pub const fn button_mark(action: &InlineButtonAction) -> Option<Icon> {
+    match action {
+        InlineButtonAction::Url(_) => Some(Icon::ButtonLink),
+        InlineButtonAction::CopyText(_) => Some(Icon::ButtonCopy),
+        InlineButtonAction::SwitchInline { .. } => Some(Icon::ButtonQuery),
+        InlineButtonAction::Callback(_) => None,
     }
 }
 
@@ -851,9 +878,15 @@ impl Session {
                 .collect(),
             #[cfg(feature = "bot-keyboards")]
             inline_keyboard: match msg.reply_markup() {
-                Some(tgrs_core::model::ReplyMarkup::InlineKeyboard(rows)) => rows.clone(),
+                Some(ReplyMarkup::InlineKeyboard(rows)) => rows.clone(),
                 _ => Vec::new(),
             },
+            buttons_below: cfg!(feature = "bot-keyboards")
+                && look.bot_buttons == BotButtons::Wide
+                && matches!(
+                    msg.reply_markup(),
+                    Some(ReplyMarkup::InlineKeyboard(rows)) if !rows.is_empty()
+                ),
             meta,
             time: clock,
             read,

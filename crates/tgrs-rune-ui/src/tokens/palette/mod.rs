@@ -255,6 +255,18 @@ palette! {
     reaction_out_chosen = "reaction.outChosen",
     /// How many chose what the user did.
     reaction_chosen_text = "reaction.chosenText",
+    /// A button of a bot under its message.
+    bot_button = "botButton.bg",
+    /// It under the pointer.
+    bot_button_hover = "botButton.hoverBg",
+    /// What it says.
+    bot_button_text = "botButton.text",
+    /// A button to answer a bot with.
+    answer_button = "answerButton.bg",
+    /// It under the pointer.
+    answer_button_hover = "answerButton.hoverBg",
+    /// What it says.
+    answer_button_text = "answerButton.text",
     /// The icon of a button under the pointer; clear for its usual color.
     icon_hover = "iconButton.hoverIcon",
     /// Behind such a button while what it opens is open.

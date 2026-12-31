@@ -135,6 +135,12 @@
 # "reaction.outText" = "#f5f5f5"            # how many chose that; text.primary unless set
 # "reaction.outChosen" = "#5288c1"          # behind that if the user did; accent.primary unless set
 # "reaction.chosenText" = "#ffffff"         # how many chose what the user did; text.onAccent unless set
+# "botButton.bg" = "#232e3c"                # a button of a bot under its message ([chat] bot_buttons); surface.elevated unless set
+# "botButton.hoverBg" = "#2d3b4d"           # such a button under the pointer; surface.elevatedHover unless set
+# "botButton.text" = "#f5f5f5"              # what it says; text.primary unless set
+# "answerButton.bg" = "#232e3c"             # a button to answer a bot with, under the text to send; surface.elevated unless set
+# "answerButton.hoverBg" = "#2d3b4d"        # such a button under the pointer; surface.elevatedHover unless set
+# "answerButton.text" = "#f5f5f5"           # what it says; text.primary unless set
 # "iconButton.hoverIcon" = "#00000000"      # the icon of a button under the pointer; clear for its usual color
 # "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
 # "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
@@ -259,6 +265,16 @@
 # "reaction.paddingLeft" = 5      # at the left of the emoji
 # "reaction.paddingRight" = 7     # at the right of how many chose it
 # "reaction.inset" = 0            # how far the reactions stand out at the left
+# "botButton.height" = 36         # a button of a bot under its message ([chat] bot_buttons)
+# "botButton.gap" = 2             # between them, and over the first
+# "botButton.padding" = 10        # at the sides of what they say
+# "answerButton.height" = 38      # a button to answer a bot with, under the text to send
+# "answerButton.gap" = 10         # between them
+# "answerButton.padding" = 10     # at the sides of what they say
+# "answerButton.textSize" = 15    # what they say
+# "answerButton.marginLeft" = 10  # at the left of all of them
+# "answerButton.marginRight" = 14 # at their right
+# "answerButton.marginY" = 6      # over and under all of them
 # "header.paddingLeft" = 14       # before the open chat's name
 # "header.paddingRight" = 14      # after its last button
 # "header.lineGap" = 1            # between the name and what is under it
@@ -391,21 +407,20 @@
 
 # Other pictures for the icons: the name of another one, or an SVG file whose
 # parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
-# directory. The names are those of assets/icons, without .svg: about, add_contact,
-# advanced, archive, attach, attach_light, back, bell, bell_off, birthday, block, bot,
-# calendar, chat, check, check_double, check_double_light, check_light, checkbox_off,
-# checkbox_on, circle, clear, close, code, contacts, copy, delete, devices, down,
-# download, download_arrow, edit, edit_filled, emoji, emoji_light, expand, eye, eye_off,
-# file, file_filled, folder, folder_all, folder_all_filled, folder_archive,
+# directory. The names are those of assets/icons, without .svg: about, add_contact, advanced,
+# archive, attach, attach_light, back, bell, bell_off, birthday, block, bot, button_copy,
+# button_link, button_query, calendar, chat, check, check_double, check_double_light,
+# check_light, checkbox_off, checkbox_on, circle, clear, close, code, contacts, copy, delete,
+# devices, down, download, download_arrow, edit, edit_filled, emoji, emoji_light, expand, eye,
+# eye_off, file, file_filled, folder, folder_all, folder_all_filled, folder_archive,
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
-# folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock,
-# mark, marker, members, menu, menu_light, more, more_horizontal, more_large, move_down,
-# move_up, music, mute_for, night, online, palette, paste, pause, photo, pin,
-# pin_filled, pinned_list, play, profile, qr_code, question, quote, read, replace,
-# reply, reply_filled, report, return, saved, schedule, search, search_light, select,
-# send, settings, star, stash, storage, submenu, timer, topics, unpin, unread, username,
-# video, voice.
+# folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock, mark,
+# marker, members, menu, menu_light, more, more_horizontal, more_large, move_down, move_up,
+# music, mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, pinned_list,
+# play, profile, qr_code, question, quote, read, replace, reply, reply_filled, report, return,
+# saved, schedule, search, search_light, select, send, settings, star, stash, storage, submenu,
+# timer, topics, unpin, unread, username, video, voice.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -484,6 +499,11 @@
 # large as sticker.size, round video messages of roundVideo.size and messages that are one to three
 # emoji, of largeEmoji.*, with the time at their corner).
 # bare = "stickers"
+# Where the buttons of bots are: chips, small buttons like others ([controls.chip]) in the bubble of
+# a message and over the text to send, or wide, rows from side to side under the bubble and under
+# the text to send, with the colors and sizes botButton.* and answerButton.*. tgrs-gpui has rows for
+# both.
+# bot_buttons = "chips"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one.
 # fit_text = false

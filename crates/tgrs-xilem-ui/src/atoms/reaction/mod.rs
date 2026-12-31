@@ -81,7 +81,7 @@ pub fn pill<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     .dims((Dim::MaxContent, Length::px(sizes.reaction_height)));
     let fill = Fill {
         colors: [fill; 2],
-        radius: sizes.reaction_height / 2.0,
+        corners: [sizes.reaction_height / 2.0; 4],
         bar: None,
     };
     pressable(inside, fill, Some(on_press))

@@ -50,6 +50,8 @@ use tgrs_rune_ui::{
     tokens::{Control, NightPalette as P, Size, Typeface},
 };
 
+#[cfg(feature = "bot-keyboards")]
+use super::bot_buttons;
 use super::{bar, chat_bar, marks, outer_line};
 use crate::app::{TIMELINE, TelegramApp, run};
 
@@ -284,6 +286,7 @@ impl TelegramApp {
             covered: floats,
             grouped: m.grouped,
             last_in_group: m.last_in_group,
+            over_buttons: m.buttons_below,
             tail,
             max_width,
         };
@@ -335,7 +338,12 @@ impl TelegramApp {
             let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));
             line = line.child(el().w(column).children(shown));
         }
-        line.child(bubble(look, self.message(m, &look, pictures)))
+        let bubble = bubble(look, self.message(m, &look, pictures));
+        #[cfg(feature = "bot-keyboards")]
+        if m.buttons_below {
+            return line.child(bot_buttons::under_message(bubble, m, &look));
+        }
+        line.child(bubble)
     }
 
     /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
@@ -448,12 +456,10 @@ impl TelegramApp {
             self.media(m.id, media, width, &mut parts);
         }
         if !m.bare {
-            #[cfg(feature = "bot-keyboards")]
-            let buttons = !m.inline_keyboard.is_empty();
-            #[cfg(not(feature = "bot-keyboards"))]
-            let buttons = false;
-            let is_last =
-                m.link_card.is_none() && link_row.is_none() && m.reactions.is_empty() && !buttons;
+            let is_last = m.link_card.is_none()
+                && link_row.is_none()
+                && m.reactions.is_empty()
+                && !m.has_buttons_inside();
             self.words(m, width, is_last, &mut end, &mut parts);
         }
         if let Some(card) = &m.link_card {
@@ -468,14 +474,11 @@ impl TelegramApp {
             parts.push(pressable(link).key("link").on_press(run(open_url(url))));
         }
         if !m.reactions.is_empty() {
-            #[cfg(feature = "bot-keyboards")]
-            let last = m.inline_keyboard.is_empty();
-            #[cfg(not(feature = "bot-keyboards"))]
-            let last = true;
+            let last = !m.has_buttons_inside();
             parts.push(self.reactions(m, if last { end.take() } else { None }));
         }
         #[cfg(feature = "bot-keyboards")]
-        if !m.inline_keyboard.is_empty() {
+        if m.has_buttons_inside() {
             let mut kb = col().gap(4.0);
             for (r_idx, btn_row) in m.inline_keyboard.iter().enumerate() {
                 let mut r = row().gap(4.0).key(format!("ikb-r-{r_idx}"));

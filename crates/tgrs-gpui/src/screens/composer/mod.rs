@@ -7,6 +7,8 @@ use gpui_component::{
     input::{IndentInline, MoveDown, MoveUp, Paste},
     scroll::ScrollableElement,
 };
+#[cfg(feature = "bot-keyboards")]
+use tgrs_app::theme::chat::BotButtons;
 use tgrs_app::{
     session::{
         Action, Input,
@@ -25,6 +27,8 @@ use tgrs_gpui_ui::{
     tokens::{NightPalette, Size},
 };
 
+#[cfg(feature = "bot-keyboards")]
+use super::bot_buttons;
 use super::chat_bar;
 use crate::app::TelegramApp;
 
@@ -157,7 +161,13 @@ impl TelegramApp {
                 .child(tgrs_i18n::t!("composer-bot-start"))
         });
         #[cfg(feature = "bot-keyboards")]
-        let reply_kb_panel = vm.reply_keyboard.map(|rows| {
+        let below = self.settings.theme.chat.bot_buttons == BotButtons::Wide;
+        #[cfg(feature = "bot-keyboards")]
+        let answers = vm.reply_keyboard.as_ref().filter(|_| below);
+        #[cfg(feature = "bot-keyboards")]
+        let answers = answers.map(|rows| bot_buttons::answers(rows, cx));
+        #[cfg(feature = "bot-keyboards")]
+        let reply_kb_panel = vm.reply_keyboard.filter(|_| !below).map(|rows| {
             div()
                 .flex()
                 .flex_col()
@@ -216,7 +226,7 @@ impl TelegramApp {
                 .gap(Size::composer_gap())
                 .children(buttons)
         };
-        wrapper.children(banner).child(
+        let wrapper = wrapper.children(banner).child(
             chat_bar(div(), side)
                 .px(Size::composer_x())
                 .py(Size::composer_y())
@@ -260,7 +270,10 @@ impl TelegramApp {
                         .child(composer(&self.inputs.composer)),
                 )
                 .child(row_of(right)),
-        )
+        );
+        #[cfg(feature = "bot-keyboards")]
+        let wrapper = wrapper.children(answers);
+        wrapper
     }
 
     fn render_inline_panel(&mut self, p: InlinePanelVm, cx: &mut Context<Self>) -> Div {

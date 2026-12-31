@@ -72,6 +72,12 @@ icons! {
     Block = "block",
     /// A bot.
     Bot = "bot",
+    /// In the corner of a button that copies something.
+    ButtonCopy = "button_copy",
+    /// In that of one that opens a link.
+    ButtonLink = "button_link",
+    /// In that of one that asks a bot in the text to send.
+    ButtonQuery = "button_query",
     /// What will be sent later.
     Calendar = "calendar",
     /// To the messages.

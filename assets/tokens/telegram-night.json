@@ -150,6 +150,16 @@
       "outChosen": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind that if the user did" },
       "chosenText": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "how many chose what the user did" }
     },
+    "botButton": {
+      "bg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a button of a bot under its message ([chat] bot_buttons)" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "such a button under the pointer" },
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "what it says" }
+    },
+    "answerButton": {
+      "bg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a button to answer a bot with, under the text to send" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "such a button under the pointer" },
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "what it says" }
+    },
     "iconButton": {
       "hoverIcon": { "$type": "color", "$value": "#00000000", "$description": "the icon of a button under the pointer; clear for its usual color" },
       "activeBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind such a button while what it opens is open" }
@@ -328,6 +338,20 @@
       "paddingLeft": { "$type": "dimension", "$value": "5px", "$description": "at the left of the emoji" },
       "paddingRight": { "$type": "dimension", "$value": "7px", "$description": "at the right of how many chose it" },
       "inset": { "$type": "dimension", "$value": "0px", "$description": "how far the reactions stand out at the left" }
+    },
+    "botButton": {
+      "height": { "$type": "dimension", "$value": "36px", "$description": "a button of a bot under its message ([chat] bot_buttons)" },
+      "gap": { "$type": "dimension", "$value": "2px", "$description": "between them, and over the first" },
+      "padding": { "$type": "dimension", "$value": "10px", "$description": "at the sides of what they say" }
+    },
+    "answerButton": {
+      "height": { "$type": "dimension", "$value": "38px", "$description": "a button to answer a bot with, under the text to send" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between them" },
+      "padding": { "$type": "dimension", "$value": "10px", "$description": "at the sides of what they say" },
+      "textSize": { "$type": "dimension", "$value": "15px", "$description": "what they say" },
+      "marginLeft": { "$type": "dimension", "$value": "10px", "$description": "at the left of all of them" },
+      "marginRight": { "$type": "dimension", "$value": "14px", "$description": "at their right" },
+      "marginY": { "$type": "dimension", "$value": "6px", "$description": "over and under all of them" }
     },
     "header": {
       "paddingLeft": { "$type": "dimension", "$value": "14px", "$description": "before the open chat's name" },

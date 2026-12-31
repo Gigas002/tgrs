@@ -35,8 +35,8 @@ pub struct Bar {
 pub struct Fill {
     /// Its color, and that while the pointer is over it.
     pub colors: [Color; 2],
-    /// How round its corners are.
-    pub radius: f64,
+    /// How round its corners are, clockwise from the top left one.
+    pub corners: [f64; 4],
     /// The bar at its left.
     pub bar: Option<Bar>,
 }
@@ -45,7 +45,7 @@ impl Fill {
     /// Nothing.
     pub const NONE: Self = Self {
         colors: [Color::TRANSPARENT; 2],
-        radius: 0.0,
+        corners: [0.0; 4],
         bar: None,
     };
 }
@@ -155,7 +155,8 @@ impl Widget for PressableWidget {
         let [usual, hovered] = self.fill.colors;
         let color = if ctx.is_hovered() { hovered } else { usual };
         let whole = ctx.border_box();
-        let shape = whole.to_rounded_rect(self.fill.radius);
+        let [top_left, top_right, bottom_right, bottom_left] = self.fill.corners;
+        let shape = whole.to_rounded_rect((top_left, top_right, bottom_right, bottom_left));
         painter.fill(shape, color).draw();
         let Some(bar) = self.fill.bar else {
             return;
