@@ -1,4 +1,5 @@
-use tgrs_app::session::Open;
+use tgrs_app::bridge::AuthPrompt;
+use xilem::masonry::core::keyboard::{Key, NamedKey};
 
 use super::*;
 use crate::test_support::Window;
@@ -15,13 +16,18 @@ fn the_caret_is_behind_what_was_typed() {
 
 /// Regression: what to type was written in Masonry's own font, larger than what is typed.
 #[test]
-fn what_to_type_is_as_high_as_what_is_typed() {
-    let mut window = Window::with_chats();
-    window.clicks("Alice");
-    window.act(Action::Open(Open::SearchMessages));
-    let input = window.state.session.drawer_vm().unwrap().input.unwrap();
-    let hint = window.place(input.placeholder).unwrap();
-    window.act(Action::SetOverlayInput("typed".into()));
-    let typed = window.place("typed").unwrap();
-    assert_eq!((hint.y0, hint.height()), (typed.y0, typed.height()));
+fn what_to_type_is_as_large_as_what_is_typed() {
+    let hint = "First name";
+    let mut window = Window::signing_in(AuthPrompt::Registration);
+    let place = window.place(hint).unwrap();
+    let ends = |row: Vec<u8>| {
+        let behind = row[row.len() - 1];
+        row.iter().rposition(|pixel| *pixel != behind).unwrap()
+    };
+    let hinted = ends(window.row(place));
+    window.act(Action::SetAuthInput(hint.into()));
+    // The caret is before both then
+    window.presses(Key::Named(NamedKey::Home));
+    let typed = ends(window.row(place));
+    assert!(hinted > 50 && hinted == typed, "{hinted} {typed}");
 }
