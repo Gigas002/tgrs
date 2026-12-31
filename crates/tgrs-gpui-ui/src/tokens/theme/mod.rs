@@ -57,6 +57,7 @@ pub fn install_theme(
         theme.radius_lg = theme.radius;
         theme.scrollbar_mode = ScrollbarMode::Scrolling;
 
+        let caret = Some(P::caret()).filter(|caret| caret.a > 0.0);
         let c = &mut theme.colors;
         for (color, value) in [
             (&mut c.background, P::bg()),
@@ -64,7 +65,7 @@ pub fn install_theme(
             (&mut c.border, P::separator()),
             (&mut c.input, P::surface_elevated()),
             (&mut c.ring, P::accent()),
-            (&mut c.caret, P::accent_text()),
+            (&mut c.caret, caret.unwrap_or_else(P::accent_text)),
             (&mut c.selection, P::text_selection()),
             (&mut c.muted, P::surface_elevated()),
             (&mut c.muted_foreground, P::placeholder()),

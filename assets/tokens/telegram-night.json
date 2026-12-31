@@ -19,6 +19,7 @@
       "primary": { "$type": "color", "$value": "#f5f5f5", "$description": "windowFg / dialogsNameFg" },
       "secondary": { "$type": "color", "$value": "#7f91a4", "$description": "dialogsTextFg" },
       "placeholder": { "$type": "color", "$value": "{color.text.secondary}", "$description": "in an empty text box" },
+      "caret": { "$type": "color", "$value": "#00000000", "$description": "the caret of a text box; if transparent, as the text in tgrs-rune and accent.text elsewhere" },
       "date": { "$type": "color", "$value": "#8696a8", "$description": "dialogsDateFg" },
       "accent": { "$type": "color", "$value": "#6ab3f3", "$description": "windowActiveTextFg" },
       "sidebar": { "$type": "color", "$value": "#768c9e", "$description": "sideBarTextFg" },

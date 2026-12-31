@@ -87,6 +87,7 @@
 "surface.activeHover" = "#2b5278"     # dialogsBgActive
 "surface.border" = "#04080e56"        # shadowFg
 "surface.dim" = "#0000007f"           # layerBg
+"text.caret" = "#f5f5f5"              # windowFg, as what is typed
 "text.placeholder" = "#6d7883"        # placeholderFg
 "toast.bg" = "#000000b2"              # toastBg
 "toast.border" = "#00000000"

@@ -31,6 +31,8 @@
 # "surface.dim" = "#0e16218c"               # over the window behind a box; of surface.bg unless set
 # "text.primary" = "#f5f5f5"                # windowFg / dialogsNameFg
 # "text.secondary" = "#7f91a4"              # dialogsTextFg
+# "text.caret" = "#00000000"                # the caret of a text box; if transparent, as the text in
+#                                            # tgrs-rune and accent.text elsewhere
 # "text.placeholder" = "#7f91a4"            # in an empty text box; text.secondary unless set
 # "text.date" = "#8696a8"                   # dialogsDateFg
 # "text.accent" = "#6ab3f3"                 # windowActiveTextFg

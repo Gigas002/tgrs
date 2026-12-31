@@ -101,6 +101,8 @@ palette! {
     text_secondary = "text.secondary",
     /// In an empty text box.
     placeholder = "text.placeholder",
+    /// The caret of a text box; its usual color if transparent.
+    caret = "text.caret",
     /// Under a field of a form.
     field_line = "field.line",
     /// Under the field that is typed in.

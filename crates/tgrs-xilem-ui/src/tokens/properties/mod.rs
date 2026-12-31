@@ -17,6 +17,7 @@ use xilem::{
 
 use super::{
     control::{Control, Style, sides},
+    palette::Palette,
     theme::Theme,
 };
 use crate::{
@@ -79,6 +80,14 @@ impl Look {
     const fn rest(self, fill: Color) -> Self {
         let [_, hovered, pressed] = self.fills;
         self.filled([fill, hovered, pressed])
+    }
+}
+
+/// The caret of a text box.
+fn caret(palette: &Palette) -> CaretColor {
+    let own = Some(palette.caret).filter(|own| own.components[3] > 0.0);
+    CaretColor {
+        color: own.unwrap_or(palette.accent_text),
     }
 }
 
@@ -291,6 +300,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
 
     hide_bars(&mut properties);
 
+    let caret = caret(&p);
     let input = theme.controls.get(Control::Input);
     let (width, color) = input.line(&p);
     properties.insert::<TextInput, _>(sides(input.padding.unwrap_or([12.0, 7.0])));
@@ -304,9 +314,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     let behind = input.background.unwrap_or(p.surface_elevated);
     properties.insert::<TextInput, _>(fill(behind));
     properties.insert::<TextInput, _>(PlaceholderColor::new(p.placeholder));
-    properties.insert::<TextInput, _>(CaretColor {
-        color: p.accent_text,
-    });
+    properties.insert::<TextInput, _>(caret);
     properties.insert::<TextInput, _>(SelectionColor {
         color: p.text_selection,
     });
@@ -332,16 +340,12 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
 
     properties.insert::<Label, _>(ContentColor::new(p.text_primary));
     properties.insert::<Prose, _>(ContentColor::new(p.text_primary));
-    properties.insert::<Prose, _>(CaretColor {
-        color: p.accent_text,
-    });
+    properties.insert::<Prose, _>(caret);
     properties.insert::<Prose, _>(SelectionColor {
         color: p.text_selection,
     });
     properties.insert::<TextArea<true>, _>(ContentColor::new(p.text_primary));
-    properties.insert::<TextArea<true>, _>(CaretColor {
-        color: p.accent_text,
-    });
+    properties.insert::<TextArea<true>, _>(caret);
     properties.insert::<TextArea<true>, _>(SelectionColor {
         color: p.text_selection,
     });

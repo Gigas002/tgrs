@@ -222,9 +222,12 @@ pub fn composer(edit: &TextEdit, placeholder: &str) -> El {
 
 fn field(edit: &TextEdit, placeholder: &str) -> El {
     let typed = Control::Input.style().foreground;
+    let typed = typed.unwrap_or_else(P::text_primary);
+    let caret = Some(P::caret()).filter(|caret| caret.a > 0.0);
     text_input(edit, Typeface::input())
         .label(placeholder)
         .placeholder(placeholder, P::placeholder())
-        .color(typed.unwrap_or_else(P::text_primary))
+        .color(typed)
+        .caret_color(caret.unwrap_or(typed))
         .selection_color(P::text_selection())
 }

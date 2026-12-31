@@ -122,6 +122,8 @@ palette! {
     text_secondary = "text.secondary",
     /// What an empty text box is for.
     placeholder = "text.placeholder",
+    /// The caret of a text box; its usual color if transparent.
+    caret = "text.caret",
     /// Times in the chat list.
     text_date = "text.date",
     /// A folder's icon and name.
