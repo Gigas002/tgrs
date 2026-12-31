@@ -1154,6 +1154,12 @@ impl Session {
         }
     }
 
+    /// Whether something to look at is over the chat: what moves there stands still meanwhile.
+    pub fn is_chat_covered(&self) -> bool {
+        let composer = &self.composer;
+        self.overlay != Overlay::None || composer.picker.open || composer.inline_query.is_some()
+    }
+
     /// The window's title, e.g. `tgrs (3)`.
     pub fn window_title(&self) -> String {
         window_title(if self.config.unread_in_title {

@@ -1851,3 +1851,22 @@ fn dismiss_closes_overlay_before_composer_and_logged_out_wipes_session_state() {
     assert!(h.session.composer.reply_to.is_none());
     assert_eq!(h.session.unread, 0);
 }
+
+#[test]
+fn the_chat_is_covered_by_what_is_opened_over_it() {
+    let mut h = Harness::new();
+    assert!(!h.session.is_chat_covered());
+
+    h.act(Action::Open(Open::SearchMessages));
+    assert!(h.session.is_chat_covered(), "a panel");
+    h.act(Action::Dismiss);
+    assert!(!h.session.is_chat_covered());
+
+    h.act(Action::TogglePicker);
+    assert!(h.session.is_chat_covered(), "what stickers are chosen from");
+    h.act(Action::TogglePicker);
+    assert!(!h.session.is_chat_covered());
+
+    h.act(Action::SetComposerText("@gif cat".into()));
+    assert!(h.session.is_chat_covered(), "the results of a bot");
+}
