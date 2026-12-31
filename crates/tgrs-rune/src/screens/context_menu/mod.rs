@@ -11,6 +11,8 @@ use tgrs_rune_ui::{
 
 use crate::app::{TelegramApp, run};
 
+/// Between a menu and the pointer, or the button that opened it.
+const GAP: f32 = 2.0;
 /// Between the reactions and the sides of a menu.
 const REACTIONS_PADDING: f32 = 6.0;
 
@@ -51,10 +53,19 @@ impl TelegramApp {
         });
         let menu = menu
             .child(col().focus_group().children(items))
-            .children(submenu)
-            .anchored_rect(self.menu_at, Side::Bottom, Align::Start, 2.0)
-            .modal(true, |app: &mut Self| app.dispatch(Action::CloseMenu));
-        Some(menu)
+            .children(submenu);
+        let menu = match self.menu_at {
+            // One that has no room under the pointer nor over it is moved into the window, which
+            // Rune does only along the side that something is at
+            [x, y, 0.0, 0.0] => el().pb(2.0 * GAP).child(menu).anchored_rect(
+                [x, y + GAP, 0.0, 0.0],
+                Side::Right,
+                Align::Start,
+                0.0,
+            ),
+            button => menu.anchored_rect(button, Side::Bottom, Align::Start, GAP),
+        };
+        Some(menu.modal(true, |app: &mut Self| app.dispatch(Action::CloseMenu)))
     }
 }
 

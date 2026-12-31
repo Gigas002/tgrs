@@ -289,7 +289,11 @@ impl DemoApp {
     /// Opens the menu of what says `text`.
     #[track_caller]
     pub(crate) fn right_click(&mut self, text: &str) {
-        let (x, y) = self.place(text);
+        self.right_click_at(self.place(text));
+    }
+
+    /// Opens the menu of what is there.
+    pub(crate) fn right_click_at(&mut self, (x, y): Place) {
         self.runtime.pointer_move(x, y);
         self.runtime.secondary_down(x, y);
         self.runtime.secondary_up(x, y);

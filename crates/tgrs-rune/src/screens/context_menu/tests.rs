@@ -1,6 +1,8 @@
 #[cfg(feature = "timed-ttl")]
 use tgrs_app::bridge::BackendCommand;
 
+use tgrs_core::model::{Media, MediaKind, MessageEntry, TdMessageSender};
+
 use crate::app::test_support::DemoApp;
 
 /// The numbers are those of Telegram Desktop's `.style` files.
@@ -15,6 +17,45 @@ fn a_theme_measures_the_menus() {
     assert_eq!(app.rect_of("entry 0"), entry(0.0));
     assert_eq!(app.rect_of("entry 3"), entry(3.0));
     assert_eq!(app.rect("View profile")[0], x + 54.0);
+}
+
+/// Regression: a menu too high for the room under the pointer and that over it went on under
+/// the window, and "Delete" with it.
+#[test]
+fn a_long_menu_stays_in_the_window() {
+    let file = Media {
+        kind: MediaKind::Document,
+        file_name: "report.pdf".to_owned(),
+        ..Media::default()
+    };
+    let sender = TdMessageSender::User(101);
+    let messages = (90..100)
+        .map(|id| MessageEntry::with_media(id, sender, file.clone(), 1_797_314_300 + id as i32));
+    for theme in ["", "base = 'tdesktop'"] {
+        let mut app = DemoApp::showing(theme, messages.clone().collect());
+        let elements = app.runtime.elements().into_iter();
+        let rows = elements.filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("message")));
+        let near = |rect: &[f32; 4]| (rect[1] + rect[3] / 2.0 - 400.0).abs();
+        let row = rows
+            .map(|row| row.rect)
+            .min_by(|a, b| near(a).total_cmp(&near(b)));
+        let [x, y, _, height] = row.unwrap();
+        app.right_click_at((x + 30.0, y + height / 2.0));
+        let [_, y, _, height] = app.rect_of("menu");
+        assert!(height > 420.0, "{theme}: it fits, {height}");
+        assert!(
+            y >= 8.0 && y + height <= 800.0 - 8.0,
+            "{theme}: {y} {height}"
+        );
+        // With room under the pointer it is there, and over it otherwise
+        app.press("Escape");
+        app.right_click_at((x + 30.0, 70.0));
+        assert_eq!(app.rect_of("menu")[1], 72.0, "{theme}");
+        app.press("Escape");
+        app.right_click_at((x + 30.0, 740.0));
+        let [_, y, _, height] = app.rect_of("menu");
+        assert_eq!(y + height, 738.0, "{theme}");
+    }
 }
 
 #[cfg(feature = "timed-ttl")]
