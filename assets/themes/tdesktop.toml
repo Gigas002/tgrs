@@ -180,6 +180,7 @@
 "menu.entryRadius" = 0
 "menu.iconGap" = 15                   # menuWithIcons
 "menu.iconSize" = 24                  # its icons
+"menu.line" = 6                       # expandedMenuSeparator
 "menu.minWidth" = 156                 # defaultMenu (widgets.style)
 "menu.paddingX" = 0
 "menu.paddingY" = 5                   # popupMenuWithIcons
@@ -348,6 +349,19 @@ archive = "row"                       # Data::Folder
 main = "drawer"                       # Window::MainMenu
 mute = "together"                     # MuteMenu::FillMuteMenu
 reactions = "strip"                   # HistoryView::Reactions::AttachSelectorToMenu
+words = "telegram"                    # lang.strings: lng_context_, lng_profile_
+fitting = true                        # HistoryItem::hasDirectLink, suggestReport
+albums = "whole"                      # HistoryInner::forwardAsGroup, deleteAsGroup
+# HistoryInner::showContextMenu
+message = [
+  "reply", "quote", "copy_selected", "edit", "pin",
+  "show_in_folder", "save_media", "copy_image", "copy_filename", "copy_phone",
+  "copy_text", "copy_link", "forward", "delete_for_me", "delete_for_everyone", "report", "select",
+  "line", "seen_by",
+]
+# Filler::fillContextMenuActions and fillHistoryActions
+chat = ["archive", "pin", "mute", "read", "block", "clear_history", "remove"]
+open_chat = ["mute", "line", "profile", "report", "clear_history", "remove"]
 
 [controls.bubble_out]
 foreground = "#e4ecf2"                # historyTextOutFg

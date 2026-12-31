@@ -220,6 +220,12 @@ pub fn menu_entry(id: impl Into<ElementId>, entry: MenuEntry) -> Stateful<Div> {
         .children(arrow)
 }
 
+/// The line between two entries of a menu.
+pub fn menu_line() -> Div {
+    let line = div().w_full().flex_none().h(Size::menu_line());
+    line.my(Size::menu_line_gap()).bg(P::separator())
+}
+
 /// A line of `reactions` over the entries of a menu, with a line under it.
 pub fn menu_reactions(reactions: impl IntoIterator<Item = Stateful<Div>>) -> Div {
     // They stay off the sides where the entries reach them

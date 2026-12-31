@@ -12,6 +12,7 @@ fn item(label: &str, submenu: Vec<MenuItem>) -> MenuItem {
         label: label.into(),
         danger: false,
         armed: false,
+        divided: false,
         action: Action::CloseMenu,
         submenu,
     }

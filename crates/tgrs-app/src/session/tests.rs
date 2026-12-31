@@ -1022,7 +1022,7 @@ fn a_theme_changes_the_parts_that_are_drawn() {
 
     let signs_in = SessionConfig::default().drawing(&[Part::SignIn], &theme);
     assert_eq!(signs_in.sign_in, theme.sign_in);
-    assert_eq!((signs_in.qr, signs_in.menus), (basic.qr, basic.menus));
+    assert_eq!((signs_in.qr, &signs_in.menus), (basic.qr, &basic.menus));
     assert_ne!(
         (signs_in.qr, signs_in.sign_in),
         (theme.qr.style(&theme.tokens), basic.sign_in)

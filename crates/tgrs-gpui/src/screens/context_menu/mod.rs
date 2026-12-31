@@ -13,7 +13,10 @@ use tgrs_app::session::{
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::molecules::{
-    menu::{After, Key, MENU, MenuEntry, Walk, menu, menu_entry, menu_reaction, menu_reactions},
+    menu::{
+        After, Key, MENU, MenuEntry, Walk, menu, menu_entry, menu_line, menu_reaction,
+        menu_reactions,
+    },
     reaction_strip::{emoji_tile, menu_corner, more_tile, over_menu},
 };
 use tgrs_i18n::t;
@@ -161,13 +164,15 @@ impl TelegramApp {
                 Self::menu_choice(menu_reaction(("reaction", i), emoji), action, cx)
             }))
         });
-        let entries = vm.items.iter().enumerate().map(|(i, item)| {
+        let entries = vm.items.iter().enumerate().flat_map(|(i, item)| {
             let opens = !item.submenu.is_empty();
             let shown = entry(("entry", i), item, walk.entry == Some(i));
             let pointed = move |walk: &mut Walk| walk.point_at(i, opens);
             let shown = self.menu_item(shown, item, pointed, cx);
             let watched = open.entries.get(i).filter(|_| opens).map(watch);
-            shown.children(watched).into_any_element()
+            let line = item.divided.then(|| menu_line().into_any_element());
+            let shown = shown.children(watched).into_any_element();
+            line.into_iter().chain([shown])
         });
         let reactions = reactions.map(IntoElement::into_any_element);
         let entries: Vec<_> = reactions.into_iter().chain(entries).collect();

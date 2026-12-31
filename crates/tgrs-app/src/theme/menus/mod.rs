@@ -1,12 +1,15 @@
 //! `[menus]`: what is in the menus.
 
+use items::{ChatItem, List, MessageItem, Named as _};
+
 use super::reader::Reader;
 
+pub mod items;
 #[cfg(test)]
 mod tests;
 
 /// `[menus]`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Menus {
     /// The main menu.
     pub main: Main,
@@ -14,6 +17,41 @@ pub struct Menus {
     pub mute: Mute,
     /// Where the reactions to choose from are in the menu of a message.
     pub reactions: Reactions,
+    /// What the entries say.
+    pub words: Words,
+    /// Only entries that fit the message are in its menu: none that can't work with it, or has
+    /// no point there.
+    pub fitting: bool,
+    /// Which messages an entry of an album's menu is about.
+    pub albums: Albums,
+    /// The entries for a message.
+    pub message: List<MessageItem>,
+    /// The entries for a chat of the chat list.
+    pub chat: List<ChatItem>,
+    /// The entries for the open chat, from the button over its messages.
+    pub open_chat: List<ChatItem>,
+}
+
+impl Default for Menus {
+    fn default() -> Self {
+        let chat: List<_> = ChatItem::ALL.iter().copied().map(Some).collect();
+        let message = MessageItem::ALL.iter().copied();
+        Self {
+            main: Main::default(),
+            mute: Mute::default(),
+            reactions: Reactions::default(),
+            words: Words::default(),
+            fitting: false,
+            albums: Albums::default(),
+            // Others do the same
+            message: message
+                .filter(|item| !matches!(item, MessageItem::CopyPhone | MessageItem::Delete))
+                .map(Some)
+                .collect(),
+            open_chat: chat.clone(),
+            chat,
+        }
+    }
 }
 
 /// The main menu.
@@ -53,6 +91,30 @@ pub enum Reactions {
 const REACTIONS: [(&str, Reactions); 2] =
     [("inside", Reactions::Inside), ("strip", Reactions::Strip)];
 
+/// What the entries of the menus say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Words {
+    /// tgrs's own words.
+    #[default]
+    Own,
+    /// Those of Telegram Desktop.
+    Telegram,
+}
+
+const WORDS: [(&str, Words); 2] = [("own", Words::Own), ("telegram", Words::Telegram)];
+
+/// Which messages of an album an entry of its menu is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Albums {
+    /// The one under the pointer.
+    #[default]
+    Part,
+    /// To forward, delete or report: all of them.
+    Whole,
+}
+
+const ALBUMS: [(&str, Albums); 2] = [("part", Albums::Part), ("whole", Albums::Whole)];
+
 impl Menus {
     /// Lays `[menus]` over these.
     pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
@@ -64,6 +126,28 @@ impl Menus {
                 "reactions" => {
                     let reactions = reader.choice(&entry, value, &REACTIONS);
                     self.reactions = reactions.unwrap_or(self.reactions);
+                }
+                "words" => {
+                    self.words = reader.choice(&entry, value, &WORDS).unwrap_or(self.words);
+                }
+                "fitting" => self.fitting = reader.flag(&entry, value).unwrap_or(self.fitting),
+                "albums" => {
+                    self.albums = reader.choice(&entry, value, &ALBUMS).unwrap_or(self.albums);
+                }
+                "message" => {
+                    if let Some(list) = items::read(reader, &entry, value) {
+                        self.message = list;
+                    }
+                }
+                "chat" => {
+                    if let Some(list) = items::read(reader, &entry, value) {
+                        self.chat = list;
+                    }
+                }
+                "open_chat" => {
+                    if let Some(list) = items::read(reader, &entry, value) {
+                        self.open_chat = list;
+                    }
                 }
                 _ => reader.skip(&entry, "is unknown"),
             }

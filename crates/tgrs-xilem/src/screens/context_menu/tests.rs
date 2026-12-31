@@ -146,3 +146,18 @@ fn an_entry_that_destroys_asks_once_more() {
     window.clicks("delete chat");
     assert!(!window.asked().is_empty());
 }
+
+#[test]
+fn a_line_parts_the_entries_of_a_menu() {
+    let far = |list: &str| {
+        let mut window = Window::with_chats();
+        window.theme_is(&format!("base = 'tdesktop'\nmenus.message = {list}"));
+        window.clicks("Alice");
+        window.asks_for_menu_of("ok");
+        assert!(window.place("Copy Text").is_none());
+        window.place("Select").unwrap().y0 - window.place("Reply").unwrap().y0
+    };
+    // expandedMenuSeparator
+    let line = far("['reply', 'line', 'select']") - far("['reply', 'select']");
+    assert!((line - 14.0).abs() < 0.01, "{line}");
+}

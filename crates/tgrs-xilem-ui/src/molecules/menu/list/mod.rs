@@ -277,8 +277,10 @@ struct Look {
     fill: Color,
     border: (f64, Color),
     shadow: Color,
-    /// The line under the reactions.
+    /// The line under the reactions, and those between entries.
     line: Color,
+    /// How thick those are, with the space over and under them.
+    divide: [f64; 2],
     entry_radius: f64,
     /// Behind the entry that is reached.
     reached: Color,
@@ -303,6 +305,7 @@ impl Look {
             border,
             shadow: palette.bg.multiply_alpha(0.5),
             line: palette.separator,
+            divide: [sizes.menu_line, sizes.menu_line_gap],
             entry_radius: sizes.menu_entry_radius,
             reached: style.hover.unwrap_or(palette.surface_elevated),
             reaction_radius: sizes.radius,
@@ -338,6 +341,8 @@ pub(super) struct ListWidget {
     /// They are in one.
     strip: Option<Strip>,
     entries: Vec<WidgetPod<dyn Widget>>,
+    /// The entries with a line over them.
+    divided: Vec<usize>,
     look: Look,
     /// Where each of them is.
     places: Vec<(Spot, Rect)>,
@@ -373,6 +378,9 @@ impl ListWidget {
             let arrow = DrawingWidget::new(colored(path, palette.reactions_more));
             NewWidget::new(arrow).erased().to_pod()
         });
+        let divided = entries.iter().enumerate();
+        let divided = divided.filter_map(|(at, entry)| entry.divided.then_some(at));
+        let divided = divided.collect();
         let entries = entries.iter().map(|entry| {
             let entry = EntryWidget::new(entry, arrow, theme);
             NewWidget::new(entry).erased().to_pod()
@@ -381,6 +389,7 @@ impl ListWidget {
             strip: reactions.more.map(|_| Strip::new(theme)),
             reactions: emoji.chain(more).collect(),
             entries: entries.collect(),
+            divided,
             look: Look::new(theme),
             places: Vec::new(),
             reached,
@@ -436,6 +445,12 @@ impl ListWidget {
         } else {
             REACTION + LINE
         }
+    }
+
+    /// How high a line between entries is, with the space around it.
+    const fn line(&self) -> f64 {
+        let [line, gap] = self.look.divide;
+        line + gap * 2.0
     }
 
     /// From the side of the menu to the reactions, which stay off it where the entries reach it.
@@ -560,7 +575,10 @@ impl Widget for ListWidget {
         });
         let around = self.around();
         Length::px(match axis {
-            Axis::Vertical => around.y0 + self.over() + whole.height + y * 2.0,
+            Axis::Vertical => {
+                let lines = self.divided.len() as f64 * self.line();
+                around.y0 + self.over() + whole.height + lines + y * 2.0
+            }
             Axis::Horizontal if let Some(strip) = self.strip => {
                 let least = strip.width(self.reactions.len());
                 let menu = (whole.width + x * 2.0).max(self.look.min_width);
@@ -608,7 +626,11 @@ impl Widget for ListWidget {
         }
         let mut top = around.y0 + y + self.over();
         let menu = size.width - around.x0 - around.x1;
+        let line = self.line();
         for (at, entry) in self.entries.iter_mut().enumerate() {
+            if self.divided.contains(&at) {
+                top += line;
+            }
             let height = whole_size(ctx, entry).height;
             let own = Size::new(menu - x * 2.0, height);
             let own = ctx.compute_size(entry, SizeDef::fixed(own), own.into());
@@ -649,6 +671,12 @@ impl Widget for ListWidget {
                 _ => continue,
             };
             painter.fill(place.to_rounded_rect(radius), color).draw();
+        }
+        let [line, gap] = look.divide;
+        for place in self.divided.iter().filter_map(|at| self.place_of(*at)) {
+            let bottom = place.y0 - gap;
+            let line = Rect::new(place.x0, bottom - line, place.x1, bottom);
+            painter.fill(line, look.line).draw();
         }
         if !self.reactions.is_empty() && self.strip.is_none() {
             let [x, y] = look.padding;

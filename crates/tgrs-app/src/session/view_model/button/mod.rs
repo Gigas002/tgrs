@@ -84,7 +84,7 @@ impl Session {
                     }
                     BuiltIn::Menu => {
                         let chat_id = in_chat?;
-                        (Icon::More, false, Press::Menu(Menu::Chat { chat_id }))
+                        (Icon::More, false, Press::Menu(Menu::OpenChat { chat_id }))
                     }
                     BuiltIn::Attach => {
                         in_chat?;

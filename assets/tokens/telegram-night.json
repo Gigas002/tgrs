@@ -422,7 +422,9 @@
       "paddingY": { "$type": "dimension", "$value": "6px", "$description": "over the first entry and under the last" },
       "entryRadius": { "$type": "dimension", "$value": "{dimension.radius.control}", "$description": "the corners of an entry under the pointer" },
       "iconSize": { "$type": "dimension", "$value": "15px", "$description": "the icons in a menu" },
-      "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between an icon and its text" }
+      "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between an icon and its text" },
+      "line": { "$type": "dimension", "$value": "1px", "$description": "how thick a line between entries is" },
+      "lineGap": { "$type": "dimension", "$value": "4px", "$description": "over and under it" }
     },
     "drawer": {
       "width": { "$type": "dimension", "$value": "440px", "$description": "a box of settings, of a search and of what else opens over the window" },

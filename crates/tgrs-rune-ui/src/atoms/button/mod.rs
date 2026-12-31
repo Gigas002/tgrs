@@ -273,6 +273,12 @@ pub fn menu_arrow(entry: El, path: &'static str) -> El {
     entry.pr(x + size + ARROW_RIGHT).child(place)
 }
 
+/// The line between two entries of a menu.
+pub fn menu_line() -> El {
+    let line = el().w_full().h(Size::menu_line());
+    line.my(Size::menu_line_gap()).fill(P::separator())
+}
+
 /// An emoji to pick, in a square `size` wide.
 pub fn emoji_button(emoji: &str, size: f32) -> El {
     pressable(el().size(size, size).radius(Size::radius()).center())

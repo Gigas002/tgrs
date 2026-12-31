@@ -14,7 +14,7 @@ fn a_theme_measures_the_menus() {
     let entry = |at: f32| [x, y + 5.0 + 34.0 * at, width, 34.0];
     assert_eq!(app.rect_of("entry 0"), entry(0.0));
     assert_eq!(app.rect_of("entry 3"), entry(3.0));
-    assert_eq!(app.rect("View profile")[0], x + 54.0);
+    assert_eq!(app.rect("Mute notifications")[0], x + 54.0);
 }
 
 /// The numbers are those of `reactStrip…` and `AdjustMenuGeometryForSelector`.
@@ -64,7 +64,10 @@ fn a_long_menu_stays_in_the_window() {
     let sender = TdMessageSender::User(101);
     let messages = (90..100)
         .map(|id| MessageEntry::with_media(id, sender, file.clone(), 1_797_314_300 + id as i32));
-    for theme in ["", "base = 'tdesktop'"] {
+    let long = "'reply', 'pin', 'forward', 'select', 'copy_link', 'report', 'save_media'";
+    let long =
+        format!("base = 'tdesktop'\nmenus.fitting = false\nmenus.message = [{long}, {long}]");
+    for theme in ["", &long] {
         let mut app = DemoApp::showing(theme, messages.clone().collect());
         let elements = app.runtime.elements().into_iter();
         let rows = elements.filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("message")));
@@ -122,4 +125,20 @@ fn a_menu_is_as_wide_as_the_arrow_of_an_entry_needs() {
     let [words, _, long, _] = app.rect("Mute notifications");
     // At the right of a text, and the 24 of the arrow with itemRightSkip after them
     assert_eq!(x + width, words + long + 15.0 + 24.0 + 6.0);
+}
+
+#[test]
+fn a_line_parts_the_entries_of_a_menu() {
+    let list = "menus.open_chat = ['mute', 'line', 'report']";
+    // As thick as `expandedMenuSeparator`, or the line under the reactions
+    for (theme, line) in [("base = 'tdesktop'\n", 6.0), ("", 1.0)] {
+        let mut app = DemoApp::new();
+        app.theme_is(&format!("{theme}{list}"));
+        app.click("Linebender & GPUI");
+        app.click("more");
+        let [_, top, _, height] = app.rect_of("entry 0");
+        let [_, under, ..] = app.rect_of("entry 1");
+        assert_eq!(under - top - height, line + 8.0, "{theme}");
+        app.hides("View profile");
+    }
 }

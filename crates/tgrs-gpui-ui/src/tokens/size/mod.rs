@@ -437,6 +437,10 @@ sizes! {
     reactions_right = "reactionStrip.right",
     /// Between it and the menu.
     reactions_gap = "reactionStrip.gap",
+    /// How thick a line between entries is.
+    menu_line = "menu.line",
+    /// Over and under it.
+    menu_line_gap = "menu.lineGap",
 }
 
 fn sizes() -> Sizes {

@@ -597,9 +597,10 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [ ] 35.6 `[motion]` in GPUI and Xilem; marks, bars, notices and corner buttons fade in and out.
 - [ ] 35.7 Selected stickers and large emoji are colored.
 - [ ] 35.8 A dot on voice messages that nobody listened to.
-- [ ] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
+- [x] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
 - [ ] 35.10 Dots over spoilers stand still in GPUI and Xilem when the system asks for less motion.
-- [ ] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
+- [x] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
+- [ ] 35.12 A box over the window asks before something is deleted, left or pinned.
 
 ## Progress
 

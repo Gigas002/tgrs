@@ -66,7 +66,7 @@ use crate::{
             SenderNames, Statuses,
         },
         chat_list::ChatList,
-        menus::Menus,
+        menus::{Albums, Menus},
         panels::{InfoProfile, Panel as ThemePanel},
         sign_in::SignIn,
         watch::Change,
@@ -148,7 +148,7 @@ impl Clock for SystemClock {
 }
 
 /// The settings the session reads.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionConfig {
     /// `[app] low_memory`: smaller caches and fewer prefetches.
     pub low_memory: bool,
@@ -310,7 +310,7 @@ impl SessionConfig {
                 Part::Bare => self.bare = theme.chat.bare,
                 Part::BotButtons => self.bot_buttons = theme.chat.bot_buttons,
                 Part::ChatList => self.chat_list = theme.chat_list,
-                Part::Menus => self.menus = theme.menus,
+                Part::Menus => self.menus.clone_from(&theme.menus),
                 Part::OwnIcons => self.own_icons = theme.icons.own,
                 Part::Profile => self.profile = theme.panels.info_profile,
                 Part::ProfileIds => self.hide_ids = !theme.panels.info_ids,
@@ -370,6 +370,11 @@ pub enum Input {
 pub enum Menu {
     /// A chat's actions.
     Chat {
+        /// The chat.
+        chat_id: i64,
+    },
+    /// The open chat's actions, from the button over its messages.
+    OpenChat {
         /// The chat.
         chat_id: i64,
     },
@@ -1025,10 +1030,10 @@ impl Session {
     /// A session over `store`, before sign-in.
     pub fn new(store: Arc<Store>, config: SessionConfig, clock: Arc<dyn Clock>) -> Self {
         Self {
+            auth: AuthState::new(config.sign_in),
             store,
             config,
             clock,
-            auth: AuthState::new(config.sign_in),
             sidebar: SidebarState::default(),
             timeline: TimelineState::default(),
             composer: ComposerState::default(),
@@ -1180,8 +1185,8 @@ impl Session {
     }
 
     /// The settings the session was made with.
-    pub fn config(&self) -> SessionConfig {
-        self.config
+    pub fn config(&self) -> &SessionConfig {
+        &self.config
     }
 
     /// The QR code of the link that is shown: to sign in, or of a profile.
@@ -3248,7 +3253,7 @@ impl Session {
             MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
                 self.set_status(t!("notice-no-forwarding"), true);
             }
-            MessageOp::Forward => self.open_forward(vec![message_id], fx),
+            MessageOp::Forward => self.open_forward(self.meant(message_id), fx),
             MessageOp::OpenLink => match msg.map(|m| m.links()).unwrap_or_default().as_slice() {
                 [] => self.set_status(t!("notice-no-links"), true),
                 [link] => fx.send(BackendCommand::OpenUrl(link.clone())),
@@ -3370,14 +3375,14 @@ impl Session {
             }
             MessageOp::Report => {
                 if chat_id != 0 {
-                    self.open_report(chat_id, vec![message_id], fx);
+                    self.open_report(chat_id, self.meant(message_id), fx);
                 }
             }
             MessageOp::Delete(revoke) => {
                 if chat_id != 0 {
                     fx.send(BackendCommand::DeleteMessages {
                         chat_id,
-                        message_ids: vec![message_id],
+                        message_ids: self.meant(message_id),
                         revoke,
                     });
                 }
@@ -3415,6 +3420,15 @@ impl Session {
                     self.open_chat(contact.user_id, fx);
                 }
             }
+        }
+    }
+
+    /// The messages that something done to `message_id` is done to: all of its album, where the
+    /// theme says so.
+    fn meant(&self, message_id: i64) -> Vec<i64> {
+        match self.config.menus.albums {
+            Albums::Part => vec![message_id],
+            Albums::Whole => self.timeline.ids_of_row(message_id),
         }
     }
 

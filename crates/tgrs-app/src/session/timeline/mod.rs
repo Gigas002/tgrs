@@ -331,7 +331,7 @@ impl TimelineState {
     }
 
     /// The messages drawn in one row with `id`; `id` alone when it isn't loaded.
-    fn ids_of_row(&self, id: i64) -> Vec<i64> {
+    pub(super) fn ids_of_row(&self, id: i64) -> Vec<i64> {
         self.span_of_row(id).map_or_else(
             || vec![id],
             |span| self.messages[span].iter().map(MessageEntry::id).collect(),

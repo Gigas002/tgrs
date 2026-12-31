@@ -366,6 +366,10 @@ spacing! {
     menu_icon_size = "menu.iconSize",
     /// Between an icon and its text.
     menu_icon_gap = "menu.iconGap",
+    /// How thick a line between entries is.
+    menu_line = "menu.line",
+    /// Over and under it.
+    menu_line_gap = "menu.lineGap",
     /// A box of settings, of a search and of what else opens over the window.
     drawer_width = "drawer.width",
     /// Its height; 0 for that of what is in it.

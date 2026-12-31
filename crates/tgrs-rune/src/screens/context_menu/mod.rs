@@ -6,7 +6,7 @@ use tgrs_app::session::{Action, view_model::menu::MenuItem};
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
-    atoms::button::{emoji_button, menu_arrow, menu_item},
+    atoms::button::{emoji_button, menu_arrow, menu_item, menu_line},
     molecules::reaction_strip::{emoji_tile, menu_corner, more_tile, over_menu},
     tokens::{Control, NightPalette as P, Size, Style},
 };
@@ -52,7 +52,7 @@ impl TelegramApp {
             let submenu = entries("submenu").child(col().focus_group().children(items));
             Some(submenu.anchored(key(at), Side::Right, Align::Start, 0.0))
         });
-        let items = vm.items.iter().enumerate().map(|(i, item)| {
+        let items = vm.items.iter().enumerate().flat_map(|(i, item)| {
             let opens = !item.submenu.is_empty();
             let entry = entry(item).key(key(i)).on_hover(move |app: &mut Self| {
                 app.submenu = opens.then_some(i);
@@ -62,7 +62,9 @@ impl TelegramApp {
             } else {
                 entry
             };
-            if i == 0 { entry.autofocus() } else { entry }
+            let entry = if i == 0 { entry.autofocus() } else { entry };
+            let line = item.divided.then(|| menu_line().key(format!("line {i}")));
+            line.into_iter().chain([entry])
         });
         let menu = menu
             .child(col().focus_group().children(items))

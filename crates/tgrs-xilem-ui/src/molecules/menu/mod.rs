@@ -45,6 +45,8 @@ pub struct MenuEntry {
     pub label: String,
     /// It destroys something.
     pub danger: bool,
+    /// There is a line over it.
+    pub divided: bool,
     /// The entries of the menu that it opens beside itself.
     pub submenu: Vec<Self>,
 }

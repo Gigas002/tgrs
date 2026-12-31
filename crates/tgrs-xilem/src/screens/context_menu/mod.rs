@@ -17,6 +17,7 @@ fn entry(item: &MenuItem) -> MenuEntry {
         icon: item.icon.map(Icon::path),
         label: item.label.clone(),
         danger: item.danger,
+        divided: item.divided,
         submenu: item.submenu.iter().map(entry).collect(),
     }
 }

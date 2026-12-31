@@ -37,7 +37,7 @@ use crate::{
 /// The popup `session` has open, by the name its keys are bound under.
 pub fn open_popup(session: &Session) -> Option<ComponentName> {
     match session.menu {
-        Some(Menu::Chat { .. }) => return Some(ComponentName::ChatActions),
+        Some(Menu::Chat { .. } | Menu::OpenChat { .. }) => return Some(ComponentName::ChatActions),
         Some(Menu::Message { .. } | Menu::Send) => return Some(ComponentName::MessageActions),
         None => {}
     }
