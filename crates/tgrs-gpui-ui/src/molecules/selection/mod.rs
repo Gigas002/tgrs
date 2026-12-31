@@ -1,0 +1,83 @@
+//! What there is while messages are selected: a mark beside each, and the buttons for them.
+
+use gpui::{Div, ElementId, Pixels, SharedString, Stateful, div, prelude::*};
+
+use crate::{
+    atoms::{button::icon, label::line},
+    tokens::{Face, NightPalette as P, Size},
+};
+
+/// The mark at the right of a message, whose bubble ends `above` the bottom of what this is put
+/// in, which has to be `relative`: with the SVG `picked` in it if it is selected.
+pub fn check(picked: Option<&'static str>, above: Pixels) -> Div {
+    let (size, line) = (Size::check_size(), Size::check_line_width());
+    // The line is on the edge of the circle
+    let out = line / 2.0;
+    let behind = match picked {
+        Some(_) => P::check_on(),
+        None => P::check_bg(),
+    };
+    div()
+        .absolute()
+        .right(Size::check_right() - out)
+        .bottom(Size::check_bottom() - out + above)
+        .size(size + line)
+        .rounded_full()
+        .bg(behind)
+        .border(line)
+        .border_color(P::check_line())
+        .flex()
+        .items_center()
+        .justify_center()
+        .children(picked.map(|path| icon(path, size.into(), P::check_mark()).flex_shrink_0()))
+}
+
+/// The font of the buttons.
+fn face() -> Face {
+    Face::from(Size::selection_text()).bold()
+}
+
+/// A button for the selected messages, `count` of them: whether it is the first and the last.
+pub fn selection_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    count: impl Into<SharedString>,
+    [first, last]: [bool; 2],
+) -> Stateful<Div> {
+    let corner = |outer: bool| {
+        if outer {
+            Size::selection_outer_radius()
+        } else {
+            Size::selection_radius()
+        }
+    };
+    let [left, right] = [first, last].map(corner);
+    button(id, Size::selection_padding())
+        .gap(Size::selection_count_gap())
+        .rounded_l(left)
+        .rounded_r(right)
+        .bg(P::button())
+        .hover(|button| button.bg(P::button_hover()))
+        .child(line(label, face(), P::on_accent()))
+        .child(line(count, face(), P::selection_count()))
+}
+
+/// The button to select none.
+pub fn selection_cancel(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    button(id, Size::selection_cancel_padding())
+        .rounded(Size::selection_radius())
+        .hover(|button| button.bg(P::surface_hover()))
+        .child(line(label, face(), P::accent_text()))
+}
+
+fn button(id: impl Into<ElementId>, padding: Pixels) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .h(Size::selection_height())
+        .px(padding)
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+}

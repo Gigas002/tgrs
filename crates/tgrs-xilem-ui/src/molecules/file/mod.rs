@@ -17,7 +17,7 @@ use crate::{
     atoms::{
         line::{line, line_with_end},
         message_text::End,
-        picture::photo,
+        picture::photo_under,
     },
     icons::svg_icon,
     tokens::{Spacing, Theme},
@@ -142,7 +142,7 @@ fn sign<State: 'static>(file: &mut File<State>, theme: &Theme) -> (Box<AnyWidget
     let picture = file.picture.take();
     if let (Some(_), Some(picture)) = (file.press, &picture) {
         let whole = sizes.file_picture;
-        let picture = photo(picture.clone(), file.corners);
+        let picture = photo_under(theme.over_pictures(), picture.clone(), file.corners);
         let sign = zstack((picture, shade(!file.here)))
             .alignment(UnitPoint::CENTER)
             .dims((Length::px(whole), Length::px(whole)));
@@ -155,7 +155,7 @@ fn sign<State: 'static>(file: &mut File<State>, theme: &Theme) -> (Box<AnyWidget
     };
     let sign = match picture {
         Some(picture) => {
-            let picture = photo(picture, [size / 2.0; 4]);
+            let picture = photo_under(theme.over_pictures(), picture, [size / 2.0; 4]);
             zstack((picture, shade(true))).boxed()
         }
         None => circle(size, icon, behind, theme).boxed(),

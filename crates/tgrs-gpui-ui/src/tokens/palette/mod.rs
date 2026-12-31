@@ -20,6 +20,8 @@ pub fn faded(color: Rgba, seen: f32) -> Rgba {
 thread_local! {
     /// GPUI draws on one thread.
     static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };
+    /// What is drawn now is in a selected message.
+    static IN_SELECTED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Tokens of the colors of people, by their ID.
@@ -354,6 +356,46 @@ palette! {
     profile_cover = "profile.cover",
     /// Its buttons there.
     profile_button = "profile.button",
+    /// A selected message of someone else.
+    selected_in = "selected.inBg",
+    /// One of the user's own.
+    selected_out = "selected.outBg",
+    /// The text of a selected message, and what it quotes.
+    selected_text = "selected.text",
+    /// Its time and its check marks.
+    selected_date = "selected.date",
+    /// Links and mentions in it.
+    selected_link = "selected.link",
+    /// Who it is from, forwarded from or replies to.
+    selected_from = "selected.from",
+    /// Code in it.
+    selected_code = "selected.code",
+    /// The circle of a file in one of someone else.
+    selected_file_in = "selected.inFile",
+    /// The same in one of the user's own.
+    selected_file_out = "selected.outFile",
+    /// The waveform in it.
+    selected_wave = "selected.wave",
+    /// Behind a reaction to one of someone else, as a pill.
+    selected_reaction_in = "selected.inReaction",
+    /// Behind a reaction to one of the user's own.
+    selected_reaction_out = "selected.outReaction",
+    /// Over a picture in it.
+    selected_picture = "selected.picture",
+    /// Behind the time on such a picture.
+    selected_picture_time = "selected.pictureTime",
+    /// Behind the time of one without a bubble.
+    selected_service = "selected.service",
+    /// The circle at the right of the messages while some are selected.
+    check_bg = "check.bg",
+    /// It beside a selected one.
+    check_on = "check.on",
+    /// The line around it.
+    check_line = "check.line",
+    /// The mark in it.
+    check_mark = "check.mark",
+    /// How many messages are selected, on a button.
+    selection_count = "selectionBar.count",
 }
 
 impl NightPalette {
@@ -373,7 +415,24 @@ impl NightPalette {
 
     /// The color of the name of the person or chat `id`.
     pub fn peer(id: i64) -> Rgba {
+        if Self::is_selected() {
+            return Self::selected_from();
+        }
         colors_of(id).name
+    }
+
+    /// What is drawn now is in a selected message.
+    pub fn is_selected() -> bool {
+        IN_SELECTED.get()
+    }
+
+    /// What `draw` makes with the colors of what is in a selected message if it `is_selected`,
+    /// and with the usual ones if not.
+    pub fn in_message<T>(is_selected: bool, draw: impl FnOnce() -> T) -> T {
+        let before = IN_SELECTED.replace(is_selected);
+        let drawn = draw();
+        IN_SELECTED.set(before);
+        drawn
     }
 
     /// The colors at the top and at the bottom of their picture without a photo.
@@ -393,7 +452,55 @@ fn colors_of(id: i64) -> Peer {
 }
 
 fn palette() -> Palette {
-    PALETTE
+    let palette = PALETTE
         .get()
-        .expect("NightPalette::install runs before anything is drawn")
+        .expect("NightPalette::install runs before anything is drawn");
+    if NightPalette::is_selected() {
+        palette.of_selected()
+    } else {
+        palette
+    }
 }
+
+impl Palette {
+    /// These where they are in a selected message.
+    fn of_selected(self) -> Self {
+        let p = self;
+        Self {
+            bubble_in: p.selected_in,
+            bubble_out: p.selected_out,
+            text_primary: p.selected_text,
+            quote_color: p.selected_text,
+            meta_in: p.selected_date,
+            meta_out: p.selected_date,
+            message_sent: p.selected_date,
+            link_in: p.selected_link,
+            link_out: p.selected_link,
+            accent_text: p.selected_link,
+            from_in: p.selected_from,
+            from_out: p.selected_from,
+            reply_bar_in: p.selected_from,
+            reply_bar_out: p.selected_from,
+            file_in_press: p.selected_from,
+            file_out_press: p.selected_from,
+            code_in: p.selected_code,
+            code_out: p.selected_code,
+            file_in: p.selected_file_in,
+            file_out: p.selected_file_out,
+            file_in_wave: p.selected_wave,
+            file_out_wave: p.selected_wave,
+            reaction_in: p.selected_reaction_in,
+            reaction_in_text: p.selected_from,
+            reaction_in_chosen: p.selected_file_in,
+            reaction_out: p.selected_reaction_out,
+            reaction_out_text: p.selected_from,
+            reaction_out_chosen: p.selected_file_out,
+            picture_time_bg: p.selected_picture_time,
+            date_pill: p.selected_service,
+            ..p
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

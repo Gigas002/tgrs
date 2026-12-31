@@ -220,6 +220,8 @@ icons! {
     Pause = "pause",
     /// A photo.
     Photo = "photo",
+    /// A selected message.
+    Picked = "picked",
     /// Pinned.
     Pin = "pin",
     /// Pinned, filled.

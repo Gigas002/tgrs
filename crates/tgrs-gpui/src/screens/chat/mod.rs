@@ -11,15 +11,15 @@ use tgrs_app::{
         Action, Open,
         view_model::{
             chat::{
-                ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
-                no_chat,
+                ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm,
+                SelectionButtonVm, SelectionOp, SponsoredVm, no_chat,
             },
             layout::ToastAt,
         },
     },
     theme::{
         self,
-        chat::CornerButtons,
+        chat::{CornerButtons, SelectionBar},
         panels::{Panel, Side},
     },
 };
@@ -33,6 +33,7 @@ use tgrs_gpui_ui::{
     },
     molecules::{
         corner_button::{self, CornerButton, corner_button},
+        selection::{selection_button, selection_cancel},
         strip::{pinned, pinned_bar, pinned_bar_of, strip_button},
     },
     tokens::{NightPalette, Size},
@@ -40,7 +41,7 @@ use tgrs_gpui_ui::{
 
 mod message;
 
-use super::{bar, chat_bar, outer_line};
+use super::{bar, chat_bar, on_click, outer_line};
 use crate::app::TelegramApp;
 
 /// The buttons over the timeline's corner, as `look` says: unread reactions, unread mentions, and
@@ -78,39 +79,46 @@ fn buttons_of(vm: &CornerVm, look: CornerButtons, cx: &Context<TelegramApp>) -> 
 }
 
 /// What can be done with the selected messages, in `place`.
-fn selection_bar(place: Div, vm: SelectionBarVm, cx: &mut Context<TelegramApp>) -> Div {
-    let buttons = [
-        (
-            "sel-fwd",
-            vm.forward,
-            ButtonKind::Primary,
-            Action::ForwardSelected,
-        ),
-        ("sel-copy", vm.copy, ButtonKind::Plain, Action::CopySelected),
-        (
-            "sel-del",
-            vm.delete,
-            ButtonKind::Danger,
-            Action::DeleteSelected(true),
-        ),
-    ];
-    let button = |id, label: String, kind, action: Action| {
-        let button = text_button(id, label, kind, cx);
-        button.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
+fn selection_bar(
+    place: Div,
+    vm: SelectionBarVm,
+    look: SelectionBar,
+    cx: &Context<TelegramApp>,
+) -> Div {
+    let buttons = vm.buttons(look);
+    let cancel = vm.cancel(look);
+    let space = div().flex_1();
+    if look == SelectionBar::Filled {
+        let last = buttons.len().saturating_sub(1);
+        let buttons = buttons.into_iter().enumerate().map(|(at, button)| {
+            let count = button.count.unwrap_or_default();
+            let ends = [at == 0, at == last];
+            let shown = selection_button(button.op.name(), button.label, count, ends);
+            on_click(shown, button.op.action(), cx)
+        });
+        let shown = selection_cancel(cancel.op.name(), cancel.label);
+        let cancel = on_click(shown, cancel.op.action(), cx);
+        let gap = Size::selection_gap();
+        let place = place.px(gap).gap(gap).children(buttons);
+        return place.child(space).child(cancel);
+    }
+    let button = |button: SelectionButtonVm| {
+        let kind = match button.op {
+            SelectionOp::Forward => ButtonKind::Primary,
+            SelectionOp::Copy => ButtonKind::Plain,
+            SelectionOp::Delete => ButtonKind::Danger,
+            SelectionOp::Cancel => ButtonKind::Quiet,
+        };
+        let action = button.op.action();
+        let shown = text_button(button.op.name(), button.label, kind, cx);
+        shown.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
     };
-    let buttons = buttons.map(|(id, label, kind, action)| button(id, label, kind, action));
-    let cancel = button(
-        "sel-clear",
-        vm.cancel.to_owned(),
-        ButtonKind::Quiet,
-        Action::ClearSelection,
-    );
     place
         .px(px(14.0))
         .gap(px(10.0))
-        .children(buttons)
-        .child(div().flex_1())
-        .child(cancel)
+        .children(buttons.into_iter().map(button))
+        .child(space)
+        .child(button(cancel))
 }
 
 /// The strip of pinned messages, in `place`.
@@ -184,7 +192,8 @@ impl TelegramApp {
         }
         let header = place(Panel::Header);
         let header = if let Some(selection) = selection {
-            selection_bar(header, selection, cx)
+            let look = self.settings.theme.chat.selection_bar;
+            selection_bar(header, selection, look, cx)
         } else {
             let color = if h.subtitle_active {
                 NightPalette::accent_text()

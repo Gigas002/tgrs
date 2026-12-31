@@ -25,7 +25,7 @@ use tgrs_rune_ui::{
         floating::{Floating, floating, large_emoji},
         photo::{Photo, photo},
     },
-    tokens::Size,
+    tokens::{NightPalette as P, Size},
 };
 
 use super::super::marks;
@@ -155,14 +155,16 @@ impl TelegramApp {
             let most = Size::sticker_size().min(widest);
             (picture::floating(media.pixels, most), 0.0)
         };
-        let shown = self.shown(Shown {
+        let shown = Shown {
             message_id,
             media,
             place: Place { size, covers: true },
             corners: [corner; 4],
             time: None,
-        });
-        (shown, size.1)
+        };
+        // A color over a sticker would be over the holes in it, too
+        let colored = round && P::is_selected();
+        (P::in_message(colored, || self.shown(shown)), size.1)
     }
 
     /// The pictures of an album, each row of them `width` wide.

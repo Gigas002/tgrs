@@ -144,6 +144,26 @@
 # "cornerButton.hoverBg" = "#202b36"        # a round button over the messages under the pointer; surface.hover unless set
 # "cornerButton.border" = "#101921"         # the line around it; surface.border unless set
 # "cornerButton.icon" = "#f5f5f5"           # what is on it; text.primary unless set
+# "selected.inBg" = "#2e70a5"               # a selected message of someone else, with [chat] selection = "bubbles"
+# "selected.outBg" = "#2e70a5"              # one of the user's own; selected.inBg unless set
+# "selected.text" = "#ffffff"               # the text of a selected message, and what it quotes; text.onAccent unless set
+# "selected.date" = "#ffffff"               # its time and its check marks; text.onAccent unless set
+# "selected.link" = "#aadcff"               # links and mentions in it
+# "selected.from" = "#ffffff"               # who it is from, forwarded from or replies to; text.onAccent unless set
+# "selected.code" = "#a3cdf7"               # code in it
+# "selected.inFile" = "#6ab4f4"             # the circle of a file in one of someone else
+# "selected.outFile" = "#58abf3"            # the same in one of the user's own
+# "selected.wave" = "#6fa5d4"               # the waveform in it
+# "selected.inReaction" = "#6ab4f41f"       # behind a reaction to one of someone else, as a pill
+# "selected.outReaction" = "#58abf32e"      # behind a reaction to one of the user's own
+# "selected.picture" = "#3585d44c"          # over a picture in it
+# "selected.pictureTime" = "#204f7887"      # behind the time on such a picture
+# "selected.service" = "#2e7ab4"            # behind the time of one without a bubble
+# "check.bg" = "#213040d5"                  # the circle at the right of the messages while some are selected; message.serviceBg unless set
+# "check.on" = "#5288c1"                    # it beside a selected one; accent.primary unless set
+# "check.line" = "#17212b"                  # the line around it; surface.window unless set
+# "check.mark" = "#ffffff"                  # the mark in it; text.onAccent unless set
+# "selectionBar.count" = "#9abfe7"          # how many messages are selected, on a button with [chat] selection_bar = "filled"
 # "iconButton.hoverIcon" = "#00000000"      # the icon of a button under the pointer; clear for its usual color
 # "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
 # "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
@@ -286,6 +306,19 @@
 # "cornerButton.countUp" = 5      # how far how many are unread stands out over it
 # "cornerButton.countHeight" = 22 # how high that is with [chat] corner_buttons = "icons"
 # "cornerButton.countTextSize" = 13 # its text there
+# "check.size" = 20               # the circle at the right of the messages while some are selected
+# "check.lineWidth" = 2           # the line around it
+# "check.marginRight" = 14        # between it and the edge of the messages
+# "check.marginBottom" = 5        # between it and the bottom of the bubble
+# "check.room" = 43               # beside the user's own messages for it, the least there is
+# "selectionBar.height" = 34      # a button for the selected messages with [chat] selection_bar = "filled"
+# "selectionBar.gap" = 10         # between those, and at the sides of all of them
+# "selectionBar.padding" = 17     # at the sides of what they say
+# "selectionBar.cancelPadding" = 9 # the same of the last one
+# "selectionBar.countGap" = 7     # between what they say and how many are selected
+# "selectionBar.radius" = 4       # the corners of those
+# "selectionBar.outerRadius" = 8  # the corners at the sides of all of them
+# "selectionBar.textSize" = 14    # what they say; text.body unless set
 # "header.paddingLeft" = 14       # before the open chat's name
 # "header.paddingRight" = 14      # after its last button
 # "header.lineGap" = 1            # between the name and what is under it
@@ -519,6 +552,14 @@
 # unread in the corner of the button, or icons, down_light, mention_light and heart_light with that
 # at the middle of its top.
 # corner_buttons = "signs"
+# How selected messages are told from the others: rows, by the color message.selectionOverlay behind
+# each, or bubbles, by the colors selected.* of the bubble and what is in it, and by a mark at the
+# right of every message (check.*, the icon picked) while some are selected.
+# selection = "rows"
+# The buttons for them in place of the header: chips, small buttons like others, or filled, in the
+# color accent.button with capitals and the sizes selectionBar.*. Those don't have one to copy the
+# texts, which Ctrl+C does in both.
+# selection_bar = "chips"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one.
 # fit_text = false

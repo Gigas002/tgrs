@@ -18,6 +18,7 @@ pub mod option_row;
 pub mod photo;
 pub mod popup;
 pub mod profile;
+pub mod selection;
 pub mod steps;
 pub mod strip;
 

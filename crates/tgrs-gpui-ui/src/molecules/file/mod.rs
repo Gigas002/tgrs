@@ -10,7 +10,7 @@ use crate::{
     atoms::{
         button::icon,
         label::{line, text},
-        picture::{cover, over},
+        picture::{cover, over, selected_over},
         selectable_text::End,
     },
     tokens::{Control, Face, NightPalette as P, Size, Typeface},
@@ -154,7 +154,8 @@ fn sign(file: &mut File) -> Div {
         let button = (!file.here).then(|| shade.left(middle).top(middle));
         let picture = cornered(over(picture), file.corners).object_fit(ObjectFit::Cover);
         let place = div().relative().size(whole).flex_shrink_0();
-        return place.child(picture).children(button);
+        let picture = place.child(picture).children(selected_over(file.corners));
+        return picture.children(button);
     }
     let (behind, bubble) = if file.outgoing {
         (P::file_out(), P::bubble_out())
@@ -162,7 +163,12 @@ fn sign(file: &mut File) -> Div {
         (P::file_in(), P::bubble_in())
     };
     let sign = match picture {
-        Some(picture) => cover(picture, size, size, size / 2.0).child(shade.left_0().top_0()),
+        Some(picture) => {
+            let round = size / 2.0;
+            let picture = cover(picture, size, size, round);
+            let picture = picture.children(selected_over([round; 4]));
+            picture.child(shade.left_0().top_0())
+        }
         None => circle(size, file.icon, glyph, behind).relative(),
     };
     let badge = file.badge.map(|path| {

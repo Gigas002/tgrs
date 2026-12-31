@@ -84,8 +84,30 @@ fn selection_replaces_the_header_actions() {
     h.act(Action::ToggleSelect(1));
     h.act(Action::ToggleSelect(2));
     let bar = h.session.chat_vm(true).unwrap().selection.unwrap();
-    assert_eq!(bar.forward, "Forward (2)");
-    assert_eq!(bar.delete, "Delete (2)");
+    let shown = |look| {
+        let buttons = bar.buttons(look).into_iter().chain([bar.cancel(look)]);
+        let told = buttons.map(|button| match button.count {
+            Some(count) => format!("{} {}|{count}", button.op.name(), button.label),
+            None => format!("{} {}", button.op.name(), button.label),
+        });
+        told.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown(SelectionBar::Chips),
+        [
+            "forward Forward (2)",
+            "copy Copy (2)",
+            "delete Delete (2)",
+            "cancel Cancel"
+        ]
+    );
+    // Copying has its shortcut
+    assert_eq!(
+        shown(SelectionBar::Filled),
+        ["forward FORWARD|2", "delete DELETE|2", "cancel CANCEL"]
+    );
+    let forwards = &bar.buttons(SelectionBar::Filled)[0];
+    assert_eq!(forwards.op.action(), Action::ForwardSelected);
 }
 
 #[test]

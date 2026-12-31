@@ -24,7 +24,7 @@ use self::file::FileVm;
 use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
-    theme::chat::{Bare, BotButtons, Files, MediaPlace, SenderNames},
+    theme::chat::{Bare, BotButtons, Files, MediaPlace, Selection, SenderNames},
 };
 
 /// Characters of a replied-to message shown in the reply header.
@@ -236,6 +236,8 @@ pub struct MessageVm {
     pub last_in_group: bool,
     /// It is selected.
     pub selected: bool,
+    /// It or others are.
+    pub selecting: bool,
     /// It was jumped to.
     pub highlighted: bool,
     /// `Forwarded from …`.
@@ -289,6 +291,21 @@ pub struct MessageVm {
 }
 
 impl MessageVm {
+    /// Its row has a color behind it, where the theme's `[chat] selection` is `look`.
+    pub fn has_colored_row(&self, look: Selection) -> bool {
+        self.highlighted || (self.selected && look == Selection::Rows)
+    }
+
+    /// It and what is in it have the colors of a selected message.
+    pub fn has_selected_colors(&self, look: Selection) -> bool {
+        self.selected && look == Selection::Bubbles
+    }
+
+    /// What the mark at its right tells, if it has one: whether it is selected.
+    pub fn check(&self, look: Selection) -> Option<bool> {
+        (self.selecting && look == Selection::Bubbles).then_some(self.selected)
+    }
+
     /// It has a picture, or more of them, and nothing else beside its text.
     pub fn has_pictures(&self) -> bool {
         let tiles = self.album.iter().flatten().map(|tile| &tile.media);
@@ -786,6 +803,7 @@ impl Session {
             grouped,
             last_in_group,
             selected: self.timeline.selected.contains(&id),
+            selecting: !self.timeline.selected.is_empty(),
             highlighted: self.timeline.highlighted == Some(id),
             forwarded: (!bare || floating)
                 .then(|| msg.forward_origin())

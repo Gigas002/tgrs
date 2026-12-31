@@ -6,7 +6,7 @@ use crate::{
     atoms::{
         label::text,
         message_time::on_picture,
-        picture::{contain, cover},
+        picture::{contain, cover, selected_over},
     },
     icons::icon,
     tokens::{NightPalette as P, Size, Typeface},
@@ -56,6 +56,7 @@ pub fn photo(photo: Photo<'_>) -> El {
             place.child(layers.clip_corners(photo.corners))
         }
     };
+    let place = place.children(selected_over(width, height, photo.corners));
     let margin = Some(Size::picture_time_margin());
     let play = photo.play.map(|path| {
         let [size, glyph] = PLAY;

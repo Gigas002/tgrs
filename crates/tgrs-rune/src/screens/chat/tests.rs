@@ -221,3 +221,77 @@ fn a_button_in_the_corner_goes_to_what_is_unread() {
         |command: &BackendCommand| matches!(command, BackendCommand::JumpNextUnreadReaction(101));
     assert!(sent.iter().any(asked), "{sent:?}");
 }
+
+/// Selects Alice's fourth message.
+fn select(app: &mut DemoApp) {
+    app.right_click("Notice how short");
+    app.click("Select");
+}
+
+/// The numbers are those of `msgSelectionCheck`, `msgSelectionOffset` and
+/// `msgSelectionBottomSkip` in Telegram Desktop's `chat.style`.
+#[test]
+fn a_theme_marks_the_messages_that_are_selected() {
+    let checks = |app: &DemoApp| {
+        let elements = app.runtime.elements().into_iter();
+        let checks = elements.filter(|e| e.key.as_deref() == Some("check"));
+        checks.map(|check| check.rect).collect::<Vec<_>>()
+    };
+    let mut app = themed("base = 'tdesktop'");
+    let (hers, own) = (app.rect("Notice how short"), app.rect("ok"));
+    assert_eq!(checks(&app), Vec::<[f32; 4]>::new());
+    select(&mut app);
+    // Beside all of them, 14 from the edge; the line around it is outside of the 20
+    let shown = checks(&app);
+    assert_eq!(shown.len(), 5);
+    let beside = shown.iter().all(|&[x, _, width, height]| {
+        (x, width, height) == (1100.0 - 14.0 - 20.0 - 1.0, 22.0, 22.0)
+    });
+    assert!(beside, "{shown:?}");
+    let [_, y, _, height] = app.rect_of("message4");
+    let bubble = y + height;
+    assert!(
+        shown
+            .iter()
+            .any(|check| check[1] + 21.0 == bubble - 5.0 - 2.0),
+        "{shown:?}"
+    );
+    // They have their room beside the user's own messages
+    assert_eq!(app.rect("Notice how short"), hers);
+    assert_eq!(app.rect("ok")[0], own[0] - (43.0 - 16.0));
+    // A press there selects as well
+    let [x, y, ..] = shown[2];
+    app.click_at((x + 11.0, y + 11.0));
+    assert_eq!(app.runtime.state.session.timeline.selected.len(), 2);
+
+    // Rows have their color all over otherwise, and nothing moves
+    let mut app = themed("");
+    let own = app.rect("ok");
+    select(&mut app);
+    assert_eq!((checks(&app).len(), app.rect("ok")), (0, own));
+}
+
+/// The numbers are those of `topBarActionSkip` and `defaultActiveButton`.
+#[test]
+fn a_theme_says_what_the_buttons_for_selected_messages_look_like() {
+    let mut app = themed("base = 'tdesktop'");
+    select(&mut app);
+    app.click("ok");
+    app.shows(&["FORWARD", "DELETE", "CANCEL"]);
+    app.hides("Copy");
+    let [left, _, width, _] = app.rect_of("selection");
+    let [forward, delete, cancel] = ["forward", "delete", "cancel"].map(|key| app.rect_of(key));
+    assert_eq!(
+        (forward[0], forward[1], forward[3]),
+        (left + 10.0, 10.0, 34.0)
+    );
+    assert_eq!(delete[0], forward[0] + forward[2] + 10.0);
+    assert_eq!(cancel[0] + cancel[2], left + width - 10.0);
+    app.click("CANCEL");
+    assert!(app.runtime.state.session.timeline.selected.is_empty());
+    app.shows(&["online"]);
+
+    let mut app = themed("");
+    select(&mut app);
+    app.shows(&["Forward (1)", "Copy (1)", "Delete (1)", "Cancel"]);
+}

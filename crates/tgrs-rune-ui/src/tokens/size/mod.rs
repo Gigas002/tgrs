@@ -399,6 +399,32 @@ sizes! {
     folder_badge_x = "folder.badgePaddingX",
     /// Cut out around it.
     folder_badge_ring = "folder.badgeRing",
+    /// The circle at the right of the messages while some are selected.
+    check_size = "check.size",
+    /// The line around it.
+    check_line_width = "check.lineWidth",
+    /// Between it and the edge of the messages.
+    check_right = "check.marginRight",
+    /// Between it and the bottom of the bubble.
+    check_bottom = "check.marginBottom",
+    /// Beside the user's own messages for it, the least there is.
+    check_room = "check.room",
+    /// A button for the selected messages.
+    selection_height = "selectionBar.height",
+    /// Between those, and at the sides of all of them.
+    selection_gap = "selectionBar.gap",
+    /// At the sides of what they say.
+    selection_padding = "selectionBar.padding",
+    /// The same of the last one.
+    selection_cancel_padding = "selectionBar.cancelPadding",
+    /// Between what they say and how many are selected.
+    selection_count_gap = "selectionBar.countGap",
+    /// The corners of those.
+    selection_radius = "selectionBar.radius",
+    /// The corners at the sides of all of them.
+    selection_outer_radius = "selectionBar.outerRadius",
+    /// What they say.
+    selection_text = "selectionBar.textSize",
 }
 
 fn sizes() -> Sizes {

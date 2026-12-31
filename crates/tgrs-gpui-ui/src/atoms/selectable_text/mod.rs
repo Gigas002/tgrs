@@ -571,6 +571,8 @@ impl Laid {
 pub struct SelectableText {
     id: ElementId,
     text: MessageText,
+    /// The message is selected: that isn't known any more when it is laid out.
+    in_selected: bool,
     selection: Option<Range<usize>>,
     dragging: bool,
     end: Option<End>,
@@ -585,6 +587,7 @@ impl SelectableText {
         Self {
             id: id.into(),
             text,
+            in_selected: P::is_selected(),
             selection: None,
             dragging: false,
             end: None,
@@ -680,14 +683,14 @@ impl Element for SelectableText {
         });
         let mut style = Style::default();
         style.size.width = gpui::relative(1.0).into();
-        let (text, of) = (self.text.clone(), font.clone());
+        let (text, of, in_selected) = (self.text.clone(), font.clone(), self.in_selected);
         let layout = window.request_measured_layout(style, move |known, available, window, _| {
             let room = known.width.or(match available.width {
                 AvailableSpace::Definite(width) => Some(width),
                 _ => None,
             });
             let widest = room.unwrap_or(text.widest);
-            let laid = text.lay(&of, widest, window);
+            let laid = P::in_message(in_selected, || text.lay(&of, widest, window));
             let sized = sized(&laid, widest, ends);
             if text.fit || !laid.is_wrapped() {
                 sized
@@ -707,7 +710,8 @@ impl Element for SelectableText {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let laid = self.text.lay(font, bounds.size.width.max(px(1.0)), window);
+        let width = bounds.size.width.max(px(1.0));
+        let laid = P::in_message(self.in_selected, || self.text.lay(font, width, window));
         if let Some(end) = &mut self.end {
             let room = AvailableSpace::MaxContent;
             let whole = end.element.layout_as_root(size(room, room), window, cx);
@@ -736,9 +740,10 @@ impl Element for SelectableText {
         }
         laid.paint(origin, false, window, cx);
         if self.text.clouds() {
+            let color = P::in_message(self.in_selected, || self.text.plain());
             let hidden = self.text.runs().filter(|run| run.spoiler);
             for place in hidden.flat_map(|run| laid.places(&run.range)) {
-                dust::paint(place + origin, self.text.plain(), window, cx);
+                dust::paint(place + origin, color, window, cx);
             }
         }
         if let Some(end) = &mut self.end {

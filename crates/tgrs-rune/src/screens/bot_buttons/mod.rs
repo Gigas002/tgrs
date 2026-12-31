@@ -22,8 +22,9 @@ mod tests;
 /// The highest the answers get; more of them are scrolled.
 const HIGHEST: f32 = 194.0;
 
-/// `bubble` of `m` with this `look`, and the buttons that a bot put under it.
-pub(super) fn under_message(bubble: El, m: &MessageVm, look: &Bubble) -> El {
+/// `bubble` of `m` with this `look` and the buttons that a bot put under it, and how high those
+/// are.
+pub(super) fn under_message(bubble: El, m: &MessageVm, look: &Bubble) -> (El, f32) {
     let rows = m.inline_keyboard.iter().map(|buttons| {
         let shown = buttons.iter().map(|button| BotButton {
             label: &button.text,
@@ -39,12 +40,11 @@ pub(super) fn under_message(bubble: El, m: &MessageVm, look: &Bubble) -> El {
             action: m.inline_keyboard[row][at].action.clone(),
         }))
     });
-    col()
-        .max_w(look.max_width)
-        .shrink()
-        .gap(Size::bot_button_gap())
-        .child(bubble)
-        .child(buttons.key("inline-keyboard"))
+    let gap = Size::bot_button_gap();
+    let high = rows.len() as f32 * (Size::bot_button_height() + gap);
+    let shown = col().max_w(look.max_width).shrink().gap(gap);
+    let shown = shown.child(bubble).child(buttons.key("inline-keyboard"));
+    (shown, high)
 }
 
 /// The answers that a bot offers.

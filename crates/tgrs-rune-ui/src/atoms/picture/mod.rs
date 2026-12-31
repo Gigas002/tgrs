@@ -2,6 +2,8 @@
 
 use rune::{El, Image, Pixels, SurfaceFit, el};
 
+use crate::tokens::NightPalette as P;
+
 /// How a picture fills a space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit {
@@ -31,6 +33,13 @@ fn fit(pixels: &Pixels, fit: SurfaceFit, width: f32, height: f32, radius: f32) -
     el().size(width, height)
         .radius(radius)
         .pixels_fit(pixels, fit)
+}
+
+/// What is over a picture of this size with these `corners`, to put in it: something in a
+/// selected message only.
+pub fn selected_over(width: f32, height: f32, corners: [f32; 4]) -> Option<El> {
+    let over = || el().size(width, height).corners(corners);
+    P::is_selected().then(|| over().fill(P::selected_picture()).absolute(0.0, 0.0))
 }
 
 /// `image` over all of the element this is put in, `opacity` of it seen; nothing until it

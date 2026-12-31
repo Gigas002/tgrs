@@ -4,7 +4,11 @@ use gpui::{Div, Img, ObjectFit, Pixels, SharedString, div, prelude::*, px};
 
 use super::bubble::cornered;
 use crate::{
-    atoms::{button::icon, message_time::length_on_picture, picture::over},
+    atoms::{
+        button::icon,
+        message_time::length_on_picture,
+        picture::{over, selected_over},
+    },
     tokens::{NightPalette as P, Size},
 };
 
@@ -82,6 +86,7 @@ pub fn photo(photo: Photo) -> Div {
     });
     let length = photo.length.map(length_on_picture);
     shown
+        .children(selected_over(photo.corners))
         .children(play)
         .children(length.map(|length| length.absolute().left(margin).top(margin)))
         .children(

@@ -22,13 +22,16 @@ use tgrs_xilem_ui::{
         line::line,
         message_text::{End, Look, MessageText, StyledRun, TextEvent, message_text, still_text},
         message_time::{message_time, time_at_end},
-        picture::{contained, photo},
+        picture::{contained_under, photo_under},
         pressable::{Fill, pressable},
         reaction::{Reaction, chip, pill},
     },
     classes::ClassExt,
     icons::svg_icon,
-    molecules::bubble::{Behind, Bubble, Tail, message_bubble, quote},
+    molecules::{
+        bubble::{Behind, Bubble, Tail, message_bubble, quote},
+        selection::check,
+    },
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::{Face, Theme, sides},
 };
@@ -40,7 +43,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_row, sized_box, zstack},
+    view::{FlexExt, ZStackExt, button, flex_row, sized_box, zstack},
 };
 
 use super::super::{Any, act, marks};
@@ -169,6 +172,8 @@ pub(super) fn message_row(
     let (near, far) = (sizes.message_margin, sizes.message_far_margin);
     let widest = s.chat_width - near - far - beside;
     let chat = &s.settings.theme.chat;
+    let selection = chat.selection;
+    let picked = m.check(selection);
     let tail = chat.bubble_tails.then_some(match chat.tail_shape {
         TailShape::Corner => Tail::Corner,
         TailShape::Curve => Tail::Curve,
@@ -199,16 +204,23 @@ pub(super) fn message_row(
         place.dims((Length::px(beside), Dim::MaxContent))
     });
     let covered = pictures::covered(s, m, look);
-    let parts = parts(s, m, &covered.unwrap_or(look), covered.is_some(), theme);
-    let bubble = message_bubble(covered.unwrap_or(look), parts, theme).boxed();
+    let bubble = {
+        let theme = theme.in_message(m.has_selected_colors(selection));
+        let parts = parts(s, m, &covered.unwrap_or(look), covered.is_some(), theme);
+        message_bubble(covered.unwrap_or(look), parts, theme).boxed()
+    };
     #[cfg(feature = "bot-keyboards")]
-    let bubble = if m.buttons_below {
+    let (bubble, under) = if m.buttons_below {
         bot_buttons::under_message(bubble, m, &covered.unwrap_or(look), theme)
     } else {
-        bubble
+        (bubble, 0.0)
     };
+    #[cfg(not(feature = "bot-keyboards"))]
+    let under = 0.0;
     let (place, left, right) = if m.outgoing {
-        (Place::End, far, near)
+        // The user's own messages make room for the marks
+        let aside = picked.map_or(0.0, |_| (sizes.check_room - near).max(0.0));
+        (Place::End, far - aside, near + aside)
     } else {
         (Place::Start, near, far)
     };
@@ -222,12 +234,18 @@ pub(super) fn message_row(
             top: Length::px(above),
             bottom: Length::px(sizes.message_gap_below),
         })
-        .background_color(if m.selected || m.highlighted {
+        .background_color(if m.has_colored_row(selection) {
             palette.selection_overlay
         } else {
             Color::TRANSPARENT
         })
         .width(Dim::Stretch);
+    let check = picked.map(|picked| {
+        let icon = picked.then(|| Icon::Picked.path());
+        let check = check(icon, sizes.message_gap_below + under, &theme);
+        check.alignment(UnitPoint::BOTTOM_RIGHT)
+    });
+    let row = zstack((row, check));
     let message_id = m.id;
     pointer_area(row, move |s: &mut AppState, event| {
         s.dispatch(match event {
@@ -415,7 +433,7 @@ fn album(s: &mut AppState, tiles: &[Vec<AlbumTileVm>], width: f64, theme: Theme)
         let tiles = tiles.iter().map(|tile| {
             let size = [tile.width, tile.height].map(|side| f64::from(side) * scale);
             let picture = match small_picture(s, &tile.media) {
-                Some(picture) => photo(picture, [CORNER; 4]).boxed(),
+                Some(picture) => photo_under(theme.over_pictures(), picture, [CORNER; 4]).boxed(),
                 None => {
                     let face = small(theme.typography.small.into());
                     let kind = line(tile.media.kind.label(), face, palette.text_secondary);
@@ -454,7 +472,13 @@ fn media(
         } else {
             theme.spacing.radius
         };
-        let picture = sized(contained(picture, [radius; 4]), size);
+        // A color over a sticker would be over the holes in it, too
+        let over = if media.is_sticker {
+            Color::TRANSPARENT
+        } else {
+            theme.over_pictures()
+        };
+        let picture = sized(contained_under(over, picture, [radius; 4]), size);
         let open = media.opens_externally.then(|| act(open.clone()));
         let picture = pressable(picture, Fill::NONE, open);
         parts.push(Item::new(Place::Start, picture));
@@ -645,7 +669,8 @@ fn link_card(s: &mut AppState, m: &MessageVm, card: &LinkCardVm, width: f64, the
         } else {
             [SMALL_THUMBNAIL; 2]
         };
-        sized(photo(picture, [CORNER; 4]), size)
+        let over = theme.over_pictures();
+        sized(photo_under(over, picture, [CORNER; 4]), size)
     });
     let content: Any = if card.large {
         let picture = picture.map(|picture| Item::new(Place::Start, picture));

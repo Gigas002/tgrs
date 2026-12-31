@@ -25,13 +25,14 @@ mod tests;
 /// The highest the answers get; more of them are scrolled.
 const HIGHEST: f64 = 194.0;
 
-/// `bubble` of `m` with this `look`, and the buttons that a bot put under it.
+/// `bubble` of `m` with this `look` and the buttons that a bot put under it, and how high those
+/// are.
 pub(super) fn under_message(
     bubble: impl WidgetView<AppState>,
     m: &MessageVm,
     look: &Bubble,
     theme: Theme,
-) -> Any {
+) -> (Any, f64) {
     let rows = m.inline_keyboard.iter().map(|buttons| {
         let shown = buttons.iter().map(|button| BotButton {
             label: &button.text,
@@ -51,8 +52,10 @@ pub(super) fn under_message(
         Item::new(Place::Whole, bubble),
         Item::new(Place::Whole, buttons),
     ];
-    let parts = column(theme.spacing.bot_button_gap, parts);
-    parts.at_most(look.max_width).boxed()
+    let gap = theme.spacing.bot_button_gap;
+    let high = rows.len() as f64 * (theme.spacing.bot_button_height + gap);
+    let shown = column(gap, parts).at_most(look.max_width);
+    (shown.boxed(), high)
 }
 
 /// The answers that a bot offers.

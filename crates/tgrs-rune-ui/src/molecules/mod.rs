@@ -13,5 +13,6 @@ pub mod pages;
 pub mod photo;
 pub mod profile;
 pub mod row;
+pub mod selection;
 pub mod steps;
 pub mod strip;

@@ -38,6 +38,7 @@
 "chatList.author" = "#73b9f5"         # dialogsTextFgService
 "chatList.pin" = "#3e546a"            # dialogsUnreadBgMuted
 "chatList.sent" = "#72bcfd"           # dialogsSentIconFg
+"check.on" = "#5598db"                # boxTextFgGood
 "composer.send" = "#5288c1"           # historySendIconFg
 "cornerButton.border" = "#00000000"
 "cornerButton.hoverBg" = "#243446"    # historyToDownBgOver
@@ -70,6 +71,7 @@
 "message.outCode" = "#aed1f3"         # msgOutMonoFg
 "message.outFrom" = "#90caff"         # msgOutServiceFg
 "message.outLink" = "#83caff"         # historyLinkOutFg
+"message.selectionOverlay" = "#3585d44c" # msgSelectOverlay
 "message.sent" = "#6bbfff"            # historyOutIconFg
 "option.divider" = "#232e3c"          # boxDividerBg
 "option.hint" = "#708499"             # windowSubTextFg
@@ -301,6 +303,7 @@ folder_personal = "folder_personal_filled"
 folder_unread = "folder_unread_filled"
 menu = "menu_light"
 more = "more_large"
+picked = "picked"                     # as wide as drawn
 pin = "pin_filled"
 search = "search_light"
 
@@ -327,6 +330,8 @@ files = "circle"                      # Document::draw
 bare = "floating"                     # Media::customInfoLayout
 bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry
 corner_buttons = "icons"              # Ui::JumpDownButton
+selection = "bubbles"                 # Message::draw
+selection_bar = "filled"              # TopBarWidget::updateControlsGeometry
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

@@ -58,7 +58,39 @@ pub struct Chat {
     pub bot_buttons: BotButtons,
     /// The buttons over the corner of the messages.
     pub corner_buttons: CornerButtons,
+    /// How selected messages are told from the others.
+    pub selection: Selection,
+    /// What the buttons for them look like.
+    pub selection_bar: SelectionBar,
 }
+
+/// How selected messages are told from the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Selection {
+    /// By the color behind the row of each.
+    #[default]
+    Rows,
+    /// By the color of the bubble and what is in it, and by a mark at the right of each message.
+    Bubbles,
+}
+
+const SELECTIONS: [(&str, Selection); 2] =
+    [("rows", Selection::Rows), ("bubbles", Selection::Bubbles)];
+
+/// What the buttons for the selected messages look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SelectionBar {
+    /// As others, with how many are selected among what they say.
+    #[default]
+    Chips,
+    /// In the accent color, with that number beside their capitals. Copying is left to `Ctrl+C`.
+    Filled,
+}
+
+const SELECTION_BARS: [(&str, SelectionBar); 2] = [
+    ("chips", SelectionBar::Chips),
+    ("filled", SelectionBar::Filled),
+];
 
 /// Where the buttons of bots are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -355,6 +387,8 @@ impl Default for Chat {
             bare: Bare::default(),
             bot_buttons: BotButtons::default(),
             corner_buttons: CornerButtons::default(),
+            selection: Selection::default(),
+            selection_bar: SelectionBar::default(),
         }
     }
 }
@@ -445,6 +479,14 @@ impl Chat {
                 "corner_buttons" => {
                     let buttons = reader.choice(&entry, value, &CORNER_BUTTONS);
                     self.corner_buttons = buttons.unwrap_or(self.corner_buttons);
+                }
+                "selection" => {
+                    let selection = reader.choice(&entry, value, &SELECTIONS);
+                    self.selection = selection.unwrap_or(self.selection);
+                }
+                "selection_bar" => {
+                    let bar = reader.choice(&entry, value, &SELECTION_BARS);
+                    self.selection_bar = bar.unwrap_or(self.selection_bar);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

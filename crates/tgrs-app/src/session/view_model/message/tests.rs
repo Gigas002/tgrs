@@ -24,6 +24,26 @@ fn outgoing_and_incoming_messages() {
     assert!(theirs.text.runs.is_empty());
 }
 
+#[test]
+fn a_theme_says_how_a_selected_message_is_told() {
+    let mut h = Harness::new();
+    let told = |h: &Harness, id, look| {
+        let vm = vm(h, id);
+        let row = vm.has_colored_row(look);
+        (row, vm.has_selected_colors(look), vm.check(look))
+    };
+    assert_eq!(told(&h, 1, Selection::Rows), (false, false, None));
+    assert_eq!(told(&h, 1, Selection::Bubbles), (false, false, None));
+    h.act(Action::ToggleSelect(1));
+    assert_eq!(told(&h, 1, Selection::Rows), (true, false, None));
+    assert_eq!(told(&h, 2, Selection::Rows), (false, false, None));
+    assert_eq!(told(&h, 1, Selection::Bubbles), (false, true, Some(true)));
+    assert_eq!(told(&h, 2, Selection::Bubbles), (false, false, Some(false)));
+    // What was jumped to has its row in both
+    h.session.timeline.highlighted = Some(2);
+    assert_eq!(told(&h, 2, Selection::Bubbles), (true, false, Some(false)));
+}
+
 /// Regression: a theme like Telegram Desktop repeated the name of a private chat in it.
 #[test]
 fn a_theme_leaves_the_name_out_of_private_chats() {

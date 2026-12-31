@@ -2,6 +2,10 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     session::{Action, MessageOp, Open, timeline::TimelineRow, view_model::chat::RowVm},
 };
+#[cfg(feature = "bot-keyboards")]
+use tgrs_client::model::{
+    InlineButton, InlineButtonAction, MessageEntry, ReplyMarkup, TdMessageSender,
+};
 use xilem::masonry::kurbo::{Point, Rect};
 
 use crate::test_support::Window;
@@ -241,5 +245,96 @@ fn every_button_in_the_corner_hears_of_a_press() {
                 assert_eq!(format!("{:?}", asked[0]), format!("{asks:?}"));
             }
         }
+    }
+}
+
+/// How wide the mark of a selected message is: its line is on the edge of
+/// the circle.
+const MARK: f64 = 20.0 + 2.0;
+
+/// Where the marks of selected messages are, that of the newest one first.
+fn marks(window: &Window) -> Vec<Rect> {
+    let mut marks = window.all_as_wide_as(MARK);
+    marks.retain(|place| place.x0 > 1200.0);
+    marks
+}
+
+/// The numbers are those of `msgSelectionCheck`, `msgSelectionOffset` and
+/// `msgSelectionBottomSkip` in Telegram Desktop's `chat.style`.
+#[test]
+fn a_theme_marks_the_messages_that_are_selected() {
+    let select = |window: &mut Window| window.act(Action::ToggleSelect(4));
+    let own = |window: &Window| {
+        let mut texts = window.texts().into_iter();
+        texts.find(|(says, _)| says == "ok").unwrap().1.x0
+    };
+    let right = 1280.0 - 14.0 + 1.0;
+    let mut window = themed(THEME);
+    let before = (own(&window), window.place("Notice how short"));
+    assert_eq!(marks(&window), []);
+    select(&mut window);
+    let shown = marks(&window)[0];
+    let bottom = 800.0 - 46.0 - 8.0 - 2.0;
+    assert_eq!((shown.x1, shown.y1), (right, bottom - 5.0 + 1.0));
+    assert_eq!(shown.height(), MARK);
+    // They have their room beside the user's own messages
+    let after = (own(&window), window.place("Notice how short"));
+    assert_eq!(after, (before.0 - (43.0 - 16.0), before.1));
+    // A press on that of the last message selects it as well, and takes it back
+    let selected = |window: &Window| window.state.session.timeline.selected_ids();
+    let on_check = Point::new(1280.0 - 24.0, bottom - 5.0 - 10.0);
+    window.clicks_at(on_check);
+    assert_eq!(selected(&window), [4, 5]);
+    window.clicks_at(on_check);
+    assert_eq!(selected(&window), [4]);
+
+    // Rows have their color all over otherwise, and nothing moves
+    let mut window = themed("");
+    let before = own(&window);
+    select(&mut window);
+    assert_eq!((marks(&window), own(&window)), (Vec::new(), before));
+}
+
+#[cfg(feature = "bot-keyboards")]
+#[test]
+fn the_mark_is_beside_the_bubble_and_not_beside_its_buttons() {
+    let button = InlineButton {
+        text: "Yes".to_owned(),
+        action: InlineButtonAction::Callback(vec![1]),
+    };
+    let asks = MessageEntry::plain(90, TdMessageSender::User(101), "Well?", 1_797_314_300);
+    let rows = ReplyMarkup::InlineKeyboard(vec![vec![button]]);
+    let mut window = Window::showing(THEME, asks.with_reply_markup(Some(rows)));
+    window.act(Action::ToggleSelect(90));
+    let mark = marks(&window)[0];
+    // msgPadding is under the text
+    let bubble = window.place("Well?").unwrap().y1 + 8.0;
+    assert_eq!(mark.y1, bubble - 5.0 + 1.0);
+    assert!(window.place("Yes").unwrap().y0 > bubble);
+}
+
+/// The numbers are those of `topBarActionSkip` and `defaultActiveButton`.
+#[test]
+fn a_theme_says_what_the_buttons_for_selected_messages_look_like() {
+    let mut window = themed(THEME);
+    window.act(Action::ToggleSelect(4));
+    let says = |text: &str| window.place(text).unwrap();
+    let (forward, delete, cancel) = (says("FORWARD"), says("DELETE"), says("CANCEL"));
+    assert_eq!(forward.x0, LEFT + 10.0 + 17.0);
+    // How many follows after what it does
+    let texts = window.texts().into_iter();
+    let mut counts = texts.filter(|(says, at)| says == "1" && at.y1 < 54.0 && at.x0 > LEFT);
+    let (_, count) = counts.next().unwrap();
+    assert_eq!(count.x0, forward.x1 + 7.0);
+    assert_eq!(delete.x0, count.x1 + 17.0 + 10.0 + 17.0);
+    assert_eq!(cancel.x1, 1280.0 - 10.0 - 9.0);
+    assert!(window.place("Copy").is_none());
+    window.clicks("CANCEL");
+    assert!(window.state.session.timeline.selected.is_empty());
+
+    let mut window = themed("");
+    window.act(Action::ToggleSelect(4));
+    for text in ["Forward (1)", "Copy (1)", "Delete (1)", "Cancel"] {
+        assert!(window.place(text).is_some(), "{text}");
     }
 }

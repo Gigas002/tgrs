@@ -139,8 +139,14 @@ impl Control {
         if telling { style.shape() } else { style }
     }
 
-    /// What the theme sets for it.
+    /// What the theme sets for it; without its colors for a selected message, which has others.
     pub fn style(self) -> Style {
-        STYLES.get()[self as usize]
+        let style = STYLES.get()[self as usize];
+        let bubble = matches!(self, Self::BubbleIn | Self::BubbleOut);
+        if bubble && P::is_selected() {
+            style.shape()
+        } else {
+            style
+        }
     }
 }

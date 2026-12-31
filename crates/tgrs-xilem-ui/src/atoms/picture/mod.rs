@@ -3,7 +3,7 @@
 use std::{any::TypeId, marker::PhantomData, sync::Arc};
 
 use xilem::{
-    AnyWidgetView, ImageBrush, Pod, ViewCtx, WidgetView,
+    AnyWidgetView, Color, ImageBrush, Pod, ViewCtx, WidgetView,
     core::{MessageCtx, MessageResult, Mut, View, ViewMarker},
     masonry::{
         accesskit::{Node, Role},
@@ -95,11 +95,13 @@ pub(crate) fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affin
     })
 }
 
-/// Widget of [`background`], [`photo`] and [`contained`].
+/// Widget of [`background`], [`photo`] and [`contained_under`].
 pub struct BackgroundWidget {
     picture: ImageBrush,
     fit: Fit,
     corners: [f64; 4],
+    /// The color over it.
+    over: Color,
 }
 
 impl Widget for BackgroundWidget {
@@ -137,10 +139,12 @@ impl Widget for BackgroundWidget {
         if let Some((seen, placed)) = placed(picture, ctx.content_box().size(), self.fit) {
             let [top_left, top_right, bottom_right, bottom_left] = self.corners;
             let radii = RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left);
-            painter
-                .fill(seen.to_rounded_rect(radii), &self.picture)
-                .brush_transform(Some(placed))
-                .draw();
+            let seen = seen.to_rounded_rect(radii);
+            let picture = painter.fill(seen, &self.picture);
+            picture.brush_transform(Some(placed)).draw();
+            if self.over != Color::TRANSPARENT {
+                painter.fill(seen, self.over).draw();
+            }
         }
     }
 
@@ -161,11 +165,12 @@ impl Widget for BackgroundWidget {
     }
 }
 
-/// View of [`background`], [`photo`] and [`contained`].
+/// View of [`background`], [`photo`] and [`contained_under`].
 struct Background<State> {
     picture: ImageBrush,
     fit: Fit,
     corners: [f64; 4],
+    over: Color,
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -183,6 +188,7 @@ pub fn background<State: 'static>(
         picture: picture.multiply_alpha(opacity),
         fit,
         corners: [0.0; 4],
+        over: Color::TRANSPARENT,
         phantom: PhantomData,
     }
     .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
@@ -194,17 +200,29 @@ pub fn photo<State: 'static>(
     picture: ImageBrush,
     corners: [f64; 4],
 ) -> impl WidgetView<State> + use<State> {
+    photo_under(Color::TRANSPARENT, picture, corners)
+}
+
+/// The same with the color `over` it.
+pub fn photo_under<State: 'static>(
+    over: Color,
+    picture: ImageBrush,
+    corners: [f64; 4],
+) -> impl WidgetView<State> + use<State> {
     Background {
         picture,
         fit: Fit::Cover,
         corners,
+        over,
         phantom: PhantomData,
     }
     .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
 }
 
-/// All of `picture` in the middle of the space there is, with these `corners`.
-pub fn contained<State: 'static>(
+/// All of `picture` in the middle of the space there is, with these `corners` and the color
+/// `over` it.
+pub fn contained_under<State: 'static>(
+    over: Color,
     picture: ImageBrush,
     corners: [f64; 4],
 ) -> impl WidgetView<State> + use<State> {
@@ -212,6 +230,7 @@ pub fn contained<State: 'static>(
         picture,
         fit: Fit::Contain,
         corners,
+        over,
         phantom: PhantomData,
     }
     .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
@@ -228,6 +247,7 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
             picture: self.picture.clone(),
             fit: self.fit,
             corners: self.corners,
+            over: self.over,
         };
         (ctx.create_pod(widget), ())
     }
@@ -241,8 +261,10 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
         _: &mut State,
     ) {
         let is_same = self.picture == prev.picture;
-        if !is_same || (self.fit, self.corners) != (prev.fit, prev.corners) {
+        let look = |of: &Self| (of.fit, of.corners, of.over);
+        if !is_same || look(self) != look(prev) {
             element.widget.picture = self.picture.clone();
+            element.widget.over = self.over;
             (element.widget.fit, element.widget.corners) = (self.fit, self.corners);
             element.ctx.request_render();
         }

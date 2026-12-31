@@ -1,5 +1,7 @@
 //! Combined GUI theme token bundle.
 
+use xilem::Color;
+
 use super::{
     control::Controls,
     palette::Palette,
@@ -37,9 +39,34 @@ pub struct Theme {
     pub icons: Icons,
     /// Whether circular avatars are shown.
     pub show_avatars: bool,
+    /// What is drawn with it is in a selected message.
+    pub in_selected: bool,
 }
 
 impl Theme {
+    /// This for what is in a message: with other colors if that `is_selected`.
+    #[must_use]
+    pub fn in_message(self, is_selected: bool) -> Self {
+        if !is_selected {
+            return self;
+        }
+        Self {
+            palette: self.palette.of_selected(),
+            controls: self.controls.of_selected(),
+            in_selected: true,
+            ..self
+        }
+    }
+
+    /// What is over the pictures in it: something in a selected message only.
+    pub fn over_pictures(&self) -> Color {
+        if self.in_selected {
+            self.palette.selected_picture
+        } else {
+            Color::TRANSPARENT
+        }
+    }
+
     /// Text of the theme that is `size` high, in lines as high as those of the other GUIs.
     pub fn text(&self, size: f32) -> Face {
         Face::new(None, size, false).in_lines(size * 1.25)

@@ -6,7 +6,7 @@ use crate::{
     atoms::{
         label::{line, strong, strong_line},
         message_text::End,
-        picture::cover,
+        picture::{cover, selected_over},
     },
     icons::icon,
     tokens::{Control, NightPalette as P, Size, Typeface, bold},
@@ -141,6 +141,7 @@ fn sign(file: &File<'_>) -> El {
         let middle = (whole - size) / 2.0;
         let button = (!file.here).then(|| shade.absolute(middle, middle));
         let picture = cover(picture, whole, whole, 0.0).corners(file.corners);
+        let picture = picture.children(selected_over(whole, whole, file.corners));
         return picture.shrink_by(0.0).children(button);
     }
     let (fill, bubble) = if file.outgoing {
@@ -150,7 +151,9 @@ fn sign(file: &File<'_>) -> El {
     };
     let sign = match file.picture {
         Some(picture) => {
-            let picture = cover(picture, size, size, size / 2.0).shrink_by(0.0);
+            let round = size / 2.0;
+            let picture = cover(picture, size, size, round).shrink_by(0.0);
+            let picture = picture.children(selected_over(size, size, [round; 4]));
             picture.child(shade.absolute(0.0, 0.0))
         }
         None => circle(size, file.icon, glyph, fill),

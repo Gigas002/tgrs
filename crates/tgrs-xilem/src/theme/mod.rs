@@ -77,6 +77,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             check: Icon::Check.path(),
         },
         show_avatars: theme.chat.avatars,
+        in_selected: false,
     }
 }
 

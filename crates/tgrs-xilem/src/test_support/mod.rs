@@ -422,10 +422,14 @@ impl Window {
 
     /// Where the first thing is that is `wide`.
     pub(crate) fn as_wide_as(&self, wide: f64) -> Option<Rect> {
-        let mut found = None;
+        self.all_as_wide_as(wide).first().copied()
+    }
+
+    /// Where everything is that is `wide`.
+    pub(crate) fn all_as_wide_as(&self, wide: f64) -> Vec<Rect> {
+        let mut found = Vec::new();
         self.each(&mut |widget| {
-            let place = Some(place_of(widget)).filter(|place| place.width() == wide);
-            found = found.or(place);
+            found.extend(Some(place_of(widget)).filter(|place| place.width() == wide));
         });
         found
     }

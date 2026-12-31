@@ -25,11 +25,14 @@ use tgrs_gpui_ui::{
         button::{ButtonKind, icon, text_button},
         label::line,
         message_time::{message_time, time_at_end},
-        picture::cover,
+        picture::{cover, selected_over},
         reaction::{Reaction, reaction, reaction_chip},
         selectable_text::{End, MessageText, SelectableText, StyledRun},
     },
-    molecules::bubble::{Behind, Bubble, Tail, bubble, quote},
+    molecules::{
+        bubble::{Behind, Bubble, Tail, bubble, quote},
+        selection::check,
+    },
     tokens::{Face, Lettered, NightPalette as P, Size, Typeface},
 };
 use tgrs_i18n::t;
@@ -149,6 +152,11 @@ impl TelegramApp {
             px(0.0)
         };
         let [near, far] = [Size::message_margin(), Size::message_far_margin()];
+        let selection = self.settings.theme.chat.selection;
+        let picked = m.check(selection);
+        // The user's own messages make room for the marks
+        let aside = picked.filter(|_| m.outgoing);
+        let aside = aside.map_or(px(0.0), |_| (Size::check_room() - near).max(px(0.0)));
         let max_width = px(width) - near - far - column;
         let chat = &self.settings.theme.chat;
         let tail = chat.bubble_tails.then_some(match chat.tail_shape {
@@ -185,21 +193,29 @@ impl TelegramApp {
             let shown = face.map(|face| avatar(face, Size::message_avatar().into()));
             div().w(column).flex_shrink_0().children(shown)
         });
-        let parts = self.message_parts(m, &look, pictures, window, cx);
-        let bubble = bubble(look, parts);
+        let bubble = P::in_message(m.has_selected_colors(selection), || {
+            bubble(look, self.message_parts(m, &look, pictures, window, cx))
+        });
         #[cfg(feature = "bot-keyboards")]
-        let bubble = if m.buttons_below {
+        let (bubble, under) = if m.buttons_below {
             bot_buttons::under_message(bubble, m, &look, cx)
         } else {
-            bubble
+            (bubble, px(0.0))
         };
+        #[cfg(not(feature = "bot-keyboards"))]
+        let under = px(0.0);
+        let check = picked.map(|picked| {
+            let icon = picked.then(|| Icon::Picked.path());
+            check(icon, Size::message_gap_below() + under)
+        });
         div()
+            .relative()
             .w_full()
-            .pl(if m.outgoing { far } else { near })
-            .pr(if m.outgoing { near } else { far })
+            .pl(if m.outgoing { far - aside } else { near })
+            .pr(if m.outgoing { near + aside } else { far })
             .pt(above)
             .pb(Size::message_gap_below())
-            .when(m.selected || m.highlighted, |row| {
+            .when(m.has_colored_row(selection), |row| {
                 row.bg(P::selection_overlay())
             })
             .flex()
@@ -235,6 +251,7 @@ impl TelegramApp {
             }))
             .children(picture)
             .child(bubble)
+            .children(check)
     }
 
     /// The link of `m` that is there once more under its text.
@@ -387,7 +404,10 @@ impl TelegramApp {
                 let message_id = tile.message_id;
                 let (wide, high) = (px(tile.width * scale), px(tile.height * scale));
                 let tile = match self.small_picture(&tile.media) {
-                    Some(picture) => cover(picture, wide, high, CORNER),
+                    Some(picture) => {
+                        let picture = cover(picture, wide, high, CORNER);
+                        picture.children(selected_over([CORNER; 4]))
+                    }
                     None => div()
                         .w(wide)
                         .h(high)
@@ -429,6 +449,8 @@ impl TelegramApp {
                 .h(px(height))
                 .object_fit(ObjectFit::Contain)
                 .rounded(radius);
+            let over = (!media.is_sticker).then(|| selected_over([radius; 4]));
+            let picture = div().relative().child(picture).children(over.flatten());
             parts.push(if media.opens_externally {
                 let shown = div().id(part("media-open", message_id)).cursor_pointer();
                 shows_media(shown.child(picture), message_id, cx).into_any_element()
@@ -655,7 +677,8 @@ impl TelegramApp {
             } else {
                 [SMALL_THUMBNAIL; 2]
             };
-            cover(img(path), width, height, CORNER)
+            let picture = cover(img(path), width, height, CORNER);
+            picture.children(selected_over([CORNER; 4]))
         });
         let content = if card.large {
             let content = div().flex().flex_col().gap(px(4.0));

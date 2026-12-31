@@ -14,7 +14,7 @@ use tgrs_app::{
         view_model::{
             chat::{
                 ChatHeaderVm, ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm,
-                SponsoredVm, no_chat,
+                SelectionButtonVm, SelectionOp, SponsoredVm, no_chat,
             },
             message::{
                 ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm,
@@ -24,7 +24,7 @@ use tgrs_app::{
     },
     theme::{
         self,
-        chat::{CornerButtons, Links, Quotes, Reactions, Spoilers, TailShape, Time},
+        chat::{CornerButtons, Links, Quotes, Reactions, SelectionBar, Spoilers, TailShape, Time},
         panels::{Panel, Side},
     },
 };
@@ -38,7 +38,7 @@ use tgrs_rune_ui::{
         label::{line, paragraph, strong, strong_line, strong_paragraph, text, titles},
         message_text::{End, MessageText, StyledRun, message_text},
         message_time::{message_time, time_at_end},
-        picture::{Fit, background, contain, cover},
+        picture::{Fit, background, contain, cover, selected_over},
         reaction::{Reaction, reaction},
         tag::{date_pill, unread_bar},
     },
@@ -46,6 +46,7 @@ use tgrs_rune_ui::{
     molecules::{
         bubble::{Behind, Bubble, Tail, bubble, quote},
         corner_button::{self, CornerButton, corner_button},
+        selection::{check, selection_button, selection_cancel},
         strip::{self, pinned_bar, pinned_bar_of, strip_button},
     },
     tokens::{Control, NightPalette as P, Size, Typeface},
@@ -116,7 +117,9 @@ impl TelegramApp {
                 let place = chat_bar(bar(panels.get(panel).size), side);
                 match panel {
                     Panel::Header => header.take().map(|vm| match vm {
-                        (Some(selection), _) => selection_bar(place, selection),
+                        (Some(selection), _) => {
+                            selection_bar(place, selection, self.settings.theme.chat.selection_bar)
+                        }
                         (None, header) => {
                             chat_header(place, header, self.buttons(panel), narrow_back)
                         }
@@ -267,6 +270,11 @@ impl TelegramApp {
             0.0
         };
         let [near, far] = [Size::message_margin(), Size::message_far_margin()];
+        let selection = self.settings.theme.chat.selection;
+        let picked = m.check(selection);
+        // The user's own messages make room for the marks
+        let aside = picked.filter(|_| m.outgoing);
+        let aside = aside.map_or(0.0, |_| (Size::check_room() - near).max(0.0));
         let floats = self.floats(m);
         let widest = if floats {
             f32::INFINITY
@@ -297,8 +305,8 @@ impl TelegramApp {
         let message_id = m.id;
         let mut line = row()
             .w_full()
-            .pl(if m.outgoing { far } else { near })
-            .pr(if m.outgoing { near } else { far })
+            .pl(if m.outgoing { far - aside } else { near })
+            .pr(if m.outgoing { near + aside } else { far })
             .pt(above)
             .pb(Size::message_gap_below())
             .items_end()
@@ -311,9 +319,10 @@ impl TelegramApp {
                 };
                 app.open_menu(menu, [at.x, at.y, 0.0, 0.0]);
             });
-        if m.selected || m.highlighted {
+        if m.has_colored_row(selection) {
             line = line.fill(P::selection_overlay());
         }
+
         if m.outgoing {
             line = line.justify_end();
         }
@@ -337,12 +346,22 @@ impl TelegramApp {
             let shown = m.show_avatar.then(|| avatar(face, Size::message_avatar()));
             line = line.child(el().w(column).children(shown));
         }
-        let bubble = bubble(look, self.message(m, &look, pictures));
+        let bubble = P::in_message(m.has_selected_colors(selection), || {
+            bubble(look, self.message(m, &look, pictures))
+        });
         #[cfg(feature = "bot-keyboards")]
-        if m.buttons_below {
-            return line.child(bot_buttons::under_message(bubble, m, &look));
-        }
-        line.child(bubble)
+        let (bubble, under) = if m.buttons_below {
+            bot_buttons::under_message(bubble, m, &look)
+        } else {
+            (bubble, 0.0)
+        };
+        #[cfg(not(feature = "bot-keyboards"))]
+        let under = 0.0;
+        let check = picked.map(|picked| {
+            let icon = picked.then(|| Icon::Picked.path());
+            check(icon, Size::message_gap_below() + under).key("check")
+        });
+        line.child(bubble).children(check)
     }
 
     /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
@@ -552,7 +571,7 @@ impl TelegramApp {
                     (None, None) => None,
                 };
                 let tile_el = if let Some(image) = image {
-                    cover(image.pixels(), w, h, 6.0)
+                    cover(image.pixels(), w, h, 6.0).children(selected_over(w, h, [6.0; 4]))
                 } else {
                     el().w(w)
                         .h(h)
@@ -591,6 +610,8 @@ impl TelegramApp {
             let radius = if media.is_sticker { 0.0 } else { 8.0 };
             let (width, height) = (media.size.0 * scale, media.size.1 * scale);
             let shown = contain(image.pixels(), width, height, radius);
+            let over = (!media.is_sticker).then(|| selected_over(width, height, [radius; 4]));
+            let shown = shown.children(over.flatten());
             parts.push(if media.opens_externally {
                 pressable(shown)
                     .key("media")
@@ -774,11 +795,14 @@ impl TelegramApp {
             None => words,
             Some(picture) if card.large => {
                 let height = (width * 0.55).min(LARGE_THUMBNAIL);
-                words.child(cover(picture.pixels(), width, height, 6.0).mt(4.0))
+                let over = selected_over(width, height, [6.0; 4]);
+                let picture = cover(picture.pixels(), width, height, 6.0);
+                words.child(picture.children(over).mt(4.0))
             }
             Some(picture) => {
                 let side = SMALL_THUMBNAIL;
                 let picture = cover(picture.pixels(), side, side, 6.0);
+                let picture = picture.children(selected_over(side, side, [6.0; 4]));
                 row().gap(8.0).child(words.grow(1.0)).child(picture)
             }
         };
@@ -854,33 +878,36 @@ fn code_block_card(message_id: i64, block: &CodeBlockVm) -> El {
         .child(lines_col)
 }
 
-fn selection_bar(place: El, vm: SelectionBarVm) -> El {
-    let buttons = [
-        (
-            "forward",
-            vm.forward,
-            ButtonKind::Primary,
-            Action::ForwardSelected,
-        ),
-        ("copy", vm.copy, ButtonKind::Plain, Action::CopySelected),
-        (
-            "delete",
-            vm.delete,
-            ButtonKind::Danger,
-            Action::DeleteSelected(true),
-        ),
-    ];
-    let buttons = buttons
-        .into_iter()
-        .map(|(key, label, kind, action)| text_button(label, kind).key(key).on_press(run(action)));
-    let cancel = text_button(vm.cancel, ButtonKind::Quiet).key("cancel");
-    place
-        .key("selection")
-        .px(14.0)
-        .gap(10.0)
-        .children(buttons)
-        .child(el().grow(1.0))
-        .child(cancel.on_press(run(Action::ClearSelection)))
+fn selection_bar(place: El, vm: SelectionBarVm, look: SelectionBar) -> El {
+    let press = |button: El, op: SelectionOp| button.key(op.name()).on_press(run(op.action()));
+    let buttons = vm.buttons(look);
+    let cancel = vm.cancel(look);
+    let place = place.key("selection");
+    let space = el().grow(1.0);
+    if look == SelectionBar::Filled {
+        let last = buttons.len().saturating_sub(1);
+        let buttons = buttons.into_iter().enumerate().map(|(at, button)| {
+            let count = button.count.unwrap_or_default();
+            let shown = selection_button(&button.label, &count, [at == 0, at == last]);
+            press(shown, button.op)
+        });
+        let cancel = press(selection_cancel(&cancel.label), cancel.op);
+        let gap = Size::selection_gap();
+        let place = place.px(gap).gap(gap).children(buttons);
+        return place.child(space).child(cancel);
+    }
+    let button = |button: SelectionButtonVm| {
+        let kind = match button.op {
+            SelectionOp::Forward => ButtonKind::Primary,
+            SelectionOp::Copy => ButtonKind::Plain,
+            SelectionOp::Delete => ButtonKind::Danger,
+            SelectionOp::Cancel => ButtonKind::Quiet,
+        };
+        press(text_button(button.label, kind), button.op)
+    };
+    let place = place.px(14.0).gap(10.0);
+    let place = place.children(buttons.into_iter().map(button));
+    place.child(space).child(button(cancel))
 }
 
 fn chat_header(

@@ -18,7 +18,7 @@ use tgrs_gpui_ui::{
         floating::{Floating, floating, large_emoji},
         photo::{Photo, photo},
     },
-    tokens::Size,
+    tokens::{NightPalette as P, Size},
 };
 
 use super::{marks, part, shows_media};
@@ -200,7 +200,10 @@ impl TelegramApp {
             corners: [px(corner); 4],
             time: None,
         };
-        (self.shown(shown, cx), px(size.1))
+        // A color over a sticker would be over the holes in it, too
+        let colored = round && P::is_selected();
+        let shown = P::in_message(colored, || self.shown(shown, cx));
+        (shown, px(size.1))
     }
 
     /// The pictures of an album, each row of them `width` wide.

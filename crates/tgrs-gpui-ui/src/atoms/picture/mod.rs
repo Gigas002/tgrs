@@ -7,6 +7,8 @@ use gpui::{
     Pixels, RenderImage, Resource, Size, SvgSize, canvas, div, point, prelude::*, px, size,
 };
 
+use crate::tokens::NightPalette as P;
+
 #[cfg(test)]
 mod tests;
 
@@ -99,6 +101,22 @@ pub fn cover(picture: Img, width: Pixels, height: Pixels, radius: Pixels) -> Div
     let picture = over(picture).rounded(radius).object_fit(ObjectFit::Cover);
     let space = div().relative().flex_shrink_0();
     space.w(width).h(height).child(picture)
+}
+
+/// What is over a picture with these `corners`, from the top left on, in the box it is put in,
+/// which has to be `relative`: something in a selected message only.
+pub fn selected_over(corners: [Pixels; 4]) -> Option<Div> {
+    P::is_selected().then(|| {
+        let [top_left, top_right, bottom_right, bottom_left] = corners;
+        div()
+            .absolute()
+            .inset_0()
+            .rounded_tl(top_left)
+            .rounded_tr(top_right)
+            .rounded_br(bottom_right)
+            .rounded_bl(bottom_left)
+            .bg(P::selected_picture())
+    })
 }
 
 /// The drawing (SVG) in the file at `path`, made `width` pixels wide: `img` makes it as large as

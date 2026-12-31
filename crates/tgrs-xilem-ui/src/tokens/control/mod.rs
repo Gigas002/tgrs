@@ -132,4 +132,13 @@ impl Controls {
             Control::BubbleIn
         })
     }
+
+    /// These where a message is selected, which has its own colors.
+    pub(super) fn of_selected(mut self) -> Self {
+        for bubble in [Control::BubbleIn, Control::BubbleOut] {
+            let style = &mut self.0[bubble as usize];
+            *style = style.shape();
+        }
+        self
+    }
 }

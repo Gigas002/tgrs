@@ -8,7 +8,7 @@ use tgrs_i18n::t;
 use super::message::MessageVm;
 use crate::{
     session::{Action, Session, timeline::TimelineRow},
-    theme::chat::{CornerButtons, Dates, PinnedStrip, Statuses},
+    theme::chat::{CornerButtons, Dates, PinnedStrip, SelectionBar, Statuses},
 };
 
 /// Characters of a pinned message shown in the strip.
@@ -30,14 +30,97 @@ pub struct ChatHeaderVm {
 /// The bar replacing the header while messages are selected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionBarVm {
-    /// `Forward (N)`.
-    pub forward: String,
-    /// `Copy (N)`.
-    pub copy: String,
-    /// `Delete (N)`.
-    pub delete: String,
-    /// `Cancel`.
-    pub cancel: &'static str,
+    /// How many are.
+    pub count: usize,
+}
+
+/// What can be done with the selected messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionOp {
+    /// Forward them.
+    Forward,
+    /// Copy their texts.
+    Copy,
+    /// Delete them for everyone.
+    Delete,
+    /// Select none.
+    Cancel,
+}
+
+impl SelectionOp {
+    /// What it is called in the frontends.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Forward => "forward",
+            Self::Copy => "copy",
+            Self::Delete => "delete",
+            Self::Cancel => "cancel",
+        }
+    }
+
+    /// What does it.
+    pub const fn action(self) -> Action {
+        match self {
+            Self::Forward => Action::ForwardSelected,
+            Self::Copy => Action::CopySelected,
+            Self::Delete => Action::DeleteSelected(true),
+            Self::Cancel => Action::ClearSelection,
+        }
+    }
+}
+
+/// A button for the selected messages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionButtonVm {
+    /// What it does.
+    pub op: SelectionOp,
+    /// What it says.
+    pub label: String,
+    /// How many are selected, where it doesn't say that.
+    pub count: Option<String>,
+}
+
+impl SelectionBarVm {
+    /// The buttons, as the theme's `[chat] selection_bar` says; without that to select none.
+    pub fn buttons(&self, look: SelectionBar) -> Vec<SelectionButtonVm> {
+        let count = self.count;
+        let shown = match look {
+            SelectionBar::Chips => vec![
+                (SelectionOp::Forward, t!("chat-view-forward", count = count)),
+                (SelectionOp::Copy, t!("chat-view-copy", count = count)),
+                (SelectionOp::Delete, t!("chat-view-delete", count = count)),
+            ],
+            SelectionBar::Filled => vec![
+                (
+                    SelectionOp::Forward,
+                    t!("chat-view-forward-capitals").to_owned(),
+                ),
+                (
+                    SelectionOp::Delete,
+                    t!("chat-view-delete-capitals").to_owned(),
+                ),
+            ],
+        };
+        let button = |(op, label)| SelectionButtonVm {
+            op,
+            label,
+            count: (look == SelectionBar::Filled).then(|| count.to_string()),
+        };
+        shown.into_iter().map(button).collect()
+    }
+
+    /// The button to select none.
+    pub fn cancel(&self, look: SelectionBar) -> SelectionButtonVm {
+        let label = match look {
+            SelectionBar::Chips => t!("chat-view-cancel"),
+            SelectionBar::Filled => t!("chat-view-cancel-capitals"),
+        };
+        SelectionButtonVm {
+            op: SelectionOp::Cancel,
+            label: label.to_owned(),
+            count: None,
+        }
+    }
 }
 
 /// The pinned-message strip.
@@ -285,12 +368,7 @@ impl Session {
             subtitle_active,
         };
         let count = self.timeline.selected.len();
-        let selection = (count > 0).then(|| SelectionBarVm {
-            forward: t!("chat-view-forward", count = count),
-            copy: t!("chat-view-copy", count = count),
-            delete: t!("chat-view-delete", count = count),
-            cancel: t!("chat-view-cancel"),
-        });
+        let selection = (count > 0).then_some(SelectionBarVm { count });
         let (unread, mentions) = store.open_chat_unread_counts();
         let reactions = store.open_chat_unread_reactions();
         let can_return = !self.timeline.reply_returns.is_empty();

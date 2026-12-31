@@ -221,6 +221,32 @@
       "badgeActive": { "$type": "color", "$value": "{color.accent.unread}", "$description": "behind that of the open one" },
       "badgeMuted": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind that of one with muted chats only" },
       "button": { "$type": "color", "$value": "#00000000", "$description": "the icons of the rail's buttons; #00000000 for that of other icon buttons" }
+    },
+    "selected": {
+      "inBg": { "$type": "color", "$value": "#2e70a5", "$description": "a selected message of someone else, with [chat] selection = \"bubbles\"" },
+      "outBg": { "$type": "color", "$value": "{color.selected.inBg}", "$description": "one of the user's own" },
+      "text": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "the text of a selected message, and what it quotes" },
+      "date": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "its time and its check marks" },
+      "link": { "$type": "color", "$value": "#aadcff", "$description": "links and mentions in it" },
+      "from": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "who it is from, forwarded from or replies to" },
+      "code": { "$type": "color", "$value": "#a3cdf7", "$description": "code in it" },
+      "inFile": { "$type": "color", "$value": "#6ab4f4", "$description": "the circle of a file in one of someone else" },
+      "outFile": { "$type": "color", "$value": "#58abf3", "$description": "the same in one of the user's own" },
+      "wave": { "$type": "color", "$value": "#6fa5d4", "$description": "the waveform in it" },
+      "inReaction": { "$type": "color", "$value": "#6ab4f41f", "$description": "behind a reaction to one of someone else, as a pill" },
+      "outReaction": { "$type": "color", "$value": "#58abf32e", "$description": "behind a reaction to one of the user's own" },
+      "picture": { "$type": "color", "$value": "#3585d44c", "$description": "over a picture in it" },
+      "pictureTime": { "$type": "color", "$value": "#204f7887", "$description": "behind the time on such a picture" },
+      "service": { "$type": "color", "$value": "#2e7ab4", "$description": "behind the time of one without a bubble" }
+    },
+    "check": {
+      "bg": { "$type": "color", "$value": "{color.message.serviceBg}", "$description": "the circle at the right of the messages while some are selected" },
+      "on": { "$type": "color", "$value": "{color.accent.primary}", "$description": "it beside a selected one" },
+      "line": { "$type": "color", "$value": "{color.surface.window}", "$description": "the line around it" },
+      "mark": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "the mark in it" }
+    },
+    "selectionBar": {
+      "count": { "$type": "color", "$value": "#9abfe7", "$description": "how many messages are selected, on a button with [chat] selection_bar = \"filled\"" }
     }
   },
   "dimension": {
@@ -474,6 +500,23 @@
       "badgeHeight": { "$type": "dimension", "$value": "0px", "$description": "its height; 0 for that of other counts" },
       "badgePaddingX": { "$type": "dimension", "$value": "4px", "$description": "at the sides of its digits if folder.badgeHeight is set" },
       "badgeRing": { "$type": "dimension", "$value": "0px", "$description": "cut out around it" }
+    },
+    "check": {
+      "size": { "$type": "dimension", "$value": "20px", "$description": "the circle at the right of the messages while some are selected" },
+      "lineWidth": { "$type": "dimension", "$value": "2px", "$description": "the line around it" },
+      "marginRight": { "$type": "dimension", "$value": "14px", "$description": "between it and the edge of the messages" },
+      "marginBottom": { "$type": "dimension", "$value": "5px", "$description": "between it and the bottom of the bubble" },
+      "room": { "$type": "dimension", "$value": "43px", "$description": "beside the user's own messages for it, the least there is" }
+    },
+    "selectionBar": {
+      "height": { "$type": "dimension", "$value": "34px", "$description": "a button for the selected messages with [chat] selection_bar = \"filled\"" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between those, and at the sides of all of them" },
+      "padding": { "$type": "dimension", "$value": "17px", "$description": "at the sides of what they say" },
+      "cancelPadding": { "$type": "dimension", "$value": "9px", "$description": "the same of the last one" },
+      "countGap": { "$type": "dimension", "$value": "7px", "$description": "between what they say and how many are selected" },
+      "radius": { "$type": "dimension", "$value": "4px", "$description": "the corners of those" },
+      "outerRadius": { "$type": "dimension", "$value": "8px", "$description": "the corners at the sides of all of them" },
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.body}", "$description": "what they say" }
     }
   }
 }

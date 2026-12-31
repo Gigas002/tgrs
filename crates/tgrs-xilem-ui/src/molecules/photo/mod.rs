@@ -103,6 +103,7 @@ pub fn photo<State: 'static, F: Fits>(
         fits: photo.fits,
         corners: photo.corners,
         empty: palette.surface_elevated,
+        over: theme.over_pictures(),
         phantom: PhantomData,
     };
     zstack((
@@ -128,6 +129,8 @@ pub struct PhotoWidget<F> {
     corners: [f64; 4],
     /// The color of its place where there is nothing.
     empty: Color,
+    /// The color over it.
+    over: Color,
 }
 
 fn draw(painter: &mut Painter<'_>, picture: &ImageBrush, place: Size, fit: Fit, corners: [f64; 4]) {
@@ -147,6 +150,29 @@ fn size_of(picture: &ImageBrush) -> Size {
 
 fn radii([top_left, top_right, bottom_right, bottom_left]: [f64; 4]) -> RoundedRectRadii {
     RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left)
+}
+
+impl<F: Fits> PhotoWidget<F> {
+    /// It, and what is behind it, in all of its `place`.
+    fn draw(&self, place: Size, painter: &mut Painter<'_>) {
+        let covers = self.fits.spot(place.width).covers;
+        if let (true, Some(picture)) = (covers, &self.picture) {
+            return draw(painter, picture, place, Fit::Cover, self.corners);
+        }
+        let whole = place.to_rounded_rect(radii(self.corners));
+        painter.fill(whole, self.empty).draw();
+        let Some(picture) = &self.picture else {
+            return;
+        };
+        if let Some(behind) = &self.behind {
+            draw(painter, behind, place, Fit::Cover, self.corners);
+        }
+        painter.fill(whole, SHADE).draw();
+        // It has a part of the corners of its place if it is near enough to them
+        let inset = inset(place, size_of(picture));
+        let corners = self.corners.map(|corner| (corner - inset).max(0.0));
+        draw(painter, picture, place, Fit::Contain, corners);
+    }
 }
 
 impl<F: Fits> Widget for PhotoWidget<F> {
@@ -186,23 +212,11 @@ impl<F: Fits> Widget for PhotoWidget<F> {
         painter: &mut Painter<'_>,
     ) {
         let place = ctx.content_box().size();
-        let covers = self.fits.spot(place.width).covers;
-        if let (true, Some(picture)) = (covers, &self.picture) {
-            return draw(painter, picture, place, Fit::Cover, self.corners);
+        self.draw(place, painter);
+        if self.over != Color::TRANSPARENT {
+            let whole = place.to_rounded_rect(radii(self.corners));
+            painter.fill(whole, self.over).draw();
         }
-        let whole = place.to_rounded_rect(radii(self.corners));
-        painter.fill(whole, self.empty).draw();
-        let Some(picture) = &self.picture else {
-            return;
-        };
-        if let Some(behind) = &self.behind {
-            draw(painter, behind, place, Fit::Cover, self.corners);
-        }
-        painter.fill(whole, SHADE).draw();
-        // It has a part of the corners of its place if it is near enough to them
-        let inset = inset(place, size_of(picture));
-        let corners = self.corners.map(|corner| (corner - inset).max(0.0));
-        draw(painter, picture, place, Fit::Contain, corners);
     }
 
     fn accessibility_role(&self) -> Role {
@@ -228,6 +242,7 @@ struct Picture<State, F> {
     fits: F,
     corners: [f64; 4],
     empty: Color,
+    over: Color,
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -239,6 +254,7 @@ impl<State: 'static, F: Fits> Picture<State, F> {
             fits: self.fits.clone(),
             corners: self.corners,
             empty: self.empty,
+            over: self.over,
         }
     }
 }
@@ -264,7 +280,7 @@ impl<State: 'static, F: Fits> View<State, (), ViewCtx> for Picture<State, F> {
         if self.fits != prev.fits {
             element.ctx.request_layout();
         } else if (&self.picture, &self.behind) == (&prev.picture, &prev.behind)
-            && (self.corners, self.empty) == (prev.corners, prev.empty)
+            && (self.corners, self.empty, self.over) == (prev.corners, prev.empty, prev.over)
         {
             return;
         }

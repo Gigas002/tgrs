@@ -215,6 +215,12 @@ fn without_bubble(
         corners: [corner; 4],
         time: None,
     };
+    // A color over a sticker would be over the holes in it, too
+    let in_selected = theme.in_selected && round;
+    let theme = Theme {
+        in_selected,
+        ..theme
+    };
     (shown(s, tile, theme), size)
 }
 

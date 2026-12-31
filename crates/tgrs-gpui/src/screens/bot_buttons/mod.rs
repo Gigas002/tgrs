@@ -20,13 +20,14 @@ use crate::app::TelegramApp;
 /// The highest the answers get; more of them are scrolled.
 const HIGHEST: Pixels = px(194.0);
 
-/// `bubble` of `m` with this `look`, and the buttons that a bot put under it.
+/// `bubble` of `m` with this `look` and the buttons that a bot put under it, and how high those
+/// are.
 pub(super) fn under_message(
     bubble: Div,
     m: &MessageVm,
     look: &Bubble,
     cx: &Context<TelegramApp>,
-) -> Div {
+) -> (Div, Pixels) {
     let rows = m.inline_keyboard.iter().map(|buttons| {
         let shown = buttons.iter().map(|button| BotButton {
             label: button.text.clone().into(),
@@ -44,14 +45,11 @@ pub(super) fn under_message(
         };
         on_part_click(shown, press, cx)
     });
-    div()
-        .min_w_0()
-        .max_w(look.max_width)
-        .flex()
-        .flex_col()
-        .gap(Size::bot_button_gap())
-        .child(bubble)
-        .child(buttons)
+    let gap = Size::bot_button_gap();
+    let high = (Size::bot_button_height() + gap) * rows.len() as f32;
+    let shown = div().min_w_0().max_w(look.max_width);
+    let shown = shown.flex().flex_col().gap(gap);
+    (shown.child(bubble).child(buttons), high)
 }
 
 /// The answers that a bot offers.

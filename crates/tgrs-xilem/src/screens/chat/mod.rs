@@ -6,13 +6,16 @@ use tgrs_app::{
     session::{
         Action, Input, Open,
         view_model::{
-            chat::{ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
+            chat::{
+                ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm,
+                SelectionButtonVm, SelectionOp, SponsoredVm, no_chat,
+            },
             layout::ToastAt,
         },
     },
     theme::{
         self,
-        chat::CornerButtons,
+        chat::{CornerButtons, SelectionBar},
         panels::{Panel, Side},
     },
 };
@@ -35,6 +38,7 @@ use tgrs_xilem_ui::{
     molecules::{
         action_row::{ActionRow, action_row},
         corner_button::{self, CornerButton, corner_button},
+        selection::{selection_button, selection_cancel},
         strip::{Bar, banner, pinned, strip_button},
     },
     tokens::{Theme, sides},
@@ -87,23 +91,9 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let chat_id = h.chat_id;
     let sizes = theme.spacing;
 
-    let header: Any = if let Some(sel) = selection {
-        flex_row((
-            text_button(sel.forward, true, theme, act(Action::ForwardSelected)),
-            text_button(sel.copy, false, theme, act(Action::CopySelected)),
-            text_button(sel.delete, false, theme, act(Action::DeleteSelected(true))),
-            sized_box(label("")).flex(1.0),
-            text_button(
-                sel.cancel.to_owned(),
-                false,
-                theme,
-                act(Action::ClearSelection),
-            ),
-        ))
-        .cross_axis_alignment(CrossAxisAlignment::Center)
-        .gap(Length::px(10.0))
-        .padding(sides([14.0, 0.0]))
-        .boxed()
+    let header: Any = if let Some(selection) = selection {
+        let look = state.settings.theme.chat.selection_bar;
+        selection_bar(&selection, look, theme)
     } else {
         let (left, right) = buttons(state, Panel::Header, theme);
         let color = if h.subtitle_active {
@@ -213,6 +203,38 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     flex_col((over, messages.flex(1.0), under))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
+        .boxed()
+}
+
+/// What can be done with the selected messages.
+fn selection_bar(vm: &SelectionBarVm, look: SelectionBar, theme: Theme) -> Any {
+    let buttons = vm.buttons(look);
+    let cancel = vm.cancel(look);
+    let space = sized_box(label("")).flex(1.0);
+    let sizes = theme.spacing;
+    let (buttons, cancel, [gap, padding]) = if look == SelectionBar::Filled {
+        let last = buttons.len().saturating_sub(1);
+        let buttons = buttons.into_iter().enumerate().map(|(at, button)| {
+            let count = button.count.unwrap_or_default();
+            let ends = [at == 0, at == last];
+            let press = act(button.op.action());
+            selection_button(&button.label, &count, ends, &theme, press).boxed()
+        });
+        let cancel = selection_cancel(&cancel.label, &theme, act(cancel.op.action()));
+        let gaps = [sizes.selection_gap; 2];
+        (buttons.collect::<Vec<Any>>(), cancel.boxed(), gaps)
+    } else {
+        let button = |button: SelectionButtonVm| {
+            let main = button.op == SelectionOp::Forward;
+            text_button(button.label, main, theme, act(button.op.action())).boxed()
+        };
+        let buttons = buttons.into_iter().map(button);
+        (buttons.collect(), button(cancel), [10.0, 14.0])
+    };
+    flex_row((buttons, space, cancel))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(gap))
+        .padding(sides([padding, 0.0]))
         .boxed()
 }
 

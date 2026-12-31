@@ -31,6 +31,7 @@ pub(crate) fn theme() -> Theme {
             check: "",
         },
         show_avatars: true,
+        in_selected: false,
     }
 }
 

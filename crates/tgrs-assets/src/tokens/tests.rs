@@ -122,7 +122,7 @@ fn a_theme_offers_nothing_that_does_nothing() {
     // The elements of `[fonts]` have these, and the pictures of QR codes
     let shared = sources(&["tgrs-app/src/theme/fonts", "tgrs-app/src/theme/qr"]);
     // How the design systems name the groups of roles
-    let functions = ["P::", "NightPalette::", "Size::"].as_slice();
+    let functions = ["P::", "NightPalette::", "Size::", "p."].as_slice();
     let fields = ["palette.", "p.", "spacing.", "sizes.", "typography."].as_slice();
     for (design, frontend, groups) in [
         ("tgrs-gpui-ui", "tgrs-gpui", functions),
