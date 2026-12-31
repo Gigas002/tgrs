@@ -7,19 +7,40 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
-- **`base = "tdesktop"` in `theme.toml`: Telegram Desktop's look for signing in (`#81`–`#85`), in `tgrs-rune`.** The start page with its cover, the QR code and the phone number are where Telegram Desktop has them. The look of 0.5.0 stays the default. Both are made of the same entries, so they can be mixed, and changed while tgrs runs:
-  - `[sign_in]`: a card or the whole window (`layout`, `width`), a `cover` with tgrs's mark or your own `logo`, the calling code in its own field (`phone`), the countries in a box (`countries`), `wide_buttons`, `numbered_steps`, and `start_at_once` to choose how to sign in before there is a connection.
-  - `[forms]`: fields with a line under them, and the size of what is typed.
-  - `[qr]`: tgrs's mark in the middle, size, margin and corners of every QR code.
-  - More names for `[colors]`, such as `accent.buttonHover`, `signIn.*`, `qr.*` and `surface.dim`.
+- **`base = "tdesktop"` in `theme.toml`: Telegram Desktop's look for signing in and for the main window (`#81`–`#105`), in all three graphical frontends.** The look of 0.5.0 stays the default. Both are made of the same entries, so they can be mixed, and changed while tgrs runs; [`examples/theme.toml`](examples/theme.toml) lists them all:
+  - `[sign_in]`: a card or the whole window (`layout`, `width`), a `cover` with tgrs's mark or your own `logo`, the calling code in its own field (`phone`), the countries in a box (`countries`), a cell for each digit of the code (`code`), `wide_buttons`, `numbered_steps`, `settings` before signing in, and `start_at_once` to choose how to sign in before there is a connection.
+  - `[forms]`: fields with a line under them, and the size of what is typed. `[qr]`: tgrs's mark in the middle, size, margin and corners of every QR code.
+  - `[chat]`: the time on the last line of a message, tails, names only in groups, how days are written, reactions as pills, moving dots over spoilers, pictures from edge to edge of their bubble, files as a circle with the title of a song or the waveform of a voice message, and those of an album under each other, stickers, video messages and a few emoji without a bubble, the buttons of bots, the round buttons over the messages, and the colors of selected messages with the buttons for them.
+  - `[chat_list]`: what kind of chat it is, who wrote last, a small picture of what they sent, the archive over the chats.
+  - `[panels]`, `[menus]` and `[buttons]`: the bars of a chat, pinned messages, folders, Settings with one line for each entry, a profile in sections with the counts of its shared media, the main menu from the edge of the window, an icon for each entry of a menu, and when a button is there.
+  - `[icons]`: another picture for each icon, tgrs's or an SVG of your own, and how thick their lines are.
+  - `[motion]`, in `tgrs-rune`: how one page of signing in takes the place of another, how notices come and go, and how the ring turns while tgrs waits.
+  - Many more names for `[colors]`, `[sizes]` and `[fonts]`.
+- `"system"` in `[fonts] fallback`, now in the default list, stands for any other font of the system: letters that none of the named fonts has, such as Japanese or mathematical ones, are no longer empty boxes (`#98`). A list without it has what was before.
+- Voice messages keep their waveform, for messages that arrive or are fetched from now on.
+- While waiting for the code, the page tells when Telegram calls with one.
+- Settings can be opened before signing in.
 - `Enter` in the search for a country takes the first one that is found.
+- **`tgrs-xilem` caught up with the other graphical frontends.** It draws emoji in color, photos of people and chats, albums, the buttons of bots, blocks of code with their colors and a copy button, quotes that fold, and what a text can go on with over the composer. Menus open at the pointer and emoji, stickers and GIFs at their button, panels are resized by dragging, round buttons over the messages lead to the newest one, to mentions and to reactions, and the menu of a message opens with the right button of the mouse, not with one on it.
+
+### Changed
+
+- The default look of `tgrs-gpui` and `tgrs-xilem` moved by some pixels to the sizes of `tgrs-rune`, so that a theme means the same in each of them. `tgrs-gpui` shows the reactions to choose from inside the menu of a message.
+- Songs are called by their title and artist, and saved by the name of their file.
 
 ### Fixed
 
 - Starting without a network showed an error, and nothing happened when there was one. The graphical frontends now say that they wait for it, and go on by themselves (`#82`).
+- After "Log out" nobody could sign in again until tgrs was started anew.
+- A notice stayed until something else was to be told (`#96`), and lay over the field to write in.
 - The QR codes of profiles couldn't be scanned.
 - When the QR code to sign in with was renewed, tgrs left the start page for it, and forgot what was typed into the search for a country.
 - A phone number that Telegram refused was gone, and after a QR code the error was shown beside the code instead of the number.
+- Selecting an album selected one message of it, and "Delete" and "Forward" left the others out.
+- While messages were being selected, a press on a picture or a file opened it. It selects the message now, as one on the text does.
+- In `tgrs-rune`, a message could show the blurred picture of one in another chat until its own was there, a long menu was cut by the edge of the window, and some emoji were drawn with a font of text.
+- In `tgrs-gpui`, two quick presses on a reaction or a button answered the message, `❤` and `😂` had no color, and a high picture stood out of its place in an album.
+- In `tgrs-xilem`, the password was readable while it was typed, text left the card to sign in with, icons and QR codes were blurry on dense screens, and a press beside a box didn't close it.
 
 ## [0.5.0] - 2026-12-30
 
