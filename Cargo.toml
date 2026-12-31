@@ -118,6 +118,7 @@ keyring = { git = "https://github.com/open-source-cooperative/keyring-rs", rev =
 ] }
 notify-rust = "4"
 nucleo-matcher = "0.3"
+png = "0.18"
 qrcode = { version = "0.15", default-features = false }
 ratatui = "0.30"
 ratatui-explorer = "0.3"
@@ -126,6 +127,7 @@ rusqlite = "0.44"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 signal-hook = "0.4"
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
 tdlib-rs = { git = "https://github.com/Gigas002/tdlib-rs" }
 tempfile = "3"
 thiserror = "2"
@@ -182,6 +184,7 @@ xilem = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48
 masonry = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
 masonry_winit = { git = "https://github.com/linebender/xilem", rev = "e0b669396d3d613d48a0e56eefa0b98114f5f66d", default-features = false }
 imaging_vello_gpu = "0.0.4"
+imaging_wgpu = "0.0.4"
 
 # Only for Windows: `tgrs-windows` alone uses these, behind its `cfg(windows)`. The check is
 # there because Cargo takes no `target` section in a workspace's manifest

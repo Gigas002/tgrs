@@ -12,6 +12,7 @@ libraries: `clap`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `tr
 | Module | What |
 | ------ | ---- |
 | `cli` | The `clap` arguments |
+| `emoji` | Draws the signs of fonts that hold pictures, on the way to `vello_gpu` |
 | `bridge` | The backend task over `tgrs_app::bridge`, and decoding pictures off the UI thread |
 | `state` | `AppState`: the shared session plus Xilem's own state (theme, decoded pictures, animation frame, where to scroll) |
 | `theme` | What the theme makes of the design system, Masonry's widgets and the fonts, again when it is saved |

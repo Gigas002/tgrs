@@ -51,6 +51,10 @@ use crate::{
     state::{AppState, KeyPress, Outgoing, XEvent},
 };
 
+/// A font whose signs are pictures: the first after the outline of an "a" is one that is half
+/// red, the next is gray, and the last can't be read. `assets/pictures.py` makes it.
+pub(crate) const PICTURES: &[u8] = include_bytes!("../../assets/pictures.ttf");
+
 type Root = Box<AnyWidgetView<AppState>>;
 type RootState = <Root as View<AppState, (), ViewCtx>>::ViewState;
 

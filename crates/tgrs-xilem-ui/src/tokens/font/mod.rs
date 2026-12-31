@@ -69,30 +69,9 @@ pub fn dots() -> FontFamily<'static> {
     FontFamily::Single(FontFamilyName::Named("tgrs Dots".into()))
 }
 
-/// Whether the glyphs of the font `file` are pictures, as those of Noto Color Emoji:
-/// `vello_gpu` panics when it has to draw one.
-fn only_pictures(file: &[u8]) -> bool {
-    let number = |at: usize| Some(u32::from_be_bytes(*file.get(at..)?.first_chunk()?) as usize);
-    // Of several fonts in a file the first tells
-    let start = if file.starts_with(b"ttcf") {
-        number(12)
-    } else {
-        Some(0)
-    };
-    let tables = start.and_then(|start| Some((start + 12, number(start + 4)? >> 16)));
-    let Some((first, count)) = tables else {
-        return false;
-    };
-    let has = |tag: &[u8]| {
-        let mut starts = (0..count).map(|table| first + table * 16);
-        starts.any(|at| file.get(at..at + 4) == Some(tag))
-    };
-    (has(b"CBDT") || has(b"sbix")) && !has(b"COLR")
-}
-
-/// What Masonry finds fonts with: only those in `files` and [`dots`], whatever text asks for, and none
-/// whose glyphs are pictures. `scripts` are the families for what those of text have no letters
-/// of, by the ISO 15924 code of a script.
+/// What Masonry finds fonts with: only those in `files` and [`dots`], whatever text asks for.
+/// `scripts` are the families for what those of text have no letters of, by the ISO 15924 code
+/// of a script.
 pub fn font_context(files: Vec<FontData>, scripts: &[([u8; 4], String)]) -> FontContext {
     let mut collection = Collection::new(CollectionOptions {
         shared: false,
@@ -100,9 +79,6 @@ pub fn font_context(files: Vec<FontData>, scripts: &[([u8; 4], String)]) -> Font
     });
     collection.register_fonts(Blob::new(Arc::new(DOTS_FILE)), None);
     for file in files {
-        if only_pictures((*file).as_ref()) {
-            continue;
-        }
         collection.register_fonts(Blob::new(file), None);
     }
     // For Masonry's own widgets, which name none

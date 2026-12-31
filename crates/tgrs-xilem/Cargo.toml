@@ -52,7 +52,10 @@ image = { workspace = true, optional = true }
 tokio.workspace = true
 xilem.workspace = true
 imaging_vello_gpu.workspace = true
+imaging_wgpu.workspace = true
 masonry_winit.workspace = true
+png.workspace = true
+skrifa.workspace = true
 
 [dev-dependencies]
 masonry = { workspace = true, features = ["testing"] }

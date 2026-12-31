@@ -5,6 +5,7 @@ use tgrs_xilem_ui::tokens::default_properties;
 
 mod bridge;
 mod cli;
+mod emoji;
 mod run;
 mod screens;
 mod state;

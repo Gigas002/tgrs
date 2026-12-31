@@ -5,7 +5,6 @@
 
 use std::sync::{Arc, mpsc::Receiver};
 
-use imaging_vello_gpu::VelloGpuRenderer;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use tgrs_app::session::{
     Action,
@@ -25,7 +24,7 @@ use xilem::{
     },
 };
 
-use crate::state::KeyPress;
+use crate::{emoji::Renderer, state::KeyPress};
 
 /// Runs `app` until its window closes, with text in the last `fonts` it got, sending what the
 /// shortcuts pressed do to `shortcuts`.
@@ -45,7 +44,7 @@ where
     let (driver, windows) =
         app.into_driver_and_windows(move |event| proxy.send_event(event).map_err(|e| e.0));
     let mut main = Main {
-        masonry: MasonryState::new::<VelloGpuRenderer>(
+        masonry: MasonryState::new::<Renderer>(
             event_loop.create_proxy(),
             event_loop.owned_display_handle(),
             windows,

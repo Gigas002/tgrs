@@ -1063,3 +1063,18 @@ lists, are true for all of them. **Alternatives**: defaults for each frontend, w
 pixels and need a second set of tokens; sizes of their own in the code, which no theme can
 change. **Cost**: the default look of these two moves by some pixels, towards that of
 `tgrs-rune`.
+
+## 2026-12-31 `tgrs-xilem` draws the pictures in fonts as images (`#81`)
+
+**Decision**: the renderer Masonry draws with is `emoji::Renderer`, which hands everything to
+`imaging_vello_gpu` as it is, except the signs of fonts that hold pictures (`CBDT` or `sbix`
+tables and no `COLR`): their pictures are read with `skrifa` and `png` and drawn as images, halved
+until they are less than twice as large as they are seen. A text of no color draws nothing.
+This takes back "tgrs-xilem leaves out fonts made of pictures" of 2026-12-28. **Why**: Noto
+Color Emoji is the font for emoji of most Linux systems, and every emoji was an empty box,
+the reactions in the menu of a message as well. Here it works for all text at once, also
+that of Masonry's own widgets, and the hidden emoji of a spoiler stay hidden. **Alternatives**:
+drawing them in our own text widgets, which leaves out the text boxes; classic Vello and a
+fork of `imaging_vello_gpu`, as before. **Cost**: two crates in the manifest that Vello brings
+anyway (`png`, and `skrifa` in its version), `imaging_wgpu` for the names of the types, and at most
+1024 small pictures in memory. **To go** when `imaging_vello_gpu` draws them itself.
