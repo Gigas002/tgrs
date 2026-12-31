@@ -13,11 +13,13 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use source::Slots;
+pub use stage::Stage;
 
 #[cfg(feature = "playback")]
 mod packed;
 #[cfg(feature = "playback")]
 mod source;
+mod stage;
 #[cfg(feature = "playback")]
 mod video;
 
