@@ -98,7 +98,7 @@ fn tile(
 }
 
 /// The picture of a profile, `size` wide.
-fn face(state: &mut AppState, p: &ProfileHeaderVm, size: f64, theme: Theme) -> Any {
+pub(super) fn face(state: &mut AppState, p: &ProfileHeaderVm, size: f64, theme: Theme) -> Any {
     let photo = p.avatar.as_deref().and_then(|path| state.photo(path));
     let face = Avatar {
         face: Face::of(photo, p.initials.clone()),

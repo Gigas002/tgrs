@@ -542,8 +542,7 @@
 
 # What is in the menus.
 # [menus]
-# The main menu: page (like Settings) or drawer (from the left edge of the window; not in
-# tgrs-xilem).
+# The main menu: page (like Settings) or drawer (from the left edge of the window).
 # main = "page"
 # Turning a chat's sound off: apart (an entry for good and one for a while) or together (one
 # entry that opens a menu with both).

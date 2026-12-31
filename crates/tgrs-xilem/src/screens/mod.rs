@@ -6,6 +6,7 @@ mod buttons;
 pub mod chat;
 mod context_menu;
 mod fields;
+mod main_menu;
 pub mod overlays;
 mod qr;
 pub mod sidebar;
@@ -252,7 +253,8 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
     let middle = status_toast(state, ToastAt::Middle, theme);
     let menu = context_menu::context_menu(state);
-    let layered = zstack((main_col, countries, modal, menu, toast, middle));
+    let main_menu = main_menu::main_menu(state);
+    let layered = zstack((main_col, countries, modal, main_menu, menu, toast, middle));
     let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
     let ui = focus_scope(sized);
     xilem::core::fork(ui, backend_task)
