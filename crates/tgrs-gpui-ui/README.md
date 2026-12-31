@@ -5,7 +5,7 @@ GPUI design system for `tgrs-gpui`: tokens, SVG icon asset source, atoms, and mo
 popovers, tabs and scrollbars.
 
 - **Layer**: Design system (`crates/README.md`).
-- **Depends on**: `gpui` and `gpui-component` only — never any workspace crate or domain type.
+- **Depends on**: `gpui`, `gpui-component`, and `image` for the pixels of a picture, only — never any workspace crate or domain type.
 - **Structure**:
   - `tokens/`: `palette/`, `size/`, `typeface/`, `control/`, `form/`, and `theme/`, gpui-component's theme made of them
   - `icons/`: SVG icon `AssetSource`

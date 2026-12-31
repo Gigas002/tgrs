@@ -112,7 +112,7 @@ flowchart TD
 | `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-lottie`, `tgrs-client`, `tgrs-linux`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
-| `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component` |
+| `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component`, `image` |
 | `tgrs-rune-ui` |  |  | `rune` |
 | `tgrs-ratatui` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-client`, `tgrs-app`, `tgrs-ratatui-ui` |  | `clap`, `crossterm`, `image`, `ratatui`, `toml` |
 | `tgrs-xilem` | `tgrs-assets`, `tgrs-i18n`, `tgrs-client`, `tgrs-app`, `tgrs-xilem-ui` |  | `clap`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `tracing-subscriber`, `xilem` |

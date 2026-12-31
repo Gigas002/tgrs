@@ -254,7 +254,7 @@ impl TelegramApp {
             let drawn = panels.into_iter().filter_map(|panel| match panel {
                 Panel::Header => header.take().map(IntoElement::into_any_element),
                 Panel::Pinned => pinned_bar.take().map(IntoElement::into_any_element),
-                Panel::Composer => Some(this.render_composer(window, cx).into_any_element()),
+                Panel::Composer => Some(this.render_composer(width, window, cx).into_any_element()),
                 _ => None,
             });
             let drawn = drawn.enumerate().map(|(at, bar)| {

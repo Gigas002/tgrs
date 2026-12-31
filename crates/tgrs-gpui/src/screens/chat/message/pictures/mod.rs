@@ -248,13 +248,13 @@ impl TelegramApp {
         let (width, height) = tile.place.size;
         let small = media.minithumbnail.as_deref();
         let small = small.and_then(|base64| self.minithumbnail(base64));
-        let behind = (!tile.place.covers).then(|| small.clone().map(img));
-        let whole = media.image.clone().map(img);
+        let behind = (!tile.place.covers).then(|| small.map(img));
+        let whole = self.media_picture(media, tile.place.size, tile.place.covers);
         let round = media.kind == MediaKind::VideoNote;
         let video = round || media.kind == MediaKind::Video;
         let length = media.length.clone().filter(|_| !round);
         let shown = photo(Photo {
-            picture: whole.or_else(|| small.map(img)),
+            picture: whole,
             behind,
             size: [px(width), px(height)],
             pixels: media.pixels,

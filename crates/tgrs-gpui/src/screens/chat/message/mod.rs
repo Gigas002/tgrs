@@ -8,6 +8,7 @@ use gpui::{
 };
 use tgrs_app::{
     bridge::BackendCommand,
+    player::Spot,
     session::{
         Action, Menu, MessageOp,
         view_model::message::{
@@ -377,6 +378,13 @@ impl TelegramApp {
         }
     }
 
+    /// What `media` is seen as in a box of this `size`: all of it, or it `covers` the box.
+    fn media_picture(&mut self, media: &MediaVm, size: (f32, f32), covers: bool) -> Option<Img> {
+        let still = self.small_picture(media);
+        let moving = media.moving.as_deref();
+        self.moving(still, moving, media.pixels, size, covers, Spot::Chat)
+    }
+
     /// The small picture that is there before `media` is.
     fn small_picture(&mut self, media: &MediaVm) -> Option<Img> {
         match (&media.image, &media.minithumbnail) {
@@ -402,8 +410,9 @@ impl TelegramApp {
             let mut row = div().flex().gap(gap);
             for tile in tiles {
                 let message_id = tile.message_id;
-                let (wide, high) = (px(tile.width * scale), px(tile.height * scale));
-                let tile = match self.small_picture(&tile.media) {
+                let size = (tile.width * scale, tile.height * scale);
+                let (wide, high) = (px(size.0), px(size.1));
+                let tile = match self.media_picture(&tile.media, size, true) {
                     Some(picture) => {
                         let picture = cover(picture, wide, high, CORNER);
                         picture.children(selected_over([CORNER; 4]))
@@ -437,7 +446,7 @@ impl TelegramApp {
         parts: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(picture) = self.small_picture(media) {
+        if let Some(picture) = self.media_picture(media, media.size, false) {
             let (width, height) = media.size;
             let radius = if media.is_sticker {
                 px(0.0)

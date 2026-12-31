@@ -2,7 +2,12 @@
 //! picker, drawn from the session's
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
-use gpui::{AnyElement, Context, Div, ObjectFit, Window, div, img, prelude::*, px};
+use std::ops::Range;
+
+use gpui::{
+    AnyElement, Context, Div, ListSizingBehavior, ObjectFit, UniformList, Window, div, img,
+    prelude::*, px, uniform_list,
+};
 use gpui_component::{
     input::{IndentInline, MoveDown, MoveUp, Paste},
     scroll::ScrollableElement,
@@ -10,10 +15,11 @@ use gpui_component::{
 #[cfg(feature = "bot-keyboards")]
 use tgrs_app::theme::chat::BotButtons;
 use tgrs_app::{
+    player::Spot,
     session::{
         Action, Input,
         composer::PickerTab,
-        view_model::composer::{InlinePanelVm, PickerVm},
+        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm, StickerVm},
     },
     theme::panels::Panel,
 };
@@ -30,10 +36,45 @@ use tgrs_gpui_ui::{
 #[cfg(feature = "bot-keyboards")]
 use super::bot_buttons;
 use super::chat_bar;
-use crate::app::TelegramApp;
+use crate::app::{TelegramApp, run};
+
+/// Width of the picker.
+const PICKER_WIDTH: f32 = 336.0;
+/// Side of a sticker's tile in it.
+const STICKER: f32 = 68.0;
+/// Side of the tile of a bot's result.
+const INLINE_TILE: f32 = 104.0;
+
+/// So many tiles with this side and this gap between them, in as many columns as there is space
+/// for. Only the rows in view are drawn: what moves in the others would be played for nobody.
+fn tiles(
+    id: &'static str,
+    count: usize,
+    (width, side, gap): (f32, f32, f32),
+    tile: impl Fn(&mut TelegramApp, usize, &mut Context<TelegramApp>) -> AnyElement + 'static,
+    cx: &mut Context<TelegramApp>,
+) -> UniformList {
+    let columns = (((width + gap) / (side + gap)) as usize).max(1);
+    let rows = cx.processor(move |this, rows: Range<usize>, _, cx| {
+        let row = |row: usize| {
+            let first = row * columns;
+            let those = first..(first + columns).min(count);
+            let those: Vec<_> = those.map(|at| tile(this, at, cx)).collect();
+            div().flex().gap(px(gap)).pb(px(gap)).children(those)
+        };
+        rows.map(row).collect()
+    });
+    uniform_list(id, count.div_ceil(columns), rows)
+}
 
 impl TelegramApp {
-    pub(crate) fn render_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    /// The composer in a chat `width` wide.
+    pub(crate) fn render_composer(
+        &mut self,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let vm = self.session.composer_vm();
         self.set_placeholder(Input::Composer, vm.placeholder, window, cx);
 
@@ -130,7 +171,7 @@ impl TelegramApp {
                 )
         });
 
-        let inline_panel = vm.inline.map(|p| self.render_inline_panel(p, cx));
+        let inline_panel = vm.inline.map(|p| self.render_inline_panel(p, width, cx));
 
         let banner = vm.banner.map(|b| {
             let mark = if b.editing {
@@ -276,55 +317,73 @@ impl TelegramApp {
         wrapper
     }
 
-    fn render_inline_panel(&mut self, p: InlinePanelVm, cx: &mut Context<Self>) -> Div {
-        let grid = p.grid;
-        let tiles = p.results.into_iter().map(|r| {
-            let index = r.index;
-            let send = cx.listener(move |this, _, _, cx| {
-                this.dispatch(Action::SendInlineResult(index), cx);
-            });
-            if grid {
-                let has_img = r.image.is_some();
+    /// The result of a bot, as a tile.
+    fn inline_tile(&self, result: &InlineResultVm, cx: &mut Context<Self>) -> AnyElement {
+        /// How many times wider than high a GIF may be to be sharp, for nothing tells of that.
+        const WIDEST: f32 = 2.0;
+
+        let index = result.index;
+        let still = result.image.clone().map(img);
+        let moving = result.moving.as_deref();
+        let large = (INLINE_TILE * WIDEST, INLINE_TILE * WIDEST);
+        let picture = self.moving(still, moving, (0, 0), large, false, Spot::Panel);
+        let tile = div()
+            .id(("inline-tile", index))
+            .size(px(INLINE_TILE))
+            .rounded(Size::radius())
+            .overflow_hidden()
+            .bg(NightPalette::surface_elevated())
+            .border_1()
+            .border_color(NightPalette::border())
+            .hover(|s| s.border_color(NightPalette::accent()))
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_click(run(Action::SendInlineResult(index), cx));
+        if let Some(picture) = picture {
+            let picture = picture.size(px(INLINE_TILE)).object_fit(ObjectFit::Cover);
+            return tile.child(picture).into_any_element();
+        }
+        let kind = div()
+            .text_size(Size::small())
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(NightPalette::accent_text())
+            .child(result.label.clone());
+        let title = div()
+            .text_size(Size::small())
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_color(NightPalette::text_secondary())
+            .child(result.title.clone());
+        let words = tile.p(px(6.)).flex_col().gap(px(2.));
+        words.child(kind).child(title).into_any_element()
+    }
+
+    fn render_inline_panel(&mut self, p: InlinePanelVm, width: f32, cx: &mut Context<Self>) -> Div {
+        /// Between the results and the edges of the chat.
+        const PADDING: f32 = 6.0;
+
+        let results = p.results;
+        let height = px(if p.grid { 232. } else { 180. });
+        let shown = if p.grid {
+            let count = results.len();
+            let space = (width - PADDING * 2.0, INLINE_TILE, 6.0);
+            let tile = move |this: &mut Self, at: usize, cx: &mut Context<Self>| {
+                this.inline_tile(&results[at], cx)
+            };
+            let tiles = tiles("inline-tiles", count, space, tile, cx)
+                .with_sizing_behavior(ListSizingBehavior::Infer)
+                .max_h(height)
+                .track_scroll(&self.inline_scroll);
+            let tiles = div().relative().child(tiles);
+            let tiles = tiles.vertical_scrollbar(&self.inline_scroll);
+            tiles.into_any_element()
+        } else {
+            let results = results.into_iter().map(|r| {
+                let send = run(Action::SendInlineResult(r.index), cx);
                 div()
-                    .id(("inline-tile", index))
-                    .size(px(104.))
-                    .rounded(Size::radius())
-                    .overflow_hidden()
-                    .bg(NightPalette::surface_elevated())
-                    .border_1()
-                    .border_color(NightPalette::border())
-                    .hover(|s| s.border_color(NightPalette::accent()))
-                    .cursor_pointer()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .on_click(send)
-                    .when_some(r.image, |tile, path| {
-                        tile.child(img(path).size(px(104.)).object_fit(ObjectFit::Cover))
-                    })
-                    .when(!has_img, |tile| {
-                        tile.p(px(6.))
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(Size::small())
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(NightPalette::accent_text())
-                                    .child(r.label),
-                            )
-                            .child(
-                                div()
-                                    .text_size(Size::small())
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_color(NightPalette::text_secondary())
-                                    .child(r.title),
-                            )
-                    })
-            } else {
-                div()
-                    .id(("inline-res", index))
+                    .id(("inline-res", r.index))
                     .px(px(12.))
                     .py(px(7.))
                     .rounded(px(6.))
@@ -347,9 +406,11 @@ impl TelegramApp {
                                 .child(r.description),
                         )
                     })
-            }
-        });
-        let results: Vec<_> = tiles.collect();
+            });
+            let list = div().id("inline-results-scroll").max_h(height);
+            let list = list.overflow_y_scrollbar().flex().flex_col().gap(px(4.));
+            list.children(results).into_any_element()
+        };
 
         div()
             .bg(NightPalette::surface())
@@ -406,10 +467,7 @@ impl TelegramApp {
             )
             .child(
                 div()
-                    .id("inline-results-scroll")
-                    .max_h(px(if grid { 232. } else { 180. }))
-                    .overflow_y_scrollbar()
-                    .p(px(6.))
+                    .p(px(PADDING))
                     .flex()
                     .flex_col()
                     .gap(px(4.))
@@ -423,17 +481,40 @@ impl TelegramApp {
                                 .child(err),
                         )
                     })
-                    .map(|d| {
-                        if grid {
-                            d.child(div().flex().flex_wrap().gap(px(6.)).children(results))
-                        } else {
-                            d.children(results)
-                        }
-                    }),
+                    .child(shown),
             )
     }
 
+    /// The sticker `at` this place of those to choose from.
+    fn sticker(&self, sticker: &StickerVm, at: usize, cx: &mut Context<Self>) -> AnyElement {
+        /// How large it is, in its tile.
+        const SIZE: f32 = 60.0;
+
+        let still = sticker.image.clone().map(img);
+        let own = (sticker.sticker.width, sticker.sticker.height);
+        let moving = sticker.moving.as_deref();
+        let picture = self.moving(still, moving, own, (SIZE, SIZE), false, Spot::Panel);
+        let tile = div()
+            .id(("sticker", at))
+            .size(px(STICKER))
+            .rounded(Size::radius())
+            .hover(|s| s.bg(NightPalette::surface_hover()))
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_click(run(Action::SendSticker(sticker.sticker.clone()), cx));
+        let tile = match picture {
+            Some(picture) => tile.child(picture.size(px(SIZE)).object_fit(ObjectFit::Contain)),
+            None => tile.text_2xl().child(sticker.emoji.clone()),
+        };
+        tile.into_any_element()
+    }
+
     pub(super) fn render_picker(&mut self, p: PickerVm, cx: &mut Context<Self>) -> Div {
+        /// Around what is chosen from.
+        const PADDING: f32 = 8.0;
+
         let tabs = p.tabs.into_iter().enumerate().map(|(at, t)| {
             let kind = t.tab;
             tab(("picker-tab", at), t.label, t.active, cx).on_click(cx.listener(
@@ -449,6 +530,7 @@ impl TelegramApp {
             .border_color(NightPalette::border())
             .children(tabs);
 
+        let sticker_count = p.stickers.len();
         let body = match p.tab {
             PickerTab::Emoji => div()
                 .id("emoji-grid")
@@ -526,46 +608,23 @@ impl TelegramApp {
                             )
                         })),
                 )
-                .child(
-                    div()
-                        .id("sticker-grid")
-                        .flex_1()
-                        .overflow_y_scrollbar()
-                        .p(px(8.))
-                        .flex()
-                        .flex_wrap()
-                        .content_start()
-                        .gap(px(6.))
-                        .children(p.stickers.into_iter().enumerate().map(|(idx, st)| {
-                            let has_img = st.image.is_some();
-                            let sticker = st.sticker.clone();
-                            div()
-                                .id(gpui::ElementId::Name(
-                                    format!("st-{}-{idx}", st.sticker.file_id).into(),
-                                ))
-                                .size(px(68.))
-                                .rounded(Size::radius())
-                                .hover(|s| s.bg(NightPalette::surface_hover()))
-                                .cursor_pointer()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.dispatch(Action::SendSticker(sticker.clone()), cx);
-                                }))
-                                .when_some(st.image, |cell, path| {
-                                    cell.child(
-                                        img(path).size(px(60.)).object_fit(ObjectFit::Contain),
-                                    )
-                                })
-                                .when(!has_img, |cell| cell.text_2xl().child(st.emoji))
-                        })),
-                )
+                .child({
+                    let (shown, count) = (p.stickers, sticker_count);
+                    let space = (PICKER_WIDTH - PADDING * 2.0, STICKER, 6.0);
+                    let sticker = move |this: &mut Self, at: usize, cx: &mut Context<Self>| {
+                        this.sticker(&shown[at], at, cx)
+                    };
+                    let tiles = tiles("sticker-grid", count, space, sticker, cx)
+                        .track_scroll(&self.picker_scroll)
+                        .size_full();
+                    let grid = div().relative().flex_1().min_h_0().p(px(PADDING));
+                    grid.child(tiles).vertical_scrollbar(&self.picker_scroll)
+                })
                 .into_any_element(),
         };
 
         div()
-            .w(px(336.))
+            .w(px(PICKER_WIDTH))
             .h(px(360.))
             .flex()
             .flex_col()

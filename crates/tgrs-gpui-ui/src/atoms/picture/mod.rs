@@ -6,6 +6,7 @@ use gpui::{
     App, Bounds, Corners, DevicePixels, Div, ImageSource, Img, ImgResourceLoader, ObjectFit,
     Pixels, RenderImage, Resource, Size, SvgSize, canvas, div, point, prelude::*, px, size,
 };
+use image::{Frame, RgbaImage};
 
 use crate::tokens::NightPalette as P;
 
@@ -130,6 +131,17 @@ pub fn drawing(path: &Path, width: u32, cx: &App) -> Option<Arc<RenderImage>> {
     renderer
         .render_parsed(&drawing, SvgSize::Size(size(width, width)))
         .ok()
+}
+
+/// The picture with these pixels, four bytes for each: red, green, blue, and how much of it is
+/// seen. `None` if there are too few.
+pub fn of_pixels(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Arc<RenderImage>> {
+    // GPUI has the colors the other way round
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    let picture = RgbaImage::from_raw(width, height, rgba)?;
+    Some(Arc::new(RenderImage::new([Frame::new(picture)])))
 }
 
 /// Reads the file at `path` again when it is next drawn.

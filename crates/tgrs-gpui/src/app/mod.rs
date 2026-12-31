@@ -4,23 +4,27 @@
 //! needs stays here: focus, scroll state, the
 //! menu's position and decoded images.
 
+mod moving;
+
 use tgrs_i18n::t;
 
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{Arc, mpsc::Receiver},
     time::Duration,
 };
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat,
-    KeyBinding, ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful,
+    Img, KeyBinding, ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful,
     UniformListScrollHandle, Window, div, img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    player::{Spot, Stage, frame_size},
     qr::Qr,
     session::{
         Action, Effects, Input, Part, Session, SessionConfig, SystemClock,
@@ -49,8 +53,12 @@ use tgrs_gpui_ui::{
     molecules::menu,
     tokens::{NightPalette, Size, text_font, text_line},
 };
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::{
+    Notify,
+    mpsc::{UnboundedReceiver, UnboundedSender},
+};
 
+use self::moving::Moving;
 use crate::{
     design,
     screens::{across, context_menu::OpenMenu},
@@ -217,7 +225,13 @@ pub struct TelegramApp {
     qr: Option<(Qr, Arc<Image>)>,
     /// The theme's logo, if it is a drawing.
     logo: Option<Arc<RenderImage>>,
+    /// The stickers and GIFs that move.
+    moving: Stage<Moving>,
+    /// How many pixels of the display one of the window is.
+    scale: f32,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
+    pub(crate) picker_scroll: UniformListScrollHandle,
+    pub(crate) inline_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
     pub(crate) menu: Option<OpenMenu>,
     /// Active drag splitter resize `(panel, side, start_x, start_width)`.
@@ -354,6 +368,18 @@ impl TelegramApp {
         })
         .detach();
 
+        let news = Arc::<Notify>::default();
+        let moving = moving::stage(Arc::clone(&news));
+        cx.spawn(async move |weak, cx| {
+            loop {
+                news.notified().await;
+                if weak.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
         let logo = drawn_logo(&settings.theme, cx);
         let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
         let session = Session::new(store, config, Arc::new(SystemClock));
@@ -373,7 +399,11 @@ impl TelegramApp {
             ctrl_enter_send,
             qr: None,
             logo,
+            moving,
+            scale: window.scale_factor(),
             sidebar_scroll: UniformListScrollHandle::new(),
+            picker_scroll: UniformListScrollHandle::new(),
+            inline_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
             menu: None,
             resizing: None,
@@ -536,6 +566,35 @@ impl TelegramApp {
         let img = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
         self.minithumbnails.insert(base64.to_owned(), img.clone());
         Some(img)
+    }
+
+    /// What `still`, a picture in a box of this `size`, is seen as: the sticker or GIF at
+    /// `moving`, with `pixels` of its own, takes its place once it has a frame. Nothing if there
+    /// is neither.
+    pub(crate) fn moving(
+        &self,
+        still: Option<Img>,
+        moving: Option<&Path>,
+        pixels: (i32, i32),
+        size: (f32, f32),
+        covers: bool,
+        spot: Spot,
+    ) -> Option<Img> {
+        let frame = moving.and_then(|path| {
+            let size = frame_size(pixels, size, covers, self.scale);
+            self.moving.play(path, size, spot).screen().frame()
+        });
+        frame.map(img).or(still)
+    }
+
+    /// Stops what moved and isn't seen any more, and lets the rest stand still where nobody
+    /// looks at it.
+    fn see_what_moves(&mut self, window: &Window, cx: &App) {
+        self.scale = window.scale_factor();
+        self.moving.begin();
+        let still = !window.is_window_active() || cx.reduce_motion();
+        self.moving
+            .pause(still || self.session.is_chat_covered(), still);
     }
 
     /// `qr` on its plate, or a plate that waits for it. Its picture is made once.
@@ -723,6 +782,7 @@ impl Render for TelegramApp {
                 .composer
                 .update(cx, |state, cx| state.set_submit_on_enter(!ctrl_enter, cx));
         }
+        self.see_what_moves(window, cx);
         let title = self.session.window_title();
         if self.window_title != title {
             window.set_window_title(&title);
