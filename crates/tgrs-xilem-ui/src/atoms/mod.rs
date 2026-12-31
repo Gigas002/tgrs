@@ -20,6 +20,7 @@ pub mod scrolled;
 pub mod spinner;
 pub mod splitter;
 pub mod status_banner;
+pub mod switch;
 pub mod tab;
 pub mod text_box;
 pub mod unread_bar;

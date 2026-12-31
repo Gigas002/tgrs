@@ -10,6 +10,7 @@ pub mod dialog;
 pub mod menu;
 pub mod modal_box;
 pub mod modal_shell;
+pub mod option_row;
 pub mod photo;
 pub mod steps;
 pub mod strip;

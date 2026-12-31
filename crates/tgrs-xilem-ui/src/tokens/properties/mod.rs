@@ -83,7 +83,7 @@ impl Look {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 24] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 26] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -166,6 +166,18 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 24] {
         (
             "action-row",
             Look::new(AROUND, round).filled([clear, p.surface_hover, p.surface_hover]),
+        ),
+        (
+            "option-row",
+            Look::new([0.0; 2], 0.0).filled([clear, p.surface_elevated, p.surface_elevated]),
+        ),
+        (
+            "round",
+            Look::new([0.0; 2], theme.spacing.pill).filled([
+                clear,
+                p.surface_elevated,
+                p.surface_elevated,
+            ]),
         ),
         (
             "to-down",

@@ -314,6 +314,20 @@ palette! {
     menu_icon = "menu.icon",
     /// The line around a box over the window.
     drawer_border = "drawer.border",
+    /// A line of the main menu, of Settings or of a profile.
+    option_text = "option.text",
+    /// The icon before it.
+    option_icon = "option.icon",
+    /// What explains it.
+    option_hint = "option.hint",
+    /// What it is set to, at its right.
+    option_value = "option.value",
+    /// A switch that is on.
+    option_on = "option.on",
+    /// A switch that is off.
+    option_off = "option.off",
+    /// What is between two kinds of settings.
+    option_divider = "option.divider",
 }
 
 impl Palette {

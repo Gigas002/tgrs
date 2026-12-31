@@ -11,7 +11,7 @@ use tgrs_app::{
             drawer::{DrawerRow, DrawerTab, DrawerTile, DrawerVm, MemberVm, ProfileHeaderVm},
         },
     },
-    theme::panels::Panel,
+    theme::panels::{InfoRows, Panel},
 };
 use tgrs_assets::Icon;
 use tgrs_xilem_ui::{
@@ -48,6 +48,7 @@ use super::{Any, act, fields::text_field, qr};
 use crate::state::AppState;
 
 mod picker;
+mod plain;
 
 #[cfg(test)]
 mod tests;
@@ -313,8 +314,16 @@ fn under_rows(state: &mut AppState, vm: DrawerVm, theme: Theme) -> Vec<Any> {
     parts
 }
 
+/// `vm` as the theme says.
+fn drawer(state: &mut AppState, vm: DrawerVm, theme: Theme) -> Any {
+    match state.settings.theme.panels.info_rows {
+        InfoRows::Plain => plain::plain_drawer(state, vm, theme),
+        InfoRows::Explained => explained_drawer(state, vm, theme),
+    }
+}
+
 /// `vm`, where what a line does is under it.
-fn drawer(state: &mut AppState, mut vm: DrawerVm, theme: Theme) -> Any {
+fn explained_drawer(state: &mut AppState, mut vm: DrawerVm, theme: Theme) -> Any {
     let head = Head {
         title: std::mem::take(&mut vm.title),
         subtitle: std::mem::take(&mut vm.subtitle),

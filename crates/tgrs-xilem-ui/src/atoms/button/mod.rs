@@ -192,6 +192,20 @@ pub(crate) fn link_face(theme: &Theme) -> Face {
     theme.scaled(13.0, 18.0)
 }
 
+/// Width of the button for a QR code.
+pub const QR: f64 = 34.0;
+
+/// The button for a QR code, with the SVG at `path`.
+pub fn qr_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    path: &'static str,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    button(svg_icon(path, theme.palette.option_value, 24.0), on_click)
+        .with_class("round")
+        .dims((Length::px(QR), Length::px(QR)))
+}
+
 /// The size of a [`corner_button`].
 const CORNER: f64 = 38.0;
 
