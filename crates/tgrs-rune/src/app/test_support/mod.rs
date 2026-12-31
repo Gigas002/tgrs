@@ -24,6 +24,7 @@ use tgrs_app::{
     theme::watch::{Change, Watch},
 };
 use tgrs_client::store::Store;
+use tgrs_core::model::MessageEntry;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::TelegramApp;
@@ -124,6 +125,19 @@ impl DemoApp {
         let mut app = Self::new();
         app.click(title);
         app.sent.clear();
+        app
+    }
+
+    /// The app with this `theme`, and `messages` at the end of the open chat.
+    pub(crate) fn showing(theme: &str, messages: Vec<MessageEntry>) -> Self {
+        let mut app = Self::new();
+        let store = &app.runtime.state.session.store;
+        store.open_chat_messages().insert_messages(messages);
+        app.backend_says(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        });
+        app.theme_is(theme);
         app
     }
 

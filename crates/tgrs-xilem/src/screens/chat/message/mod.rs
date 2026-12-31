@@ -46,6 +46,7 @@ use xilem::{
 use super::super::{Any, act, marks};
 use crate::state::AppState;
 
+mod files;
 mod pictures;
 
 #[cfg(test)]
@@ -296,7 +297,14 @@ fn parts(
     } else if !m.album.is_empty() {
         parts.push(album(s, &m.album, width, theme));
     } else if let Some(shown) = &m.media {
-        media(s, m.id, shown, width, theme, &mut parts);
+        if let Some(file) = &shown.file {
+            let under = more_under_media(s, m);
+            let others = [!parts.is_empty(), under];
+            let end = if under { None } else { end.take() };
+            parts.push(files::row(s, m, look, (shown, file), others, end, theme));
+        } else {
+            media(s, m.id, shown, width, theme, &mut parts);
+        }
     }
     if !m.text.text.is_empty() && !m.bare {
         let last = m.code_blocks.is_empty()

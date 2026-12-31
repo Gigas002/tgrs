@@ -46,7 +46,10 @@ use self::{
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
-    view_model::layout::{NarrowPane, PanelLayout},
+    view_model::{
+        layout::{NarrowPane, PanelLayout},
+        message::MediaLook,
+    },
 };
 use crate::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, Panel, ReportRequest},
@@ -55,7 +58,7 @@ use crate::{
     settings::{Media as MediaSettings, SharedSettings},
     theme::{
         Theme,
-        chat::{Amounts, Dates, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses},
+        chat::{Amounts, Dates, Files, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses},
         chat_list::ChatList,
         menus::Menus,
         panels::{InfoProfile, Panel as ThemePanel},
@@ -183,6 +186,8 @@ pub struct SessionConfig {
     pub pictures: MediaPlace,
     /// How long something takes and how large it is: the theme's `[chat] amounts`.
     pub amounts: Amounts,
+    /// What files look like: the theme's `[chat] files`.
+    pub files: Files,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -215,6 +220,8 @@ pub enum Part {
     Pictures,
     /// `[chat] amounts`.
     Amounts,
+    /// `[chat] files`.
+    Files,
     /// `[chat_list]`.
     ChatList,
     /// `[menus]`.
@@ -239,6 +246,7 @@ impl Part {
         Self::Pinned,
         Self::Pictures,
         Self::Amounts,
+        Self::Files,
         Self::ChatList,
         Self::Menus,
         Self::OwnIcons,
@@ -253,6 +261,14 @@ impl SessionConfig {
         self.parts = parts;
         self.follow(theme);
         self
+    }
+
+    /// How messages show the media in them.
+    pub(crate) fn media_look(&self) -> MediaLook {
+        MediaLook {
+            pictures: self.pictures,
+            files: self.files,
+        }
     }
 
     /// Takes from `theme` what is the session's.
@@ -271,6 +287,7 @@ impl SessionConfig {
                 Part::Pinned => self.pinned = theme.chat.pinned,
                 Part::Pictures => self.pictures = theme.chat.media,
                 Part::Amounts => self.amounts = theme.chat.amounts,
+                Part::Files => self.files = theme.chat.files,
                 Part::ChatList => self.chat_list = theme.chat_list,
                 Part::Menus => self.menus = theme.menus,
                 Part::OwnIcons => self.own_icons = theme.icons.own,
@@ -1538,9 +1555,9 @@ impl Session {
                 clicks,
             } => {
                 self.menu = None;
-                let pictures = self.config.pictures;
+                let look = self.config.media_look();
                 self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
-                    let text = crate::session::view_model::message::text_vm(m, pictures).text;
+                    let text = crate::session::view_model::message::text_vm(m, look).text;
                     TextSelection::press(message_id, text, at, clicks)
                 });
             }
@@ -2776,9 +2793,8 @@ impl Session {
                 self.timeline.revealed_spoilers.insert(id);
                 return;
             }
-            let pictures = self.config.pictures;
-            let target =
-                crate::session::view_model::message::body_entity_at_byte(msg, pictures, at);
+            let look = self.config.media_look();
+            let target = crate::session::view_model::message::body_entity_at_byte(msg, look, at);
             if let Some(target) = target {
                 self.activate_entity(target, fx);
             }

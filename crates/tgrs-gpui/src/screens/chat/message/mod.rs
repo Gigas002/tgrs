@@ -23,7 +23,7 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::{Avatar, Face as Picture, avatar},
         button::{ButtonKind, icon, text_button},
-        label::line,
+        label::{line, width_of},
         message_time::{message_time, time_at_end},
         picture::cover,
         reaction::{Reaction, reaction, reaction_chip},
@@ -37,6 +37,7 @@ use tgrs_i18n::t;
 use super::super::marks;
 use crate::app::TelegramApp;
 
+mod files;
 mod pictures;
 
 /// Corners of what is in a bubble.
@@ -175,7 +176,7 @@ impl TelegramApp {
             let shown = face.map(|face| avatar(face, Size::message_avatar().into()));
             div().w(column).flex_shrink_0().children(shown)
         });
-        let parts = self.message_parts(m, &look, pictures, cx);
+        let parts = self.message_parts(m, &look, pictures, window, cx);
         div()
             .w_full()
             .pl(if m.outgoing { far } else { near })
@@ -236,6 +237,7 @@ impl TelegramApp {
         m: &MessageVm,
         look: &Bubble,
         pictures: Option<Place>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
@@ -274,7 +276,19 @@ impl TelegramApp {
         } else if !m.album.is_empty() {
             parts.push(self.album(&m.album, look.content_width(), cx));
         } else if let Some(media) = &m.media {
-            self.media(m.id, media, &mut parts, cx);
+            if let Some(shown) = &media.file {
+                let others = [!parts.is_empty(), self.has_more_under_media(m)];
+                let end = if others[1] { None } else { end.take() };
+                let end = end.map(|end| {
+                    let time = time_at_end(m.time.clone(), marks(m.read)).element;
+                    let width = width_of(time, window, cx) - end.out.x;
+                    (end, width)
+                });
+                let file = self.file(m, look, (media, shown), others, end, cx);
+                parts.push(file.into_any_element());
+            } else {
+                self.media(m.id, media, &mut parts, cx);
+            }
         }
         if !m.text.text.is_empty() && !m.bare {
             let last = m.code_blocks.is_empty()

@@ -1,0 +1,79 @@
+use tgrs_app::bridge::BackendCommand;
+use tgrs_client::model::{Media, MediaFile, MediaKind, MessageEntry, Sound, TdMessageSender};
+use xilem::masonry::kurbo::Rect;
+
+use crate::test_support::Window;
+
+const TDESKTOP: &str = "base = 'tdesktop'";
+/// The left edge of a bubble with it, and the bottom of the last one.
+const CORNER: (f64, f64) = (316.0, 800.0 - 46.0 - 8.0 - 2.0);
+
+fn sent(media: Media) -> MessageEntry {
+    let file = MediaFile {
+        id: 90,
+        size: 1_300_000,
+        ..media.file
+    };
+    let media = Media { file, ..media };
+    MessageEntry::with_media(90, TdMessageSender::User(101), media, 1_797_314_300)
+}
+
+fn document(name: &str) -> MessageEntry {
+    sent(Media {
+        kind: MediaKind::Document,
+        file_name: name.to_owned(),
+        ..Media::default()
+    })
+}
+
+/// The numbers are those of `msgFileLayout`, `msgPadding` and `msgMargin` in `chat.style`.
+#[test]
+fn a_file_is_a_circle_with_its_name_and_its_size() {
+    let mut window = Window::showing(TDESKTOP, document("report.pdf"));
+    let (left, bottom) = CORNER;
+    // 12 from the edge of a bubble 268 wide, whose padding is 11
+    let row = window.as_wide_as(268.0 - 12.0 - 11.0).unwrap();
+    assert_eq!((row.x0, row.y0), (left + 12.0, bottom - 8.0 - 44.0));
+    let place = |text: &str| window.place(text).unwrap();
+    let (name, size) = (place("report.pdf"), place("1.2 MB"));
+    assert_eq!((name.x0, name.y0), (left + 67.0, row.y0 + 4.0));
+    assert_eq!((size.x0, size.y0), (left + 67.0, row.y0 + 26.0));
+    // msgDateDelta further than what else is in the bubble
+    let texts = window.texts();
+    let at_bottom = |at: &Rect| at.y1 == bottom - 8.0 + 5.0;
+    let time = texts.iter().find(|(_, at)| at_bottom(at));
+    let (_, time) = time.unwrap_or_else(|| panic!("{texts:?}"));
+    assert_eq!(time.x1, row.x1 + 2.0);
+    window.clicks("report.pdf");
+    let asked = window.asked();
+    let opens = |command: &BackendCommand| matches!(command, BackendCommand::OpenMedia(_));
+    assert!(asked.iter().any(opens), "{asked:?}");
+
+    let window = Window::showing("", document("report.pdf"));
+    assert!(window.place("📄 report.pdf (1.2 MiB)").is_some());
+}
+
+#[test]
+fn a_long_name_takes_all_of_the_bubble() {
+    let name = "a name of a file ".repeat(9) + "that ends.pdf";
+    let window = Window::showing(TDESKTOP, document(&name));
+    // msgMaxWidth without msgPadding
+    let row = window.as_wide_as(430.0 - 23.0).unwrap();
+    let name = window.place(&name).unwrap();
+    assert_eq!((name.x0, name.x1), (row.x0 + 55.0, row.x1));
+}
+
+#[test]
+fn a_voice_message_is_as_wide_as_its_bars() {
+    let voice = sent(Media {
+        kind: MediaKind::Voice,
+        duration_secs: 12,
+        sound: Sound::voice(&[0x5a; 63]).known(),
+        ..Media::default()
+    });
+    let window = Window::showing(TDESKTOP, voice);
+    // 100 bars, 2 and 1 after each but the last, beside 44 + 11
+    let row = window.as_wide_as(55.0 + 299.0).unwrap();
+    let note = window.place("00:12, 1.2 MB").unwrap();
+    assert_eq!((note.x0, note.y0), (row.x0 + 55.0, row.y0 + 26.0));
+}

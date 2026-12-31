@@ -1,11 +1,12 @@
 //! The open chat: header or selection bar, pinned strip, the timeline and its messages,
 //! drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
+mod files;
 mod pictures;
 
 use std::borrow::Cow;
 
-use rune::{Color, Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
+use rune::{Color, Drag, El, GrowthSpec, Image, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     bridge::BackendCommand,
     session::{
@@ -424,7 +425,13 @@ impl TelegramApp {
         } else if !m.album.is_empty() {
             self.album(&m.album, width, &mut parts);
         } else if let Some(media) = &m.media {
-            self.media(m.id, media, width, &mut parts);
+            if let Some(shown) = &media.file {
+                let others = [!parts.is_empty(), self.has_more_under_media(m)];
+                let end = if others[1] { None } else { end.take() };
+                parts.push(self.file(m, look, (media, shown), others, end));
+            } else {
+                self.media(m.id, media, width, &mut parts);
+            }
         }
         if !m.text.text.is_empty() && !m.bare {
             #[cfg(feature = "bot-keyboards")]
@@ -540,12 +547,8 @@ impl TelegramApp {
 
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {
         let open = Action::Message(MessageOp::OpenMedia, message_id);
-        let image = match (&media.image, &media.minithumbnail) {
-            (Some(path), _) => self.picture(path, media.size.0.max(media.size.1)),
-            (None, Some(base64)) => self.minithumbnail(message_id, base64),
-            (None, None) => None,
-        };
-        if let Some(image) = image {
+        let largest = media.size.0.max(media.size.1);
+        if let Some(image) = self.small_picture(message_id, media, largest) {
             let scale = if media.size.0 > 0.0 {
                 (width.max(1.0) / media.size.0).min(1.0)
             } else {
@@ -579,6 +582,15 @@ impl TelegramApp {
                     .hover_fill(P::surface_hover())
                     .on_press(run(open)),
             );
+        }
+    }
+
+    /// The picture that is there before `media` is, to be drawn `size` large at most.
+    fn small_picture(&self, message_id: i64, media: &MediaVm, size: f32) -> Option<Image> {
+        match (&media.image, &media.minithumbnail) {
+            (Some(path), _) => self.picture(path, size),
+            (None, Some(base64)) => self.minithumbnail(message_id, base64),
+            (None, None) => None,
         }
     }
 

@@ -1,6 +1,6 @@
 //! Text in one line, cut where there is no more space, which Masonry's label can't.
 
-use std::{any::TypeId, marker::PhantomData};
+use std::{any::TypeId, collections::VecDeque, marker::PhantomData, ops::Range};
 
 use xilem::{
     Color, FontWeight, Pod, ViewCtx, WidgetView,
@@ -53,10 +53,20 @@ impl Part {
 
 type Contexts<'a> = (&'a mut FontContext, &'a mut LayoutContext<BrushIndex>);
 
+/// What is left out of a text that is too long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cut {
+    /// Its end.
+    End,
+    /// What is between its beginning and its end.
+    Middle,
+}
+
 /// Widget of [`line`].
 pub struct LineWidget {
     parts: Vec<Part>,
     face: Face,
+    leaves_out: Cut,
     whole: Option<Layout<BrushIndex>>,
     /// What is seen of it where not all of it is, and how wide that may be.
     cut: Option<(f32, Layout<BrushIndex>)>,
@@ -67,6 +77,7 @@ impl LineWidget {
         Self {
             parts,
             face,
+            leaves_out: Cut::End,
             whole: None,
             cut: None,
         }
@@ -81,15 +92,18 @@ impl LineWidget {
         (self.whole, self.cut) = (None, None);
     }
 
-    /// The text in a line, or its first `end` bytes and what stands for the rest.
-    fn shape(&self, (fonts, context): Contexts<'_>, end: Option<usize>) -> Layout<BrushIndex> {
+    /// The text in a line, or what is before and after the bytes `out` of it and what stands for
+    /// those.
+    fn shape(
+        &self,
+        (fonts, context): Contexts<'_>,
+        out: Option<Range<usize>>,
+    ) -> Layout<BrushIndex> {
         let mut words = self.words();
-        words.truncate(end.unwrap_or(words.len()));
         let mut seen = words.len();
-        if end.is_some() {
-            seen = words.trim_end().len();
-            words.truncate(seen);
-            words.push_str(REST);
+        if let Some(out) = out {
+            seen = words[..out.start].trim_end().len();
+            words.replace_range(seen..out.end, REST);
         }
         let mut builder = context.ranged_builder(fonts, &words, 1.0, true);
         let face = self.face;
@@ -102,7 +116,7 @@ impl LineWidget {
         let mut from = 0;
         for (at, part) in self.parts.iter().enumerate() {
             let to = from + part.words.len();
-            // What stands for the rest looks as what is before it
+            // What stands for the rest looks as what is before it, and so does what is after that
             let to = if to < seen { to } else { words.len() };
             if part.strong {
                 builder.push(StyleProperty::FontWeight(FontWeight::SEMI_BOLD), from..to);
@@ -137,21 +151,39 @@ impl LineWidget {
         if self.cut.as_ref().is_some_and(|(of, _)| *of == width) {
             return;
         }
-        let mut room = width - self.shape((fonts, context), Some(0)).width();
-        let mut end = 0;
+        let all = 0..self.words().len();
+        let mut room = width - self.shape((fonts, context), Some(all.clone())).width();
+        let leaves_out = self.leaves_out;
         let whole = self.whole((fonts, context));
-        'all: for line in whole.lines() {
-            for run in line.runs() {
-                for cluster in run.clusters() {
-                    room -= cluster.advance();
-                    if room < 0.0 {
-                        break 'all;
-                    }
-                    end = cluster.text_range().end;
-                }
+        let runs = whole.lines().flat_map(|line| line.runs());
+        let clusters = runs.flat_map(|run| run.clusters());
+        let mut clusters: VecDeque<_> = clusters
+            .map(|cluster| (cluster.text_range(), cluster.advance()))
+            .collect();
+        let mut out = all;
+        let mut from_end = false;
+        loop {
+            let next = if from_end {
+                clusters.pop_back()
+            } else {
+                clusters.pop_front()
+            };
+            let Some((letter, wide)) = next else {
+                break;
+            };
+            room -= wide;
+            if room < 0.0 {
+                break;
             }
+            if from_end {
+                out.end = letter.start;
+            } else {
+                out.start = letter.end;
+            }
+            // As many from its end as from its beginning
+            from_end = leaves_out == Cut::Middle && !from_end;
         }
-        self.cut = Some((width, self.shape((fonts, context), Some(end))));
+        self.cut = Some((width, self.shape((fonts, context), Some(out))));
     }
 }
 
@@ -240,6 +272,7 @@ impl Widget for LineWidget {
 struct LineView<State> {
     parts: Vec<Part>,
     face: Face,
+    leaves_out: Cut,
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -251,6 +284,7 @@ pub fn line_of<State: 'static>(
     LineView {
         parts,
         face,
+        leaves_out: Cut::End,
         phantom: PhantomData,
     }
 }
@@ -264,6 +298,21 @@ pub fn line<State: 'static>(
     line_of(vec![Part::new(words, color)], face)
 }
 
+/// `words` in one line, with "…" in the middle of them where there is no more space: what a
+/// file is called ends with what it is.
+pub fn line_with_end<State: 'static>(
+    words: &str,
+    face: Face,
+    color: Color,
+) -> impl WidgetView<State> + use<State> {
+    LineView {
+        parts: vec![Part::new(words, color)],
+        face,
+        leaves_out: Cut::Middle,
+        phantom: PhantomData,
+    }
+}
+
 impl<State: 'static> ViewMarker for LineView<State> {}
 
 impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for LineView<State> {
@@ -271,7 +320,8 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for LineView<
     type ViewState = ();
 
     fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
-        let widget = LineWidget::new(self.parts.clone(), self.face);
+        let mut widget = LineWidget::new(self.parts.clone(), self.face);
+        widget.leaves_out = self.leaves_out;
         (ctx.create_pod(widget), ())
     }
 
@@ -283,15 +333,17 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for LineView<
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
-        if self.parts == prev.parts && self.face == prev.face {
+        if self.parts == prev.parts && (self.face, self.leaves_out) == (prev.face, prev.leaves_out)
+        {
             return;
         }
         let other = |(new, old): (&Part, &Part)| new.words != old.words || new.strong != old.strong;
-        let is_other = self.face != prev.face
+        let is_other = (self.face, self.leaves_out) != (prev.face, prev.leaves_out)
             || self.parts.len() != prev.parts.len()
             || self.parts.iter().zip(&prev.parts).any(other);
         element.widget.parts.clone_from(&self.parts);
         element.widget.face = self.face;
+        element.widget.leaves_out = self.leaves_out;
         if is_other {
             element.widget.forget();
             element.ctx.request_layout();

@@ -108,6 +108,8 @@ icons! {
     Down = "down",
     /// Downloading.
     Download = "download",
+    /// A [`Self::Download`] that is only an arrow, for a circle.
+    DownloadArrow = "download_arrow",
     /// Edit.
     Edit = "edit",
     /// A filled pencil.
@@ -124,6 +126,8 @@ icons! {
     EyeOff = "eye_off",
     /// A file.
     File = "file",
+    /// A [`Self::File`] without a line around it.
+    FileFilled = "file_filled",
     /// A folder of files.
     Folder = "folder",
     /// All chats.

@@ -50,7 +50,21 @@ pub struct Chat {
     pub pinned: PinnedStrip,
     /// How long something takes and how large it is.
     pub amounts: Amounts,
+    /// What files, songs and voice messages look like.
+    pub files: Files,
 }
+
+/// What files, songs and voice messages look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Files {
+    /// A strip with a button, and what they are among the text.
+    #[default]
+    Strip,
+    /// A circle with an icon, and beside it what they are called and how large they are.
+    Circle,
+}
+
+const FILES: [(&str, Files); 2] = [("strip", Files::Strip), ("circle", Files::Circle)];
 
 /// How long something takes and how large it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -291,6 +305,7 @@ impl Default for Chat {
             reactions: Reactions::default(),
             pinned: PinnedStrip::default(),
             amounts: Amounts::default(),
+            files: Files::default(),
         }
     }
 }
@@ -367,6 +382,9 @@ impl Chat {
                 "amounts" => {
                     let amounts = reader.choice(&entry, value, &AMOUNTS);
                     self.amounts = amounts.unwrap_or(self.amounts);
+                }
+                "files" => {
+                    self.files = reader.choice(&entry, value, &FILES).unwrap_or(self.files);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

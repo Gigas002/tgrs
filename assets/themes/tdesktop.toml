@@ -38,6 +38,12 @@
 "field.cellLine" = "#24303d"          # windowBgRipple
 "field.error" = "#ef5959"             # activeLineFgError
 "field.lineActive" = "#6396cb"        # activeLineFg
+"file.inBg" = "#3f96d0"               # msgFileInBg
+"file.inPress" = "#6ab2f2"            # msgFileThumbLinkInFg
+"file.inWave" = "#3a4d61"             # msgWaveformInInactive
+"file.outBg" = "#4c9ce2"              # msgFileOutBg
+"file.outPress" = "#6c9ecf"           # msgFileThumbLinkOutFg
+"file.outWave" = "#4b7fb3"            # msgWaveformOutInactive
 "folder.activeBg" = "#25303e"         # sideBarBgActive
 "folder.activeIcon" = "#5eb5f7"       # sideBarIconFgActive
 "folder.badge" = "#5eb5f7"            # sideBarBadgeBg
@@ -301,6 +307,7 @@ pinned = "parts"                      # Ui::MessageBar
 media = "edges"                       # Message::draw
 media_max_width = 430                 # maxMediaSize
 amounts = "long"                      # Ui::FormatDurationAndSizeText
+files = "circle"                      # Document::draw
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

@@ -1,4 +1,4 @@
-use tgrs_app::bridge::{BackendCommand, BackendEvent};
+use tgrs_app::bridge::BackendCommand;
 use tgrs_client::model::{
     Media, MediaFile, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
 };
@@ -49,22 +49,6 @@ fn picture(kind: MediaKind, sender: i64, caption: &str) -> MessageEntry {
     )
 }
 
-/// The window with this theme, and `message` at the end of Alice's chat.
-fn showing(theme: &str, message: MessageEntry) -> Window {
-    let mut window = Window::with_chats();
-    window.theme_is(theme);
-    window.clicks("Alice");
-    window.has_no_backend();
-    let store = &window.state.session.store;
-    store.open_chat_messages().insert_messages(vec![message]);
-    window.act(Action::Backend(BackendEvent::StoreUpdated {
-        sidebar: false,
-        timeline: true,
-    }));
-    window.asked();
-    window
-}
-
 const ALICE: i64 = 101;
 const ME: i64 = 1;
 const EDGES: &str = "base = 'tdesktop'";
@@ -77,7 +61,7 @@ const BOTTOM: f64 = 800.0 - 46.0 - 8.0 - 2.0;
 #[test]
 fn a_picture_alone_is_all_of_its_bubble() {
     let photo = picture(MediaKind::Photo, ALICE, "");
-    let mut window = showing(EDGES, photo.clone());
+    let mut window = Window::showing(EDGES, photo.clone());
     // maxMediaSize wide, beside msgMargin
     let place = window.as_wide_as(430.0).unwrap();
     let left = LEFT + 16.0;
@@ -90,14 +74,14 @@ fn a_picture_alone_is_all_of_its_bubble() {
     assert!(asked.iter().any(opens), "{asked:?}");
 
     // It was a picture with space around it, and what it is
-    let window = showing("", photo);
+    let window = Window::showing("", photo);
     let mut texts = window.texts().into_iter();
     assert!(texts.any(|(says, at)| says.contains("📷 Photo") && at.x0 > 320.0));
 }
 
 #[test]
 fn a_caption_stands_under_its_picture_in_a_bubble_as_wide() {
-    let window = showing(EDGES, picture(MediaKind::Photo, ME, "A caption"));
+    let window = Window::showing(EDGES, picture(MediaKind::Photo, ME, "A caption"));
     let bubble = window.as_wide_as(430.0).unwrap();
     assert_eq!((bubble.x1, bubble.y1), (1280.0 - 16.0, BOTTOM));
     let mut texts = window.texts().into_iter();
@@ -114,7 +98,7 @@ fn a_caption_stands_under_its_picture_in_a_bubble_as_wide() {
 
 #[test]
 fn a_video_has_its_length_on_it() {
-    let window = showing(EDGES, picture(MediaKind::Video, ALICE, ""));
+    let window = Window::showing(EDGES, picture(MediaKind::Video, ALICE, ""));
     let video = window.as_wide_as(430.0).unwrap();
     // msgDateImgDelta and msgDateImgPadding
     let length = window.place("01:12, 2.0 KB").unwrap();

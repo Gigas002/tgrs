@@ -1,4 +1,4 @@
-use tgrs_app::bridge::{BackendCommand, BackendEvent};
+use tgrs_app::bridge::BackendCommand;
 use tgrs_core::model::{
     Media, MediaFile, MediaKind, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
 };
@@ -47,19 +47,6 @@ fn picture(id: i64, kind: MediaKind, sender: i64, caption: &str) -> MessageEntry
     )
 }
 
-/// The app with this theme, and `messages` at the end of the open chat.
-fn showing(theme: &str, messages: Vec<MessageEntry>) -> DemoApp {
-    let mut app = DemoApp::new();
-    let store = &app.runtime.state.session.store;
-    store.open_chat_messages().insert_messages(messages);
-    app.backend_says(BackendEvent::StoreUpdated {
-        sidebar: false,
-        timeline: true,
-    });
-    app.theme_is(theme);
-    app
-}
-
 const ALICE: i64 = 101;
 const ME: i64 = 1;
 const EDGES: &str = "base = 'tdesktop'";
@@ -73,7 +60,7 @@ fn keys(app: &DemoApp, key: &str) -> usize {
 #[test]
 fn a_picture_alone_is_all_of_its_bubble() {
     let photo = picture(90, MediaKind::Photo, ALICE, "");
-    let mut app = showing(EDGES, vec![photo.clone()]);
+    let mut app = DemoApp::showing(EDGES, vec![photo.clone()]);
     let [x, y, width, height] = app.rect_of("picture-90");
     let [_, top, _, below] = app.rect_of("message90");
     // maxMediaSize wide, beside msgMargin
@@ -88,7 +75,7 @@ fn a_picture_alone_is_all_of_its_bubble() {
     assert!(asked.iter().any(opens), "{asked:?}");
 
     // It was a picture with space around it, and what it is
-    let app = showing("", vec![photo]);
+    let app = DemoApp::showing("", vec![photo]);
     assert_eq!(keys(&app, "picture-90"), 0);
     app.shows(&["📷 Photo"]);
 }
@@ -96,7 +83,7 @@ fn a_picture_alone_is_all_of_its_bubble() {
 #[test]
 fn a_caption_stands_under_its_picture_in_a_bubble_as_wide() {
     let caption = "A caption";
-    let app = showing(EDGES, vec![picture(90, MediaKind::Photo, ME, caption)]);
+    let app = DemoApp::showing(EDGES, vec![picture(90, MediaKind::Photo, ME, caption)]);
     let [x, y, width, height] = app.rect_of("picture-90");
     let [_, top, ..] = app.rect_of("message90");
     let text = app.rect(caption);
@@ -111,7 +98,7 @@ fn a_caption_stands_under_its_picture_in_a_bubble_as_wide() {
 
 #[test]
 fn a_video_has_a_button_and_its_length_on_it() {
-    let app = showing(EDGES, vec![picture(90, MediaKind::Video, ALICE, "")]);
+    let app = DemoApp::showing(EDGES, vec![picture(90, MediaKind::Video, ALICE, "")]);
     let [x, y, ..] = app.rect_of("picture-90");
     // msgDateImgDelta and msgDateImgPadding
     let length = app.rect("01:12, 2.0 KB");
@@ -121,7 +108,7 @@ fn a_video_has_a_button_and_its_length_on_it() {
 #[test]
 fn an_album_is_as_wide_as_a_picture() {
     let one = |id| picture(id, MediaKind::Photo, ALICE, "").with_media_album_id(Some(5));
-    let app = showing(EDGES, vec![one(90), one(91), one(92)]);
+    let app = DemoApp::showing(EDGES, vec![one(90), one(91), one(92)]);
     let left = app.rect_of("header")[0] + 16.0;
     let [first, second, third] = [90, 91, 92].map(|id| app.rect_of(&format!("picture-{id}")));
     assert_eq!(first[0], left);

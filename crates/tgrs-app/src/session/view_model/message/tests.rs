@@ -98,15 +98,15 @@ fn text_runs_cover_styled_spans() {
         Vec::new(),
         true,
     );
-    let t = text_vm(&msg, MediaPlace::Inside);
+    let t = text_vm(&msg, MediaLook::default());
     assert_eq!(t.text, "a bold\nx");
     assert_eq!(t.runs.len(), 1);
     assert_eq!(&t.text[t.runs[0].range.clone()], "bold");
 }
 
-/// Regression: `📷 Photo` stood under each picture.
+/// Regression: `📷 Photo` stood under each picture, and `🎵 Audio` under the name of each song.
 #[test]
-fn a_picture_from_edge_to_edge_does_not_say_what_it_is() {
+fn a_theme_leaves_out_what_a_picture_is() {
     let link = TextSpan {
         style: TextStyle::MENTION,
         target: Some(tgrs_core::model::EntityTarget::Mention("alice".into())),
@@ -138,15 +138,55 @@ fn a_picture_from_edge_to_edge_does_not_say_what_it_is() {
         message.set_parsed_content(content, MessageContentType::Media(media), None);
         message
     };
-    let says = |kind, pictures| text_vm(&of(kind), pictures).text;
-    let photo = MediaKind::Photo;
-    assert_eq!(says(photo, MediaPlace::Edges), "@alice");
-    assert_eq!(says(photo, MediaPlace::Inside), "📷 Photo\n@alice");
-    let song = says(MediaKind::Audio, MediaPlace::Edges);
-    assert!(song.ends_with("\n@alice"), "{song}");
+    let look = |pictures, files| MediaLook { pictures, files };
+    let usual = MediaLook::default();
+    let edges = look(MediaPlace::Edges, Files::Strip);
+    let circle = look(MediaPlace::Inside, Files::Circle);
+    let says = |kind, look| text_vm(&of(kind), look).text;
+    let (photo, song) = (MediaKind::Photo, MediaKind::Audio);
+    assert_eq!(says(photo, edges), "@alice");
+    assert_eq!(says(photo, usual), "📷 Photo\n@alice");
+    assert_eq!(says(photo, circle), "📷 Photo\n@alice");
+    assert_eq!(says(song, edges), "🎵 Audio\n@alice");
+    assert_eq!(says(song, circle), "@alice");
     // What is clicked on is counted in the same text
-    let at = |pictures, at| body_entity_at_byte(&of(photo), pictures, at).is_some();
-    assert!(at(MediaPlace::Edges, 0) && !at(MediaPlace::Inside, 0));
+    let at = |look, at| body_entity_at_byte(&of(photo), look, at).is_some();
+    assert!(at(edges, 0) && !at(usual, 0));
+}
+
+/// A video is a row with a circle only where it isn't a picture from edge to edge.
+#[test]
+fn a_theme_makes_files_a_circle_with_their_name() {
+    let mut h = Harness::new();
+    let mut shown = |kind, pictures, files| {
+        h.session.config.pictures = pictures;
+        h.session.config.files = files;
+        let media = Media {
+            kind,
+            ..Media::default()
+        };
+        let msg = MessageEntry::with_media(1, TdMessageSender::User(2), media, 0);
+        let vm = h.session.message_vm(&msg, false, true, false);
+        let media = vm.media.unwrap();
+        (media.file.is_some(), media.file_label.is_some())
+    };
+    let (inside, edges) = (MediaPlace::Inside, MediaPlace::Edges);
+    assert_eq!(
+        shown(MediaKind::Document, inside, Files::Strip),
+        (false, true)
+    );
+    for kind in [MediaKind::Document, MediaKind::Audio, MediaKind::Voice] {
+        assert_eq!(shown(kind, edges, Files::Circle), (true, false));
+    }
+    assert_eq!(
+        shown(MediaKind::Video, inside, Files::Circle),
+        (true, false)
+    );
+    assert_eq!(shown(MediaKind::Video, edges, Files::Circle), (false, true));
+    assert_eq!(
+        shown(MediaKind::Photo, inside, Files::Circle),
+        (false, true)
+    );
 }
 
 #[test]

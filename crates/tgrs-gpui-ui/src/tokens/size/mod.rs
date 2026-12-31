@@ -311,6 +311,26 @@ sizes! {
     picture_time_x = "picture.timePaddingX",
     /// Over and under it.
     picture_time_y = "picture.timePaddingY",
+    /// The circle of a file.
+    file_size = "file.size",
+    /// The picture of a document in its place.
+    file_picture = "file.picture",
+    /// The icon in the circle.
+    file_icon = "file.icon",
+    /// At the left of a file.
+    file_indent = "file.indent",
+    /// Between the circle and what is beside it.
+    file_gap = "file.gap",
+    /// How much lower than the circle the name of a file begins.
+    file_text_top = "file.textTop",
+    /// Between that name and the size.
+    file_line_gap = "file.lineGap",
+    /// Over a file under something else.
+    file_top = "file.marginTop",
+    /// Under a file with something else under it.
+    file_bottom = "file.marginBottom",
+    /// The least width of what is in a message with a file.
+    file_min_width = "file.minWidth",
     /// The narrowest menu.
     menu_min_width = "menu.minWidth",
     /// Between the sides of a menu and its entries.

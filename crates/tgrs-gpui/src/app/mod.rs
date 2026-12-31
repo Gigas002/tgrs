@@ -124,6 +124,7 @@ const PARTS: &[Part] = &[
     Part::SenderNames,
     Part::Pictures,
     Part::Amounts,
+    Part::Files,
     Part::Menus,
     Part::Profile,
     Part::ProfileIds,

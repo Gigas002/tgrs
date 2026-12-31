@@ -1,20 +1,22 @@
 //! One message of the timeline as drawn: the sender, the reply and forward headers, the
 //! media, the formatted text, the link card, reactions and the time line.
 
+pub mod file;
 pub mod picture;
 
 use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::{
-    model::{MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle},
+    model::{Media, MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle},
     syntax::{SyntaxSpan, highlight_code},
 };
 
+use self::file::FileVm;
 use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
-    theme::chat::{MediaPlace, SenderNames},
+    theme::chat::{Files, MediaPlace, SenderNames},
 };
 
 /// Characters of a replied-to message shown in the reply header.
@@ -76,8 +78,31 @@ pub struct MediaVm {
     pub is_sticker: bool,
     /// `Photo · name.jpg (1.2 MB)`, when the media shows as a file row instead of a picture.
     pub file_label: Option<String>,
+    /// The same as a circle with its name, where the theme asks for that.
+    pub file: Option<FileVm>,
     /// A click opens it with the default application (anything but stickers and GIFs).
     pub opens_externally: bool,
+}
+
+/// How messages show the media in them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MediaLook {
+    /// Where pictures are.
+    pub pictures: MediaPlace,
+    /// What files look like.
+    pub files: Files,
+}
+
+impl MediaLook {
+    /// A picture of this `kind` goes from one edge of a bubble to the other.
+    fn is_wide(self, kind: MediaKind) -> bool {
+        self.pictures == MediaPlace::Edges && is_picture(kind)
+    }
+
+    /// Media of this `kind` is a circle with its name.
+    fn is_row(self, kind: MediaKind) -> bool {
+        !self.is_wide(kind) && file::is_row(kind, self.files)
+    }
 }
 
 /// Media of this kind is something to look at: a photo, a video or an animation.
@@ -375,14 +400,15 @@ fn is_extracted_block(span: &tgrs_core::model::TextSpan) -> bool {
 
 /// Visits the non-extracted lines and spans of `msg` in the exact layout order
 /// produced by [`text_vm`], passing `None` for line breaks and `Some(span)` for spans.
-/// The first line of media tells its kind, which a picture from edge to edge doesn't need.
+/// The first line of media tells its kind, which neither a picture from edge to edge nor a circle
+/// with its name needs.
 fn visit_body_spans(
     msg: &MessageEntry,
-    pictures: MediaPlace,
+    look: MediaLook,
     mut visit: impl FnMut(Option<&tgrs_core::model::TextSpan>),
 ) {
-    let is_picture = msg.media().is_some_and(|media| is_picture(media.kind));
-    let kind = usize::from(is_picture && pictures == MediaPlace::Edges);
+    let tells = |media: &Media| look.is_wide(media.kind) || look.is_row(media.kind);
+    let kind = usize::from(msg.media().is_some_and(tells));
     let mut emitted_line = false;
     for line in msg.content().iter().skip(kind) {
         let had_extracted = line.iter().any(is_extracted_block);
@@ -409,10 +435,10 @@ fn visit_body_spans(
 
 /// A message's body lines joined with `\n`, with styled stretches, omitting
 /// fenced code blocks and expandable blockquotes that render as dedicated cards.
-pub fn text_vm(msg: &MessageEntry, pictures: MediaPlace) -> TextVm {
+pub fn text_vm(msg: &MessageEntry, look: MediaLook) -> TextVm {
     let mut text = String::new();
     let mut runs = Vec::new();
-    visit_body_spans(msg, pictures, |item| match item {
+    visit_body_spans(msg, look, |item| match item {
         None => text.push('\n'),
         Some(span) => {
             let start = text.len();
@@ -431,12 +457,12 @@ pub fn text_vm(msg: &MessageEntry, pictures: MediaPlace) -> TextVm {
 /// Returns the interactive entity at `byte_offset` within [`text_vm`]'s body text.
 pub fn body_entity_at_byte(
     msg: &MessageEntry,
-    pictures: MediaPlace,
+    look: MediaLook,
     byte_offset: usize,
 ) -> Option<tgrs_core::model::EntityTarget> {
     let mut cursor = 0usize;
     let mut found = None;
-    visit_body_spans(msg, pictures, |item| match item {
+    visit_body_spans(msg, look, |item| match item {
         None => cursor += 1,
         Some(span) => {
             let end = cursor + span.text.len();
@@ -466,6 +492,7 @@ impl Session {
             let has_visual = image.is_some() || minithumbnail.is_some();
             let shows_picture =
                 has_visual && (is_sticker || is_animation || m.kind == MediaKind::Photo);
+            let is_row = self.config.media_look().is_row(m.kind);
             MediaVm {
                 kind: m.kind,
                 image,
@@ -481,7 +508,8 @@ impl Session {
                     }
                 }),
                 is_sticker,
-                file_label: (!shows_picture).then(|| {
+                file: is_row.then(|| FileVm::new(m, has_visual, written)),
+                file_label: (!shows_picture && !is_row).then(|| {
                     format!(
                         "{} · {} ({})",
                         m.kind.label(),
@@ -690,7 +718,7 @@ impl Session {
             text: if bare {
                 TextVm::default()
             } else {
-                text_vm(msg, self.config.pictures)
+                text_vm(msg, self.config.media_look())
             },
             code_blocks: if bare {
                 Vec::new()

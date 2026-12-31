@@ -18,7 +18,7 @@ use tgrs_app::{
     settings::{SharedCliOverrides, SharedSettings},
     theme::watch::Watch,
 };
-use tgrs_client::store::Store;
+use tgrs_client::{model::MessageEntry, store::Store};
 use tgrs_xilem_ui::{
     atoms::{line::LineWidget, message_text::MessageTextWidget},
     icons::DrawingWidget,
@@ -111,6 +111,22 @@ impl Window {
             events,
         });
         window.settle();
+        window
+    }
+
+    /// The window with this theme, and `message` at the end of Alice's chat.
+    pub(crate) fn showing(theme: &str, message: MessageEntry) -> Self {
+        let mut window = Self::with_chats();
+        window.theme_is(theme);
+        window.clicks("Alice");
+        window.has_no_backend();
+        let store = &window.state.session.store;
+        store.open_chat_messages().insert_messages(vec![message]);
+        window.act(Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        }));
+        window.asked();
         window
     }
 

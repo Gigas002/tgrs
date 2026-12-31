@@ -300,6 +300,20 @@ palette! {
     picture_time_bg = "picture.timeBg",
     /// That time and that button.
     picture_time = "picture.timeText",
+    /// The circle of a file in an incoming message.
+    file_in = "file.inBg",
+    /// The same in an outgoing message.
+    file_out = "file.outBg",
+    /// The icon in such a circle.
+    file_icon = "file.icon",
+    /// What a press on an incoming document with a picture does.
+    file_in_press = "file.inPress",
+    /// The same of an outgoing one.
+    file_out_press = "file.outPress",
+    /// The waveform of an incoming voice message.
+    file_in_wave = "file.inWave",
+    /// That of an outgoing one.
+    file_out_wave = "file.outWave",
     /// The icons in a menu; as the text if transparent.
     menu_icon = "menu.icon",
     /// The line around a box over the window.

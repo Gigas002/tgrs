@@ -4,6 +4,7 @@ pub mod bubble;
 pub mod cells;
 pub mod cover;
 pub mod dialog;
+pub mod file;
 pub mod menu;
 pub mod option_row;
 pub mod photo;
