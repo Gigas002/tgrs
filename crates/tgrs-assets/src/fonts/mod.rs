@@ -1,6 +1,6 @@
 //! The fonts of the system that the settings name. Names may be generic, as in CSS:
 //! `sans-serif`, `monospace` and `emoji` are what the system has for them. A character none
-//! of them has is drawn with any other font of the system if [`SYSTEM`] is among the names,
+//! of them has is drawn with any other font of the system if `system` is among the names,
 //! and as an empty box otherwise.
 
 use std::sync::Arc;

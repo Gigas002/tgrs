@@ -1,5 +1,5 @@
 //! The menu of a chat or a message at the pointer, drawn from the session's
-//! [`MenuVm`](tgrs_app::session::view_model::menu::MenuVm), with the reactions above it.
+//! [`MenuVm`], with the reactions above it.
 
 use std::{cell::Cell, rc::Rc};
 

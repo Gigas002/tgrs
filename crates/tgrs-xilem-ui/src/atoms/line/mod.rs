@@ -29,7 +29,7 @@ const REST: &str = "…";
 /// The height of a line, for each pixel of its text, if the font doesn't say.
 const LINE: f32 = 1.25;
 
-/// A part of the text of a [`line`].
+/// A part of the text of a [`line()`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     /// What it says.
@@ -64,7 +64,7 @@ enum Cut {
     Nothing,
 }
 
-/// Widget of [`line`].
+/// Widget of [`line()`].
 pub struct LineWidget {
     parts: Vec<Part>,
     face: Face,

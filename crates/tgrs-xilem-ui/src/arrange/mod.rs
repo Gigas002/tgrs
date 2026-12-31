@@ -105,7 +105,7 @@ enum Way {
     Cells,
 }
 
-/// The widget of [`column`], [`rows`] and [`cells`].
+/// The widget of [`column()`], [`rows`] and [`cells`].
 pub struct ArrangedWidget {
     children: Vec<(WidgetPod<dyn Widget>, How)>,
     way: Way,
@@ -385,7 +385,7 @@ impl Widget for ArrangedWidget {
     }
 }
 
-/// View of [`column`], [`rows`] and [`cells`].
+/// View of [`column()`], [`rows`] and [`cells`].
 #[must_use = "View values do nothing unless provided to Xilem."]
 pub struct Arranged<State: 'static, Action: 'static> {
     items: Vec<Item<State, Action>>,
