@@ -1,7 +1,9 @@
 use std::{path::PathBuf, sync::mpsc::channel};
 
-use tgrs_app::bridge::BackendEvent;
-use tgrs_core::model::{Media, MediaFile, MediaKind, MessageEntry, TdMessageSender};
+use tgrs_app::{bridge::BackendEvent, session::Action};
+use tgrs_core::model::{
+    Media, MediaFile, MediaKind, MessageEntry, StickerEntry, StickerSetEntry, TdMessageSender,
+};
 
 use super::*;
 use crate::app::test_support::DemoApp;
@@ -59,4 +61,46 @@ fn a_gif_is_played_as_long_as_it_is_seen() {
         app.click("UI Design Notes");
         assert_eq!(played(&app), 0, "nobody sees it");
     }
+}
+
+#[test]
+fn only_the_stickers_in_view_are_played() {
+    /// More of them than the panel is high.
+    const COUNT: i32 = 60;
+
+    let dir = tempfile::tempdir().unwrap();
+    let sticker = |id: i32| StickerEntry {
+        id: id.into(),
+        file_id: id,
+        emoji: id.to_string(),
+        moving: Some(MediaFile {
+            id,
+            ..MediaFile::default()
+        }),
+        ..StickerEntry::default()
+    };
+    let set = StickerSetEntry {
+        id: 1,
+        title: "Moving".to_owned(),
+        size: COUNT as usize,
+        stickers: (1..=COUNT).map(sticker).collect(),
+    };
+    let mut app = DemoApp::in_chat("Alice");
+    app.runtime.state.moving = Some(Pictures::new(Arc::new(|| ())));
+    app.click("emoji");
+    app.backend_says(BackendEvent::StickerSetsLoaded(vec![set]));
+    app.click("Stickers");
+    for file_id in 1..=COUNT {
+        let path = dir.path().join(file_id.to_string());
+        std::fs::write(&path, GIF).unwrap();
+        let ready = BackendEvent::FileReady { file_id, path };
+        if file_id < COUNT {
+            app.runtime.state.dispatch(Action::Backend(ready));
+        } else {
+            app.backend_says(ready);
+        }
+    }
+    // Four beside each other, in 320 pixels, and some that are built ahead
+    let played = played(&app);
+    assert!((16..COUNT as usize).contains(&played), "{played}");
 }

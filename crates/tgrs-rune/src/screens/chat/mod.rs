@@ -126,7 +126,7 @@ impl TelegramApp {
                         }
                     }),
                     Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
-                    Panel::Composer => Some(self.composer(side).key("composer")),
+                    Panel::Composer => Some(self.composer(side, width).key("composer")),
                     Panel::Folders | Panel::Chats | Panel::Info | Panel::Status => None,
                 }
             };
