@@ -1,9 +1,12 @@
-//! Reactions to a message, as pills in its colors.
+//! Reactions to a message, as pills in its colors or as chips.
 
-use gpui::{Div, ElementId, Rgba, Role, SharedString, Stateful, div, prelude::*};
+use gpui::{Div, ElementId, Rgba, Role, SharedString, Stateful, div, prelude::*, px};
 
-use super::{button::icon, label::text};
-use crate::tokens::{Face, NightPalette as P, Size, Typeface};
+use super::{
+    button::icon,
+    label::{line, text},
+};
+use crate::tokens::{Control, Face, NightPalette as P, Outlined, Size, Style, Typeface};
 
 /// A reaction to a message.
 #[derive(Debug, Clone)]
@@ -67,3 +70,48 @@ pub fn reaction(id: impl Into<ElementId>, reaction: &Reaction) -> Stateful<Div> 
         .child(image)
         .child(text(count, Typeface::scaled(13.0, 18.0).bold(), color))
 }
+
+/// What a chip of a reaction looks like in `style`, that of all chips: the color of what is on it,
+/// behind it, and behind it under the pointer.
+fn chip_colors(chosen: bool, style: &Style) -> [Rgba; 3] {
+    let usual = if chosen {
+        P::accent()
+    } else {
+        P::surface_elevated()
+    };
+    [
+        style.foreground.unwrap_or_else(P::text_primary),
+        style.background.unwrap_or(usual),
+        style.hover.unwrap_or_else(P::surface_selected_hover),
+    ]
+}
+
+/// A reaction as a small button that says `words` after the SVG at `path`; `chosen` if it is one
+/// of the user's own. To give a press handler to.
+pub fn reaction_chip(
+    id: impl Into<ElementId>,
+    path: Option<&'static str>,
+    words: impl Into<SharedString>,
+    chosen: bool,
+) -> Stateful<Div> {
+    let style = Control::Chip.style_unless(chosen);
+    let [color, fill, hovered] = chip_colors(chosen, &style);
+    let [x, y] = style.padding.unwrap_or([px(7.0), px(1.0)]);
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .px(x)
+        .py(y)
+        .rounded(style.radius.unwrap_or(px(10.0)))
+        .outlined(&style)
+        .bg(fill)
+        .hover(move |chip| chip.bg(hovered))
+        .cursor_pointer()
+        .children(path.map(|path| icon(path, 12.0, color)))
+        .child(line(words, Size::small(), color))
+}
+
+#[cfg(test)]
+mod tests;

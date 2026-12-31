@@ -26,7 +26,7 @@ use tgrs_gpui_ui::{
         label::line,
         message_time::{message_time, time_at_end},
         picture::cover,
-        reaction::{Reaction, reaction},
+        reaction::{Reaction, reaction, reaction_chip},
         selectable_text::{End, MessageText, SelectableText, StyledRun},
     },
     molecules::bubble::{Bubble, Tail, bubble, quote},
@@ -491,30 +491,12 @@ impl TelegramApp {
                 };
                 reaction(id, &vm)
             } else {
-                let fill = if vm.chosen {
-                    P::accent()
-                } else {
-                    P::surface_elevated()
-                };
                 let words = if vm.custom {
                     vm.count.to_string()
                 } else {
                     vm.label.clone()
                 };
-                let glyph = glyph.map(|path| icon(path, 12.0, P::text_primary()));
-                div()
-                    .id(id)
-                    .flex()
-                    .items_center()
-                    .gap(px(4.0))
-                    .px(px(7.0))
-                    .py(px(1.0))
-                    .rounded(px(10.0))
-                    .bg(fill)
-                    .hover(|pill| pill.bg(P::surface_selected_hover()))
-                    .cursor_pointer()
-                    .children(glyph)
-                    .child(line(words, Size::small(), P::text_primary()))
+                reaction_chip(id, glyph, words, vm.chosen)
             };
             let react = Action::Message(MessageOp::React(vm.emoji.clone()), m.id);
             shown.push(on_click(pill, react, cx));
