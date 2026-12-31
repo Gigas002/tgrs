@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use rune::{Color, Drag, El, GrowthSpec, Image, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     bridge::BackendCommand,
+    player::Spot,
     session::{
         Action, Menu, MessageOp, Open,
         view_model::{
@@ -55,7 +56,7 @@ use tgrs_rune_ui::{
 #[cfg(feature = "bot-keyboards")]
 use super::bot_buttons;
 use super::{bar, chat_bar, marks, outer_line};
-use crate::app::{TIMELINE, TelegramApp, run};
+use crate::app::{Picture, TIMELINE, TelegramApp, run};
 
 /// Highest thumbnail of a link preview.
 const LARGE_THUMBNAIL: f32 = 190.0;
@@ -565,13 +566,10 @@ impl TelegramApp {
             for tile in tile_row {
                 let w = (tile.width * scale).max(40.0);
                 let h = (tile.height * scale).max(40.0);
-                let image = match (&tile.media.image, &tile.media.minithumbnail) {
-                    (Some(path), _) => self.picture(path, w.max(h)),
-                    (None, Some(base64)) => self.minithumbnail(base64),
-                    (None, None) => None,
-                };
-                let tile_el = if let Some(image) = image {
-                    cover(image.pixels(), w, h, 6.0).children(selected_over(w, h, [6.0; 4]))
+                let tile_el = if let Some(picture) = self.media_picture(&tile.media, (w, h), true) {
+                    cover(&picture.pixels, w, h, 6.0)
+                        .children(picture.coming)
+                        .children(selected_over(w, h, [6.0; 4]))
                 } else {
                     el().w(w)
                         .h(h)
@@ -600,8 +598,7 @@ impl TelegramApp {
 
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {
         let open = Action::MediaPress(message_id);
-        let largest = media.size.0.max(media.size.1);
-        if let Some(image) = self.small_picture(media, largest) {
+        if let Some(picture) = self.media_picture(media, media.size, false) {
             let scale = if media.size.0 > 0.0 {
                 (width.max(1.0) / media.size.0).min(1.0)
             } else {
@@ -609,7 +606,7 @@ impl TelegramApp {
             };
             let radius = if media.is_sticker { 0.0 } else { 8.0 };
             let (width, height) = (media.size.0 * scale, media.size.1 * scale);
-            let shown = contain(image.pixels(), width, height, radius);
+            let shown = contain(&picture.pixels, width, height, radius).children(picture.coming);
             let over = (!media.is_sticker).then(|| selected_over(width, height, [radius; 4]));
             let shown = shown.children(over.flatten());
             parts.push(if media.opens_externally {
@@ -638,6 +635,14 @@ impl TelegramApp {
                     .on_press(run(open)),
             );
         }
+    }
+
+    /// What `media` is seen as in a box of this `size`: all of it, or it `covers` the box.
+    fn media_picture(&self, media: &MediaVm, size: (f32, f32), covers: bool) -> Option<Picture> {
+        let still = self.small_picture(media, size.0.max(size.1));
+        let still = still.map(|image| image.pixels().clone());
+        let moving = media.moving.as_deref();
+        self.moving(still, moving, media.pixels, size, covers, Spot::Chat)
     }
 
     /// The picture that is there before `media` is, to be drawn `size` large at most.

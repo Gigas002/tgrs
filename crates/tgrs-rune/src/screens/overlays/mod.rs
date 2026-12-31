@@ -150,7 +150,7 @@ impl TelegramApp {
         if !vm.grid.is_empty() {
             let tiles = vm.grid.into_iter().enumerate().map(|(i, tile)| {
                 let shown = self
-                    .tile(90.0, tile.image.as_deref(), &[&tile.label])
+                    .tile(90.0, tile.image.as_deref(), None, &[&tile.label])
                     .key(i.to_string());
                 match tile.action {
                     Some(action) => shown.on_press(run(action)),

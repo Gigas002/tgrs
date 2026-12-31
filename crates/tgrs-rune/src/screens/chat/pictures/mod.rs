@@ -200,18 +200,17 @@ impl TelegramApp {
         let Shown {
             message_id, media, ..
         } = tile;
-        let (width, height) = tile.place.size;
         let small = media.minithumbnail.as_deref();
         let small = small.and_then(|base64| self.minithumbnail(base64));
         let image = media.image.as_deref();
         let of_size = |size| image.and_then(|path| self.picture(path, size));
         let behind = (!tile.place.covers).then(|| small.clone().or_else(|| of_size(BEHIND)));
         let behind = behind.flatten();
-        let image = of_size(width.max(height));
+        let seen = self.media_picture(media, tile.place.size, tile.place.covers);
         let round = media.kind == MediaKind::VideoNote;
         let video = round || media.kind == MediaKind::Video;
         let shown = photo(Photo {
-            pixels: image.as_ref().or(small.as_ref()).map(Image::pixels),
+            pixels: seen.as_ref().map(|picture| &picture.pixels),
             behind: behind.as_ref().map(Image::pixels),
             size: tile.place.size,
             corners: tile.corners,
@@ -219,6 +218,7 @@ impl TelegramApp {
             length: media.length.as_deref().filter(|_| !round),
             time: tile.time,
         });
+        let shown = shown.children(seen.and_then(|picture| picture.coming));
         let open = Action::MediaPress(message_id);
         let shown = if media.opens_externally {
             let shown = pressable(shown).label(t!("gui-open"));

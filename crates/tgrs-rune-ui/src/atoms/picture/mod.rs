@@ -35,6 +35,12 @@ fn fit(pixels: &Pixels, fit: SurfaceFit, width: f32, height: f32, radius: f32) -
         .pixels_fit(pixels, fit)
 }
 
+/// `pixels` without a place of their own, for the window to be told when there is something in
+/// them.
+pub fn unseen(pixels: &Pixels) -> El {
+    el().size(0.0, 0.0).absolute(0.0, 0.0).pixels(pixels)
+}
+
 /// What is over a picture of this size with these `corners`, to put in it: something in a
 /// selected message only.
 pub fn selected_over(width: f32, height: f32, corners: [f32; 4]) -> Option<El> {

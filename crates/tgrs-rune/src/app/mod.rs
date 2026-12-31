@@ -3,8 +3,10 @@
 //! Rune then calls [`poll`], which does what the session asked of the window. What only Rune
 //! needs stays here: the text boxes' editors, where the menu is, and the pictures.
 
+mod moving;
+
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     ops::Range,
     path::Path,
@@ -15,9 +17,10 @@ use std::{
     time::Duration,
 };
 
-use rune::{Cx, El, Image, ImageCache, TextEdit, Tx, WakeKey, Waker, col, el, row};
+use rune::{Cx, El, Image, ImageCache, Pixels, TextEdit, Tx, WakeKey, Waker, col, el, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    player::{Spot, frame_size},
     qr::Qr,
     session::{
         Action, Clock, Effects, Input, Menu, Part, Session, SessionConfig,
@@ -40,7 +43,7 @@ use tgrs_rune_ui::{
     atoms::{
         label::line,
         notice::notice,
-        picture::contain,
+        picture::{contain, unseen},
         qr_code::{Plate, disc, qr_code},
         spinner::{spinner_around, waiting},
         text_box::{Look, composer, text_box, underlined},
@@ -50,6 +53,7 @@ use tgrs_rune_ui::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use self::moving::Pictures;
 use crate::{
     design::{self, Families},
     screens::{Beside, across},
@@ -62,6 +66,9 @@ const MINITHUMBNAILS: usize = 128;
 pub(crate) const TIMELINE: &str = "timeline";
 /// The alarm for what changes by itself.
 const TIME: WakeKey = WakeKey::new(1);
+/// The alarm to stop what moved and isn't seen any more, and how often it is looked for.
+const TIDY: WakeKey = WakeKey::new(2);
+const TIDY_EVERY: Duration = Duration::from_secs(1);
 /// How wide a drawing (SVG) behind the messages is made.
 const BACKGROUND: f32 = 1920.0;
 /// How wide the theme's logo is made: as wide as it is shown at most.
@@ -103,6 +110,14 @@ pub struct TelegramApp {
     edits: [TextEdit; INPUTS.len()],
     waker: Option<Waker>,
     images: Option<ImageCache>,
+    /// The stickers and GIFs that move.
+    moving: Option<Pictures>,
+    /// How many pixels of the display one of the window is.
+    scale: f32,
+    /// It is the window that somebody works in.
+    active: bool,
+    /// The system asks for nothing to move.
+    still: Cell<bool>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
     minithumbnails: RefCell<HashMap<String, Arc<[u8]>>>,
     /// The theme's picture instead of tgrs's mark.
@@ -134,6 +149,13 @@ pub struct TelegramApp {
     /// Active panel splitter drag `(panel, side, start_x, start_width)`.
     pub(crate) drag_resize: Option<(Panel, Side, f32, f32)>,
     window_title: String,
+}
+
+/// What a picture is seen as.
+pub(crate) struct Picture {
+    pub(crate) pixels: Pixels,
+    /// What comes in its place, to be put into the element that shows it.
+    pub(crate) coming: Option<El>,
 }
 
 /// What Rune calls the text box of `input`.
@@ -186,6 +208,10 @@ impl TelegramApp {
             edits: INPUTS.map(|_| TextEdit::new("")),
             waker: None,
             images: None,
+            moving: None,
+            scale: 1.0,
+            active: true,
+            still: Cell::new(false),
             minithumbnails: RefCell::new(HashMap::new()),
             logo: None,
             background: None,
@@ -362,6 +388,52 @@ impl TelegramApp {
     pub(crate) fn picture(&self, path: &Path, size: f32) -> Option<Image> {
         // Twice the pixels, for windows on displays that are scaled
         Some(self.images.as_ref()?.file(path, size, 2.0))
+    }
+
+    /// What `still`, a picture in a box of this `size`, is seen as: the sticker or GIF at
+    /// `moving`, with `pixels` of its own, takes its place once it has a frame. Nothing if there
+    /// is neither.
+    pub(crate) fn moving(
+        &self,
+        still: Option<Pixels>,
+        moving: Option<&Path>,
+        pixels: (i32, i32),
+        size: (f32, f32),
+        covers: bool,
+        spot: Spot,
+    ) -> Option<Picture> {
+        let moving = moving.zip(self.moving.as_ref()).map(|(path, all)| {
+            let size = frame_size(pixels, size, covers, self.scale);
+            all.play(path, size, spot)
+        });
+        Some(match (moving, still) {
+            (Some((pixels, false)), Some(still)) => Picture {
+                pixels: still,
+                coming: Some(unseen(&pixels)),
+            },
+            (Some((pixels, _)), _) | (None, Some(pixels)) => Picture {
+                pixels,
+                coming: None,
+            },
+            (None, None) => return None,
+        })
+    }
+
+    /// Lets what moves stand still where nobody looks at it, and stops what isn't drawn any
+    /// more; whether the window has to be drawn anew.
+    fn see_what_moves(&mut self, tx: &mut Tx) -> bool {
+        let scaled = self.scale != tx.scale();
+        self.scale = tx.scale();
+        let Some(moving) = &self.moving else {
+            return scaled;
+        };
+        let still = !self.active || self.still.get();
+        moving.pause(still || self.session.is_chat_covered(), still);
+        moving.tidy();
+        if moving.any() {
+            tx.wake_after_key(TIDY, TIDY_EVERY);
+        }
+        moving.began() || scaled
     }
 
     /// The picture in these bytes.
@@ -571,6 +643,7 @@ impl TelegramApp {
 /// Lets the backend's events and the theme's changes wake the window.
 pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     app.images = Some(ImageCache::new(Arc::clone(&waker)));
+    app.moving = Some(Pictures::new(Arc::clone(&waker)));
     app.load_background();
     app.load_logo();
     app.waker = Some(Arc::clone(&waker));
@@ -644,6 +717,8 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
         tx.wake_after_key(TIME, time);
     }
 
+    changed |= app.see_what_moves(tx);
+
     let asked = std::mem::take(&mut app.asked);
     if asked.quit {
         tx.quit();
@@ -686,6 +761,7 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
 pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
+    app.still.set(cx.is_reduced_motion());
     let (width, height) = cx.window_size();
     let mut toast = app.status_toast(width);
     let over_messages = toast.take_if(|(at, _)| *at == ToastAt::Messages);
@@ -748,6 +824,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             let files = files.iter().map(|file| file.display().to_string());
             app.dispatch(Action::DropFiles(files.collect()));
         })
+        .on_window_focus(|app: &mut TelegramApp, active, _| app.active = active)
         .children(over)
         .children(connection)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))

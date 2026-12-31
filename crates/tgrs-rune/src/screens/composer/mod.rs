@@ -8,6 +8,7 @@ use rune::{El, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
 #[cfg(feature = "bot-keyboards")]
 use tgrs_app::theme::chat::BotButtons;
 use tgrs_app::{
+    player::Spot,
     session::{
         Action,
         composer::PickerTab,
@@ -225,14 +226,18 @@ impl TelegramApp {
                 .on_press(run(Action::OpenStickerSet(set.id)))
         });
         let stickers = vm.stickers.iter().enumerate().map(|(i, sticker)| {
-            let picture = sticker.image.as_deref();
-            let picture = picture.and_then(|path| self.picture(path, 60.0));
+            let still = sticker.image.as_deref();
+            let still = still.and_then(|path| self.picture(path, 60.0));
+            let still = still.map(|image| image.pixels().clone());
+            let moving = sticker.moving.as_deref();
+            let own = (sticker.sticker.width, sticker.sticker.height);
+            let picture = self.moving(still, moving, own, (60.0, 60.0), false, Spot::Panel);
             let shown = match picture {
                 None => emoji_button(&sticker.emoji, 68.0),
                 Some(picture) => pressable(el().size(68.0, 68.0).center().radius(Size::radius()))
                     .label(&*sticker.emoji)
                     .hover_fill(P::surface_hover())
-                    .child(contain(picture.pixels(), 60.0, 60.0, 0.0)),
+                    .child(contain(&picture.pixels, 60.0, 60.0, 0.0).children(picture.coming)),
             };
             shown
                 .key(i.to_string())
@@ -286,21 +291,39 @@ impl TelegramApp {
 
     fn inline_tile(&self, result: &InlineResultVm) -> El {
         let caption = [result.label.as_str(), &result.title];
-        self.tile(104.0, result.image.as_deref(), &caption)
-            .key(result.index.to_string())
-            .on_press(run(Action::SendInlineResult(result.index)))
+        self.tile(
+            104.0,
+            result.image.as_deref(),
+            result.moving.as_deref(),
+            &caption,
+        )
+        .key(result.index.to_string())
+        .on_press(run(Action::SendInlineResult(result.index)))
     }
 
-    /// A square to pick, `size` wide: a picture, or the `caption`'s lines.
-    pub(crate) fn tile(&self, size: f32, image: Option<&Path>, caption: &[&str]) -> El {
+    /// A square to pick, `size` wide: a picture, which may move, or the `caption`'s lines.
+    pub(crate) fn tile(
+        &self,
+        size: f32,
+        image: Option<&Path>,
+        moving: Option<&Path>,
+        caption: &[&str],
+    ) -> El {
+        /// How many times wider than high a GIF may be to be sharp, for nothing tells of that.
+        const WIDEST: f32 = 2.0;
+
         let tile = col().size(size, size).radius(Size::radius()).center();
         let tile = pressable(tile)
             .label(caption.join(" "))
             .fill(P::surface_elevated())
             .hover_fill(P::surface_hover())
             .border(1.0, P::border());
-        if let Some(picture) = image.and_then(|path| self.picture(path, size)) {
-            return tile.child(cover(picture.pixels(), size, size, 8.0));
+        let still = image.and_then(|path| self.picture(path, size));
+        let still = still.map(|image| image.pixels().clone());
+        let large = (size * WIDEST, size * WIDEST);
+        if let Some(picture) = self.moving(still, moving, (0, 0), large, false, Spot::Panel) {
+            let shown = cover(&picture.pixels, size, size, 8.0);
+            return tile.child(shown.children(picture.coming));
         }
         let lines = caption.iter().enumerate().map(|(i, words)| {
             let line = if i == 0 && caption.len() > 1 {
