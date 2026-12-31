@@ -1098,3 +1098,40 @@ waveform in place of a name. **Alternatives**: reading it from the sound itself,
 downloaded and decoded for that. **Cost**: `base64` in `tgrs-tdlib` as well, which gets the waveform
 as text; `tgrs-engine` has it already. Messages stored before this have none, until they are
 fetched again.
+
+## 2026-12-31 Files, small pictures and what floats without a bubble (`#88`-`#105`)
+
+**Decision**: each is a word of `[chat]` or `[chat_list]` with the look of 0.5.0 as its default
+(`files`, `amounts`, `bare`, `media`), drawn by all three GUIs at once.
+
+**Decided on the way**:
+- The small blurred pictures that come with messages are kept by their content, not by the
+  number of the message: numbers are only unique within a channel or a supergroup, and the
+  chat list shows pictures of many chats side by side.
+- With `files = "circle"` the files of an album are rows with their own text; an album that has
+  photos too keeps its tiles.
+- Which characters are emoji is a table of ranges in `tgrs-app`
+  (`session::view_model::message::emoji`), not a crate: the question is only whether a message is
+  one to three of them and nothing else, and a wrong answer costs its size.
+- A video message without a picture stays a file, for a circle with nothing in it says nothing.
+
+**Alternatives**: moving stickers and emoji, which need a player of their animations in each
+toolkit.
+
+## 2026-12-31 Buttons of bots, selected messages and the corner of a chat
+
+**Decision**: `[chat] bot_buttons`, `selection`, `selection_bar` and `corner_buttons`, each with
+the look of 0.5.0 as its default. What is on a button is told by the session, so that the GUIs
+only draw it.
+
+**Decided on the way**:
+- What is in a selected bubble takes its colors from a second palette (`in_message`), so that
+  whatever a message can hold, today or later, is colored without knowing of it.
+- `selection_bar = "filled"` has no button to copy the texts, as Telegram Desktop has none;
+  `Ctrl+C` does it in both looks.
+- In both looks a press on a message while others are selected selects it, also on its text, its
+  picture or its file; links, quotes, reactions and buttons still do what they do. An album is
+  selected as a whole, for it is one row; the terminal shows its messages one by one and marks
+  them so.
+- `tgrs-rune-ui` turns on Rune's feature `css-grid`, for rows of equally wide buttons. Without it
+  Rune stops with a panic at the first grid; columns of our own would have to measure every text.

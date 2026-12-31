@@ -536,10 +536,27 @@ Desktop, for there is no screenshot of its chats. Rune first.
 - [x] 32.6 `#99` `#100` `#101` `#102` The main menu, menu icons, the folders and the archive, profiles.
 - [x] 32.7 `#88` `#105` Rows of Settings, moving dots over spoilers.
 - [x] 32.8 Photos, videos and albums from one edge of their bubble to the other.
-- [ ] 32.9 The same in GPUI and Xilem, which have the sizes, the fonts and the colors of 0.5.0 only.
+- [x] 32.9 The same in GPUI and Xilem, and what was still different in all three: files, voice messages, stickers, video messages and large emoji.
 
 `#94` asks for a pattern behind the messages, which the Night theme has none of: its picture is
 one pixel of `#0e1621`, the color tgrs has there already.
+
+### M33. True 1:1 look: what a chat does (`feat/m9-ui-parity`)
+
+Found while M32 was compared with the sources of Telegram Desktop, in all three GUIs at once.
+
+```toml
+[chat]
+bot_buttons = "wide"     # rows from side to side under the bubble; or "chips"
+corner_buttons = "icons" # with how many are unread at the top; or "signs"
+selection = "bubbles"    # colors the bubble, with a mark at the right; or "rows"
+selection_bar = "filled" # the buttons for selected messages; or "chips"
+```
+
+- [x] 33.1 The buttons of bots, under a message and in place of the composer.
+- [x] 33.2 Selected messages, and the buttons for them.
+- [x] 33.3 The round buttons over the corner of the messages.
+- [x] 33.4 Bugs found on the way: albums selected in part, presses that opened a picture while messages were selected.
 
 ## Progress
 
@@ -582,3 +599,6 @@ one pixel of `#0e1621`, the color tgrs has there already.
 - 30.1–30.7 (`c036e11`..`2282335` on `feat/m9-ui-parity`, `#81`–`#85`): `base = "tdesktop"` and the entries `[sign_in]`, `[forms]` and `[qr]` of `theme.toml` give `tgrs-rune` Telegram Desktop's screens to sign in with (the start page with its cover, the QR code, the phone number with its countries), whole or part by part, while it runs. The first connection is tried again until there is a network, in the graphical frontends (the terminal says what is wrong and ends, as before); a real process without one was seen to connect a second after there was a listener. Found on the way and fixed: QR codes of profiles that couldn't be scanned, a renewed QR code that changed the open page, a refused number that was lost. Compared with screenshots of Telegram Desktop 7.5.4 (1280×800): within 2 px on the start page, the QR code and the phone number. The default look of seven screens is the same to the pixel as before. Not checked: signing in to the live Telegram. A ring that waits always has the same length, while Telegram Desktop's grows and shrinks, and pages change without its slide.
 - 31.1–31.4 (`fe9a4d7`..`33e93ef`): Signing in again after signing out, `[motion]`, the code in cells, the pages for the password and the name, Settings before signing in. Compared with the sources of Telegram Desktop, for there are no screenshots of these pages. Left out: "Forgot password?", a photo on the page for the name, and the language and the interface scale in Settings. Not checked: signing in to the live Telegram.
 - 32.1–32.8 (`59dd537`..`cf8b657`): Every difference between the two looks of the main window is an entry of `theme.toml`, drawn by `tgrs-rune`. Compared with a picture painted by a script from the numbers and the palette of Telegram Desktop's sources, for there is no screenshot of its chats: positions and colors are the same, the width of a line of text differs by 1 to 2 %, for the text engines differ. After each step 14 scenes of the default look were compared with those of `4fa8704`: the same to the pixel, but for a noise of up to 2 of 255 in two menus. Left different: reactions are in the message's menu and not in a pill over it, a call and voice messages have no buttons (tgrs has neither), and the icons are drawn anew.
+- 31.5 (`857230a`..`a56f047`): `tgrs-gpui` and `tgrs-xilem` draw the screens to sign in with as `tgrs-rune` does, but for `[motion]`, which is Rune's only. The screens of `tgrs-xilem` have tests that lay out, type and click through the whole app, in Masonry's own harness. Found on the way and fixed in Xilem: a password that was readable while it was typed, words that left the card, icons blurry on dense screens. The default look of these screens is the same to the pixel in GPUI and moved by some pixels in Xilem. Left out there: a password can still be copied out of its field.
+- 32.9 (`9e61583`..`5ab4c0e`): The main window in `tgrs-gpui` and `tgrs-xilem`, whose default look moved by some pixels to the sizes of `tgrs-rune` (`docs/DECISIONS.md`). New entries in all three: `[chat] files` (a circle, the title of a song, the waveform of a voice message, the files of an album under each other), `[chat] amounts`, `[chat] bare` (stickers, video messages and up to three emoji without a bubble) and small pictures in the chat list. Emoji are in color in both. Compared with pictures painted from the numbers of Telegram Desktop's sources and with `tgrs-rune`, scene by scene. Left different: nothing plays inside tgrs, so there is no played part of a waveform and no ring of a download; stickers, video messages and emoji don't move; a sticker shows its time always, not only under the pointer; the chat list has one picture of an album, not three; albums that mix files with photos stay tiles.
+- 33.1–33.4 (`013d680`..`7ece74a`): In the three GUIs, compared as above. The mark of a selected message differs from a painted one by 0.6 (Rune), 1.3 (GPUI) and 1.8 (Xilem) of 255 on average. The default look: the same to the pixel in Rune and GPUI, the edge of one button by half a pixel in Xilem. Left different: nothing fades or slides in, stickers and large emoji aren't colored when they are selected, and one picture of an album can't be selected by itself. The moving dots over a spoiler cost 48 (Rune), 62 (GPUI) and 142 (Xilem) ms of CPU time for each second they are on the screen, against 2, 6 and 4 without one (release builds, 1280×800). Not checked for all of M31 to M33: anything against the live Telegram, and Windows.
