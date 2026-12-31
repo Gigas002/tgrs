@@ -4,6 +4,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    ops::RangeInclusive,
     time::{Duration, Instant},
 };
 
@@ -300,14 +301,53 @@ impl TimelineState {
         }
     }
 
-    /// Selects every loaded message between `a` and `b` (inclusive, by position).
+    /// Selects or deselects all that the row with message `id` shows: every message of an
+    /// album.
+    pub fn toggle_row(&mut self, id: i64) {
+        let ids = self.ids_of_row(id);
+        if ids.iter().all(|id| self.selected.contains(id)) {
+            for id in ids {
+                self.selected.remove(&id);
+            }
+        } else {
+            self.selected.extend(ids);
+        }
+    }
+
+    /// Selects all that the row with message `id` shows.
+    pub fn select_row(&mut self, id: i64) {
+        let ids = self.ids_of_row(id);
+        self.selected.extend(ids);
+    }
+
+    /// Selects every loaded message between the rows of `a` and `b` (inclusive, by position).
     pub fn select_range(&mut self, a: i64, b: i64) {
-        let (Some(&ia), Some(&ib)) = (self.index.get(&a), self.index.get(&b)) else {
+        let (Some(a), Some(b)) = (self.span_of_row(a), self.span_of_row(b)) else {
             return;
         };
-        let (lo, hi) = (ia.min(ib), ia.max(ib));
+        let (lo, hi) = (*a.start().min(b.start()), *a.end().max(b.end()));
         self.selected
             .extend(self.messages[lo..=hi].iter().map(MessageEntry::id));
+    }
+
+    /// The messages drawn in one row with `id`; `id` alone when it isn't loaded.
+    fn ids_of_row(&self, id: i64) -> Vec<i64> {
+        self.span_of_row(id).map_or_else(
+            || vec![id],
+            |span| self.messages[span].iter().map(MessageEntry::id).collect(),
+        )
+    }
+
+    /// Where the messages drawn in one row with `id` are in the loaded ones.
+    fn span_of_row(&self, id: i64) -> Option<RangeInclusive<usize>> {
+        let at = *self.index.get(&id)?;
+        let album = self.rows.iter().find_map(|row| match row {
+            TimelineRow::Message { album_indices, .. } if album_indices.contains(&at) => {
+                Some(*album_indices.first()?..=*album_indices.last()?)
+            }
+            _ => None,
+        });
+        Some(album.unwrap_or(at..=at))
     }
 
     /// The newest message `me` sent with editable text or caption, for `Up` in an empty composer.

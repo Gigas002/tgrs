@@ -1,4 +1,7 @@
-use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind, ReportStep};
+use tgrs_core::model::{
+    InlineBotResult, InlineQueryResponse, InlineResultKind, Media, MediaKind, MessageEntry,
+    ReportStep, TdMessageSender,
+};
 
 use super::*;
 use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
@@ -731,6 +734,36 @@ fn ctrl_clicks_and_drags_select_messages() {
     h.act(press(2, 1, false));
     h.act(Action::MessageDrag(4));
     assert_eq!(h.session.timeline.selected_ids(), [2, 3, 4]);
+}
+
+#[test]
+fn an_album_is_deleted_as_a_whole() {
+    let mut h = Harness::new();
+    let sender = TdMessageSender::User(CHAT_ALICE);
+    let photo = |id: i64| {
+        let media = Media {
+            kind: MediaKind::Photo,
+            ..Media::default()
+        };
+        let photo = MessageEntry::with_media(id, sender, media, 1_797_314_000);
+        photo.with_media_album_id(Some(7))
+    };
+    let mut messages = h.session.store.open_chat_messages();
+    messages.insert_messages([91, 92, 93].map(photo));
+    drop(messages);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+    let deleted = |fx: Effects| match &fx.commands[..] {
+        [BackendCommand::DeleteMessages { message_ids, .. }] => message_ids.clone(),
+        other => panic!("nothing is deleted: {other:?}"),
+    };
+    // From its menu, and by a press on it
+    h.act(Action::Message(MessageOp::Select, 91));
+    assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
+    h.act(press(91, 1, true));
+    assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
 }
 
 #[test]

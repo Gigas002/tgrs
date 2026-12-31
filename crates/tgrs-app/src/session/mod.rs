@@ -1555,7 +1555,7 @@ impl Session {
                     return fx;
                 }
                 if selecting {
-                    self.timeline.toggle_selected(message_id);
+                    self.timeline.toggle_row(message_id);
                 }
                 self.timeline.pressed = Some(message_id);
             }
@@ -3194,9 +3194,7 @@ impl Session {
                     }
                 }
             }
-            MessageOp::Select => {
-                self.timeline.selected.insert(message_id);
-            }
+            MessageOp::Select => self.timeline.select_row(message_id),
             MessageOp::Copy => {
                 if let Some(m) = msg {
                     fx.send(BackendCommand::CopyText(m.message_content_to_string()));
