@@ -11,3 +11,5 @@ pub mod dirs;
 pub mod files;
 #[cfg(all(not(windows), feature = "notifications"))]
 pub mod notifications;
+#[cfg(not(windows))]
+pub mod process;

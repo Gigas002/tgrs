@@ -17,3 +17,5 @@ pub mod files;
 mod files;
 #[cfg(all(windows, feature = "notifications"))]
 pub mod notifications;
+#[cfg(windows)]
+pub mod process;

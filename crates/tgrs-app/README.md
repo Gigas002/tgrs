@@ -6,7 +6,7 @@ The application and desktop services every tgrs frontend shares: the settings an
 the frontends (`tgrs-ratatui`, `tgrs-xilem`, `tgrs-gpui`, `tgrs-rune`)
 do.
 
-May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-client`, and `tgrs-linux` or, on Windows, `tgrs-windows`; restricted libraries: `image`, `serde_json`, `toml`,
+May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-lottie`, `tgrs-client`, and `tgrs-linux` or, on Windows, `tgrs-windows`; restricted libraries: `image`, `serde_json`, `toml`,
 `tracing-subscriber` ([crates/README.md](../README.md)).
 
 | Module | What |
@@ -20,6 +20,7 @@ May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `
 | `file_chooser` | Picking files to send in the system's file dialog (feature `file-chooser`) |
 | `media` | Opening media in the default application and saving it to the download directory |
 | `notifier` | Desktop notifications for new messages (feature `notifications`) |
+| `player` | What moves by itself, stickers and GIFs: each frame at the size it is shown in, when it is due (feature `playback`) |
 | `qr` | Links as QR codes, for every screen that shows one: a bitmap, SVG, or lines of a terminal |
 | `photo` | Images Telegram doesn't take as photos, converted first: JPEG XL to JPEG (feature `jxl`) |
 | `attachment` | Files attached to the prompt: dropped paths, or an image pasted from the clipboard |

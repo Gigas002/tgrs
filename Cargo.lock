@@ -9756,6 +9756,7 @@ dependencies = [
 name = "tgrs-app"
 version = "0.5.0"
 dependencies = [
+ "flate2",
  "futures",
  "getrandom 0.4.4",
  "image",
@@ -9771,6 +9772,7 @@ dependencies = [
  "tgrs-core",
  "tgrs-i18n",
  "tgrs-linux",
+ "tgrs-lottie",
  "tgrs-tdesktop-theme",
  "tgrs-windows",
  "thiserror 2.0.28",

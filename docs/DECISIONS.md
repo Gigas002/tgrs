@@ -1165,3 +1165,34 @@ that depend on which frame was drawn before, and its rounding. A frame takes 0.4
   composition that contains itself needs few layers to paint without an end. The largest sticker
   of Telegram Desktop takes 2,700 steps of 20,000.
 - `tiny-skia` is optimized in dev builds, as other libraries that draw are.
+
+## 2026-12-31 Stickers and GIFs move by one player, and videos through `ffmpeg`
+
+**Decision**: `tgrs_app::player` prepares every frame, in a thread for each sticker or GIF that is
+on the screen, and gives it to the toolkit when it is due. Videos (GIFs as Telegram sends them,
+and video stickers) are decoded by the installed program `ffmpeg`, which writes its pictures into
+a pipe; without it they stay still (both the user's choice in the QA selector). Only stickers and
+GIFs move by themselves, not video messages and not videos (the user's choice too).
+
+**Why**: the three toolkits play different files at different rates, or none; so it is the same
+in all of them. `ffmpeg` was used before, but it converted each GIF into an animated WebP file
+of 12 frames a second first, with a cache of its own, and nothing moved until that was done.
+
+**Alternatives**: decoders in the program (`ffmpeg-next`: a C library to link and headers to build
+with; `openh264` and `vpx` crates: C code too, and one for each format); GStreamer (several
+plugins, each of which may be missing).
+
+**Decided on the way**:
+- Frames are due on a beat of 1/60 second that is the same for everything that moves, so a window
+  with twenty stickers is still drawn once per frame. A sticker that is late leaves frames out.
+- `ffmpeg` gives 60 pictures a second and those that are the same are shown as one: so a GIF keeps
+  its own rate and nothing has to ask for it.
+- The frames of a short video are kept in memory, packed, up to 4 MiB for each; then `ffmpeg` ends
+  after decoding it once. No more than six run at the same time.
+- A file comes from anyone. What it is is told from its first bytes, and `ffmpeg` is told to read
+  it as that (`-f mov` or `-f matroska`) and to open nothing but files, for some of the formats it
+  knows are lists of other files and addresses.
+- VP9 with transparency needs the decoder `libvpx-vp9`: `ffmpeg`'s own shows a black square
+  around the sticker. An `ffmpeg` built without it leaves video stickers still.
+- As in Telegram Desktop, nothing moves in a window that isn't active, nor in the chat while a
+  panel is over it.

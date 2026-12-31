@@ -9,6 +9,8 @@ pub mod logger;
 pub mod media;
 pub mod notifier;
 pub mod photo;
+#[cfg(feature = "playback")]
+pub mod player;
 pub mod qr;
 pub mod session;
 pub mod settings;
