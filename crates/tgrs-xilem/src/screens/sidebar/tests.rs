@@ -1,6 +1,6 @@
 use tgrs_app::{bridge::BackendEvent, session::Action};
 use tgrs_client::model::{
-    Media, MediaKind, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
+    ChatFolderFilter, Media, MediaKind, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
 };
 use xilem::masonry::kurbo::Point;
 
@@ -103,4 +103,22 @@ fn a_theme_shows_the_media_of_a_last_message() {
     };
     let told = "sea.pdf, the sea".to_owned();
     assert_eq!(last(file), (3.0 + 18.0 + 3.0, told));
+}
+
+/// Regression: the count took the presses on it.
+#[test]
+fn a_press_on_the_count_of_a_folder_opens_it() {
+    let mut window = Window::with_chats();
+    let texts = window.texts();
+    let mut after = texts.iter().skip_while(|(says, _)| says != "Unread");
+    let count = after.find(|(says, _)| says == "2").unwrap().1;
+    assert_ne!(
+        window.state.session.sidebar.folder,
+        ChatFolderFilter::Unread
+    );
+    window.clicks_at(count.center());
+    assert_eq!(
+        window.state.session.sidebar.folder,
+        ChatFolderFilter::Unread
+    );
 }

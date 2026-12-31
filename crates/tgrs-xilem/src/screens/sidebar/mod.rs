@@ -18,6 +18,7 @@ use tgrs_xilem_ui::{
         divider::v_divider,
         label::label,
         line::line,
+        pointed::pointed,
         scrolled::scrolled,
         text_box::text_box,
     },
@@ -93,32 +94,36 @@ fn folder_tab(folder: &FolderVm, theme: Theme) -> impl WidgetView<AppState> + us
     let tab = button(inside, act(Action::SetFolder(folder.folder)))
         .with_class(class)
         .dims((Dim::Stretch, Length::px(sizes.folder_height)));
-    let width = sizes.folder_bar;
-    let bar = (folder.active && width > 0.0).then(|| {
-        let bar = sized_box(label(""))
-            .background_color(p.accent_text)
-            .corner_radius(Length::px(2.0))
-            .dims((Length::px(width), Length::px(BAR)));
-        let bar = transformed(bar).translate((-sizes.folder_x, 0.0));
-        bar.alignment(UnitPoint::LEFT)
-    });
-    let count = (folder.unread > 0).then(|| {
-        let fill = match (folder.active, folder.muted) {
-            (true, _) => p.folder_badge_active,
-            (false, true) => p.folder_badge_muted,
-            (false, false) => p.folder_badge,
-        };
-        let count = folder_badge(folder.unread.to_string(), (fill, bg), theme);
-        let ring = sizes.folder_badge_ring;
-        let place = (
-            ring - sizes.folder_badge_right,
-            sizes.folder_badge_top - ring,
-        );
-        transformed(count)
-            .translate(place)
-            .alignment(UnitPoint::TOP_RIGHT)
-    });
-    zstack((tab, bar, count)).dims((Dim::Stretch, Length::px(sizes.folder_height)))
+    // Pressed as well where these are over it
+    let on_it = || {
+        let width = sizes.folder_bar;
+        let bar = (folder.active && width > 0.0).then(|| {
+            let bar = sized_box(label(""))
+                .background_color(p.accent_text)
+                .corner_radius(Length::px(2.0))
+                .dims((Length::px(width), Length::px(BAR)));
+            let bar = transformed(bar).translate((-sizes.folder_x, 0.0));
+            bar.alignment(UnitPoint::LEFT)
+        });
+        let count = (folder.unread > 0).then(|| {
+            let fill = match (folder.active, folder.muted) {
+                (true, _) => p.folder_badge_active,
+                (false, true) => p.folder_badge_muted,
+                (false, false) => p.folder_badge,
+            };
+            let count = folder_badge(folder.unread.to_string(), (fill, bg), theme);
+            let ring = sizes.folder_badge_ring;
+            let place = (
+                ring - sizes.folder_badge_right,
+                sizes.folder_badge_top - ring,
+            );
+            transformed(count)
+                .translate(place)
+                .alignment(UnitPoint::TOP_RIGHT)
+        });
+        zstack((bar, count)).dims((Dim::Stretch, Length::px(sizes.folder_height)))
+    };
+    pointed(tab, [on_it(), on_it()])
 }
 
 /// The chat list with its filter box, or the open forum's topics.
