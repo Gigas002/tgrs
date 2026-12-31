@@ -33,6 +33,17 @@ pub struct Place {
     pub covers: bool,
 }
 
+/// How large a picture of `pixels` is without a bubble: as it is, but at most `most` wide and
+/// high.
+pub fn floating((width, height): (i32, i32), most: f32) -> (f32, f32) {
+    if width <= 0 || height <= 0 {
+        return (most, most);
+    }
+    let (width, height) = (width as f32, height as f32);
+    let scale = (most / width).min(most / height).min(1.0);
+    ((width * scale).round(), (height * scale).round())
+}
+
 /// Where a picture of `pixels` is drawn: as large as it is if there is room for that, and as
 /// wide as its bubble.
 pub fn place((width, height): (i32, i32), room: Room) -> Place {

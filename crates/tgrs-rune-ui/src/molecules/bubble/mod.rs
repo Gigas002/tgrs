@@ -23,7 +23,7 @@ pub struct Bubble {
     pub outgoing: bool,
     /// Nothing around what is in it, for stickers.
     pub bare: bool,
-    /// A picture is over all of it, and nothing else in it.
+    /// A picture is over all of it, from edge to edge.
     pub covered: bool,
     /// Continues a message group from the same sender.
     pub grouped: bool,
@@ -101,7 +101,8 @@ fn tip(outgoing: bool, fill: Color) -> El {
 pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     let column = col().max_w(bubble.max_width).shrink().gap(Size::part_gap());
     if bubble.bare {
-        return column.padding(2.0).children(content);
+        let space = if bubble.covered { 0.0 } else { 2.0 };
+        return column.padding(space).children(content);
     }
     let style = Control::bubble(bubble.outgoing).style();
     let fill = if bubble.outgoing {

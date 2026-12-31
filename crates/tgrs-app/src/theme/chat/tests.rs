@@ -34,13 +34,13 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
     let (theme, warnings) = read(
         "[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'\nspoilers = 'dust'\n\
          reactions = 'pills'\npinned = 'parts'\nmedia = 'edges'\namounts = 'long'\n\
-         files = 'circle'",
+         files = 'circle'\nbare = 'floating'",
     );
     assert_eq!(warnings, [""; 0]);
     let chat = theme.chat;
     assert_eq!(chat.reactions, Reactions::Pills);
     assert_eq!(chat.pinned, PinnedStrip::Parts);
-    assert_eq!(chat.media, MediaPlace::Edges);
+    assert_eq!((chat.media, chat.bare), (MediaPlace::Edges, Bare::Floating));
     assert_eq!((chat.amounts, chat.files), (Amounts::Long, Files::Circle));
     assert_eq!((chat.links, chat.link_row), (Links::Plain, false));
     assert_eq!(

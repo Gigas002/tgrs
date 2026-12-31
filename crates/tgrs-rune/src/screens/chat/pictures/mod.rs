@@ -1,4 +1,5 @@
-//! Pictures from one edge of their bubble to the other (`[chat] media = "edges"`).
+//! Pictures from one edge of their bubble to the other (`[chat] media = "edges"`), and those
+//! without a bubble (`[chat] bare = "floating"`).
 
 #[cfg(test)]
 mod tests;
@@ -9,10 +10,10 @@ use tgrs_app::{
         Action, MessageOp,
         view_model::message::{
             AlbumTileVm, MediaVm, MessageVm,
-            picture::{Place, Room, place},
+            picture::{self, Place, Room, place},
         },
     },
-    theme::chat::MediaPlace,
+    theme::chat::{Bare, MediaPlace},
 };
 use tgrs_assets::Icon;
 use tgrs_core::model::MediaKind;
@@ -21,6 +22,7 @@ use tgrs_rune_ui::{
     atoms::{button::pressable, message_time::time_on_picture},
     molecules::{
         bubble::Bubble,
+        floating::{Floating, floating},
         photo::{Photo, photo},
     },
     tokens::Size,
@@ -118,6 +120,40 @@ impl TelegramApp {
         shown.mx(-x).mt(beside(first)).mb(beside(last))
     }
 
+    /// `m` has no bubble, and its time is at the corner of its picture.
+    pub(super) fn floats(&self, m: &MessageVm) -> bool {
+        m.bare && self.settings.theme.chat.bare == Bare::Floating
+    }
+
+    /// The picture of such an `m`, `widest` wide at most.
+    pub(super) fn floating(&self, m: &MessageVm, widest: f32) -> El {
+        let Some(media) = &m.media else {
+            return el();
+        };
+        let round = media.kind == MediaKind::VideoNote;
+        let (size, corner) = if round {
+            let side = Size::round_video_size().min(widest);
+            ((side, side), side / 2.0)
+        } else {
+            let most = Size::sticker_size().min(widest);
+            (picture::floating(media.pixels, most), 0.0)
+        };
+        let shown = self.shown(Shown {
+            message_id: m.id,
+            media,
+            place: Place { size, covers: true },
+            corners: [corner; 4],
+            time: None,
+        });
+        let around = Floating {
+            outgoing: m.outgoing,
+            length: media.length.as_deref(),
+            time: &m.time,
+            marks: marks(m.read),
+        };
+        floating(shown, &around)
+    }
+
     /// The pictures of an album, each row of them `width` wide.
     fn album_rows(&self, rows: &[Vec<AlbumTileVm>], width: f32) -> El {
         let gap = Size::picture_tile_gap();
@@ -159,14 +195,15 @@ impl TelegramApp {
         let behind = (!tile.place.covers).then(|| small.clone().or_else(|| of_size(BEHIND)));
         let behind = behind.flatten();
         let image = of_size(width.max(height));
-        let video = media.kind == MediaKind::Video;
+        let round = media.kind == MediaKind::VideoNote;
+        let video = round || media.kind == MediaKind::Video;
         let shown = photo(Photo {
             pixels: image.as_ref().or(small.as_ref()).map(Image::pixels),
             behind: behind.as_ref().map(Image::pixels),
             size: tile.place.size,
             corners: tile.corners,
             play: video.then(|| Icon::Play.path()),
-            length: media.length.as_deref(),
+            length: media.length.as_deref().filter(|_| !round),
             time: tile.time,
         });
         let open = Action::Message(MessageOp::OpenMedia, message_id);

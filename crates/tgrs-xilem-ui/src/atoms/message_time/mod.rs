@@ -68,6 +68,26 @@ pub fn time_on_picture<State: 'static>(
     on_picture(message_time(time, marks, [color; 2], theme), theme)
 }
 
+/// The same on the background of the chat, or on a picture that is in no bubble.
+pub fn time_on_chat<State: 'static>(
+    time: &str,
+    marks: Option<Marks>,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let color = theme.palette.service_color;
+    on_chat(message_time(time, marks, [color; 2], theme), theme)
+}
+
+/// How long a round video message is, on it.
+pub fn length_on_chat<State: 'static>(
+    length: &str,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let face = theme.faces.time;
+    let face = face.in_lines(face.size * theme.spacing.time_line as f32);
+    on_chat(line(length, face, theme.palette.service_color), theme)
+}
+
 /// How long a video is, on its picture.
 pub fn length_on_picture<State: 'static>(
     length: &str,
@@ -83,14 +103,34 @@ fn on_picture<State: 'static, V: WidgetView<State>>(
     words: V,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State, V> {
+    pill(words, None, theme.palette.picture_time_bg, theme)
+}
+
+/// Something written on the background of the chat.
+fn on_chat<State: 'static, V: WidgetView<State>>(
+    words: V,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State, V> {
+    /// Corners.
+    const RADIUS: f64 = 6.0;
+    pill(words, Some(RADIUS), theme.palette.date_pill, theme)
+}
+
+/// `words` on a `background` with corners of this `radius`, or as round as they can be.
+fn pill<State: 'static, V: WidgetView<State>>(
+    words: V,
+    radius: Option<f64>,
+    background: Color,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State, V> {
     let sizes = theme.spacing;
     let line = f64::from(theme.faces.time.size) * sizes.time_line;
     let height = line + sizes.picture_time_y * 2.0;
     let words = zstack((words,)).alignment(UnitPoint::CENTER);
     words
         .padding(sides([sizes.picture_time_x, 0.0]))
-        .background_color(theme.palette.picture_time_bg)
-        .corner_radius(Length::px(height / 2.0))
+        .background_color(background)
+        .corner_radius(Length::px(radius.unwrap_or(height / 2.0)))
         .dims((Dim::MaxContent, Length::px(height)))
 }
 

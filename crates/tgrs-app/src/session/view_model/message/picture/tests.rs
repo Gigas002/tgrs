@@ -65,3 +65,11 @@ fn a_very_long_picture_has_something_behind_it() {
 fn a_picture_of_unknown_size_has_a_place() {
     assert_eq!(place((0, 0), ROOM), covering((430.0, 323.0)));
 }
+
+#[test]
+fn what_has_no_bubble_is_only_made_smaller() {
+    assert_eq!(floating((512, 512), 224.0), (224.0, 224.0));
+    assert_eq!(floating((512, 300), 224.0), (224.0, 131.0));
+    assert_eq!(floating((100, 80), 224.0), (100.0, 80.0));
+    assert_eq!(floating((0, 0), 224.0), (224.0, 224.0));
+}

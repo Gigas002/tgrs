@@ -63,6 +63,24 @@ pub fn time_on_picture(time: impl Into<SharedString>, marks: Option<Marks>) -> D
     on_picture(message_time(time, marks, color, color))
 }
 
+/// The same on the background of the chat, or on a picture that is in no bubble.
+pub fn time_on_chat(time: impl Into<SharedString>, marks: Option<Marks>) -> Div {
+    let color = P::service_color();
+    on_chat(message_time(time, marks, color, color))
+}
+
+/// How long a round video message is, on it.
+pub fn length_on_chat(length: impl Into<SharedString>) -> Div {
+    on_chat(text(length, time_face(), P::service_color()))
+}
+
+/// Something written there.
+fn on_chat(words: impl IntoElement) -> Div {
+    /// Corners.
+    const RADIUS: Pixels = px(6.0);
+    on_picture(words).rounded(RADIUS).bg(P::date_pill())
+}
+
 /// Something written on a picture.
 fn on_picture(words: impl IntoElement) -> Div {
     let line = Typeface::time().size * f32::from(Size::time_line());

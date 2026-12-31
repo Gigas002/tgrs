@@ -115,7 +115,8 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = AnyElement>) -> 
         .flex_col()
         .gap(Size::part_gap());
     if bubble.bare {
-        return column.p(px(2.0)).children(content);
+        let space = if bubble.covered { 0.0 } else { 2.0 };
+        return column.p(px(space)).children(content);
     }
     let [x, y] = bubble.padding();
     let column = column.px(x).py(y);

@@ -1,14 +1,15 @@
-//! Pictures from one edge of their bubble to the other (`[chat] media = "edges"`).
+//! Pictures from one edge of their bubble to the other (`[chat] media = "edges"`), and those
+//! without a bubble (`[chat] bare = "floating"`).
 
 use tgrs_app::{
     session::{
         Action, MessageOp,
         view_model::message::{
             AlbumTileVm, MediaVm, MessageVm,
-            picture::{Room, place},
+            picture::{self, Room, place},
         },
     },
-    theme::chat::MediaPlace,
+    theme::chat::{Bare, MediaPlace},
 };
 use tgrs_assets::Icon;
 use tgrs_client::model::MediaKind;
@@ -20,6 +21,7 @@ use tgrs_xilem_ui::{
     },
     molecules::{
         bubble::Bubble,
+        floating::{Floating, floating as at_corners},
         photo::{Fits, Photo, Spot, photo},
     },
     tokens::Theme,
@@ -160,6 +162,45 @@ pub(super) fn pictures(
     Item::new(Place::Whole, shown).around(around)
 }
 
+/// `m` has no bubble, and its time is at the corner of its picture.
+pub(super) fn floats(s: &AppState, m: &MessageVm) -> bool {
+    m.bare && s.settings.theme.chat.bare == Bare::Floating
+}
+
+/// The picture of such an `m`, `widest` wide at most.
+pub(super) fn floating(s: &mut AppState, m: &MessageVm, widest: f64, theme: Theme) -> Part {
+    let Some(media) = &m.media else {
+        return Item::new(Place::Start, zstack::<AppState, (), _>(()));
+    };
+    let round = media.kind == MediaKind::VideoNote;
+    let (size, corner) = if round {
+        let side = theme.spacing.round_video_size.min(widest);
+        (Size::new(side, side), side / 2.0)
+    } else {
+        let most = theme.spacing.sticker_size.min(widest);
+        let (wide, high) = picture::floating(media.pixels, most as f32);
+        (Size::new(wide.into(), high.into()), 0.0)
+    };
+    let tile = Shown {
+        message_id: m.id,
+        media,
+        fits: Spot { size, covers: true },
+        corners: [corner; 4],
+        time: None,
+    };
+    let around = Floating {
+        width: size.width,
+        outgoing: m.outgoing,
+        length: media.length.as_deref(),
+        time: &m.time,
+        marks: marks(m.read),
+    };
+    Item::new(
+        Place::Start,
+        at_corners(shown(s, tile, theme), around, theme),
+    )
+}
+
 /// The pictures of an album, each row of them `width` wide.
 fn album_rows(
     s: &mut AppState,
@@ -198,14 +239,16 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
     } = tile;
     let small = media.minithumbnail.as_deref();
     let small = small.and_then(|base64| s.minithumbnail(base64));
+    let round = media.kind == MediaKind::VideoNote;
+    let video = round || media.kind == MediaKind::Video;
     let whole = media.image.as_deref().and_then(|path| s.image(path));
     let picture = Photo {
         picture: whole.or_else(|| small.clone()),
         behind: small,
         fits: tile.fits,
         corners: tile.corners,
-        play: (media.kind == MediaKind::Video).then(|| Icon::Play.path()),
-        length: media.length.clone(),
+        play: video.then(|| Icon::Play.path()),
+        length: media.length.clone().filter(|_| !round),
         time: tile.time,
     };
     let open = Action::Message(MessageOp::OpenMedia, message_id);

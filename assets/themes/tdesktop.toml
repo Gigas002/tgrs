@@ -308,6 +308,7 @@ media = "edges"                       # Message::draw
 media_max_width = 430                 # maxMediaSize
 amounts = "long"                      # Ui::FormatDurationAndSizeText
 files = "circle"                      # Document::draw
+bare = "floating"                     # Media::customInfoLayout
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

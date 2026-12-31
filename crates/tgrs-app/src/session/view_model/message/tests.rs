@@ -138,7 +138,11 @@ fn a_theme_leaves_out_what_a_picture_is() {
         message.set_parsed_content(content, MessageContentType::Media(media), None);
         message
     };
-    let look = |pictures, files| MediaLook { pictures, files };
+    let look = |pictures, files| MediaLook {
+        pictures,
+        files,
+        ..MediaLook::default()
+    };
     let usual = MediaLook::default();
     let edges = look(MediaPlace::Edges, Files::Strip);
     let circle = look(MediaPlace::Inside, Files::Circle);
@@ -152,6 +156,37 @@ fn a_theme_leaves_out_what_a_picture_is() {
     // What is clicked on is counted in the same text
     let at = |look, at| body_entity_at_byte(&of(photo), look, at).is_some();
     assert!(at(edges, 0) && !at(usual, 0));
+}
+
+/// A round video message is a file until there is a picture of it.
+#[test]
+fn a_theme_makes_video_messages_round() {
+    let mut h = Harness::new();
+    let mut shown = |bare, has_picture: bool| {
+        h.session.config.bare = bare;
+        h.session.config.files = Files::Circle;
+        let media = Media {
+            kind: MediaKind::VideoNote,
+            duration_secs: 72,
+            file: MediaFile {
+                size: 1_300_000,
+                ..MediaFile::default()
+            },
+            minithumbnail: has_picture.then(|| "aGk=".to_owned()),
+            ..Media::default()
+        };
+        let msg = MessageEntry::with_media(1, TdMessageSender::User(2), media, 0);
+        let vm = h.session.message_vm(&msg, false, true, true);
+        let media = vm.media.unwrap();
+        let words = (vm.show_sender, vm.text.text);
+        assert_eq!((vm.bare, media.file.is_none()), (media.is_bare, vm.bare));
+        (vm.bare, media.length, words)
+    };
+    let nothing = |has_name| (has_name, String::new());
+    assert_eq!(shown(Bare::Stickers, true), (false, None, nothing(true)));
+    assert_eq!(shown(Bare::Floating, false), (false, None, nothing(true)));
+    let length = Some("1:12".to_owned());
+    assert_eq!(shown(Bare::Floating, true), (true, length, nothing(false)));
 }
 
 /// A video is a row with a circle only where it isn't a picture from edge to edge.

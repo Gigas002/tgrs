@@ -156,7 +156,7 @@ impl TelegramApp {
         let mut look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
-            covered: false,
+            covered: self.floats(m),
             grouped: m.grouped,
             last_in_group: m.last_in_group,
             tail,
@@ -265,6 +265,7 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(self.reply_quote(m, reply, cx));
         }
+        let floats = self.floats(m);
         let others = [!parts.is_empty(), self.has_more_under_media(m)];
         parts.extend(self.files(m, look, others, &mut end, window, cx));
         if let Some(place) = pictures {
@@ -275,6 +276,9 @@ impl TelegramApp {
                 // The time is on them
                 return parts;
             }
+        } else if floats {
+            let shown = self.floating(m, look.max_width, cx);
+            parts.push(shown.into_any_element());
         } else if !m.album.is_empty() {
             parts.push(self.album(&m.album, look.content_width(), cx));
         } else if let Some(media) = m.media.as_ref().filter(|media| media.file.is_none()) {
@@ -309,7 +313,7 @@ impl TelegramApp {
         }
         if let Some(end) = end {
             parts.push(end.alone().into_any_element());
-        } else if !inline {
+        } else if !inline && !floats {
             parts.push(meta(m).into_any_element());
         }
         parts

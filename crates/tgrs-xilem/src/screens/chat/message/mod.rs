@@ -171,10 +171,11 @@ pub(super) fn message_row(
         TailShape::Corner => Tail::Corner,
         TailShape::Curve => Tail::Curve,
     });
+    let floats = pictures::floats(s, m);
     let look = Bubble {
         outgoing: m.outgoing,
         bare: m.bare,
-        covered: false,
+        covered: floats,
         grouped: m.grouped,
         last_in_group: m.last_in_group,
         tail,
@@ -283,6 +284,7 @@ fn parts(
     if let Some(reply) = &m.reply {
         parts.push(reply_quote(s, m, reply, theme));
     }
+    let floats = pictures::floats(s, m);
     let others = [!parts.is_empty(), more_under_media(s, m)];
     parts.extend(files::files(s, m, look, others, &mut end, theme));
     // Only the text makes a bubble wider than the pictures in it
@@ -296,6 +298,8 @@ fn parts(
             // The time is on them
             return narrowed(parts, &wide);
         }
+    } else if floats {
+        parts.push(pictures::floating(s, m, look.max_width, theme));
     } else if !m.album.is_empty() {
         parts.push(album(s, &m.album, width, theme));
     } else if let Some(shown) = m.media.as_ref().filter(|shown| shown.file.is_none()) {
@@ -333,7 +337,7 @@ fn parts(
     }
     if let Some(end) = end {
         parts.push(end.alone(0.0));
-    } else if !inline {
+    } else if !inline && !floats {
         parts.push(meta(m, theme));
     }
     if to_edges {

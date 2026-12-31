@@ -60,6 +60,7 @@ const PARTS: &[Part] = &[
     Part::Pictures,
     Part::Amounts,
     Part::Files,
+    Part::Bare,
     Part::Menus,
     Part::Profile,
     Part::ProfileIds,

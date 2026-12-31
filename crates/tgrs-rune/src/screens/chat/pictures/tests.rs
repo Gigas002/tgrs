@@ -117,3 +117,54 @@ fn an_album_is_as_wide_as_a_picture() {
     assert!((third[0] + third[2] - left - 430.0).abs() < 0.01);
     assert_eq!(second[1], first[1] + first[3] + 4.0);
 }
+
+/// The numbers are those of `maxStickerSize`, `maxVideoMessageSize` and `Message::drawInfo`.
+#[test]
+fn stickers_and_round_videos_have_the_time_at_their_corner() {
+    let left = 16.0;
+    let shown = |kind, sender| {
+        let mut app = DemoApp::showing(EDGES, vec![picture(90, kind, sender, "")]);
+        let begin = app.rect_of("header")[0];
+        let relative = |[x, y, w, h]: [f32; 4]| [x - begin, y, w, h];
+        let shown = relative(app.rect_of("picture-90"));
+        let elements = app.runtime.elements().into_iter();
+        let mut metas = elements.filter(|e| e.key.as_deref() == Some("meta"));
+        let time = relative(metas.next_back().unwrap().rect);
+        app.sent();
+        app.click_at((begin + shown[0] + 100.0, shown[1] + 60.0));
+        let opens = |command: &BackendCommand| matches!(command, BackendCommand::OpenMedia(_));
+        (shown, time, app.sent().iter().any(opens))
+    };
+    let bottom = |[_, y, _, height]: [f32; 4]| y + height;
+    let right = |[x, _, width, _]: [f32; 4]| x + width;
+
+    let (sticker, time, opens) = shown(MediaKind::Sticker, ALICE);
+    assert_eq!((sticker[0], sticker[2], sticker[3]), (left, 224.0, 134.0));
+    // msgReplyPadding beside it
+    assert_eq!(
+        (time[0], bottom(time)),
+        (left + 224.0 + 6.0, bottom(sticker))
+    );
+    assert!(!opens);
+    let (sticker, time, _) = shown(MediaKind::Sticker, ME);
+    assert_eq!(
+        (right(time), bottom(time)),
+        (right(sticker), bottom(sticker))
+    );
+
+    let (round, time, opens) = shown(MediaKind::VideoNote, ALICE);
+    assert_eq!((round[0], round[2], round[3]), (left, 240.0, 240.0));
+    // The height of normalFont and twice msgDateImgPadding over it, and msgDateImgDelta higher
+    assert_eq!(time[0], left + 240.0 - 18.0 - 16.0);
+    assert_eq!(bottom(time), bottom(round) - 4.0);
+    assert!(opens);
+    let (round, time, _) = shown(MediaKind::VideoNote, ME);
+    assert_eq!(
+        (right(time), bottom(time)),
+        (right(round), bottom(round) - 4.0)
+    );
+
+    // A file, as it was
+    let app = DemoApp::showing("", vec![picture(90, MediaKind::VideoNote, ALICE, "")]);
+    assert_eq!(keys(&app, "picture-90"), 0);
+}

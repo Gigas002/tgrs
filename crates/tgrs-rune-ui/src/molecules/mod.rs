@@ -5,6 +5,7 @@ pub mod cells;
 pub mod cover;
 pub mod dialog;
 pub mod file;
+pub mod floating;
 pub mod option_row;
 pub mod pages;
 pub mod photo;

@@ -319,6 +319,8 @@
 # "file.marginBottom" = 13        # under a file with something else under it
 # "file.albumMargin" = 5          # over and under a file beside others, or beside its text there
 # "file.minWidth" = 246           # the least width of what is in a message with a file
+# "sticker.size" = 224            # the largest sticker, where they float ([chat] bare)
+# "roundVideo.size" = 240         # a round video message there
 # "folder.height" = 50            # a folder in the rail
 # "folder.gap" = 4                # between two of them
 # "folder.paddingX" = 5           # at their sides
@@ -476,6 +478,9 @@
 # circle (a round button, and beside it their name or their waveform, with the colors and sizes
 # file.*).
 # files = "strip"
+# What has no bubble: stickers (180 large at most, with the time under them) or floating (those as
+# large as sticker.size and round video messages of roundVideo.size, with the time at their corner).
+# bare = "stickers"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one.
 # fit_text = false

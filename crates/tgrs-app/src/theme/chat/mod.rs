@@ -52,7 +52,21 @@ pub struct Chat {
     pub amounts: Amounts,
     /// What files, songs and voice messages look like.
     pub files: Files,
+    /// What has no bubble.
+    pub bare: Bare,
 }
+
+/// What has no bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Bare {
+    /// Stickers, with the time under them.
+    #[default]
+    Stickers,
+    /// Larger stickers, and round video messages: with the time at their corner.
+    Floating,
+}
+
+const BARE: [(&str, Bare); 2] = [("stickers", Bare::Stickers), ("floating", Bare::Floating)];
 
 /// What files, songs and voice messages look like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -306,6 +320,7 @@ impl Default for Chat {
             pinned: PinnedStrip::default(),
             amounts: Amounts::default(),
             files: Files::default(),
+            bare: Bare::default(),
         }
     }
 }
@@ -385,6 +400,9 @@ impl Chat {
                 }
                 "files" => {
                     self.files = reader.choice(&entry, value, &FILES).unwrap_or(self.files);
+                }
+                "bare" => {
+                    self.bare = reader.choice(&entry, value, &BARE).unwrap_or(self.bare);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

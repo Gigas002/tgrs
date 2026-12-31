@@ -58,7 +58,9 @@ use crate::{
     settings::{Media as MediaSettings, SharedSettings},
     theme::{
         Theme,
-        chat::{Amounts, Dates, Files, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses},
+        chat::{
+            Amounts, Bare, Dates, Files, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses,
+        },
         chat_list::ChatList,
         menus::Menus,
         panels::{InfoProfile, Panel as ThemePanel},
@@ -188,6 +190,8 @@ pub struct SessionConfig {
     pub amounts: Amounts,
     /// What files look like: the theme's `[chat] files`.
     pub files: Files,
+    /// What has no bubble: the theme's `[chat] bare`.
+    pub bare: Bare,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -222,6 +226,8 @@ pub enum Part {
     Amounts,
     /// `[chat] files`.
     Files,
+    /// `[chat] bare`.
+    Bare,
     /// `[chat_list]`.
     ChatList,
     /// `[menus]`.
@@ -247,6 +253,7 @@ impl Part {
         Self::Pictures,
         Self::Amounts,
         Self::Files,
+        Self::Bare,
         Self::ChatList,
         Self::Menus,
         Self::OwnIcons,
@@ -268,6 +275,7 @@ impl SessionConfig {
         MediaLook {
             pictures: self.pictures,
             files: self.files,
+            bare: self.bare,
         }
     }
 
@@ -288,6 +296,7 @@ impl SessionConfig {
                 Part::Pictures => self.pictures = theme.chat.media,
                 Part::Amounts => self.amounts = theme.chat.amounts,
                 Part::Files => self.files = theme.chat.files,
+                Part::Bare => self.bare = theme.chat.bare,
                 Part::ChatList => self.chat_list = theme.chat_list,
                 Part::Menus => self.menus = theme.menus,
                 Part::OwnIcons => self.own_icons = theme.icons.own,

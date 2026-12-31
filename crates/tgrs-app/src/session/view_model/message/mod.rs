@@ -16,7 +16,7 @@ use self::file::FileVm;
 use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
-    theme::chat::{Files, MediaPlace, SenderNames},
+    theme::chat::{Bare, Files, MediaPlace, SenderNames},
 };
 
 /// Characters of a replied-to message shown in the reply header.
@@ -72,10 +72,13 @@ pub struct MediaVm {
     pub size: (f32, f32),
     /// Its own width and height in pixels; 0 if they aren't known.
     pub pixels: (i32, i32),
-    /// `0:12, 1.2 MiB` for a video, the size only while it isn't downloaded.
+    /// `0:12, 1.2 MiB` for a video, the size only while it isn't downloaded, and never for a round
+    /// one.
     pub length: Option<String>,
-    /// A sticker: drawn without a bubble.
+    /// A sticker.
     pub is_sticker: bool,
+    /// It is drawn without a bubble: a sticker or a round video message whose picture is there.
+    pub is_bare: bool,
     /// `Photo · name.jpg (1.2 MB)`, when the media shows as a file row instead of a picture.
     pub file_label: Option<String>,
     /// The same as a circle with its name, where the theme asks for that.
@@ -91,12 +94,20 @@ pub struct MediaLook {
     pub pictures: MediaPlace,
     /// What files look like.
     pub files: Files,
+    /// What has no bubble.
+    pub bare: Bare,
 }
 
 impl MediaLook {
     /// A picture of this `kind` goes from one edge of a bubble to the other.
     fn is_wide(self, kind: MediaKind) -> bool {
         self.pictures == MediaPlace::Edges && is_picture(kind)
+    }
+
+    /// Media of this `kind` has no bubble, once there is a picture of it.
+    fn is_bare(self, kind: MediaKind) -> bool {
+        let is_round = kind == MediaKind::VideoNote && self.bare == Bare::Floating;
+        kind == MediaKind::Sticker || is_round
     }
 
     /// Media of this `kind` is a circle with its name.
@@ -228,7 +239,7 @@ pub struct MessageVm {
     /// The messages of an album of files that are rows, each with its own `media` and text;
     /// this one has neither then.
     pub files: Vec<MessageVm>,
-    /// Draw no bubble: a sticker whose picture is there.
+    /// Draw no bubble: a sticker or a round video message whose picture is there.
     pub bare: bool,
     /// The text, empty for none.
     pub text: TextVm,
@@ -495,24 +506,28 @@ impl Session {
             let has_visual = image.is_some() || minithumbnail.is_some();
             let shows_picture =
                 has_visual && (is_sticker || is_animation || m.kind == MediaKind::Photo);
-            let is_row = self.config.media_look().is_row(m.kind);
+            let look = self.config.media_look();
+            let is_bare = has_visual && look.is_bare(m.kind);
+            let is_row = look.is_row(m.kind) && !is_bare;
+            let is_round = is_bare && m.kind == MediaKind::VideoNote;
             MediaVm {
                 kind: m.kind,
                 image,
                 minithumbnail,
                 size: media_box(m.width, m.height, is_sticker, self.config.media_max_width),
                 pixels: (m.width, m.height),
-                length: (m.kind == MediaKind::Video).then(|| {
+                length: (m.kind == MediaKind::Video || is_round).then(|| {
                     let length = amounts::length(m.duration_secs, written);
-                    if m.file.is_downloaded || m.file.size <= 0 {
+                    if is_round || m.file.is_downloaded || m.file.size <= 0 {
                         length
                     } else {
                         format!("{length}, {}", amounts::size(m.file.size, written))
                     }
                 }),
                 is_sticker,
+                is_bare,
                 file: is_row.then(|| FileVm::new(m, has_visual, written)),
-                file_label: (!shows_picture && !is_row).then(|| {
+                file_label: (!shows_picture && !is_row && !is_bare).then(|| {
                     format!(
                         "{} · {} ({})",
                         m.kind.label(),
@@ -634,9 +649,7 @@ impl Session {
         } else {
             None
         };
-        let bare = media
-            .as_ref()
-            .is_some_and(|m| m.is_sticker && (m.image.is_some() || m.minithumbnail.is_some()));
+        let bare = media.as_ref().is_some_and(|media| media.is_bare);
         // Each file has its own
         let no_words = bare || has_files;
         let reply = msg.reply_to().map(|r| match r {

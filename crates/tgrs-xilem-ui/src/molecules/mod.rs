@@ -8,6 +8,7 @@ pub mod chat_row;
 pub mod cover;
 pub mod dialog;
 pub mod file;
+pub mod floating;
 pub mod menu;
 pub mod modal_box;
 pub mod modal_shell;

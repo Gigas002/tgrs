@@ -99,7 +99,7 @@ pub fn message_bubble<State: 'static>(
             border: (0.0, Color::TRANSPARENT),
             tip: None,
         };
-        (shape, [2.0; 2])
+        (shape, [if look.covered { 0.0 } else { 2.0 }; 2])
     } else {
         let fill = if look.outgoing {
             palette.bubble_out

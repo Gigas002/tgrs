@@ -57,6 +57,19 @@ pub fn time_on_picture(time: &str, marks: Option<Marks<'_>>) -> (El, f32) {
     )
 }
 
+/// The same on the background of the chat, or on a picture that is in no bubble.
+pub fn time_on_chat(time: &str, marks: Option<Marks<'_>>) -> El {
+    let color = P::service_color();
+    on_chat(message_time(time, marks, color, color))
+}
+
+/// Something written there.
+pub fn on_chat(words: El) -> El {
+    /// Corners.
+    const RADIUS: f32 = 6.0;
+    on_picture(words).radius(RADIUS).fill(P::date_pill())
+}
+
 /// Something written on a picture.
 pub fn on_picture(words: El) -> El {
     let line = Typeface::time().size * Size::time_line();

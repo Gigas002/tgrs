@@ -409,6 +409,12 @@
       "albumMargin": { "$type": "dimension", "$value": "5px", "$description": "over and under a file beside others, or beside its text there" },
       "minWidth": { "$type": "dimension", "$value": "246px", "$description": "the least width of what is in a message with a file" }
     },
+    "sticker": {
+      "size": { "$type": "dimension", "$value": "224px", "$description": "the largest sticker, where they float" }
+    },
+    "roundVideo": {
+      "size": { "$type": "dimension", "$value": "240px", "$description": "a round video message there" }
+    },
     "folder": {
       "height": { "$type": "dimension", "$value": "50px", "$description": "a folder in the rail" },
       "gap": { "$type": "dimension", "$value": "4px", "$description": "between two of them" },

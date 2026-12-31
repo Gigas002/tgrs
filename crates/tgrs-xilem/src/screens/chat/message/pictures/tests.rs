@@ -117,3 +117,43 @@ fn only_the_outer_corners_of_an_album_are_round() {
     assert_eq!(of((1, 2), (1, 2)), [0.0, 0.0, 3.0, 0.0]);
     assert_eq!(of((0, 1), (0, 1)), [1.0, 2.0, 3.0, 4.0]);
 }
+
+/// The numbers are those of `maxStickerSize`, `maxVideoMessageSize` and `Message::drawInfo`.
+#[test]
+fn stickers_and_round_videos_have_the_time_at_their_corner() {
+    let right = 1280.0 - 16.0;
+    // Around the time: 8 at its sides, and 2 under it
+    let shown = |kind, sender, wide| {
+        let window = Window::showing(EDGES, picture(kind, sender, ""));
+        let place = window.as_wide_as(wide).unwrap();
+        let texts = window.texts().into_iter();
+        let near = |at: &Rect| at.y0 > place.y0 && at.y1 <= place.y1 && at.x0 > place.center().x;
+        let times: Vec<_> = texts.filter(|(_, at)| near(at)).collect();
+        let [(_, time)] = times.as_slice() else {
+            panic!("{times:?}");
+        };
+        (place, [time.x0 - 8.0, time.y1 + 2.0])
+    };
+    let left = LEFT + 16.0;
+    let (sticker, time) = shown(MediaKind::Sticker, ALICE, 224.0);
+    assert_eq!(
+        sticker,
+        Rect::new(left, BOTTOM - 134.0, left + 224.0, BOTTOM)
+    );
+    // msgReplyPadding beside it
+    assert_eq!(time, [sticker.x1 + 6.0, BOTTOM]);
+    let (sticker, time) = shown(MediaKind::Sticker, ME, 224.0);
+    assert_eq!((sticker.x1, time[1]), (right, BOTTOM));
+    assert!(time[0] < right - 16.0, "{time:?}");
+
+    let (round, time) = shown(MediaKind::VideoNote, ALICE, 240.0);
+    assert_eq!(round, Rect::new(left, BOTTOM - 240.0, left + 240.0, BOTTOM));
+    // The height of normalFont and twice msgDateImgPadding over it, and msgDateImgDelta higher
+    assert_eq!(time, [round.x1 - 18.0 - 16.0, BOTTOM - 4.0]);
+    let (round, time) = shown(MediaKind::VideoNote, ME, 240.0);
+    assert_eq!((round.x1, time[1]), (right, BOTTOM - 4.0));
+
+    // A file, as it was
+    let window = Window::showing("", picture(MediaKind::VideoNote, ALICE, ""));
+    assert!(window.as_wide_as(240.0).is_none());
+}

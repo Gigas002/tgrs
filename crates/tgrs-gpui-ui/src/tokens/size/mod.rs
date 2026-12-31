@@ -335,6 +335,10 @@ sizes! {
     file_album_margin = "file.albumMargin",
     /// The least width of what is in a message with a file.
     file_min_width = "file.minWidth",
+    /// The largest sticker, where they float.
+    sticker_size = "sticker.size",
+    /// A round video message there.
+    round_video_size = "roundVideo.size",
     /// The narrowest menu.
     menu_min_width = "menu.minWidth",
     /// Between the sides of a menu and its entries.
