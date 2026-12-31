@@ -44,6 +44,7 @@ flowchart TD
     subgraph l4 [Domain: pure types, rules, neutral store, and message cache]
         tgrs_core[tgrs-core]
         tgrs_tdesktop_theme[tgrs-tdesktop-theme]
+        tgrs_lottie[tgrs-lottie]
     end
     subgraph l5 [Resources: what the binaries have built in]
         tgrs_assets[tgrs-assets]
@@ -71,6 +72,7 @@ flowchart TD
     tgrs_client --> tgrs_engine
     tgrs_app --> tgrs_core
     tgrs_app --> tgrs_tdesktop_theme
+    tgrs_app --> tgrs_lottie
     tgrs_app --> tgrs_client
     tgrs_linux --> tgrs_i18n
     tgrs_app --> tgrs_linux
@@ -101,12 +103,13 @@ flowchart TD
 | `tgrs-i18n` |  |  | `fluent-bundle` |
 | `tgrs-core` | `tgrs-i18n` |  |  |
 | `tgrs-tdesktop-theme` |  |  |  |
+| `tgrs-lottie` |  |  | `serde_json` |
 | `tgrs-tdlib` | `tgrs-i18n`, `tgrs-core` |  | `serde_json`, `tdlib-rs` |
 | `tgrs-engine` | `tgrs-i18n`, `tgrs-core` |  | `grammers-client`, `grammers-crypto`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `rusqlite`, `serde_json`, `turso` |
 | `tgrs-client` | `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-engine` |  |  |
 | `tgrs-linux` | `tgrs-i18n` |  | `ashpd`, `wl-clipboard-rs` |
 | `tgrs-windows` |  |  | `clipboard-win`, `image`, `open`, `rfd`, `rusqlite` |
-| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-client`, `tgrs-linux`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
+| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-lottie`, `tgrs-client`, `tgrs-linux`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component` |
@@ -138,6 +141,7 @@ flowchart TD
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` and the Fluent files embedded from [assets/locales/](../assets/locales/) | deciding which text to show |
 | `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, client contracts (`client/`), backend-neutral in-memory `store/`, and open-chat message cache (`open_chat/`) | IO, TDLib, rendering, config |
 | `tgrs-tdesktop-theme` | Domain (opt-in format) | Pure `.tdesktop-palette` parser/serializer, bounded ZIP `.tdesktop-theme` reader/writer (`flate2`), and bidirectional `theme.toml` token converter (opt-in behind `tdesktop-theme`) | network, rendering, backend adapters, unbounded archive extraction |
+| `tgrs-lottie` | Domain (a format) | Animated stickers (`.tgs`): a bounded reader of the gzipped Lottie JSON and the drawing of a frame as pixels on `tiny-skia` | files, clocks, toolkits, Telegram; panics or work without an end over what is in a file |
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs` and TDLib async `client/` populating `tgrs_core::store::Store` | leaking `tdlib-rs` types outside the crate, rendering, CLI, config |
 | `tgrs-engine` | Backend adapter | Native Rust Telegram engine (`db/` on `rusqlite`/optional `turso`, keychain auth-key crypto, flood-wait `scheduler/`, `files/`, `updates/`, `transport/`, `replay/`) populating `tgrs_core::store::Store` | touching TDLib's database, secret chats, rendering, CLI, config |
 | `tgrs-client` | Backend facade | Unified `Client`, `Requests`, `Files`, `Store`, and `capabilities()`, selecting compiled Telegram backends by Cargo feature (`tdlib`, `grammers`) and config | leaking backend-specific types, rendering, CLI, config |

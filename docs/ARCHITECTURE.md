@@ -14,6 +14,7 @@ onto this repository.
 | `tgrs-i18n` | Resources | Every text a user reads: `t!("key")` from the Fluent files of `assets/locales/` |
 | `tgrs-core` | Domain | Pure domain model (`model/`), rules, formatters, client contracts (`client/`), backend-neutral `store/`, open-chat message cache (`open_chat/`); no IO, no clock, no backend |
 | `tgrs-tdesktop-theme` | Domain (opt-in) | Pure `.tdesktop-palette` / `.tdesktop-theme` parser, serializer, bounded ZIP archive codec, and bidirectional `theme.toml` converter (feature `tdesktop-theme`) |
+| `tgrs-lottie` | Domain (a format) | Animated stickers (`.tgs`): from the bytes of a file to the pixels of a frame, with nothing else around it |
 | `tgrs-tdlib` | Backend adapter | Conversion layer (`convert/`) wrapping `tdlib-rs` and async `client/` (optional feature `tdlib`) |
 | `tgrs-engine` | Backend adapter | Native Rust MTProto engine (`grammers`, default backend): encrypted `engine.db`, `scheduler/`, `files/`, `updates/`, `transport/`, `replay/` |
 | `tgrs-client` | Backend facade | Unified `Client`, `Requests`, `Files`, `Store`, and `capabilities()`, selecting `tgrs-engine` or `tgrs-tdlib` by feature and config |

@@ -4,6 +4,7 @@ members = [
     "crates/tgrs-i18n",
     "crates/tgrs-core",
     "crates/tgrs-tdesktop-theme",
+    "crates/tgrs-lottie",
     "crates/tgrs-tdlib",
     "crates/tgrs-engine",
     "crates/tgrs-client",
@@ -25,6 +26,7 @@ default-members = [
     "crates/tgrs-i18n",
     "crates/tgrs-core",
     "crates/tgrs-tdesktop-theme",
+    "crates/tgrs-lottie",
     "crates/tgrs-engine",
     "crates/tgrs-client",
     "crates/tgrs-linux",
@@ -131,6 +133,10 @@ skrifa = { version = "0.50", default-features = false, features = ["std"] }
 tdlib-rs = { git = "https://github.com/Gigas002/tdlib-rs" }
 tempfile = "3"
 thiserror = "2"
+tiny-skia = { version = "0.12", default-features = false, features = [
+    "simd",
+    "std",
+] }
 tokio = { version = "1", features = [
     "macros",
     "rt-multi-thread",
@@ -204,6 +210,12 @@ zbus = { path = "patches/zbus" }
 
 # Decoding a JPEG XL unoptimized takes seconds even for a small photo.
 [profile.dev.package.jxl]
+opt-level = 3
+
+# Animated stickers are drawn while they are looked at.
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.tiny-skia-path]
 opt-level = 3
 
 # Keep Xilem/Masonry/Vello/Parley rendering and text shaping snappy in dev builds.

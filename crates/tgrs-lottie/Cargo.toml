@@ -1,0 +1,17 @@
+[package]
+name = "tgrs-lottie"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Draws the frames of Telegram's animated stickers (.tgs), in pure Rust"
+keywords.workspace = true
+repository.workspace = true
+
+[dependencies]
+flate2.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tiny-skia.workspace = true
+
+[lints]
+workspace = true

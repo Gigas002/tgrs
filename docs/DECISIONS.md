@@ -1135,3 +1135,33 @@ only draw it.
   them so.
 - `tgrs-rune-ui` turns on Rune's feature `css-grid`, for rows of equally wide buttons. Without it
   Rune stops with a panic at the first grid; columns of our own would have to measure every text.
+
+## 2026-12-31 Animated stickers are drawn by a crate of our own
+
+**Decision** (the user's choice in the QA selector): a new crate, `tgrs-lottie`, draws the frames
+of `.tgs` stickers in pure Rust. Only `tgrs-app` uses it. It reads JSON with `serde_json`,
+unpacks with `flate2` and draws on `tiny-skia`; all three were in `Cargo.lock` before, so nothing
+is added to what is built but the crate itself.
+
+**Measured** on the 125 `.tgs` files in the sources of Telegram Desktop, six frames of each at
+256 × 256, against its own engine (its fork of rlottie, built from source): the mean difference
+over gray is 0.3 of 255 for the median file and over 3 for two. Those two are bugs of rlottie
+that depend on which frame was drawn before, and its rounding. A frame takes 0.4 ms (median) to
+5.6 ms (release).
+
+**Alternatives**, on the same files:
+- `rasterlottie` 0.3: refuses 14 of them and panics on 2; holes in shapes are filled, some
+  gradients and trimmed lines are wrong.
+- `velato` 0.13: refuses 29; 60 of the 94 others differ by more than 1, 29 by more than 3.
+- rlottie or ThorVG through C++: exact, but every build would need a C++ compiler, and code
+  without memory safety would read files that anyone can send.
+
+**Decided on the way**:
+- What a sticker looks like is what Telegram Desktop shows, also where its engine is not exact:
+  the first step of opacity of a gradient at or after a color has no place of its own there.
+- What the rules for stickers forbid is not drawn: merged paths, effects, expressions, texts,
+  pictures, solids, stars, repeaters, turns out of the plane.
+- The work for one frame has a limit in steps that also count the area that is painted, for a
+  composition that contains itself needs few layers to paint without an end. The largest sticker
+  of Telegram Desktop takes 2,700 steps of 20,000.
+- `tiny-skia` is optimized in dev builds, as other libraries that draw are.
