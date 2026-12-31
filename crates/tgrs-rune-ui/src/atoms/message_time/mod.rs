@@ -89,6 +89,7 @@ pub fn time_at_end(time: &str, marks: Option<Marks<'_>>) -> End {
             None,
         )),
         width,
+        height,
         gap: Size::time_gap(),
     }
 }

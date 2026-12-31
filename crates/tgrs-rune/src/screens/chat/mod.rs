@@ -51,7 +51,7 @@ use tgrs_rune_ui::{
 };
 
 use super::{bar, chat_bar, marks, outer_line};
-use crate::app::{TIMELINE, TelegramApp, message_key, run};
+use crate::app::{TIMELINE, TelegramApp, run};
 
 /// Width of a corner button.
 const CORNER: f32 = 38.0;
@@ -80,6 +80,11 @@ fn styled_run(range: std::ops::Range<usize>, s: TextStyle) -> StyledRun {
         mention: s.mention,
         spoiler: s.spoiler,
     }
+}
+
+/// The key of the text of a message: there can be more than one in a bubble.
+fn text_key(message_id: i64) -> String {
+    format!("text-{message_id}")
 }
 
 impl TelegramApp {
@@ -366,7 +371,7 @@ impl TelegramApp {
             tx.blur();
         }
         let [x, y] = drag.window;
-        let text = format!("{}/text", message_key(message_id));
+        let text = text_key(message_id);
         tx.text_offset_at(text, x, y, move |app: &mut Self, at, _| {
             if let Some(at) = at {
                 match phase {
@@ -415,6 +420,8 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(self.reply_quote(m, reply));
         }
+        let others = [!parts.is_empty(), self.has_more_under_media(m)];
+        self.files(m, look, others, &mut end, &mut parts);
         if let Some(place) = pictures {
             let last = !self.has_more_under_media(m);
             parts.push(self.pictures(m, look, place, [parts.is_empty(), last]));
@@ -424,34 +431,17 @@ impl TelegramApp {
             }
         } else if !m.album.is_empty() {
             self.album(&m.album, width, &mut parts);
-        } else if let Some(media) = &m.media {
-            if let Some(shown) = &media.file {
-                let others = [!parts.is_empty(), self.has_more_under_media(m)];
-                let end = if others[1] { None } else { end.take() };
-                parts.push(self.file(m, look, (media, shown), others, end));
-            } else {
-                self.media(m.id, media, width, &mut parts);
-            }
+        } else if let Some(media) = m.media.as_ref().filter(|media| media.file.is_none()) {
+            self.media(m.id, media, width, &mut parts);
         }
-        if !m.text.text.is_empty() && !m.bare {
+        if !m.bare {
             #[cfg(feature = "bot-keyboards")]
             let buttons = !m.inline_keyboard.is_empty();
             #[cfg(not(feature = "bot-keyboards"))]
             let buttons = false;
-            let ends = m.code_blocks.is_empty()
-                && m.blockquotes.is_empty()
-                && m.link_card.is_none()
-                && link_row.is_none()
-                && m.reactions.is_empty()
-                && !buttons;
-            let end = if ends { end.take() } else { None };
-            parts.push(self.message_text(m, width, end));
-        }
-        for block in &m.code_blocks {
-            parts.push(code_block_card(m.id, block));
-        }
-        for bq in &m.blockquotes {
-            parts.push(self.quote_card(m, bq));
+            let is_last =
+                m.link_card.is_none() && link_row.is_none() && m.reactions.is_empty() && !buttons;
+            self.words(m, width, is_last, &mut end, &mut parts);
         }
         if let Some(card) = &m.link_card {
             parts.push(self.link_card(m, card, width));
@@ -496,6 +486,33 @@ impl TelegramApp {
             parts.push(meta(m).key("meta"));
         }
         parts
+    }
+
+    /// The text of `m` and what is quoted in it. If that `is_last` in its bubble, the text ends
+    /// with `end`.
+    fn words(
+        &self,
+        m: &MessageVm,
+        width: f32,
+        is_last: bool,
+        end: &mut Option<End>,
+        parts: &mut Vec<El>,
+    ) {
+        if !m.text.text.is_empty() {
+            let ends = is_last && m.code_blocks.is_empty() && m.blockquotes.is_empty();
+            let end = if ends { end.take() } else { None };
+            parts.push(self.message_text(m, width, end));
+        }
+        parts.extend(
+            m.code_blocks
+                .iter()
+                .map(|block| code_block_card(m.id, block)),
+        );
+        parts.extend(
+            m.blockquotes
+                .iter()
+                .map(|quoted| self.quote_card(m, quoted)),
+        );
     }
 
     fn album(&self, rows: &[Vec<AlbumTileVm>], width: f32, parts: &mut Vec<El>) {
@@ -624,7 +641,7 @@ impl TelegramApp {
         let text = self.text_of(m, &runs, width);
         let message_id = m.id;
         message_text(&text, end, move |text| {
-            text.key("text")
+            text.key(text_key(message_id))
                 .on_drag(move |app: &mut Self, drag, tx| app.drag_text(message_id, drag, tx))
         })
     }

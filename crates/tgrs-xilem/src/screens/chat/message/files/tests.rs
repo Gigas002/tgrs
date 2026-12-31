@@ -1,5 +1,7 @@
 use tgrs_app::bridge::BackendCommand;
-use tgrs_client::model::{Media, MediaFile, MediaKind, MessageEntry, Sound, TdMessageSender};
+use tgrs_client::model::{
+    Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound, TdMessageSender, TextSpan,
+};
 use xilem::masonry::kurbo::Rect;
 
 use crate::test_support::Window;
@@ -51,6 +53,52 @@ fn a_file_is_a_circle_with_its_name_and_its_size() {
 
     let window = Window::showing("", document("report.pdf"));
     assert!(window.place("📄 report.pdf (1.2 MiB)").is_some());
+}
+
+/// The numbers are those of `msgFileLayoutGrouped` and `GroupedMedia::groupedPadding`.
+#[test]
+fn files_sent_together_stand_under_each_other_with_their_texts() {
+    let file = |id: i64, caption: &str| {
+        let media = Media {
+            kind: MediaKind::Document,
+            file: MediaFile {
+                id: id as i32,
+                size: 1_300_000,
+                ..MediaFile::default()
+            },
+            file_name: format!("{id}.pdf"),
+            ..Media::default()
+        };
+        let mut content = vec![vec![TextSpan::plain(media.summary())]];
+        if !caption.is_empty() {
+            content.push(vec![TextSpan::plain(caption)]);
+        }
+        let is = MessageContentType::Media(media);
+        let (alice, none, at) = (TdMessageSender::User(101), Vec::new(), 1_797_314_300);
+        MessageEntry::from_parts(
+            id, alice, content, is, None, None, at, false, false, none, true,
+        )
+        .with_media_album_id(Some(7))
+    };
+    let album = vec![file(91, ""), file(92, "The second"), file(93, "The third")];
+    let mut window = Window::showing_all(TDESKTOP, album);
+    let top = |text: &str| window.place(text).unwrap().y0;
+    // 5 over and under each circle, 44 high, and 18 for the line of a text; the names are 4 lower
+    assert_eq!(top("92.pdf") - top("91.pdf"), 44.0 + 10.0);
+    assert_eq!(top("The second") - top("92.pdf"), 49.0 - 4.0);
+    assert_eq!(top("93.pdf") - top("The second"), 18.0 + 5.0 + 4.0);
+    assert_eq!(top("The third") - top("93.pdf"), 49.0 - 4.0);
+    // The last text is a little higher, and the time where it is without files
+    let (_, bottom) = CORNER;
+    assert_eq!(top("The third") + 18.0, bottom - 8.0 - 3.0);
+    let texts = window.texts();
+    let is_time = |at: &Rect| at.y1 == bottom - 8.0 + 5.0;
+    assert!(texts.iter().any(|(_, at)| is_time(at)), "{texts:?}");
+
+    window.clicks("93.pdf");
+    let asked = window.asked();
+    let opens = |command: &BackendCommand| matches!(command, BackendCommand::OpenMedia(93));
+    assert!(asked.iter().any(opens), "{asked:?}");
 }
 
 #[test]

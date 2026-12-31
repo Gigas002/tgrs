@@ -1,5 +1,7 @@
 use tgrs_app::bridge::BackendCommand;
-use tgrs_core::model::{Media, MediaFile, MediaKind, MessageEntry, Sound, TdMessageSender};
+use tgrs_core::model::{
+    Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound, TdMessageSender, TextSpan,
+};
 
 use crate::app::test_support::DemoApp;
 
@@ -29,7 +31,7 @@ fn document(name: &str) -> Vec<MessageEntry> {
 fn a_file_is_a_circle_with_its_name_and_its_size() {
     let mut app = DemoApp::showing("base = 'tdesktop'", document("report.pdf"));
     let left = app.rect_of("header")[0] + 16.0;
-    let [x, y, width, height] = app.rect_of("file");
+    let [x, y, width, height] = app.rect_of("file-90");
     // 12 from the edge of a bubble 268 wide, whose padding is 11
     assert_eq!((x, width, height), (left + 12.0, 268.0 - 12.0 - 11.0, 44.0));
     let (name, size) = (app.rect("report.pdf"), app.rect("1.2 MB"));
@@ -70,6 +72,65 @@ fn a_long_name_ends_as_the_file_does() {
     assert!((end - 12.0..=end + 1.0).contains(&(x + width)));
 }
 
+/// The numbers are those of `msgFileLayoutGrouped` and `GroupedMedia::groupedPadding`.
+#[test]
+fn files_sent_together_stand_under_each_other_with_their_texts() {
+    let file = |id: i64, caption: &str| {
+        let media = Media {
+            kind: MediaKind::Document,
+            file: MediaFile {
+                id: id as i32,
+                size: 1_300_000,
+                ..MediaFile::default()
+            },
+            file_name: format!("{id}.pdf"),
+            ..Media::default()
+        };
+        let mut content = vec![vec![TextSpan::plain(media.summary())]];
+        if !caption.is_empty() {
+            content.push(vec![TextSpan::plain(caption)]);
+        }
+        let is = MessageContentType::Media(media);
+        let (alice, none, at) = (TdMessageSender::User(ALICE), Vec::new(), 1_797_314_300);
+        MessageEntry::from_parts(
+            id, alice, content, is, None, None, at, false, false, none, true,
+        )
+        .with_media_album_id(Some(7))
+    };
+    let album = vec![file(91, ""), file(92, "The second"), file(93, "The third")];
+    let mut app = DemoApp::showing("base = 'tdesktop'", album.clone());
+    let tops = ["file-91", "file-92", "file-93"].map(|file| app.rect_of(file)[1]);
+    let [first, second, third] = tops;
+    // 5 over and under each, and 18 for the line of a text
+    let (one, other) = (app.rect("The second"), app.rect("The third"));
+    assert_eq!(second - first, 44.0 + 10.0);
+    assert_eq!((one[1], third), (second + 49.0, second + 49.0 + 18.0 + 5.0));
+    assert_eq!(other[1], third + 49.0);
+    // The time is as far from the bottom of the bubble as without files: msgPadding, and
+    // msgDateDelta lower
+    let bottom = app.rect_of("composer")[1] - 8.0 - 2.0;
+    let elements = app.runtime.elements().into_iter();
+    let mut times = elements.filter(|element| element.text.as_deref() == Some("05:58"));
+    let time = times.next_back().unwrap().rect;
+    assert_eq!(time[1] + time[3], bottom - 8.0 + 5.0);
+    assert_eq!(other[1] + 18.0, bottom - 8.0 - 3.0);
+
+    // Each opens its own, and is selected from as any text
+    app.sent();
+    app.click("93.pdf");
+    let asked = app.sent();
+    let opens = |command: &BackendCommand| matches!(command, BackendCommand::OpenMedia(93));
+    assert!(asked.iter().any(opens), "{asked:?}");
+    let [left, top, width, height] = app.rect("The second");
+    let y = top + height / 2.0;
+    app.drag((left + 1.0, y), (left + width - 1.0, y));
+    let selected = &app.runtime.state.session.timeline.text_selection;
+    assert_eq!(selected.as_ref().map(|text| text.message_id), Some(92));
+
+    let app = DemoApp::showing("", album);
+    app.hides("93.pdf");
+}
+
 /// Regression: the time took as much of the width from the waveform as from the line it is on.
 #[test]
 fn a_voice_message_is_as_wide_as_its_bars() {
@@ -81,7 +142,7 @@ fn a_voice_message_is_as_wide_as_its_bars() {
     });
     let app = DemoApp::showing("base = 'tdesktop'", voice);
     // 100 bars, 2 and 1 after each but the last, beside 1 + 44 + 11
-    assert_eq!(app.rect_of("file")[2], 55.0 + 299.0);
+    assert_eq!(app.rect_of("file-90")[2], 55.0 + 299.0);
     app.shows(&["00:12, 1.2 MB"]);
     app.hides("Voice message");
 }

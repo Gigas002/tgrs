@@ -83,8 +83,8 @@ pub struct File {
     pub here: bool,
     /// The message is the user's own.
     pub outgoing: bool,
-    /// Something in the bubble is over it, and under it.
-    pub others: [bool; 2],
+    /// The space over it, and under it, to what is there in the bubble.
+    pub margins: [Option<Pixels>; 2],
     /// What its last line ends with, and how wide that is.
     pub end: Option<(End, Pixels)>,
 }
@@ -235,15 +235,11 @@ pub fn file(mut file: File) -> Div {
             .bottom(beyond - end.out.y);
         place.child(end.element)
     });
-    let margin = |others: bool, space: Pixels| {
-        let space = if others {
-            space - Size::part_gap()
-        } else {
-            px(0.0)
-        };
+    let margin = |space: Option<Pixels>| {
+        let space = space.map_or(px(0.0), |space| space - Size::part_gap());
         space - beyond
     };
-    let [over, under] = file.others;
+    let [over, under] = file.margins;
     let indent = Size::file_indent() - left;
     div()
         .relative()
@@ -251,8 +247,8 @@ pub fn file(mut file: File) -> Div {
         .items_start()
         .min_w(Size::file_min_width() - indent)
         .ml(indent)
-        .mt(margin(over, Size::file_top()))
-        .mb(margin(under, Size::file_bottom()))
+        .mt(margin(over))
+        .mb(margin(under))
         .child(sign)
         .child(lines)
         .children(end)

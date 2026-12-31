@@ -329,6 +329,8 @@ sizes! {
     file_top = "file.marginTop",
     /// Under a file with something else under it.
     file_bottom = "file.marginBottom",
+    /// Over and under a file beside others, or beside its text there.
+    file_album_margin = "file.albumMargin",
     /// The least width of what is in a message with a file.
     file_min_width = "file.minWidth",
     /// The narrowest menu.

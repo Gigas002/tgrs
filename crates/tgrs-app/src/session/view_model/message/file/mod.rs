@@ -5,7 +5,7 @@ use tgrs_assets::Icon;
 use tgrs_core::model::{Media, MediaKind};
 use tgrs_i18n::t;
 
-use super::super::amounts;
+use super::{super::amounts, MediaVm, MessageVm};
 use crate::theme::chat::{Amounts, Files};
 
 /// How many bars a voice message has whose waveform isn't known.
@@ -28,6 +28,80 @@ pub struct FileVm {
     pub note: String,
     /// What a press on a document with a picture does, in words under the others.
     pub press: Option<&'static str>,
+}
+
+/// What is right over or under a file in its bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Beside {
+    /// The edge of the bubble.
+    Nothing,
+    /// Another file of the same album.
+    File,
+    /// What one of these says.
+    Words,
+    /// Something else.
+    Other,
+}
+
+/// A file where it is in a bubble.
+#[derive(Debug, Clone, Copy)]
+pub struct FileRow<'a> {
+    /// The message it is in: that of the bubble, or one of its album.
+    pub message: &'a MessageVm,
+    /// Its picture.
+    pub media: &'a MediaVm,
+    /// It.
+    pub file: &'a FileVm,
+    /// What is over it, and under it.
+    pub beside: [Beside; 2],
+}
+
+/// The files of `message`: its own, or those of its album, where there is something else `over`
+/// and `under` all of them or not.
+pub fn rows<'a>(message: &'a MessageVm, [over, under]: [bool; 2]) -> Vec<FileRow<'a>> {
+    let other = |is_there: bool| {
+        if is_there {
+            Beside::Other
+        } else {
+            Beside::Nothing
+        }
+    };
+    let between = |has_words: bool| {
+        if has_words {
+            Beside::Words
+        } else {
+            Beside::File
+        }
+    };
+    let row = |message: &'a MessageVm, beside| {
+        let media = message.media.as_ref()?;
+        Some(FileRow {
+            message,
+            media,
+            file: media.file.as_ref()?,
+            beside,
+        })
+    };
+    let files = &message.files;
+    if files.is_empty() {
+        return row(message, [other(over), other(under)])
+            .into_iter()
+            .collect();
+    }
+    let rows = files.iter().enumerate().filter_map(|(at, each)| {
+        let above = match at.checked_sub(1) {
+            Some(before) => between(files[before].has_words()),
+            None => other(over),
+        };
+        let has_next = at + 1 < files.len();
+        let below = if each.has_words() || has_next {
+            between(each.has_words())
+        } else {
+            other(under)
+        };
+        row(each, [above, below])
+    });
+    rows.collect()
 }
 
 /// Media of this `kind` is a row in a message where the theme asks for `files`.

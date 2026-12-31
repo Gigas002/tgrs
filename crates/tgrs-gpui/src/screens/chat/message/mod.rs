@@ -23,7 +23,7 @@ use tgrs_gpui_ui::{
     atoms::{
         avatar::{Avatar, Face as Picture, avatar},
         button::{ButtonKind, icon, text_button},
-        label::{line, width_of},
+        label::line,
         message_time::{message_time, time_at_end},
         picture::cover,
         reaction::{Reaction, reaction, reaction_chip},
@@ -265,6 +265,8 @@ impl TelegramApp {
         if let Some(reply) = &m.reply {
             parts.push(self.reply_quote(m, reply, cx));
         }
+        let others = [!parts.is_empty(), self.has_more_under_media(m)];
+        parts.extend(self.files(m, look, others, &mut end, window, cx));
         if let Some(place) = pictures {
             let last = !self.has_more_under_media(m);
             let edges = [parts.is_empty(), last];
@@ -275,36 +277,13 @@ impl TelegramApp {
             }
         } else if !m.album.is_empty() {
             parts.push(self.album(&m.album, look.content_width(), cx));
-        } else if let Some(media) = &m.media {
-            if let Some(shown) = &media.file {
-                let others = [!parts.is_empty(), self.has_more_under_media(m)];
-                let end = if others[1] { None } else { end.take() };
-                let end = end.map(|end| {
-                    let time = time_at_end(m.time.clone(), marks(m.read)).element;
-                    let width = width_of(time, window, cx) - end.out.x;
-                    (end, width)
-                });
-                let file = self.file(m, look, (media, shown), others, end, cx);
-                parts.push(file.into_any_element());
-            } else {
-                self.media(m.id, media, &mut parts, cx);
-            }
+        } else if let Some(media) = m.media.as_ref().filter(|media| media.file.is_none()) {
+            self.media(m.id, media, &mut parts, cx);
         }
-        if !m.text.text.is_empty() && !m.bare {
-            let last = m.code_blocks.is_empty()
-                && m.blockquotes.is_empty()
-                && m.link_card.is_none()
-                && link_row.is_none()
-                && m.reactions.is_empty()
-                && !buttons;
-            let end = if last { end.take() } else { None };
-            parts.push(self.message_text(m, look.content_width(), end, cx));
-        }
-        for block in &m.code_blocks {
-            parts.push(code_block(m.id, block, cx).into_any_element());
-        }
-        for quoted in &m.blockquotes {
-            parts.push(self.quote_card(m, quoted, cx));
+        if !m.bare {
+            let is_last =
+                m.link_card.is_none() && link_row.is_none() && m.reactions.is_empty() && !buttons;
+            self.words(m, look, is_last, &mut end, &mut parts, cx);
         }
         if let Some(card) = &m.link_card {
             parts.push(self.link_card(m, card, look.content_width(), cx));
@@ -334,6 +313,30 @@ impl TelegramApp {
             parts.push(meta(m).into_any_element());
         }
         parts
+    }
+
+    /// The text of `m` and what is quoted in it. If that `is_last` in its bubble, the text ends
+    /// with `end`.
+    fn words(
+        &self,
+        m: &MessageVm,
+        look: &Bubble,
+        is_last: bool,
+        end: &mut Option<End>,
+        parts: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        if !m.text.text.is_empty() {
+            let ends = is_last && m.code_blocks.is_empty() && m.blockquotes.is_empty();
+            let end = if ends { end.take() } else { None };
+            parts.push(self.message_text(m, look.content_width(), end, cx));
+        }
+        for block in &m.code_blocks {
+            parts.push(code_block(m.id, block, cx).into_any_element());
+        }
+        for quoted in &m.blockquotes {
+            parts.push(self.quote_card(m, quoted, cx));
+        }
     }
 
     /// The small picture that is there before `media` is.

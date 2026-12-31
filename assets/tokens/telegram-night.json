@@ -405,6 +405,7 @@
       "lineGap": { "$type": "dimension", "$value": "4px", "$description": "between that name and the size" },
       "marginTop": { "$type": "dimension", "$value": "7px", "$description": "over a file under something else" },
       "marginBottom": { "$type": "dimension", "$value": "13px", "$description": "under a file with something else under it" },
+      "albumMargin": { "$type": "dimension", "$value": "5px", "$description": "over and under a file beside others, or beside its text there" },
       "minWidth": { "$type": "dimension", "$value": "246px", "$description": "the least width of what is in a message with a file" }
     },
     "folder": {

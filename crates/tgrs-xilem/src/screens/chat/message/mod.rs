@@ -283,6 +283,8 @@ fn parts(
     if let Some(reply) = &m.reply {
         parts.push(reply_quote(s, m, reply, theme));
     }
+    let others = [!parts.is_empty(), more_under_media(s, m)];
+    parts.extend(files::files(s, m, look, others, &mut end, theme));
     // Only the text makes a bubble wider than the pictures in it
     let mut wide = Vec::new();
     if to_edges {
@@ -296,40 +298,17 @@ fn parts(
         }
     } else if !m.album.is_empty() {
         parts.push(album(s, &m.album, width, theme));
-    } else if let Some(shown) = &m.media {
-        if let Some(file) = &shown.file {
-            let under = more_under_media(s, m);
-            let others = [!parts.is_empty(), under];
-            let end = if under { None } else { end.take() };
-            parts.push(files::row(s, m, look, (shown, file), others, end, theme));
-        } else {
-            media(s, m.id, shown, width, theme, &mut parts);
+    } else if let Some(shown) = m.media.as_ref().filter(|shown| shown.file.is_none()) {
+        media(s, m.id, shown, width, theme, &mut parts);
+    }
+    if !m.bare {
+        let is_last =
+            m.link_card.is_none() && link_row.is_none() && m.reactions.is_empty() && !buttons;
+        if !m.text.text.is_empty() {
+            wide.push(parts.len());
         }
+        parts.extend(words(s, m, is_last, &mut end, theme));
     }
-    if !m.text.text.is_empty() && !m.bare {
-        let last = m.code_blocks.is_empty()
-            && m.blockquotes.is_empty()
-            && m.link_card.is_none()
-            && link_row.is_none()
-            && m.reactions.is_empty()
-            && !buttons;
-        let end = if last { end.take() } else { None };
-        wide.push(parts.len());
-        // The time is at the right of the bubble
-        let place = if end.is_some() {
-            Place::Whole
-        } else {
-            Place::Start
-        };
-        parts.push(Item::new(place, body(s, m, end, theme)));
-    }
-    parts.extend(
-        m.code_blocks
-            .iter()
-            .map(|code| code_block(m.id, code, theme)),
-    );
-    let quotes = m.blockquotes.iter();
-    parts.extend(quotes.map(|quoted| quote_card(s, m, quoted, theme)));
     if let Some(card) = &m.link_card {
         parts.push(link_card(s, m, card, width, theme));
     }
@@ -362,6 +341,34 @@ fn parts(
     } else {
         parts
     }
+}
+
+/// The text of `m` and what is quoted in it. If that `is_last` in its bubble, the text ends with
+/// `end`.
+fn words(
+    s: &AppState,
+    m: &MessageVm,
+    is_last: bool,
+    end: &mut Option<End<AppState>>,
+    theme: Theme,
+) -> Vec<Part> {
+    let mut parts = Vec::new();
+    if !m.text.text.is_empty() {
+        let ends = is_last && m.code_blocks.is_empty() && m.blockquotes.is_empty();
+        let end = if ends { end.take() } else { None };
+        // The time is at the right of the bubble
+        let place = if end.is_some() {
+            Place::Whole
+        } else {
+            Place::Start
+        };
+        parts.push(Item::new(place, body(s, m, end, theme)));
+    }
+    let blocks = m.code_blocks.iter();
+    parts.extend(blocks.map(|code| code_block(m.id, code, theme)));
+    let quotes = m.blockquotes.iter();
+    parts.extend(quotes.map(|quoted| quote_card(s, m, quoted, theme)));
+    parts
 }
 
 /// `parts` where only the `wide` ones make their bubble wider.

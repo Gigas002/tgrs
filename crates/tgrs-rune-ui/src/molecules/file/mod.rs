@@ -70,8 +70,8 @@ pub struct File<'a> {
     pub here: bool,
     /// The message is the user's own.
     pub outgoing: bool,
-    /// Something in the bubble is over it, and under it.
-    pub others: [bool; 2],
+    /// The space over it, and under it, to what is there in the bubble.
+    pub margins: [Option<f32>; 2],
     /// What its last line ends with.
     pub end: Option<End>,
 }
@@ -206,21 +206,17 @@ pub fn file(file: File<'_>) -> El {
         let right = Some(0.0);
         end.element.pin(None, None, right, Some(beyond))
     });
-    let margin = |others: bool, space: f32| {
-        let space = if others {
-            space - Size::part_gap()
-        } else {
-            0.0
-        };
+    let margin = |space: Option<f32>| {
+        let space = space.map_or(0.0, |space| space - Size::part_gap());
         space - beyond
     };
-    let [over, under] = file.others;
+    let [over, under] = file.margins;
     let indent = Size::file_indent() - left;
     row()
         .min_w(Size::file_min_width() - indent)
         .ml(indent)
-        .mt(margin(over, Size::file_top()))
-        .mb(margin(under, Size::file_bottom()))
+        .mt(margin(over))
+        .mb(margin(under))
         .child(sign)
         .child(lines)
         .children(end)

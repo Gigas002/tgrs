@@ -221,10 +221,13 @@ pub struct MessageVm {
     pub forwarded: Option<String>,
     /// The reply header.
     pub reply: Option<ReplyVm>,
-    /// The picture or file (empty when rendered as a multi-tile `album`).
+    /// The picture or file (empty when rendered as a multi-tile `album`, or as `files`).
     pub media: Option<MediaVm>,
     /// Grouped media album collage rows (non-empty only when 2+ album items are folded together).
     pub album: Vec<Vec<AlbumTileVm>>,
+    /// The messages of an album of files that are rows, each with its own `media` and text;
+    /// this one has neither then.
+    pub files: Vec<MessageVm>,
     /// Draw no bubble: a sticker whose picture is there.
     pub bare: bool,
     /// The text, empty for none.
@@ -274,12 +277,12 @@ impl MessageVm {
         let buttons = !self.inline_keyboard.is_empty();
         #[cfg(not(feature = "bot-keyboards"))]
         let buttons = false;
-        !self.text.text.is_empty()
-            || !self.code_blocks.is_empty()
-            || !self.blockquotes.is_empty()
-            || self.link_card.is_some()
-            || !self.reactions.is_empty()
-            || buttons
+        self.has_words() || self.link_card.is_some() || !self.reactions.is_empty() || buttons
+    }
+
+    /// It has a text, or something quoted in that.
+    pub fn has_words(&self) -> bool {
+        !self.text.text.is_empty() || !self.code_blocks.is_empty() || !self.blockquotes.is_empty()
     }
 
     /// Something is over the media.
@@ -588,7 +591,18 @@ impl Session {
         } else {
             clock
         };
-        let album: Vec<Vec<AlbumTileVm>> = if album_msgs.len() > 1 {
+        let look = self.config.media_look();
+        let all_rows =
+            |msg: &&MessageEntry| msg.media().is_some_and(|media| look.is_row(media.kind));
+        let has_files = album_msgs.len() > 1 && album_msgs.iter().all(all_rows);
+        let files: Vec<_> = if has_files {
+            let each = album_msgs.iter();
+            each.map(|msg| self.message_vm(msg, true, false, is_group))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let album: Vec<Vec<AlbumTileVm>> = if album_msgs.len() > 1 && !has_files {
             let dims: Vec<(i32, i32)> = album_msgs
                 .iter()
                 .map(|m| m.media().map_or((320, 240), |md| (md.width, md.height)))
@@ -615,7 +629,7 @@ impl Session {
         } else {
             Vec::new()
         };
-        let media = if album.is_empty() {
+        let media = if album.is_empty() && !has_files {
             self.build_media_vm(msg)
         } else {
             None
@@ -623,6 +637,8 @@ impl Session {
         let bare = media
             .as_ref()
             .is_some_and(|m| m.is_sticker && (m.image.is_some() || m.minithumbnail.is_some()));
+        // Each file has its own
+        let no_words = bare || has_files;
         let reply = msg.reply_to().map(|r| match r {
             TdMessageReplyTo::Message(rm) => {
                 let explicit_quote = rm
@@ -714,13 +730,14 @@ impl Session {
             reply,
             media,
             album,
+            files,
             bare,
-            text: if bare {
+            text: if no_words {
                 TextVm::default()
             } else {
-                text_vm(msg, self.config.media_look())
+                text_vm(msg, look)
             },
-            code_blocks: if bare {
+            code_blocks: if no_words {
                 Vec::new()
             } else {
                 msg.code_blocks()
@@ -744,7 +761,7 @@ impl Session {
                     })
                     .collect()
             },
-            blockquotes: if bare {
+            blockquotes: if no_words {
                 Vec::new()
             } else {
                 msg.blockquotes()

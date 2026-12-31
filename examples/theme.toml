@@ -316,6 +316,7 @@
 # "file.lineGap" = 4              # between that name and the size
 # "file.marginTop" = 7            # over a file under something else
 # "file.marginBottom" = 13        # under a file with something else under it
+# "file.albumMargin" = 5          # over and under a file beside others, or beside its text there
 # "file.minWidth" = 246           # the least width of what is in a message with a file
 # "folder.height" = 50            # a folder in the rail
 # "folder.gap" = 4                # between two of them

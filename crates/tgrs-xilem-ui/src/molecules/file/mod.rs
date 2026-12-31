@@ -91,8 +91,8 @@ pub struct File<State: 'static> {
     pub here: bool,
     /// The message is the user's own.
     pub outgoing: bool,
-    /// Something in the bubble is over it, and under it.
-    pub others: [bool; 2],
+    /// The space over it, and under it, to what is there in the bubble.
+    pub margins: [Option<f64>; 2],
     /// What its last line ends with.
     pub end: Option<End<State>>,
 }
@@ -243,16 +243,11 @@ pub fn file<State: 'static, V: WidgetView<State>>(
     let least = least.dims((Length::px(sizes.file_min_width - indent), Length::ZERO));
     let row = vec![Item::new(Place::Whole, row), Item::new(Place::Start, least)];
     let row = column(0.0, row);
-    let margin = |others: bool, space: f64| {
-        let space = if others { space - sizes.part_gap } else { 0.0 };
+    let margin = |space: Option<f64>| {
+        let space = space.map_or(0.0, |space| space - sizes.part_gap);
         space - beyond
     };
-    let [over, under] = file.others;
-    let around = Insets::new(
-        indent,
-        margin(over, sizes.file_top),
-        0.0,
-        margin(under, sizes.file_bottom),
-    );
+    let [over, under] = file.margins;
+    let around = Insets::new(indent, margin(over), 0.0, margin(under));
     Item::new(Place::Whole, pressed(row.boxed())).around(around)
 }

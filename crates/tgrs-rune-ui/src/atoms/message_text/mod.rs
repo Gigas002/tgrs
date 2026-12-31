@@ -86,8 +86,22 @@ pub struct End {
     pub element: El,
     /// How wide it is.
     pub width: f32,
+    /// How high it is: less than what is seen of it, for that to stand out of the text.
+    pub height: f32,
     /// Between the line and it.
     pub gap: f32,
+}
+
+impl End {
+    /// It `by` pixels further out of the text.
+    pub fn lowered(self, by: f32) -> Self {
+        let height = self.height - by;
+        Self {
+            element: self.element.h(height),
+            height,
+            ..self
+        }
+    }
 }
 
 /// The look of `run`.

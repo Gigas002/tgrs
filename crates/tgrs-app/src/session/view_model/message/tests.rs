@@ -385,6 +385,75 @@ fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
 }
 
 #[test]
+fn an_album_of_files_is_a_row_for_each_with_its_own_text() {
+    use super::file::{Beside, rows};
+
+    let mut h = Harness::new();
+    let sent = |id: i64, kind: MediaKind, caption: &str| {
+        let media = Media {
+            kind,
+            file_name: format!("{id}.pdf"),
+            ..Media::default()
+        };
+        let mut content = vec![vec![TextSpan::plain(media.summary())]];
+        if !caption.is_empty() {
+            content.push(vec![TextSpan::plain(caption)]);
+        }
+        let is = MessageContentType::Media(media);
+        let sender = TdMessageSender::User(2);
+        let (none, at) = (Vec::new(), 1_797_314_500);
+        MessageEntry::from_parts(
+            id, sender, content, is, None, None, at, false, false, none, true,
+        )
+        .with_media_album_id(Some(999))
+    };
+    let first = sent(201, MediaKind::Document, "");
+    let second = sent(202, MediaKind::Document, "What the second is");
+    let third = sent(203, MediaKind::Document, "And the third");
+    let album = [&first, &second, &third];
+    let shown = |h: &Harness, album: &[&MessageEntry]| {
+        let session = &h.session;
+        // As the timeline does: the first with a text stands for all
+        session.message_vm_with_album(album[1], album, false, true, false)
+    };
+
+    // They were tiles, and only one had its text
+    let vm = shown(&h, &album);
+    assert!(vm.files.is_empty() && vm.album.iter().flatten().count() == 3);
+    assert!(vm.text.text.ends_with("What the second is"));
+
+    h.session.config.files = Files::Circle;
+    let vm = shown(&h, &album);
+    assert!(vm.album.is_empty() && vm.media.is_none() && !vm.has_words());
+    let texts = vm.files.iter().map(|file| file.text.text.as_str());
+    assert!(texts.eq(["", "What the second is", "And the third"]));
+    let beside = |others| -> Vec<_> {
+        let rows = rows(&vm, others).into_iter();
+        rows.map(|row| (row.message.id, row.beside)).collect()
+    };
+    let words = Beside::Words;
+    let found = beside([false, false]);
+    assert_eq!(found[0], (201, [Beside::Nothing, Beside::File]));
+    assert_eq!(found[1], (202, [Beside::File, words]));
+    assert_eq!(found[2], (203, [words, words]));
+    assert_eq!(
+        beside([true, true])[0],
+        (201, [Beside::Other, Beside::File])
+    );
+
+    // The time is beside the last, if nothing is under that
+    let vm = shown(&h, &[&second, &first]);
+    let last = |others| rows(&vm, others).last().unwrap().beside;
+    assert_eq!(last([false, false]), [words, Beside::Nothing]);
+    assert_eq!(last([false, true]), [words, Beside::Other]);
+
+    // Together with a photo they stay tiles
+    let photo = sent(204, MediaKind::Photo, "");
+    let vm = shown(&h, &[&first, &photo]);
+    assert!(vm.files.is_empty() && !vm.album.is_empty());
+}
+
+#[test]
 fn code_blocks_and_expandable_blockquotes_are_not_duplicated_in_body_text() {
     use crate::bridge::BackendCommand;
     use tgrs_core::model::EntityTarget;
