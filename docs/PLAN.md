@@ -558,6 +558,48 @@ selection_bar = "filled" # the buttons for selected messages; or "chips"
 - [x] 33.3 The round buttons over the corner of the messages.
 - [x] 33.4 Bugs found on the way: albums selected in part, presses that opened a picture while messages were selected.
 
+### M34. What moves: stickers and GIFs (`feat/m9-ui-parity`)
+
+Asked for by the user (2026-12-31): animated stickers don't move. In both looks, for it is no
+matter of the look; only stickers and GIFs, not video messages and not videos (the user's
+choice). Nothing is played by the toolkits: one player in `tgrs-app` gives all three GUIs the
+frame that is due, at the size it is shown in, and only of what is on the screen.
+
+```toml
+# config.toml
+[media]
+autoplay = true          # stickers and GIFs move by themselves; false for still pictures
+```
+
+| Sticker or GIF | Drawn by | Without it |
+| -------------- | -------- | ---------- |
+| `.tgs` (animated) | `tgrs-lottie`, a new crate that only `tgrs-app` uses | |
+| `.webm` (video) and GIFs, which are MP4 | the installed program `ffmpeg`, frame by frame through a pipe | the still picture |
+| `.webp`, `.gif` | the crate `image` | |
+
+- [ ] 34.1 `tgrs-lottie`: a sticker's frames, compared with the engine of Telegram Desktop.
+- [ ] 34.2 The player in `tgrs-app`, and `[media] autoplay`.
+- [ ] 34.3 Stickers and GIFs move in Rune: in the chat and in the panel to choose them from.
+- [ ] 34.4 The same in GPUI.
+- [ ] 34.5 The same in Xilem.
+- [ ] 34.6 `ffmpeg` is documented as what it is: useful, not needed.
+
+### M35. True 1:1 look: what is left (`feat/m9-ui-parity`)
+
+What M32 to M34 leave different and needs no feature tgrs doesn't have. As before, a difference
+between the looks is an entry of `theme.toml`, in the three GUIs.
+
+- [ ] 35.1 Albums: the tiles are laid out by the rules of Telegram Desktop.
+- [ ] 35.2 Reactions to choose from are in a strip over the message's menu.
+- [ ] 35.3 A ring shows how much of a file or a picture is loaded.
+- [ ] 35.4 The time of a sticker or a large emoji is seen under the pointer only.
+- [ ] 35.5 The chat list shows up to three pictures of an album.
+- [ ] 35.6 `[motion]` in GPUI and Xilem; marks, bars, notices and corner buttons fade in and out.
+- [ ] 35.7 Selected stickers and large emoji are colored.
+- [ ] 35.8 A dot on voice messages that nobody listened to.
+- [ ] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
+- [ ] 35.10 Dots over spoilers stand still in GPUI and Xilem when the system asks for less motion.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
