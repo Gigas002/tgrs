@@ -51,3 +51,12 @@ fn the_name_of_a_file_is_cut_in_its_middle() {
     // The space before the dots is left out
     assert_eq!(cut(&mut line, 4.0), 3.0);
 }
+
+#[test]
+fn a_line_that_leaves_nothing_out_is_never_cut() {
+    let (mut line, mut fonts, mut context) = dots(&["x"]);
+    line.leaves_out = Cut::Nothing;
+    let whole = line.whole((&mut fonts, &mut context)).width();
+    line.fit((&mut fonts, &mut context), whole / 2.0);
+    assert!(line.cut.is_none());
+}

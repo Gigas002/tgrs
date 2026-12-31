@@ -60,6 +60,8 @@ enum Cut {
     End,
     /// What is between its beginning and its end.
     Middle,
+    /// Nothing: it goes on over what is beside it.
+    Nothing,
 }
 
 /// Widget of [`line`].
@@ -144,7 +146,8 @@ impl LineWidget {
         /// Sizes are rounded.
         const SLACK: f32 = 0.1;
 
-        if self.whole((fonts, context)).width() <= width + SLACK {
+        let fits = self.whole((fonts, context)).width() <= width + SLACK;
+        if fits || self.leaves_out == Cut::Nothing {
             self.cut = None;
             return;
         }
@@ -219,7 +222,12 @@ impl Widget for LineWidget {
             (Axis::Horizontal, LenReq::MinContent) => Length::ZERO,
             (Axis::Horizontal, LenReq::MaxContent) => Length::px(whole.width().into()),
             (Axis::Horizontal, LenReq::FitContent(space)) => {
-                Length::px(whole.width().into()).min(space)
+                let whole = Length::px(whole.width().into());
+                if self.leaves_out == Cut::Nothing {
+                    whole
+                } else {
+                    whole.min(space)
+                }
             }
         }
     }
@@ -309,6 +317,20 @@ pub fn line_with_end<State: 'static>(
         parts: vec![Part::new(words, color)],
         face,
         leaves_out: Cut::Middle,
+        phantom: PhantomData,
+    }
+}
+
+/// An `emoji` as a letter, never cut: one is wider than the picture that is seen of it.
+pub fn emoji_letter<State: 'static>(
+    emoji: &str,
+    face: Face,
+    color: Color,
+) -> impl WidgetView<State> + use<State> {
+    LineView {
+        parts: vec![Part::new(emoji, color)],
+        face,
+        leaves_out: Cut::Nothing,
         phantom: PhantomData,
     }
 }

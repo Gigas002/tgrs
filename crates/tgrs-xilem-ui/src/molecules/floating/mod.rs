@@ -15,7 +15,7 @@ use xilem::{
 use crate::{
     arrange::{Item, Place, column},
     atoms::{
-        line::line,
+        line::{emoji_letter, line},
         message_time::{Marks, length_on_chat, pill_height, time_on_chat},
     },
     bubble::{Shape, bubble},
@@ -163,7 +163,7 @@ pub fn large_emoji<State: 'static>(
     let above = ((height - time).max(side) - side) / 2.0;
     let each = emoji.iter().map(|emoji| {
         let face = Face::new(None, (size * EMOJI) as f32, false);
-        let letter = line(
+        let letter = emoji_letter(
             emoji,
             face.in_lines(side as f32),
             theme.palette.text_primary,

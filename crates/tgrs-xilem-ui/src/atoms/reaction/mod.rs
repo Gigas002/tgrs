@@ -11,7 +11,7 @@ use xilem::{
 };
 
 use super::{
-    line::line,
+    line::{emoji_letter, line},
     pressable::{Fill, pressable},
 };
 use crate::{
@@ -62,7 +62,7 @@ pub fn pill<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         Some(path) => svg_icon(path, color, size).boxed(),
         None => {
             let face = Face::new(None, (size * EMOJI) as f32, false);
-            line(&reaction.emoji, face.in_lines(size as f32), color).boxed()
+            emoji_letter(&reaction.emoji, face.in_lines(size as f32), color).boxed()
         }
     };
     let image = zstack((image,)).alignment(UnitPoint::CENTER);
