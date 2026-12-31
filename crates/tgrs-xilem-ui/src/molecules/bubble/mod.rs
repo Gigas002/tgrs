@@ -132,12 +132,17 @@ pub fn message_bubble<State: 'static>(
         } else {
             palette.bubble_in
         };
-        let border = style.line(&palette);
+        // Between the pictures of an album is what is behind the messages
+        let (fill, border) = if look.covered {
+            (Color::TRANSPARENT, (0.0, Color::TRANSPARENT))
+        } else {
+            (style.background.unwrap_or(fill), style.line(&palette))
+        };
         let tip = if look.outgoing { Tip::Right } else { Tip::Left };
         let shape = Shape {
             max_width: look.max_width,
             corners: look.corners(&theme),
-            background: style.background.unwrap_or(fill),
+            background: fill,
             border,
             tip: (look.shown_tail() == Some(Tail::Curve)).then_some(tip),
         };

@@ -119,6 +119,36 @@ fn only_the_outer_corners_of_an_album_are_round() {
     assert_eq!(of((0, 1), (0, 1)), [1.0, 2.0, 3.0, 4.0]);
 }
 
+/// Regression: the bubble under the pictures was seen between them.
+#[test]
+fn between_the_pictures_of_an_album_is_the_chat() {
+    let one = |id: i64, caption: &str| {
+        let picture = picture(MediaKind::Photo, ALICE, caption);
+        let content = picture.content().to_vec();
+        let is = MessageContentType::Media(picture.media().cloned().unwrap());
+        let sender = TdMessageSender::User(ALICE);
+        let mut picture = MessageEntry::plain(id, sender, "", 1_797_314_300);
+        picture.set_parsed_content(content, is, None);
+        picture.with_media_album_id(Some(7))
+    };
+    let gaps = |caption: &str| {
+        let album = vec![one(90, caption), one(91, "")];
+        let mut window = Window::showing_all(EDGES, album);
+        let place = window.as_wide_as(430.0).unwrap();
+        let chat = window.row(Rect::new(
+            place.x1 + 10.0,
+            place.y0,
+            place.x1 + 11.0,
+            place.y1,
+        ))[0];
+        let row = window.row(place);
+        row.iter().filter(|&&pixel| pixel == chat).count()
+    };
+    assert_eq!(gaps(""), 4);
+    // With a text under them they are in a bubble
+    assert_eq!(gaps("A caption"), 0);
+}
+
 /// The numbers are those of `maxStickerSize`, `maxVideoMessageSize` and `Message::drawInfo`.
 #[test]
 fn stickers_and_round_videos_have_the_time_at_their_corner() {
