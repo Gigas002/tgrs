@@ -56,7 +56,7 @@ pub(crate) fn frame(model: &Model, frame: u32, width: u32, height: u32) -> Vec<u
         depth: 0,
     };
     renderer.composition(&model.compositions[0], &scene, &mut pixmap);
-    pixmap.take()
+    pixmap.take_demultiplied()
 }
 
 struct Renderer<'a> {

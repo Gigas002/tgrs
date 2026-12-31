@@ -92,8 +92,8 @@ impl Animation {
     }
 
     /// Draws a frame, counted from 0, as large as fits into `width` × `height`, in the
-    /// middle: `width * height * 4` bytes of premultiplied RGBA, transparent where nothing
-    /// is. After the last frame it is the last one.
+    /// middle: `width * height * 4` bytes of RGBA, not premultiplied, transparent where
+    /// nothing is. After the last frame it is the last one.
     #[must_use]
     pub fn render(&self, frame: u32, width: u32, height: u32) -> Vec<u8> {
         render::frame(&self.model, frame, width, height)

@@ -5,7 +5,7 @@ JSON), in pure Rust, on `tiny-skia`.
 
 ```rust,ignore
 let sticker = tgrs_lottie::Animation::from_tgs(&bytes)?;
-let rgba = sticker.render(0, 256, 256); // premultiplied, 256 * 256 * 4 bytes
+let rgba = sticker.render(0, 256, 256); // not premultiplied, 256 * 256 * 4 bytes
 ```
 
 - It draws what Telegram's rules for animated stickers allow, as Telegram Desktop's engine

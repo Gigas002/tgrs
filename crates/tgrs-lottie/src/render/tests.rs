@@ -100,12 +100,12 @@ fn a_matte_cuts_the_layer_behind_it_out() {
     assert_eq!(pixels(&cut(2, GREEN), 0, HALVES), [NONE, R]);
     let [left, right] = pixels(&cut(3, BLUE), 0, HALVES);
     assert!(
-        near(left, [29, 0, 0, 29]) && right == NONE,
+        near(left, [255, 0, 0, 29]) && right == NONE,
         "{left:?}, {right:?}"
     );
     let [left, right] = pixels(&cut(4, BLUE), 0, HALVES);
     assert!(
-        near(left, [226, 0, 0, 226]) && right == R,
+        near(left, [255, 0, 0, 226]) && right == R,
         "{left:?}, {right:?}"
     );
 }
@@ -141,7 +141,7 @@ fn masks_add_up_and_take_away() {
         [NONE, NONE, R]
     );
     let half = with(mask("a", LEFT), "/o", fixed(50));
-    assert!(near(masked(vec![half])[0], [127, 0, 0, 127]));
+    assert!(near(masked(vec![half])[0], [255, 0, 0, 127]));
 }
 
 #[test]
@@ -152,10 +152,10 @@ fn a_composition_becomes_transparent_as_one() {
     let outer = with(nested("a"), "/ks/o", fixed(50));
     let [left, right] = pixels(&animation(&[outer], &[inner]), 0, HALVES);
     assert!(
-        near(left, [128, 0, 0, 128]),
+        near(left, [255, 0, 0, 128]),
         "no green through the red: {left:?}"
     );
-    assert!(near(right, [0, 128, 0, 128]), "{right:?}");
+    assert!(near(right, [0, 255, 0, 128]), "{right:?}");
 }
 
 #[test]
@@ -306,7 +306,7 @@ fn a_gradient_has_steps_of_opacity_of_its_own() {
     let fading = one_layer(&[rectangle(ALL), gradient(1, [100.0, 0.0], 2, stops)]);
     let [start, quarter, middle, end] = pixels(&fading, 0, [(0, 9), (25, 9), (52, 9), (99, 9)]);
     assert!(
-        near(start, [2, 0, 0, 2]) && near(quarter, [130, 0, 0, 130]),
+        near(start, [255, 0, 0, 2]) && near(quarter, [255, 0, 0, 130]),
         "{start:?}, {quarter:?}"
     );
     assert_eq!([middle, end], [R, R]);
