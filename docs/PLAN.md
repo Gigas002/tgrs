@@ -575,14 +575,14 @@ autoplay = true          # stickers and GIFs move by themselves; false for still
 | -------------- | -------- | ---------- |
 | `.tgs` (animated) | `tgrs-lottie`, a new crate that only `tgrs-app` uses | |
 | `.webm` (video) and GIFs, which are MP4 | the installed program `ffmpeg`, frame by frame through a pipe | the still picture |
-| `.webp`, `.gif` | the crate `image` | |
+| `.gif` | the crate `image` | |
 
 - [x] 34.1 `tgrs-lottie`: a sticker's frames, compared with the engine of Telegram Desktop.
 - [x] 34.2 The player in `tgrs-app`, and `[media] autoplay`.
 - [x] 34.3 Stickers and GIFs move in Rune: in the chat and in the panel to choose them from.
 - [x] 34.4 The same in GPUI.
 - [x] 34.5 The same in Xilem.
-- [ ] 34.6 `ffmpeg` is documented as what it is: useful, not needed.
+- [x] 34.6 `ffmpeg` is documented as what it is: useful, not needed.
 
 ### M35. True 1:1 look: what is left (`feat/m9-ui-parity`)
 
@@ -599,6 +599,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [ ] 35.8 A dot on voice messages that nobody listened to.
 - [ ] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
 - [ ] 35.10 Dots over spoilers stand still in GPUI and Xilem when the system asks for less motion.
+- [ ] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
 
 ## Progress
 

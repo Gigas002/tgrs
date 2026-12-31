@@ -187,7 +187,7 @@ You can also drop files on the terminal window: most terminals paste the paths o
 
 `alt+q` sends the next message without sound: it arrives silently for the people in the chat, like Telegram's "Send without sound". The prompt's title shows `🔕 without sound` until you send it (text, files, an album or a sticker), then the following message has sound again; `alt+q` once more turns it off before sending.
 
-`tgrs` doesn't play media itself. With `media-preview`, images (and the thumbnails of videos, GIFs and files) are previewed under their messages. Files are fetched from Telegram first when needed; progress and errors are shown in the status bar.
+`tgrs` doesn't play videos, songs and voice messages itself: your default applications open them. Stickers and GIFs move in the graphical frontends while their window is active, unless `[media] autoplay` in `config.toml` is off; GIFs and video stickers need the program `ffmpeg` for it. With `media-preview`, images (and the thumbnails of videos, GIFs and files) are previewed under their messages. Files are fetched from Telegram first when needed; progress and errors are shown in the status bar.
 
 - Downloads are listed by leader `t`, see [Downloads](#downloads).
 - Downloads never overwrite: `file.zip` becomes `file (1).zip`.
