@@ -56,6 +56,8 @@ pub struct Chat {
     pub bare: Bare,
     /// Where the buttons of bots are.
     pub bot_buttons: BotButtons,
+    /// The buttons over the corner of the messages.
+    pub corner_buttons: CornerButtons,
 }
 
 /// Where the buttons of bots are.
@@ -70,6 +72,21 @@ pub enum BotButtons {
 
 const BOT_BUTTONS: [(&str, BotButtons); 2] =
     [("chips", BotButtons::Chips), ("wide", BotButtons::Wide)];
+
+/// What the buttons over the corner of the messages look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CornerButtons {
+    /// An arrow and signs, with how many are unread in the corner of the button.
+    #[default]
+    Signs,
+    /// Icons in thin lines, with that at the middle of its top.
+    Icons,
+}
+
+const CORNER_BUTTONS: [(&str, CornerButtons); 2] = [
+    ("signs", CornerButtons::Signs),
+    ("icons", CornerButtons::Icons),
+];
 
 /// What has no bubble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -337,6 +354,7 @@ impl Default for Chat {
             files: Files::default(),
             bare: Bare::default(),
             bot_buttons: BotButtons::default(),
+            corner_buttons: CornerButtons::default(),
         }
     }
 }
@@ -423,6 +441,10 @@ impl Chat {
                 "bot_buttons" => {
                     let buttons = reader.choice(&entry, value, &BOT_BUTTONS);
                     self.bot_buttons = buttons.unwrap_or(self.bot_buttons);
+                }
+                "corner_buttons" => {
+                    let buttons = reader.choice(&entry, value, &CORNER_BUTTONS);
+                    self.corner_buttons = buttons.unwrap_or(self.corner_buttons);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);

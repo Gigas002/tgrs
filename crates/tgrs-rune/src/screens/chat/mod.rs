@@ -13,8 +13,8 @@ use tgrs_app::{
         Action, Menu, MessageOp, Open,
         view_model::{
             chat::{
-                ChatHeaderVm, ChatVm, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
-                no_chat,
+                ChatHeaderVm, ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm,
+                SponsoredVm, no_chat,
             },
             message::{
                 ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm,
@@ -24,7 +24,7 @@ use tgrs_app::{
     },
     theme::{
         self,
-        chat::{Links, Quotes, Reactions, Spoilers, TailShape, Time},
+        chat::{CornerButtons, Links, Quotes, Reactions, Spoilers, TailShape, Time},
         panels::{Panel, Side},
     },
 };
@@ -40,11 +40,12 @@ use tgrs_rune_ui::{
         message_time::{message_time, time_at_end},
         picture::{Fit, background, contain, cover},
         reaction::{Reaction, reaction},
-        tag::{badge, date_pill, unread_bar},
+        tag::{date_pill, unread_bar},
     },
     icons::icon,
     molecules::{
         bubble::{Behind, Bubble, Tail, bubble, quote},
+        corner_button::{self, CornerButton, corner_button},
         strip::{self, pinned_bar, pinned_bar_of, strip_button},
     },
     tokens::{Control, NightPalette as P, Size, Typeface},
@@ -55,8 +56,6 @@ use super::bot_buttons;
 use super::{bar, chat_bar, marks, outer_line};
 use crate::app::{TIMELINE, TelegramApp, run};
 
-/// Width of a corner button.
-const CORNER: f32 = 38.0;
 /// Highest thumbnail of a link preview.
 const LARGE_THUMBNAIL: f32 = 190.0;
 /// Width of the square one.
@@ -171,7 +170,7 @@ impl TelegramApp {
             .children(self.background())
             .child(list)
             .children(lines)
-            .children(corner(&vm.corner))
+            .children(corner(&vm.corner, self.settings.theme.chat.corner_buttons))
             .children(notice);
         pane.children(over).child(space).children(under)
     }
@@ -932,56 +931,34 @@ fn pinned_strip(place: El, vm: PinnedStripVm) -> El {
         .on_press(run(Action::CyclePinned))
 }
 
-/// The buttons over the timeline's corner: unread reactions, unread mentions, and down/return.
-fn corner(vm: &CornerVm) -> Vec<El> {
-    let at = |button: El, up: f32| button.pin(None, None, Some(16.0), Some(up));
-    let mut buttons = Vec::new();
-    let mut up = 12.0;
-    if vm.down {
-        let unread = if vm.can_return { 0 } else { vm.unread };
-        let (glyph, color) = if vm.can_return {
-            (Icon::Return, P::accent_text())
-        } else {
-            (Icon::Down, P::text_primary())
-        };
-        let button = corner_button("down", icon(glyph.path(), 20.0, color), unread);
-        let button = button.on_press(|app: &mut TelegramApp, tx: &mut Tx| {
-            app.dispatch(Action::ScrollDownOrReturn(tx.mods().ctrl));
+/// The buttons over the timeline's corner, as `look` says: unread reactions, unread mentions, and
+/// down/return.
+fn corner(vm: &CornerVm, look: CornerButtons) -> Vec<El> {
+    let buttons = vm.buttons(look).into_iter().zip(0_u8..);
+    let shown = buttons.map(|(vm, at)| {
+        let button = corner_button(CornerButton {
+            name: vm.name,
+            face: match vm.face {
+                CornerFace::Sign(sign) => corner_button::CornerFace::Sign(sign),
+                CornerFace::Icon(icon) => corner_button::CornerFace::Icon(icon.path()),
+            },
+            accent: vm.accent,
+            count: vm.count,
+            count_on_top: look == CornerButtons::Icons,
         });
-        buttons.push(at(button, up));
-        up += 48.0;
-    }
-    if vm.mentions > 0 {
-        let sign = strong("@", Size::body(), P::text_primary());
-        let button = corner_button("next-mention", sign, vm.mentions);
-        let button = button.on_press(run(Action::JumpNextMention));
-        buttons.push(at(button, up));
-        up += 48.0;
-    }
-    if vm.reactions > 0 {
-        let heart = strong("♥", Size::body(), P::accent_text());
-        let button = corner_button("next-reaction", heart, vm.reactions);
-        let button = button.on_press(run(Action::JumpNextUnreadReaction));
-        buttons.push(at(button, up));
-    }
-    buttons
-}
-
-/// A round button over the timeline, with how many are `unread` in its corner.
-fn corner_button(name: &'static str, face: El, unread: i32) -> El {
-    let button = pressable(el().size(CORNER, CORNER).center())
-        .key(name)
-        .label(name)
-        .radius(CORNER / 2.0)
-        .fill(P::to_down())
-        .hover_fill(P::surface_hover())
-        .border(1.0, P::border())
-        .child(face);
-    if unread == 0 {
-        return button;
-    }
-    let count = badge(unread.to_string(), P::badge_unread(), P::on_accent());
-    button.child(count.pin(None, Some(-5.0), Some(-3.0), None))
+        let button = match vm.action {
+            Action::ScrollDownOrReturn(_) => {
+                button.on_press(|app: &mut TelegramApp, tx: &mut Tx| {
+                    app.dispatch(Action::ScrollDownOrReturn(tx.mods().ctrl));
+                })
+            }
+            action => button.on_press(run(action)),
+        };
+        let above = f32::from(at) * (Size::corner_button() + Size::corner_gap());
+        let up = Some(Size::corner_bottom() + above);
+        button.pin(None, None, Some(Size::corner_right()), up)
+    });
+    shown.collect()
 }
 
 /// The color of the bar beside something quoted in the message.

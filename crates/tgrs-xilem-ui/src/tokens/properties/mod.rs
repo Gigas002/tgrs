@@ -202,10 +202,10 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 28] {
         ),
         (
             "to-down",
-            Look::new([0.0; 2], theme.spacing.pill)
-                .filled([p.to_down, p.surface_hover, p.surface_hover])
+            Look::new([0.0; 2], theme.spacing.corner_button / 2.0)
+                .filled([p.to_down, p.corner_hover, p.corner_hover])
                 .themed(Style {
-                    border: Some(p.border),
+                    border: Some(p.corner_border).filter(|line| line.components[3] > 0.0),
                     ..Style::default()
                 }),
         ),

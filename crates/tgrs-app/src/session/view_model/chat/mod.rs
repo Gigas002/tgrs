@@ -7,8 +7,8 @@ use tgrs_i18n::t;
 
 use super::message::MessageVm;
 use crate::{
-    session::{Session, timeline::TimelineRow},
-    theme::chat::{Dates, PinnedStrip, Statuses},
+    session::{Action, Session, timeline::TimelineRow},
+    theme::chat::{CornerButtons, Dates, PinnedStrip, Statuses},
 };
 
 /// Characters of a pinned message shown in the strip.
@@ -74,6 +74,71 @@ pub struct CornerVm {
     pub down: bool,
     /// The down button returns to where a jump started (`↩`) instead of the bottom (`↓`).
     pub can_return: bool,
+}
+
+/// What is on a button over the timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CornerFace {
+    /// These letters.
+    Sign(&'static str),
+    /// This icon.
+    Icon(Icon),
+}
+
+/// One of the floating buttons over the timeline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CornerButtonVm {
+    /// What it is.
+    pub name: &'static str,
+    /// What is on it.
+    pub face: CornerFace,
+    /// That is in the accent color.
+    pub accent: bool,
+    /// How many are unread; none to show if 0.
+    pub count: i32,
+    /// What a press on it does.
+    pub action: Action,
+}
+
+impl CornerVm {
+    /// The buttons there are, from the lowest up, as the theme's `[chat] corner_buttons` says.
+    pub fn buttons(&self, look: CornerButtons) -> Vec<CornerButtonVm> {
+        let signs = look == CornerButtons::Signs;
+        let returns = self.can_return && signs;
+        let face = |sign, icon| match look {
+            CornerButtons::Signs => sign,
+            CornerButtons::Icons => CornerFace::Icon(icon),
+        };
+        let arrow = if returns { Icon::Return } else { Icon::Down };
+        let down = CornerButtonVm {
+            name: "down",
+            face: face(CornerFace::Icon(arrow), Icon::DownLight),
+            accent: returns,
+            count: if returns { 0 } else { self.unread },
+            action: Action::ScrollDownOrReturn(false),
+        };
+        let mention = CornerButtonVm {
+            name: "next-mention",
+            face: face(CornerFace::Sign("@"), Icon::MentionLight),
+            accent: false,
+            count: self.mentions,
+            action: Action::JumpNextMention,
+        };
+        let reaction = CornerButtonVm {
+            name: "next-reaction",
+            face: face(CornerFace::Sign("♥"), Icon::HeartLight),
+            accent: signs,
+            count: self.reactions,
+            action: Action::JumpNextUnreadReaction,
+        };
+        let shown = [
+            (self.down, down),
+            (self.mentions > 0, mention),
+            (self.reactions > 0, reaction),
+        ];
+        let shown = shown.into_iter().filter(|(shown, _)| *shown);
+        shown.map(|(_, button)| button).collect()
+    }
 }
 
 /// An official Telegram sponsored message rendered at the bottom of a channel.

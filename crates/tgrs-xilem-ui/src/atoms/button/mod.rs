@@ -1,18 +1,14 @@
 //! Buttons, which look as [`default_properties`](crate::tokens::default_properties) says.
 
-use crate::atoms::{
-    badge::{badge, unread_colors},
-    label::lettered,
-    pointed::pointed,
-};
+use crate::atoms::{label::lettered, pointed::pointed};
 use xilem::{
     AnyWidgetView, Color, WidgetView,
     masonry::{
-        layout::{Dim, Length, UnitPoint},
+        layout::{Dim, Length},
         properties::{Dimensions, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{ZStackExt, button, flex_row, sized_box, transformed, zstack},
+    view::{button, flex_row, sized_box},
 };
 
 use crate::{
@@ -204,31 +200,6 @@ pub fn qr_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     button(svg_icon(path, theme.palette.option_value, 24.0), on_click)
         .with_class("round")
         .dims((Length::px(QR), Length::px(QR)))
-}
-
-/// The size of a [`corner_button`].
-const CORNER: f64 = 38.0;
-
-/// A round button over the messages with `face` on it, and how many are `unread` in its corner.
-pub fn corner_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
-    face: impl WidgetView<State>,
-    unread: i32,
-    theme: Theme,
-    on_click: F,
-) -> impl WidgetView<State> {
-    let whole = || (Length::px(CORNER), Length::px(CORNER));
-    let button = button(face, on_click).with_class("to-down").dims(whole());
-    let count = (unread > 0).then(|| {
-        let count = badge(
-            unread.to_string(),
-            unread_colors(false, false, theme),
-            theme,
-        );
-        transformed(count)
-            .translate((3.0, -5.0))
-            .alignment(UnitPoint::TOP_RIGHT)
-    });
-    zstack((button, count)).dims(whole())
 }
 
 /// At the sides of the text of a [`chip`], and over and under it.

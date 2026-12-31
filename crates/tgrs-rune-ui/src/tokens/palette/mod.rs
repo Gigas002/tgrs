@@ -267,6 +267,12 @@ palette! {
     answer_button_hover = "answerButton.hoverBg",
     /// What it says.
     answer_button_text = "answerButton.text",
+    /// A round button over the messages under the pointer.
+    corner_hover = "cornerButton.hoverBg",
+    /// The line around it.
+    corner_border = "cornerButton.border",
+    /// What is on it.
+    corner_icon = "cornerButton.icon",
     /// The icon of a button under the pointer; clear for its usual color.
     icon_hover = "iconButton.hoverIcon",
     /// Behind such a button while what it opens is open.

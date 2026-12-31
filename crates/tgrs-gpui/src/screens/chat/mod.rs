@@ -2,31 +2,39 @@
 //! message rows, drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
 use gpui::{
-    AnyElement, Context, Div, MouseButton, MouseUpEvent, Window, div, list, prelude::*, px,
+    AnyElement, ClickEvent, Context, Div, MouseButton, MouseUpEvent, Window, div, list, prelude::*,
+    px,
 };
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::{
     session::{
         Action, Open,
         view_model::{
-            chat::{ChatVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm, no_chat},
+            chat::{
+                ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm, SponsoredVm,
+                no_chat,
+            },
             layout::ToastAt,
         },
     },
     theme::{
         self,
+        chat::CornerButtons,
         panels::{Panel, Side},
     },
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
-        button::{ButtonKind, icon, icon_button, text_button},
+        button::{ButtonKind, icon_button, text_button},
         label::titles,
         picture::{self, Fit},
-        tag::{date_pill, unread_badge, unread_bar},
+        tag::{date_pill, unread_bar},
     },
-    molecules::strip::{pinned, pinned_bar, pinned_bar_of, strip_button},
+    molecules::{
+        corner_button::{self, CornerButton, corner_button},
+        strip::{pinned, pinned_bar, pinned_bar_of, strip_button},
+    },
     tokens::{NightPalette, Size},
 };
 
@@ -35,32 +43,38 @@ mod message;
 use super::{bar, chat_bar, outer_line};
 use crate::app::TelegramApp;
 
-fn corner_badge(count: i32) -> Div {
-    unread_badge(count, false, false)
-        .absolute()
-        .top(px(-5.))
-        .right(px(-3.))
-}
-
-fn corner_button(id: &'static str, bottom: f32) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .absolute()
-        .bottom(px(bottom))
-        .right(Size::lg())
-        .size(px(38.))
-        .rounded_full()
-        .bg(NightPalette::to_down())
-        .border_1()
-        .border_color(NightPalette::border())
-        .shadow_md()
-        .hover(|s| s.bg(NightPalette::surface_hover()))
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(Size::body())
-        .font_weight(gpui::FontWeight::BOLD)
+/// The buttons over the timeline's corner, as `look` says: unread reactions, unread mentions, and
+/// down/return.
+fn buttons_of(vm: &CornerVm, look: CornerButtons, cx: &Context<TelegramApp>) -> Vec<Div> {
+    let buttons = vm.buttons(look).into_iter().zip(0_u8..);
+    let shown = buttons.map(|(vm, at)| {
+        let button = CornerButton {
+            name: vm.name,
+            face: match vm.face {
+                CornerFace::Sign(sign) => corner_button::CornerFace::Sign(sign),
+                CornerFace::Icon(icon) => corner_button::CornerFace::Icon(icon.path()),
+            },
+            accent: vm.accent,
+            count: vm.count,
+            count_on_top: look == CornerButtons::Icons,
+        };
+        let press = cx.listener(move |this: &mut TelegramApp, click: &ClickEvent, _, cx| {
+            let action = match vm.action {
+                Action::ScrollDownOrReturn(_) => {
+                    Action::ScrollDownOrReturn(click.modifiers().control)
+                }
+                ref action => action.clone(),
+            };
+            this.dispatch(action, cx);
+        });
+        let above = f32::from(at) * (Size::corner_button() + Size::corner_gap());
+        let button = corner_button(button, |button| button.on_click(press));
+        button
+            .absolute()
+            .right(Size::corner_right())
+            .bottom(Size::corner_bottom() + above)
+    });
+    shown.collect()
 }
 
 /// What can be done with the selected messages, in `place`.
@@ -254,8 +268,8 @@ impl TelegramApp {
         let lines = lines.into_iter().filter(|(_, bars)| !bars.is_empty());
         let lines: Vec<Div> = lines.filter_map(|(side, _)| outer_line(side)).collect();
 
-        let mentions_y = if corner.down { 60. } else { 12. };
-        let reactions_y = mentions_y + if corner.mentions > 0 { 48. } else { 0. };
+        let look = self.settings.theme.chat.corner_buttons;
+        let corner_buttons = buttons_of(&corner, look, cx);
         let timeline_wrap = div()
             .relative()
             .flex_1()
@@ -267,45 +281,7 @@ impl TelegramApp {
             .child(timeline)
             .vertical_scrollbar(&self.timeline_list)
             .children(lines)
-            .when(corner.reactions > 0, |w| {
-                w.child(
-                    corner_button("btn-unread-reactions", reactions_y)
-                        .text_color(NightPalette::accent_text())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.dispatch(Action::JumpNextUnreadReaction, cx);
-                        }))
-                        .child("♥")
-                        .child(corner_badge(corner.reactions)),
-                )
-            })
-            .when(corner.mentions > 0, |w| {
-                w.child(
-                    corner_button("btn-unread-mentions", mentions_y)
-                        .text_color(NightPalette::text_primary())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.dispatch(Action::JumpNextMention, cx);
-                        }))
-                        .child("@")
-                        .child(corner_badge(corner.mentions)),
-                )
-            })
-            .when(corner.down, |w| {
-                let (glyph, color) = if corner.can_return {
-                    (Icon::Return, NightPalette::accent_text())
-                } else {
-                    (Icon::Down, NightPalette::text_primary())
-                };
-                w.child(
-                    corner_button("btn-scroll-bottom", 12.)
-                        .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
-                            this.dispatch(Action::ScrollDownOrReturn(ev.modifiers().control), cx);
-                        }))
-                        .child(icon(glyph.path(), 20., color))
-                        .when(corner.unread > 0 && !corner.can_return, |b| {
-                            b.child(corner_badge(corner.unread))
-                        }),
-                )
-            });
+            .children(corner_buttons);
 
         div()
             .flex_1()

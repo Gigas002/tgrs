@@ -6,12 +6,13 @@ use tgrs_app::{
     session::{
         Action, Input, Open,
         view_model::{
-            chat::{ChatVm, CornerVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
+            chat::{ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SponsoredVm, no_chat},
             layout::ToastAt,
         },
     },
     theme::{
         self,
+        chat::CornerButtons,
         panels::{Panel, Side},
     },
 };
@@ -20,11 +21,10 @@ use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
-        button::{corner_button, svg_icon_button, text_button},
+        button::{svg_icon_button, text_button},
         date_pill::date_pill,
         divider::{h_divider, separator},
         label::{heading_label, label, muted_label},
-        line::line,
         picture::{self, Fit},
         scrolled::scrolled,
         text_box::text_box,
@@ -32,12 +32,12 @@ use tgrs_xilem_ui::{
     },
     classes::ClassExt,
     focus::focus_on,
-    icons::svg_icon,
     molecules::{
         action_row::{ActionRow, action_row},
+        corner_button::{self, CornerButton, corner_button},
         strip::{Bar, banner, pinned, strip_button},
     },
-    tokens::{Face, Theme, sides},
+    tokens::{Theme, sides},
 };
 use xilem::{
     InsertNewline, WidgetView,
@@ -200,10 +200,11 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     );
     let notice = status_toast(state, ToastAt::Messages, theme);
     let notice = notice.map(|toast| toast.alignment(UnitPoint::BOTTOM));
+    let look = state.settings.theme.chat.corner_buttons;
     let messages = zstack((
         background(state),
         timeline,
-        corner_buttons(&corner, theme),
+        corner_buttons(&corner, look, theme),
         lines,
         notice,
     ))
@@ -215,37 +216,33 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         .boxed()
 }
 
-/// The buttons over the corner of the messages: down or back, and to what mentions or reacts to
-/// who uses the app.
-fn corner_buttons(vm: &CornerVm, theme: Theme) -> Vec<Any> {
-    let palette = theme.palette;
-    let down = vm.down.then(|| {
-        let (icon, color, unread) = if vm.can_return {
-            (Icon::Return, palette.accent_text, 0)
-        } else {
-            (Icon::Down, palette.text_primary, vm.unread)
+/// The buttons over the corner of the messages, as `look` says: unread reactions, unread mentions,
+/// and down/return.
+fn corner_buttons(
+    vm: &CornerVm,
+    look: CornerButtons,
+    theme: Theme,
+) -> Vec<impl WidgetView<AppState> + use<>> {
+    let sizes = theme.spacing;
+    let buttons = vm.buttons(look).into_iter().zip(0_u8..);
+    // Moved, for space around them would take the clicks on the messages; a box around what is
+    // moved would stay where that was, and take those there
+    let shown = buttons.map(|(vm, at)| {
+        let button = CornerButton {
+            face: match vm.face {
+                CornerFace::Sign(sign) => corner_button::CornerFace::Sign(sign),
+                CornerFace::Icon(icon) => corner_button::CornerFace::Icon(icon.path()),
+            },
+            accent: vm.accent,
+            count: vm.count,
+            count_on_top: look == CornerButtons::Icons,
         };
-        let action = act(Action::ScrollDownOrReturn(false));
-        corner_button(svg_icon(icon.path(), color, 20.0), unread, theme, action).boxed()
+        let button = corner_button(button, theme, act(vm.action));
+        let above = f64::from(at) * (sizes.corner_button + sizes.corner_gap);
+        let up = sizes.corner_bottom + above;
+        transformed(button).translate((-sizes.corner_right, -up))
     });
-    let next = |sign: &str, color, count, action| {
-        let sign = line(sign, Face::new(None, theme.typography.body, true), color);
-        (count > 0).then(|| corner_button(sign, count, theme, act(action)).boxed())
-    };
-    let mention = Action::JumpNextMention;
-    let reaction = Action::JumpNextUnreadReaction;
-    let buttons = [
-        down,
-        next("@", palette.text_primary, vm.mentions, mention),
-        next("♥", palette.accent_text, vm.reactions, reaction),
-    ];
-    let buttons = buttons.into_iter().flatten().zip(0_u8..);
-    // Moved, for space around them would take the clicks on the messages
-    let above = buttons.map(|(button, at)| {
-        let up = 12.0 + 48.0 * f64::from(at);
-        transformed(button).translate((-16.0, -up)).boxed()
-    });
-    above.collect()
+    shown.collect()
 }
 
 /// `view` as a bar over or under the messages, with a line in it where the theme has none out of

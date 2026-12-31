@@ -112,6 +112,8 @@ icons! {
     Devices = "devices",
     /// To the latest messages.
     Down = "down",
+    /// The same in thin lines.
+    DownLight = "down_light",
     /// Downloading.
     Download = "download",
     /// A [`Self::Download`] that is only an arrow, for a circle.
@@ -166,6 +168,8 @@ icons! {
     Gif = "gif",
     /// The web.
     Globe = "globe",
+    /// To the next unread reaction, in thin lines.
+    HeartLight = "heart_light",
     /// The panel about the chat.
     Info = "info",
     /// To a message further up.
@@ -184,6 +188,8 @@ icons! {
     Marker = "marker",
     /// The members of a group.
     Members = "members",
+    /// To the next unread mention, in thin lines.
+    MentionLight = "mention_light",
     /// The main menu.
     Menu = "menu",
     /// A thinner, wider [`Self::Menu`].

@@ -321,6 +321,22 @@ sizes! {
     answers_right = "answerButton.marginRight",
     /// Over and under all of them.
     answers_y = "answerButton.marginY",
+    /// A round button over the messages.
+    corner_button = "cornerButton.size",
+    /// Between those.
+    corner_gap = "cornerButton.gap",
+    /// The icon on it.
+    corner_icon = "cornerButton.iconSize",
+    /// Between it and the edge of the messages.
+    corner_right = "cornerButton.marginRight",
+    /// Under the lowest.
+    corner_bottom = "cornerButton.marginBottom",
+    /// How far how many are unread stands out over it.
+    corner_count_up = "cornerButton.countUp",
+    /// How high that is at the middle of its top.
+    corner_count = "cornerButton.countHeight",
+    /// Its text there.
+    corner_count_text = "cornerButton.countTextSize",
     /// A line of its text, for each pixel of the text.
     message_line = "message.lineHeight",
     /// Between a picture from edge to edge of its bubble and what is over or under it.

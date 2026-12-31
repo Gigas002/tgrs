@@ -1,8 +1,8 @@
 use tgrs_app::{
-    bridge::BackendCommand,
+    bridge::{BackendCommand, BackendEvent},
     session::{Action, MessageOp, Open, timeline::TimelineRow, view_model::chat::RowVm},
 };
-use xilem::masonry::kurbo::Rect;
+use xilem::masonry::kurbo::{Point, Rect};
 
 use crate::test_support::Window;
 
@@ -158,4 +158,88 @@ fn a_message_that_leaves_the_list_does_not_stop_the_app() {
     }
     window.theme_is("");
     assert!(window.place("render cleanly").is_some());
+}
+
+/// Alice's chat with this theme, where somebody mentions the user and reacts.
+fn mentioned(theme: &str) -> Window {
+    let mut window = Window::with_chats();
+    window.theme_is(theme);
+    window.clicks("Alice");
+    window.has_no_backend();
+    let store = &window.state.session.store;
+    let mut chats = store.chats();
+    let chat = chats.get_mut(&101).unwrap();
+    (chat.unread_mention_count, chat.unread_reaction_count) = (3, 12);
+    drop(chats);
+    window.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+    window.asked();
+    window
+}
+
+/// The numbers are those of `historyToDown` in Telegram Desktop's `chat_helpers.style`.
+#[test]
+fn a_theme_says_what_the_buttons_in_the_corner_look_like() {
+    // The lowest button this large, and the middle of `count` on it
+    let of = |window: &Window, size: f64, count: &str| {
+        let buttons = window.buttons().into_iter();
+        let mut round: Vec<_> = buttons
+            .filter(|at| (at.width(), at.height()) == (size, size) && at.x0 > 1200.0)
+            .collect();
+        round.sort_by(|a, b| b.y0.total_cmp(&a.y0));
+        let texts = window.texts().into_iter();
+        let mut counts = texts.filter(|(says, at)| says == count && at.x0 > 1200.0);
+        (round, counts.next().unwrap().1.center())
+    };
+    let window = mentioned("base = 'tdesktop'");
+    let (buttons, count) = of(&window, 42.0, "3");
+    let [mention, reaction] = buttons[..] else {
+        panic!("{buttons:?}")
+    };
+    // The composer is 46 high
+    let corner = Point::new(1280.0 - 17.0, 800.0 - 46.0 - 15.0);
+    assert_eq!(Point::new(mention.x1, mention.y1), corner);
+    assert_eq!(reaction.y1, mention.y1 - 66.0);
+    assert!((count.x - mention.center().x).abs() <= 1.0);
+    assert!(count.y < mention.y0);
+    assert!(window.place("♥").is_none());
+
+    let window = mentioned("");
+    let (buttons, count) = of(&window, 38.0, "12");
+    let [_, reaction] = buttons[..] else {
+        panic!("{buttons:?}")
+    };
+    assert_eq!(reaction.x1, 1280.0 - 16.0);
+    assert!(count.x > reaction.center().x + 5.0, "in its corner");
+    assert!(window.place("♥").is_some());
+}
+
+/// Regression: what is around the upper one stayed at the place of the lower one, and took the
+/// presses on it.
+#[test]
+fn every_button_in_the_corner_hears_of_a_press() {
+    for theme in ["", "base = 'tdesktop'"] {
+        let mut window = mentioned(theme);
+        for (count, asks) in [
+            ("3", BackendCommand::JumpNextUnreadMention(101)),
+            ("12", BackendCommand::JumpNextUnreadReaction(101)),
+        ] {
+            let mut texts = window.texts().into_iter();
+            let count = texts.find(|(says, at)| says == count && at.x0 > 1200.0);
+            let count = count.unwrap().1.center();
+            let near = |at: &Rect| at.x0 > 1200.0 && (at.y0 - count.y).abs() < 15.0;
+            let button = window.buttons().into_iter().rfind(near).unwrap();
+            // Its middle, its edge, and where the count is over it
+            let edge = Point::new(button.x1 - 4.0, button.center().y);
+            let on_count = Point::new(count.x.min(button.x1 - 8.0), button.y0 + 6.0);
+            for place in [button.center(), edge, on_count] {
+                window.clicks_at(place);
+                let asked = window.asked();
+                assert_eq!(asked.len(), 1, "{place} in {theme:?}");
+                assert_eq!(format!("{:?}", asked[0]), format!("{asks:?}"));
+            }
+        }
+    }
 }

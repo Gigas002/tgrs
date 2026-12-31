@@ -1,3 +1,5 @@
+use tgrs_app::bridge::{BackendCommand, BackendEvent};
+
 use crate::app::test_support::DemoApp;
 
 /// The app with this theme, and the first chat open.
@@ -160,4 +162,62 @@ fn a_theme_gives_each_pinned_message_a_part_of_the_bar() {
     assert_eq!((title[0], title[1]), (left + 20.0, top + 6.875));
     let [x, y, w, h] = app.rect_of("all-pinned");
     assert_eq!([x, y, w, h], [left + width - 49.0, top, 49.0, 49.0]);
+}
+
+/// The app with this theme, and somebody mentions the user in the open chat and reacts there.
+fn mentioned(file: &str) -> DemoApp {
+    let mut app = themed(file);
+    let store = &app.runtime.state.session.store;
+    let mut chats = store.chats();
+    let chat = chats.get_mut(&101).unwrap();
+    (chat.unread_mention_count, chat.unread_reaction_count) = (3, 12);
+    drop(chats);
+    app.backend_says(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    });
+    app
+}
+
+/// The numbers are those of `historyToDown` in Telegram Desktop's `chat_helpers.style`.
+#[test]
+fn a_theme_says_what_the_buttons_in_the_corner_look_like() {
+    let of = |app: &DemoApp, name: &str, count: &str| {
+        let button = app.rect_of(name);
+        let elements = app.runtime.elements().into_iter();
+        let mut counts = elements.filter(|e| e.text.as_deref() == Some(count));
+        let count = counts.find(|e| e.rect[0] > button[0]).unwrap().rect;
+        let middle = count[0] + count[2] / 2.0 - button[0];
+        (button, middle, count[1] < button[1])
+    };
+    let app = mentioned("base = 'tdesktop'");
+    let bottom = app.rect_of("composer")[1];
+    let (mention, middle, over) = of(&app, "next-mention", "3");
+    let place = [1100.0 - 17.0 - 42.0, bottom - 15.0 - 42.0, 42.0, 42.0];
+    assert_eq!(mention, place);
+    assert!(over && (middle - 21.0).abs() < 1.0, "{middle}");
+    let (reaction, middle, _) = of(&app, "next-reaction", "12");
+    assert_eq!((reaction[0], reaction[1]), (place[0], place[1] - 66.0));
+    assert!((middle - 21.0).abs() < 1.0, "{middle}");
+    app.hides("♥");
+
+    let app = mentioned("");
+    let bottom = app.rect_of("composer")[1];
+    let (mention, middle, _) = of(&app, "next-mention", "3");
+    let place = [1100.0 - 16.0 - 38.0, bottom - 12.0 - 38.0, 38.0, 38.0];
+    assert_eq!(mention, place);
+    assert!(middle > 25.0, "in its corner: {middle}");
+    app.shows(&["♥", "@"]);
+}
+
+#[test]
+fn a_button_in_the_corner_goes_to_what_is_unread() {
+    let mut app = mentioned("base = 'tdesktop'");
+    app.sent();
+    let [x, y, width, height] = app.rect_of("next-reaction");
+    app.click_at((x + width / 2.0, y + height / 2.0));
+    let sent = app.sent();
+    let asked =
+        |command: &BackendCommand| matches!(command, BackendCommand::JumpNextUnreadReaction(101));
+    assert!(sent.iter().any(asked), "{sent:?}");
 }

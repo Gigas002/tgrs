@@ -24,6 +24,47 @@ fn header_names_the_open_chat() {
 }
 
 #[test]
+fn the_buttons_in_the_corner_are_as_the_theme_says() {
+    let corner = CornerVm {
+        mentions: 2,
+        reactions: 0,
+        unread: 7,
+        down: true,
+        can_return: true,
+    };
+    let shown = |corner: &CornerVm, look| {
+        let buttons = corner.buttons(look).into_iter();
+        buttons
+            .map(|button| (button.face, button.accent, button.count))
+            .collect::<Vec<_>>()
+    };
+    let icon = CornerFace::Icon;
+    assert_eq!(
+        shown(&corner, CornerButtons::Signs),
+        [
+            (icon(Icon::Return), true, 0),
+            (CornerFace::Sign("@"), false, 2)
+        ]
+    );
+    // What it returns to is told by no sign there
+    assert_eq!(
+        shown(&corner, CornerButtons::Icons),
+        [
+            (icon(Icon::DownLight), false, 7),
+            (icon(Icon::MentionLight), false, 2)
+        ]
+    );
+    let corner = CornerVm {
+        reactions: 1,
+        mentions: 0,
+        down: false,
+        ..corner
+    };
+    let heart = (CornerFace::Sign("♥"), true, 1);
+    assert_eq!(shown(&corner, CornerButtons::Signs), [heart]);
+}
+
+#[test]
 fn a_theme_says_how_a_status_begins() {
     let mut h = Harness::new();
     let status = |h: &Harness| h.session.chat_vm(true).unwrap().header.subtitle;

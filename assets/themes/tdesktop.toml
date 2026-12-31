@@ -39,6 +39,9 @@
 "chatList.pin" = "#3e546a"            # dialogsUnreadBgMuted
 "chatList.sent" = "#72bcfd"           # dialogsSentIconFg
 "composer.send" = "#5288c1"           # historySendIconFg
+"cornerButton.border" = "#00000000"
+"cornerButton.hoverBg" = "#243446"    # historyToDownBgOver
+"cornerButton.icon" = "#adb4ba"       # historyToDownFg
 "drawer.border" = "#00000000"
 "field.cellActive" = "#6ab3f3"        # windowActiveTextFg
 "field.cellLine" = "#24303d"          # windowBgRipple
@@ -137,6 +140,12 @@
 "composer.paddingX" = 2               # historySendRight
 "composer.paddingY" = 1               # historySendSize
 "composer.textPadding" = 0            # historyComposeField
+"cornerButton.countUp" = 15           # historyToDownPaddingTop, and the 5 around the circle
+"cornerButton.gap" = 24               # historyToDown and historyUnreadThingsSkip
+"cornerButton.iconSize" = 24
+"cornerButton.marginBottom" = 15      # historyToDownPosition
+"cornerButton.marginRight" = 17
+"cornerButton.size" = 42              # history_down_circle
 "drawer.height" = 0
 "drawer.radius" = 8                   # boxRadius
 "drawer.top" = 33                     # infoLayerTopMinimal: 1/24 of the window
@@ -282,6 +291,7 @@ line_width = 1.5                      # Resources/icons/menu
 attach = "attach_light"               # tgrs's own drawings in their manner
 check = "check_light"
 check_double = "check_double_light"
+down_light = "down_light"             # as wide as drawn
 emoji = "emoji_light"
 folder_all = "folder_all_filled"
 folder_archive = "folder_archive_filled"
@@ -316,6 +326,7 @@ amounts = "long"                      # Ui::FormatDurationAndSizeText
 files = "circle"                      # Document::draw
 bare = "floating"                     # Media::customInfoLayout
 bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry
+corner_buttons = "icons"              # Ui::JumpDownButton
 
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon

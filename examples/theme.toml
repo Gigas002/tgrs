@@ -141,6 +141,9 @@
 # "answerButton.bg" = "#232e3c"             # a button to answer a bot with, under the text to send; surface.elevated unless set
 # "answerButton.hoverBg" = "#2d3b4d"        # such a button under the pointer; surface.elevatedHover unless set
 # "answerButton.text" = "#f5f5f5"           # what it says; text.primary unless set
+# "cornerButton.hoverBg" = "#202b36"        # a round button over the messages under the pointer; surface.hover unless set
+# "cornerButton.border" = "#101921"         # the line around it; surface.border unless set
+# "cornerButton.icon" = "#f5f5f5"           # what is on it; text.primary unless set
 # "iconButton.hoverIcon" = "#00000000"      # the icon of a button under the pointer; clear for its usual color
 # "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
 # "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
@@ -275,6 +278,14 @@
 # "answerButton.marginLeft" = 10  # at the left of all of them
 # "answerButton.marginRight" = 14 # at their right
 # "answerButton.marginY" = 6      # over and under all of them
+# "cornerButton.size" = 38        # a round button over the messages
+# "cornerButton.gap" = 10         # between those
+# "cornerButton.iconSize" = 20    # the icon on it
+# "cornerButton.marginRight" = 16 # between it and the edge of the messages
+# "cornerButton.marginBottom" = 12 # under the lowest
+# "cornerButton.countUp" = 5      # how far how many are unread stands out over it
+# "cornerButton.countHeight" = 22 # how high that is with [chat] corner_buttons = "icons"
+# "cornerButton.countTextSize" = 13 # its text there
 # "header.paddingLeft" = 14       # before the open chat's name
 # "header.paddingRight" = 14      # after its last button
 # "header.lineGap" = 1            # between the name and what is under it
@@ -411,16 +422,16 @@
 # archive, attach, attach_light, back, bell, bell_off, birthday, block, bot, button_copy,
 # button_link, button_query, calendar, chat, check, check_double, check_double_light,
 # check_light, checkbox_off, checkbox_on, circle, clear, close, code, contacts, copy, delete,
-# devices, down, download, download_arrow, edit, edit_filled, emoji, emoji_light, expand, eye,
-# eye_off, file, file_filled, folder, folder_all, folder_all_filled, folder_archive,
+# devices, down, down_light, download, download_arrow, edit, edit_filled, emoji, emoji_light,
+# expand, eye, eye_off, file, file_filled, folder, folder_all, folder_all_filled, folder_archive,
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
-# folder_unread_filled, forward, gif, globe, info, jump, keyboard, leave, link, lock, mark,
-# marker, members, menu, menu_light, more, more_horizontal, more_large, move_down, move_up,
-# music, mute_for, night, online, palette, paste, pause, photo, pin, pin_filled, pinned_list,
-# play, profile, qr_code, question, quote, read, replace, reply, reply_filled, report, return,
-# saved, schedule, search, search_light, select, send, settings, star, stash, storage, submenu,
-# timer, topics, unpin, unread, username, video, voice.
+# folder_unread_filled, forward, gif, globe, heart_light, info, jump, keyboard, leave, link,
+# lock, mark, marker, members, mention_light, menu, menu_light, more, more_horizontal,
+# more_large, move_down, move_up, music, mute_for, night, online, palette, paste, pause, photo,
+# pin, pin_filled, pinned_list, play, profile, qr_code, question, quote, read, replace, reply,
+# reply_filled, report, return, saved, schedule, search, search_light, select, send, settings,
+# star, stash, storage, submenu, timer, topics, unpin, unread, username, video, voice.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -504,6 +515,10 @@
 # the text to send, with the colors and sizes botButton.* and answerButton.*. tgrs-gpui has rows for
 # both.
 # bot_buttons = "chips"
+# The round buttons over the corner of the messages: signs, an arrow, @ and ♥ with how many are
+# unread in the corner of the button, or icons, down_light, mention_light and heart_light with that
+# at the middle of its top.
+# corner_buttons = "signs"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one.
 # fit_text = false

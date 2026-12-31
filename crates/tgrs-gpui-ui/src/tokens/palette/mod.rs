@@ -308,6 +308,12 @@ palette! {
     answer_button_hover = "answerButton.hoverBg",
     /// What it says.
     answer_button_text = "answerButton.text",
+    /// A round button over the messages under the pointer.
+    corner_hover = "cornerButton.hoverBg",
+    /// The line around it.
+    corner_border = "cornerButton.border",
+    /// What is on it.
+    corner_icon = "cornerButton.icon",
     /// Behind the time on a picture and the button that plays a video.
     picture_time_bg = "picture.timeBg",
     /// That time and that button.

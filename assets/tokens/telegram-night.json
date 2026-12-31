@@ -160,6 +160,11 @@
       "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "such a button under the pointer" },
       "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "what it says" }
     },
+    "cornerButton": {
+      "hoverBg": { "$type": "color", "$value": "{color.surface.hover}", "$description": "a round button over the messages under the pointer" },
+      "border": { "$type": "color", "$value": "{color.surface.border}", "$description": "the line around it" },
+      "icon": { "$type": "color", "$value": "{color.text.primary}", "$description": "what is on it" }
+    },
     "iconButton": {
       "hoverIcon": { "$type": "color", "$value": "#00000000", "$description": "the icon of a button under the pointer; clear for its usual color" },
       "activeBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind such a button while what it opens is open" }
@@ -352,6 +357,16 @@
       "marginLeft": { "$type": "dimension", "$value": "10px", "$description": "at the left of all of them" },
       "marginRight": { "$type": "dimension", "$value": "14px", "$description": "at their right" },
       "marginY": { "$type": "dimension", "$value": "6px", "$description": "over and under all of them" }
+    },
+    "cornerButton": {
+      "size": { "$type": "dimension", "$value": "38px", "$description": "a round button over the messages" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between those" },
+      "iconSize": { "$type": "dimension", "$value": "20px", "$description": "the icon on it" },
+      "marginRight": { "$type": "dimension", "$value": "16px", "$description": "between it and the edge of the messages" },
+      "marginBottom": { "$type": "dimension", "$value": "12px", "$description": "under the lowest" },
+      "countUp": { "$type": "dimension", "$value": "5px", "$description": "how far how many are unread stands out over it" },
+      "countHeight": { "$type": "dimension", "$value": "22px", "$description": "how high that is with [chat] corner_buttons = \"icons\"" },
+      "countTextSize": { "$type": "dimension", "$value": "13px", "$description": "its text there" }
     },
     "header": {
       "paddingLeft": { "$type": "dimension", "$value": "14px", "$description": "before the open chat's name" },

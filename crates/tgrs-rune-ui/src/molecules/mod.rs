@@ -3,6 +3,7 @@
 pub mod bot_buttons;
 pub mod bubble;
 pub mod cells;
+pub mod corner_button;
 pub mod cover;
 pub mod dialog;
 pub mod file;
