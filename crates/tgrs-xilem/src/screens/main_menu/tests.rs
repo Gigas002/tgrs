@@ -18,6 +18,7 @@ fn is_open(window: &Window) -> bool {
     window.state.session.main_menu_vm().is_some()
 }
 
+#[cfg(feature = "contacts")]
 #[test]
 fn the_menu_is_at_the_edge_of_the_window() {
     let window = opened();

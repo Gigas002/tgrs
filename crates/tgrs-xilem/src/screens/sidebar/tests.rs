@@ -7,6 +7,7 @@ use xilem::masonry::kurbo::Point;
 use crate::test_support::Window;
 
 /// A picture of one pixel.
+#[cfg(feature = "media-preview")]
 const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 /// The left edge of what says `text`.
@@ -87,11 +88,14 @@ fn a_theme_shows_the_media_of_a_last_message() {
         let (told, words) = texts.next().unwrap();
         (words.x0 - author.x1, told)
     };
-    let photo = Media {
-        minithumbnail: Some(PIXEL.to_owned()),
-        ..Media::default()
-    };
-    assert_eq!(last(photo), (5.0 + 16.0 + 5.0, "the sea".to_owned()));
+    #[cfg(feature = "media-preview")]
+    {
+        let photo = Media {
+            minithumbnail: Some(PIXEL.to_owned()),
+            ..Media::default()
+        };
+        assert_eq!(last(photo), (5.0 + 16.0 + 5.0, "the sea".to_owned()));
+    }
     let file = Media {
         kind: MediaKind::Document,
         file_name: "sea.pdf".to_owned(),

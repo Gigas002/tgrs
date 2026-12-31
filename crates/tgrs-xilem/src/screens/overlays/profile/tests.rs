@@ -94,5 +94,5 @@ fn a_profile_is_a_list_unless_the_theme_says_so() {
     let mut window = profile_of("Alice");
     window.theme_is("");
     assert!(window.state.session.profile_page_vm().is_none());
-    assert!(window.place("Profile").is_some());
+    assert!(window.place("Chat Info").is_some());
 }

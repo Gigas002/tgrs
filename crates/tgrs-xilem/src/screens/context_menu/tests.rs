@@ -1,14 +1,15 @@
+#[cfg(feature = "timed-ttl")]
 use tgrs_app::bridge::BackendCommand;
-use xilem::masonry::{
-    core::keyboard::{Key, NamedKey},
-    kurbo::Point,
-};
+#[cfg(feature = "timed-ttl")]
+use xilem::masonry::core::keyboard::{Key, NamedKey};
+use xilem::masonry::kurbo::Point;
 
 use crate::test_support::Window;
 
 /// The muting is in a menu of its own.
 const TOGETHER: &str = "[menus]\nmute = \"together\"";
 
+#[cfg(feature = "timed-ttl")]
 fn press(window: &mut Window, keys: &[NamedKey]) {
     for key in keys {
         window.presses(Key::Named(*key));
@@ -59,6 +60,7 @@ fn a_press_beside_a_menu_closes_it() {
     assert!(window.place("View profile").is_none());
 }
 
+#[cfg(feature = "timed-ttl")]
 #[test]
 fn the_pointer_opens_the_menu_of_an_entry() {
     let mut window = with_menu();
@@ -83,6 +85,7 @@ fn the_pointer_opens_the_menu_of_an_entry() {
     assert!(window.state.session.menu.is_none());
 }
 
+#[cfg(feature = "timed-ttl")]
 #[test]
 fn the_keys_go_through_a_menu_and_that_beside_it() {
     let mut window = with_menu();

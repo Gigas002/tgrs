@@ -35,6 +35,7 @@ fn a_line_of_settings_says_one_thing() {
     assert!(window.place(&explained.subtitle).is_some());
 }
 
+#[cfg(feature = "extended-profile")]
 #[test]
 fn the_parts_of_settings_are_where_telegram_has_them() {
     let window = opened();

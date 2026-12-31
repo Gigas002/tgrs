@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, Media, MessageEntry, Sound, TdChatList,
-    TdMessageSender, TopicEntry, UserKind, UserRecord, UserStatusKind,
+    ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, TdChatList, TdMessageSender, TopicEntry,
+    UserKind, UserRecord, UserStatusKind,
 };
 
 use super::*;
@@ -778,9 +778,11 @@ async fn search_messages_limit_zero_returns_empty() {
 }
 
 /// What is stored in the database of an older version still opens.
+#[cfg(any(feature = "sqlite", feature = "turso"))]
 #[test]
 fn media_stored_without_its_sound_has_none() {
     use super::codec::StoredMedia;
+    use tgrs_core::model::{Media, Sound};
 
     let song = Media {
         sound: Sound::song("Performer", "Title").known(),
