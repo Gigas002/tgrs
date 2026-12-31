@@ -340,10 +340,10 @@ impl TelegramApp {
     }
 
     /// The small picture that is there before `media` is.
-    fn small_picture(&mut self, message_id: i64, media: &MediaVm) -> Option<Img> {
+    fn small_picture(&mut self, media: &MediaVm) -> Option<Img> {
         match (&media.image, &media.minithumbnail) {
             (Some(path), _) => Some(img(path.clone())),
-            (None, Some(base64)) => self.minithumbnail(message_id, base64).map(img),
+            (None, Some(base64)) => self.minithumbnail(base64).map(img),
             (None, None) => None,
         }
     }
@@ -365,7 +365,7 @@ impl TelegramApp {
             for tile in tiles {
                 let message_id = tile.message_id;
                 let (wide, high) = (px(tile.width * scale), px(tile.height * scale));
-                let tile = match self.small_picture(message_id, &tile.media) {
+                let tile = match self.small_picture(&tile.media) {
                     Some(picture) => cover(picture, wide, high, CORNER),
                     None => div()
                         .w(wide)
@@ -396,7 +396,7 @@ impl TelegramApp {
         parts: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(picture) = self.small_picture(message_id, media) {
+        if let Some(picture) = self.small_picture(media) {
             let (width, height) = media.size;
             let radius = if media.is_sticker {
                 px(0.0)

@@ -278,6 +278,7 @@
       "markSize": { "$type": "dimension", "$value": "13px", "$description": "the check marks before the time" },
       "markGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the time" },
       "kindSize": { "$type": "dimension", "$value": "16px", "$description": "the icon before the names of groups, channels and bots" },
+      "pictureSize": { "$type": "dimension", "$value": "16px", "$description": "a small picture before a last message" },
       "pinSize": { "$type": "dimension", "$value": "14px", "$description": "the mark of a pinned chat" },
       "sentRoom": { "$type": "dimension", "$value": "{dimension.chatList.markSize}", "$description": "the room for one check mark" },
       "readRoom": { "$type": "dimension", "$value": "{dimension.chatList.markSize}", "$description": "the room for two" }

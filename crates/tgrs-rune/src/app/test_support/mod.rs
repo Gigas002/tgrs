@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, ImageCache, Key, KeyEvent, Mods, Runtime};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent, run_demo_backend},
     session::Clock,
@@ -204,6 +204,11 @@ impl DemoApp {
         });
         self.settle();
         ways
+    }
+
+    /// Pictures have their places from now on.
+    pub(crate) fn has_pictures(&mut self) {
+        self.runtime.state.images = Some(ImageCache::new(Arc::new(|| {})));
     }
 
     /// `theme.toml` holds `file` now.

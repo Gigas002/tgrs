@@ -4,7 +4,7 @@ use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::model::{
-    ChatFolderFilter, ChatKind, ChatListEntry, MessageEntry, TdMessageSender, one_line,
+    ChatFolderFilter, ChatKind, ChatListEntry, MediaKind, MessageEntry, TdMessageSender, one_line,
 };
 
 use super::{ReadMark, color_seed, initials};
@@ -55,6 +55,10 @@ pub struct ChatRowVm {
     pub time: String,
     /// The last outgoing message's read state.
     pub read: ReadMark,
+    /// Who wrote the last message, if a `sign` is after that.
+    pub author: String,
+    /// What stands for its media.
+    pub sign: Option<SignVm>,
     /// What is before the last message in a color of its own: who wrote it, and what kind of
     /// media it has, as far as the theme wants to know.
     pub lead: String,
@@ -72,6 +76,53 @@ pub struct ChatRowVm {
     pub pinned: bool,
 }
 
+/// What stands for the media of a last message, before its words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignVm {
+    /// A small picture.
+    Picture {
+        /// It.
+        base64: String,
+        /// It is round.
+        is_round: bool,
+        /// It is of a video.
+        is_video: bool,
+    },
+    /// What kind of file it is.
+    Icon(Icon),
+}
+
+impl SignVm {
+    /// What stands for `media`, if anything does.
+    fn new(media: &tgrs_core::model::Media) -> Option<Self> {
+        use MediaKind::{Audio, Document, Sticker, Video, VideoNote};
+
+        let kind = media.kind;
+        let picture = media.minithumbnail.as_ref();
+        if let Some(base64) = picture.filter(|_| !matches!(kind, Audio | Sticker)) {
+            return Some(Self::Picture {
+                base64: base64.clone(),
+                is_round: kind == VideoNote,
+                is_video: matches!(kind, Video | VideoNote),
+            });
+        }
+        match kind {
+            Audio => Some(Self::Icon(Icon::Music)),
+            Document => Some(Self::Icon(Icon::File)),
+            _ => None,
+        }
+    }
+}
+
+/// A last message as it is told: see the fields of [`ChatRowVm`].
+#[derive(Debug, Default)]
+struct Told {
+    author: String,
+    sign: Option<SignVm>,
+    lead: String,
+    snippet: String,
+}
+
 /// One topic of a forum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TopicRowVm {
@@ -81,6 +132,12 @@ pub struct TopicRowVm {
     pub name: String,
     /// When its last message came.
     pub time: String,
+    /// Who wrote its last message, if a `sign` is after that.
+    pub author: String,
+    /// What stands for the media of that.
+    pub sign: Option<SignVm>,
+    /// What is before that in a color of its own, as in the list of chats.
+    pub lead: String,
     /// Its last message.
     pub snippet: String,
     /// Unread messages.
@@ -257,12 +314,15 @@ impl Session {
                     ReadMark::Sent
                 };
                 let time = self.format_short_timestamp(m.timestamp());
-                (self.told(c, m, outgoing), time, read)
+                (self.told(c.kind.is_group(), m, outgoing), time, read)
             })
             .unwrap_or((Default::default(), String::new(), ReadMark::None));
         let has_draft = !draft.is_empty();
-        let (lead, snippet) = if has_draft {
-            (String::new(), draft)
+        let told = if has_draft {
+            Told {
+                snippet: draft,
+                ..Told::default()
+            }
         } else {
             told
         };
@@ -285,8 +345,10 @@ impl Session {
             selected: c.chat_id == open,
             time,
             read,
-            lead,
-            snippet,
+            author: told.author,
+            sign: told.sign,
+            lead: told.lead,
+            snippet: told.snippet,
             has_draft,
             unread: c.unread_count,
             unread_mentions: c.unread_mention_count,
@@ -295,34 +357,50 @@ impl Session {
         }
     }
 
-    /// The last message `m` of `chat`: what is before it in a color of its own, and its text.
-    fn told(&self, chat: &ChatListEntry, m: &MessageEntry, outgoing: bool) -> (String, String) {
+    /// The last message `m` of a chat, which `is_group` or not.
+    fn told(&self, is_group: bool, m: &MessageEntry, outgoing: bool) -> Told {
         let ChatList {
             authors,
             media,
             snippet: letters,
             ..
         } = self.config.chat_list;
-        let mut lead = Vec::new();
-        if authors && chat.kind.is_group() {
-            let name = if outgoing {
-                Some(t!("bubble-you").to_owned())
-            } else {
-                self.store.sender_first_name(m.sender())
-            };
-            lead.extend(name.map(|name| format!("{name}:")));
-        }
-        let kind = m.media().filter(|_| media == Media::Colored);
-        let snippet = match kind {
-            None => m.pinned_strip_preview(letters),
-            Some(kind) => {
-                let caption = one_line(&m.caption().unwrap_or_default(), letters);
-                let comma = if caption.is_empty() { "" } else { "," };
-                lead.push(format!("{}{comma}", kind.name()));
-                caption
-            }
+        let author = if !authors || !is_group {
+            None
+        } else if outgoing {
+            Some(t!("bubble-you").to_owned())
+        } else {
+            self.store.sender_first_name(m.sender())
         };
-        (lead.join(" "), snippet)
+        let author = author.map(|name| format!("{name}:")).unwrap_or_default();
+        let Some(kind) = m.media().filter(|_| media != Media::Emoji) else {
+            return Told {
+                lead: author,
+                snippet: m.pinned_strip_preview(letters),
+                ..Told::default()
+            };
+        };
+        let snippet = one_line(&m.caption().unwrap_or_default(), letters);
+        let sign = SignVm::new(kind).filter(|_| media == Media::Pictures);
+        let has_caption = !snippet.is_empty();
+        let name = match &sign {
+            Some(SignVm::Picture { .. }) if has_caption => String::new(),
+            _ if has_caption => format!("{},", kind.name()),
+            _ => kind.name().to_owned(),
+        };
+        if sign.is_none() && !author.is_empty() {
+            return Told {
+                lead: format!("{author} {name}"),
+                snippet,
+                ..Told::default()
+            };
+        }
+        Told {
+            author,
+            sign,
+            lead: name,
+            snippet,
+        }
     }
 
     fn topic_list_vm(&self, chat_id: i64) -> TopicListVm {
@@ -332,14 +410,13 @@ impl Session {
             .open_chat_topics_snapshot()
             .into_iter()
             .map(|t| {
-                let (snippet, time) = t
-                    .last_message
-                    .as_ref()
+                let me = self.store.me();
+                let last = t.last_message.as_ref();
+                let (told, time) = last
                     .map(|m| {
-                        (
-                            m.pinned_strip_preview(self.config.chat_list.snippet),
-                            self.format_short_timestamp(m.timestamp()),
-                        )
+                        let outgoing = m.sender() == TdMessageSender::User(me);
+                        let time = self.format_short_timestamp(m.timestamp());
+                        (self.told(true, m, outgoing), time)
                     })
                     .unwrap_or_default();
                 TopicRowVm {
@@ -347,7 +424,10 @@ impl Session {
                     selected: open_topic == Some(t.topic_id),
                     name: t.name,
                     time,
-                    snippet,
+                    author: told.author,
+                    sign: told.sign,
+                    lead: told.lead,
+                    snippet: told.snippet,
                     unread: t.unread_count,
                     muted: t.is_muted,
                 }

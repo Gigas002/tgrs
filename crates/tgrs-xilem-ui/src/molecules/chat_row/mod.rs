@@ -3,13 +3,13 @@
 use std::ops::Range;
 
 use xilem::{
-    AnyWidgetView, Color, WidgetView,
+    AnyWidgetView, Color, ImageBrush, WidgetView,
     masonry::{
-        layout::{Dim, Length},
-        properties::types::CrossAxisAlignment,
+        layout::{Dim, Length, UnitPoint},
+        properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_col, flex_row, sized_box},
+    view::{FlexExt, button, flex_col, flex_row, sized_box, zstack},
 };
 
 use crate::{
@@ -18,6 +18,7 @@ use crate::{
         badge::{badge, unread_colors},
         line::{Part, line, line_of},
         message_time::{Marks, check_marks},
+        picture::photo,
     },
     classes::ClassExt,
     icons::svg_icon,
@@ -31,6 +32,29 @@ mod tests;
 pub fn chat_row_height(theme: &Theme) -> f64 {
     let padding = theme.controls.get(Control::ChatRow).padding;
     46.0 + padding.map_or(theme.spacing.sm, |[_, y]| y) * 2.0
+}
+
+/// How much larger than a small picture the icon of a file is.
+const SIGN_ICON: f64 = 2.0;
+/// Before and after a small picture, and an icon.
+const SIGN_GAPS: [[f64; 2]; 2] = [[5.0; 2], [3.0; 2]];
+/// How round the corners of a small picture are.
+const SIGN_RADIUS: f64 = 2.0;
+
+/// What stands for a picture or a file before the last message.
+#[derive(Debug, Clone)]
+pub enum Sign {
+    /// A small picture.
+    Picture {
+        /// It.
+        image: ImageBrush,
+        /// It is round.
+        is_round: bool,
+        /// The SVG on it, if it is of a video.
+        play: Option<&'static str>,
+    },
+    /// The SVG of an icon.
+    Icon(&'static str),
 }
 
 /// A chat or a forum's topic in a list.
@@ -48,6 +72,10 @@ pub struct ChatRow {
     pub time: String,
     /// What is before the last message in a color of its own; may be empty.
     pub lead: String,
+    /// Who wrote it, in the same color before the `sign`; may be empty.
+    pub author: String,
+    /// What stands for a picture or a file in it.
+    pub sign: Option<Sign>,
     /// The last message.
     pub snippet: String,
     /// The parts of it that have the color of the name.
@@ -103,11 +131,54 @@ impl Colors {
     }
 }
 
+/// The `author` and what stands for the media, before the last message.
+fn sign<State: 'static>(
+    author: &str,
+    sign: Sign,
+    colors: &Colors,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    let size = theme.spacing.chat_sign;
+    let [picture, file] = SIGN_GAPS;
+    let (shown, wide, [before, after]) = match sign {
+        Sign::Picture {
+            image,
+            is_round,
+            play,
+        } => {
+            let radius = if is_round { size / 2.0 } else { SIGN_RADIUS };
+            let color = theme.palette.picture_time;
+            let play = play.map(|path| svg_icon(path, color, size / 2.0));
+            let shown = zstack((photo(image, [radius; 4]), play)).alignment(UnitPoint::CENTER);
+            (shown.boxed(), size, picture)
+        }
+        Sign::Icon(path) => {
+            let size = size + SIGN_ICON;
+            (svg_icon(path, colors.lead, size).boxed(), size, file)
+        }
+    };
+    let shown = sized_box(shown).dims((Length::px(wide), Length::px(wide)));
+    let shown = sized_box(shown).padding(Padding {
+        right: Length::px(after),
+        ..Padding::ZERO
+    });
+    let face = theme.faces.chat_preview;
+    let author = (!author.is_empty()).then(|| line(author, face, colors.lead));
+    flex_row((author, shown))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(before))
+        .width(Dim::MaxContent)
+}
+
 /// The last message in one line, after what is before it.
 fn last_message(chat: &ChatRow, colors: &Colors) -> Vec<Part> {
     let mut parts = Vec::new();
-    if !chat.lead.is_empty() {
-        parts.push(Part::new(format!("{} ", chat.lead), colors.lead));
+    // The author is before the sign, or here if that can't be drawn
+    let author = chat.sign.is_none().then_some(&chat.author);
+    for lead in author.into_iter().chain([&chat.lead]) {
+        if !lead.is_empty() {
+            parts.push(Part::new(format!("{lead} "), colors.lead));
+        }
     }
     let words = &chat.snippet;
     let mut from = 0;
@@ -161,15 +232,16 @@ pub fn chat_row<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     });
     let icon = chat.icon.filter(|_| chat.unread <= 0);
     let icon = icon.map(|path| svg_icon(path, colors.icon, sizes.chat_pin_size));
-    let under = flex_row((
-        draft,
-        line_of(last_message(&chat, &colors), faces.chat_preview).flex(1.0),
-        mention,
-        count,
-        icon,
-    ))
-    .cross_axis_alignment(CrossAxisAlignment::Center)
-    .gap(Length::px(6.0));
+    let message = line_of(last_message(&chat, &colors), faces.chat_preview);
+    let shown = chat
+        .sign
+        .map(|shown| sign(&chat.author, shown, &colors, theme));
+    let message = flex_row((shown, message.flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::ZERO);
+    let under = flex_row((draft, message.flex(1.0), mention, count, icon))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(6.0));
 
     let picture = chat.avatar.map(|face| {
         let dot = |dot: [Color; 2]| {

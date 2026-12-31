@@ -110,7 +110,7 @@ pub(crate) fn run(
 }
 
 /// Decoded minithumbnails kept before the cache starts over.
-const MINITHUMBNAILS: usize = 48;
+const MINITHUMBNAILS: usize = 128;
 /// What of `theme.toml` it draws that the session has to know.
 const PARTS: &[Part] = &[
     Part::SignIn,
@@ -220,7 +220,7 @@ pub struct TelegramApp {
     pub(crate) menu: Option<OpenMenu>,
     /// Active drag splitter resize `(panel, side, start_x, start_width)`.
     pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
-    minithumbnails: HashMap<i64, Arc<Image>>,
+    minithumbnails: HashMap<String, Arc<Image>>,
     window_title: String,
 }
 
@@ -420,7 +420,6 @@ impl TelegramApp {
             match change {
                 TimelineChange::Reset { len } => {
                     self.timeline_list.reset(len);
-                    self.minithumbnails.clear();
                 }
                 TimelineChange::Spliced { start, old, new } => {
                     self.timeline_list.splice(start..start + old, new);
@@ -524,8 +523,8 @@ impl TelegramApp {
     }
 
     /// Message `message_id`'s minithumbnail, decoded once.
-    pub(crate) fn minithumbnail(&mut self, message_id: i64, base64: &str) -> Option<Arc<Image>> {
-        if let Some(img) = self.minithumbnails.get(&message_id) {
+    pub(crate) fn minithumbnail(&mut self, base64: &str) -> Option<Arc<Image>> {
+        if let Some(img) = self.minithumbnails.get(base64) {
             return Some(img.clone());
         }
         let bytes = decode_base64(base64)?;
@@ -533,7 +532,7 @@ impl TelegramApp {
             self.minithumbnails.clear();
         }
         let img = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
-        self.minithumbnails.insert(message_id, img.clone());
+        self.minithumbnails.insert(base64.to_owned(), img.clone());
         Some(img)
     }
 

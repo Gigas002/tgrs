@@ -43,9 +43,16 @@ pub enum Media {
     Emoji,
     /// `Photo` in a color of its own, and then its caption.
     Colored,
+    /// The same with a small picture or an icon before it; a picture stands for the word if there
+    /// is a caption.
+    Pictures,
 }
 
-const MEDIA: [(&str, Media); 2] = [("emoji", Media::Emoji), ("colored", Media::Colored)];
+const MEDIA: [(&str, Media); 3] = [
+    ("emoji", Media::Emoji),
+    ("colored", Media::Colored),
+    ("pictures", Media::Pictures),
+];
 
 impl Default for ChatList {
     fn default() -> Self {

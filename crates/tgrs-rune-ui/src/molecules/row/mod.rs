@@ -1,8 +1,8 @@
 //! Rows of a list.
 
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
-use rune::{Color, Cursor, El, Span, col, el, rich, row};
+use rune::{Color, Cursor, El, Pixels, Span, col, el, rich, row};
 
 use crate::{
     atoms::{
@@ -10,6 +10,7 @@ use crate::{
         button::pressable,
         label::{line, strong_line, text},
         message_time::Marks,
+        picture::cover,
         tag::{badge, unread_colors},
     },
     icons::icon,
@@ -20,6 +21,29 @@ use crate::{
 pub fn chat_row_height() -> f32 {
     let padding = Control::ChatRow.style().padding;
     46.0 + 2.0 * padding.map_or_else(Size::sm, |[_, y]| y)
+}
+
+/// How much larger than a small picture the icon of a file is.
+const SIGN_ICON: f32 = 2.0;
+/// Before and after a small picture, and an icon.
+const SIGN_GAPS: [[f32; 2]; 2] = [[5.0, 5.0], [3.0, 3.0]];
+/// How round the corners of a small picture are.
+const SIGN_RADIUS: f32 = 2.0;
+
+/// What stands for a picture or a file before the last message.
+#[derive(Clone)]
+pub enum Sign<'a> {
+    /// A small picture.
+    Picture {
+        /// It.
+        pixels: &'a Pixels,
+        /// It is round.
+        is_round: bool,
+        /// The SVG on it, if it is of a video.
+        play: Option<&'static str>,
+    },
+    /// The SVG of an icon.
+    Icon(&'static str),
 }
 
 /// A chat or a forum's topic in a list.
@@ -37,6 +61,10 @@ pub struct ChatRow<'a> {
     pub time: &'a str,
     /// What is before the last message in a color of its own; may be empty.
     pub lead: &'a str,
+    /// Who wrote it, in the same color before the `sign`; may be empty.
+    pub author: &'a str,
+    /// What stands for a picture or a file in it.
+    pub sign: Option<Sign<'a>>,
     /// The last message.
     pub snippet: &'a str,
     /// The parts of it that have the color of the name.
@@ -87,9 +115,40 @@ const ACTIVE: Colors = Colors {
     icon: P::active_pin,
 };
 
+/// The `author` and what stands for the media, before the last message.
+fn sign(author: &str, sign: &Sign<'_>, colors: &Colors) -> El {
+    let size = Size::chat_sign();
+    let [picture, file] = SIGN_GAPS;
+    let (shown, [before, after]) = match sign {
+        Sign::Picture {
+            pixels,
+            is_round,
+            play,
+        } => {
+            let radius = if *is_round { size / 2.0 } else { SIGN_RADIUS };
+            let play = play.map(|path| icon(path, size / 2.0, P::picture_time()));
+            let shown = cover(pixels, size, size, radius).center().children(play);
+            (shown, picture)
+        }
+        Sign::Icon(path) => (icon(path, size + SIGN_ICON, (colors.lead)()), file),
+    };
+    let author = (!author.is_empty())
+        .then(|| line(author, Typeface::chat_preview(), (colors.lead)()).mr(before));
+    let shown = shown.shrink_by(0.0).mr(after);
+    row().items_center().children(author).child(shown)
+}
+
 /// The last message in one line, after what is before it.
 fn last_message(chat: &ChatRow<'_>, colors: &Colors) -> El {
-    let (lead, words) = (chat.lead, chat.snippet);
+    // The author is before the sign, or here if that can't be drawn
+    let lead = match (&chat.sign, chat.author) {
+        (Some(_), _) | (_, "") => Cow::Borrowed(chat.lead),
+        (None, author) => format!("{author} {}", chat.lead)
+            .trim_end()
+            .to_owned()
+            .into(),
+    };
+    let words = chat.snippet;
     if lead.is_empty() && chat.bright.is_empty() {
         return line(words, Typeface::chat_preview(), (colors.text)());
     }
@@ -146,7 +205,19 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
     if let Some(draft) = chat.draft {
         under = under.child(text(draft, Typeface::chat_preview(), (colors.draft)()));
     }
-    under = under.child(last_message(chat, &colors).grow(1.0));
+    let message = last_message(chat, &colors).grow(1.0);
+    under = under.child(match &chat.sign {
+        Some(shown) => {
+            let shown = sign(chat.author, shown, &colors);
+            row()
+                .grow(1.0)
+                .shrink()
+                .items_center()
+                .child(shown)
+                .child(message)
+        }
+        None => message,
+    });
     if chat.mentioned {
         under = under.child(badge("@", P::badge_unread(), P::on_accent()));
     }

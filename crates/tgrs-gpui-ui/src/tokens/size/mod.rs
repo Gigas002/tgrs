@@ -87,6 +87,8 @@ sizes! {
     chat_mark_gap = "chatList.markGap",
     /// The icon before the names of groups, channels and bots.
     chat_kind = "chatList.kindSize",
+    /// A small picture before a last message.
+    chat_sign = "chatList.pictureSize",
     /// The mark of a pinned chat.
     chat_pin_size = "chatList.pinSize",
     /// The room for one check mark.

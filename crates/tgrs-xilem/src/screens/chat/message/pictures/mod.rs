@@ -197,7 +197,7 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
         message_id, media, ..
     } = tile;
     let small = media.minithumbnail.as_deref();
-    let small = small.and_then(|base64| s.minithumbnail(message_id, base64));
+    let small = small.and_then(|base64| s.minithumbnail(base64));
     let whole = media.image.as_deref().and_then(|path| s.image(path));
     let picture = Photo {
         picture: whole.or_else(|| small.clone()),

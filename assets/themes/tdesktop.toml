@@ -312,7 +312,7 @@ files = "circle"                      # Document::draw
 [chat_list]
 kinds = true                          # Dialogs::Ui::ChatTypeIcon
 authors = true                        # HistoryItem::toPreview
-media = "colored"
+media = "pictures"
 snippet = 200
 archive = "row"                       # Data::Folder
 

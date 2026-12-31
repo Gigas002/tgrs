@@ -179,7 +179,7 @@ impl TelegramApp {
         } = tile;
         let (width, height) = tile.place.size;
         let small = media.minithumbnail.as_deref();
-        let small = small.and_then(|base64| self.minithumbnail(message_id, base64));
+        let small = small.and_then(|base64| self.minithumbnail(base64));
         let behind = (!tile.place.covers).then(|| small.clone().map(img));
         let whole = media.image.clone().map(img);
         let shown = photo(Photo {

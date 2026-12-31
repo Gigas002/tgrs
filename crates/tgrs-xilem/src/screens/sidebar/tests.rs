@@ -1,6 +1,13 @@
+use tgrs_app::{bridge::BackendEvent, session::Action};
+use tgrs_client::model::{
+    Media, MediaKind, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
+};
 use xilem::masonry::kurbo::Point;
 
 use crate::test_support::Window;
+
+/// A picture of one pixel.
+const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 /// The left edge of what says `text`.
 fn left(window: &Window, text: &str) -> f64 {
@@ -55,4 +62,41 @@ fn a_photo_is_asked_for_once() {
     assert!(window.state.photo(path).is_none());
     assert!(window.state.photo(path).is_none());
     assert_eq!(window.photos_asked_for(), [path]);
+}
+
+/// The numbers are those of `dialogsMiniPreview`, its skips and `dialogsMiniIcon`.
+#[test]
+fn a_theme_shows_the_media_of_a_last_message() {
+    let mut window = Window::with_chats();
+    window.theme_is("base = 'tdesktop'");
+    window.has_no_backend();
+    let mut last = |media: Media| {
+        let mut message = MessageEntry::with_media(9, TdMessageSender::User(1), media.clone(), 0);
+        let words = [media.summary(), "the sea".to_owned()];
+        let words = words.map(|line| vec![TextSpan::plain(line)]).to_vec();
+        message.set_parsed_content(words, MessageContentType::Media(media), None);
+        let store = &window.state.session.store;
+        store.chats().get_mut(&102).unwrap().last_message = Some(message);
+        window.act(Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: true,
+            timeline: false,
+        }));
+        let texts = window.texts().into_iter();
+        let mut texts = texts.skip_while(|(text, _)| text != "You:");
+        let (_, author) = texts.next().unwrap();
+        let (told, words) = texts.next().unwrap();
+        (words.x0 - author.x1, told)
+    };
+    let photo = Media {
+        minithumbnail: Some(PIXEL.to_owned()),
+        ..Media::default()
+    };
+    assert_eq!(last(photo), (5.0 + 16.0 + 5.0, "the sea".to_owned()));
+    let file = Media {
+        kind: MediaKind::Document,
+        file_name: "sea.pdf".to_owned(),
+        ..Media::default()
+    };
+    let told = "sea.pdf, the sea".to_owned();
+    assert_eq!(last(file), (3.0 + 18.0 + 3.0, told));
 }

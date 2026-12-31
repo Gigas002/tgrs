@@ -221,6 +221,7 @@
 # "chatList.markSize" = 13        # the check marks before the time
 # "chatList.markGap" = 4          # between them and the time
 # "chatList.kindSize" = 16        # the icon before the names of groups, channels and bots
+# "chatList.pictureSize" = 16     # a small picture before a last message
 # "chatList.pinSize" = 14         # the mark of a pinned chat
 # "chatList.sentRoom" = 13        # the room for one check mark; chatList.markSize unless set
 # "chatList.readRoom" = 13        # the room for two; chatList.markSize unless set
@@ -485,8 +486,8 @@
 # kinds = false
 # Who wrote the last message of a group.
 # authors = false
-# What stands for a photo, a video and the like: emoji (📷 Photo) or colored (Photo, in the
-# color chatList.author).
+# What stands for a photo, a video and the like: emoji (📷 Photo), colored (Photo, in the
+# color chatList.author) or pictures (that with a small picture or an icon before it).
 # media = "emoji"
 # The most letters of a last message, from 8 to 400; it is cut where the row ends as well.
 # snippet = 32

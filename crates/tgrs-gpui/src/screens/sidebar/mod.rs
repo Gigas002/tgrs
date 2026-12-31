@@ -11,7 +11,7 @@ use gpui_component::scroll::ScrollableElement;
 use tgrs_app::{
     session::{
         Action, Menu,
-        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, TopicListVm},
+        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, SignVm, TopicListVm},
     },
     theme::panels::{Panel, Side},
 };
@@ -24,7 +24,7 @@ use tgrs_gpui_ui::{
         tag::badge,
         text_box::search_box,
     },
-    molecules::row::{ChatRow, chat_row},
+    molecules::row::{ChatRow, Sign, chat_row},
     tokens::{Lettered, NightPalette, Size, Typeface},
 };
 use tgrs_i18n::t;
@@ -249,7 +249,8 @@ impl TelegramApp {
                     (at, _) => {
                         let at = at.unwrap_or_default();
                         let chat = chats.get(at)?;
-                        Some(chat_of_list(at, chat, avatars, cx))
+                        let sign = this.sign(chat.sign.as_ref());
+                        Some(chat_of_list(at, chat, sign, avatars, cx))
                     }
                 };
                 range.filter_map(draw).collect()
@@ -303,6 +304,22 @@ impl TelegramApp {
             }))
     }
 
+    /// What stands for the media of a last message.
+    fn sign(&mut self, of: Option<&SignVm>) -> Option<Sign> {
+        Some(match of? {
+            SignVm::Icon(icon) => Sign::Icon(icon.path()),
+            SignVm::Picture {
+                base64,
+                is_round,
+                is_video,
+            } => Sign::Picture {
+                image: self.minithumbnail(base64)?,
+                is_round: *is_round,
+                play: is_video.then(|| Icon::Play.path()),
+            },
+        })
+    }
+
     fn render_forum_topics_sidebar(
         &mut self,
         place: Div,
@@ -336,6 +353,9 @@ impl TelegramApp {
                 }),
                 title: topic.name.into(),
                 time: topic.time.into(),
+                author: topic.author.into(),
+                sign: self.sign(topic.sign.as_ref()),
+                lead: topic.lead.into(),
                 snippet: topic.snippet.into(),
                 unread: topic.unread,
                 muted: topic.muted,
@@ -401,6 +421,7 @@ fn archive_row(archive: &ArchiveVm, cx: &mut Context<TelegramApp>) -> Stateful<D
 fn chat_of_list(
     at: usize,
     chat: &ChatRowVm,
+    sign: Option<Sign>,
     avatars: bool,
     cx: &mut Context<TelegramApp>,
 ) -> Stateful<Div> {
@@ -415,6 +436,8 @@ fn chat_of_list(
         kind: chat.kind.map(Icon::path),
         marks: marks(chat.read),
         time: chat.time.clone().into(),
+        author: chat.author.clone().into(),
+        sign,
         lead: chat.lead.clone().into(),
         snippet: chat.snippet.clone().into(),
         bright: Vec::new(),

@@ -98,6 +98,65 @@ fn a_photo_is_told_with_its_caption_after_it() {
 }
 
 #[test]
+fn a_small_picture_or_an_icon_stands_for_media() {
+    let mut h = Harness::new();
+    let chat_list = &mut h.session.config.chat_list;
+    (chat_list.media, chat_list.authors) = (Media::Pictures, true);
+    let mut chat = h.session.sidebar.chats[1].clone();
+    let mut told = |kind: MediaKind, picture: bool, caption: &str| {
+        let media = tgrs_core::model::Media {
+            kind,
+            minithumbnail: picture.then(|| "aGk=".to_owned()),
+            ..photo()
+        };
+        let mut message = MessageEntry::with_media(5, TdMessageSender::User(1), media, 0);
+        if !caption.is_empty() {
+            let kind = message.content_type().clone();
+            let mut lines = message.content().to_vec();
+            lines.push(vec![TextSpan::plain(caption)]);
+            message.set_parsed_content(lines, kind, None);
+        }
+        chat.last_message = Some(message);
+        let row = h.session.chat_row_vm(&chat, 0, 1);
+        (row.author, row.sign, row.lead, row.snippet)
+    };
+    let picture = |is_round, is_video| SignVm::Picture {
+        base64: "aGk=".to_owned(),
+        is_round,
+        is_video,
+    };
+    let row = |author: &str, sign, lead: &str, snippet: &str| {
+        let [author, lead, snippet] = [author, lead, snippet].map(str::to_owned);
+        (author, sign, lead, snippet)
+    };
+    let of_photo = Some(picture(false, false));
+    assert_eq!(
+        told(MediaKind::Photo, true, ""),
+        row("You:", of_photo.clone(), "Photo", "")
+    );
+    // The picture tells what it is
+    assert_eq!(
+        told(MediaKind::Photo, true, "the sea"),
+        row("You:", of_photo, "", "the sea")
+    );
+    assert_eq!(
+        told(MediaKind::VideoNote, true, "").1,
+        Some(picture(true, true))
+    );
+    // A file without one has an icon
+    let file = Some(SignVm::Icon(Icon::File));
+    assert_eq!(
+        told(MediaKind::Document, false, "the sea"),
+        row("You:", file, "sea.jpg,", "the sea")
+    );
+    // Others are only told by their name
+    assert_eq!(
+        told(MediaKind::Voice, false, ""),
+        row("", None, "You: Voice message", "")
+    );
+}
+
+#[test]
 fn the_archive_can_be_a_row_over_the_chats() {
     let mut h = Harness::new();
     assert_eq!(h.session.chat_list_vm().archive, None);

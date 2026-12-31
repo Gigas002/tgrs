@@ -3,11 +3,11 @@
 
 use std::{borrow::Cow, rc::Rc};
 
-use rune::{Color, Drag, El, GrowthSpec, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
+use rune::{Color, Drag, El, GrowthSpec, Image, Phase, PointerPress, ScrollSpec, Tx, col, el, row};
 use tgrs_app::{
     session::{
         Action, Input, Menu,
-        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, TopicListVm},
+        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, SignVm, TopicListVm},
     },
     theme::panels::{Panel, Side},
 };
@@ -22,7 +22,7 @@ use tgrs_rune_ui::{
         text_box::Look,
     },
     icons::icon,
-    molecules::row::{ChatRow, chat_row, chat_row_height},
+    molecules::row::{ChatRow, Sign, chat_row, chat_row_height},
     tokens::{NightPalette as P, Size, Typeface},
 };
 
@@ -184,7 +184,7 @@ impl TelegramApp {
                 .shrink()
                 .min_w(0.0)
                 .h_full()
-                .children(topics_pane(topics, height));
+                .children(topics_pane(self, topics, height));
             if self.settings.theme.panels.topics_avatar_strip && !vm.chats.is_empty() {
                 let strip = self.avatar_strip(&vm.chats);
                 return place.key("topics").child(
@@ -279,12 +279,15 @@ impl TelegramApp {
             dot: dot(chat.online),
         });
         let chat_id = chat.chat_id;
+        let small = self.sign_picture(chat.sign.as_ref());
         chat_row(&ChatRow {
             avatar,
             title: &chat.name,
             kind: chat.kind.map(Icon::path),
             marks: marks(chat.read),
             time: &chat.time,
+            author: &chat.author,
+            sign: sign(chat.sign.as_ref(), small.as_ref()),
             lead: &chat.lead,
             snippet: &chat.snippet,
             bright: &[],
@@ -300,6 +303,20 @@ impl TelegramApp {
             app.open_menu(Menu::Chat { chat_id }, [at.x, at.y, 0.0, 0.0]);
         })
     }
+}
+
+/// What stands for the media of a last message, with the picture it is.
+fn sign<'a>(of: Option<&SignVm>, small: Option<&'a Image>) -> Option<Sign<'a>> {
+    Some(match of? {
+        SignVm::Icon(icon) => Sign::Icon(icon.path()),
+        SignVm::Picture {
+            is_round, is_video, ..
+        } => Sign::Picture {
+            pixels: small?.pixels(),
+            is_round: *is_round,
+            play: is_video.then(|| Icon::Play.path()),
+        },
+    })
 }
 
 /// The archive as a row over the chats.
@@ -360,7 +377,17 @@ fn head(title: El, height: f32, leave: Action) -> El {
         .child(title)
 }
 
-fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
+impl TelegramApp {
+    /// The picture that `sign` is, if it is one.
+    fn sign_picture(&self, sign: Option<&SignVm>) -> Option<Image> {
+        match sign? {
+            SignVm::Picture { base64, .. } => self.minithumbnail(base64),
+            SignVm::Icon(_) => None,
+        }
+    }
+}
+
+fn topics_pane(app: &TelegramApp, vm: TopicListVm, height: f32) -> [El; 2] {
     let title = titles(vm.title, vm.subtitle, P::text_secondary());
     let head = head(title, height, Action::CloseForumTopics);
     let all = chat_row(&ChatRow {
@@ -375,6 +402,7 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
         ..ChatRow::default()
     });
     let topics = vm.topics.iter().map(|topic| {
+        let small = app.sign_picture(topic.sign.as_ref());
         let shown = chat_row(&ChatRow {
             avatar: Some(Avatar {
                 face: Face::Text("#"),
@@ -383,6 +411,9 @@ fn topics_pane(vm: TopicListVm, height: f32) -> [El; 2] {
             }),
             title: &topic.name,
             time: &topic.time,
+            author: &topic.author,
+            sign: sign(topic.sign.as_ref(), small.as_ref()),
+            lead: &topic.lead,
             snippet: &topic.snippet,
             unread: topic.unread,
             muted: topic.muted,

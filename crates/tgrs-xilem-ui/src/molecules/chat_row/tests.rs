@@ -23,6 +23,18 @@ fn the_last_message_has_its_parts_in_their_colors() {
     ];
     assert_eq!(last_message(&chat, &COLORS), parts);
 
+    // The author is before the icon, if there is one
+    let mut chat = ChatRow {
+        author: "You:".to_owned(),
+        lead: "sea.pdf,".to_owned(),
+        ..chat
+    };
+    let author = Part::new("You: ", COLORS.lead);
+    assert_eq!(last_message(&chat, &COLORS)[0], author);
+    chat.sign = Some(Sign::Icon(""));
+    let name = Part::new("sea.pdf, ", COLORS.lead);
+    assert_eq!(last_message(&chat, &COLORS)[0], name);
+
     let chat = ChatRow {
         snippet: "Ann, Bob, Cé, Di".to_owned(),
         bright: vec![5..8, 10..13],

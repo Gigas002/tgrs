@@ -4,7 +4,7 @@
 use tgrs_app::{
     session::{
         Action, Input, Menu,
-        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, TopicListVm},
+        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, SignVm, TopicListVm},
     },
     theme::panels::Panel,
 };
@@ -24,7 +24,7 @@ use tgrs_xilem_ui::{
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,
-    molecules::chat_row::{ChatRow, chat_row, chat_row_height},
+    molecules::chat_row::{ChatRow, Sign, chat_row, chat_row_height},
     pointer_area::{AreaEvent, pointer_area},
     tokens::Theme,
 };
@@ -258,6 +258,22 @@ fn picture_of(state: &mut AppState, chat: &ChatRowVm, theme: Theme) -> Avatar {
     }
 }
 
+/// What stands for the media of a last message.
+fn sign(state: &mut AppState, of: Option<&SignVm>) -> Option<Sign> {
+    Some(match of? {
+        SignVm::Icon(icon) => Sign::Icon(icon.path()),
+        SignVm::Picture {
+            base64,
+            is_round,
+            is_video,
+        } => Sign::Picture {
+            image: state.minithumbnail(base64)?,
+            is_round: *is_round,
+            play: is_video.then(|| Icon::Play.path()),
+        },
+    })
+}
+
 /// One row of the chat list.
 fn chat_of_list(
     state: &mut AppState,
@@ -267,6 +283,8 @@ fn chat_of_list(
     let chat_id = chat.chat_id;
     let avatar = theme.show_avatars.then(|| picture_of(state, &chat, theme));
     let row = ChatRow {
+        author: chat.author,
+        sign: sign(state, chat.sign.as_ref()),
         avatar,
         title: chat.name,
         kind: chat.kind.map(Icon::path),
@@ -323,7 +341,7 @@ fn avatar_strip(
 }
 
 fn topics_view(
-    state: &AppState,
+    state: &mut AppState,
     vm: TopicListVm,
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
@@ -359,6 +377,9 @@ fn topics_view(
             }),
             title: of.name,
             time: of.time,
+            author: of.author,
+            sign: sign(state, of.sign.as_ref()),
+            lead: of.lead,
             snippet: of.snippet,
             unread: of.unread,
             muted: of.muted,

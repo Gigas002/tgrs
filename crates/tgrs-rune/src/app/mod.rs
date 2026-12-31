@@ -56,7 +56,7 @@ use crate::{
 };
 
 /// Decoded minithumbnails kept before the cache starts over.
-const MINITHUMBNAILS: usize = 48;
+const MINITHUMBNAILS: usize = 128;
 
 /// The key of the timeline's list.
 pub(crate) const TIMELINE: &str = "timeline";

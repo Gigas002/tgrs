@@ -107,7 +107,7 @@ fn one(
     let shown = File {
         icon: shown.icon.path(),
         badge: shown.to_download.then(|| Icon::DownloadArrow.path()),
-        picture: small_picture(s, m.id, media),
+        picture: small_picture(s, media),
         name,
         note: shown.note.clone(),
         press: shown.press,

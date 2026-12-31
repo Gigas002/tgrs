@@ -103,7 +103,7 @@ impl TelegramApp {
         let row = file::file(File {
             icon: shown.icon.path(),
             badge: shown.to_download.then(|| Icon::DownloadArrow.path()),
-            picture: self.small_picture(m.id, media),
+            picture: self.small_picture(media),
             name,
             note: shown.note.clone().into(),
             press: shown.press.map(Into::into),

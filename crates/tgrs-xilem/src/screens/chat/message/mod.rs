@@ -379,10 +379,10 @@ fn narrowed(parts: Vec<Part>, wide: &[usize]) -> Vec<Part> {
 }
 
 /// The small picture that is there before `media` is.
-fn small_picture(s: &mut AppState, message_id: i64, media: &MediaVm) -> Option<ImageBrush> {
+fn small_picture(s: &mut AppState, media: &MediaVm) -> Option<ImageBrush> {
     match (&media.image, &media.minithumbnail) {
         (Some(path), _) => s.image(path),
-        (None, Some(base64)) => s.minithumbnail(message_id, base64),
+        (None, Some(base64)) => s.minithumbnail(base64),
         (None, None) => None,
     }
 }
@@ -399,7 +399,7 @@ fn album(s: &mut AppState, tiles: &[Vec<AlbumTileVm>], width: f64, theme: Theme)
         let scale = ((width - gaps) / f64::from(all.max(1.0))).clamp(0.0, 1.0);
         let tiles = tiles.iter().map(|tile| {
             let size = [tile.width, tile.height].map(|side| f64::from(side) * scale);
-            let picture = match small_picture(s, tile.message_id, &tile.media) {
+            let picture = match small_picture(s, &tile.media) {
                 Some(picture) => photo(picture, [CORNER; 4]).boxed(),
                 None => {
                     let face = small(theme.typography.small.into());
@@ -430,7 +430,7 @@ fn media(
 ) {
     let palette = theme.palette;
     let open = Action::Message(MessageOp::OpenMedia, message_id);
-    if let Some(picture) = small_picture(s, message_id, media) {
+    if let Some(picture) = small_picture(s, media) {
         let (wide, high) = media.size;
         let scale = (width / f64::from(wide.max(1.0))).min(1.0);
         let size = [wide, high].map(|side| f64::from(side) * scale);

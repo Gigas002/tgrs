@@ -1,5 +1,12 @@
+use tgrs_app::bridge::BackendEvent;
+use tgrs_core::model::{
+    Media, MediaKind, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
+};
+
 use crate::app::test_support::DemoApp;
 
+/// A picture of one pixel.
+const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 /// The row of the first chat.
 const ROW: &str = "101";
 
@@ -83,4 +90,43 @@ fn a_panel_without_a_splitter_has_its_line_over_the_chat() {
     assert_eq!((x, y, width), (300.0, 0.0, 1.0));
     assert!(height > 700.0);
     assert_eq!(app.rect_of("header")[0], 300.0);
+}
+
+/// The numbers are those of `dialogsMiniPreview`, its skips and `dialogsMiniIcon`.
+#[test]
+fn a_theme_shows_the_media_of_a_last_message() {
+    let mut app = themed("base = 'tdesktop'");
+    app.has_pictures();
+    let mut last = |media: Media| {
+        let mut message = MessageEntry::with_media(9, TdMessageSender::User(1), media.clone(), 0);
+        let words = [media.summary(), "the sea".to_owned()];
+        let words = words.map(|line| vec![TextSpan::plain(line)]).to_vec();
+        message.set_parsed_content(words, MessageContentType::Media(media), None);
+        let store = &app.runtime.state.session.store;
+        store.chats().get_mut(&102).unwrap().last_message = Some(message);
+        app.backend_says(BackendEvent::StoreUpdated {
+            sidebar: true,
+            timeline: false,
+        });
+        let said = |what: &str| {
+            let says = |text: &Option<String>| text.as_ref().is_some_and(|t| t.ends_with(what));
+            let mut elements = app.runtime.elements().into_iter();
+            elements.find(|element| says(&element.text)).unwrap()
+        };
+        let (words, author) = (said("the sea"), said("You:"));
+        let between = words.rect[0] - author.rect[0] - author.rect[2];
+        (between, words.text.unwrap())
+    };
+    let photo = Media {
+        minithumbnail: Some(PIXEL.to_owned()),
+        ..Media::default()
+    };
+    assert_eq!(last(photo), (5.0 + 16.0 + 5.0, "the sea".to_owned()));
+    let file = Media {
+        kind: MediaKind::Document,
+        file_name: "sea.pdf".to_owned(),
+        ..Media::default()
+    };
+    let told = "sea.pdf, the sea".to_owned();
+    assert_eq!(last(file), (3.0 + 18.0 + 3.0, told));
 }

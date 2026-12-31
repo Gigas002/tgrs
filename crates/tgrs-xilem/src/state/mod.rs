@@ -45,7 +45,7 @@ const PREVIEWS: (usize, usize) = (32, 12);
 /// Pictures of people and chats kept (normal, low memory).
 const PHOTOS: (usize, usize) = (512, 128);
 /// Decoded minithumbnails kept before the cache starts over.
-const MINITHUMBNAILS: usize = 48;
+const MINITHUMBNAILS: usize = 128;
 /// What of `theme.toml` it draws that the session has to know.
 const PARTS: &[Part] = &[
     Part::SignIn,
@@ -206,7 +206,7 @@ pub struct AppState {
     preview_requested: HashSet<PathBuf>,
     /// The pictures of people and chats; `None` while one is decoded.
     photos: HashMap<PathBuf, Option<ImageBrush>>,
-    minithumbnails: HashMap<i64, ImageBrush>,
+    minithumbnails: HashMap<String, ImageBrush>,
     /// The picture behind the messages, once it is decoded.
     pub background: Option<ImageBrush>,
     /// The picture instead of the app's mark, once it is decoded.
@@ -310,7 +310,6 @@ impl AppState {
         }
         if let Some(TimelineChange::Reset { .. }) = fx.timeline {
             self.timeline_jump_to = Some(0);
-            self.minithumbnails.clear();
         }
         let rows = self.session.timeline.rows.len();
         match fx.scroll {
@@ -527,15 +526,15 @@ impl AppState {
     }
 
     /// Message `message_id`'s minithumbnail, decoded once.
-    pub fn minithumbnail(&mut self, message_id: i64, base64: &str) -> Option<ImageBrush> {
-        if let Some(b) = self.minithumbnails.get(&message_id) {
+    pub fn minithumbnail(&mut self, base64: &str) -> Option<ImageBrush> {
+        if let Some(b) = self.minithumbnails.get(base64) {
             return Some(b.clone());
         }
         let brush = crate::bridge::decode_minithumbnail(base64)?;
         if self.minithumbnails.len() >= MINITHUMBNAILS {
             self.minithumbnails.clear();
         }
-        self.minithumbnails.insert(message_id, brush.clone());
+        self.minithumbnails.insert(base64.to_owned(), brush.clone());
         Some(brush)
     }
 

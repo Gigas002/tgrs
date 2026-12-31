@@ -1,10 +1,10 @@
 //! Rows of a list.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    Div, ElementId, HighlightStyle, Pixels, Rgba, SharedString, Stateful, StyledText, div,
-    prelude::*, px,
+    Div, ElementId, HighlightStyle, Image, Pixels, Rgba, SharedString, Stateful, StyledText, div,
+    img, prelude::*, px,
 };
 
 use crate::{
@@ -12,6 +12,7 @@ use crate::{
         avatar::{Avatar, avatar},
         button::icon,
         message_time::Marks,
+        picture::cover,
         tag::{badge, unread_badge},
     },
     tokens::{Control, Lettered, NightPalette as P, Outlined, Size, Typeface},
@@ -21,6 +22,29 @@ use crate::{
 pub fn chat_row_height() -> Pixels {
     let padding = Control::ChatRow.style().padding;
     px(46.0) + padding.map_or_else(Size::sm, |[_, y]| y) * 2.0
+}
+
+/// How much larger than a small picture the icon of a file is.
+const SIGN_ICON: Pixels = px(2.0);
+/// Before and after a small picture, and an icon.
+const SIGN_GAPS: [[Pixels; 2]; 2] = [[px(5.0); 2], [px(3.0); 2]];
+/// How round the corners of a small picture are.
+const SIGN_RADIUS: Pixels = px(2.0);
+
+/// What stands for a picture or a file before the last message.
+#[derive(Debug, Clone)]
+pub enum Sign {
+    /// A small picture.
+    Picture {
+        /// It.
+        image: Arc<Image>,
+        /// It is round.
+        is_round: bool,
+        /// The SVG on it, if it is of a video.
+        play: Option<&'static str>,
+    },
+    /// The SVG of an icon.
+    Icon(&'static str),
 }
 
 /// A chat or a forum's topic in a list.
@@ -38,6 +62,10 @@ pub struct ChatRow {
     pub time: SharedString,
     /// What is before the last message in a color of its own; may be empty.
     pub lead: SharedString,
+    /// Who wrote it, in the same color before the `sign`; may be empty.
+    pub author: SharedString,
+    /// What stands for a picture or a file in it.
+    pub sign: Option<Sign>,
     /// The last message.
     pub snippet: SharedString,
     /// The parts of it that have the color of the name.
@@ -88,17 +116,56 @@ const ACTIVE: Colors = Colors {
     icon: P::active_pin,
 };
 
+/// The `author` and what stands for the media, before the last message.
+fn sign(author: SharedString, sign: &Sign, colors: &Colors) -> Div {
+    let size = Size::chat_sign();
+    let [picture, file] = SIGN_GAPS;
+    let (shown, [before, after]) = match sign {
+        Sign::Picture {
+            image,
+            is_round,
+            play,
+        } => {
+            let radius = if *is_round { size / 2.0 } else { SIGN_RADIUS };
+            let play = play.map(|path| {
+                let middle = div().absolute().inset_0().flex();
+                let middle = middle.items_center().justify_center();
+                middle.child(icon(path, (size / 2.0).into(), P::picture_time()))
+            });
+            let shown = cover(img(image.clone()), size, size, radius).children(play);
+            (shown, picture)
+        }
+        Sign::Icon(path) => {
+            let shown = icon(path, (size + SIGN_ICON).into(), (colors.lead)());
+            (div().child(shown), file)
+        }
+    };
+    let author = (!author.is_empty()).then(|| {
+        let author = div().truncate().mr(before).child(author);
+        author
+            .face(Typeface::chat_preview())
+            .text_color((colors.lead)())
+    });
+    let sign = div().flex().items_center().children(author);
+    sign.child(shown.flex_shrink_0().mr(after))
+}
+
 /// The last message in one line, after what is before it.
 fn last_message(chat: &ChatRow, colors: &Colors) -> StyledText {
     let in_color = |color: Rgba| HighlightStyle {
         color: Some(color.into()),
         ..HighlightStyle::default()
     };
-    let (words, before) = if chat.lead.is_empty() {
+    // The author is before the sign, or here if that can't be drawn
+    let author = chat.author.as_ref();
+    let author = if chat.sign.is_none() { author } else { "" };
+    let lead = [author, &chat.lead].join(" ");
+    let lead = lead.trim();
+    let (words, before) = if lead.is_empty() {
         (chat.snippet.clone(), 0)
     } else {
-        let words = format!("{} {}", chat.lead, chat.snippet);
-        (words.into(), chat.lead.len() + 1)
+        let words = format!("{lead} {}", chat.snippet);
+        (words.into(), lead.len() + 1)
     };
     let lead = (before > 0).then(|| (0..before - 1, in_color((colors.lead)())));
     let bright = chat.bright.iter();
@@ -157,6 +224,14 @@ pub fn chat_row(id: impl Into<ElementId>, chat: ChatRow) -> Stateful<Div> {
         .face(Typeface::chat_preview())
         .text_color((colors.text)())
         .child(last_message(&chat, &colors));
+    let message = match &chat.sign {
+        Some(shown) => {
+            let shown = sign(chat.author.clone(), shown, &colors);
+            let both = div().flex().flex_1().min_w_0().items_center();
+            both.child(shown).child(message)
+        }
+        None => message,
+    };
     let draft = chat.draft.map(|draft| {
         let draft = div().flex_shrink_0().child(draft);
         let draft = draft.face(Typeface::chat_preview());
