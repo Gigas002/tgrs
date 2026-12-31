@@ -12,8 +12,8 @@ use tgrs_app::{
     session::{
         Action, Menu, MessageOp,
         view_model::message::{
-            ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm,
-            ReplyVm, picture::Place,
+            AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm, ReplyVm, album,
+            picture::Place,
         },
     },
     theme::chat::{Links, Quotes, Reactions, Spoilers, TailShape, Time},
@@ -396,47 +396,42 @@ impl TelegramApp {
 
     fn album(
         &mut self,
-        rows: &[Vec<AlbumTileVm>],
+        tiles: &[AlbumTileVm],
         width: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let gap = px(ALBUM_TILE_GAP);
-        let mut grid = div().flex().flex_col().gap(gap);
-        for tiles in rows {
-            let all = tiles.iter().map(|tile| tile.width).sum::<f32>();
-            let gaps = gap * tiles.len().saturating_sub(1) as f32;
-            // As in the other GUIs: a narrow window makes all of them smaller
-            let scale = ((width - gaps) / px(all.max(1.0))).clamp(0.0, 1.0);
-            let mut row = div().flex().gap(gap);
-            for tile in tiles {
-                let message_id = tile.message_id;
-                let size = (tile.width * scale, tile.height * scale);
-                let (wide, high) = (px(size.0), px(size.1));
-                let tile = match self.media_picture(&tile.media, size, true) {
-                    Some(picture) => {
-                        let picture = cover(picture, wide, high, CORNER);
-                        picture.children(selected_over([CORNER; 4]))
-                    }
-                    None => div()
-                        .w(wide)
-                        .h(high)
-                        .rounded(CORNER)
-                        .bg(P::surface_elevated())
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(line(
-                            tile.media.kind.label(),
-                            Size::small(),
-                            P::text_secondary(),
-                        )),
-                };
-                let tile = tile.id(part("album-tile", message_id)).cursor_pointer();
-                row = row.child(shows_media(tile, message_id, cx));
-            }
-            grid = grid.child(row);
+        let places = self.album_places(tiles, width.into(), album::GAP);
+        let (wide, high) = places.size;
+        let mut shown = div().relative().w(px(wide)).h(px(high));
+        for (tile, at) in tiles.iter().zip(places.tiles) {
+            let message_id = tile.message_id;
+            let (wide, high) = (px(at.width), px(at.height));
+            let size = (at.width, at.height);
+            let tile = match self.media_picture(&tile.media, size, true) {
+                Some(picture) => {
+                    let picture = cover(picture, wide, high, CORNER);
+                    picture.children(selected_over([CORNER; 4]))
+                }
+                None => div()
+                    .w(wide)
+                    .h(high)
+                    .rounded(CORNER)
+                    .bg(P::surface_elevated())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(line(
+                        tile.media.kind.label(),
+                        Size::small(),
+                        P::text_secondary(),
+                    )),
+            };
+            let tile = tile.id(part("album-tile", message_id)).cursor_pointer();
+            let tile = shows_media(tile, message_id, cx);
+            let place = div().absolute().left(px(at.left)).top(px(at.top));
+            shown = shown.child(place.child(tile));
         }
-        grid.into_any_element()
+        shown.into_any_element()
     }
 
     fn media(

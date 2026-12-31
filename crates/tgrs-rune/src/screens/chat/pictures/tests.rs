@@ -119,6 +119,35 @@ fn an_album_is_as_wide_as_a_picture() {
     assert_eq!(second[1], first[1] + first[3] + 4.0);
 }
 
+/// Beside each other as in Telegram Desktop, or in rows as `[chat] albums` says.
+#[test]
+fn an_album_begins_with_a_high_picture_beside_the_others() {
+    let one = |id, height| {
+        let shown = picture(id, MediaKind::Photo, ALICE, "");
+        let content = shown.content().to_vec();
+        let mut media = shown.media().cloned().unwrap();
+        media.height = height;
+        let is = MessageContentType::Media(media);
+        let sender = TdMessageSender::User(ALICE);
+        let mut shown = MessageEntry::plain(id, sender, "", 1_797_314_300);
+        shown.set_parsed_content(content, is, None);
+        shown.with_media_album_id(Some(5))
+    };
+    let shown = |theme: &str| {
+        let album = vec![one(90, 2000), one(91, 1000), one(92, 1000)];
+        let app = DemoApp::showing(theme, album);
+        [90, 91, 92].map(|id| app.rect_of(&format!("picture-{id}")))
+    };
+    let [first, second, third] = shown(EDGES);
+    // 213 pixels wide each: historyGroupWidthMax without historyGroupSkip
+    assert_eq!((first[2], first[3]), (213.0, 430.0));
+    assert_eq!((second[0], second[1]), (first[0] + 217.0, first[1]));
+    assert_eq!((third[0], third[1]), (second[0], first[1] + 217.0));
+    assert_eq!(third[3], 213.0);
+    let rows = shown("base = 'tdesktop'\nchat.albums = 'rows'");
+    assert_eq!([rows[1][1], rows[2][1]], [rows[0][1]; 2]);
+}
+
 /// The numbers are those of `maxStickerSize`, `maxVideoMessageSize` and `Message::drawInfo`.
 #[test]
 fn stickers_and_round_videos_have_the_time_at_their_corner() {

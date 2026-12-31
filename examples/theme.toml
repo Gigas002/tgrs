@@ -494,6 +494,9 @@
 # Where pictures are in a bubble: inside, with space around them and what they are under them, or
 # edges, from one edge of it to the other, with the time on them where no text follows.
 # media = "inside"
+# Where the pictures of an album are: rows, with as many in each as there are pictures for it, or
+# mosaic, beside or under each other so that as little as possible is cut off of them.
+# albums = "rows"
 # Subtle tail / sharpened corner on the last bubble of a group.
 # bubble_tails = true
 # Its shape: corner, or curve for a tip that stands out of the bubble.

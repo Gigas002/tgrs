@@ -18,8 +18,8 @@ use tgrs_app::{
                 SelectionButtonVm, SelectionOp, SponsoredVm, no_chat,
             },
             message::{
-                ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm,
-                MessageVm, ReplyVm, picture::Place,
+                AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm, ReplyVm,
+                album, picture::Place,
             },
         },
     },
@@ -552,48 +552,36 @@ impl TelegramApp {
         );
     }
 
-    fn album(&self, rows: &[Vec<AlbumTileVm>], width: f32, parts: &mut Vec<El>) {
-        let mut grid = col().gap(ALBUM_TILE_GAP);
-        for (r_idx, tile_row) in rows.iter().enumerate() {
-            let raw_w: f32 = tile_row.iter().map(|t| t.width).sum::<f32>()
-                + ALBUM_TILE_GAP * (tile_row.len().saturating_sub(1) as f32);
-            let scale = if raw_w > width && raw_w > 0.0 {
-                width / raw_w
+    fn album(&self, tiles: &[AlbumTileVm], width: f32, parts: &mut Vec<El>) {
+        let places = self.album_places(tiles, width, album::GAP);
+        let shown = tiles.iter().zip(&places.tiles).map(|(tile, at)| {
+            let (w, h) = (at.width, at.height);
+            let tile_el = if let Some(picture) = self.media_picture(&tile.media, (w, h), true) {
+                cover(&picture.pixels, w, h, 6.0)
+                    .children(picture.coming)
+                    .children(selected_over(w, h, [6.0; 4]))
             } else {
-                1.0
+                el().w(w)
+                    .h(h)
+                    .radius(6.0)
+                    .fill(P::surface_elevated())
+                    .items_center()
+                    .justify_center()
+                    .child(line(
+                        tile.media.kind.label(),
+                        Size::small(),
+                        P::text_secondary(),
+                    ))
             };
-            let mut row_el = row().gap(ALBUM_TILE_GAP).key(format!("album-row-{r_idx}"));
-            for tile in tile_row {
-                let w = (tile.width * scale).max(40.0);
-                let h = (tile.height * scale).max(40.0);
-                let tile_el = if let Some(picture) = self.media_picture(&tile.media, (w, h), true) {
-                    cover(&picture.pixels, w, h, 6.0)
-                        .children(picture.coming)
-                        .children(selected_over(w, h, [6.0; 4]))
-                } else {
-                    el().w(w)
-                        .h(h)
-                        .radius(6.0)
-                        .fill(P::surface_elevated())
-                        .items_center()
-                        .justify_center()
-                        .child(line(
-                            tile.media.kind.label(),
-                            Size::small(),
-                            P::text_secondary(),
-                        ))
-                };
-                let open = Action::MediaPress(tile.message_id);
-                row_el = row_el.child(
-                    pressable(tile_el)
-                        .key(format!("album-tile-{}", tile.message_id))
-                        .label(t!("gui-open"))
-                        .on_press(run(open)),
-                );
-            }
-            grid = grid.child(row_el);
-        }
-        parts.push(grid.key("album"));
+            let open = Action::MediaPress(tile.message_id);
+            pressable(tile_el)
+                .key(format!("album-tile-{}", tile.message_id))
+                .label(t!("gui-open"))
+                .on_press(run(open))
+                .pin(Some(at.left), Some(at.top), None, None)
+        });
+        let (width, height) = places.size;
+        parts.push(el().w(width).h(height).children(shown).key("album"));
     }
 
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {

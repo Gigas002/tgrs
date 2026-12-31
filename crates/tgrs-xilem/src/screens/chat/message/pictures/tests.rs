@@ -109,16 +109,6 @@ fn a_video_has_its_length_on_it() {
     );
 }
 
-#[test]
-fn only_the_outer_corners_of_an_album_are_round() {
-    let of = |row, at| tile_corners([1.0, 2.0, 3.0, 4.0], row, at);
-    // One over two
-    assert_eq!(of((0, 2), (0, 1)), [1.0, 2.0, 0.0, 0.0]);
-    assert_eq!(of((1, 2), (0, 2)), [0.0, 0.0, 0.0, 4.0]);
-    assert_eq!(of((1, 2), (1, 2)), [0.0, 0.0, 3.0, 0.0]);
-    assert_eq!(of((0, 1), (0, 1)), [1.0, 2.0, 3.0, 4.0]);
-}
-
 /// Regression: the bubble under the pictures was seen between them.
 #[test]
 fn between_the_pictures_of_an_album_is_the_chat() {
@@ -141,10 +131,11 @@ fn between_the_pictures_of_an_album_is_the_chat() {
             place.x1 + 11.0,
             place.y1,
         ))[0];
+        // They are under each other, and its middle is between them
         let row = window.row(place);
         row.iter().filter(|&&pixel| pixel == chat).count()
     };
-    assert_eq!(gaps(""), 4);
+    assert_eq!(gaps(""), 430);
     // With a text under them they are in a bubble
     assert_eq!(gaps("A caption"), 0);
 }

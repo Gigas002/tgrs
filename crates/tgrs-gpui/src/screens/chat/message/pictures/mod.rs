@@ -5,6 +5,7 @@ use gpui::{Context, Div, Pixels, Stateful, Window, div, img, prelude::*, px};
 use tgrs_app::{
     session::view_model::message::{
         AlbumTileVm, MediaVm, MessageVm,
+        album::{self, Tiles},
         picture::{self, Place, Room, place},
     },
     theme::chat::{Bare, MediaPlace},
@@ -24,9 +25,6 @@ use tgrs_gpui_ui::{
 use super::{marks, part, shows_media};
 use crate::app::TelegramApp;
 
-#[cfg(test)]
-mod tests;
-
 /// One picture, and what to do where it is.
 struct Shown<'a> {
     message_id: i64,
@@ -34,24 +32,6 @@ struct Shown<'a> {
     place: Place,
     corners: [Pixels; 4],
     time: Option<Div>,
-}
-
-/// The corners of the tile `at` in its row, of those of an album: only the outer ones are round.
-fn tile_corners(
-    corners: [Pixels; 4],
-    (row, rows): (usize, usize),
-    (at, tiles): (usize, usize),
-) -> [Pixels; 4] {
-    let (top, bottom) = (row == 0, row + 1 == rows);
-    let (left, right) = (at == 0, at + 1 == tiles);
-    let round = [top && left, top && right, bottom && right, bottom && left];
-    std::array::from_fn(|corner| {
-        if round[corner] {
-            corners[corner]
-        } else {
-            px(0.0)
-        }
-    })
 }
 
 impl TelegramApp {
@@ -71,8 +51,9 @@ impl TelegramApp {
         let widest = chat.media_max_width;
         let bubble = f32::from(look.max_width);
         let Some(media) = &m.media else {
+            let gap = Size::picture_tile_gap().into();
             return Some(Place {
-                size: (bubble.min(widest), 0.0),
+                size: self.album_places(&m.album, bubble, gap).size,
                 covers: true,
             });
         };
@@ -125,8 +106,8 @@ impl TelegramApp {
             None => {
                 let margin = Size::picture_time_margin();
                 let time = time.map(|time| time.absolute().right(margin).bottom(margin));
-                let rows = self.album_rows(&m.album, place.size.0, corners, cx);
-                div().relative().child(rows).children(time)
+                let tiles = self.album_tiles(&m.album, place.size.0, corners, cx);
+                div().relative().child(tiles).children(time)
             }
         };
         let [x, y] = look.padding();
@@ -206,36 +187,42 @@ impl TelegramApp {
         (shown, px(size.1))
     }
 
-    /// The pictures of an album, each row of them `width` wide.
-    fn album_rows(
+    /// Where the pictures of an album are in a bubble that gets as wide as `bubble`.
+    pub(super) fn album_places(&self, tiles: &[AlbumTileVm], bubble: f32, gap: f32) -> Tiles {
+        let chat = &self.settings.theme.chat;
+        let sizes: Vec<_> = tiles.iter().map(|tile| tile.media.pixels).collect();
+        let room = album::Room {
+            widest: chat.media_max_width,
+            bubble,
+            gap,
+        };
+        album::tiles(&sizes, chat.albums, room)
+    }
+
+    /// The pictures of an album, `width` wide, with these `corners` around all of them.
+    fn album_tiles(
         &mut self,
-        rows: &[Vec<AlbumTileVm>],
+        tiles: &[AlbumTileVm],
         width: f32,
         corners: [Pixels; 4],
         cx: &mut Context<Self>,
     ) -> Div {
-        let gap = Size::picture_tile_gap();
-        let mut shown = div().flex().flex_col().gap(gap);
-        for (row, tiles) in rows.iter().enumerate() {
-            let gaps = f32::from(gap) * tiles.len().saturating_sub(1) as f32;
-            let all: f32 = tiles.iter().map(|tile| tile.width).sum();
-            let scale = (width - gaps).max(1.0) / all.max(1.0);
-            let mut line = div().flex().gap(gap);
-            for (at, tile) in tiles.iter().enumerate() {
-                let place = Place {
-                    size: (tile.width * scale, tile.height * scale),
+        let places = self.album_places(tiles, width, Size::picture_tile_gap().into());
+        let (wide, high) = places.size;
+        let mut shown = div().relative().w(px(wide)).h(px(high));
+        for (tile, at) in tiles.iter().zip(places.tiles) {
+            let tile = Shown {
+                message_id: tile.message_id,
+                media: &tile.media,
+                place: Place {
+                    size: (at.width, at.height),
                     covers: true,
-                };
-                let tile = Shown {
-                    message_id: tile.message_id,
-                    media: &tile.media,
-                    place,
-                    corners: tile_corners(corners, (row, rows.len()), (at, tiles.len())),
-                    time: None,
-                };
-                line = line.child(self.shown(tile, cx));
-            }
-            shown = shown.child(line);
+                },
+                corners: at.corners(corners, px(0.0)),
+                time: None,
+            };
+            let place = div().absolute().left(px(at.left)).top(px(at.top));
+            shown = shown.child(place.child(self.shown(tile, cx)));
         }
         shown
     }

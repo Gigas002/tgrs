@@ -6,8 +6,7 @@ use tgrs_app::{
     session::{
         Action, Menu, MessageOp,
         view_model::message::{
-            ALBUM_TILE_GAP, AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm,
-            ReplyVm,
+            AlbumTileVm, BlockquoteVm, CodeBlockVm, LinkCardVm, MediaVm, MessageVm, ReplyVm, album,
         },
     },
     theme::chat::{Links, Quotes, Reactions, Spoilers, TailShape, Time},
@@ -16,7 +15,7 @@ use tgrs_assets::Icon;
 use tgrs_client::syntax::{SyntaxTokenKind, split_spans_by_line};
 use tgrs_i18n::t;
 use tgrs_xilem_ui::{
-    arrange::{Item, Place, column, rows},
+    arrange::{Item, Place, column, placed, rows},
     atoms::{
         avatar::{Avatar, Face as Picture, avatar},
         button::text_button,
@@ -40,7 +39,7 @@ use tgrs_xilem_ui::{
 use xilem::{
     Color, ImageBrush, WidgetView,
     masonry::{
-        kurbo::Insets,
+        kurbo::{Insets, Size},
         layout::{Dim, Length, UnitPoint},
         properties::{Padding, types::CrossAxisAlignment},
     },
@@ -435,36 +434,33 @@ fn small_picture(s: &mut AppState, media: &MediaVm) -> Option<ImageBrush> {
 }
 
 /// Pictures, at most `width` wide together.
-fn album(s: &mut AppState, tiles: &[Vec<AlbumTileVm>], width: f64, theme: Theme) -> Part {
+fn album(s: &mut AppState, tiles: &[AlbumTileVm], width: f64, theme: Theme) -> Part {
     let palette = theme.palette;
-    let gap = f64::from(ALBUM_TILE_GAP);
-    let mut shown = Vec::new();
-    for tiles in tiles {
-        let all: f32 = tiles.iter().map(|tile| tile.width).sum();
-        let gaps = gap * tiles.len().saturating_sub(1) as f64;
-        // As in the other GUIs: a narrow window makes all of them smaller
-        let scale = ((width - gaps) / f64::from(all.max(1.0))).clamp(0.0, 1.0);
-        let tiles = tiles.iter().map(|tile| {
-            let size = [tile.width, tile.height].map(|side| f64::from(side) * scale);
-            let space = (size[0] as f32, size[1] as f32);
-            let picture = match media_picture(s, &tile.media, space, true) {
-                Some(picture) => photo_under(theme.over_pictures(), picture, [CORNER; 4]).boxed(),
-                None => {
-                    let face = small(theme.typography.small.into());
-                    let kind = line(tile.media.kind.label(), face, palette.text_secondary);
-                    zstack((kind,))
-                        .background_color(palette.surface_elevated)
-                        .corner_radius(Length::px(CORNER))
-                        .boxed()
-                }
-            };
-            let open = Action::MediaPress(tile.message_id);
-            pressable(sized(picture, size), Fill::NONE, Some(act(open)))
-        });
-        let row = flex_row(tiles.collect::<Vec<_>>()).gap(Length::px(gap));
-        shown.push(Item::new(Place::Start, row));
-    }
-    Item::new(Place::Start, column(gap, shown))
+    let places = pictures::album_places(s, tiles, width, album::GAP);
+    let shown = tiles.iter().zip(&places.tiles).map(|(tile, at)| {
+        let space = (at.width, at.height);
+        let picture = match media_picture(s, &tile.media, space, true) {
+            Some(picture) => photo_under(theme.over_pictures(), picture, [CORNER; 4]).boxed(),
+            None => {
+                let face = small(theme.typography.small.into());
+                let kind = line(tile.media.kind.label(), face, palette.text_secondary);
+                zstack((kind,))
+                    .background_color(palette.surface_elevated)
+                    .corner_radius(Length::px(CORNER))
+                    .boxed()
+            }
+        };
+        let open = Action::MediaPress(tile.message_id);
+        let size = [at.width, at.height].map(f64::from);
+        let shown = pressable(sized(picture, size), Fill::NONE, Some(act(open)));
+        (pictures::place_of(at), shown.boxed())
+    });
+    let shown = shown.collect::<Vec<_>>();
+    let (wide, high) = places.size;
+    Item::new(
+        Place::Start,
+        placed(Size::new(wide.into(), high.into()), shown),
+    )
 }
 
 /// What a message shows besides its text, at most `width` wide: a picture, or the name of a file.

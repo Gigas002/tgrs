@@ -6,6 +6,7 @@ use tgrs_app::{
         Action,
         view_model::message::{
             AlbumTileVm, MediaVm, MessageVm,
+            album::{self, Tile, Tiles},
             picture::{self, Room, place},
         },
     },
@@ -14,7 +15,7 @@ use tgrs_app::{
 use tgrs_assets::Icon;
 use tgrs_client::model::MediaKind;
 use tgrs_xilem_ui::{
-    arrange::{Item, Place, column},
+    arrange::{Item, Place, placed},
     atoms::{
         message_time::time_on_picture,
         pressable::{Fill, pressable},
@@ -29,12 +30,12 @@ use tgrs_xilem_ui::{
 use xilem::{
     WidgetView,
     masonry::{
-        kurbo::{Insets, Size},
+        kurbo::{Insets, Rect, Size},
         layout::{Length, UnitPoint},
         properties::Padding,
     },
     style::Style,
-    view::{ZStackExt, flex_row, sized_box, zstack},
+    view::{ZStackExt, sized_box, zstack},
 };
 
 use super::super::super::{Any, act, marks};
@@ -77,16 +78,23 @@ struct Shown<'a, F> {
     time: Option<Any>,
 }
 
-/// The corners of the tile `at` in its row, of those of an album: only the outer ones are round.
-fn tile_corners(
-    corners: [f64; 4],
-    (row, rows): (usize, usize),
-    (at, tiles): (usize, usize),
-) -> [f64; 4] {
-    let (top, bottom) = (row == 0, row + 1 == rows);
-    let (left, right) = (at == 0, at + 1 == tiles);
-    let round = [top && left, top && right, bottom && right, bottom && left];
-    std::array::from_fn(|corner| if round[corner] { corners[corner] } else { 0.0 })
+/// Where the pictures of an album are in a bubble that gets as wide as `bubble`.
+pub(super) fn album_places(s: &AppState, tiles: &[AlbumTileVm], bubble: f64, gap: f32) -> Tiles {
+    let chat = &s.settings.theme.chat;
+    let sizes: Vec<_> = tiles.iter().map(|tile| tile.media.pixels).collect();
+    let room = album::Room {
+        widest: chat.media_max_width,
+        bubble: bubble as f32,
+        gap,
+    };
+    album::tiles(&sizes, chat.albums, room)
+}
+
+/// The place of one of them.
+pub(super) fn place_of(tile: &Tile) -> Rect {
+    let (left, top) = (f64::from(tile.left), f64::from(tile.top));
+    let (right, bottom) = (left + f64::from(tile.width), top + f64::from(tile.height));
+    Rect::new(left, top, right, bottom)
 }
 
 /// The look of the bubble of `m` with its pictures at the edges of it; `None` if it has none, or
@@ -94,8 +102,15 @@ fn tile_corners(
 pub(super) fn covered(s: &AppState, m: &MessageVm, look: Bubble) -> Option<Bubble> {
     let chat = &s.settings.theme.chat;
     let shown = chat.media == MediaPlace::Edges && !m.bare && m.has_pictures();
+    let widest = |album: &[AlbumTileVm]| {
+        if album.is_empty() {
+            return look.max_width.min(chat.media_max_width.into());
+        }
+        let gap = s.theme.spacing.picture_tile_gap as f32;
+        album_places(s, album, look.max_width, gap).size.0.into()
+    };
     shown.then(|| Bubble {
-        max_width: look.max_width.min(chat.media_max_width.into()),
+        max_width: widest(&m.album),
         covered: !m.has_more_over_media() && !more_under_media(s, m),
         ..look
     })
@@ -146,8 +161,8 @@ pub(super) fn pictures(
                 let time = sized_box(time).padding(margin);
                 time.alignment(UnitPoint::BOTTOM_RIGHT)
             });
-            let rows = album_rows(s, &m.album, look.max_width, corners, theme);
-            zstack((rows, time)).boxed()
+            let tiles = album_tiles(s, &m.album, look.max_width, corners, theme);
+            zstack((tiles, time)).boxed()
         }
     };
     let [x, y] = look.padding(&theme);
@@ -224,35 +239,32 @@ fn without_bubble(
     (shown(s, tile, theme), size)
 }
 
-/// The pictures of an album, each row of them `width` wide.
-fn album_rows(
+/// The pictures of an album, `width` wide, with these `corners` around all of them.
+fn album_tiles(
     s: &mut AppState,
-    rows: &[Vec<AlbumTileVm>],
+    tiles: &[AlbumTileVm],
     width: f64,
     corners: [f64; 4],
     theme: Theme,
 ) -> impl WidgetView<AppState> + use<> {
-    let gap = theme.spacing.picture_tile_gap;
-    let lines = rows.iter().enumerate().map(|(row, tiles)| {
-        let gaps = gap * tiles.len().saturating_sub(1) as f64;
-        let all: f32 = tiles.iter().map(|tile| tile.width).sum();
-        let scale = (width - gaps).max(1.0) / f64::from(all.max(1.0));
-        let tiles = tiles.iter().enumerate().map(|(at, tile)| {
-            let size = Size::new(tile.width.into(), tile.height.into()) * scale;
-            let tile = Shown {
-                message_id: tile.message_id,
-                media: &tile.media,
-                fits: Spot { size, covers: true },
-                corners: tile_corners(corners, (row, rows.len()), (at, tiles.len())),
-                time: None,
-            };
-            shown(s, tile, theme)
-        });
-        let line = flex_row(tiles.collect::<Vec<_>>()).gap(Length::px(gap));
-        Item::new(Place::Start, line)
+    let places = album_places(s, tiles, width, theme.spacing.picture_tile_gap as f32);
+    let shown = tiles.iter().zip(&places.tiles).map(|(tile, at)| {
+        let place = place_of(at);
+        let tile = Shown {
+            message_id: tile.message_id,
+            media: &tile.media,
+            fits: Spot {
+                size: place.size(),
+                covers: true,
+            },
+            corners: at.corners(corners, 0.0),
+            time: None,
+        };
+        (place, shown(s, tile, theme))
     });
-    let lines = lines.collect();
-    column(gap, lines)
+    let shown = shown.collect::<Vec<_>>();
+    let (wide, high) = places.size;
+    placed(Size::new(wide.into(), high.into()), shown)
 }
 
 /// One picture; a press on it opens what it is of.

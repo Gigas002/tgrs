@@ -16,6 +16,8 @@ pub struct Chat {
     pub media_max_width: f32,
     /// Where pictures are in a bubble.
     pub media: MediaPlace,
+    /// Where the pictures of an album are.
+    pub albums: Albums,
     /// Subtle tails / sharpened corner on the last bubble of a group.
     pub bubble_tails: bool,
     /// What such a tail looks like.
@@ -184,6 +186,18 @@ pub enum MediaPlace {
 
 const MEDIA: [(&str, MediaPlace); 2] =
     [("inside", MediaPlace::Inside), ("edges", MediaPlace::Edges)];
+
+/// Where the pictures of an album are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Albums {
+    /// In rows, with as many in each as there are pictures for it.
+    #[default]
+    Rows,
+    /// Beside or under each other, so that as little as possible is cut off of them.
+    Mosaic,
+}
+
+const ALBUMS: [(&str, Albums); 2] = [("rows", Albums::Rows), ("mosaic", Albums::Mosaic)];
 
 /// What reactions look like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -366,6 +380,7 @@ impl Default for Chat {
             compact: false,
             media_max_width: 340.0,
             media: MediaPlace::default(),
+            albums: Albums::default(),
             bubble_tails: true,
             tail_shape: TailShape::default(),
             group_window_secs: 600,
@@ -407,6 +422,9 @@ impl Chat {
                 }
                 "media" => {
                     self.media = reader.choice(&entry, value, &MEDIA).unwrap_or(self.media);
+                }
+                "albums" => {
+                    self.albums = reader.choice(&entry, value, &ALBUMS).unwrap_or(self.albums);
                 }
                 "bubble_tails" => {
                     self.bubble_tails = reader.flag(&entry, value).unwrap_or(self.bubble_tails);

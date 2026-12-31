@@ -377,28 +377,6 @@ fn inline_entities_code_block_copy_and_expandable_blockquote_work() {
 }
 
 #[test]
-fn album_mosaic_partitions_all_items_within_max_width() {
-    for count in 2..=10 {
-        let dims: Vec<(i32, i32)> = (0..count).map(|i| (800 + i * 50, 600)).collect();
-        let rows = album_mosaic(&dims, 340.0);
-        let mut seen = Vec::new();
-        for row in &rows {
-            let row_w: f32 = row.iter().map(|(_, w, _)| *w).sum::<f32>()
-                + ALBUM_TILE_GAP * (row.len().saturating_sub(1) as f32);
-            assert!(
-                row_w <= 344.0,
-                "count={count} row width {row_w} exceeded max"
-            );
-            for &(idx, w, h) in row {
-                assert!(w >= 48.0 && h >= 72.0);
-                seen.push(idx);
-            }
-        }
-        assert_eq!(seen, (0..count as usize).collect::<Vec<_>>());
-    }
-}
-
-#[test]
 fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
     use tgrs_core::model::{UserKind, UserRecord};
 
@@ -455,10 +433,8 @@ fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
         Some(PathBuf::from("/tmp/alice-avatar.jpg"))
     );
     assert!(vm.media.is_none());
-    assert_eq!(vm.album.len(), 1);
-    assert_eq!(vm.album[0].len(), 2);
-    assert_eq!(vm.album[0][0].message_id, 201);
-    assert_eq!(vm.album[0][1].message_id, 202);
+    let tiles: Vec<_> = vm.album.iter().map(|tile| tile.message_id).collect();
+    assert_eq!(tiles, [201, 202]);
 }
 
 #[test]
@@ -496,7 +472,7 @@ fn an_album_of_files_is_a_row_for_each_with_its_own_text() {
 
     // They were tiles, and only one had its text
     let vm = shown(&h, &album);
-    assert!(vm.files.is_empty() && vm.album.iter().flatten().count() == 3);
+    assert!(vm.files.is_empty() && vm.album.len() == 3);
     assert!(vm.text.text.ends_with("What the second is"));
 
     h.session.config.files = Files::Circle;

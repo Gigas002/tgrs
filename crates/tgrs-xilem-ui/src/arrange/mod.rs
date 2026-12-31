@@ -13,9 +13,11 @@ use xilem::{
             RegisterCtx, UpdateCtx, Widget, WidgetMut, WidgetPod,
         },
         imaging::Painter,
-        kurbo::{Axis, Insets, Point, Size},
+        kurbo::{Axis, Insets, Point, Rect, Size},
         layout::{LayoutSize, LenReq, Length, SizeDef},
     },
+    style::Style,
+    view::sized_box,
 };
 
 #[cfg(test)]
@@ -405,6 +407,21 @@ pub fn column<State: 'static, Action: 'static>(
         gap,
         widest: f64::INFINITY,
     }
+}
+
+/// Each of `items` where its rectangle is, in a space of this `size`.
+pub fn placed<State: 'static, Action: 'static>(
+    size: Size,
+    items: impl IntoIterator<Item = (Rect, Box<AnyWidgetView<State, Action>>)>,
+) -> impl WidgetView<State, Action> {
+    let items = items.into_iter().map(|(at, view)| {
+        let sides = (Length::px(at.width()), Length::px(at.height()));
+        // None of them takes a height of its own, so each begins at the top
+        let around = Insets::new(at.x0, at.y0, 0.0, -at.y1);
+        Item::new(Place::Start, sized_box(view).dims(sides)).around(around)
+    });
+    let sides = (Length::px(size.width), Length::px(size.height));
+    sized_box(column(0.0, items.collect())).dims(sides)
 }
 
 /// `items` beside each other, `gap` apart, in as many rows as they need.

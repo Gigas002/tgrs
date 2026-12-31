@@ -1,6 +1,7 @@
 //! One message of the timeline as drawn: the sender, the reply and forward headers, the
 //! media, the formatted text, the link card, reactions and the time line.
 
+pub mod album;
 mod emoji;
 pub mod file;
 pub mod picture;
@@ -206,10 +207,6 @@ pub struct AlbumTileVm {
     pub message_id: i64,
     /// Media payload for this tile.
     pub media: MediaVm,
-    /// Laid-out logical width in pixels.
-    pub width: f32,
-    /// Laid-out logical height in pixels.
-    pub height: f32,
 }
 
 /// One message as drawn.
@@ -249,8 +246,8 @@ pub struct MessageVm {
     pub reply: Option<ReplyVm>,
     /// The picture or file (empty when rendered as a multi-tile `album`, or as `files`).
     pub media: Option<MediaVm>,
-    /// Grouped media album collage rows (non-empty only when 2+ album items are folded together).
-    pub album: Vec<Vec<AlbumTileVm>>,
+    /// The pictures of an album (non-empty only when 2+ album items are folded together).
+    pub album: Vec<AlbumTileVm>,
     /// The messages of an album of files that are rows, each with its own `media` and text;
     /// this one has neither then.
     pub files: Vec<MessageVm>,
@@ -311,7 +308,7 @@ impl MessageVm {
 
     /// It has a picture, or more of them, and nothing else beside its text.
     pub fn has_pictures(&self) -> bool {
-        let tiles = self.album.iter().flatten().map(|tile| &tile.media);
+        let tiles = self.album.iter().map(|tile| &tile.media);
         let mut kinds = tiles.chain(&self.media).map(|media| media.kind).peekable();
         kinds.peek().is_some() && kinds.all(is_picture)
     }
@@ -373,82 +370,6 @@ pub fn media_box(w: i32, h: i32, is_sticker: bool, widest: f32) -> (f32, f32) {
     let (wf, hf) = (w as f32, h as f32);
     let scale = (max_w / wf).min(max_h / hf).min(1.0);
     ((wf * scale).max(64.0), (hf * scale).max(64.0))
-}
-
-/// Spacing between adjacent tiles in a grouped media album mosaic, in logical pixels.
-pub const ALBUM_TILE_GAP: f32 = 3.0;
-
-/// Computes a deterministic multi-row mosaic layout for a grouped media album of 2..=10 items
-/// (each `(width, height)` in pixels) fitting within `max_width` logical pixels.
-///
-/// Returns rows of `(item_index, tile_width, tile_height)`.
-pub fn album_mosaic(items: &[(i32, i32)], max_width: f32) -> Vec<Vec<(usize, f32, f32)>> {
-    let n = items.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    let max_width = max_width.max(120.0);
-    let aspect = |idx: usize| -> f32 {
-        let (w, h) = items[idx];
-        if w > 0 && h > 0 {
-            (w as f32 / h as f32).clamp(0.55, 2.2)
-        } else {
-            1.25
-        }
-    };
-    let row_counts: Vec<usize> = match n {
-        1 => vec![1],
-        2 => {
-            if aspect(0) > 1.75 && aspect(1) > 1.75 {
-                vec![1, 1]
-            } else {
-                vec![2]
-            }
-        }
-        3 => {
-            if aspect(0) >= 1.15 {
-                vec![1, 2]
-            } else {
-                vec![3]
-            }
-        }
-        4 => vec![2, 2],
-        5 => vec![2, 3],
-        6 => vec![3, 3],
-        7 => vec![2, 2, 3],
-        8 => vec![2, 3, 3],
-        9 => vec![3, 3, 3],
-        _ => vec![2, 3, 2, n - 7],
-    };
-    let mut rows = Vec::with_capacity(row_counts.len());
-    let mut cursor = 0usize;
-    for count in row_counts {
-        let end = (cursor + count).min(n);
-        if cursor >= end {
-            break;
-        }
-        let slice_len = end - cursor;
-        let available_w = (max_width - ALBUM_TILE_GAP * (slice_len.saturating_sub(1) as f32))
-            .max(48.0 * slice_len as f32);
-        let sum_aspect: f32 = (cursor..end).map(aspect).sum();
-        let row_h = (available_w / sum_aspect.max(0.5)).clamp(72.0, (max_width * 0.72).max(96.0));
-        let raw_widths: Vec<f32> = (cursor..end)
-            .map(|i| (aspect(i) * row_h).max(48.0))
-            .collect();
-        let raw_sum: f32 = raw_widths.iter().sum();
-        let scale = if raw_sum > 0.0 {
-            available_w / raw_sum
-        } else {
-            1.0
-        };
-        let row = (cursor..end)
-            .zip(raw_widths)
-            .map(|(idx, w)| (idx, (w * scale).round(), row_h.round()))
-            .collect();
-        rows.push(row);
-        cursor = end;
-    }
-    rows
 }
 
 /// What the colours of `sender` are made from.
@@ -684,30 +605,14 @@ impl Session {
         } else {
             Vec::new()
         };
-        let album: Vec<Vec<AlbumTileVm>> = if album_msgs.len() > 1 && !has_files {
-            let dims: Vec<(i32, i32)> = album_msgs
-                .iter()
-                .map(|m| m.media().map_or((320, 240), |md| (md.width, md.height)))
-                .collect();
-            let mosaic = album_mosaic(&dims, self.config.media_max_width);
-            mosaic
-                .into_iter()
-                .map(|row| {
-                    row.into_iter()
-                        .filter_map(|(idx, width, height)| {
-                            let item = album_msgs.get(idx)?;
-                            let media = self.build_media_vm(item)?;
-                            Some(AlbumTileVm {
-                                message_id: item.id(),
-                                media,
-                                width,
-                                height,
-                            })
-                        })
-                        .collect()
+        let album = if album_msgs.len() > 1 && !has_files {
+            let tiles = album_msgs.iter().filter_map(|item| {
+                Some(AlbumTileVm {
+                    message_id: item.id(),
+                    media: self.build_media_vm(item)?,
                 })
-                .filter(|row: &Vec<AlbumTileVm>| !row.is_empty())
-                .collect()
+            });
+            tiles.collect()
         } else {
             Vec::new()
         };

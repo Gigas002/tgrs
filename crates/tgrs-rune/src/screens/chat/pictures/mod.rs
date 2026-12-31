@@ -4,12 +4,13 @@
 #[cfg(test)]
 mod tests;
 
-use rune::{El, Image, col, el, row};
+use rune::{El, Image, el};
 use tgrs_app::{
     session::{
         Action,
         view_model::message::{
             AlbumTileVm, MediaVm, MessageVm,
+            album::{self, Tiles},
             picture::{self, Place, Room, place},
         },
     },
@@ -53,8 +54,9 @@ impl TelegramApp {
         }
         let widest = chat.media_max_width;
         let Some(media) = &m.media else {
+            let gap = Size::picture_tile_gap();
             return Some(Place {
-                size: (look.max_width.min(widest), 0.0),
+                size: self.album_places(&m.album, look.max_width, gap).size,
                 covers: true,
             });
         };
@@ -104,9 +106,9 @@ impl TelegramApp {
             None => {
                 let margin = Some(Size::picture_time_margin());
                 let time = time.map(|time| time.pin(None, None, margin, margin));
-                let rows = self.album_rows(&m.album, place.size.0);
-                let rows = rows.clip_corners(corners).key("album");
-                el().child(rows).children(time)
+                let tiles = self.album_tiles(&m.album, place.size.0);
+                let tiles = tiles.clip_corners(corners).key("album");
+                el().child(tiles).children(time)
             }
         };
         let [x, y] = look.padding();
@@ -167,32 +169,37 @@ impl TelegramApp {
         (P::in_message(colored, || self.shown(shown)), size.1)
     }
 
-    /// The pictures of an album, each row of them `width` wide.
-    fn album_rows(&self, rows: &[Vec<AlbumTileVm>], width: f32) -> El {
-        let gap = Size::picture_tile_gap();
-        let rows = rows.iter().enumerate().map(|(at, tiles)| {
-            let gaps = gap * tiles.len().saturating_sub(1) as f32;
-            let all: f32 = tiles.iter().map(|tile| tile.width).sum();
-            let scale = (width - gaps).max(1.0) / all.max(1.0);
-            let tiles = tiles.iter().map(|tile| {
-                let place = Place {
-                    size: (tile.width * scale, tile.height * scale),
-                    covers: true,
-                };
-                self.shown(Shown {
-                    message_id: tile.message_id,
-                    media: &tile.media,
-                    place,
-                    corners: [0.0; 4],
-                    time: None,
-                })
+    /// Where the pictures of an album are in a bubble that gets as wide as `bubble`.
+    pub(super) fn album_places(&self, tiles: &[AlbumTileVm], bubble: f32, gap: f32) -> Tiles {
+        let chat = &self.settings.theme.chat;
+        let sizes: Vec<_> = tiles.iter().map(|tile| tile.media.pixels).collect();
+        let room = album::Room {
+            widest: chat.media_max_width,
+            bubble,
+            gap,
+        };
+        album::tiles(&sizes, chat.albums, room)
+    }
+
+    /// The pictures of an album, `width` wide.
+    fn album_tiles(&self, tiles: &[AlbumTileVm], width: f32) -> El {
+        let places = self.album_places(tiles, width, Size::picture_tile_gap());
+        let shown = tiles.iter().zip(&places.tiles).map(|(tile, at)| {
+            let place = Place {
+                size: (at.width, at.height),
+                covers: true,
+            };
+            let shown = self.shown(Shown {
+                message_id: tile.message_id,
+                media: &tile.media,
+                place,
+                corners: [0.0; 4],
+                time: None,
             });
-            row()
-                .gap(gap)
-                .children(tiles)
-                .key(format!("album-row-{at}"))
+            shown.pin(Some(at.left), Some(at.top), None, None)
         });
-        col().gap(gap).children(rows)
+        let (width, height) = places.size;
+        el().w(width).h(height).children(shown)
     }
 
     /// One picture; a click opens what it is of.
