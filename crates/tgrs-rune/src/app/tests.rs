@@ -821,3 +821,16 @@ fn ctrl_q_requests_window_quit() {
     app.runtime.state.dispatch(Action::Quit);
     assert!(app.runtime.state.asked.quit);
 }
+
+/// Regression: a message had the small picture of that with the same number in another chat.
+#[test]
+fn small_pictures_are_told_apart_by_what_they_are() {
+    let app = DemoApp::new();
+    let file = |base64| app.runtime.state.minithumbnail_file(base64).unwrap();
+    let one = file("b25l");
+    assert_eq!(
+        (&*one, &*file("dHdv")),
+        (b"one".as_slice(), b"two".as_slice())
+    );
+    assert!(Arc::ptr_eq(&one, &file("b25l")), "it was read twice");
+}

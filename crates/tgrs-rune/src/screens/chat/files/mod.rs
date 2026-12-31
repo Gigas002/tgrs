@@ -80,7 +80,7 @@ impl TelegramApp {
     fn file(&self, row: &FileRow<'_>, look: &Bubble, end: Option<End>) -> El {
         let (m, media, shown) = (row.message, row.media, row.file);
         let width = look.content_width();
-        let picture = self.small_picture(m.id, media, Size::file_picture());
+        let picture = self.small_picture(media, Size::file_picture());
         let room = file::name_room(width, shown.press.is_some() && picture.is_some());
         let name = shown.name.as_ref();
         let name = name.map(|name| elided(name, |name| file::name_width(name) <= room));

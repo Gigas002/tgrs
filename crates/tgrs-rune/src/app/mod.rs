@@ -104,7 +104,7 @@ pub struct TelegramApp {
     waker: Option<Waker>,
     images: Option<ImageCache>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
-    minithumbnails: RefCell<HashMap<i64, Arc<[u8]>>>,
+    minithumbnails: RefCell<HashMap<String, Arc<[u8]>>>,
     /// The theme's picture instead of tgrs's mark.
     logo: Option<Image>,
     /// The theme's picture behind the messages.
@@ -402,18 +402,23 @@ impl TelegramApp {
         Some(contain(logo.pixels(), size, size, 0.0))
     }
 
-    /// The tiny picture that came with the message (decoded once and cached).
-    pub(crate) fn minithumbnail(&self, message_id: i64, base64: &str) -> Option<Image> {
+    /// The tiny picture that came with a message (decoded once and cached).
+    pub(crate) fn minithumbnail(&self, base64: &str) -> Option<Image> {
+        self.image(self.minithumbnail_file(base64)?)
+    }
+
+    /// Its file: messages of two chats can have the same number, so it is known by what it is.
+    fn minithumbnail_file(&self, base64: &str) -> Option<Arc<[u8]>> {
         let mut cache = self.minithumbnails.borrow_mut();
-        if let Some(bytes) = cache.get(&message_id) {
-            return self.image(Arc::clone(bytes));
+        if let Some(file) = cache.get(base64) {
+            return Some(Arc::clone(file));
         }
-        let decoded: Arc<[u8]> = decode_base64(base64)?.into();
+        let file: Arc<[u8]> = decode_base64(base64)?.into();
         if cache.len() >= MINITHUMBNAILS {
             cache.clear();
         }
-        cache.insert(message_id, Arc::clone(&decoded));
-        self.image(decoded)
+        cache.insert(base64.to_owned(), Arc::clone(&file));
+        Some(file)
     }
 
     /// Opens the menu of a chat or a message at a place in the window.

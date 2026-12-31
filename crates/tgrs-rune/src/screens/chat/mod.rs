@@ -531,7 +531,7 @@ impl TelegramApp {
                 let h = (tile.height * scale).max(40.0);
                 let image = match (&tile.media.image, &tile.media.minithumbnail) {
                     (Some(path), _) => self.picture(path, w.max(h)),
-                    (None, Some(base64)) => self.minithumbnail(tile.message_id, base64),
+                    (None, Some(base64)) => self.minithumbnail(base64),
                     (None, None) => None,
                 };
                 let tile_el = if let Some(image) = image {
@@ -565,7 +565,7 @@ impl TelegramApp {
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {
         let open = Action::Message(MessageOp::OpenMedia, message_id);
         let largest = media.size.0.max(media.size.1);
-        if let Some(image) = self.small_picture(message_id, media, largest) {
+        if let Some(image) = self.small_picture(media, largest) {
             let scale = if media.size.0 > 0.0 {
                 (width.max(1.0) / media.size.0).min(1.0)
             } else {
@@ -603,10 +603,10 @@ impl TelegramApp {
     }
 
     /// The picture that is there before `media` is, to be drawn `size` large at most.
-    fn small_picture(&self, message_id: i64, media: &MediaVm, size: f32) -> Option<Image> {
+    fn small_picture(&self, media: &MediaVm, size: f32) -> Option<Image> {
         match (&media.image, &media.minithumbnail) {
             (Some(path), _) => self.picture(path, size),
-            (None, Some(base64)) => self.minithumbnail(message_id, base64),
+            (None, Some(base64)) => self.minithumbnail(base64),
             (None, None) => None,
         }
     }
