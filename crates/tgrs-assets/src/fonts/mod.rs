@@ -38,6 +38,25 @@ fn generic(name: &str) -> Option<GenericFamily> {
     }
 }
 
+/// Whether `family` is one of emoji. The system names fonts of text for them as well, after
+/// the right ones, since those have some.
+fn is_of_emoji(collection: &mut Collection, sources: &mut SourceCache, family: FamilyId) -> bool {
+    let named = collection
+        .generic_families(GenericFamily::Emoji)
+        .any(|emoji| emoji == family);
+    if !named {
+        return false;
+    }
+    let family = collection.family(family);
+    let font = family.as_ref().and_then(|family| family.default_font());
+    let has_letters = font.and_then(|font| {
+        let file = font.load(Some(sources))?;
+        let characters = font.charmap_index().charmap(file.as_ref())?;
+        characters.map('a').map(|sign| sign != 0)
+    });
+    has_letters != Some(true)
+}
+
 /// The contents of a font file, mapped into memory.
 pub type FontData = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
@@ -78,6 +97,7 @@ impl Fonts {
     }
 
     fn from_collection(mut collection: Collection, text: &str, fallback: &[String]) -> Self {
+        let mut sources = SourceCache::default();
         let mut families = Vec::new();
         let (mut code, mut emoji) = (None, None);
         let is_system = |name: &str| name.trim() == SYSTEM;
@@ -97,11 +117,8 @@ impl Fonts {
             if family == Some(GenericFamily::Monospace) {
                 code = code.or(Some(id));
             }
-            if collection
-                .generic_families(GenericFamily::Emoji)
-                .any(|emoji| emoji == id)
-            {
-                emoji = emoji.or(Some(id));
+            if emoji.is_none() && is_of_emoji(&mut collection, &mut sources, id) {
+                emoji = Some(id);
             }
             if !families.contains(&id) {
                 families.push(id);
@@ -116,7 +133,7 @@ impl Fonts {
         }
         Self {
             collection,
-            sources: SourceCache::default(),
+            sources,
             families,
             code,
             emoji,
