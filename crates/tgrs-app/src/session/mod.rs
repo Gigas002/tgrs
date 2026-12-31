@@ -48,7 +48,7 @@ use self::{
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
     view_model::{
         layout::{NarrowPane, PanelLayout},
-        message::MediaLook,
+        message::{MediaLook, body_entity_at_byte, text_vm},
     },
 };
 use crate::{
@@ -733,9 +733,13 @@ pub enum Action {
     MessageDrag(i64),
     /// The left button went up.
     MessageRelease,
+    /// A picture or a file of a message is clicked: opens it, or (un)selects the message
+    /// while others are selected.
+    MediaPress(i64),
     /// Clear the selection.
     ClearSelection,
-    /// The mouse went down on byte `at` of a message's text, for the `clicks`th time.
+    /// The mouse went down on byte `at` of a message's text, for the `clicks`th time: starts
+    /// to select in it, or (un)selects the message while others are selected.
     TextPress {
         /// The message.
         message_id: i64,
@@ -1565,6 +1569,13 @@ impl Session {
                 }
             }
             Action::MessageRelease => self.timeline.pressed = None,
+            Action::MediaPress(id) if self.timeline.selected.is_empty() => {
+                self.message_op(MessageOp::OpenMedia, id, &mut fx);
+            }
+            Action::MediaPress(id) => {
+                self.menu = None;
+                self.timeline.toggle_row(id);
+            }
             Action::ClearSelection => self.timeline.selected.clear(),
             Action::TextPress {
                 message_id,
@@ -1573,8 +1584,16 @@ impl Session {
             } => {
                 self.menu = None;
                 let look = self.config.media_look();
-                self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
-                    let text = crate::session::view_model::message::text_vm(m, look).text;
+                let message = self.timeline.message(message_id);
+                let on_link = message.is_some_and(|m| body_entity_at_byte(m, look, at).is_some());
+                if !self.timeline.selected.is_empty() && !on_link {
+                    self.timeline.text_selection = None;
+                    self.timeline.toggle_row(message_id);
+                    self.timeline.pressed = Some(message_id);
+                    return fx;
+                }
+                self.timeline.text_selection = message.map(|m| {
+                    let text = text_vm(m, look).text;
                     TextSelection::press(message_id, text, at, clicks)
                 });
             }
@@ -1583,7 +1602,10 @@ impl Session {
                     selection.drag(at);
                 }
             }
-            Action::TextRelease => self.release_text(&mut fx),
+            Action::TextRelease => {
+                self.timeline.pressed = None;
+                self.release_text(&mut fx);
+            }
             Action::ActivateEntity(target) => self.activate_entity(target, &mut fx),
             Action::CopyCodeBlock { message_id, index } => {
                 if let Some(block) = self
@@ -2811,8 +2833,7 @@ impl Session {
                 return;
             }
             let look = self.config.media_look();
-            let target = crate::session::view_model::message::body_entity_at_byte(msg, look, at);
-            if let Some(target) = target {
+            if let Some(target) = body_entity_at_byte(msg, look, at) {
                 self.activate_entity(target, fx);
             }
         }

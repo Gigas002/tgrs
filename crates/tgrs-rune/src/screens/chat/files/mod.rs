@@ -5,7 +5,7 @@ mod tests;
 
 use rune::{El, Image};
 use tgrs_app::session::{
-    Action, MessageOp,
+    Action,
     view_model::message::{
         MessageVm,
         file::{Beside, FileRow, bars, elided, rows},
@@ -108,7 +108,7 @@ impl TelegramApp {
             ],
             end,
         });
-        let open = Action::Message(MessageOp::OpenMedia, m.id);
+        let open = Action::MediaPress(m.id);
         pressable(row)
             .key(format!("file-{}", m.id))
             .label(t!("gui-open"))

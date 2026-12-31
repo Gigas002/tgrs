@@ -373,11 +373,13 @@ impl TelegramApp {
 
     /// Selects in the text of a message, and opens its links.
     fn drag_text(&mut self, message_id: i64, drag: &Drag, tx: &mut Tx) {
-        if drag.press_mods.ctrl {
+        let (phase, clicks) = (drag.phase, drag.clicks as usize);
+        // While messages are being selected the press was on the message, not on its text
+        let on_message = phase != Phase::Down && self.session.timeline.pressed.is_some();
+        if drag.press_mods.ctrl || on_message {
             self.drag_message(message_id, drag, tx);
             return;
         }
-        let (phase, clicks) = (drag.phase, drag.clicks as usize);
         let moved = drag.dx != 0.0 || drag.dy != 0.0;
         if phase == Phase::Down {
             // Copying is for the message now, not for a text box
@@ -564,7 +566,7 @@ impl TelegramApp {
                             P::text_secondary(),
                         ))
                 };
-                let open = Action::Message(MessageOp::OpenMedia, tile.message_id);
+                let open = Action::MediaPress(tile.message_id);
                 row_el = row_el.child(
                     pressable(tile_el)
                         .key(format!("album-tile-{}", tile.message_id))
@@ -578,7 +580,7 @@ impl TelegramApp {
     }
 
     fn media(&self, message_id: i64, media: &MediaVm, width: f32, parts: &mut Vec<El>) {
-        let open = Action::Message(MessageOp::OpenMedia, message_id);
+        let open = Action::MediaPress(message_id);
         let largest = media.size.0.max(media.size.1);
         if let Some(image) = self.small_picture(media, largest) {
             let scale = if media.size.0 > 0.0 {

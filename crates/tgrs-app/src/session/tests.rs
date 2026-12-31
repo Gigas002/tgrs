@@ -737,6 +737,61 @@ fn ctrl_clicks_and_drags_select_messages() {
 }
 
 #[test]
+fn while_messages_are_selected_a_press_selects_instead_of_opening() {
+    let mut h = Harness::new();
+    let text = |message_id, at| Action::TextPress {
+        message_id,
+        at,
+        clicks: 1,
+    };
+    // Nothing is selected: the text is, and the picture opens
+    h.act(text(1, 0));
+    assert!(h.session.timeline.text_selection.is_some());
+    h.act(Action::TextRelease);
+    let opened = |fx: &Effects| matches!(fx.commands[..], [BackendCommand::OpenMedia(3)]);
+    assert!(opened(&h.act(Action::MediaPress(3))));
+    assert!(h.session.timeline.selected.is_empty());
+
+    h.act(Action::ToggleSelect(4));
+    h.act(text(1, 0));
+    assert!(h.session.timeline.text_selection.is_none());
+    // On to the message under it with the button down
+    h.act(Action::MessageDrag(2));
+    h.act(Action::TextRelease);
+    h.act(Action::MessageDrag(5));
+    assert_eq!(h.session.timeline.selected_ids(), [1, 2, 4]);
+    let fx = h.act(Action::MediaPress(3));
+    assert!(fx.commands.is_empty(), "{:?}", fx.commands);
+    assert_eq!(h.session.timeline.selected_ids(), [1, 2, 3, 4]);
+    h.act(Action::MediaPress(3));
+    assert_eq!(h.session.timeline.selected_ids(), [1, 2, 4]);
+}
+
+#[test]
+fn a_link_opens_while_messages_are_selected() {
+    let mut h = Harness::new();
+    h.act(Action::OpenChat(CHAT_RUST));
+    h.backend_opens(CHAT_RUST);
+    let look = h.session.config.media_look();
+    let messages = &h.session.timeline.messages;
+    let links = messages.iter().find_map(|m| {
+        let len = text_vm(m, look).text.len();
+        let at = (0..len).find(|&at| body_entity_at_byte(m, look, at).is_some())?;
+        Some((m.id(), at))
+    });
+    let (message_id, at) = links.expect("a message with a link");
+    h.act(Action::ToggleSelect(1));
+    h.act(Action::TextPress {
+        message_id,
+        at,
+        clicks: 1,
+    });
+    let fx = h.act(Action::TextRelease);
+    assert_eq!(fx.commands.len(), 1, "{:?}", fx.commands);
+    assert_eq!(h.session.timeline.selected_ids(), [1]);
+}
+
+#[test]
 fn an_album_is_deleted_as_a_whole() {
     let mut h = Harness::new();
     let sender = TdMessageSender::User(CHAT_ALICE);

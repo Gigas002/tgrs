@@ -36,7 +36,7 @@ use tgrs_i18n::t;
 
 #[cfg(feature = "bot-keyboards")]
 use super::super::bot_buttons;
-use super::super::{marks, on_click};
+use super::super::{keeps_press, marks, on_part_click};
 use crate::app::TelegramApp;
 
 mod files;
@@ -537,7 +537,7 @@ impl TelegramApp {
                 reaction_chip(id, glyph, words, vm.chosen)
             };
             let react = Action::Message(MessageOp::React(vm.emoji.clone()), m.id);
-            shown.push(on_click(pill, react, cx));
+            shown.push(on_part_click(pill, react, cx));
         }
         let end = end.map(|end| {
             let gap = end.gap - Size::reaction_gap();
@@ -596,7 +596,7 @@ impl TelegramApp {
             Some(message_id) => {
                 let from = Some(m.id);
                 let jump = Action::JumpTo { message_id, from };
-                on_click(quoted, jump, cx).into_any_element()
+                on_part_click(quoted, jump, cx).into_any_element()
             }
             None => quoted.into_any_element(),
         }
@@ -617,7 +617,7 @@ impl TelegramApp {
         let id = ElementId::Name(format!("quote-toggle-{message_id}-{index}").into());
         let quoted = self.quote(id, reply_bar(m.outgoing), true, words);
         let toggle = Action::ToggleBlockquote { message_id, index };
-        on_click(quoted, toggle, cx).into_any_element()
+        on_part_click(quoted, toggle, cx).into_any_element()
     }
 
     /// The preview of a link of `m` in a text `width` wide at most.
@@ -672,27 +672,24 @@ impl TelegramApp {
 
 /// `element`, which opens `url` when it is clicked.
 fn opens(element: Stateful<Div>, url: String, cx: &Context<TelegramApp>) -> Stateful<Div> {
-    on_click(element, Action::Command(BackendCommand::OpenUrl(url)), cx)
+    on_part_click(element, Action::Command(BackendCommand::OpenUrl(url)), cx)
 }
 
-/// `element`, which opens what the message shows when it is clicked.
+/// `element`, which opens what the message shows when it is clicked, or selects the message
+/// while others are selected.
 fn shows_media(
     element: Stateful<Div>,
     message_id: i64,
     cx: &Context<TelegramApp>,
 ) -> Stateful<Div> {
-    on_click(
-        element,
-        Action::Message(MessageOp::OpenMedia, message_id),
-        cx,
-    )
+    on_part_click(element, Action::MediaPress(message_id), cx)
 }
 
 fn code_block(message_id: i64, block: &CodeBlockVm, cx: &Context<TelegramApp>) -> Div {
     let index = block.index;
     let id = ElementId::Name(format!("copy-code-{message_id}-{index}").into());
     let copy = text_button(id, block.copy_label, ButtonKind::Plain, cx);
-    let copy = copy.on_click(cx.listener(move |this, _, _, cx| {
+    let copy = keeps_press(copy).on_click(cx.listener(move |this, _, _, cx| {
         this.dispatch(Action::CopyCodeBlock { message_id, index }, cx);
     }));
     let title = Face::from(Size::small()).bold();
@@ -757,7 +754,7 @@ fn keyboard(m: &MessageVm, cx: &Context<TelegramApp>) -> Div {
                 message_id,
                 action: button.action.clone(),
             };
-            on_click(shown, press, cx)
+            on_part_click(shown, press, cx)
         });
         div().flex().gap(px(4.0)).children(buttons)
     });

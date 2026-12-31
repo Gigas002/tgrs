@@ -3,7 +3,7 @@
 
 use tgrs_app::{
     session::{
-        Action, MessageOp,
+        Action,
         view_model::message::{
             AlbumTileVm, MediaVm, MessageVm,
             picture::{self, Room, place},
@@ -268,7 +268,7 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
         length: media.length.clone().filter(|_| !round),
         time: tile.time,
     };
-    let open = Action::Message(MessageOp::OpenMedia, message_id);
+    let open = Action::MediaPress(message_id);
     let open = media.opens_externally.then(|| act(open));
     pressable(photo(picture, theme), Fill::NONE, open).boxed()
 }

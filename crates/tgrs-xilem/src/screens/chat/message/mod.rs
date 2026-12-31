@@ -425,7 +425,7 @@ fn album(s: &mut AppState, tiles: &[Vec<AlbumTileVm>], width: f64, theme: Theme)
                         .boxed()
                 }
             };
-            let open = Action::Message(MessageOp::OpenMedia, tile.message_id);
+            let open = Action::MediaPress(tile.message_id);
             pressable(sized(picture, size), Fill::NONE, Some(act(open)))
         });
         let row = flex_row(tiles.collect::<Vec<_>>()).gap(Length::px(gap));
@@ -444,7 +444,7 @@ fn media(
     parts: &mut Vec<Part>,
 ) {
     let palette = theme.palette;
-    let open = Action::Message(MessageOp::OpenMedia, message_id);
+    let open = Action::MediaPress(message_id);
     if let Some(picture) = small_picture(s, media) {
         let (wide, high) = media.size;
         let scale = (width / f64::from(wide.max(1.0))).min(1.0);

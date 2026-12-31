@@ -14,7 +14,7 @@ use tgrs_gpui_ui::{
     tokens::{NightPalette, Size},
 };
 
-use super::on_click;
+use super::{on_click, on_part_click};
 use crate::app::TelegramApp;
 
 /// The highest the answers get; more of them are scrolled.
@@ -42,7 +42,7 @@ pub(super) fn under_message(
             message_id: m.id,
             action: m.inline_keyboard[row][at].action.clone(),
         };
-        on_click(shown, press, cx)
+        on_part_click(shown, press, cx)
     });
     div()
         .min_w_0()

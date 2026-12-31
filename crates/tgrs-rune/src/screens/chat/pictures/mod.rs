@@ -7,7 +7,7 @@ mod tests;
 use rune::{El, Image, col, el, row};
 use tgrs_app::{
     session::{
-        Action, MessageOp,
+        Action,
         view_model::message::{
             AlbumTileVm, MediaVm, MessageVm,
             picture::{self, Place, Room, place},
@@ -217,7 +217,7 @@ impl TelegramApp {
             length: media.length.as_deref().filter(|_| !round),
             time: tile.time,
         });
-        let open = Action::Message(MessageOp::OpenMedia, message_id);
+        let open = Action::MediaPress(message_id);
         let shown = if media.opens_externally {
             let shown = pressable(shown).label(t!("gui-open"));
             shown.on_press(run(open))

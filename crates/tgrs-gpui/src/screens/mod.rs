@@ -11,7 +11,7 @@ pub mod main_menu;
 pub mod overlays;
 pub mod sidebar;
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px};
+use gpui::{Context, Div, MouseButton, Stateful, div, prelude::*, px};
 use tgrs_app::{
     session::{Action, view_model::ReadMark},
     theme::panels::Side,
@@ -34,6 +34,17 @@ fn marks(read: ReadMark) -> Option<Marks> {
 /// `element`, which does `action` when it is clicked.
 fn on_click(element: Stateful<Div>, action: Action, cx: &Context<TelegramApp>) -> Stateful<Div> {
     element.on_click(cx.listener(move |this, _, _, cx| this.dispatch(action.clone(), cx)))
+}
+
+/// `part` of a message, which does `action` when it is clicked; the message itself doesn't
+/// hear the press then.
+fn on_part_click(part: Stateful<Div>, action: Action, cx: &Context<TelegramApp>) -> Stateful<Div> {
+    on_click(keeps_press(part), action, cx)
+}
+
+/// `part` of a message, a press on which the message itself doesn't hear.
+fn keeps_press<E: InteractiveElement>(part: E) -> E {
+    part.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 /// `panel` with a line at its edge to the rest of the window, of which it is at `side`.

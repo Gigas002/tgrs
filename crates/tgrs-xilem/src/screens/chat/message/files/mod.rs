@@ -1,7 +1,7 @@
 //! Files, songs and voice messages as circles with their names (`[chat] files = "circle"`).
 
 use tgrs_app::session::{
-    Action, MessageOp,
+    Action,
     view_model::message::{
         MessageVm,
         file::{Beside, FileRow, bars, rows},
@@ -120,7 +120,7 @@ fn one(
         ],
         end,
     };
-    let open = Action::Message(MessageOp::OpenMedia, m.id);
+    let open = Action::MediaPress(m.id);
     file(shown, theme, |row| {
         pressable(row, Fill::NONE, Some(act(open)))
     })

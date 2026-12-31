@@ -1,4 +1,4 @@
-use tgrs_app::bridge::BackendCommand;
+use tgrs_app::{bridge::BackendCommand, session::Action};
 use tgrs_client::model::{
     Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound, TdMessageSender, TextSpan,
 };
@@ -53,6 +53,22 @@ fn a_file_is_a_circle_with_its_name_and_its_size() {
 
     let window = Window::showing("", document("report.pdf"));
     assert!(window.place("📄 report.pdf (1.2 MiB)").is_some());
+}
+
+/// Regression: the file opened, and the text was marked.
+#[test]
+fn a_press_selects_while_messages_are_selected() {
+    for theme in ["", TDESKTOP] {
+        let mut window = Window::showing(theme, document("report.pdf"));
+        window.act(Action::ToggleSelect(5));
+        window.asked();
+        window.clicks("report.pdf");
+        assert_eq!(window.asked(), []);
+        window.clicks("Notice how short");
+        let timeline = &window.state.session.timeline;
+        assert_eq!(timeline.selected_ids(), [4, 5, 90], "{theme}");
+        assert!(timeline.text_selection.is_none());
+    }
 }
 
 /// The numbers are those of `msgFileLayoutGrouped` and `GroupedMedia::groupedPadding`.

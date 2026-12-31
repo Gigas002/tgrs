@@ -54,6 +54,23 @@ fn a_file_is_a_circle_with_its_name_and_its_size() {
     app.shows(&["File · report.pdf (1.2 MiB)", "📄 report.pdf (1.2 MiB)"]);
 }
 
+/// Regression: the file opened, and the text was marked.
+#[test]
+fn a_press_selects_while_messages_are_selected() {
+    for theme in ["", "base = 'tdesktop'"] {
+        let mut app = DemoApp::showing(theme, document("report.pdf"));
+        app.right_click("Notice how short");
+        app.click("Select");
+        app.sent();
+        app.click("report.pdf");
+        assert_eq!(app.sent(), []);
+        app.click("render cleanly");
+        let timeline = &app.runtime.state.session.timeline;
+        assert_eq!(timeline.selected_ids(), [4, 5, 90], "{theme}");
+        assert!(timeline.text_selection.is_none());
+    }
+}
+
 #[test]
 fn a_long_name_ends_as_the_file_does() {
     let name = "a name of a file ".repeat(9) + "that ends.pdf";
