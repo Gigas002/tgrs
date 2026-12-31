@@ -31,7 +31,7 @@ pub const QUICK_GIF_TOPICS: &[&str] = &[
 /// Most characters of a message in the banner.
 const BANNER_SNIPPET: usize = 120;
 /// Results shown as a grid of pictures.
-const GRID_RESULTS: usize = 24;
+pub(in crate::session) const GRID_RESULTS: usize = 24;
 /// Results shown as a list.
 const LIST_RESULTS: usize = 12;
 

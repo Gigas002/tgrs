@@ -178,7 +178,7 @@ fn inline_bot_queries_go_out_and_results_send() {
         [BackendCommand::Typing, BackendCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
             if bot_username == "gif" && query == "cat"
     ));
-    h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
+    let fx = h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
         InlineQueryResponse {
             query_id: 7,
             bot_username: "gif".into(),
@@ -188,12 +188,16 @@ fn inline_bot_queries_go_out_and_results_send() {
                 kind: InlineResultKind::Gif,
                 title: String::new(),
                 description: String::new(),
-                preview: None,
+                preview: Some(MediaFile {
+                    id: 70,
+                    ..MediaFile::default()
+                }),
                 animation: None,
             }],
             next_offset: String::new(),
         },
     )));
+    assert_eq!(wanted(&fx), [70], "its picture");
     let fx = h.act(Action::SendInlineResult(0));
     assert!(matches!(
         fx.commands.as_slice(),

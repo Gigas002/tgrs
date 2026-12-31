@@ -48,6 +48,7 @@ use self::{
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
     view_model::{
+        composer::GRID_RESULTS,
         layout::{NarrowPane, PanelLayout},
         message::{MediaLook, body_entity_at_byte, text_vm},
     },
@@ -2467,7 +2468,10 @@ impl Session {
             BackendEvent::FileFailed { file_id, message } => {
                 tracing::debug!(file_id, "no preview: {message}");
             }
-            BackendEvent::InlineResultsLoaded(response) => self.composer.inline_loaded(response),
+            BackendEvent::InlineResultsLoaded(response) => {
+                self.composer.inline_loaded(response);
+                self.request_result_previews(fx);
+            }
             BackendEvent::InlineQueryFailed {
                 bot_username,
                 query,
@@ -2714,6 +2718,21 @@ impl Session {
             } else if self.media.request(id) {
                 fx.send(BackendCommand::EnsureAnimationReady { file_id: id, path });
             }
+        }
+    }
+
+    /// Fetches the pictures of the inline bot's results that are shown.
+    fn request_result_previews(&mut self, fx: &mut Effects) {
+        let query = self.composer.inline_query.as_ref();
+        let response = query.and_then(|query| query.response.as_ref());
+        let results = response.into_iter().flat_map(|response| &response.results);
+        let files: Vec<_> = results
+            .take(GRID_RESULTS)
+            .filter_map(|result| result.preview.as_ref())
+            .map(|file| (file.id, file.local_path.clone()))
+            .collect();
+        for (file_id, path) in files {
+            self.want_file(file_id, path, fx);
         }
     }
 
