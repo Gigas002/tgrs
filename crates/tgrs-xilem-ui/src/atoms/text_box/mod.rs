@@ -125,11 +125,14 @@ pub fn field<State: 'static>(
             .border(Color::TRANSPARENT, Length::ZERO)
             .dims((Dim::Stretch, Dim::MaxContent));
         return focus_on(field.focus, input, moved)
+            .hint(theme.faces.input)
             .caret(field.caret)
             .boxed();
     }
     if !underlined {
         return focus_on(field.focus, input, moved)
+            .tight()
+            .hint(face)
             .caret(field.caret)
             .boxed();
     }

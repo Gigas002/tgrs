@@ -303,7 +303,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     let caret = caret(&p);
     let input = theme.controls.get(Control::Input);
     let (width, color) = input.line(&p);
-    properties.insert::<TextInput, _>(sides(input.padding.unwrap_or([12.0, 7.0])));
+    properties.insert::<TextInput, _>(sides(input.padding.unwrap_or([10.0, 8.0])));
     properties.insert::<TextInput, _>(CornerRadius {
         radius: Length::px(input.radius.unwrap_or(theme.spacing.radius)),
     });
