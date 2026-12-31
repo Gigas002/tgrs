@@ -79,6 +79,15 @@ impl Place {
         text: 22.0,
         ..Self::SETTING
     };
+    /// In a profile (`infoProfileButton`).
+    pub const PROFILE: Self = Self {
+        height: 38.0,
+        icon: 24.0,
+        text: 79.0,
+        right: 8.0,
+        letters: 13.0,
+        bold: false,
+    };
 }
 
 /// `option` as a line that does `on_click` when it is clicked.

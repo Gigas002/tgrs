@@ -53,6 +53,8 @@ const PARTS: &[Part] = &[
     Part::SenderNames,
     Part::Pictures,
     Part::Menus,
+    Part::Profile,
+    Part::ProfileIds,
 ];
 
 /// What a key press found on its way to the text boxes.

@@ -328,6 +328,10 @@ palette! {
     option_off = "option.off",
     /// What is between two kinds of settings.
     option_divider = "option.divider",
+    /// Behind the picture and the name of a profile in sections.
+    profile_cover = "profile.cover",
+    /// Its buttons there.
+    profile_button = "profile.button",
 }
 
 impl Palette {

@@ -117,9 +117,6 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
         .find_map(|line| line.trim().strip_suffix(&end))
 }
 
-/// What tgrs-xilem doesn't draw yet (M9).
-const XILEM_LATER: &[&str] = &["profile."];
-
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {
     // The elements of `[fonts]` have these, and the pictures of QR codes
@@ -127,17 +124,14 @@ fn a_theme_offers_nothing_that_does_nothing() {
     // How the design systems name the groups of roles
     let functions = ["P::", "NightPalette::", "Size::"].as_slice();
     let fields = ["palette.", "p.", "spacing.", "sizes.", "typography."].as_slice();
-    for (design, frontend, groups, later) in [
-        ("tgrs-gpui-ui", "tgrs-gpui", functions, [].as_slice()),
-        ("tgrs-xilem-ui", "tgrs-xilem", fields, XILEM_LATER),
-        ("tgrs-rune-ui", "tgrs-rune", functions, &[]),
+    for (design, frontend, groups) in [
+        ("tgrs-gpui-ui", "tgrs-gpui", functions),
+        ("tgrs-xilem-ui", "tgrs-xilem", fields),
+        ("tgrs-rune-ui", "tgrs-rune", functions),
     ] {
         let roles = sources(&[&format!("{design}/src/tokens")]);
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
-            if later.iter().any(|of| name.starts_with(of)) {
-                continue;
-            }
             // The compact mode's are chosen by `Tokens::size`
             if name.starts_with("spaceCompact.") || shared.contains(&format!("\"{name}\"")) {
                 continue;

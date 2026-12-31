@@ -49,6 +49,7 @@ use crate::state::AppState;
 
 mod picker;
 mod plain;
+mod profile;
 
 #[cfg(test)]
 mod tests;
@@ -123,8 +124,7 @@ pub fn side_panel(state: &mut AppState) -> Option<Any> {
     if let Some(vm) = state.session.composer_vm().picker {
         return Some(picker::picker(state, vm, theme));
     }
-    let vm = state.session.drawer_vm()?;
-    let shown = sized_box(drawer(state, vm, theme));
+    let shown = sized_box(drawer(state, theme)?);
     Some(shown.background_color(theme.palette.surface).boxed())
 }
 
@@ -147,11 +147,10 @@ pub fn modal_overlay(state: &mut AppState) -> Option<Any> {
         return None;
     }
     let theme = state.theme;
-    let vm = state.session.drawer_vm()?;
     let (sizes, ready) = (theme.spacing, state.session.auth.is_ready());
     let window = state.size.height;
     let high = height(sizes.drawer_height, sizes.drawer_top, window, ready);
-    let inside = drawer(state, vm, theme);
+    let inside = drawer(state, theme)?;
     Some(modal_box(inside, high, theme, act(Action::CloseOverlay)).boxed())
 }
 
@@ -314,12 +313,16 @@ fn under_rows(state: &mut AppState, vm: DrawerVm, theme: Theme) -> Vec<Any> {
     parts
 }
 
-/// `vm` as the theme says.
-fn drawer(state: &mut AppState, vm: DrawerVm, theme: Theme) -> Any {
-    match state.settings.theme.panels.info_rows {
+/// What is open, as the theme says.
+fn drawer(state: &mut AppState, theme: Theme) -> Option<Any> {
+    if let Some(profile) = state.session.profile_page_vm() {
+        return Some(profile::page(state, profile, theme));
+    }
+    let vm = state.session.drawer_vm()?;
+    Some(match state.settings.theme.panels.info_rows {
         InfoRows::Plain => plain::plain_drawer(state, vm, theme),
         InfoRows::Explained => explained_drawer(state, vm, theme),
-    }
+    })
 }
 
 /// `vm`, where what a line does is under it.
