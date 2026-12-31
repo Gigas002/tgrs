@@ -55,7 +55,7 @@ use crate::{
     settings::{Media as MediaSettings, SharedSettings},
     theme::{
         Theme,
-        chat::{Dates, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses},
+        chat::{Amounts, Dates, Initials, MediaPlace, PinnedStrip, SenderNames, Statuses},
         chat_list::ChatList,
         menus::Menus,
         panels::{InfoProfile, Panel as ThemePanel},
@@ -181,6 +181,8 @@ pub struct SessionConfig {
     pub pinned: PinnedStrip,
     /// Where pictures are in a message: the theme's `[chat] media`.
     pub pictures: MediaPlace,
+    /// How long something takes and how large it is: the theme's `[chat] amounts`.
+    pub amounts: Amounts,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -211,6 +213,8 @@ pub enum Part {
     Pinned,
     /// `[chat] media`.
     Pictures,
+    /// `[chat] amounts`.
+    Amounts,
     /// `[chat_list]`.
     ChatList,
     /// `[menus]`.
@@ -234,6 +238,7 @@ impl Part {
         Self::Statuses,
         Self::Pinned,
         Self::Pictures,
+        Self::Amounts,
         Self::ChatList,
         Self::Menus,
         Self::OwnIcons,
@@ -265,6 +270,7 @@ impl SessionConfig {
                 Part::Statuses => self.statuses = theme.chat.statuses,
                 Part::Pinned => self.pinned = theme.chat.pinned,
                 Part::Pictures => self.pictures = theme.chat.media,
+                Part::Amounts => self.amounts = theme.chat.amounts,
                 Part::ChatList => self.chat_list = theme.chat_list,
                 Part::Menus => self.menus = theme.menus,
                 Part::OwnIcons => self.own_icons = theme.icons.own,

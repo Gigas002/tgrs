@@ -448,6 +448,9 @@
 # each of them, numbered from the oldest on; one alone can then be hidden, until another is
 # pinned.
 # pinned = "numbered"
+# How long something takes and how large it is, on pictures and files: short (0:12, 1.2 MiB) or
+# long (00:12, 1.2 MB, which is the same).
+# amounts = "short"
 # A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
 # more than one.
 # fit_text = false

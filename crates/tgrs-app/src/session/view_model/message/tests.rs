@@ -3,7 +3,7 @@ use tgrs_core::model::{Media, MediaFile, MessageContentType, TextSpan, TextStyle
 use super::*;
 use crate::{
     session::{Action, MessageOp, Part, test_support::Harness},
-    theme::Theme,
+    theme::{Theme, chat::Amounts},
 };
 
 fn vm(h: &Harness, id: i64) -> MessageVm {
@@ -422,5 +422,35 @@ fn code_blocks_and_expandable_blockquotes_are_not_duplicated_in_body_text() {
         matches!(fx.commands.as_slice(), [BackendCommand::FindUsername(u)] if u == "alice"),
         "clicking @alice after extracted blocks must resolve at deduplicated byte offset, got {:?}",
         fx.commands
+    );
+}
+
+#[test]
+fn a_theme_says_how_large_and_long_media_is() {
+    let mut h = Harness::new();
+    let video = Media {
+        kind: MediaKind::Video,
+        file: MediaFile {
+            size: 1_258_292,
+            ..MediaFile::default()
+        },
+        file_name: "clip.mp4".to_owned(),
+        duration_secs: 12,
+        ..Media::default()
+    };
+    let msg = MessageEntry::with_media(1, TdMessageSender::User(2), video, 0);
+    let mut says = |amounts| {
+        h.session.config.amounts = amounts;
+        let media = h.session.message_vm(&msg, false, true, false).media;
+        media.map(|media| (media.length, media.file_label)).unwrap()
+    };
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        says(Amounts::Short),
+        (some("0:12, 1.2 MiB"), some("Video · clip.mp4 (1.2 MiB)"))
+    );
+    assert_eq!(
+        says(Amounts::Long),
+        (some("00:12, 1.2 MB"), some("Video · clip.mp4 (1.2 MB)"))
     );
 }

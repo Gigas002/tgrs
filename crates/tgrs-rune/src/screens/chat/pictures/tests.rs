@@ -114,7 +114,7 @@ fn a_video_has_a_button_and_its_length_on_it() {
     let app = showing(EDGES, vec![picture(90, MediaKind::Video, ALICE, "")]);
     let [x, y, ..] = app.rect_of("picture-90");
     // msgDateImgDelta and msgDateImgPadding
-    let length = app.rect("1:12, 2.0 KiB");
+    let length = app.rect("01:12, 2.0 KB");
     assert_eq!((length[0], length[1]), (x + 4.0 + 8.0, y + 4.0 + 2.0));
 }
 

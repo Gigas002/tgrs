@@ -123,6 +123,7 @@ const PARTS: &[Part] = &[
     Part::OwnIcons,
     Part::SenderNames,
     Part::Pictures,
+    Part::Amounts,
     Part::Menus,
     Part::Profile,
     Part::ProfileIds,

@@ -12,7 +12,7 @@ use tgrs_core::model::{
     TransferPurpose, TransferState, format_size,
 };
 
-use super::initials;
+use super::{amounts, initials};
 use tgrs_assets::Icon;
 
 use crate::{
@@ -2058,7 +2058,7 @@ impl Session {
                             format!(
                                 "{} · {ts}",
                                 media
-                                    .map(|md| format_size(md.file.size))
+                                    .map(|md| amounts::size(md.file.size, self.config.amounts))
                                     .unwrap_or_default()
                             ),
                             media.map(|md| {

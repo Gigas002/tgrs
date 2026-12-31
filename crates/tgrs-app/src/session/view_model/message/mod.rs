@@ -7,14 +7,11 @@ use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::{
-    model::{
-        MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle, format_duration,
-        format_size,
-    },
+    model::{MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle},
     syntax::{SyntaxSpan, highlight_code},
 };
 
-use super::{ReadMark, color_seed, ellipsize, initials};
+use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
     theme::chat::{MediaPlace, SenderNames},
@@ -454,6 +451,7 @@ pub fn body_entity_at_byte(
 
 impl Session {
     fn build_media_vm(&self, msg: &MessageEntry) -> Option<MediaVm> {
+        let written = self.config.amounts;
         msg.media().map(|m| {
             let is_sticker = m.kind == MediaKind::Sticker;
             let is_animation = m.kind == MediaKind::Animation;
@@ -475,11 +473,11 @@ impl Session {
                 size: media_box(m.width, m.height, is_sticker, self.config.media_max_width),
                 pixels: (m.width, m.height),
                 length: (m.kind == MediaKind::Video).then(|| {
-                    let length = format_duration(m.duration_secs);
+                    let length = amounts::length(m.duration_secs, written);
                     if m.file.is_downloaded || m.file.size <= 0 {
                         length
                     } else {
-                        format!("{length}, {}", format_size(m.file.size))
+                        format!("{length}, {}", amounts::size(m.file.size, written))
                     }
                 }),
                 is_sticker,
@@ -488,7 +486,7 @@ impl Session {
                         "{} · {} ({})",
                         m.kind.label(),
                         m.suggested_file_name(),
-                        format_size(m.file.size)
+                        amounts::size(m.file.size, written)
                     )
                 }),
                 opens_externally: !is_sticker && !is_animation,

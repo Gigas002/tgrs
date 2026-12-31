@@ -117,7 +117,7 @@ fn a_video_has_its_length_on_it() {
     let window = showing(EDGES, picture(MediaKind::Video, ALICE, ""));
     let video = window.as_wide_as(430.0).unwrap();
     // msgDateImgDelta and msgDateImgPadding
-    let length = window.place("1:12, 2.0 KiB").unwrap();
+    let length = window.place("01:12, 2.0 KB").unwrap();
     assert_eq!(
         (length.x0, length.y0),
         (video.x0 + 4.0 + 8.0, video.y0 + 4.0 + 2.0)

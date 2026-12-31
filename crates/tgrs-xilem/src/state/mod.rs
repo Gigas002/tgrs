@@ -58,6 +58,7 @@ const PARTS: &[Part] = &[
     Part::Pinned,
     Part::SenderNames,
     Part::Pictures,
+    Part::Amounts,
     Part::Menus,
     Part::Profile,
     Part::ProfileIds,

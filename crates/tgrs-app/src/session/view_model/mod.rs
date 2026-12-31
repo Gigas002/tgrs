@@ -2,6 +2,7 @@
 //! and flag a frontend draws, already worded and formatted. A frontend's view reads these
 //! and its toolkit; nothing else.
 
+pub mod amounts;
 pub mod auth;
 pub mod button;
 pub mod chat;

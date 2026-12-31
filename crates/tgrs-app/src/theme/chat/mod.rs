@@ -48,7 +48,21 @@ pub struct Chat {
     pub reactions: Reactions,
     /// What the strip of pinned messages tells.
     pub pinned: PinnedStrip,
+    /// How long something takes and how large it is.
+    pub amounts: Amounts,
 }
+
+/// How long something takes and how large it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Amounts {
+    /// `0:12` and `1.2 MiB`.
+    #[default]
+    Short,
+    /// `00:12` and `1.2 MB`, which are the same.
+    Long,
+}
+
+const AMOUNTS: [(&str, Amounts); 2] = [("short", Amounts::Short), ("long", Amounts::Long)];
 
 /// What the strip of pinned messages tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -276,6 +290,7 @@ impl Default for Chat {
             spoilers: Spoilers::default(),
             reactions: Reactions::default(),
             pinned: PinnedStrip::default(),
+            amounts: Amounts::default(),
         }
     }
 }
@@ -348,6 +363,10 @@ impl Chat {
                 }
                 "pinned" => {
                     self.pinned = reader.choice(&entry, value, &PINNED).unwrap_or(self.pinned);
+                }
+                "amounts" => {
+                    let amounts = reader.choice(&entry, value, &AMOUNTS);
+                    self.amounts = amounts.unwrap_or(self.amounts);
                 }
                 "fit_text" => {
                     self.fit_text = reader.flag(&entry, value).unwrap_or(self.fit_text);
