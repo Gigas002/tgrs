@@ -12,9 +12,11 @@ use tgrs_app::session::{
     view_model::menu::{MenuItem, MenuVm},
 };
 use tgrs_assets::Icon;
-use tgrs_gpui_ui::molecules::menu::{
-    After, Key, MENU, MenuEntry, Walk, menu, menu_entry, menu_reaction, menu_reactions,
+use tgrs_gpui_ui::molecules::{
+    menu::{After, Key, MENU, MenuEntry, Walk, menu, menu_entry, menu_reaction, menu_reactions},
+    reaction_strip::{emoji_tile, menu_corner, more_tile, over_menu},
 };
+use tgrs_i18n::t;
 
 use crate::app::TelegramApp;
 
@@ -142,15 +144,23 @@ impl TelegramApp {
             let submenu = menu("submenu", entries).child(watch(&open.beside));
             Some(beside_entry(open.entries.get(at)?.get(), submenu))
         });
-        let reactions = vm.reactions.iter().enumerate().map(|(i, (emoji, action))| {
-            let action = action.clone();
-            menu_reaction(("reaction", i), emoji).on_click(cx.listener(
-                move |this, _, window, cx| {
-                    this.choose(action.clone(), window, cx);
-                },
-            ))
+        let strip = vm.more_reactions.as_ref().map(|more| {
+            let reactions = vm.reactions.iter().enumerate();
+            let tiles = reactions.map(|(i, (emoji, action))| {
+                Self::menu_choice(emoji_tile(("reaction", i), emoji), action, cx)
+            });
+            let says = t!("menu-more-reactions");
+            let arrow = more_tile("more-reactions", Icon::ExpandLight.path(), says);
+            let arrow = Self::menu_choice(arrow, more, cx);
+            tiles.chain([arrow]).collect::<Vec<_>>()
         });
-        let reactions = (!vm.reactions.is_empty()).then(|| menu_reactions(reactions));
+        let inside = strip.is_none() && !vm.reactions.is_empty();
+        let reactions = inside.then(|| {
+            let reactions = vm.reactions.iter().enumerate();
+            menu_reactions(reactions.map(|(i, (emoji, action))| {
+                Self::menu_choice(menu_reaction(("reaction", i), emoji), action, cx)
+            }))
+        });
         let entries = vm.items.iter().enumerate().map(|(i, item)| {
             let opens = !item.submenu.is_empty();
             let shown = entry(("entry", i), item, walk.entry == Some(i));
@@ -162,7 +172,12 @@ impl TelegramApp {
         let reactions = reactions.map(IntoElement::into_any_element);
         let entries: Vec<_> = reactions.into_iter().chain(entries).collect();
         let aside = open.beside.clone();
-        let shown = menu("menu", entries)
+        let shown = menu("menu", entries);
+        let (shown, corner) = match strip {
+            Some(tiles) => (over_menu(shown, tiles), menu_corner()),
+            None => (shown, Point::default()),
+        };
+        let shown = shown
             .track_focus(&open.focus)
             .key_context(MENU)
             .on_action(cx.listener(Self::menu_key))
@@ -176,10 +191,18 @@ impl TelegramApp {
         let place = anchored()
             .anchor(Anchor::TopLeft)
             .attach(open.at, Anchor::BottomLeft)
-            .offset(point(px(0.0), px(GAP)))
+            .offset(point(-corner.x, px(GAP) - corner.y))
             .snap_to_window_with_margin(px(MARGIN));
         let both = div().child(place.child(shown)).children(submenu);
         Some(deferred(both).priority(3).into_any_element())
+    }
+
+    /// `shown`, which does this `action` of the open menu.
+    fn menu_choice(shown: Stateful<Div>, action: &Action, cx: &Context<Self>) -> Stateful<Div> {
+        let action = action.clone();
+        shown.on_click(cx.listener(move |this, _, window, cx| {
+            this.choose(action.clone(), window, cx);
+        }))
     }
 
     /// `shown`, which does what `item` says; `pointed` says where the pointer is over it.

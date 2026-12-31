@@ -60,6 +60,32 @@ fn message_menu_uses_the_mouse_selection() {
 }
 
 #[test]
+fn reactions_over_the_menu_have_an_arrow_for_more() {
+    let mut h = Harness::new();
+    let menu = Action::OpenMenu(Menu::Message {
+        chat_id: CHAT_ALICE,
+        message_id: 1,
+    });
+    let more = t!("menu-more-reactions");
+    h.act(menu.clone());
+    let inside = h.session.menu_vm().unwrap();
+    assert!(inside.more_reactions.is_none() && labels(&inside).contains(&more));
+    h.session.config.menus.reactions = Reactions::Strip;
+    let strip = h.session.menu_vm().unwrap();
+    assert_eq!(strip.reactions.len(), STRIP_REACTIONS.len());
+    assert!(!labels(&strip).contains(&more));
+    assert_eq!(strip.items.len() + 1, inside.items.len());
+    let (emoji, react) = strip.reactions[1].clone();
+    let sent = h.act(react).commands;
+    let [BackendCommand::SetReaction { emoji: sent, .. }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(sent, emoji);
+    h.act(menu);
+    assert_eq!(h.act(strip.more_reactions.unwrap()).commands.len(), 1);
+}
+
+#[test]
 fn deleting_a_chat_asks_first() {
     let mut h = Harness::new();
     h.act(Action::OpenMenu(Menu::Chat {

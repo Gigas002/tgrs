@@ -13,7 +13,7 @@ use xilem::{
             WidgetPod,
         },
         imaging::Painter,
-        kurbo::{Affine, Axis, Point, Rect, Size, Stroke},
+        kurbo::{Affine, Axis, Circle, Insets, Point, Rect, Size, Stroke},
         layout::{LenReq, Length, SizeDef},
         properties::BoxShadow,
     },
@@ -37,6 +37,17 @@ const REACTION: f64 = 30.0;
 const REACTION_GAP: f64 = 4.0;
 /// The line under them, with the space over and under it.
 const LINE: f64 = 9.0;
+/// How large an emoji's letter is that fills a space 1 wide.
+const EMOJI: f64 = 0.84;
+/// How much larger one of a strip is under the pointer.
+const HOVERED: f64 = 1.24;
+/// How far the strip stands out at the left of the narrowest menu.
+const LEFT: f64 = 21.0;
+/// The circle behind the arrow for more, and the arrow.
+const MORE: [f64; 2] = [22.0, 24.0];
+/// The circles between the strip and the menu: their radius, how far their middle is from the
+/// right of the strip, and how far under it that is.
+const CIRCLES: [[f64; 3]; 2] = [[7.0, 32.0, 0.0], [3.5, 27.5, 12.0]];
 /// How far the shadow is seen.
 const SHADOW: f64 = 24.0;
 
@@ -205,6 +216,58 @@ impl Widget for EntryWidget {
     }
 }
 
+/// The reactions to choose from.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Reactions<'a> {
+    pub emoji: &'a [&'static str],
+    /// They are in a strip over the menu, with this SVG at its end.
+    pub more: Option<&'static str>,
+}
+
+/// What a strip of reactions looks like.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Strip {
+    height: f64,
+    tile: f64,
+    padding: f64,
+    /// How far it stands out at the right of the menu, and how far it is over it.
+    right: f64,
+    gap: f64,
+    fill: Color,
+    more: Color,
+}
+
+impl Strip {
+    fn new(theme: &Theme) -> Self {
+        let (palette, sizes) = (&theme.palette, &theme.spacing);
+        Self {
+            height: sizes.reactions_height,
+            tile: sizes.reactions_tile,
+            padding: sizes.reactions_padding,
+            right: sizes.reactions_right,
+            gap: sizes.reactions_gap,
+            fill: palette.reactions_bg,
+            more: palette.reactions_more_bg,
+        }
+    }
+
+    /// How wide it is with this `count` of tiles.
+    const fn width(&self, count: usize) -> f64 {
+        self.tile * count as f64 + self.padding * 2.0
+    }
+
+    fn paint(&self, painter: &mut Painter<'_>, place: Rect, shadow: Color) {
+        let shape = place.to_rounded_rect(place.height() / 2.0);
+        let shadow = BoxShadow::new(shadow, (0.0, 1.0)).blur(Length::px(3.0));
+        shadow.paint(painter, Affine::IDENTITY, shape);
+        painter.fill(shape, self.fill).draw();
+        for [radius, right, under] in CIRCLES {
+            let middle = (place.x1 - right, place.y1 + under);
+            painter.fill(Circle::new(middle, radius), self.fill).draw();
+        }
+    }
+}
+
 /// What the box of a menu looks like.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Look {
@@ -253,6 +316,8 @@ impl Look {
 pub(super) enum Spot {
     /// An emoji to react with.
     Reaction(usize),
+    /// The arrow for more of them.
+    More,
     /// An entry.
     Entry(usize),
 }
@@ -268,7 +333,10 @@ pub(super) enum Told {
 
 /// A menu, as large as it needs to be.
 pub(super) struct ListWidget {
+    /// The emoji, and the arrow after them in a strip.
     reactions: Vec<WidgetPod<dyn Widget>>,
+    /// They are in one.
+    strip: Option<Strip>,
     entries: Vec<WidgetPod<dyn Widget>>,
     look: Look,
     /// Where each of them is.
@@ -285,24 +353,33 @@ impl ListWidget {
     /// The menu with these `reactions` and `entries`, which have this `arrow` if they open one
     /// of their own; somebody is at the `reached` one.
     pub fn new(
-        reactions: &[&'static str],
+        reactions: Reactions<'_>,
         entries: &[MenuEntry],
         arrow: &'static str,
         theme: &Theme,
         reached: Option<usize>,
     ) -> Self {
-        let face = Face::new(None, (REACTION * 0.55) as f32, false);
-        let color = theme.palette.text_primary;
-        let reactions = reactions.iter().map(|emoji| {
-            let emoji = LineWidget::new(vec![Part::new(*emoji, color)], face);
+        let palette = &theme.palette;
+        let letter = match reactions.more {
+            Some(_) => theme.spacing.reactions_image * EMOJI,
+            None => REACTION * 0.55,
+        };
+        let face = Face::new(None, letter as f32, false);
+        let emoji = reactions.emoji.iter().map(|emoji| {
+            let emoji = LineWidget::new(vec![Part::new(*emoji, palette.text_primary)], face);
             NewWidget::new(emoji).erased().to_pod()
+        });
+        let more = reactions.more.map(|path| {
+            let arrow = DrawingWidget::new(colored(path, palette.reactions_more));
+            NewWidget::new(arrow).erased().to_pod()
         });
         let entries = entries.iter().map(|entry| {
             let entry = EntryWidget::new(entry, arrow, theme);
             NewWidget::new(entry).erased().to_pod()
         });
         Self {
-            reactions: reactions.collect(),
+            strip: reactions.more.map(|_| Strip::new(theme)),
+            reactions: emoji.chain(more).collect(),
             entries: entries.collect(),
             look: Look::new(theme),
             places: Vec::new(),
@@ -325,9 +402,36 @@ impl ListWidget {
         }
     }
 
-    /// How high the reactions are, with the line under them.
+    /// How far the menu is from the sides of all that is there.
+    pub fn around(&self) -> Insets {
+        self.strip.map_or(Insets::ZERO, |strip| {
+            Insets::new(LEFT, strip.height + strip.gap, strip.right, 0.0)
+        })
+    }
+
+    /// The space for a reaction that is `at` this place among those in a strip.
+    fn tile(&self, strip: Strip, at: usize, width: f64) -> Rect {
+        let left = width - strip.width(self.reactions.len()) + strip.padding;
+        let left = left + at as f64 * strip.tile;
+        let top = (strip.height - strip.tile) / 2.0;
+        Rect::from_origin_size((left, top), (strip.tile, strip.tile))
+    }
+
+    /// What is `at` this place is under the pointer, or not any more.
+    fn grow(&mut self, ctx: &mut impl Grows, spot: Option<Spot>, pointed: bool) {
+        let at = match spot {
+            Some(Spot::Reaction(at)) => at,
+            Some(Spot::More) => self.reactions.len() - 1,
+            _ => return,
+        };
+        if self.strip.is_some() {
+            ctx.grow(&mut self.reactions[at], if pointed { HOVERED } else { 1.0 });
+        }
+    }
+
+    /// How high the reactions are in the menu, with the line under them.
     const fn over(&self) -> f64 {
-        if self.reactions.is_empty() {
+        if self.reactions.is_empty() || self.strip.is_some() {
             0.0
         } else {
             REACTION + LINE
@@ -339,6 +443,27 @@ impl ListWidget {
         self.look.padding[0].max(REACTIONS)
     }
 }
+
+/// The contexts in which the pointer comes to a reaction, or leaves it.
+trait Grows {
+    /// `child` is as many times as large as it was made, around its middle.
+    fn grow(&mut self, child: &mut WidgetPod<dyn Widget>, times: f64);
+}
+
+macro_rules! grows {
+    ($($ctx:ident)*) => {$(
+        impl Grows for $ctx<'_> {
+            fn grow(&mut self, child: &mut WidgetPod<dyn Widget>, times: f64) {
+                self.mutate_child_later(child, move |mut child| {
+                    let middle = child.ctx.border_box().center();
+                    child.set_transform(Affine::scale_about(times, middle));
+                });
+            }
+        }
+    )*};
+}
+
+grows!(EventCtx UpdateCtx);
 
 impl Widget for ListWidget {
     type Action = Told;
@@ -353,7 +478,8 @@ impl Widget for ListWidget {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         if let Update::HoveredChanged(false) = event {
-            self.pointed = None;
+            let before = self.pointed.take();
+            self.grow(ctx, before, false);
             ctx.request_paint_only();
         }
     }
@@ -378,7 +504,9 @@ impl Widget for ListWidget {
                 if spot == self.pointed {
                     return;
                 }
-                self.pointed = spot;
+                let before = std::mem::replace(&mut self.pointed, spot);
+                self.grow(ctx, before, false);
+                self.grow(ctx, spot, true);
                 ctx.request_paint_only();
                 if let Some(Spot::Entry(at)) = spot {
                     ctx.submit_action::<Told>(Told::Pointed(at));
@@ -430,8 +558,14 @@ impl Widget for ListWidget {
         let whole = sizes.fold(Size::ZERO, |all, one| {
             Size::new(all.width.max(one.width), all.height + one.height)
         });
+        let around = self.around();
         Length::px(match axis {
-            Axis::Vertical => self.over() + whole.height + y * 2.0,
+            Axis::Vertical => around.y0 + self.over() + whole.height + y * 2.0,
+            Axis::Horizontal if let Some(strip) = self.strip => {
+                let least = strip.width(self.reactions.len());
+                let menu = (whole.width + x * 2.0).max(self.look.min_width);
+                least.max(around.x0 + menu + around.x1)
+            }
             Axis::Horizontal => {
                 let count = self.reactions.len() as f64;
                 let reactions = (count * (REACTION + REACTION_GAP) - REACTION_GAP).max(0.0);
@@ -445,24 +579,41 @@ impl Widget for ListWidget {
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         let [x, y] = self.look.padding;
         let inset = self.inset();
+        let around = self.around();
         self.places.clear();
-        for (at, emoji) in self.reactions.iter_mut().enumerate() {
-            let own = whole_size(ctx, emoji);
-            let own = ctx.compute_size(emoji, SizeDef::fixed(own), own.into());
-            ctx.run_layout(emoji, own);
-            let left = inset + at as f64 * (REACTION + REACTION_GAP);
-            let place = Rect::from_origin_size((left, y), (REACTION, REACTION));
-            let corner = place.center() - own.to_vec2() / 2.0;
-            ctx.place_child(emoji, corner);
-            self.places.push((Spot::Reaction(at), place));
+        for at in 0..self.reactions.len() {
+            let is_more = self.strip.is_some() && at + 1 == self.reactions.len();
+            let place = match self.strip {
+                Some(strip) => self.tile(strip, at, size.width),
+                None => {
+                    let left = inset + at as f64 * (REACTION + REACTION_GAP);
+                    Rect::from_origin_size((left, y), (REACTION, REACTION))
+                }
+            };
+            let child = &mut self.reactions[at];
+            let own = if is_more {
+                Size::new(MORE[1], MORE[1])
+            } else {
+                whole_size(ctx, child)
+            };
+            let own = ctx.compute_size(child, SizeDef::fixed(own), own.into());
+            ctx.run_layout(child, own);
+            ctx.place_child(child, place.center() - own.to_vec2() / 2.0);
+            let spot = if is_more {
+                Spot::More
+            } else {
+                Spot::Reaction(at)
+            };
+            self.places.push((spot, place));
         }
-        let mut top = y + self.over();
+        let mut top = around.y0 + y + self.over();
+        let menu = size.width - around.x0 - around.x1;
         for (at, entry) in self.entries.iter_mut().enumerate() {
             let height = whole_size(ctx, entry).height;
-            let own = Size::new(size.width - x * 2.0, height);
+            let own = Size::new(menu - x * 2.0, height);
             let own = ctx.compute_size(entry, SizeDef::fixed(own), own.into());
             ctx.run_layout(entry, own);
-            let place = Rect::from_origin_size((x, top), own);
+            let place = Rect::from_origin_size((around.x0 + x, top), own);
             ctx.place_child(entry, place.origin());
             self.places.push((Spot::Entry(at), place));
             top += height;
@@ -477,7 +628,14 @@ impl Widget for ListWidget {
         painter: &mut Painter<'_>,
     ) {
         let look = self.look;
-        let whole = ctx.border_box();
+        let all = ctx.border_box();
+        let around = self.around();
+        let whole = Rect::new(
+            all.x0 + around.x0,
+            all.y0 + around.y0,
+            all.x1 - around.x1,
+            all.y1,
+        );
         let shape = whole.to_rounded_rect(look.radius);
         let shadow = BoxShadow::new(look.shadow, (0.0, 4.0)).blur(Length::px(8.0));
         shadow.paint(painter, Affine::IDENTITY, shape);
@@ -485,14 +643,14 @@ impl Widget for ListWidget {
         for (spot, place) in &self.places {
             let (radius, color) = match spot {
                 Spot::Entry(at) if self.reached == Some(*at) => (look.entry_radius, look.reached),
-                Spot::Reaction(_) if self.pointed == Some(*spot) => {
+                Spot::Reaction(_) if self.strip.is_none() && self.pointed == Some(*spot) => {
                     (look.reaction_radius, look.pointed)
                 }
                 _ => continue,
             };
             painter.fill(place.to_rounded_rect(radius), color).draw();
         }
-        if !self.reactions.is_empty() {
+        if !self.reactions.is_empty() && self.strip.is_none() {
             let [x, y] = look.padding;
             let top = y + REACTION + (LINE - 1.0) / 2.0;
             let line = Rect::new(x, top, whole.width() - x, top + 1.0);
@@ -503,6 +661,16 @@ impl Widget for ListWidget {
             let middle = whole.inset(-width / 2.0);
             let around = middle.to_rounded_rect((look.radius - width / 2.0).max(0.0));
             painter.stroke(around, &Stroke::new(width), color).draw();
+        }
+        if let Some(strip) = self.strip {
+            let left = all.x1 - strip.width(self.reactions.len());
+            let place = Rect::new(left, all.y0, all.x1, all.y0 + strip.height);
+            strip.paint(painter, place, look.shadow);
+            let more = self.reactions.len() - 1;
+            let pointed = self.pointed == Some(Spot::More);
+            let radius = MORE[0] / 2.0 * if pointed { HOVERED } else { 1.0 };
+            let middle = self.tile(strip, more, all.width()).center();
+            painter.fill(Circle::new(middle, radius), strip.more).draw();
         }
     }
 

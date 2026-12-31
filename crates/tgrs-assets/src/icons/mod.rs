@@ -128,6 +128,8 @@ icons! {
     EmojiLight = "emoji_light",
     /// Opens something to choose from.
     Expand = "expand",
+    /// To show more, in thin lines.
+    ExpandLight = "expand_light",
     /// Show a password.
     Eye = "eye",
     /// Hide a password.

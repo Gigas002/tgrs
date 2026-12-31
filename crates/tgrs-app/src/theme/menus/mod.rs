@@ -12,6 +12,8 @@ pub struct Menus {
     pub main: Main,
     /// How a chat's sound is turned off in its menu.
     pub mute: Mute,
+    /// Where the reactions to choose from are in the menu of a message.
+    pub reactions: Reactions,
 }
 
 /// The main menu.
@@ -38,6 +40,19 @@ pub enum Mute {
 
 const MUTES: [(&str, Mute); 2] = [("apart", Mute::Apart), ("together", Mute::Together)];
 
+/// Where the reactions to choose from are in the menu of a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Reactions {
+    /// Over its entries.
+    #[default]
+    Inside,
+    /// On their own over the menu, with an arrow for more of them.
+    Strip,
+}
+
+const REACTIONS: [(&str, Reactions); 2] =
+    [("inside", Reactions::Inside), ("strip", Reactions::Strip)];
+
 impl Menus {
     /// Lays `[menus]` over these.
     pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
@@ -46,6 +61,10 @@ impl Menus {
             match name.as_str() {
                 "main" => self.main = reader.choice(&entry, value, &MAINS).unwrap_or(self.main),
                 "mute" => self.mute = reader.choice(&entry, value, &MUTES).unwrap_or(self.mute),
+                "reactions" => {
+                    let reactions = reader.choice(&entry, value, &REACTIONS);
+                    self.reactions = reactions.unwrap_or(self.reactions);
+                }
                 _ => reader.skip(&entry, "is unknown"),
             }
         }

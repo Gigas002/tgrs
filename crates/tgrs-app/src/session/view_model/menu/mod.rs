@@ -12,11 +12,14 @@ use tgrs_core::model::MuteDuration;
 
 use crate::{
     session::{Action, ChatOp, Menu, MessageOp, Session, text_selection::TextSelection},
-    theme::icons::shared,
+    theme::{icons::shared, menus::Reactions},
 };
 
 /// Reactions offered at the top of a message's menu.
 pub const QUICK_REACTIONS: [&str; 5] = ["👍", "❤️", "🔥", "🎉", "😂"];
+
+/// Those over it: the first ones of Telegram's.
+const STRIP_REACTIONS: [&str; 7] = ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"];
 
 /// An entry of the menu.
 #[derive(Debug, Clone)]
@@ -40,6 +43,9 @@ pub struct MenuItem {
 pub struct MenuVm {
     /// Quick reactions (messages only): `(emoji, action)`.
     pub reactions: Vec<(&'static str, Action)>,
+    /// They are over the menu, with an arrow at their end that does this; an entry does it
+    /// otherwise.
+    pub more_reactions: Option<Action>,
     /// The entries.
     pub items: Vec<MenuItem>,
 }
@@ -144,6 +150,7 @@ impl Session {
                 }
                 MenuVm {
                     reactions: Vec::new(),
+                    more_reactions: None,
                     items,
                 }
             }
@@ -233,6 +240,7 @@ impl Session {
         }
         MenuVm {
             reactions: Vec::new(),
+            more_reactions: None,
             items,
         }
     }
@@ -345,12 +353,15 @@ impl Session {
                 t!("menu-copy-message-link"),
                 op(MessageOp::CopyLink),
             ),
-            item(
+        ]);
+        let strip = self.config.menus.reactions == Reactions::Strip;
+        if !strip {
+            items.push(item(
                 Some(Icon::Emoji),
                 t!("menu-more-reactions"),
                 op(MessageOp::LoadReactions),
-            ),
-        ]);
+            ));
+        }
         if let Some(media) = msg.media() {
             items.push(item(
                 Some(Icon::Photo),
@@ -429,11 +440,17 @@ impl Session {
                 op(MessageOp::Delete(true)),
             ),
         ]);
+        let reactions = if strip {
+            STRIP_REACTIONS.as_slice()
+        } else {
+            QUICK_REACTIONS.as_slice()
+        };
         MenuVm {
-            reactions: QUICK_REACTIONS
+            reactions: reactions
                 .iter()
                 .map(|&e| (e, op(MessageOp::React(e.to_owned()))))
                 .collect(),
+            more_reactions: strip.then(|| op(MessageOp::LoadReactions)),
             items,
         }
     }

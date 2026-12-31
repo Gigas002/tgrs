@@ -396,6 +396,12 @@ palette! {
     check_mark = "check.mark",
     /// How many messages are selected, on a button.
     selection_count = "selectionBar.count",
+    /// Behind the reactions over a menu ([menus] reactions).
+    reactions_bg = "reactionStrip.bg",
+    /// Behind the arrow for more of them.
+    reactions_more_bg = "reactionStrip.moreBg",
+    /// That arrow.
+    reactions_more = "reactionStrip.more",
 }
 
 impl NightPalette {

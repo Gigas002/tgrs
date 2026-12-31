@@ -22,6 +22,7 @@ fn the_reached_entry_may_be_in_the_menu_beside() {
     let beside = vec![item("an hour", Vec::new()), item("forever", Vec::new())];
     let vm = MenuVm {
         reactions: Vec::new(),
+        more_reactions: None,
         items: vec![item("view", Vec::new()), item("mute", beside)],
     };
     let label = |entry, beside: Option<usize>| {

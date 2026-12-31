@@ -590,7 +590,7 @@ What M32 to M34 leave different and needs no feature tgrs doesn't have. As befor
 between the looks is an entry of `theme.toml`, in the three GUIs.
 
 - [x] 35.1 Albums: the tiles are laid out by the rules of Telegram Desktop.
-- [ ] 35.2 Reactions to choose from are in a strip over the message's menu.
+- [x] 35.2 Reactions to choose from are in a strip over the message's menu.
 - [ ] 35.3 A ring shows how much of a file or a picture is loaded.
 - [ ] 35.4 The time of a sticker or a large emoji is seen under the pointer only.
 - [ ] 35.5 The chat list shows up to three pictures of an album.

@@ -425,6 +425,18 @@ sizes! {
     selection_outer_radius = "selectionBar.outerRadius",
     /// What they say.
     selection_text = "selectionBar.textSize",
+    /// The strip of reactions over a menu.
+    reactions_height = "reactionStrip.height",
+    /// The space for each of them.
+    reactions_tile = "reactionStrip.tile",
+    /// Their emoji.
+    reactions_image = "reactionStrip.image",
+    /// At the sides of all of them.
+    reactions_padding = "reactionStrip.padding",
+    /// How far the strip stands out at the right of the menu.
+    reactions_right = "reactionStrip.right",
+    /// Between it and the menu.
+    reactions_gap = "reactionStrip.gap",
 }
 
 fn sizes() -> Sizes {

@@ -1,4 +1,3 @@
-#[cfg(feature = "timed-ttl")]
 use tgrs_app::bridge::BackendCommand;
 #[cfg(feature = "timed-ttl")]
 use xilem::masonry::core::keyboard::{Key, NamedKey};
@@ -58,6 +57,34 @@ fn a_press_beside_a_menu_closes_it() {
     window.clicks_at(Point::new(1000.0, 400.0));
     assert!(window.state.session.menu.is_none());
     assert!(window.place("View profile").is_none());
+}
+
+/// The numbers are those of Telegram Desktop's `reactStrip…`.
+#[test]
+fn the_reactions_are_in_a_strip_over_the_menu_of_a_message() {
+    let mut window = Window::with_chats();
+    window.theme_is("base = 'tdesktop'");
+    window.clicks("Alice");
+    let opens = |window: &mut Window| {
+        window.asks_for_menu_of("ok");
+        let [first, second] = ["👍", "👎"].map(|emoji| window.place(emoji).unwrap().center());
+        assert_eq!(second.x - first.x, 32.0);
+        (first, window.place("Reply").unwrap())
+    };
+    let (first, reply) = opens(&mut window);
+    // The middle of the strip is 29 over the menu, whose first entry is 5 lower
+    assert!((reply.center().y - first.y - (29.0 + 5.0 + 17.0)).abs() < 1.0);
+    window.has_no_backend();
+    window.clicks_at(first);
+    let asked = window.asked();
+    let reacts = |command: &BackendCommand| matches!(command, BackendCommand::SetReaction { emoji, .. } if emoji == "👍");
+    assert!(asked.iter().any(reacts), "{asked:?}");
+    // The arrow is after the last of the seven
+    let (first, _) = opens(&mut window);
+    window.clicks_at(first + (7.0 * 32.0, 0.0));
+    let asked = window.asked();
+    let more = |command: &BackendCommand| matches!(command, BackendCommand::LoadReactions { .. });
+    assert!(asked.iter().any(more), "{asked:?}");
 }
 
 #[cfg(feature = "timed-ttl")]

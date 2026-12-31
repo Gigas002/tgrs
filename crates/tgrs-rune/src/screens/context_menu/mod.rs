@@ -4,8 +4,10 @@
 use rune::{Align, El, Side, col, el, row};
 use tgrs_app::session::{Action, view_model::menu::MenuItem};
 use tgrs_assets::Icon;
+use tgrs_i18n::t;
 use tgrs_rune_ui::{
     atoms::button::{emoji_button, menu_arrow, menu_item},
+    molecules::reaction_strip::{emoji_tile, menu_corner, more_tile, over_menu},
     tokens::{Control, NightPalette as P, Size, Style},
 };
 
@@ -20,7 +22,18 @@ impl TelegramApp {
     pub(crate) fn context_menu(&self) -> Option<El> {
         let vm = self.session.menu_vm()?;
         let mut menu = entries("menu");
-        if !vm.reactions.is_empty() {
+        let strip = vm.more_reactions.map(|more| {
+            let reactions = vm.reactions.iter();
+            let tiles = reactions.map(|(emoji, action)| {
+                let tile = emoji_tile(emoji).key(*emoji);
+                tile.on_press(run(action.clone()))
+            });
+            let arrow = more_tile(Icon::ExpandLight.path(), t!("menu-more-reactions"));
+            let mut tiles: Vec<_> = tiles.collect();
+            tiles.push(arrow.key("more reactions").on_press(run(more)));
+            tiles
+        });
+        if strip.is_none() && !vm.reactions.is_empty() {
             let reactions = vm
                 .reactions
                 .into_iter()
@@ -54,11 +67,15 @@ impl TelegramApp {
         let menu = menu
             .child(col().focus_group().children(items))
             .children(submenu);
+        let (menu, [left, top]) = match strip {
+            Some(tiles) => (over_menu(menu, tiles), menu_corner()),
+            None => (menu, [0.0; 2]),
+        };
         let menu = match self.menu_at {
             // One that has no room under the pointer nor over it is moved into the window, which
             // Rune does only along the side that something is at
             [x, y, 0.0, 0.0] => el().pb(2.0 * GAP).child(menu).anchored_rect(
-                [x, y + GAP, 0.0, 0.0],
+                [x - left, y - top + GAP, 0.0, top],
                 Side::Right,
                 Align::Start,
                 0.0,

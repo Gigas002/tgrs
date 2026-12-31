@@ -168,6 +168,9 @@
 # "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
 # "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
 # "menu.icon" = "#00000000"                 # the icons in a menu; as the text if transparent
+# "reactionStrip.bg" = "#17212b"            # behind the reactions over a menu ([menus] reactions); surface.window unless set
+# "reactionStrip.moreBg" = "#232e3c"        # behind the arrow for more of them; surface.elevated unless set
+# "reactionStrip.more" = "#7f91a4"          # that arrow; text.secondary unless set
 # "option.text" = "#f5f5f5"                 # a line of the main menu, of Settings or of a profile; text.primary unless set
 # "option.icon" = "#7f91a4"                 # the icon before it; text.secondary unless set
 # "option.hint" = "#7f91a4"                 # what explains it; text.secondary unless set
@@ -338,6 +341,12 @@
 # "menu.entryRadius" = 8          # the corners of an entry under the pointer; radius.control unless set
 # "menu.iconSize" = 15            # the icons in a menu
 # "menu.iconGap" = 8              # between an icon and its text
+# "reactionStrip.height" = 40     # the strip of reactions over a menu
+# "reactionStrip.tile" = 32       # the space for each of them
+# "reactionStrip.image" = 26      # their emoji
+# "reactionStrip.padding" = 7     # at the sides of all of them
+# "reactionStrip.right" = 39      # how far the strip stands out at the right of the menu
+# "reactionStrip.gap" = 9         # between it and the menu
 # "drawer.width" = 440            # a box of settings, of a search and of what else opens over the window
 # "drawer.height" = 520           # its height; 0 for that of what is in it
 # "drawer.radius" = 12            # its corners
@@ -456,7 +465,8 @@
 # button_link, button_query, calendar, chat, check, check_double, check_double_light,
 # check_light, checkbox_off, checkbox_on, circle, clear, close, code, contacts, copy, delete,
 # devices, down, down_light, download, download_arrow, edit, edit_filled, emoji, emoji_light,
-# expand, eye, eye_off, file, file_filled, folder, folder_all, folder_all_filled, folder_archive,
+# expand, expand_light, eye, eye_off, file, file_filled, folder, folder_all, folder_all_filled,
+# folder_archive,
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
 # folder_unread_filled, forward, gif, globe, heart_light, info, jump, keyboard, leave, link,
@@ -663,6 +673,9 @@
 # Turning a chat's sound off: apart (an entry for good and one for a while) or together (one
 # entry that opens a menu with both).
 # mute = "apart"
+# The reactions to choose from in the menu of a message: inside, over its entries, or strip, on
+# their own over the menu, with an arrow for more in place of an entry.
+# reactions = "inside"
 
 # The panels. side is left or right for folders, chats and info, and top or bottom for the
 # others, which are over or under the messages; status is over or under everything. Of the

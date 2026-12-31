@@ -2,10 +2,10 @@
 # own entries. It holds nothing but entries any theme.toml can have; see examples/theme.toml.
 
 [colors]
+"accent.buttonHover" = "#3476ab"      # activeButtonBgOver
 "answerButton.bg" = "#242f3d"          # botKbBg
 "answerButton.hoverBg" = "#2d3a49"     # botKbDownBg
 "answerButton.text" = "#e9e9e9"        # botKbColor
-"accent.buttonHover" = "#3476ab"      # activeButtonBgOver
 "avatar.1" = "#ff845e"                # historyPeer1UserpicBg
 "avatar.2" = "#9ad164"                # historyPeer2UserpicBg
 "avatar.3" = "#e5ca77"                # historyPeer3UserpicBg
@@ -94,6 +94,9 @@
 "reaction.outBg" = "#4c9ce22e"        # msgFileOutBg, 18 %
 "reaction.outChosen" = "#4c9ce2"      # msgFileOutBg
 "reaction.outText" = "#90caff"        # msgOutServiceFg
+"reactionStrip.bg" = "#17212b"        # emojiPanBg
+"reactionStrip.more" = "#708499"      # windowSubTextFg
+"reactionStrip.moreBg" = "#24303d"    # windowBgRipple
 "service.text" = "#ffffff"            # msgServiceFg
 "signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
 "signIn.text" = "#72879b"             # introDescriptionFg
@@ -344,6 +347,7 @@ archive = "row"                       # Data::Folder
 [menus]
 main = "drawer"                       # Window::MainMenu
 mute = "together"                     # MuteMenu::FillMuteMenu
+reactions = "strip"                   # HistoryView::Reactions::AttachSelectorToMenu
 
 [controls.bubble_out]
 foreground = "#e4ecf2"                # historyTextOutFg

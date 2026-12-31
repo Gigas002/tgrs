@@ -26,11 +26,13 @@ pub(super) fn context_menu(state: &AppState) -> Option<Any> {
     let vm = state.session.menu_vm()?;
     let shown = Menu {
         reactions: vm.reactions.iter().map(|(emoji, _)| *emoji).collect(),
+        more: vm.more_reactions.as_ref().map(|_| Icon::ExpandLight.path()),
         entries: vm.items.iter().map(entry).collect(),
         arrow: Icon::Submenu.path(),
     };
     let chosen = move |event| match event {
         MenuEvent::Reaction(at) => Some(vm.reactions.get(at)?.1.clone()),
+        MenuEvent::MoreReactions => vm.more_reactions.clone(),
         MenuEvent::Entry(at, beside) => {
             let item = vm.items.get(at)?;
             let item = beside.map_or(Some(item), |at| item.submenu.get(at))?;

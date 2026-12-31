@@ -25,7 +25,7 @@ use crate::{arrange::whole_size, focus::FocusRequest, tokens::Theme};
 mod list;
 mod walk;
 
-use list::{ListWidget, Spot, Told};
+use list::{ListWidget, Reactions, Spot, Told};
 use walk::{After, Key, Walk};
 
 #[cfg(test)]
@@ -54,6 +54,8 @@ pub struct MenuEntry {
 pub struct Menu {
     /// Emoji to react with, over the entries.
     pub reactions: Vec<&'static str>,
+    /// Those are in a strip on their own over the menu, with this SVG at its end for more.
+    pub more: Option<&'static str>,
     /// Its entries.
     pub entries: Vec<MenuEntry>,
     /// The SVG of the arrow of an entry with a menu of its own.
@@ -65,6 +67,8 @@ pub struct Menu {
 pub enum MenuEvent {
     /// The reaction at this place.
     Reaction(usize),
+    /// More of them.
+    MoreReactions,
     /// The entry at the first place, or that at the second in its own menu.
     Entry(usize, Option<usize>),
     /// To close it.
@@ -137,14 +141,19 @@ shows!(ActionCtx EventCtx);
 
 impl MenuWidget {
     fn new(menu: Menu, at: Rect, theme: Theme, walk: Walk) -> Self {
-        let list = |reactions: &[_], entries: &[_], reached| {
+        let list = |reactions, entries: &[_], reached| {
             let list = ListWidget::new(reactions, entries, menu.arrow, &theme, reached);
             NewWidget::new(list).to_pod()
         };
         let open = walk.entry.filter(|_| walk.open);
         let open = open.and_then(|at| Some((at, menu.entries.get(at)?)));
-        let beside = open.map(|(at, entry)| (at, list(&[], &entry.submenu, walk.beside)));
-        let list = list(&menu.reactions, &menu.entries, walk.entry);
+        let beside =
+            open.map(|(at, entry)| (at, list(Reactions::default(), &entry.submenu, walk.beside)));
+        let reactions = Reactions {
+            emoji: &menu.reactions,
+            more: menu.more,
+        };
+        let list = list(reactions, &menu.entries, walk.entry);
         Self {
             menu,
             at,
@@ -176,7 +185,8 @@ impl MenuWidget {
         }
         self.beside = open.map(|at| {
             let entries = &self.menu.entries[at].submenu;
-            let list = ListWidget::new(&[], entries, self.menu.arrow, &self.theme, walk.beside);
+            let (none, arrow) = (Reactions::default(), self.menu.arrow);
+            let list = ListWidget::new(none, entries, arrow, &self.theme, walk.beside);
             (at, NewWidget::new(list).to_pod())
         });
         ctx.lists_changed();
@@ -299,6 +309,7 @@ impl Widget for MenuWidget {
                 None
             }
             Told::Pressed(Spot::Reaction(at)) => Some(MenuEvent::Reaction(at)),
+            Told::Pressed(Spot::More) => Some(MenuEvent::MoreReactions),
             Told::Pressed(Spot::Entry(at)) if is_beside => self
                 .walk
                 .entry
@@ -329,7 +340,10 @@ impl Widget for MenuWidget {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, window: Size) {
-        let at = self.at;
+        // The menu itself is there, whatever is around it
+        let around = ctx.get_raw(&mut self.list).0.around();
+        let mut at = self.at - Vec2::new(around.x0, 0.0);
+        at.y1 -= around.y0;
         let corner = put(ctx, &mut self.list, |size| under(at, size, window));
         let entry = self.walk.entry;
         let entry = entry.and_then(|at| ctx.get_raw(&mut self.list).0.place_of(at));

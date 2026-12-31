@@ -1,6 +1,4 @@
-#[cfg(feature = "timed-ttl")]
 use tgrs_app::bridge::BackendCommand;
-
 use tgrs_core::model::{Media, MediaKind, MessageEntry, TdMessageSender};
 
 use crate::app::test_support::DemoApp;
@@ -17,6 +15,41 @@ fn a_theme_measures_the_menus() {
     assert_eq!(app.rect_of("entry 0"), entry(0.0));
     assert_eq!(app.rect_of("entry 3"), entry(3.0));
     assert_eq!(app.rect("View profile")[0], x + 54.0);
+}
+
+/// The numbers are those of `reactStrip…` and `AdjustMenuGeometryForSelector`.
+#[test]
+fn the_reactions_are_in_a_strip_over_the_menu_of_a_message() {
+    let sender = TdMessageSender::User(101);
+    let message = MessageEntry::plain(90, sender, "Hello", 1_797_314_300);
+    let mut app = DemoApp::showing("base = 'tdesktop'", vec![message.clone()]);
+    let at = |app: &DemoApp| {
+        let [x, y, _, height] = app.rect_of("message90");
+        (x + 40.0, y + height / 2.0)
+    };
+    app.right_click_at(at(&app));
+    let menu = app.rect_of("menu");
+    let strip = app.rect_of("reactions");
+    // Seven of them and the arrow, with reactStripSkip at the sides
+    assert_eq!((strip[2], strip[3]), (8.0 * 32.0 + 14.0, 40.0));
+    // reactStripExtend
+    assert_eq!(strip[1], menu[1] - 49.0);
+    assert_eq!(strip[0] + strip[2], menu[0] + menu[2] + 39.0);
+    assert!(menu[2] >= strip[2] - 60.0 && strip[0] >= menu[0] - 21.0);
+    assert_eq!(app.rect_of("👎")[0], strip[0] + 7.0 + 32.0);
+    app.sent();
+    let [x, y, width, height] = app.rect_of("👎");
+    app.click_at((x + width / 2.0, y + height / 2.0));
+    let asked = app.sent();
+    let reacts = |command: &BackendCommand| matches!(command, BackendCommand::SetReaction { emoji, add: true, .. } if emoji == "👎");
+    assert!(asked.iter().any(reacts), "{asked:?}");
+    // They are in the menu otherwise
+    let theme = "base = 'tdesktop'\nmenus.reactions = 'inside'";
+    let mut app = DemoApp::showing(theme, vec![message]);
+    app.right_click_at(at(&app));
+    let [_, top, _, height] = app.rect_of("menu");
+    let [_, y, ..] = app.rect_of("🎉");
+    assert!((top..top + height).contains(&y));
 }
 
 /// Regression: a menu too high for the room under the pointer and that over it went on under

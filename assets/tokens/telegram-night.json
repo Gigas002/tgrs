@@ -247,6 +247,11 @@
     },
     "selectionBar": {
       "count": { "$type": "color", "$value": "#9abfe7", "$description": "how many messages are selected, on a button with [chat] selection_bar = \"filled\"" }
+    },
+    "reactionStrip": {
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "behind the reactions over a menu ([menus] reactions)" },
+      "moreBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind the arrow for more of them" },
+      "more": { "$type": "color", "$value": "{color.text.secondary}", "$description": "that arrow" }
     }
   },
   "dimension": {
@@ -517,6 +522,14 @@
       "radius": { "$type": "dimension", "$value": "4px", "$description": "the corners of those" },
       "outerRadius": { "$type": "dimension", "$value": "8px", "$description": "the corners at the sides of all of them" },
       "textSize": { "$type": "dimension", "$value": "{dimension.text.body}", "$description": "what they say" }
+    },
+    "reactionStrip": {
+      "height": { "$type": "dimension", "$value": "40px", "$description": "the strip of reactions over a menu" },
+      "tile": { "$type": "dimension", "$value": "32px", "$description": "the space for each of them" },
+      "image": { "$type": "dimension", "$value": "26px", "$description": "their emoji" },
+      "padding": { "$type": "dimension", "$value": "7px", "$description": "at the sides of all of them" },
+      "right": { "$type": "dimension", "$value": "39px", "$description": "how far the strip stands out at the right of the menu" },
+      "gap": { "$type": "dimension", "$value": "9px", "$description": "between it and the menu" }
     }
   }
 }
