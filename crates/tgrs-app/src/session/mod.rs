@@ -26,6 +26,7 @@ pub mod view_model;
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -34,7 +35,7 @@ use tgrs_client::{SendAs, store::Store};
 #[cfg(feature = "timed-ttl")]
 use tgrs_core::model::MuteDuration;
 use tgrs_core::model::{
-    ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
+    ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaFile, MessageEntry, ProfileField,
     SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
     format_short_timestamp_at, format_timestamp_at, one_line, parse_username, time_in_zone,
 };
@@ -72,14 +73,6 @@ use crate::{
     },
 };
 
-/// A file that a message is shown with.
-struct Preview {
-    id: i32,
-    path: String,
-    /// It is a GIF.
-    moves: bool,
-}
-
 /// How many chats' avatars are fetched for the top of the list.
 const AVATARS: usize = 32;
 /// How many chats' avatars are fetched in low-memory mode.
@@ -89,8 +82,8 @@ const AVATARS_LOW_MEMORY: usize = 16;
 const PREVIEW_WINDOW: usize = 24;
 /// How many in low-memory mode.
 const PREVIEW_WINDOW_LOW_MEMORY: usize = 12;
-/// Animations up to this size are fetched without being asked.
-const ANIMATION_MAX_BYTES: i64 = 4 * 1024 * 1024;
+/// GIFs and stickers that move are fetched without being asked up to this size.
+const MOVING_MAX_BYTES: i64 = 4 * 1024 * 1024;
 /// Known media files kept across a chat switch before the rest are forgotten.
 const MAX_FILES: usize = 128;
 /// The same in low-memory mode.
@@ -1141,7 +1134,7 @@ impl Session {
         messages
             .find(|msg| {
                 let files = self.previews_of(msg);
-                files.iter().any(|file| !self.media.is_requested(file.id))
+                files.iter().any(|(id, _)| !self.media.is_requested(*id))
             })
             .map(MessageEntry::id)
     }
@@ -2677,47 +2670,52 @@ impl Session {
         }
     }
 
-    /// The files `msg` is shown with that may be loaded without being asked.
-    fn previews_of(&self, msg: &MessageEntry) -> Vec<Preview> {
+    /// The files `msg` is shown with that may be loaded without being asked: their numbers and
+    /// where they are.
+    fn previews_of(&self, msg: &MessageEntry) -> Vec<(i32, String)> {
         let mut files = Vec::new();
         if self.config.no_pictures || !self.config.media.auto_download_previews {
             return files;
         }
-        let mut want = |id, path: &str, moves| {
-            let path = path.to_owned();
-            files.push(Preview { id, path, moves });
-        };
+        let mut want = |id, path: &str| files.push((id, path.to_owned()));
         let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
         let preview = msg.media().and_then(|m| m.inline_preview());
         for file in thumb.into_iter().chain(preview) {
             if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
-                want(file.id, &file.local_path, false);
+                want(file.id, &file.local_path);
             }
         }
         if msg.sender_id() != self.store.me()
             && let Some(photo) = self.store.sender_photo(msg.sender())
         {
-            want(photo.id, &photo.local_path, false);
+            want(photo.id, &photo.local_path);
         }
         if let Some(media) = msg.media()
-            && !self.config.low_memory
-            && media.kind == MediaKind::Animation
-            && (media.file.downloaded_path().is_some() || media.file.size <= ANIMATION_MAX_BYTES)
+            && media.moves()
+            && self.may_move(&media.file)
         {
-            want(media.file.id, &media.file.local_path, true);
+            want(media.file.id, &media.file.local_path);
         }
         files
+    }
+
+    /// Whether `file`, a sticker or GIF that moves, is played by itself.
+    fn may_move(&self, file: &MediaFile) -> bool {
+        let is_small = file.downloaded_path().is_some() || file.size <= MOVING_MAX_BYTES;
+        self.config.media.autoplay && is_small
+    }
+
+    /// The file to play in place of a still picture, once it is there.
+    fn moving(&self, file: Option<&MediaFile>) -> Option<PathBuf> {
+        let file = file.filter(|_| self.config.media.autoplay)?;
+        self.media.path(file.id).cloned()
     }
 
     fn request_previews(&mut self, messages: Range<usize>, fx: &mut Effects) {
         let messages = &self.timeline.messages[messages];
         let files: Vec<_> = messages.iter().map(|msg| self.previews_of(msg)).collect();
-        for Preview { id, path, moves } in files.into_iter().flatten() {
-            if !moves {
-                self.want_file(id, path, fx);
-            } else if self.media.request(id) {
-                fx.send(BackendCommand::EnsureAnimationReady { file_id: id, path });
-            }
+        for (id, path) in files.into_iter().flatten() {
+            self.want_file(id, path, fx);
         }
     }
 
@@ -2728,7 +2726,10 @@ impl Session {
         let results = response.into_iter().flat_map(|response| &response.results);
         let files: Vec<_> = results
             .take(GRID_RESULTS)
-            .filter_map(|result| result.preview.as_ref())
+            .flat_map(|result| {
+                let moving = result.animation.as_ref().filter(|file| self.may_move(file));
+                result.preview.iter().chain(moving)
+            })
             .map(|file| (file.id, file.local_path.clone()))
             .collect();
         for (file_id, path) in files {
@@ -2746,7 +2747,11 @@ impl Session {
         let wanted: Vec<_> = set
             .stickers
             .iter()
-            .filter_map(|s| s.preview.as_ref().or(s.preview_fallback.as_ref()))
+            .flat_map(|s| {
+                let still = s.preview.as_ref().or(s.preview_fallback.as_ref());
+                let moving = s.moving.as_ref().filter(|file| self.may_move(file));
+                still.into_iter().chain(moving)
+            })
             .map(|p| (p.id, p.local_path.clone()))
             .collect();
         for (file_id, path) in wanted {

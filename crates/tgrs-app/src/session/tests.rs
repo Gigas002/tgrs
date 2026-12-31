@@ -875,6 +875,104 @@ fn pictures_of_older_messages_are_loaded_when_they_are_seen() {
 }
 
 #[test]
+fn stickers_and_gifs_that_move_are_loaded_and_played() {
+    let mut h = Harness::new();
+    let file = |id, size| MediaFile {
+        id,
+        size,
+        ..MediaFile::default()
+    };
+    let me = TdMessageSender::User(h.session.store.me());
+    // Each file is ten more than the still picture of it
+    let sent = |id: i32, kind, mime_type: &str, size| {
+        let media = Media {
+            kind,
+            mime_type: mime_type.to_owned(),
+            file: file(id + 10, size),
+            preview: Some(file(id, 100)),
+            ..Media::default()
+        };
+        MessageEntry::with_media(i64::from(id), me, media, 1_797_314_000)
+    };
+    let (sticker, gif) = (MediaKind::Sticker, MediaKind::Animation);
+    let messages = [
+        sent(1001, sticker, "application/x-tgsticker", 9_000),
+        sent(1002, sticker, "video/webm", 90_000),
+        sent(1003, sticker, "image/webp", 9_000),
+        sent(1004, gif, "video/mp4", 900_000),
+        sent(1005, gif, "video/mp4", 90_000_000),
+        sent(1006, MediaKind::VideoNote, "video/mp4", 900_000),
+    ];
+    h.session
+        .store
+        .open_chat_messages()
+        .insert_messages(messages.clone());
+    h.session.config.media.autoplay = true;
+    let updated = || {
+        Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        })
+    };
+    let expected = [1001, 1011, 1002, 1012, 1003, 1004, 1014, 1005, 1006];
+    assert_eq!(wanted(&h.act(updated())), expected);
+    for file_id in expected {
+        let path = PathBuf::from(file_id.to_string());
+        h.act(Action::Backend(BackendEvent::FileReady { file_id, path }));
+    }
+    let played = |h: &Harness| {
+        let shown = messages.iter().filter_map(|msg| {
+            let vm = h.session.message_vm(msg, false, true, true);
+            let media = vm.media.unwrap();
+            let still = msg.media().unwrap().preview.as_ref().unwrap().id;
+            assert_eq!(media.image, Some(PathBuf::from(still.to_string())));
+            media.moving
+        });
+        shown.collect::<Vec<_>>()
+    };
+    assert_eq!(played(&h), ["1011", "1012", "1014"].map(PathBuf::from));
+    h.session.config.media.autoplay = false;
+    assert!(played(&h).is_empty());
+}
+
+#[test]
+fn stickers_to_choose_from_move_too() {
+    let mut h = Harness::new();
+    h.session.config.media.autoplay = true;
+    let file = |id| {
+        Some(MediaFile {
+            id,
+            ..MediaFile::default()
+        })
+    };
+    h.act(Action::TogglePicker);
+    let set = StickerSetEntry {
+        id: 7,
+        title: "Cats".to_owned(),
+        size: 1,
+        stickers: vec![StickerEntry {
+            preview: file(80),
+            moving: file(90),
+            ..StickerEntry::default()
+        }],
+    };
+    let mut only_name = set.clone();
+    only_name.stickers.clear();
+    h.act(Action::Backend(BackendEvent::StickerSetsLoaded(vec![
+        only_name,
+    ])));
+    let fx = h.act(Action::Backend(BackendEvent::StickerSetLoaded(set)));
+    assert_eq!(wanted(&fx), [80, 90]);
+    let path = PathBuf::from("cat.tgs");
+    h.act(Action::Backend(BackendEvent::FileReady {
+        file_id: 90,
+        path: path.clone(),
+    }));
+    let picker = h.session.composer_vm().picker.unwrap();
+    assert_eq!(picker.stickers[0].moving, Some(path));
+}
+
+#[test]
 fn a_status_goes_away() {
     let mut h = Harness::new();
     assert_eq!(h.session.next_change(), None);

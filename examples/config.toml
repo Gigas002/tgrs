@@ -17,8 +17,9 @@
 #             once; the built-in explorer when there's no portal (TUI);
 #   builtin - the file explorer inside tgrs (TUI).
 # file_chooser = "system"
-# Lower RAM usage across all frontends: disables TDLib's message database and
-# automatic preview downloads unless explicitly enabled, and shrinks media caches.
+# Lower RAM usage across all frontends: disables TDLib's message database,
+# automatic preview downloads and stickers that move unless explicitly enabled,
+# and shrinks media caches.
 # low_memory = false
 # Send messages with Ctrl+Enter instead of Enter (Enter inserts a newline).
 # send_with_ctrl_enter = false
@@ -135,6 +136,10 @@
 # auto_download_previews = true
 # Previews bigger than this (in MiB) aren't loaded automatically; 0 for no limit.
 # max_preview_size_mb = 0
+# Stickers and GIFs move by themselves while the window is active; false for
+# still pictures. Video stickers and most GIFs need the program ffmpeg to be
+# installed. The terminal frontend always shows still pictures.
+# autoplay = true
 # At startup, trim the downloaded file cache to this size (in MiB); 0 keeps it all.
 # cache_max_size_mb = 0
 # At startup, delete cached files not used for this many days; 0 keeps them.

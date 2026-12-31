@@ -18,6 +18,8 @@ pub struct StickerEntry {
     pub preview: Option<MediaFile>,
     /// The WEBP sticker itself, used when its thumbnail cannot be decoded.
     pub preview_fallback: Option<MediaFile>,
+    /// The sticker itself, if it is animated or a video.
+    pub moving: Option<MediaFile>,
 }
 
 /// A set of stickers, or the recently sent ones.

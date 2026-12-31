@@ -18,6 +18,7 @@ default = [
     "keychain",
     "media-preview",
     "notifications",
+    "playback",
     "scheduled-messages",
     "sponsored-messages",
     "sqlite",
@@ -28,6 +29,7 @@ keychain = ["tgrs-app/keychain"]
 media-preview = ["tgrs-app/media-preview"]
 jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
+playback = ["tgrs-app/playback"]
 sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-messages"]
 tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
 grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]

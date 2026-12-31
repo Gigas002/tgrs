@@ -659,8 +659,7 @@ pub async fn run_demo_backend(
                     timeline: true,
                 });
             }
-            BackendCommand::EnsureFileDownloaded { file_id, .. }
-            | BackendCommand::EnsureAnimationReady { file_id, .. } => {
+            BackendCommand::EnsureFileDownloaded { file_id, .. } => {
                 let _ = ev_tx.send(BackendEvent::FileFailed {
                     file_id,
                     message: "the demo has no files".to_owned(),
@@ -799,8 +798,7 @@ fn demo_sticker_set() -> StickerSetEntry {
                 width: 512,
                 height: 512,
                 emoji: (*e).to_owned(),
-                preview: None,
-                preview_fallback: None,
+                ..StickerEntry::default()
             })
             .collect(),
         size: emojis.len(),

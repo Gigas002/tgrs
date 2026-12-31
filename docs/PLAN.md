@@ -577,8 +577,8 @@ autoplay = true          # stickers and GIFs move by themselves; false for still
 | `.webm` (video) and GIFs, which are MP4 | the installed program `ffmpeg`, frame by frame through a pipe | the still picture |
 | `.webp`, `.gif` | the crate `image` | |
 
-- [ ] 34.1 `tgrs-lottie`: a sticker's frames, compared with the engine of Telegram Desktop.
-- [ ] 34.2 The player in `tgrs-app`, and `[media] autoplay`.
+- [x] 34.1 `tgrs-lottie`: a sticker's frames, compared with the engine of Telegram Desktop.
+- [x] 34.2 The player in `tgrs-app`, and `[media] autoplay`.
 - [ ] 34.3 Stickers and GIFs move in Rune: in the chat and in the panel to choose them from.
 - [ ] 34.4 The same in GPUI.
 - [ ] 34.5 The same in Xilem.

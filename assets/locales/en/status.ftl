@@ -91,7 +91,6 @@ history-chat = Chat #{ $id }
 
 media-cant-pause = Can't pause: { $error }
 media-cant-cancel = Can't cancel: { $error }
-media-it-cant-be-converted = it can't be converted
 media-copied-to-clipboard = Copied to clipboard
 media-image-copied = Image copied to clipboard
 media-cant-show-in-folder = Can't reveal in folder: { $error }

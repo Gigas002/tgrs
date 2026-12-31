@@ -72,8 +72,11 @@ pub struct ReplyVm {
 pub struct MediaVm {
     /// What it is.
     pub kind: MediaKind,
-    /// The downloaded preview (or the animation itself) to draw.
+    /// The downloaded preview to draw.
     pub image: Option<PathBuf>,
+    /// The downloaded sticker or GIF, to be played in its place, if it is one that moves and
+    /// the user wants that.
+    pub moving: Option<PathBuf>,
     /// The base64 JPEG minithumbnail to draw while the preview isn't there.
     pub minithumbnail: Option<String>,
     /// The box to draw the picture in, in logical pixels.
@@ -562,15 +565,11 @@ impl Session {
         msg.media().map(|m| {
             let is_sticker = m.kind == MediaKind::Sticker;
             let is_animation = m.kind == MediaKind::Animation;
-            let image = is_animation
-                .then(|| self.media.path(m.file.id).cloned())
-                .flatten()
-                .or_else(|| {
-                    m.inline_preview()
-                        .and_then(|p| self.media.path(p.id).cloned())
-                });
+            let preview = m.inline_preview();
+            let image = preview.and_then(|p| self.media.path(p.id).cloned());
+            let moving = self.moving(m.moves().then_some(&m.file));
             let minithumbnail = m.minithumbnail.clone();
-            let has_visual = image.is_some() || minithumbnail.is_some();
+            let has_visual = image.is_some() || minithumbnail.is_some() || moving.is_some();
             let shows_picture =
                 has_visual && (is_sticker || is_animation || m.kind == MediaKind::Photo);
             let look = self.config.media_look();
@@ -580,6 +579,7 @@ impl Session {
             MediaVm {
                 kind: m.kind,
                 image,
+                moving,
                 minithumbnail,
                 size: media_box(m.width, m.height, is_sticker, self.config.media_max_width),
                 pixels: (m.width, m.height),

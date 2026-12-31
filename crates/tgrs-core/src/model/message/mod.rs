@@ -415,6 +415,18 @@ impl Media {
         self.thumbnail.as_ref().or(self.preview.as_ref())
     }
 
+    /// Whether its file is one that moves by itself in the chat: a GIF, or a sticker that is
+    /// animated or a video.
+    pub fn moves(&self) -> bool {
+        match self.kind {
+            MediaKind::Animation => true,
+            MediaKind::Sticker => ["application/x-tgsticker", "video/webm"]
+                .iter()
+                .any(|moving| self.mime_type.eq_ignore_ascii_case(moving)),
+            _ => false,
+        }
+    }
+
     /// A file name to save the media under: the original name, else one
     /// derived from the kind, file id and MIME type.
     pub fn suggested_file_name(&self) -> String {

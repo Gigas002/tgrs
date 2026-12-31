@@ -6118,6 +6118,7 @@ fn sticker_entry_from_doc(
         emoji,
         preview,
         preview_fallback,
+        moving: media.moves().then_some(media.file),
     }
 }
 

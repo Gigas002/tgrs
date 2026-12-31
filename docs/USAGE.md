@@ -245,6 +245,7 @@ The `[media]` section of `config.toml` sets what's downloaded on its own:
 [media]
 auto_download_previews = true  # load chat previews without being asked
 max_preview_size_mb = 0        # skip bigger previews; 0 for no limit
+autoplay = true                # stickers and GIFs move by themselves in the graphical frontends
 cache_max_size_mb = 0          # trim the cache to this size at startup; 0 keeps it
 cache_max_age_days = 0         # delete files unused this long at startup; 0 keeps them
 ```

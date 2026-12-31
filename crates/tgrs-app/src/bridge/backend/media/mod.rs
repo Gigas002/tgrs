@@ -3,7 +3,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
+    sync::atomic::Ordering,
 };
 use tgrs_i18n::t;
 
@@ -62,15 +62,6 @@ impl Backend {
             }
             BackendCommand::EnsureFileDownloaded { file_id, path } => {
                 let file = self.local_file(file_id, path).await;
-                self.file_ready(file_id, file);
-            }
-            BackendCommand::EnsureAnimationReady { file_id, path } => {
-                let file = match self.local_file(file_id, path).await {
-                    Ok(path) => playable_animation(file_id, path)
-                        .await
-                        .ok_or_else(|| t!("media-it-cant-be-converted").to_owned()),
-                    Err(e) => Err(e),
-                };
                 self.file_ready(file_id, file);
             }
             BackendCommand::CopyText(text) => {
@@ -301,130 +292,4 @@ impl Backend {
             Err(e) => self.error(t!("media-cant-pick-files", error = e.to_string())),
         }
     }
-}
-
-/// `src` if toolkits can play it as it is, else converted to an animated WebP.
-async fn playable_animation(file_id: i32, src: PathBuf) -> Option<PathBuf> {
-    let native = src
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("gif") || e.eq_ignore_ascii_case("webp"));
-    if native {
-        Some(src)
-    } else {
-        transcode_animation_to_webp(file_id, src).await
-    }
-}
-
-fn gif_cache_dir() -> PathBuf {
-    match crate::platform::dirs::cache_home(&|name: &str| std::env::var_os(name)) {
-        Some(cache) => cache.join("tgrs").join("gifs"),
-        None => std::env::temp_dir().join("tgrs-gifs"),
-    }
-}
-
-/// Maximum number of transcoded animated WebP files retained in the GIF cache.
-const MAX_GIF_CACHE_FILES: usize = 128;
-/// Upper bound on a single `ffmpeg` transcode before it is terminated.
-const FFMPEG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Evicts oldest `.webp` files in `cache_dir` beyond [`MAX_GIF_CACHE_FILES`].
-fn prune_gif_cache(cache_dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(cache_dir) else {
-        return;
-    };
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("webp"))
-        .filter_map(|p| {
-            let modified = std::fs::metadata(&p).ok()?.modified().ok()?;
-            Some((modified, p))
-        })
-        .collect();
-    if files.len() <= MAX_GIF_CACHE_FILES {
-        return;
-    }
-    files.sort_by_key(|(modified, _)| *modified);
-    let excess = files.len() - MAX_GIF_CACHE_FILES;
-    for (_, path) in files.into_iter().take(excess) {
-        let _ = std::fs::remove_file(path);
-    }
-}
-
-/// Transcodes a Telegram MP4/WebM animation ("GIF") into a cached animated WebP
-/// so a GUI can play it frame by frame.
-async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathBuf> {
-    static SEM: std::sync::OnceLock<Arc<tokio::sync::Semaphore>> = std::sync::OnceLock::new();
-    let cache_dir = gif_cache_dir();
-    let dst = cache_dir.join(format!("{file_id}.webp"));
-    if dst.is_file() {
-        return Some(dst);
-    }
-    let sem = Arc::clone(SEM.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))));
-    let _permit = sem.acquire_owned().await.ok()?;
-    if dst.is_file() {
-        return Some(dst);
-    }
-    tokio::task::spawn_blocking(move || {
-        std::fs::create_dir_all(&cache_dir).ok()?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&cache_dir, std::fs::Permissions::from_mode(0o700));
-        }
-        let tmp = cache_dir.join(format!("{file_id}.tmp.webp"));
-        let mut child = std::process::Command::new("ffmpeg")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .args(["-y", "-loglevel", "error", "-i"])
-            .arg(&src)
-            .args([
-                "-vf",
-                "fps=12,scale='min(256,iw)':-2:flags=lanczos",
-                "-c:v",
-                "libwebp_anim",
-                "-loop",
-                "0",
-                "-quality",
-                "72",
-                "-an",
-            ])
-            .arg(&tmp)
-            .spawn()
-            .ok()?;
-        let deadline = std::time::Instant::now() + FFMPEG_TIMEOUT;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Some(status),
-                Ok(None) if std::time::Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-                Err(_) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-            }
-        };
-        if status.is_some_and(|s| s.success()) && tmp.is_file() {
-            if std::fs::rename(&tmp, &dst).is_ok() {
-                prune_gif_cache(&cache_dir);
-                Some(dst)
-            } else {
-                let _ = std::fs::remove_file(&tmp);
-                None
-            }
-        } else {
-            let _ = std::fs::remove_file(&tmp);
-            None
-        }
-    })
-    .await
-    .ok()
-    .flatten()
 }

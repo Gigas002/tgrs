@@ -47,7 +47,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 
 | Feature              | Description                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`            | Enables `bot-keyboards`, `cdn`, `contacts`, `extended-profile`, `file-chooser`, `grammers`, `keychain`, `media-preview`, `notifications`, `scheduled-messages`, `sponsored-messages`, `sqlite`, and `timed-ttl`. |
+| `default`            | Enables `bot-keyboards`, `cdn`, `contacts`, `extended-profile`, `file-chooser`, `grammers`, `keychain`, `media-preview`, `notifications`, `playback` (not in the terminal), `scheduled-messages`, `sponsored-messages`, `sqlite`, and `timed-ttl`. |
 | `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`), the backup for the default one: `cargo build --release -p tgrs-rune --features tdlib`, then `[telegram] backend = "tdlib"`. Linux only. |
 | `grammers`           | Compile the native Rust MTProto backend engine (`tgrs-engine` on our independent `grammers` fork), the default. Without any compiled backend (`grammers` or `tdlib`), only `--demo` and tests run. |
 | `sqlite`             | Default persistent SQLite storage (`rusqlite` / system `libsqlite3`) inside `tgrs-engine` when `grammers` is enabled (weak dependency: adds nothing to `tdlib`-only builds).    |
@@ -57,6 +57,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 | `keychain`           | Encrypt the database (your login session) with a key kept in the system keychain (Secret Service). See `[credentials]` in `config.toml`.                                  |
 | `media-preview`      | Image previews in the chat: photos, static stickers and the thumbnails of videos, GIFs, video messages and files; a picture behind the messages.                                                             |
 | `notifications`      | Desktop notifications for new messages, following each chat's Telegram notification settings. See `[notifications]` in `config.toml`.                                           |
+| `playback`           | Stickers and GIFs that move, in the graphical frontends. Video stickers and most GIFs need the program `ffmpeg` too: without it they are still pictures. See `[media] autoplay` in `config.toml`. |
 | `sponsored-messages` | Show official Telegram sponsored messages in public channels (enabled by default; a build without this feature does not comply with Telegram API terms §3.3).                    |
 | `cdn`                | Enabled by default: SHA-256 & RSA-verified Telegram CDN file downloads inside `tgrs-engine` (zero extra dependencies).                                                          |
 | `timed-ttl`          | Enabled by default: timed mute durations, per-chat & global auto-delete timers, account self-destruct TTL, and outgoing message `Seen by` list (`#49`).                         |

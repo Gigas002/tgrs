@@ -232,7 +232,6 @@ impl Backend {
             | BackendCommand::SaveMedia(_)
             | BackendCommand::ResumeTransfer(..)
             | BackendCommand::EnsureFileDownloaded { .. }
-            | BackendCommand::EnsureAnimationReady { .. }
             | BackendCommand::CopyText(_)
             | BackendCommand::CopyImage(_)
             | BackendCommand::ShowInFolder(_)

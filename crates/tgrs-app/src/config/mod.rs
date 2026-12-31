@@ -257,6 +257,8 @@ pub struct MediaFile {
     pub auto_download_previews: Option<bool>,
     /// Previews bigger than this (MiB) aren't loaded automatically; 0 for no limit.
     pub max_preview_size_mb: Option<u64>,
+    /// Stickers and GIFs move by themselves.
+    pub autoplay: Option<bool>,
     /// At start-up, trim the file cache to this size (MiB); 0 keeps it all.
     pub cache_max_size_mb: Option<u64>,
     /// At start-up, delete cached files unused for this many days; 0 keeps them.

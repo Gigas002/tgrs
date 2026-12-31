@@ -1203,7 +1203,15 @@ fn inline_result_maps_all_12_kinds_and_sticker_doc_extracts_metadata() {
             .into(),
         ],
     };
+    let animated = tl::types::Document {
+        mime_type: "application/x-tgsticker".into(),
+        ..sticker_doc.clone()
+    };
+    let entry = sticker_entry_from_doc(&animated, None);
+    assert_eq!(entry.moving.unwrap().id, entry.file_id);
+    assert!(entry.preview.is_none(), "it is no picture");
     let entry = sticker_entry_from_doc(&sticker_doc, None);
+    assert!(entry.moving.is_none());
     assert_eq!(entry.id, 777);
     assert_eq!(entry.emoji, "🎉");
     assert_eq!((entry.width, entry.height), (512, 512));

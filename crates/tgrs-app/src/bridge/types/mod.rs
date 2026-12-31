@@ -262,14 +262,6 @@ pub enum BackendCommand {
         /// Existing local path if already downloaded.
         path: String,
     },
-    /// Download a GIF/animation, transcode MP4/WebM to cached animated WebP if needed,
-    /// and notify the UI with the local path.
-    EnsureAnimationReady {
-        /// TDLib file id.
-        file_id: i32,
-        /// Existing local path if already downloaded.
-        path: String,
-    },
     /// Search messages in the open chat.
     SearchMessages(String),
     /// Search messages in the open chat with explicit sender and/or date range filters.
@@ -741,8 +733,7 @@ pub enum BackendEvent {
         /// Local filesystem path.
         path: PathBuf,
     },
-    /// A file asked for by [`BackendCommand::EnsureFileDownloaded`] or
-    /// [`BackendCommand::EnsureAnimationReady`] can't be had.
+    /// A file asked for by [`BackendCommand::EnsureFileDownloaded`] can't be had.
     FileFailed {
         /// TDLib file id.
         file_id: i32,
