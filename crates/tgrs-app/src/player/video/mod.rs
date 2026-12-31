@@ -16,8 +16,7 @@ use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 
-use super::source::{Shot, Source};
-use super::{BEAT, Frame, MAX_SIDE, Screen, Track, lock};
+use super::{BEAT, Frame, MAX_SIDE, Screen, Shot, Source, Track, lock};
 
 #[cfg(test)]
 mod tests;

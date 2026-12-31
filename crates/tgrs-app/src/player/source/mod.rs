@@ -10,8 +10,9 @@ use image::codecs::gif::GifDecoder;
 use image::{AnimationDecoder as _, ImageDecoder as _, Limits, imageops};
 use tgrs_lottie::Animation;
 
-use super::video::{Ffmpeg, Slots, Video};
-use super::{Frame, Screen, Track};
+pub(super) use super::video::Slots;
+use super::video::{Ffmpeg, Video};
+use super::{Frame, Screen, Shot, Source, Track};
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -23,21 +24,6 @@ const MAX_GIF_SIDE: u32 = 4096;
 /// give no time, and every program shows them so.
 const GIF_SHORTEST: Duration = Duration::from_millis(20);
 const GIF_DEFAULT: Duration = Duration::from_millis(100);
-
-/// The next frame and when to show it.
-pub(super) struct Shot {
-    pub frame: Frame,
-    /// How long after the frame before it.
-    pub after: Duration,
-}
-
-/// Gives the frames of a file, again from the first one after the last.
-pub(super) trait Source {
-    /// The next frame to be shown, when the last one was shown `late`: a source that draws its
-    /// frames leaves out those that are over by now. Nothing if there are no more, or only the
-    /// one that is shown already.
-    fn next(&mut self, late: Duration) -> Option<Shot>;
-}
 
 /// What a file is, by how it begins: its name and what its sender says of it don't count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

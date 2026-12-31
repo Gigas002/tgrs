@@ -4,21 +4,40 @@
 //!
 //! Animated stickers are drawn by `tgrs-lottie`, `.gif` files are read by the crate `image`, and
 //! videos (video stickers, and GIFs as Telegram sends them) by the program `ffmpeg`, if there is
-//! one. What can't be played has no frames: its still picture stays.
+//! one. What can't be played has no frames: its still picture stays. Nothing can without the
+//! feature `playback`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use source::Source;
-use video::Slots;
+use source::Slots;
 
+#[cfg(feature = "playback")]
 mod source;
+#[cfg(feature = "playback")]
 mod video;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "playback"))]
 mod tests;
+
+#[cfg(not(feature = "playback"))]
+mod source {
+    use super::{Arc, Path, Screen, Source, Track};
+
+    #[derive(Default)]
+    pub(super) struct Slots;
+
+    pub(super) fn open<S: Screen>(
+        _: &Path,
+        _: (u32, u32),
+        _: &Arc<Track<S>>,
+        _: &Arc<Slots>,
+    ) -> Option<Box<dyn Source>> {
+        None
+    }
+}
 
 /// Frames of everything that moves are due at multiples of this, so that a window is drawn once
 /// for all of them.
@@ -49,11 +68,25 @@ pub trait Screen: Send + Sync + 'static {
 
 /// Where something moves: only what can be looked at does (see [`Player::pause`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Place {
+pub enum Spot {
     /// Among the messages.
     Chat,
     /// In a panel over them, such as the one to choose a sticker from.
     Panel,
+}
+
+/// How large the frames must be, in pixels, of what has `pixels` of its own and is shown in a
+/// box of this `size`, on a display with this `scale`: all of it is seen, or it `covers` the box.
+pub fn frame_size(pixels: (i32, i32), size: (f32, f32), covers: bool, scale: f32) -> (u32, u32) {
+    let (width, height) = (size.0 * scale, size.1 * scale);
+    let own = (pixels.0 as f32, pixels.1 as f32);
+    let (width, height) = if covers && own.0 > 0.0 && own.1 > 0.0 {
+        let larger = (width / own.0).max(height / own.1);
+        (own.0 * larger, own.1 * larger)
+    } else {
+        (width, height)
+    };
+    (width.ceil() as u32, height.ceil() as u32)
 }
 
 /// A file as large as it is shown somewhere.
@@ -61,7 +94,7 @@ pub enum Place {
 struct Key {
     path: PathBuf,
     size: (u32, u32),
-    place: Place,
+    spot: Spot,
 }
 
 /// Plays stickers and GIFs, each on a screen of the kind `S`.
@@ -69,7 +102,7 @@ pub struct Player<S> {
     screen: Box<dyn Fn() -> S + Send + Sync>,
     playing: Mutex<HashMap<Key, Weak<Playing<S>>>>,
     /// The places where nothing moves now.
-    paused: Mutex<Vec<Place>>,
+    paused: Mutex<Vec<Spot>>,
     slots: Arc<Slots>,
 }
 
@@ -87,11 +120,11 @@ impl<S: Screen> Player<S> {
     /// Plays the file at `path` again and again until nobody has what this returns. Its frames
     /// have its own proportions and are no larger than `size`, in pixels. What is shown twice
     /// alike is played once.
-    pub fn play(&self, path: &Path, size: (u32, u32), place: Place) -> Arc<Playing<S>> {
+    pub fn play(&self, path: &Path, size: (u32, u32), spot: Spot) -> Arc<Playing<S>> {
         let key = Key {
             path: path.to_owned(),
             size: (size.0.clamp(1, MAX_SIDE), size.1.clamp(1, MAX_SIDE)),
-            place,
+            spot,
         };
         let mut all = lock(&self.playing);
         if let Some(playing) = all.get(&key).and_then(Weak::upgrade) {
@@ -102,7 +135,7 @@ impl<S: Screen> Player<S> {
             screen: (self.screen)(),
             control: Control::default(),
         });
-        track.control.pause(lock(&self.paused).contains(&place));
+        track.control.pause(lock(&self.paused).contains(&spot));
         self.start(&track, &key);
         let playing = Arc::new(Playing { track });
         all.insert(key, Arc::downgrade(&playing));
@@ -126,25 +159,40 @@ impl<S: Screen> Player<S> {
 
     /// Lets everything in a place stand still, or move on from where it was. What begins there
     /// meanwhile shows its first frame.
-    pub fn pause(&self, place: Place, paused: bool) {
+    pub fn pause(&self, spot: Spot, paused: bool) {
         {
             let mut all = lock(&self.paused);
-            if all.contains(&place) == paused {
+            if all.contains(&spot) == paused {
                 return;
             }
-            all.retain(|other| *other != place);
+            all.retain(|other| *other != spot);
             if paused {
-                all.push(place);
+                all.push(spot);
             }
         }
         for (key, playing) in lock(&self.playing).iter() {
-            if key.place == place
+            if key.spot == spot
                 && let Some(playing) = playing.upgrade()
             {
                 playing.track.control.pause(paused);
             }
         }
     }
+}
+
+/// The next frame and when to show it.
+struct Shot {
+    frame: Frame,
+    /// How long after the frame before it.
+    after: Duration,
+}
+
+/// Gives the frames of a file, again from the first one after the last.
+trait Source {
+    /// The next frame to be shown, when the last one was shown `late`: a source that draws its
+    /// frames leaves out those that are over by now. Nothing if there are no more, or only the
+    /// one that is shown already.
+    fn next(&mut self, late: Duration) -> Option<Shot>;
 }
 
 /// A sticker or GIF that is played for as long as somebody has this.
@@ -242,6 +290,7 @@ impl Control {
         self.changed.notify_all();
     }
 
+    #[cfg(feature = "playback")]
     fn is_stopped(&self) -> bool {
         lock(&self.state).stopped
     }

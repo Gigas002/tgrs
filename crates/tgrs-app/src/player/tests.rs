@@ -1,7 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use super::source::Shot;
 use super::source::tests::{MOVING, packed};
 use super::*;
 
@@ -74,7 +73,7 @@ fn frames_are_shown_in_their_order_until_there_are_no_more() {
 #[test]
 fn a_file_is_played_until_nobody_looks_at_it() {
     let (_dir, path, player, made) = with_sticker();
-    let playing = player.play(&path, (4, 4), Place::Chat);
+    let playing = player.play(&path, (4, 4), Spot::Chat);
     let shown = made.recv().unwrap();
     let first = shown.recv().unwrap();
     assert_eq!((first.width, first.height), (4, 2));
@@ -87,17 +86,17 @@ fn a_file_is_played_until_nobody_looks_at_it() {
 #[test]
 fn what_is_shown_twice_alike_is_played_once() {
     let (_dir, path, player, _made) = with_sticker();
-    let one = player.play(&path, (4, 4), Place::Chat);
-    assert!(Arc::ptr_eq(&one, &player.play(&path, (4, 4), Place::Chat)));
+    let one = player.play(&path, (4, 4), Spot::Chat);
+    assert!(Arc::ptr_eq(&one, &player.play(&path, (4, 4), Spot::Chat)));
     let others = [
-        player.play(&path, (5, 4), Place::Chat),
-        player.play(&path, (4, 4), Place::Panel),
+        player.play(&path, (5, 4), Spot::Chat),
+        player.play(&path, (4, 4), Spot::Panel),
     ];
     assert!(others.iter().all(|other| !Arc::ptr_eq(&one, other)));
     drop(others);
     drop(one);
     // The one that is over makes room for the next
-    let again = player.play(&path, (4, 4), Place::Chat);
+    let again = player.play(&path, (4, 4), Spot::Chat);
     assert_eq!(lock(&player.playing).len(), 1);
     drop(again);
 }
@@ -106,7 +105,7 @@ fn what_is_shown_twice_alike_is_played_once() {
 fn a_file_that_is_no_picture_has_no_frames() {
     let (_dir, path, player, made) = with_sticker();
     std::fs::write(&path, "<html>no sticker</html>").unwrap();
-    let playing = player.play(&path, (4, 4), Place::Chat);
+    let playing = player.play(&path, (4, 4), Spot::Chat);
     // The thread leaves the screen to the one who has it
     let shown = made.recv().unwrap();
     drop(playing);
@@ -116,18 +115,18 @@ fn a_file_that_is_no_picture_has_no_frames() {
 #[test]
 fn what_is_paused_shows_its_first_frame_and_waits() {
     let (_dir, path, player, made) = with_sticker();
-    player.pause(Place::Chat, true);
-    let _still = player.play(&path, (4, 4), Place::Chat);
+    player.pause(Spot::Chat, true);
+    let _still = player.play(&path, (4, 4), Spot::Chat);
     let still = made.recv().unwrap();
     let first = still.recv().unwrap();
-    let _moves = player.play(&path, (4, 4), Place::Panel);
+    let _moves = player.play(&path, (4, 4), Spot::Panel);
     let moves = made.recv().unwrap();
     // The one beside it isn't paused
     for _ in 0..3 {
         moves.recv().unwrap();
     }
     assert!(still.try_recv().is_err(), "nothing after the first one");
-    player.pause(Place::Chat, false);
+    player.pause(Spot::Chat, false);
     assert!(still.recv().unwrap() != first);
 }
 
@@ -158,4 +157,13 @@ fn everything_moves_on_the_same_beat() {
         assert_eq!(on_beat(first, due + BEAT / 3), due);
         assert_eq!(on_beat(first, due - BEAT / 3), due);
     }
+}
+
+#[test]
+fn frames_are_as_large_as_what_they_cover() {
+    let gif = (640, 360);
+    assert_eq!(frame_size(gif, (100.0, 100.0), false, 1.5), (150, 150));
+    assert_eq!(frame_size(gif, (90.0, 90.0), true, 1.0), (160, 90));
+    assert_eq!(frame_size(gif, (320.0, 90.0), true, 2.0), (640, 360));
+    assert_eq!(frame_size((0, 0), (90.0, 90.0), true, 1.0), (90, 90));
 }
