@@ -1078,3 +1078,13 @@ drawing them in our own text widgets, which leaves out the text boxes; classic V
 fork of `imaging_vello_gpu`, as before. **Cost**: two crates in the manifest that Vello brings
 anyway (`png`, and `skrifa` in its version), `imaging_wgpu` for the names of the types, and at most
 1024 small pictures in memory. **To go** when `imaging_vello_gpu` draws them itself.
+
+## 2026-12-31 `tgrs-gpui` gives GPUI a font of emoji with an "m" (`#81`)
+
+**Decision**: GPUI gets a copy of the system's font of emoji in which the sign of `©` is that of "m"
+(`design::emoji`). **Why**: GPUI leaves out every font asked for that has no "m", and then looks for
+emoji itself, in fonts of text first: `❤` and `😂` were drawn with DejaVu Sans, in one color, beside
+others in color. **Alternatives**: a patched copy of `gpui_renderer_wgpu` in `patches/`, which is
+thousands of lines for one; a font of emoji that comes with tgrs, which isn't the system's.
+**Cost**: the copy is in memory (11 MB for Noto Color Emoji). **To go** when GPUI falls back to
+fonts without letters.

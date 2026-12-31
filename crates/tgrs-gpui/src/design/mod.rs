@@ -12,6 +12,10 @@ use tgrs_gpui_ui::{
     },
 };
 
+use self::emoji::install_emoji;
+
+mod emoji;
+
 #[cfg(test)]
 mod tests;
 
@@ -74,6 +78,7 @@ pub fn install(theme: &Theme, cx: &mut App) {
     let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
     install_tokens(theme, &mut fonts);
     install_drawings(theme, &cx.svg_renderer());
+    install_emoji(&mut fonts, cx);
     install_fallback(fonts.families().into_iter().skip(1).collect());
     install_theme(
         fonts.text().unwrap_or_default(),
