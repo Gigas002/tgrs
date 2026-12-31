@@ -112,6 +112,26 @@ fn a_sticker_moves_and_begins_again() {
 }
 
 #[test]
+fn a_sticker_is_drawn_once_as_long_as_there_is_room() {
+    let round = |sticker: &mut Sticker| -> Vec<Shot> {
+        (0..10)
+            .map_while(|_| sticker.next(Duration::ZERO))
+            .collect()
+    };
+    let frames = |shots: Vec<Shot>| shots.into_iter().map(|shot| red(&shot.frame));
+    for (room, kept) in [(MAX_KEPT, 10), (1, 1), (0, 0)] {
+        let mut sticker = sticker(MOVING);
+        sticker.room = room;
+        let first = round(&mut sticker);
+        assert_eq!(sticker.kept.len(), kept, "with room for {room}");
+        // They come from memory, and look the same
+        let again = round(&mut sticker);
+        assert!(frames(first).eq(frames(again)), "with room for {room}");
+        assert_eq!(sticker.kept.len(), kept);
+    }
+}
+
+#[test]
 fn a_late_sticker_leaves_frames_out() {
     let mut sticker = sticker(MOVING);
     sticker.next(Duration::ZERO).unwrap();

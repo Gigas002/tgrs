@@ -1,5 +1,6 @@
 //! Where the frames of a file come from, by what the file is.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use image::codecs::gif::GifDecoder;
 use image::{AnimationDecoder as _, ImageDecoder as _, Limits, imageops};
 use tgrs_lottie::Animation;
 
+use super::packed::{MAX_KEPT, Packed};
 pub(super) use super::video::Slots;
 use super::video::{Ffmpeg, Video};
 use super::{Frame, Screen, Shot, Source, Track};
@@ -82,7 +84,8 @@ pub(super) fn open<S: Screen>(
 /// The largest file of an animated sticker; Telegram takes up to 64 KiB.
 const MAX_STICKER: u64 = 2 * 1024 * 1024;
 
-/// An animated sticker, drawn frame by frame.
+/// An animated sticker, drawn frame by frame. Those that were drawn are kept, packed, as long
+/// as there is room for them.
 struct Sticker {
     animation: Animation,
     size: (u32, u32),
@@ -92,6 +95,9 @@ struct Sticker {
     every: u32,
     /// How long a drawn one is shown.
     step: Duration,
+    kept: HashMap<u32, Packed>,
+    /// How many bytes these may still take.
+    room: usize,
 }
 
 impl Sticker {
@@ -104,7 +110,28 @@ impl Sticker {
             every,
             step: Duration::from_secs_f32(every as f32 / rate),
             animation,
+            kept: HashMap::new(),
+            room: MAX_KEPT,
         }
+    }
+
+    fn draw(&mut self, index: u32) -> Shot {
+        let (width, height) = self.size;
+        let shot = Shot {
+            frame: Frame {
+                width,
+                height,
+                rgba: self.animation.render(index, width, height),
+            },
+            after: self.step,
+        };
+        if self.room > 0
+            && let Some(packed) = Packed::new(&shot)
+        {
+            self.room = self.room.saturating_sub(packed.bytes());
+            self.kept.insert(index, packed);
+        }
+        shot
     }
 }
 
@@ -119,15 +146,10 @@ impl Source for Sticker {
         let index = (u64::from(self.frame) + ahead) % u64::from(frames);
         let index = u32::try_from(index).unwrap_or(0);
         self.frame = index + self.every;
-        let (width, height) = self.size;
-        Some(Shot {
-            frame: Frame {
-                width,
-                height,
-                rgba: self.animation.render(index, width, height),
-            },
-            after: self.step.saturating_mul(over.saturating_add(1)),
-        })
+        let kept = self.kept.get(&index).and_then(Packed::shot);
+        let mut shot = kept.unwrap_or_else(|| self.draw(index));
+        shot.after = self.step.saturating_mul(over.saturating_add(1));
+        Some(shot)
     }
 }
 

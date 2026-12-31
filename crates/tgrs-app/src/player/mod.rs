@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use source::Slots;
 
 #[cfg(feature = "playback")]
+mod packed;
+#[cfg(feature = "playback")]
 mod source;
 #[cfg(feature = "playback")]
 mod video;

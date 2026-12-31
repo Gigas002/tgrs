@@ -5,17 +5,14 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::io::{self, BufRead, BufReader, Read, Write as _};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
 use std::time::{Duration, Instant};
 
-use flate2::Compression;
-use flate2::read::DeflateDecoder;
-use flate2::write::DeflateEncoder;
-
+use super::packed::{MAX_KEPT, Packed};
 use super::{BEAT, Frame, MAX_SIDE, Screen, Shot, Source, Track, lock};
 
 #[cfg(test)]
@@ -27,9 +24,6 @@ const MAX_PROGRAMS: usize = 6;
 
 /// How often a video that waits for its turn looks whether it came.
 const TURN: Duration = Duration::from_millis(200);
-
-/// How many bytes the packed frames of one video may take.
-const MAX_KEPT: usize = 4 * 1024 * 1024;
 
 /// How many videos are being decoded.
 #[derive(Default)]
@@ -193,42 +187,6 @@ impl<S> Drop for Output<S> {
     }
 }
 
-/// A frame that waits in memory for its turn.
-struct Packed {
-    width: u32,
-    height: u32,
-    after: Duration,
-    rgba: Vec<u8>,
-}
-
-impl Packed {
-    fn new(shot: &Shot) -> Option<Self> {
-        let mut packer = DeflateEncoder::new(Vec::new(), Compression::fast());
-        packer.write_all(&shot.frame.rgba).ok()?;
-        Some(Self {
-            width: shot.frame.width,
-            height: shot.frame.height,
-            after: shot.after,
-            rgba: packer.finish().ok()?,
-        })
-    }
-
-    fn shot(&self) -> Option<Shot> {
-        let mut rgba = Vec::with_capacity(self.width as usize * self.height as usize * 4);
-        DeflateDecoder::new(self.rgba.as_slice())
-            .read_to_end(&mut rgba)
-            .ok()?;
-        Some(Shot {
-            frame: Frame {
-                width: self.width,
-                height: self.height,
-                rgba,
-            },
-            after: self.after,
-        })
-    }
-}
-
 /// Where the next frame of a video comes from.
 enum State {
     New,
@@ -289,7 +247,7 @@ impl<D: Decoder> Video<D> {
             };
             kept.extend(Packed::new(&shot));
         }
-        let mut bytes: usize = kept.iter().map(|packed| packed.rgba.len()).sum();
+        let mut bytes: usize = kept.iter().map(Packed::bytes).sum();
         while bytes <= self.max_kept {
             let Some(shot) = self.read(&mut frames) else {
                 if kept.len() < 2 {
@@ -303,7 +261,7 @@ impl<D: Decoder> Video<D> {
             let Some(packed) = Packed::new(&shot) else {
                 return State::Over;
             };
-            bytes += packed.rgba.len();
+            bytes += packed.bytes();
             kept.push_back(packed);
         }
         kept.pop_front();
