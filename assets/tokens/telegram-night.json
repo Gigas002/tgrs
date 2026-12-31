@@ -412,6 +412,10 @@
     "sticker": {
       "size": { "$type": "dimension", "$value": "224px", "$description": "the largest sticker, where they float" }
     },
+    "largeEmoji": {
+      "size": { "$type": "dimension", "$value": "36px", "$description": "each of two or three emoji without a text, where they float" },
+      "alone": { "$type": "dimension", "$value": "112px", "$description": "one alone there" }
+    },
     "roundVideo": {
       "size": { "$type": "dimension", "$value": "240px", "$description": "a round video message there" }
     },

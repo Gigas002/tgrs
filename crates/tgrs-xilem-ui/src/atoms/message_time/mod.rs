@@ -116,6 +116,12 @@ fn on_chat<State: 'static, V: WidgetView<State>>(
     pill(words, Some(RADIUS), theme.palette.date_pill, theme)
 }
 
+/// How high such a background is.
+pub(crate) fn pill_height(theme: &Theme) -> f64 {
+    let line = f64::from(theme.faces.time.size) * theme.spacing.time_line;
+    line + theme.spacing.picture_time_y * 2.0
+}
+
 /// `words` on a `background` with corners of this `radius`, or as round as they can be.
 fn pill<State: 'static, V: WidgetView<State>>(
     words: V,
@@ -123,12 +129,10 @@ fn pill<State: 'static, V: WidgetView<State>>(
     background: Color,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State, V> {
-    let sizes = theme.spacing;
-    let line = f64::from(theme.faces.time.size) * sizes.time_line;
-    let height = line + sizes.picture_time_y * 2.0;
+    let height = pill_height(&theme);
     let words = zstack((words,)).alignment(UnitPoint::CENTER);
     words
-        .padding(sides([sizes.picture_time_x, 0.0]))
+        .padding(sides([theme.spacing.picture_time_x, 0.0]))
         .background_color(background)
         .corner_radius(Length::px(radius.unwrap_or(height / 2.0)))
         .dims((Dim::MaxContent, Length::px(height)))

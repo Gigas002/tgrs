@@ -120,13 +120,23 @@ pub fn message_bubble<State: 'static>(
     bubble(shape, content.padding(sides(padding)))
 }
 
-/// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker
-/// background, as wide as the bubble. With `colored`, that is a shade of the bar. A press on
-/// it does `on_press`, if there is that.
+/// What is behind something quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// The same color everywhere.
+    Plain,
+    /// A shade of its bar.
+    Bar,
+    /// What it is on, a panel of its own.
+    Panel,
+}
+
+/// Something quoted: `content` beside a bar of the color `bar`, on this background, as wide as
+/// what it is in. A press on it does `on_press`, if there is that.
 pub fn quote<State, F>(
     content: impl WidgetView<State>,
     bar: Color,
-    colored: bool,
+    behind: Behind,
     theme: Theme,
     on_press: Option<F>,
 ) -> Item<State>
@@ -141,11 +151,14 @@ where
         top: Length::px(sizes.quote_top),
         bottom: Length::px(sizes.quote_bottom),
     });
-    let (colors, color) = if colored {
-        let shades = [0.12, 0.18].map(|part| bar.multiply_alpha(part));
+    let shades = |parts: [f32; 2]| {
+        let shades = parts.map(|part| bar.multiply_alpha(part));
         (shades, bar.multiply_alpha(0.9))
-    } else {
-        ([palette.reply_bg, palette.surface_elevated], bar)
+    };
+    let (colors, color) = match behind {
+        Behind::Plain => ([palette.reply_bg, palette.surface_elevated], bar),
+        Behind::Bar => shades([0.12, 0.18]),
+        Behind::Panel => shades([0.0, 0.06]),
     };
     let fill = Fill {
         colors,
@@ -153,10 +166,14 @@ where
         bar: Some(Bar {
             width: sizes.quote_bar,
             color,
-            is_edge: colored,
+            is_edge: behind != Behind::Plain,
         }),
     };
-    let margin = sizes.quote_margin;
+    let margin = if behind == Behind::Panel {
+        0.0
+    } else {
+        sizes.quote_margin
+    };
     let quoted: Box<AnyWidgetView<State>> = pressable(content, fill, on_press).boxed();
     Item::new(Place::Whole, quoted).around(Insets::new(0.0, margin, 0.0, margin))
 }

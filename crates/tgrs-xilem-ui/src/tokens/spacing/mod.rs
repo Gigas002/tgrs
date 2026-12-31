@@ -314,6 +314,10 @@ spacing! {
     sticker_size = "sticker.size",
     /// A round video message there.
     round_video_size = "roundVideo.size",
+    /// Each of two or three emoji without a text there.
+    large_emoji = "largeEmoji.size",
+    /// One alone there.
+    lone_emoji = "largeEmoji.alone",
     /// The narrowest menu.
     menu_min_width = "menu.minWidth",
     /// Between the sides of a menu and its entries.

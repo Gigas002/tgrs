@@ -1,6 +1,7 @@
 use tgrs_app::bridge::BackendCommand;
 use tgrs_core::model::{
-    Media, MediaFile, MediaKind, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
+    ForwardOrigin, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo,
+    TdMessageReplyToMessage, TdMessageSender, TextSpan,
 };
 
 use crate::app::test_support::DemoApp;
@@ -167,4 +168,50 @@ fn stickers_and_round_videos_have_the_time_at_their_corner() {
     // A file, as it was
     let app = DemoApp::showing("", vec![picture(90, MediaKind::VideoNote, ALICE, "")]);
     assert_eq!(keys(&app, "picture-90"), 0);
+}
+
+/// The numbers are those of `maxAnimatedEmojiSize`, `largeEmojiSize`, its outline and its skip.
+#[test]
+fn a_few_emoji_are_large() {
+    let shown = |text: &str, sender| {
+        let sender = TdMessageSender::User(sender);
+        let message = MessageEntry::plain(90, sender, text, 1_797_314_300);
+        let app = DemoApp::showing(EDGES, vec![message]);
+        let begin = app.rect_of("header")[0];
+        let [x, y, w, h] = app.rect_of("emoji");
+        [x - begin, y, w, h]
+    };
+    let [x, _, width, height] = shown("❤\u{fe0f}", ALICE);
+    assert_eq!((x, width, height), (16.0, 112.0, 112.0));
+    let [x, _, width, height] = shown("👍🎉", ALICE);
+    assert_eq!((x, width, height), (16.0, 38.0 + 2.0 + 38.0, 38.0));
+    // The time is under one's own, msgDateImgDelta lower
+    let [_, _, width, height] = shown("👍🎉😂", ME);
+    assert_eq!((width, height), (118.0, 38.0 + 4.0 + 22.0));
+}
+
+/// The numbers are those of `UnwrappedMedia::drawSurrounding`.
+#[test]
+fn a_reply_is_beside_what_has_no_bubble() {
+    let shown = |sender| {
+        let mut message = picture(90, MediaKind::Sticker, sender, "");
+        let to = TdMessageReplyToMessage {
+            chat_id: ALICE,
+            message_id: 90,
+            quote: Some("Hello".to_owned()),
+        };
+        message.set_reply_to(Some(TdMessageReplyTo::Message(to)));
+        let message = message.with_forward_origin(Some(ForwardOrigin::HiddenUser("Ann".into())));
+        let app = DemoApp::showing(EDGES, vec![message]);
+        app.shows(&["Ann", "“Hello”"]);
+        let [reply, from] = ["reply", "forwarded"].map(|key| app.rect_of(key));
+        // Over each other
+        assert_eq!((from[0], from[1] + from[3]), (reply[0], reply[1]));
+        (app.rect_of("picture-90"), from)
+    };
+    let (sticker, panel) = shown(ALICE);
+    assert_eq!(panel[0], sticker[0] + sticker[2] + 6.0);
+    assert_eq!(panel[1], sticker[1]);
+    let (sticker, panel) = shown(ME);
+    assert_eq!(panel[0] + panel[2] + 6.0, sticker[0]);
 }

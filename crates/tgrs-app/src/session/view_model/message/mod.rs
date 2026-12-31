@@ -1,6 +1,7 @@
 //! One message of the timeline as drawn: the sender, the reply and forward headers, the
 //! media, the formatted text, the link card, reactions and the time line.
 
+mod emoji;
 pub mod file;
 pub mod picture;
 
@@ -8,7 +9,10 @@ use std::{ops::Range, path::PathBuf};
 use tgrs_i18n::t;
 
 use tgrs_core::{
-    model::{Media, MediaKind, MessageEntry, TdMessageReplyTo, TdMessageSender, TextStyle},
+    model::{
+        Media, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo, TdMessageSender,
+        TextStyle,
+    },
     syntax::{SyntaxSpan, highlight_code},
 };
 
@@ -239,8 +243,10 @@ pub struct MessageVm {
     /// The messages of an album of files that are rows, each with its own `media` and text;
     /// this one has neither then.
     pub files: Vec<MessageVm>,
-    /// Draw no bubble: a sticker or a round video message whose picture is there.
+    /// Draw no bubble: a sticker or a round video message whose picture is there, or `emoji`.
     pub bare: bool,
+    /// The one to three emoji that the message is, to be drawn large in place of its text.
+    pub emoji: Vec<String>,
     /// The text, empty for none.
     pub text: TextVm,
     /// Syntax-highlighted fenced code blocks with per-block Copy actions.
@@ -489,6 +495,23 @@ pub fn body_entity_at_byte(
     found
 }
 
+/// The emoji of `msg`, if it is a few of them and nothing else.
+fn emoji_alone(msg: &MessageEntry) -> Option<Vec<String>> {
+    let [line] = msg.content() else {
+        return None;
+    };
+    let [span] = line.as_slice() else {
+        return None;
+    };
+    let is_plain = span.style == TextStyle::default() && span.target.is_none();
+    let is_text = matches!(msg.content_type(), MessageContentType::Text);
+    if is_text && is_plain {
+        emoji::alone(&span.text)
+    } else {
+        None
+    }
+}
+
 impl Session {
     fn build_media_vm(&self, msg: &MessageEntry) -> Option<MediaVm> {
         let written = self.config.amounts;
@@ -649,7 +672,10 @@ impl Session {
         } else {
             None
         };
-        let bare = media.as_ref().is_some_and(|media| media.is_bare);
+        let floating = self.config.bare == Bare::Floating;
+        let emoji = floating.then(|| emoji_alone(msg)).flatten();
+        let emoji = emoji.unwrap_or_default();
+        let bare = !emoji.is_empty() || media.as_ref().is_some_and(|media| media.is_bare);
         // Each file has its own
         let no_words = bare || has_files;
         let reply = msg.reply_to().map(|r| match r {
@@ -734,17 +760,21 @@ impl Session {
             last_in_group,
             selected: self.timeline.selected.contains(&id),
             highlighted: self.timeline.highlighted == Some(id),
-            forwarded: (!bare).then(|| msg.forward_origin()).flatten().map(|o| {
-                t!(
-                    "bubble-forwarded-from",
-                    name = store.forward_origin_label(o)
-                )
-            }),
+            forwarded: (!bare || floating)
+                .then(|| msg.forward_origin())
+                .flatten()
+                .map(|o| {
+                    t!(
+                        "bubble-forwarded-from",
+                        name = store.forward_origin_label(o)
+                    )
+                }),
             reply,
             media,
             album,
             files,
             bare,
+            emoji,
             text: if no_words {
                 TextVm::default()
             } else {

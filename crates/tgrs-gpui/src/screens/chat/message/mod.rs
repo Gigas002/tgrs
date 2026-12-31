@@ -29,7 +29,7 @@ use tgrs_gpui_ui::{
         reaction::{Reaction, reaction, reaction_chip},
         selectable_text::{End, MessageText, SelectableText, StyledRun},
     },
-    molecules::bubble::{Bubble, Tail, bubble, quote},
+    molecules::bubble::{Behind, Bubble, Tail, bubble, quote},
     tokens::{Face, Lettered, NightPalette as P, Size, Typeface},
 };
 use tgrs_i18n::t;
@@ -153,14 +153,20 @@ impl TelegramApp {
             TailShape::Corner => Tail::Corner,
             TailShape::Curve => Tail::Curve,
         });
+        let floats = self.floats(m);
+        let widest = if floats {
+            max_width
+        } else {
+            Size::bubble_width()
+        };
         let mut look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
-            covered: self.floats(m),
+            covered: floats,
             grouped: m.grouped,
             last_in_group: m.last_in_group,
             tail,
-            max_width: max_width.min(Size::bubble_width()).max(px(80.0)),
+            max_width: max_width.min(widest).max(px(80.0)),
         };
         let pictures = self.picture_place(m, &look, window, cx);
         if let Some(place) = pictures {
@@ -247,6 +253,7 @@ impl TelegramApp {
         let buttons = !m.inline_keyboard.is_empty();
         #[cfg(not(feature = "bot-keyboards"))]
         let buttons = false;
+        let floats = self.floats(m);
         let mut parts = Vec::new();
         if m.show_sender {
             let face = Typeface::sender();
@@ -257,15 +264,17 @@ impl TelegramApp {
             let name = line(m.sender.clone(), face, P::peer(m.sender_seed));
             parts.push(name.into_any_element());
         }
-        if let Some(from) = &m.forwarded {
+        if floats {
+            let shown = self.floating(m, look.max_width, cx);
+            parts.push(shown.into_any_element());
+        } else if let Some(from) = &m.forwarded {
             let face = Face::from(Size::quote_text()).bold();
             let from = line(from.clone(), face, service_color(m.outgoing));
             parts.push(from.into_any_element());
         }
-        if let Some(reply) = &m.reply {
+        if let Some(reply) = m.reply.as_ref().filter(|_| !floats) {
             parts.push(self.reply_quote(m, reply, cx));
         }
-        let floats = self.floats(m);
         let others = [!parts.is_empty(), self.has_more_under_media(m)];
         parts.extend(self.files(m, look, others, &mut end, window, cx));
         if let Some(place) = pictures {
@@ -276,12 +285,13 @@ impl TelegramApp {
                 // The time is on them
                 return parts;
             }
-        } else if floats {
-            let shown = self.floating(m, look.max_width, cx);
-            parts.push(shown.into_any_element());
         } else if !m.album.is_empty() {
             parts.push(self.album(&m.album, look.content_width(), cx));
-        } else if let Some(media) = m.media.as_ref().filter(|media| media.file.is_none()) {
+        } else if let Some(media) = m
+            .media
+            .as_ref()
+            .filter(|media| !floats && media.file.is_none())
+        {
             self.media(m.id, media, &mut parts, cx);
         }
         if !m.bare {
@@ -539,14 +549,19 @@ impl TelegramApp {
 
     /// Something the message of `m` quotes, beside a bar of the color `bar`.
     fn quote(&self, id: ElementId, bar: Rgba, clickable: bool, content: Div) -> Stateful<Div> {
-        let colored = self.settings.theme.chat.quotes == Quotes::Colored;
-        quote(id, clickable, bar, colored, content)
+        let behind = match self.settings.theme.chat.quotes {
+            Quotes::Plain => Behind::Plain,
+            Quotes::Colored => Behind::Bar,
+        };
+        quote(id, clickable, bar, behind, content)
     }
 
     fn reply_quote(&self, m: &MessageVm, reply: &ReplyVm, cx: &Context<Self>) -> AnyElement {
+        let floats = self.floats(m);
         let who = reply.sender_seed.map(P::peer);
         let colored = self.settings.theme.chat.quotes == Quotes::Colored;
         let (bar, sender) = match who {
+            _ if floats => (P::service_color(), P::service_color()),
             // In a message of the user's own everything is a shade of its color
             _ if colored && m.outgoing => (reply_bar(true), service_color(true)),
             Some(who) if colored => (who, who),
@@ -556,14 +571,20 @@ impl TelegramApp {
             ),
         };
         let face = Face::from(Size::quote_text());
+        let color = if floats { sender } else { P::quote_color() };
         let words = div()
             .flex()
             .flex_col()
             .gap(Size::quote_line_gap())
             .child(line(reply.sender.clone(), face.clone().bold(), sender))
-            .child(line(reply.text.clone(), face, P::quote_color()));
+            .child(line(reply.text.clone(), face, color));
         let id = part("reply-jump", m.id);
-        let quoted = self.quote(id, bar, reply.target.is_some(), words);
+        let clickable = reply.target.is_some();
+        let quoted = if floats {
+            quote(id, clickable, bar, Behind::Panel, words)
+        } else {
+            self.quote(id, bar, clickable, words)
+        };
         match reply.target {
             Some(message_id) => {
                 let from = Some(m.id);

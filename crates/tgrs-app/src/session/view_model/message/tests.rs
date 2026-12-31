@@ -1,4 +1,4 @@
-use tgrs_core::model::{Media, MediaFile, MessageContentType, TextSpan, TextStyle};
+use tgrs_core::model::{ForwardOrigin, Media, MediaFile, TextSpan, TextStyle};
 
 use super::*;
 use crate::{
@@ -156,6 +156,28 @@ fn a_theme_leaves_out_what_a_picture_is() {
     // What is clicked on is counted in the same text
     let at = |look, at| body_entity_at_byte(&of(photo), look, at).is_some();
     assert!(at(edges, 0) && !at(usual, 0));
+}
+
+#[test]
+fn a_theme_draws_a_few_emoji_large() {
+    let mut h = Harness::new();
+    let mut shown = |bare, text: &str| {
+        h.session.config.bare = bare;
+        let msg = MessageEntry::plain(1, TdMessageSender::User(2), text, 0);
+        let origin = Some(ForwardOrigin::HiddenUser("Ann".to_owned()));
+        let msg = msg.with_forward_origin(origin);
+        let vm = h.session.message_vm(&msg, false, true, true);
+        assert_eq!(
+            (vm.bare, vm.forwarded.is_some()),
+            (!vm.emoji.is_empty(), true)
+        );
+        (vm.emoji, vm.text.text)
+    };
+    let as_text = |text: &str| (Vec::new(), text.to_owned());
+    assert_eq!(shown(Bare::Stickers, "👍"), as_text("👍"));
+    assert_eq!(shown(Bare::Floating, "👍 ok"), as_text("👍 ok"));
+    let two = vec!["👍".to_owned(), "🇯🇵".to_owned()];
+    assert_eq!(shown(Bare::Floating, "👍🇯🇵"), (two, String::new()));
 }
 
 /// A round video message is a file until there is a picture of it.

@@ -28,7 +28,7 @@ use tgrs_xilem_ui::{
     },
     classes::ClassExt,
     icons::svg_icon,
-    molecules::bubble::{Bubble, Tail, message_bubble, quote},
+    molecules::bubble::{Behind, Bubble, Tail, message_bubble, quote},
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::{Face, Theme, sides},
 };
@@ -172,6 +172,7 @@ pub(super) fn message_row(
         TailShape::Curve => Tail::Curve,
     });
     let floats = pictures::floats(s, m);
+    let most = if floats { widest } else { sizes.bubble_width };
     let look = Bubble {
         outgoing: m.outgoing,
         bare: m.bare,
@@ -179,7 +180,7 @@ pub(super) fn message_row(
         grouped: m.grouped,
         last_in_group: m.last_in_group,
         tail,
-        max_width: widest.min(sizes.bubble_width).max(80.0),
+        max_width: widest.min(most).max(80.0),
     };
     let picture = m.avatar_column.then(|| {
         let shown = m.show_avatar.then(|| {
@@ -269,6 +270,7 @@ fn parts(
     #[cfg(not(feature = "bot-keyboards"))]
     let buttons = false;
     let width = look.content_width(&theme);
+    let floats = pictures::floats(s, m);
     let mut parts = Vec::new();
     if m.show_sender {
         let face = theme.faces.sender;
@@ -276,15 +278,16 @@ fn parts(
         let name = line(&m.sender, face, palette.peer(m.sender_seed));
         parts.push(Item::new(Place::Start, name));
     }
-    if let Some(from) = &m.forwarded {
+    if floats {
+        parts.push(pictures::floating(s, m, look.max_width, theme));
+    } else if let Some(from) = &m.forwarded {
         let color = service_color(m.outgoing, &theme);
         let from = line(from, small(sizes.quote_text).bold(), color);
         parts.push(Item::new(Place::Start, from));
     }
-    if let Some(reply) = &m.reply {
+    if let Some(reply) = m.reply.as_ref().filter(|_| !floats) {
         parts.push(reply_quote(s, m, reply, theme));
     }
-    let floats = pictures::floats(s, m);
     let others = [!parts.is_empty(), more_under_media(s, m)];
     parts.extend(files::files(s, m, look, others, &mut end, theme));
     // Only the text makes a bubble wider than the pictures in it
@@ -298,11 +301,13 @@ fn parts(
             // The time is on them
             return narrowed(parts, &wide);
         }
-    } else if floats {
-        parts.push(pictures::floating(s, m, look.max_width, theme));
     } else if !m.album.is_empty() {
         parts.push(album(s, &m.album, width, theme));
-    } else if let Some(shown) = m.media.as_ref().filter(|shown| shown.file.is_none()) {
+    } else if let Some(shown) = m
+        .media
+        .as_ref()
+        .filter(|shown| !floats && shown.file.is_none())
+    {
         media(s, m.id, shown, width, theme, &mut parts);
     }
     if !m.bare {
@@ -540,8 +545,11 @@ fn reactions(s: &AppState, m: &MessageVm, end: Option<End<AppState>>, theme: The
 }
 
 /// The quotes have the color of who they are of.
-fn colored(s: &AppState) -> bool {
-    s.settings.theme.chat.quotes == Quotes::Colored
+fn behind_quotes(s: &AppState) -> Behind {
+    match s.settings.theme.chat.quotes {
+        Quotes::Plain => Behind::Plain,
+        Quotes::Colored => Behind::Bar,
+    }
 }
 
 /// What `m` is a reply to.
@@ -551,8 +559,15 @@ fn reply_quote(s: &AppState, m: &MessageVm, reply: &ReplyVm, theme: Theme) -> Pa
         reply_bar(m.outgoing, &theme),
         service_color(m.outgoing, &theme),
     );
-    let colored = colored(s);
+    let floats = pictures::floats(s, m);
+    let behind = if floats {
+        Behind::Panel
+    } else {
+        behind_quotes(s)
+    };
+    let colored = behind == Behind::Bar;
     let (bar, sender) = match who {
+        _ if floats => (theme.palette.service_color, theme.palette.service_color),
         // In a message of the user's own everything is a shade of its color
         _ if colored && m.outgoing => (own_bar, own),
         Some(who) if colored => (who, who),
@@ -560,16 +575,21 @@ fn reply_quote(s: &AppState, m: &MessageVm, reply: &ReplyVm, theme: Theme) -> Pa
     };
     let sizes = theme.spacing;
     let face = small(sizes.quote_text);
+    let color = if floats {
+        sender
+    } else {
+        theme.palette.quote_color
+    };
     let words = [
         line(&reply.sender, face.bold(), sender).boxed(),
-        line(&reply.text, face, theme.palette.quote_color).boxed(),
+        line(&reply.text, face, color).boxed(),
     ];
     let words = words.map(|words| Item::new(Place::Start, words));
     let words = column(sizes.quote_line_gap, words.into());
     let from = Some(m.id);
     let jump = reply.target;
     let jump = jump.map(|message_id| act(Action::JumpTo { message_id, from }));
-    quote(words, bar, colored, theme, jump)
+    quote(words, bar, behind, theme, jump)
 }
 
 /// A quote in the text of `m`, which can be long.
@@ -586,7 +606,7 @@ fn quote_card(s: &AppState, m: &MessageVm, vm: &BlockquoteVm, theme: Theme) -> P
     quote(
         column(3.0, words),
         bar,
-        colored(s),
+        behind_quotes(s),
         theme,
         Some(act(toggle)),
     )
@@ -633,7 +653,7 @@ fn link_card(s: &mut AppState, m: &MessageVm, card: &LinkCardVm, width: f64, the
     };
     let bar = reply_bar(m.outgoing, &theme);
     let open = opens(card.url.clone());
-    quote(content, bar, colored(s), theme, Some(open))
+    quote(content, bar, behind_quotes(s), theme, Some(open))
 }
 
 /// Code in its own box, which can be copied.

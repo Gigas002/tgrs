@@ -329,6 +329,10 @@ sizes! {
     sticker_size = "sticker.size",
     /// A round video message there.
     round_video_size = "roundVideo.size",
+    /// Each of two or three emoji without a text there.
+    large_emoji = "largeEmoji.size",
+    /// One alone there.
+    lone_emoji = "largeEmoji.alone",
     /// A folder in the rail.
     folder_height = "folder.height",
     /// Between two of them.

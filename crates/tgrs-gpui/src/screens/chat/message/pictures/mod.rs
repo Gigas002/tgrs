@@ -15,7 +15,7 @@ use tgrs_gpui_ui::{
     atoms::{label::width_of, message_time::time_on_picture},
     molecules::{
         bubble::Bubble,
-        floating::{Floating, floating},
+        floating::{Floating, floating, large_emoji},
         photo::{Photo, photo},
     },
     tokens::Size,
@@ -145,16 +145,46 @@ impl TelegramApp {
         m.bare && self.settings.theme.chat.bare == Bare::Floating
     }
 
-    /// The picture of such an `m`, `widest` wide at most.
+    /// The picture of such an `m`, or its emoji, with what else is told of it; `widest` wide at
+    /// most.
     pub(super) fn floating(
         &mut self,
         m: &MessageVm,
         widest: Pixels,
         cx: &mut Context<Self>,
     ) -> Div {
-        let Some(media) = &m.media else {
-            return div();
+        let (shown, height) = match &m.media {
+            Some(media) => {
+                let (shown, height) = self.without_bubble(m.id, media, widest, cx);
+                (shown.into_any_element(), height)
+            }
+            None => {
+                let (shown, height) = large_emoji(&m.emoji, m.outgoing);
+                (shown.into_any_element(), height)
+            }
         };
+        let length = m.media.as_ref().and_then(|media| media.length.clone());
+        let reply = m.reply.as_ref();
+        let around = Floating {
+            height,
+            outgoing: m.outgoing,
+            length: length.map(Into::into),
+            time: m.time.clone().into(),
+            marks: marks(m.read),
+            forwarded: m.forwarded.clone().map(Into::into),
+            reply: reply.map(|reply| self.reply_quote(m, reply, cx)),
+        };
+        floating(shown, around)
+    }
+
+    /// The picture of a message without a bubble, and how high it is.
+    fn without_bubble(
+        &mut self,
+        message_id: i64,
+        media: &MediaVm,
+        widest: Pixels,
+        cx: &mut Context<Self>,
+    ) -> (Stateful<Div>, Pixels) {
         let round = media.kind == MediaKind::VideoNote;
         let (size, corner) = if round {
             let side = f32::from(Size::round_video_size().min(widest));
@@ -164,20 +194,13 @@ impl TelegramApp {
             (picture::floating(media.pixels, most.into()), 0.0)
         };
         let shown = Shown {
-            message_id: m.id,
+            message_id,
             media,
             place: Place { size, covers: true },
             corners: [px(corner); 4],
             time: None,
         };
-        let shown = self.shown(shown, cx);
-        let around = Floating {
-            outgoing: m.outgoing,
-            length: media.length.clone().map(Into::into),
-            time: m.time.clone().into(),
-            marks: marks(m.read),
-        };
-        floating(shown, around)
+        (self.shown(shown, cx), px(size.1))
     }
 
     /// The pictures of an album, each row of them `width` wide.

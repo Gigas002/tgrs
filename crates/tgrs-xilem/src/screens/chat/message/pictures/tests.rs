@@ -1,6 +1,7 @@
 use tgrs_app::bridge::BackendCommand;
 use tgrs_client::model::{
-    Media, MediaFile, MessageContentType, MessageEntry, TdMessageSender, TextSpan,
+    ForwardOrigin, Media, MediaFile, MessageContentType, MessageEntry, TdMessageReplyTo,
+    TdMessageReplyToMessage, TdMessageSender, TextSpan,
 };
 use xilem::masonry::kurbo::Rect;
 
@@ -156,4 +157,51 @@ fn stickers_and_round_videos_have_the_time_at_their_corner() {
     // A file, as it was
     let window = Window::showing("", picture(MediaKind::VideoNote, ALICE, ""));
     assert!(window.as_wide_as(240.0).is_none());
+}
+
+/// The numbers are those of `maxAnimatedEmojiSize`, `largeEmojiSize`, its outline and its skip.
+#[test]
+fn a_few_emoji_are_large() {
+    let shown = |text: &str, sender, wide| {
+        let sender = TdMessageSender::User(sender);
+        let message = MessageEntry::plain(90, sender, text, 1_797_314_300);
+        Window::showing(EDGES, message).as_wide_as(wide)
+    };
+    let left = LEFT + 16.0;
+    let one = shown("❤\u{fe0f}", ALICE, 112.0);
+    let place = Rect::new(left, BOTTOM - 112.0, left + 112.0, BOTTOM);
+    assert_eq!(one, Some(place));
+    let two = shown("👍🎉", ALICE, 78.0);
+    let place = Rect::new(left, BOTTOM - 38.0, left + 78.0, BOTTOM);
+    assert_eq!(two, Some(place));
+    // The time is under one's own, msgDateImgDelta lower
+    let right = 1280.0 - 16.0;
+    let own = shown("👍🎉😂", ME, 118.0);
+    let place = Rect::new(right - 118.0, BOTTOM - 64.0, right, BOTTOM);
+    assert_eq!(own, Some(place));
+}
+
+/// The numbers are those of `UnwrappedMedia::drawSurrounding`.
+#[test]
+fn a_reply_is_beside_what_has_no_bubble() {
+    let shown = |sender| {
+        let mut message = picture(MediaKind::Sticker, sender, "");
+        let to = TdMessageReplyToMessage {
+            chat_id: ALICE,
+            message_id: 90,
+            quote: Some("Hello".to_owned()),
+        };
+        message.set_reply_to(Some(TdMessageReplyTo::Message(to)));
+        let message = message.with_forward_origin(Some(ForwardOrigin::HiddenUser("Ann".into())));
+        let window = Window::showing(EDGES, message);
+        let [from, words] = ["Ann", "“Hello”"].map(|text| window.place(text).unwrap());
+        assert!(from.y1 < words.y0, "{from:?} {words:?}");
+        (window.as_wide_as(224.0).unwrap(), from)
+    };
+    // 6 around the words, and as much between them and the sticker
+    let (sticker, from) = shown(ALICE);
+    assert_eq!(from.x0, sticker.x1 + 6.0 + 6.0);
+    assert_eq!(from.y0, sticker.y0 + 6.0);
+    let (sticker, from) = shown(ME);
+    assert!(from.x1 < sticker.x0 && from.x0 > LEFT);
 }

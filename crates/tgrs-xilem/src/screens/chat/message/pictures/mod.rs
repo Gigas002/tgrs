@@ -21,7 +21,7 @@ use tgrs_xilem_ui::{
     },
     molecules::{
         bubble::Bubble,
-        floating::{Floating, floating as at_corners},
+        floating::{Floating, floating as at_corners, large_emoji},
         photo::{Fits, Photo, Spot, photo},
     },
     tokens::Theme,
@@ -38,7 +38,7 @@ use xilem::{
 };
 
 use super::super::super::{Any, act, marks};
-use super::{Part, more_under_media};
+use super::{Part, more_under_media, reply_quote, small};
 use crate::state::AppState;
 
 #[cfg(test)]
@@ -167,11 +167,38 @@ pub(super) fn floats(s: &AppState, m: &MessageVm) -> bool {
     m.bare && s.settings.theme.chat.bare == Bare::Floating
 }
 
-/// The picture of such an `m`, `widest` wide at most.
+/// The picture of such an `m`, or its emoji, with what else is told of it; `widest` wide at most.
 pub(super) fn floating(s: &mut AppState, m: &MessageVm, widest: f64, theme: Theme) -> Part {
-    let Some(media) = &m.media else {
-        return Item::new(Place::Start, zstack::<AppState, (), _>(()));
+    let (shown, size) = match &m.media {
+        Some(media) => without_bubble(s, m.id, media, widest, theme),
+        None => {
+            let (shown, size) = large_emoji(&m.emoji, m.outgoing, theme);
+            (shown.boxed(), size)
+        }
     };
+    let reply = m.reply.as_ref();
+    let from = m.forwarded.as_deref();
+    let around = Floating {
+        size,
+        widest,
+        outgoing: m.outgoing,
+        length: m.media.as_ref().and_then(|media| media.length.as_deref()),
+        time: &m.time,
+        marks: marks(m.read),
+        forwarded: from.map(|from| (from, small(theme.spacing.quote_text).bold())),
+        reply: reply.map(|reply| reply_quote(s, m, reply, theme)),
+    };
+    Item::new(Place::Start, at_corners(shown, around, theme))
+}
+
+/// The picture of a message without a bubble, and how large it is.
+fn without_bubble(
+    s: &mut AppState,
+    message_id: i64,
+    media: &MediaVm,
+    widest: f64,
+    theme: Theme,
+) -> (Any, Size) {
     let round = media.kind == MediaKind::VideoNote;
     let (size, corner) = if round {
         let side = theme.spacing.round_video_size.min(widest);
@@ -182,23 +209,13 @@ pub(super) fn floating(s: &mut AppState, m: &MessageVm, widest: f64, theme: Them
         (Size::new(wide.into(), high.into()), 0.0)
     };
     let tile = Shown {
-        message_id: m.id,
+        message_id,
         media,
         fits: Spot { size, covers: true },
         corners: [corner; 4],
         time: None,
     };
-    let around = Floating {
-        width: size.width,
-        outgoing: m.outgoing,
-        length: media.length.as_deref(),
-        time: &m.time,
-        marks: marks(m.read),
-    };
-    Item::new(
-        Place::Start,
-        at_corners(shown(s, tile, theme), around, theme),
-    )
+    (shown(s, tile, theme), size)
 }
 
 /// The pictures of an album, each row of them `width` wide.

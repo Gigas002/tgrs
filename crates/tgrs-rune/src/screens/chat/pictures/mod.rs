@@ -22,7 +22,7 @@ use tgrs_rune_ui::{
     atoms::{button::pressable, message_time::time_on_picture},
     molecules::{
         bubble::Bubble,
-        floating::{Floating, floating},
+        floating::{Floating, floating, large_emoji},
         photo::{Photo, photo},
     },
     tokens::Size,
@@ -125,11 +125,28 @@ impl TelegramApp {
         m.bare && self.settings.theme.chat.bare == Bare::Floating
     }
 
-    /// The picture of such an `m`, `widest` wide at most.
+    /// The picture of such an `m`, or its emoji, with what else is told of it; `widest` wide at
+    /// most.
     pub(super) fn floating(&self, m: &MessageVm, widest: f32) -> El {
-        let Some(media) = &m.media else {
-            return el();
+        let (shown, height) = match &m.media {
+            Some(media) => self.without_bubble(m.id, media, widest),
+            None => large_emoji(&m.emoji, m.outgoing),
         };
+        let length = m.media.as_ref().and_then(|media| media.length.as_deref());
+        let around = Floating {
+            height,
+            outgoing: m.outgoing,
+            length,
+            time: &m.time,
+            marks: marks(m.read),
+            forwarded: m.forwarded.as_deref(),
+            reply: m.reply.as_ref().map(|reply| self.reply_quote(m, reply)),
+        };
+        floating(shown, around)
+    }
+
+    /// The picture of a message without a bubble, and how high it is.
+    fn without_bubble(&self, message_id: i64, media: &MediaVm, widest: f32) -> (El, f32) {
         let round = media.kind == MediaKind::VideoNote;
         let (size, corner) = if round {
             let side = Size::round_video_size().min(widest);
@@ -139,19 +156,13 @@ impl TelegramApp {
             (picture::floating(media.pixels, most), 0.0)
         };
         let shown = self.shown(Shown {
-            message_id: m.id,
+            message_id,
             media,
             place: Place { size, covers: true },
             corners: [corner; 4],
             time: None,
         });
-        let around = Floating {
-            outgoing: m.outgoing,
-            length: media.length.as_deref(),
-            time: &m.time,
-            marks: marks(m.read),
-        };
-        floating(shown, &around)
+        (shown, size.1)
     }
 
     /// The pictures of an album, each row of them `width` wide.

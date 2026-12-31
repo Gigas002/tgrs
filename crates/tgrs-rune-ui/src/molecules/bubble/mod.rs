@@ -129,11 +129,20 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
     column.children(content).children(tip)
 }
 
-/// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker
-/// background. It is hovered and pressed as one.
-/// With `colored`, that is a shade of the bar.
-pub fn quote(clickable: bool, bar: Color, colored: bool, content: El) -> El {
-    let line = el().w(Size::quote_bar());
+/// What is behind something quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// The same color everywhere.
+    Plain,
+    /// A shade of its bar.
+    Bar,
+    /// What it is on, a panel of its own.
+    Panel,
+}
+
+/// Something quoted: `content` beside a bar of the color `bar`, on this background. It is
+/// hovered and pressed as one.
+pub fn quote(clickable: bool, bar: Color, behind: Behind, content: El) -> El {
     let content = content
         .shrink()
         .grow(1.0)
@@ -141,26 +150,30 @@ pub fn quote(clickable: bool, bar: Color, colored: bool, content: El) -> El {
         .pr(Size::quote_right())
         .pt(Size::quote_top())
         .pb(Size::quote_bottom());
-    let quote = row()
-        .shrink()
-        .my(Size::quote_margin())
-        .radius(Size::quote_radius());
-    let quote = if colored {
-        let line = line.fill(bar.alpha(0.9));
+    let quote = row().shrink().radius(Size::quote_radius());
+    let edge = el().w(Size::quote_bar()).fill(bar.alpha(0.9));
+    let quote = match behind {
+        Behind::Plain => {
+            let line = el().w(Size::quote_bar()).radius(1.0).fill(bar);
+            quote.fill(P::reply_bg()).child(line)
+        }
+        Behind::Bar => {
+            let quote = quote.fill(bar.alpha(0.12));
+            quote.clip_rounded(Size::quote_radius()).child(edge)
+        }
+        Behind::Panel => quote.clip_rounded(Size::quote_radius()).child(edge),
+    };
+    let quote = if behind == Behind::Panel {
         quote
-            .fill(bar.alpha(0.12))
-            .clip_rounded(Size::quote_radius())
-            .child(line)
     } else {
-        let line = line.radius(1.0).fill(bar);
-        quote.fill(P::reply_bg()).child(line)
+        quote.my(Size::quote_margin())
     };
     let quote = quote.child(content);
     if clickable {
-        let hovered = if colored {
-            bar.alpha(0.18)
-        } else {
-            P::surface_elevated()
+        let hovered = match behind {
+            Behind::Plain => P::surface_elevated(),
+            Behind::Bar => bar.alpha(0.18),
+            Behind::Panel => bar.alpha(0.06),
         };
         pressable(quote).hover_fill(hovered)
     } else {

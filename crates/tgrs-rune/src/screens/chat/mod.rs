@@ -44,7 +44,7 @@ use tgrs_rune_ui::{
     },
     icons::icon,
     molecules::{
-        bubble::{Bubble, Tail, bubble, quote},
+        bubble::{Behind, Bubble, Tail, bubble, quote},
         strip::{self, pinned_bar, pinned_bar_of, strip_button},
     },
     tokens::{Control, NightPalette as P, Size, Typeface},
@@ -266,7 +266,13 @@ impl TelegramApp {
             0.0
         };
         let [near, far] = [Size::message_margin(), Size::message_far_margin()];
-        let max_width = (width - near - far - column).clamp(80.0, Size::bubble_width());
+        let floats = self.floats(m);
+        let widest = if floats {
+            f32::INFINITY
+        } else {
+            Size::bubble_width()
+        };
+        let max_width = (width - near - far - column).clamp(80.0, widest);
         let chat = &self.settings.theme.chat;
         let tail = chat.bubble_tails.then_some(match chat.tail_shape {
             TailShape::Corner => Tail::Corner,
@@ -275,7 +281,7 @@ impl TelegramApp {
         let mut look = Bubble {
             outgoing: m.outgoing,
             bare: m.bare,
-            covered: self.floats(m),
+            covered: floats,
             grouped: m.grouped,
             last_in_group: m.last_in_group,
             tail,
@@ -406,6 +412,7 @@ impl TelegramApp {
         let inline = self.settings.theme.chat.time == Time::Inline && !m.bare;
         let mut end = inline.then(|| time_at_end(&m.time, marks(m.read)));
         let link_row = self.link_row(m);
+        let floats = self.floats(m);
         let mut parts = Vec::new();
         if m.show_sender {
             let color = P::peer(m.sender_seed);
@@ -413,14 +420,15 @@ impl TelegramApp {
             font.line_height = font.size * Size::name_line();
             parts.push(line(&*m.sender, font, color).key("sender"));
         }
-        if let Some(from) = &m.forwarded {
+        if floats {
+            parts.push(self.floating(m, look.max_width));
+        } else if let Some(from) = &m.forwarded {
             let from = strong_line(&**from, Size::quote_text(), service_color(m));
             parts.push(from.key("forwarded"));
         }
-        if let Some(reply) = &m.reply {
+        if let Some(reply) = m.reply.as_ref().filter(|_| !floats) {
             parts.push(self.reply_quote(m, reply));
         }
-        let floats = self.floats(m);
         let others = [!parts.is_empty(), self.has_more_under_media(m)];
         self.files(m, look, others, &mut end, &mut parts);
         if let Some(place) = pictures {
@@ -430,11 +438,13 @@ impl TelegramApp {
                 // The time is on them
                 return parts;
             }
-        } else if floats {
-            parts.push(self.floating(m, look.max_width));
         } else if !m.album.is_empty() {
             self.album(&m.album, width, &mut parts);
-        } else if let Some(media) = m.media.as_ref().filter(|media| media.file.is_none()) {
+        } else if let Some(media) = m
+            .media
+            .as_ref()
+            .filter(|media| !floats && media.file.is_none())
+        {
             self.media(m.id, media, width, &mut parts);
         }
         if !m.bare {
@@ -688,24 +698,36 @@ impl TelegramApp {
 
     /// Something the message of `m` quotes, beside a bar of the color `bar`.
     fn quote(&self, bar: Color, clickable: bool, content: El) -> El {
-        let colored = self.settings.theme.chat.quotes == Quotes::Colored;
-        quote(clickable, bar, colored, content)
+        let behind = match self.settings.theme.chat.quotes {
+            Quotes::Plain => Behind::Plain,
+            Quotes::Colored => Behind::Bar,
+        };
+        quote(clickable, bar, behind, content)
     }
 
     fn reply_quote(&self, m: &MessageVm, reply: &ReplyVm) -> El {
+        let floats = self.floats(m);
         let who = reply.sender_seed.map(P::peer);
         let colored = self.settings.theme.chat.quotes == Quotes::Colored;
         let (bar, sender) = match who {
+            _ if floats => (P::service_color(), P::service_color()),
             // In a message of the user's own everything is a shade of its color
             _ if colored && m.outgoing => (reply_bar(m), service_color(m)),
             Some(who) if colored => (who, who),
             _ => (reply_bar(m), who.unwrap_or_else(|| service_color(m))),
         };
+        let color = if floats { sender } else { P::quote_color() };
         let words = col()
             .gap(Size::quote_line_gap())
             .child(strong_line(&*reply.sender, Size::quote_text(), sender))
-            .child(line(&*reply.text, Size::quote_text(), P::quote_color()));
-        let quoted = self.quote(bar, reply.target.is_some(), words).key("reply");
+            .child(line(&*reply.text, Size::quote_text(), color));
+        let clickable = reply.target.is_some();
+        let quoted = if floats {
+            quote(clickable, bar, Behind::Panel, words)
+        } else {
+            self.quote(bar, clickable, words)
+        };
+        let quoted = quoted.key("reply");
         match reply.target {
             Some(target) => quoted.on_press(run(Action::JumpTo {
                 message_id: target,

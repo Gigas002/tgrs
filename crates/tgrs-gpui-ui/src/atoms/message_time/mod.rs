@@ -81,10 +81,15 @@ fn on_chat(words: impl IntoElement) -> Div {
     on_picture(words).rounded(RADIUS).bg(P::date_pill())
 }
 
+/// How high what is behind the time on a picture is.
+pub(crate) fn pill_height() -> Pixels {
+    let line = Typeface::time().size * f32::from(Size::time_line());
+    line + Size::picture_time_y() * 2.0
+}
+
 /// Something written on a picture.
 fn on_picture(words: impl IntoElement) -> Div {
-    let line = Typeface::time().size * f32::from(Size::time_line());
-    let height = line + Size::picture_time_y() * 2.0;
+    let height = pill_height();
     div()
         .flex()
         .flex_shrink_0()

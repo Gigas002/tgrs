@@ -62,7 +62,7 @@ pub enum Bare {
     /// Stickers, with the time under them.
     #[default]
     Stickers,
-    /// Larger stickers, and round video messages: with the time at their corner.
+    /// Larger stickers, round video messages and a few emoji: with the time at their corner.
     Floating,
 }
 

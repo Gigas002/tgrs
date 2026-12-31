@@ -139,14 +139,24 @@ pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = AnyElement>) -> 
         .children(tip)
 }
 
-/// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker
-/// background. It is hovered and pressed as one.
-/// With `colored`, that is a shade of the bar.
+/// What is behind something quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// The same color everywhere.
+    Plain,
+    /// A shade of its bar.
+    Bar,
+    /// What it is on, a panel of its own.
+    Panel,
+}
+
+/// Something quoted: `content` beside a bar of the color `bar`, on this background. It is
+/// hovered and pressed as one.
 pub fn quote(
     id: impl Into<ElementId>,
     clickable: bool,
     bar: Rgba,
-    colored: bool,
+    behind: Behind,
     content: Div,
 ) -> Stateful<Div> {
     let radius = Size::quote_radius();
@@ -157,15 +167,20 @@ pub fn quote(
         .pr(Size::quote_right())
         .pt(Size::quote_top())
         .pb(Size::quote_bottom());
-    let quote = div().id(id).flex().my(Size::quote_margin()).rounded(radius);
-    let (quote, hovered) = if colored {
-        let quote = quote.bg(faded(bar, 0.12)).child(edge(faded(bar, 0.9)));
-        (quote, faded(bar, 0.18))
-    } else {
-        let line = div().w(Size::quote_bar()).flex_shrink_0();
-        let quote = quote.bg(P::reply_bg());
-        let quote = quote.child(line.rounded(px(1.0)).bg(bar));
-        (quote, P::surface_elevated())
+    let quote = div().id(id).flex().rounded(radius);
+    let margin = Size::quote_margin();
+    let (quote, hovered) = match behind {
+        Behind::Plain => {
+            let line = div().w(Size::quote_bar()).flex_shrink_0();
+            let quote = quote.my(margin).bg(P::reply_bg());
+            let quote = quote.child(line.rounded(px(1.0)).bg(bar));
+            (quote, P::surface_elevated())
+        }
+        Behind::Bar => {
+            let quote = quote.my(margin).bg(faded(bar, 0.12));
+            (quote.child(edge(faded(bar, 0.9))), faded(bar, 0.18))
+        }
+        Behind::Panel => (quote.child(edge(faded(bar, 0.9))), faded(bar, 0.06)),
     };
     let quote = quote.child(content);
     if clickable {
