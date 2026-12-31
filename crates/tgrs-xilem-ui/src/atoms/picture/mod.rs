@@ -21,6 +21,8 @@ use xilem::{
     view::{ObjectFit, image, svg},
 };
 
+use super::moving::{Follows, Shown};
+
 #[cfg(test)]
 mod tests;
 
@@ -97,7 +99,7 @@ pub(crate) fn placed(picture: Size, area: Size, fit: Fit) -> Option<(Rect, Affin
 
 /// Widget of [`background`], [`photo`] and [`contained_under`].
 pub struct BackgroundWidget {
-    picture: ImageBrush,
+    picture: Shown,
     fit: Fit,
     corners: [f64; 4],
     /// The color over it.
@@ -134,13 +136,16 @@ impl Widget for BackgroundWidget {
         _props: &PropertiesRef<'_>,
         painter: &mut Painter<'_>,
     ) {
-        let image = &self.picture.image;
+        let Some(shown) = self.picture.now() else {
+            return;
+        };
+        let image = &shown.image;
         let picture = Size::new(f64::from(image.width), f64::from(image.height));
         if let Some((seen, placed)) = placed(picture, ctx.content_box().size(), self.fit) {
             let [top_left, top_right, bottom_right, bottom_left] = self.corners;
             let radii = RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left);
             let seen = seen.to_rounded_rect(radii);
-            let picture = painter.fill(seen, &self.picture);
+            let picture = painter.fill(seen, &shown);
             picture.brush_transform(Some(placed)).draw();
             if self.over != Color::TRANSPARENT {
                 painter.fill(seen, self.over).draw();
@@ -167,7 +172,7 @@ impl Widget for BackgroundWidget {
 
 /// View of [`background`], [`photo`] and [`contained_under`].
 struct Background<State> {
-    picture: ImageBrush,
+    picture: Shown,
     fit: Fit,
     corners: [f64; 4],
     over: Color,
@@ -185,7 +190,7 @@ pub fn background<State: 'static>(
         _ => picture,
     };
     Background {
-        picture: picture.multiply_alpha(opacity),
+        picture: picture.multiply_alpha(opacity).into(),
         fit,
         corners: [0.0; 4],
         over: Color::TRANSPARENT,
@@ -200,13 +205,13 @@ pub fn photo<State: 'static>(
     picture: ImageBrush,
     corners: [f64; 4],
 ) -> impl WidgetView<State> + use<State> {
-    photo_under(Color::TRANSPARENT, picture, corners)
+    photo_under(Color::TRANSPARENT, picture.into(), corners)
 }
 
 /// The same with the color `over` it.
 pub fn photo_under<State: 'static>(
     over: Color,
-    picture: ImageBrush,
+    picture: Shown,
     corners: [f64; 4],
 ) -> impl WidgetView<State> + use<State> {
     Background {
@@ -223,7 +228,7 @@ pub fn photo_under<State: 'static>(
 /// `over` it.
 pub fn contained_under<State: 'static>(
     over: Color,
-    picture: ImageBrush,
+    picture: Shown,
     corners: [f64; 4],
 ) -> impl WidgetView<State> + use<State> {
     Background {
@@ -240,7 +245,7 @@ impl<State: 'static> ViewMarker for Background<State> {}
 
 impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Background<State> {
     type Element = Pod<BackgroundWidget>;
-    type ViewState = ();
+    type ViewState = Follows;
 
     fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
         let widget = BackgroundWidget {
@@ -249,19 +254,23 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
             corners: self.corners,
             over: self.over,
         };
-        (ctx.create_pod(widget), ())
+        let follows = Follows::new(Some(&self.picture), ctx);
+        (ctx.create_pod(widget), follows)
     }
 
     fn rebuild(
         &self,
         prev: &Self,
-        (): &mut Self::ViewState,
-        _ctx: &mut ViewCtx,
+        follows: &mut Self::ViewState,
+        ctx: &mut ViewCtx,
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
         let is_same = self.picture == prev.picture;
         let look = |of: &Self| (of.fit, of.corners, of.over);
+        if !is_same {
+            *follows = Follows::new(Some(&self.picture), ctx);
+        }
         if !is_same || look(self) != look(prev) {
             element.widget.picture = self.picture.clone();
             element.widget.over = self.over;
@@ -270,15 +279,21 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
         }
     }
 
-    fn teardown(&self, (): &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {}
+    fn teardown(&self, follows: &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {
+        *follows = Follows::default();
+    }
 
     fn message(
         &self,
-        (): &mut Self::ViewState,
-        _: &mut MessageCtx,
-        _: Mut<'_, Self::Element>,
+        _: &mut Self::ViewState,
+        message: &mut MessageCtx,
+        mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) -> MessageResult<Action> {
-        MessageResult::Stale
+        if Follows::hears(message, &mut element) {
+            MessageResult::Nop
+        } else {
+            MessageResult::Stale
+        }
     }
 }

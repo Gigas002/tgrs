@@ -581,7 +581,7 @@ autoplay = true          # stickers and GIFs move by themselves; false for still
 - [x] 34.2 The player in `tgrs-app`, and `[media] autoplay`.
 - [x] 34.3 Stickers and GIFs move in Rune: in the chat and in the panel to choose them from.
 - [x] 34.4 The same in GPUI.
-- [ ] 34.5 The same in Xilem.
+- [x] 34.5 The same in Xilem.
 - [ ] 34.6 `ffmpeg` is documented as what it is: useful, not needed.
 
 ### M35. True 1:1 look: what is left (`feat/m9-ui-parity`)

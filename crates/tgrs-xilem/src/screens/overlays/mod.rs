@@ -1,8 +1,6 @@
 //! What is open beside the chat or over the window: the open overlay's [`DrawerVm`], or the
 //! emoji, stickers and GIFs.
 
-use std::path::Path;
-
 use tgrs_app::{
     session::{
         Action, Input,
@@ -75,19 +73,8 @@ fn small_button(tab: DrawerTab, theme: Theme) -> Any {
     chip(tab.label, tab.active, theme, act(tab.action)).boxed()
 }
 
-/// A tile of a picture, or of `fallback` until that is there.
-fn tile(
-    state: &mut AppState,
-    path: Option<&Path>,
-    fallback: Any,
-    size: f64,
-    action: Option<Action>,
-) -> Any {
-    let picture = path.and_then(|path| state.image(path));
-    let shown = match picture {
-        Some(picture) => image(picture).fit(ObjectFit::Cover).boxed(),
-        None => fallback,
-    };
+/// A tile of `shown`, a picture or what is there in its place, `size` wide.
+fn tile(shown: Any, size: f64, action: Option<Action>) -> Any {
     let shown = sized_box(shown).dims((Length::px(size), Length::px(size)));
     match action {
         Some(action) => button(shown, act(action))
@@ -207,14 +194,12 @@ fn profile_header(state: &mut AppState, p: ProfileHeaderVm, theme: Theme) -> Any
 
 fn grid(state: &mut AppState, tiles: Vec<DrawerTile>, theme: Theme) -> Any {
     let tiles = tiles.into_iter().map(|shown| {
-        let fallback = muted_paragraph(shown.label, theme).boxed();
-        tile(
-            state,
-            shown.image.as_deref(),
-            fallback,
-            PICTURE,
-            shown.action,
-        )
+        let picture = shown.image.as_deref().and_then(|path| state.image(path));
+        let picture = match picture {
+            Some(picture) => image(picture).fit(ObjectFit::Cover).boxed(),
+            None => muted_paragraph(shown.label, theme).boxed(),
+        };
+        tile(picture, PICTURE, shown.action)
     });
     let tiles = flow(5.0, tiles.collect::<Vec<_>>());
     sized_box(tiles)

@@ -38,7 +38,7 @@ use xilem::{
 };
 
 use super::super::super::{Any, act, marks};
-use super::{Part, more_under_media, reply_quote, small};
+use super::{Part, media_picture, more_under_media, reply_quote, small};
 use crate::state::AppState;
 
 #[cfg(test)]
@@ -264,9 +264,11 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
     let small = small.and_then(|base64| s.minithumbnail(base64));
     let round = media.kind == MediaKind::VideoNote;
     let video = round || media.kind == MediaKind::Video;
-    let whole = media.image.as_deref().and_then(|path| s.image(path));
+    // It may still become wider with what else is in its bubble, by a little
+    let Spot { size, covers } = tile.fits.spot(0.0);
+    let size = (size.width as f32, size.height as f32);
     let picture = Photo {
-        picture: whole.or_else(|| small.clone()),
+        picture: media_picture(s, media, size, covers),
         behind: small,
         fits: tile.fits,
         corners: tile.corners,

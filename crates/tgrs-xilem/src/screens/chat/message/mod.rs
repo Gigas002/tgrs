@@ -2,6 +2,7 @@
 
 use tgrs_app::{
     bridge::BackendCommand,
+    player::Spot,
     session::{
         Action, Menu, MessageOp,
         view_model::message::{
@@ -22,6 +23,7 @@ use tgrs_xilem_ui::{
         line::line,
         message_text::{End, Look, MessageText, StyledRun, TextEvent, message_text, still_text},
         message_time::{message_time, time_at_end},
+        moving::Shown,
         picture::{contained_under, photo_under},
         pressable::{Fill, pressable},
         reaction::{Reaction, chip, pill},
@@ -411,6 +413,18 @@ fn narrowed(parts: Vec<Part>, wide: &[usize]) -> Vec<Part> {
     parts.collect()
 }
 
+/// What `media` is seen as in a box of this `size`: all of it, or it `covers` the box.
+fn media_picture(
+    s: &mut AppState,
+    media: &MediaVm,
+    size: (f32, f32),
+    covers: bool,
+) -> Option<Shown> {
+    let still = small_picture(s, media);
+    let moving = media.moving.as_deref();
+    s.moving(still, moving, media.pixels, size, covers, Spot::Chat)
+}
+
 /// The small picture that is there before `media` is.
 fn small_picture(s: &mut AppState, media: &MediaVm) -> Option<ImageBrush> {
     match (&media.image, &media.minithumbnail) {
@@ -432,7 +446,8 @@ fn album(s: &mut AppState, tiles: &[Vec<AlbumTileVm>], width: f64, theme: Theme)
         let scale = ((width - gaps) / f64::from(all.max(1.0))).clamp(0.0, 1.0);
         let tiles = tiles.iter().map(|tile| {
             let size = [tile.width, tile.height].map(|side| f64::from(side) * scale);
-            let picture = match small_picture(s, &tile.media) {
+            let space = (size[0] as f32, size[1] as f32);
+            let picture = match media_picture(s, &tile.media, space, true) {
                 Some(picture) => photo_under(theme.over_pictures(), picture, [CORNER; 4]).boxed(),
                 None => {
                     let face = small(theme.typography.small.into());
@@ -463,7 +478,7 @@ fn media(
 ) {
     let palette = theme.palette;
     let open = Action::MediaPress(message_id);
-    if let Some(picture) = small_picture(s, media) {
+    if let Some(picture) = media_picture(s, media, media.size, false) {
         let (wide, high) = media.size;
         let scale = (width / f64::from(wide.max(1.0))).min(1.0);
         let size = [wide, high].map(|side| f64::from(side) * scale);
@@ -670,7 +685,7 @@ fn link_card(s: &mut AppState, m: &MessageVm, card: &LinkCardVm, width: f64, the
             [SMALL_THUMBNAIL; 2]
         };
         let over = theme.over_pictures();
-        sized(photo_under(over, picture, [CORNER; 4]), size)
+        sized(photo_under(over, picture.into(), [CORNER; 4]), size)
     });
     let content: Any = if card.large {
         let picture = picture.map(|picture| Item::new(Place::Start, picture));

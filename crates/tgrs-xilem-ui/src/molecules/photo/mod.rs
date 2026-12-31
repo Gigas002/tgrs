@@ -23,6 +23,7 @@ use xilem::{
 use crate::{
     atoms::{
         message_time::length_on_picture,
+        moving::{Follows, Shown},
         picture::{Fit, placed},
     },
     icons::svg_icon,
@@ -63,7 +64,7 @@ impl Fits for Spot {
 /// A picture.
 pub struct Photo<State: 'static, F> {
     /// It; `None` while there is nothing to show of it.
-    pub picture: Option<ImageBrush>,
+    pub picture: Option<Shown>,
     /// Behind it where it doesn't cover its place: a small one, for it to look blurred.
     pub behind: Option<ImageBrush>,
     /// Where it is.
@@ -123,7 +124,7 @@ fn inset(place: Size, picture: Size) -> f64 {
 
 /// Widget of [`photo`]'s picture.
 pub struct PhotoWidget<F> {
-    picture: Option<ImageBrush>,
+    picture: Option<Shown>,
     behind: Option<ImageBrush>,
     fits: F,
     corners: [f64; 4],
@@ -156,12 +157,13 @@ impl<F: Fits> PhotoWidget<F> {
     /// It, and what is behind it, in all of its `place`.
     fn draw(&self, place: Size, painter: &mut Painter<'_>) {
         let covers = self.fits.spot(place.width).covers;
-        if let (true, Some(picture)) = (covers, &self.picture) {
+        let picture = self.picture.as_ref().and_then(Shown::now);
+        if let (true, Some(picture)) = (covers, &picture) {
             return draw(painter, picture, place, Fit::Cover, self.corners);
         }
         let whole = place.to_rounded_rect(radii(self.corners));
         painter.fill(whole, self.empty).draw();
-        let Some(picture) = &self.picture else {
+        let Some(picture) = &picture else {
             return;
         };
         if let Some(behind) = &self.behind {
@@ -237,7 +239,7 @@ impl<F: Fits> Widget for PhotoWidget<F> {
 }
 
 struct Picture<State, F> {
-    picture: Option<ImageBrush>,
+    picture: Option<Shown>,
     behind: Option<ImageBrush>,
     fits: F,
     corners: [f64; 4],
@@ -263,20 +265,24 @@ impl<State: 'static, F: Fits> ViewMarker for Picture<State, F> {}
 
 impl<State: 'static, F: Fits> View<State, (), ViewCtx> for Picture<State, F> {
     type Element = Pod<PhotoWidget<F>>;
-    type ViewState = ();
+    type ViewState = Follows;
 
     fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
-        (ctx.create_pod(self.widget()), ())
+        let follows = Follows::new(self.picture.as_ref(), ctx);
+        (ctx.create_pod(self.widget()), follows)
     }
 
     fn rebuild(
         &self,
         prev: &Self,
-        (): &mut Self::ViewState,
-        _ctx: &mut ViewCtx,
+        follows: &mut Self::ViewState,
+        ctx: &mut ViewCtx,
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
+        if self.picture != prev.picture {
+            *follows = Follows::new(self.picture.as_ref(), ctx);
+        }
         if self.fits != prev.fits {
             element.ctx.request_layout();
         } else if (&self.picture, &self.behind) == (&prev.picture, &prev.behind)
@@ -288,15 +294,21 @@ impl<State: 'static, F: Fits> View<State, (), ViewCtx> for Picture<State, F> {
         element.ctx.request_render();
     }
 
-    fn teardown(&self, (): &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {}
+    fn teardown(&self, follows: &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {
+        *follows = Follows::default();
+    }
 
     fn message(
         &self,
-        (): &mut Self::ViewState,
-        _: &mut MessageCtx,
-        _: Mut<'_, Self::Element>,
+        _: &mut Self::ViewState,
+        message: &mut MessageCtx,
+        mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) -> MessageResult<()> {
-        MessageResult::Stale
+        if Follows::hears(message, &mut element) {
+            MessageResult::Nop
+        } else {
+            MessageResult::Stale
+        }
     }
 }

@@ -1,5 +1,5 @@
 //! The backend task: hands the shared backend's events to the app and its commands to it, and decodes pictures into Xilem
-//! [`ImageBrush`] frames off the UI thread.
+//! [`ImageBrush`]es off the UI thread.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,7 @@ use xilem::{ImageBrush, core::MessageProxy};
 
 use crate::state::{BackendChannels, Outgoing, XEvent};
 
-/// How often animations advance, and what goes away by itself is looked at.
+/// How often what goes away by itself is looked at.
 const TICK: std::time::Duration = std::time::Duration::from_millis(120);
 
 /// Passes commands and events between the app and the backend until the app goes away.
@@ -75,9 +75,13 @@ fn pass_on<T: Send + 'static>(
 
 #[cfg(feature = "media-preview")]
 fn decode_in_background(path: PathBuf, proxy: MessageProxy<XEvent>) {
+    /// As large as it is kept.
+    const WIDEST: u32 = 320;
+
     tokio::task::spawn_blocking(move || {
-        if let Some(frames) = decode_image_frames(&path) {
-            let _ = proxy.message(XEvent::Decoded { path, frames });
+        if let Ok(picture) = image::open(&path) {
+            let picture = rgba_to_brush(picture.thumbnail(WIDEST, WIDEST).to_rgba8());
+            let _ = proxy.message(XEvent::Decoded(path, picture));
         }
     });
 }
@@ -166,48 +170,4 @@ fn rgba_to_brush(rgba: image::RgbaImage) -> ImageBrush {
         width: w,
         height: h,
     })
-}
-
-#[cfg(feature = "media-preview")]
-fn decode_image_frames(path: &Path) -> Option<Vec<ImageBrush>> {
-    use image::AnimationDecoder;
-    use std::{fs::File, io::BufReader};
-
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-
-    if ext == "gif"
-        && let Ok(file) = File::open(path)
-        && let Ok(decoder) = image::codecs::gif::GifDecoder::new(BufReader::new(file))
-    {
-        let mut frames = Vec::new();
-        for frame in decoder.into_frames().take(24).flatten() {
-            let dyn_img = image::DynamicImage::ImageRgba8(frame.into_buffer());
-            frames.push(rgba_to_brush(dyn_img.thumbnail(200, 200).to_rgba8()));
-        }
-        if !frames.is_empty() {
-            return Some(frames);
-        }
-    }
-    if ext == "webp"
-        && let Ok(file) = File::open(path)
-        && let Ok(decoder) = image::codecs::webp::WebPDecoder::new(BufReader::new(file))
-        && decoder.has_animation()
-    {
-        let mut frames = Vec::new();
-        for frame in decoder.into_frames().take(24).flatten() {
-            let dyn_img = image::DynamicImage::ImageRgba8(frame.into_buffer());
-            frames.push(rgba_to_brush(dyn_img.thumbnail(200, 200).to_rgba8()));
-        }
-        if !frames.is_empty() {
-            return Some(frames);
-        }
-    }
-
-    let img = image::open(path).ok()?;
-    let resized = img.thumbnail(320, 320);
-    Some(vec![rgba_to_brush(resized.to_rgba8())])
 }

@@ -1,5 +1,7 @@
 //! The Xilem app's state: one shared [`Session`] plus what only Xilem needs (the theme,
-//! decoded pictures, the animation frame, where the timeline should jump, the QR tree).
+//! decoded pictures, what moves, where the timeline should jump, the QR tree).
+
+mod moving;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -14,6 +16,7 @@ use std::{
 
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
+    player::{Spot, Stage, frame_size},
     qr::Qr,
     session::{
         Action, Input, Menu, Part, Session, SessionConfig, SystemClock,
@@ -26,7 +29,10 @@ use tgrs_app::{
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{
-    atoms::picture::Logo, icons::Drawing, molecules::popup::Corner, tokens::Theme,
+    atoms::{moving::Shown, picture::Logo},
+    icons::Drawing,
+    molecules::popup::Corner,
+    tokens::Theme,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{
@@ -38,6 +44,8 @@ use xilem::{
     },
 };
 
+use self::moving::Moving;
+pub use self::moving::Seen;
 use crate::theme::{Look, look};
 
 /// Decoded pictures kept (normal, low memory).
@@ -85,7 +93,7 @@ pub enum KeyPress {
 pub enum Outgoing {
     /// A command for the shared backend.
     Command(BackendCommand),
-    /// Decode this picture into frames.
+    /// Decode this picture.
     Decode(PathBuf),
     /// Decode this picture of a person or a chat.
     DecodePhoto(PathBuf),
@@ -100,17 +108,12 @@ pub enum Outgoing {
 pub enum XEvent {
     /// An event of the shared backend.
     Backend(BackendEvent),
-    /// A picture decoded: one frame, or several for an animation.
+    /// A picture decoded.
     #[cfg_attr(
         not(feature = "media-preview"),
         expect(dead_code, reason = "only media-preview decodes pictures")
     )]
-    Decoded {
-        /// The file.
-        path: PathBuf,
-        /// Its frames.
-        frames: Vec<ImageBrush>,
-    },
+    Decoded(PathBuf, ImageBrush),
     /// The picture of a person or a chat decoded.
     #[cfg_attr(
         not(feature = "media-preview"),
@@ -127,7 +130,7 @@ pub enum XEvent {
     Logo(PathBuf, Logo),
     /// A keyboard shortcut was pressed.
     Shortcut(KeyPress),
-    /// Time to show an animation's next frame, and to look what is over.
+    /// Time to look what is over.
     Tick,
     /// `theme.toml` was saved.
     Theme(Change),
@@ -174,8 +177,10 @@ pub struct AppState {
     pub chat_list: Option<ChatListVm>,
     /// The timeline row (counted from the bottom) to scroll to.
     pub timeline_jump_to: Option<usize>,
-    /// Which animation frame shows.
-    pub anim_tick: usize,
+    /// The stickers and GIFs that move.
+    moving: Stage<Moving>,
+    /// What the event loop knows of the window.
+    pub seen: Arc<Seen>,
     /// The text box that got the focus last, and how often one was given it.
     focus: (Option<Input>, u64),
     /// The newest row is in view.
@@ -203,7 +208,7 @@ pub struct AppState {
     /// Where the fonts of a theme go.
     fonts: Sender<FontContext>,
     tx: UnboundedSender<Outgoing>,
-    previews: HashMap<PathBuf, Vec<ImageBrush>>,
+    previews: HashMap<PathBuf, ImageBrush>,
     preview_order: VecDeque<PathBuf>,
     preview_requested: HashSet<PathBuf>,
     /// The pictures of people and chats; `None` while one is decoded.
@@ -260,7 +265,8 @@ impl AppState {
             }),
             chat_list: None,
             timeline_jump_to: None,
-            anim_tick: 0,
+            moving: moving::stage(),
+            seen: Arc::default(),
             focus: (None, 0),
             at_bottom: true,
             focused: None,
@@ -434,7 +440,7 @@ impl AppState {
     pub fn handle(&mut self, event: XEvent) {
         match event {
             XEvent::Backend(ev) => self.dispatch(Action::Backend(ev)),
-            XEvent::Decoded { path, frames } => {
+            XEvent::Decoded(path, picture) => {
                 let max = self.most(PREVIEWS);
                 while self.previews.len() >= max {
                     let Some(oldest) = self.preview_order.pop_front() else {
@@ -444,7 +450,7 @@ impl AppState {
                     self.preview_requested.remove(&oldest);
                 }
                 self.preview_order.push_back(path.clone());
-                self.previews.insert(path, frames);
+                self.previews.insert(path, picture);
             }
             XEvent::Photo(path, picture) => {
                 self.photos.insert(path, Some(picture));
@@ -485,18 +491,42 @@ impl AppState {
                 if self.session.next_change() == Some(Duration::ZERO) {
                     self.dispatch(Action::TimePassed);
                 }
-                if self.previews.values().any(|f| f.len() > 1) {
-                    self.anim_tick = self.anim_tick.wrapping_add(1);
-                }
             }
         }
     }
 
-    /// The decoded picture at `path` (its current frame), asking for it once when it isn't
-    /// decoded yet.
+    /// The window is about to be drawn: stops what moved and isn't seen any more, and lets the
+    /// rest stand still where nobody looks at it.
+    pub fn see_what_moves(&self) {
+        self.moving.begin();
+        let still = !self.seen.is_active();
+        self.moving
+            .pause(still || self.session.is_chat_covered(), still);
+    }
+
+    /// What `still`, a picture in a box of this `size`, is seen as: the sticker or GIF at
+    /// `moving`, with `pixels` of its own, takes its place once it has a frame. Nothing if there
+    /// is neither.
+    pub fn moving(
+        &self,
+        still: Option<ImageBrush>,
+        moving: Option<&Path>,
+        pixels: (i32, i32),
+        size: (f32, f32),
+        covers: bool,
+        spot: Spot,
+    ) -> Option<Shown> {
+        let frames = moving.map(|path| {
+            let size = frame_size(pixels, size, covers, self.seen.scale());
+            self.moving.play(path, size, spot).screen().frames()
+        });
+        Shown::new(still, frames)
+    }
+
+    /// The decoded picture at `path`, asking for it once when it isn't decoded yet.
     pub fn image(&mut self, path: &Path) -> Option<ImageBrush> {
-        if let Some(frames) = self.previews.get(path) {
-            return frames.get(self.anim_tick % frames.len().max(1)).cloned();
+        if let Some(picture) = self.previews.get(path) {
+            return Some(picture.clone());
         }
         if self.preview_requested.insert(path.to_path_buf()) {
             let _ = self.tx.send(Outgoing::Decode(path.to_path_buf()));

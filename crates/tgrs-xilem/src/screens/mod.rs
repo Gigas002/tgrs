@@ -214,6 +214,7 @@ fn across(
 /// The root view.
 pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let theme = state.theme;
+    state.see_what_moves();
 
     let backend_task = task(
         |proxy, state: &mut AppState| {

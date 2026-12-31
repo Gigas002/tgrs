@@ -28,7 +28,10 @@ use xilem::{
     },
 };
 
-use crate::{emoji::Renderer, state::KeyPress};
+use crate::{
+    emoji::Renderer,
+    state::{KeyPress, Seen},
+};
 
 /// Runs `app` until its window closes, with text in the last `fonts` it got, sending what the
 /// shortcuts pressed do to `shortcuts`.
@@ -36,7 +39,7 @@ pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
     default_properties: DefaultProperties,
     fonts: Receiver<FontContext>,
-    suggests: Arc<AtomicBool>,
+    (suggests, seen): (Arc<AtomicBool>, Arc<Seen>),
     shortcuts: UnboundedSender<KeyPress>,
 ) -> Result<(), EventLoopError>
 where
@@ -59,6 +62,7 @@ where
         fonts,
         modifiers: ModifiersState::empty(),
         suggests,
+        seen,
         shortcuts,
         dropped: Vec::new(),
     };
@@ -74,6 +78,8 @@ struct Main {
     modifiers: ModifiersState,
     /// Some keys choose what the composer's text goes on with.
     suggests: Arc<AtomicBool>,
+    /// What the app looks at of the window.
+    seen: Arc<Seen>,
     shortcuts: UnboundedSender<KeyPress>,
     /// Files dropped, which come one by one.
     dropped: Vec<String>,
@@ -180,6 +186,7 @@ impl ApplicationHandler<MasonryUserEvent> for Main {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         match &event {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::Focused(focused) => self.seen.set_active(*focused),
             WindowEvent::DroppedFile(path) => self.dropped.push(path.display().to_string()),
             WindowEvent::KeyboardInput { event, .. } if self.take_shortcut(event) => return,
             _ => {}
@@ -204,6 +211,9 @@ impl ApplicationHandler<MasonryUserEvent> for Main {
         if !self.dropped.is_empty() {
             let files = Action::DropFiles(std::mem::take(&mut self.dropped));
             let _ = self.shortcuts.send(KeyPress::Shortcut(files));
+        }
+        if let Some(root) = self.masonry.roots().next() {
+            self.seen.set_scale(root.scale_factor());
         }
         self.masonry.handle_about_to_wait(event_loop);
         let wakeup = self.masonry.next_timer_wakeup();

@@ -1,11 +1,21 @@
 //! What to put into a message: emoji, stickers and GIFs, at the button that opens them.
 
-use tgrs_app::session::{Action, composer::PickerTab, view_model::composer::PickerVm};
+use std::sync::Arc;
+
+use tgrs_app::{
+    player::Spot,
+    session::{
+        Action,
+        composer::PickerTab,
+        view_model::composer::{PickerVm, StickerVm},
+    },
+};
 use tgrs_xilem_ui::{
     atoms::{
         button::chip,
         divider::h_divider,
         label::{label, muted_paragraph},
+        picture::contained_under,
         scrolled::scrolled,
         tab::tab,
     },
@@ -13,10 +23,15 @@ use tgrs_xilem_ui::{
     tokens::Theme,
 };
 use xilem::{
-    WidgetView,
-    masonry::{layout::Length, properties::types::CrossAxisAlignment},
+    Color, WidgetView,
+    masonry::{
+        layout::Length,
+        properties::{Padding, types::CrossAxisAlignment},
+    },
     style::Style,
-    view::{FlexExt, button, flex_col, sized_box, zstack},
+    view::{
+        FlexExt, ScrollDirection, button, flex_col, flex_row, sized_box, virtual_scroll, zstack,
+    },
 };
 
 use super::{Any, act, flow, tile};
@@ -29,8 +44,9 @@ mod tests;
 const WIDTH: f64 = 336.0;
 /// The height of what is under its tabs.
 const HEIGHT: f64 = 320.0;
-/// Side of a sticker.
+/// Side of a sticker's tile, and how many of them are beside each other.
 const STICKER: f64 = 68.0;
+const COLUMNS: usize = 4;
 /// Side of an emoji to pick, and between two.
 const EMOJI: f64 = 38.0;
 const EMOJI_GAP: f64 = 2.0;
@@ -64,21 +80,51 @@ fn gifs(vm: PickerVm, theme: Theme) -> Any {
         .boxed()
 }
 
-fn stickers(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
+/// A sticker to choose.
+fn sticker(state: &mut AppState, one: &StickerVm) -> Any {
+    /// How large it is, in its tile.
+    const SIZE: f64 = 60.0;
+
+    let still = one.image.as_deref().and_then(|path| state.image(path));
+    let own = (one.sticker.width, one.sticker.height);
+    let size = (SIZE as f32, SIZE as f32);
+    let picture = state.moving(still, one.moving.as_deref(), own, size, false, Spot::Panel);
+    let shown = match picture {
+        Some(picture) => {
+            let picture = contained_under(Color::TRANSPARENT, picture, [0.0; 4]);
+            let picture = sized_box(picture).dims((Length::px(SIZE), Length::px(SIZE)));
+            zstack((picture,)).boxed()
+        }
+        None => {
+            let emoji = label(one.emoji.clone()).text_size(STICKER as f32 * 0.55);
+            zstack::<AppState, (), _>((emoji,)).boxed()
+        }
+    };
+    tile(
+        shown,
+        STICKER,
+        Some(Action::SendSticker(one.sticker.clone())),
+    )
+}
+
+fn stickers(vm: PickerVm, theme: Theme) -> Any {
     let sets = vm.sets.into_iter().map(|set| {
         let open = act(Action::OpenStickerSet(set.id));
         chip(set.title, set.active, theme, open).boxed()
     });
     let sets = flow(GAP, sets);
-    let stickers = vm.stickers.into_iter().map(|one| {
-        let send = Action::SendSticker(one.sticker.clone());
-        let emoji = label(one.emoji).text_size(STICKER as f32 * 0.55);
-        // In the middle
-        let emoji = zstack::<AppState, (), _>((emoji,)).boxed();
-        tile(state, one.image.as_deref(), emoji, STICKER, Some(send))
+    // Only the rows in view are built: what moves in the others would be played for nobody
+    let shown: Arc<[StickerVm]> = vm.stickers.into();
+    let rows = shown.len().div_ceil(COLUMNS);
+    let stickers = virtual_scroll(rows, move |state: &mut AppState, row: usize| {
+        let those = shown.iter().skip(row * COLUMNS).take(COLUMNS);
+        let those: Vec<_> = those.map(|one| sticker(state, one)).collect();
+        flex_row(those)
+            .gap(Length::px(GAP))
+            .padding(Padding::bottom(Length::px(GAP)))
     });
-    let stickers = flow(GAP, stickers.collect::<Vec<_>>());
-    flex_col((sets, scrolled(stickers).flex(1.0)))
+    let stickers = stickers.direction(ScrollDirection::TopToBottom);
+    flex_col((sets, stickers.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(6.0))
         .boxed()
@@ -96,7 +142,7 @@ pub fn picker(state: &mut AppState) -> Option<Any> {
     let body = match vm.tab {
         PickerTab::Emoji => emojis(&vm),
         PickerTab::Gifs => gifs(vm, theme),
-        PickerTab::Stickers => stickers(state, vm, theme),
+        PickerTab::Stickers => stickers(vm, theme),
     };
     let body = sized_box(body).height(Length::px(HEIGHT));
     let tabs = flex_col((tabs, h_divider(theme)))
