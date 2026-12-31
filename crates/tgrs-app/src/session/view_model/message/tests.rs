@@ -130,6 +130,7 @@ fn a_picture_from_edge_to_edge_does_not_say_what_it_is() {
             preview: None,
             thumbnail: None,
             minithumbnail: None,
+            ..Media::default()
         };
         let content = vec![vec![TextSpan::plain(media.summary())], vec![link.clone()]];
         let sender = TdMessageSender::User(2);
@@ -322,6 +323,7 @@ fn incoming_message_vm_resolves_sender_photo_avatar_and_album_tiles() {
             preview: None,
             thumbnail: None,
             minithumbnail: None,
+            ..Media::default()
         };
         MessageEntry::with_media(id, TdMessageSender::User(2), media, 1_797_314_500)
             .with_media_album_id(Some(999))

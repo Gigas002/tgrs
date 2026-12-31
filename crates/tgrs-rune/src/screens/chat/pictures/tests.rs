@@ -23,6 +23,7 @@ fn picture(id: i64, kind: MediaKind, sender: i64, caption: &str) -> MessageEntry
         preview: None,
         thumbnail: None,
         minithumbnail: Some("aGk=".to_owned()),
+        ..Media::default()
     };
     let mut content = vec![vec![TextSpan::plain(media.summary())]];
     if !caption.is_empty() {

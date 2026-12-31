@@ -51,10 +51,10 @@ use tgrs_core::model::{
     MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
     NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
     ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
-    SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
-    TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan,
-    TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
-    session::join_non_empty,
+    SharedMediaFilter, Sound, StickerEntry, StickerSetEntry, SupergroupFullRecord,
+    SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender,
+    TextLine, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord,
+    UserStatusKind, session::join_non_empty,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
@@ -5610,6 +5610,7 @@ fn media_from_photo(
         minithumbnail,
         preview: Some(full_file),
         thumbnail: thumb_file,
+        ..Media::default()
     })
 }
 
@@ -5621,6 +5622,7 @@ fn media_from_document(
 ) -> Media {
     let mut kind = MediaKind::Document;
     let mut file_name = String::new();
+    let mut sound = Sound::default();
     let mut duration_secs = 0i32;
     let mut width = 0i32;
     let mut height = 0i32;
@@ -5652,6 +5654,8 @@ fn media_from_document(
                     is_voice = true;
                 } else {
                     is_audio = true;
+                    let [performer, song] = [&a.performer, &a.title].map(Option::as_deref);
+                    sound = Sound::song(performer.unwrap_or_default(), song.unwrap_or_default());
                 }
                 duration_secs = a.duration;
             }
@@ -5754,6 +5758,7 @@ fn media_from_document(
         minithumbnail,
         preview,
         thumbnail,
+        sound: sound.known(),
     }
 }
 

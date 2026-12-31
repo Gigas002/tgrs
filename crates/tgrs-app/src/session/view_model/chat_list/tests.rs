@@ -72,6 +72,7 @@ fn photo() -> tgrs_core::model::Media {
         preview: None,
         thumbnail: None,
         minithumbnail: None,
+        ..tgrs_core::model::Media::default()
     }
 }
 

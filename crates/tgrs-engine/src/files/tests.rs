@@ -26,6 +26,7 @@ fn sample_media(file_id: i32, size: i64) -> Media {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     }
 }
 

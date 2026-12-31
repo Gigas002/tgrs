@@ -239,6 +239,7 @@ fn consecutive_media_with_same_album_id_fold_into_one_row_and_row_of_finds_every
             preview: None,
             thumbnail: None,
             minithumbnail: None,
+            ..Media::default()
         };
         MessageEntry::with_media(id, TdMessageSender::User(ALICE), m, BASE + id as i32)
             .with_media_album_id(Some(album_id))
@@ -292,6 +293,7 @@ fn prior_year_same_month_day_is_not_labeled_today_and_last_own_skips_stickers() 
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..tgrs_core::model::Media::default()
     };
     let own_text = msg(10, ME, BASE);
     let own_sticker = MessageEntry::with_media(11, TdMessageSender::User(ME), sticker, BASE + 1);

@@ -16,6 +16,7 @@ pub(crate) fn media(id: i32, name: &str, size: i64) -> Media {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     }
 }
 

@@ -137,6 +137,7 @@ fn media_message(id: i64, sender: i64, kind: MediaKind, file_id: i32) -> Message
         minithumbnail: None,
         preview: Some(file(file_id)),
         thumbnail: Some(file(file_id + 1)),
+        ..Media::default()
     };
     MessageEntry::with_media(id, TdMessageSender::User(sender), media, 1_700_000_000)
 }

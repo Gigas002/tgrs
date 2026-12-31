@@ -8,8 +8,8 @@ use tdlib_rs::enums::{
 use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 use tgrs_core::model::{
     EntityTarget, ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
-    MessageEntry, Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle,
-    format_timestamp_at,
+    MessageEntry, Reaction, Sound, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan,
+    TextStyle, format_timestamp_at,
 };
 use tgrs_i18n::t;
 
@@ -310,6 +310,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                     width: largest.map_or(0, |s| s.width),
                     height: largest.map_or(0, |s| s.height),
                     minithumbnail: photo.photo.minithumbnail.as_ref().map(|m| m.data.clone()),
+                    ..Media::default()
                 },
             )
         }
@@ -326,6 +327,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: video.video.minithumbnail.as_ref().map(|m| m.data.clone()),
                 preview: still_thumbnail(video.video.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageAnimation(animation) => media_content(
@@ -345,21 +347,17 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                     .map(|m| m.data.clone()),
                 preview: still_thumbnail(animation.animation.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageAudio(audio) => {
             let audio_info = &audio.audio;
-            let file_name = match (audio_info.performer.is_empty(), audio_info.title.is_empty()) {
-                (false, false) => format!("{} – {}", audio_info.performer, audio_info.title),
-                (true, false) => audio_info.title.clone(),
-                _ => audio_info.file_name.clone(),
-            };
             media_content(
                 &audio.caption,
                 Media {
                     kind: MediaKind::Audio,
                     file: media_file_from_td(&audio_info.audio),
-                    file_name,
+                    file_name: audio_info.file_name.clone(),
                     mime_type: audio_info.mime_type.clone(),
                     duration_secs: audio_info.duration,
                     width: 0,
@@ -370,6 +368,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                         .map(|m| m.data.clone()),
                     preview: still_thumbnail(audio_info.album_cover_thumbnail.as_ref()),
                     thumbnail: None,
+                    sound: Sound::song(&audio_info.performer, &audio_info.title).known(),
                 },
             )
         }
@@ -386,6 +385,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: None,
                 preview: None,
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageVideoNote(note) => media_content(
@@ -405,6 +405,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                     .map(|m| m.data.clone()),
                 preview: still_thumbnail(note.video_note.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageSticker(sticker) => {
@@ -429,6 +430,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: None,
                 preview,
                 thumbnail: None,
+                ..Media::default()
             };
             let summary = format!("{} {}", media.summary(), sticker.emoji);
             (
@@ -449,6 +451,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: doc.document.minithumbnail.as_ref().map(|m| m.data.clone()),
                 preview: still_thumbnail(doc.document.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageCall(call) => {

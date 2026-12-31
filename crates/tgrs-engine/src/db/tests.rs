@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, TdChatList, TdMessageSender, TopicEntry,
-    UserKind, UserRecord, UserStatusKind,
+    ChatPeerKind, ChatPosition, ChatRecord, Media, MessageEntry, Sound, TdChatList,
+    TdMessageSender, TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
 
 use super::*;
@@ -775,4 +775,20 @@ async fn search_messages_limit_zero_returns_empty() {
                 .is_empty()
         );
     }
+}
+
+/// What is stored in the database of an older version still opens.
+#[test]
+fn media_stored_without_its_sound_has_none() {
+    use super::codec::StoredMedia;
+
+    let song = Media {
+        sound: Sound::song("Performer", "Title").known(),
+        ..Media::default()
+    };
+    let mut stored = serde_json::to_value(StoredMedia::from(&song)).unwrap();
+    let read = |stored| Media::from(serde_json::from_value::<StoredMedia>(stored).unwrap());
+    assert_eq!(read(stored.clone()), song);
+    stored.as_object_mut().unwrap().remove("sound");
+    assert_eq!(read(stored), Media::default());
 }

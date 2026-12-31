@@ -355,6 +355,7 @@ fn photo_with_preview(size: i64, local_path: Option<&std::path::Path>) -> Messag
         minithumbnail: None,
         preview: None,
         thumbnail: Some(thumbnail),
+        ..Media::default()
     };
     MessageEntry::with_media(1, TdMessageSender::User(1), media, 0)
 }

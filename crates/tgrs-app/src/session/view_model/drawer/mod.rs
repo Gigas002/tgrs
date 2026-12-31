@@ -2050,7 +2050,10 @@ impl Session {
                         let media = m.media();
                         DrawerRow::new(
                             media
-                                .map(tgrs_core::model::Media::suggested_file_name)
+                                .map(|media| match media.title() {
+                                    "" => media.suggested_file_name(),
+                                    title => title.to_owned(),
+                                })
                                 .unwrap_or_else(|| m.pinned_strip_preview(48)),
                             format!(
                                 "{} · {ts}",

@@ -114,6 +114,7 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     };
     store.start_transfer(&media, TransferPurpose::Save);
     assert!(store.apply_file_progress(&FileProgress {

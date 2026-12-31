@@ -537,6 +537,7 @@ fn photo_message(id: i64, file_id: i32) -> MessageEntry {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     };
     MessageEntry::with_media(id, TdMessageSender::User(10), photo, 1_700_000_000)
 }
@@ -925,6 +926,7 @@ async fn edit_message_preserves_media_attachment_and_parses_markdown_caption() {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..tgrs_core::model::Media::default()
     };
     let original = MessageEntry::from_parts(
         77,

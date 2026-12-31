@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tgrs_core::model::{
     ChatPeerKind, ChatPosition, ChatRecord, EntityTarget, ForwardOrigin, InlineButton,
     InlineButtonAction, LinkPreview, Media, MediaFile, MediaKind, MessageContact,
-    MessageContentType, MessageEntry, Reaction, ReplyMarkup, TdChatList, TdMessageReplyTo,
+    MessageContentType, MessageEntry, Reaction, ReplyMarkup, Sound, TdChatList, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender, TextLine, TextSpan, TextStyle,
     TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
@@ -290,6 +290,27 @@ pub(crate) struct StoredMedia {
     pub minithumbnail: Option<String>,
     pub preview: Option<StoredMediaFile>,
     pub thumbnail: Option<StoredMediaFile>,
+    #[serde(default)]
+    pub sound: Option<StoredSound>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct StoredSound {
+    pub title: String,
+}
+
+impl From<&Sound> for StoredSound {
+    fn from(s: &Sound) -> Self {
+        Self {
+            title: s.title.clone(),
+        }
+    }
+}
+
+impl From<StoredSound> for Sound {
+    fn from(s: StoredSound) -> Self {
+        Self { title: s.title }
+    }
 }
 
 impl From<&Media> for StoredMedia {
@@ -305,6 +326,7 @@ impl From<&Media> for StoredMedia {
             minithumbnail: m.minithumbnail.clone(),
             preview: m.preview.as_ref().map(Into::into),
             thumbnail: m.thumbnail.as_ref().map(Into::into),
+            sound: m.sound.as_deref().map(Into::into),
         }
     }
 }
@@ -322,6 +344,7 @@ impl From<StoredMedia> for Media {
             minithumbnail: m.minithumbnail,
             preview: m.preview.map(Into::into),
             thumbnail: m.thumbnail.map(Into::into),
+            sound: m.sound.map(|sound| Box::new(sound.into())),
         }
     }
 }

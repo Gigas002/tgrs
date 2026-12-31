@@ -1210,6 +1210,40 @@ fn inline_result_maps_all_12_kinds_and_sticker_doc_extracts_metadata() {
     assert!(entry.preview.is_some());
 }
 
+fn sound(attribute: tl::types::DocumentAttributeAudio) -> tl::types::Document {
+    let name = tl::types::DocumentAttributeFilename {
+        file_name: "01.flac".into(),
+    };
+    tl::types::Document {
+        id: 777,
+        access_hash: 888,
+        file_reference: vec![9, 8, 7],
+        date: 100,
+        mime_type: "audio/flac".into(),
+        size: 2048,
+        thumbs: None,
+        video_thumbs: None,
+        dc_id: 2,
+        attributes: vec![attribute.into(), name.into()],
+    }
+}
+
+/// Regression: its title was left out.
+#[test]
+fn a_song_has_the_title_it_is_tagged_with() {
+    let song = sound(tl::types::DocumentAttributeAudio {
+        voice: false,
+        duration: 192,
+        title: Some("Title".into()),
+        performer: Some("Performer".into()),
+        waveform: None,
+    });
+    let media = media_from_document(&song, 1, 2, None);
+    assert_eq!(media.kind, MediaKind::Audio);
+    assert_eq!(media.title(), "Performer – Title");
+    assert_eq!(media.file_name, "01.flac");
+}
+
 #[test]
 fn notification_settings_preserve_existing_fields_and_support_reset() {
     let existing = tl::types::PeerNotifySettings {

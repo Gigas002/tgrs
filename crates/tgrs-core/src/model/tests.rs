@@ -202,6 +202,7 @@ mod formatted_entities {
                 width: 0,
                 height: 0,
                 duration_secs: 0,
+                ..Media::default()
             },
             TransferPurpose::Open,
             1,

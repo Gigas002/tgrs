@@ -1004,6 +1004,7 @@ fn replace_media_routes_next_picked_file_to_edit_message_media() {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     };
     let own_media =
         MessageEntry::with_media(99, TdMessageSender::User(h.session.store.me()), media, 1000);

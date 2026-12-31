@@ -250,7 +250,7 @@ impl TextSpan {
 pub type TextLine = Vec<TextSpan>;
 
 /// What kind of file a [`Media`] attachment is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum MediaKind {
     /// A photo.
     Photo,
@@ -267,6 +267,7 @@ pub enum MediaKind {
     /// A sticker.
     Sticker,
     /// Any other file.
+    #[default]
     Document,
 }
 
@@ -326,7 +327,7 @@ impl MediaFile {
 }
 
 /// The file attached to a message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Media {
     /// What kind of file it is.
     pub kind: MediaKind,
@@ -350,9 +351,40 @@ pub struct Media {
     /// A smaller version of [`Self::preview`] for showing in the chat, when
     /// Telegram has one (photos come in several sizes).
     pub thumbnail: Option<MediaFile>,
+    /// What there is to hear, if it tells.
+    pub sound: Option<Box<Sound>>,
+}
+
+/// What is known of a song.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sound {
+    /// What it calls itself: `Performer – Title`, or what there is of it; may be empty.
+    pub title: String,
+}
+
+impl Sound {
+    /// A song of a `performer`, either may be empty.
+    pub fn song(performer: &str, title: &str) -> Self {
+        let title = match (performer.is_empty(), title.is_empty()) {
+            (false, false) => format!("{performer} – {title}"),
+            (true, _) => title.to_owned(),
+            (_, true) => performer.to_owned(),
+        };
+        Self { title }
+    }
+
+    /// It, unless nothing is known.
+    pub fn known(self) -> Option<Box<Self>> {
+        (self != Self::default()).then(|| Box::new(self))
+    }
 }
 
 impl Media {
+    /// What a song calls itself; empty for anything else.
+    pub fn title(&self) -> &str {
+        self.sound.as_ref().map_or("", |sound| &sound.title)
+    }
+
     /// The image to show in the chat: the thumbnail, else the preview.
     pub fn inline_preview(&self) -> Option<&MediaFile> {
         self.thumbnail.as_ref().or(self.preview.as_ref())
@@ -368,6 +400,7 @@ impl Media {
             return name;
         }
         let stem = match self.kind {
+            _ if !self.title().is_empty() => self.title(),
             MediaKind::Photo => "photo",
             MediaKind::Video => "video",
             MediaKind::Animation => "animation",
@@ -389,9 +422,10 @@ impl Media {
         }
     }
 
-    /// What it is called: a file's name, or what kind of media it is.
+    /// What it is called: a song's title, a file's name, or what kind of media it is.
     pub fn name(&self) -> &str {
         match self.kind {
+            _ if !self.title().is_empty() => self.title(),
             MediaKind::Audio | MediaKind::Document if !self.file_name.is_empty() => &self.file_name,
             kind => kind.label(),
         }
