@@ -297,19 +297,24 @@ pub(crate) struct StoredMedia {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct StoredSound {
     pub title: String,
+    pub waveform: Vec<u8>,
 }
 
 impl From<&Sound> for StoredSound {
     fn from(s: &Sound) -> Self {
         Self {
             title: s.title.clone(),
+            waveform: s.waveform.clone(),
         }
     }
 }
 
 impl From<StoredSound> for Sound {
     fn from(s: StoredSound) -> Self {
-        Self { title: s.title }
+        Self {
+            title: s.title,
+            waveform: s.waveform,
+        }
     }
 }
 

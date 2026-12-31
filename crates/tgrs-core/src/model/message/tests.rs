@@ -50,6 +50,19 @@ fn a_song_is_called_by_its_title_and_saved_by_its_file_name() {
 }
 
 #[test]
+fn a_waveform_is_unpacked_from_its_bits() {
+    let of = |packed: &[u8]| Sound::voice(packed).waveform;
+    // 1, 2, 3 .. 8 and 31, 0, 31 with a rest of a bit
+    assert_eq!(
+        of(&[0x41, 0x0c, 0x52, 0xcc, 0x41]),
+        [1, 2, 3, 4, 5, 6, 7, 8]
+    );
+    assert_eq!(of(&[0x1f, 0x7c]), [31, 0, 31]);
+    assert_eq!(of(&[]), [0; 0]);
+    assert_eq!(Sound::voice(&[]).known(), None);
+}
+
+#[test]
 fn downloaded_path_is_pure_metadata_without_filesystem_io() {
     let file = MediaFile {
         id: 7,

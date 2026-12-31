@@ -1245,6 +1245,20 @@ fn a_song_has_the_title_it_is_tagged_with() {
 }
 
 #[test]
+fn a_voice_message_has_its_waveform() {
+    let voice = sound(tl::types::DocumentAttributeAudio {
+        voice: true,
+        duration: 12,
+        title: None,
+        performer: None,
+        waveform: Some(vec![0x1f, 0x7c]),
+    });
+    let media = media_from_document(&voice, 1, 2, None);
+    assert_eq!(media.kind, MediaKind::Voice);
+    assert_eq!(media.waveform(), [31, 0, 31]);
+}
+
+#[test]
 fn notification_settings_preserve_existing_fields_and_support_reset() {
     let existing = tl::types::PeerNotifySettings {
         show_previews: Some(false),

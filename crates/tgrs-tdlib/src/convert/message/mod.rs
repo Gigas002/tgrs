@@ -1,5 +1,6 @@
 //! Conversions from TDLib messages, files, link previews, and reactions into [`tgrs_core`] models.
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use jiff::{ZonedDateTime, tz::TimeZone};
 use tdlib_rs::enums::{
     LinkPreviewType, MessageContent, MessageOrigin, MessageReplyTo, MessageSender, ReactionType,
@@ -185,6 +186,12 @@ fn media_content(caption: &FormattedText, media: Media) -> (Vec<TextLine>, Messa
     let mut lines = single_line(media.summary());
     lines.extend(format_message_content(caption));
     (lines, MessageContentType::Media(media))
+}
+
+/// What a voice message is like, of the base64 of its waveform.
+fn voice_sound(waveform: &str) -> Option<Box<Sound>> {
+    let packed = STANDARD.decode(waveform).unwrap_or_default();
+    Sound::voice(&packed).known()
 }
 
 /// Thumbnails in formats that decode to a still image.
@@ -385,7 +392,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: None,
                 preview: None,
                 thumbnail: None,
-                ..Media::default()
+                sound: voice_sound(&voice.voice_note.waveform),
             },
         ),
         MessageContent::MessageVideoNote(note) => media_content(

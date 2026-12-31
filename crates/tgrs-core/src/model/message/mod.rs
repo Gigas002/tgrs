@@ -355,11 +355,14 @@ pub struct Media {
     pub sound: Option<Box<Sound>>,
 }
 
-/// What is known of a song.
+/// What is known of a song or a voice message.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Sound {
-    /// What it calls itself: `Performer – Title`, or what there is of it; may be empty.
+    /// What a song calls itself: `Performer – Title`, or what there is of it; may be empty.
     pub title: String,
+    /// How loud a voice message is from its beginning to its end, each from 0 to 31; may be
+    /// empty.
+    pub waveform: Vec<u8>,
 }
 
 impl Sound {
@@ -370,7 +373,24 @@ impl Sound {
             (true, _) => title.to_owned(),
             (_, true) => performer.to_owned(),
         };
-        Self { title }
+        Self {
+            title,
+            ..Self::default()
+        }
+    }
+
+    /// A voice message with a waveform as Telegram sends it: 5 bits each, the lowest first.
+    pub fn voice(waveform: &[u8]) -> Self {
+        let byte = |at: usize| u16::from(waveform.get(at).copied().unwrap_or(0));
+        let values = (0..waveform.len() * 8 / 5).map(|at| {
+            let bit = at * 5;
+            let bytes = byte(bit / 8) | byte(bit / 8 + 1) << 8;
+            (bytes >> (bit % 8) & 31) as u8
+        });
+        Self {
+            waveform: values.collect(),
+            ..Self::default()
+        }
     }
 
     /// It, unless nothing is known.
@@ -380,6 +400,11 @@ impl Sound {
 }
 
 impl Media {
+    /// How loud a voice message is, see [`Sound::waveform`]; empty if it isn't known.
+    pub fn waveform(&self) -> &[u8] {
+        self.sound.as_ref().map_or(&[], |sound| &sound.waveform)
+    }
+
     /// What a song calls itself; empty for anything else.
     pub fn title(&self) -> &str {
         self.sound.as_ref().map_or("", |sound| &sound.title)

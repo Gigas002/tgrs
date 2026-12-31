@@ -5652,6 +5652,7 @@ fn media_from_document(
             tl::enums::DocumentAttribute::Audio(a) => {
                 if a.voice {
                     is_voice = true;
+                    sound = Sound::voice(a.waveform.as_deref().unwrap_or_default());
                 } else {
                     is_audio = true;
                     let [performer, song] = [&a.performer, &a.title].map(Option::as_deref);

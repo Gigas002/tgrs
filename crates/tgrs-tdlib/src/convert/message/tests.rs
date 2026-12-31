@@ -100,3 +100,11 @@ fn bench_tdlib_pipeline() {
         encode_ms + decode_ms + convert_ms + store_ms
     );
 }
+
+#[test]
+fn a_waveform_is_the_base64_of_its_bits() {
+    let waveform = |base64| voice_sound(base64).map(|sound| sound.waveform);
+    assert_eq!(waveform("H3w="), Some(vec![31, 0, 31]));
+    assert_eq!(waveform(""), None);
+    assert_eq!(waveform("no base64"), None);
+}

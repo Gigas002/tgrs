@@ -1088,3 +1088,13 @@ others in color. **Alternatives**: a patched copy of `gpui_renderer_wgpu` in `pa
 thousands of lines for one; a font of emoji that comes with tgrs, which isn't the system's.
 **Cost**: the copy is in memory (11 MB for Noto Color Emoji). **To go** when GPUI falls back to
 fonts without letters.
+
+## 2026-12-31 Voice messages keep their waveform
+
+**Decision**: `Media::sound` has the title of a song and the waveform of a voice message, which
+both backends get from Telegram, unpacked into a byte for each of its values. It is one pointer,
+since media is part of commands that are to stay small. **Why**: Telegram Desktop shows the
+waveform in place of a name. **Alternatives**: reading it from the sound itself, which has to be
+downloaded and decoded for that. **Cost**: `base64` in `tgrs-tdlib` as well, which gets the waveform
+as text; `tgrs-engine` has it already. Messages stored before this have none, until they are
+fetched again.

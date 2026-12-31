@@ -26,6 +26,7 @@ extended-profile = []
 tdesktop-theme = []
 
 [dependencies]
+base64.workspace = true
 jiff.workspace = true
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.5" }
 tgrs-core = { path = "../tgrs-core", version = "0.5" }
