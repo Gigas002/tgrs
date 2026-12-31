@@ -25,6 +25,7 @@ pub mod view_model;
 
 use std::{
     collections::{HashMap, HashSet},
+    ops::Range,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -70,11 +71,20 @@ use crate::{
     },
 };
 
+/// A file that a message is shown with.
+struct Preview {
+    id: i32,
+    path: String,
+    /// It is a GIF.
+    moves: bool,
+}
+
 /// How many chats' avatars are fetched for the top of the list.
 const AVATARS: usize = 32;
 /// How many chats' avatars are fetched in low-memory mode.
 const AVATARS_LOW_MEMORY: usize = 16;
-/// How many of the newest messages get their previews fetched.
+/// How many of the newest messages get their previews fetched, and of those around one that
+/// comes into view.
 const PREVIEW_WINDOW: usize = 24;
 /// How many in low-memory mode.
 const PREVIEW_WINDOW_LOW_MEMORY: usize = 12;
@@ -655,6 +665,8 @@ pub enum Action {
     LoadMoreHistory,
     /// Load newer history (the view reached the bottom of what's loaded).
     LoadNewerHistory,
+    /// Load the pictures of this message and those around it (the view reached it).
+    LoadPreviews(i64),
     /// Record that a sponsored message in the open channel became visible.
     ViewSponsoredMessage {
         /// Channel chat id.
@@ -1083,8 +1095,8 @@ impl Session {
     }
 
     /// What to do with row `index` in view: load more messages when it's near an end of the
-    /// loaded ones, or report a newly visible sponsored message. `None` most of the time, so
-    /// views can ask while they draw.
+    /// loaded ones, load its pictures, or report a newly visible sponsored message. `None` most
+    /// of the time, so views can ask while they draw.
     pub fn row_shown(&self, index: usize) -> Option<Action> {
         if let Some(timeline::TimelineRow::Sponsored(slot)) = self.timeline.rows.get(index)
             && let Some(msg) = self.timeline.sponsored.get(*slot)
@@ -1109,8 +1121,28 @@ impl Session {
         } else if index + LOAD_MORE_ROWS >= self.timeline.rows.len() && more(Edge::Newer) {
             Some(Action::LoadNewerHistory)
         } else {
-            None
+            self.lacks_previews(index).map(Action::LoadPreviews)
         }
+    }
+
+    /// The message in row `index`, if pictures of it weren't asked for yet.
+    fn lacks_previews(&self, index: usize) -> Option<i64> {
+        let timeline::TimelineRow::Message {
+            msg_index,
+            album_indices,
+            ..
+        } = self.timeline.rows.get(index)?
+        else {
+            return None;
+        };
+        let album = album_indices.iter().chain([msg_index]);
+        let mut messages = album.filter_map(|&at| self.timeline.messages.get(at));
+        messages
+            .find(|msg| {
+                let files = self.previews_of(msg);
+                files.iter().any(|file| !self.media.is_requested(file.id))
+            })
+            .map(MessageEntry::id)
     }
 
     /// Persistent connection banner text when not connected, or `None` once connected.
@@ -1438,6 +1470,14 @@ impl Session {
                 let now = self.clock.now_instant();
                 if self.timeline.ask_more(Edge::Older, now) {
                     fx.send(BackendCommand::LoadMoreHistory);
+                }
+            }
+            Action::LoadPreviews(message_id) => {
+                let messages = &self.timeline.messages;
+                if let Some(at) = messages.iter().position(|msg| msg.id() == message_id) {
+                    let around = self.preview_window() / 2;
+                    let end = messages.len().min(at + around + 1);
+                    self.request_previews(at.saturating_sub(around)..end, &mut fx);
                 }
             }
             Action::LoadMoreChats => {
@@ -2617,50 +2657,62 @@ impl Session {
         if scroll.is_some() {
             fx.scroll = scroll;
         }
-        self.request_previews(fx);
+        let newest = self
+            .timeline
+            .messages
+            .len()
+            .saturating_sub(self.preview_window());
+        self.request_previews(newest..self.timeline.messages.len(), fx);
     }
 
-    fn request_previews(&mut self, fx: &mut Effects) {
-        if self.config.no_pictures || !self.config.media.auto_download_previews {
-            return;
-        }
-        let window = if self.config.low_memory {
+    fn preview_window(&self) -> usize {
+        if self.config.low_memory {
             PREVIEW_WINDOW_LOW_MEMORY
         } else {
             PREVIEW_WINDOW
-        };
-        let start = self.timeline.messages.len().saturating_sub(window);
+        }
+    }
+
+    /// The files `msg` is shown with that may be loaded without being asked.
+    fn previews_of(&self, msg: &MessageEntry) -> Vec<Preview> {
         let mut files = Vec::new();
-        let mut animations = Vec::new();
-        let me = self.store.me();
-        for msg in &self.timeline.messages[start..] {
-            let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
-            let preview = msg.media().and_then(|m| m.inline_preview());
-            for file in thumb.into_iter().chain(preview) {
-                if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
-                    files.push((file.id, file.local_path.clone()));
-                }
-            }
-            if msg.sender_id() != me
-                && let Some(photo) = self.store.sender_photo(msg.sender())
-            {
-                files.push((photo.id, photo.local_path));
-            }
-            if let Some(media) = msg.media()
-                && !self.config.low_memory
-                && media.kind == MediaKind::Animation
-                && (media.file.downloaded_path().is_some()
-                    || media.file.size <= ANIMATION_MAX_BYTES)
-            {
-                animations.push((media.file.id, media.file.local_path.clone()));
+        if self.config.no_pictures || !self.config.media.auto_download_previews {
+            return files;
+        }
+        let mut want = |id, path: &str, moves| {
+            let path = path.to_owned();
+            files.push(Preview { id, path, moves });
+        };
+        let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
+        let preview = msg.media().and_then(|m| m.inline_preview());
+        for file in thumb.into_iter().chain(preview) {
+            if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
+                want(file.id, &file.local_path, false);
             }
         }
-        for (file_id, path) in files {
-            self.want_file(file_id, path, fx);
+        if msg.sender_id() != self.store.me()
+            && let Some(photo) = self.store.sender_photo(msg.sender())
+        {
+            want(photo.id, &photo.local_path, false);
         }
-        for (file_id, path) in animations {
-            if self.media.request(file_id) {
-                fx.send(BackendCommand::EnsureAnimationReady { file_id, path });
+        if let Some(media) = msg.media()
+            && !self.config.low_memory
+            && media.kind == MediaKind::Animation
+            && (media.file.downloaded_path().is_some() || media.file.size <= ANIMATION_MAX_BYTES)
+        {
+            want(media.file.id, &media.file.local_path, true);
+        }
+        files
+    }
+
+    fn request_previews(&mut self, messages: Range<usize>, fx: &mut Effects) {
+        let messages = &self.timeline.messages[messages];
+        let files: Vec<_> = messages.iter().map(|msg| self.previews_of(msg)).collect();
+        for Preview { id, path, moves } in files.into_iter().flatten() {
+            if !moves {
+                self.want_file(id, path, fx);
+            } else if self.media.request(id) {
+                fx.send(BackendCommand::EnsureAnimationReady { file_id: id, path });
             }
         }
     }

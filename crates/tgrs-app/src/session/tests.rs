@@ -1,6 +1,6 @@
 use tgrs_core::model::{
-    InlineBotResult, InlineQueryResponse, InlineResultKind, Media, MediaKind, MessageEntry,
-    ReportStep, TdMessageSender,
+    InlineBotResult, InlineQueryResponse, InlineResultKind, Media, MediaFile, MediaKind,
+    MessageEntry, ReportStep, TdMessageSender,
 };
 
 use super::*;
@@ -819,6 +819,55 @@ fn an_album_is_deleted_as_a_whole() {
     assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
     h.act(press(91, 1, true));
     assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
+}
+
+/// The files that are asked for.
+fn wanted(fx: &Effects) -> Vec<i32> {
+    let commands = fx.commands.iter();
+    commands
+        .filter_map(|command| match command {
+            BackendCommand::EnsureFileDownloaded { file_id, .. } => Some(*file_id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn pictures_of_older_messages_are_loaded_when_they_are_seen() {
+    let mut h = Harness::new();
+    let me = TdMessageSender::User(h.session.store.me());
+    // Files are numbered like their messages
+    let photo = |id: i64| {
+        let media = Media {
+            kind: MediaKind::Photo,
+            preview: Some(MediaFile {
+                id: id as i32,
+                ..MediaFile::default()
+            }),
+            ..Media::default()
+        };
+        MessageEntry::with_media(id, me, media, 1_797_314_000)
+    };
+    let mut messages = h.session.store.open_chat_messages();
+    messages.insert_messages((1001..=1100).map(photo));
+    drop(messages);
+    let updated = || {
+        Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        })
+    };
+    assert_eq!(wanted(&h.act(updated())), (1077..=1100).collect::<Vec<_>>());
+    let seen = |h: &Harness, id| {
+        let row = h.session.timeline.row_of(id).unwrap();
+        h.session.row_shown(row)
+    };
+    assert!(seen(&h, 1080).is_none(), "it is on its way");
+    let action = seen(&h, 1050).expect("it has no picture");
+    assert_eq!(wanted(&h.act(action)), (1038..=1062).collect::<Vec<_>>());
+    assert!(seen(&h, 1050).is_none());
+    h.session.config.media.auto_download_previews = false;
+    assert!(seen(&h, 1020).is_none(), "the user doesn't want it");
 }
 
 #[test]
