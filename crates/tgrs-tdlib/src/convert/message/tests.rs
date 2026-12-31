@@ -108,3 +108,51 @@ fn a_waveform_is_the_base64_of_its_bits() {
     assert_eq!(waveform(""), None);
     assert_eq!(waveform("no base64"), None);
 }
+
+/// Regression: a song had its title for the name of its file, so it was saved without an
+/// extension.
+#[test]
+fn a_song_keeps_the_name_of_its_file_beside_its_title() {
+    let audio = serde_json::json!({
+        "@type": "messageAudio",
+        "audio": {
+            "duration": 192,
+            "title": "Title",
+            "performer": "Performer",
+            "file_name": "01.flac",
+            "mime_type": "audio/flac",
+            "external_album_covers": [],
+            "audio": {
+                "id": 1,
+                "size": 2048,
+                "expected_size": 2048,
+                "local": {
+                    "path": "",
+                    "can_be_downloaded": true,
+                    "can_be_deleted": false,
+                    "is_downloading_active": false,
+                    "is_downloading_completed": false,
+                    "download_offset": 0,
+                    "downloaded_prefix_size": 0,
+                    "downloaded_size": 0
+                },
+                "remote": {
+                    "id": "",
+                    "unique_id": "",
+                    "is_uploading_active": false,
+                    "is_uploading_completed": true,
+                    "uploaded_size": 2048
+                }
+            }
+        },
+        "caption": { "text": "", "entities": [] }
+    });
+    let message = tdlib_rs::types::Message {
+        content: serde_json::from_value(audio).unwrap(),
+        ..sample_td_message(1)
+    };
+    let entry = message_entry_from_td(&message);
+    let media = entry.media().unwrap();
+    assert_eq!(media.name(), "Performer – Title");
+    assert_eq!(media.suggested_file_name(), "01.flac");
+}
