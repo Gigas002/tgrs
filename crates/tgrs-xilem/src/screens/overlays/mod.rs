@@ -1,5 +1,5 @@
-//! What is open beside the chat or over the window: the emoji, stickers and GIFs, or the open
-//! overlay's [`DrawerVm`].
+//! What is open beside the chat or over the window: the open overlay's [`DrawerVm`], or the
+//! emoji, stickers and GIFs.
 
 use std::path::Path;
 
@@ -47,7 +47,7 @@ use xilem::{
 use super::{Any, act, fields::text_field, qr};
 use crate::state::AppState;
 
-mod picker;
+pub(super) mod picker;
 mod plain;
 mod profile;
 
@@ -121,9 +121,6 @@ fn member_face(member: &MemberVm, theme: Theme) -> Avatar {
 /// What is open beside the chat.
 pub fn side_panel(state: &mut AppState) -> Option<Any> {
     let theme = state.theme;
-    if let Some(vm) = state.session.composer_vm().picker {
-        return Some(picker::picker(state, vm, theme));
-    }
     let shown = sized_box(drawer(state, theme)?);
     Some(shown.background_color(theme.palette.surface).boxed())
 }
@@ -343,5 +340,5 @@ fn explained_drawer(state: &mut AppState, mut vm: DrawerVm, theme: Theme) -> Any
     parts.extend(shown.map(|row| drawer_row(row, theme)));
     parts.extend(under_rows(state, vm, theme));
     let body = list(theme.spacing.xs, parts);
-    modal_shell(head, body, theme, None, act(Action::CloseOverlay)).boxed()
+    modal_shell(head, body, theme, act(Action::CloseOverlay)).boxed()
 }

@@ -254,7 +254,10 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let middle = status_toast(state, ToastAt::Middle, theme);
     let menu = context_menu::context_menu(state);
     let main_menu = main_menu::main_menu(state);
-    let layered = zstack((main_col, countries, modal, main_menu, menu, toast, middle));
+    let picker = overlays::picker::picker(state);
+    let layered = zstack((
+        main_col, countries, picker, modal, main_menu, menu, toast, middle,
+    ));
     let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
     let ui = focus_scope(sized);
     xilem::core::fork(ui, backend_task)
@@ -301,12 +304,8 @@ fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppStat
 
 /// The panels at the left or right `side` of the window, from its edge inwards.
 fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Beside> {
-    let places = state.settings.theme.panels.clone();
-    let panels = state.session.panels_at(&places, side);
-    // The picker has the place of the info panel
-    let picker = state.session.composer.picker.open;
-    let shown = |panel| panels.contains(&panel) || (panel == Panel::Info && picker);
-    let panels = places.at(side, shown);
+    let panels = &state.settings.theme.panels;
+    let panels = state.session.panels_at(panels, side);
     let mut drawn = Vec::new();
     for panel in panels {
         let view = match panel {

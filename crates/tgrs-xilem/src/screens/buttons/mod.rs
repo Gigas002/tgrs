@@ -89,8 +89,13 @@ fn button(vm: ButtonVm, panel: Panel, theme: Theme) -> Any {
         })
         .with_button()
         .boxed(),
-        // The picker opens in the info panel's place, not at the button
-        Press::Picker => drawn(Some(Action::TogglePicker)),
+        Press::Picker => pointer_area(drawn(None), |s: &mut AppState, event| {
+            if let AreaEvent::Button(place) = event {
+                s.toggle_picker(place);
+            }
+        })
+        .with_button()
+        .boxed(),
     }
 }
 

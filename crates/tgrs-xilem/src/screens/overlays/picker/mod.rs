@@ -1,65 +1,64 @@
-//! What to put into a message: emoji, stickers and GIFs.
+//! What to put into a message: emoji, stickers and GIFs, at the button that opens them.
 
-use tgrs_app::{
-    session::{Action, composer::PickerTab, view_model::composer::PickerVm},
-    theme::panels::Panel,
-};
-use tgrs_i18n::t;
+use tgrs_app::session::{Action, composer::PickerTab, view_model::composer::PickerVm};
 use tgrs_xilem_ui::{
     atoms::{
         button::chip,
+        divider::h_divider,
         label::{label, muted_paragraph},
+        scrolled::scrolled,
         tab::tab,
     },
-    molecules::{
-        action_row::{ActionRow, action_row},
-        modal_shell::{Head, modal_shell},
-    },
-    tokens::{Control, Theme},
+    molecules::popup::popup,
+    tokens::Theme,
 };
 use xilem::{
     WidgetView,
     masonry::{layout::Length, properties::types::CrossAxisAlignment},
     style::Style,
-    view::{button, flex_col, sized_box},
+    view::{FlexExt, button, flex_col, sized_box, zstack},
 };
 
 use super::{Any, act, flow, tile};
 use crate::state::AppState;
 
+#[cfg(test)]
+mod tests;
+
+/// Its width.
+const WIDTH: f64 = 336.0;
+/// The height of what is under its tabs.
+const HEIGHT: f64 = 320.0;
 /// Side of a sticker.
 const STICKER: f64 = 68.0;
-/// Width of an emoji to pick.
-const EMOJI: f64 = 40.0;
-/// Between two of anything.
+/// Side of an emoji to pick, and between two.
+const EMOJI: f64 = 38.0;
+const EMOJI_GAP: f64 = 2.0;
+/// Between two of anything else.
 const GAP: f64 = 4.0;
 
 /// An emoji to pick.
 fn glyph_button(emoji: &str) -> Any {
     let insert = act(Action::InsertText(emoji.to_owned()));
-    let button = button(label(emoji).text_size(20.0), insert)
-        .padding(Length::px(6.0))
+    let button = button(label(emoji).text_size(EMOJI as f32 * 0.55), insert)
+        .padding(Length::ZERO)
         .corner_radius(Length::px(8.0));
-    sized_box(button).width(Length::px(EMOJI)).boxed()
+    let side = Length::px(EMOJI);
+    sized_box(button).dims((side, side)).boxed()
 }
 
 fn emojis(vm: &PickerVm) -> Any {
-    flow(GAP, vm.emojis.iter().map(|&emoji| glyph_button(emoji)))
+    let emojis = vm.emojis.iter().map(|&emoji| glyph_button(emoji));
+    scrolled(flow(EMOJI_GAP, emojis)).boxed()
 }
 
-fn gifs(vm: &PickerVm, theme: Theme) -> Any {
-    let topics = vm.gif_topics.iter().map(|(topic, text)| {
-        let row = ActionRow {
-            title: text.clone(),
-            ..ActionRow::default()
-        };
-        let find = Action::StartGifQuery((*topic).to_owned());
-        action_row(row, theme, Some(act(find))).boxed()
+fn gifs(vm: PickerVm, theme: Theme) -> Any {
+    let topics = vm.gif_topics.into_iter().map(|(topic, text)| {
+        let find = Action::StartGifQuery(topic.to_owned());
+        chip(text, false, theme, act(find)).boxed()
     });
-    let topics = flex_col(topics.collect::<Vec<_>>())
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO);
-    flex_col((muted_paragraph(vm.gif_hint.to_owned(), theme), topics))
+    let hint = muted_paragraph(vm.gif_hint.to_owned(), theme);
+    flex_col((hint, flow(6.0, topics)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(6.0))
         .boxed()
@@ -73,18 +72,22 @@ fn stickers(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
     let sets = flow(GAP, sets);
     let stickers = vm.stickers.into_iter().map(|one| {
         let send = Action::SendSticker(one.sticker.clone());
-        let fallback = label(one.emoji).text_size(STICKER as f32 * 0.6).boxed();
-        tile(state, one.image.as_deref(), fallback, STICKER, Some(send))
+        let emoji = label(one.emoji).text_size(STICKER as f32 * 0.55);
+        // In the middle
+        let emoji = zstack::<AppState, (), _>((emoji,)).boxed();
+        tile(state, one.image.as_deref(), emoji, STICKER, Some(send))
     });
     let stickers = flow(GAP, stickers.collect::<Vec<_>>());
-    flex_col((sets, stickers))
+    flex_col((sets, scrolled(stickers).flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(6.0))
         .boxed()
 }
 
-/// `vm` in the place of the info panel.
-pub(super) fn picker(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
+/// The emoji, stickers and GIFs while they are open.
+pub fn picker(state: &mut AppState) -> Option<Any> {
+    let vm = state.session.composer_vm().picker?;
+    let theme = state.theme;
     let tabs = vm.tabs.iter().map(|shown| {
         let show = act(Action::SetPickerTab(shown.tab));
         tab(shown.label.to_owned(), shown.active, theme, show).boxed()
@@ -92,18 +95,17 @@ pub(super) fn picker(state: &mut AppState, vm: PickerVm, theme: Theme) -> Any {
     let tabs = flow(GAP, tabs);
     let body = match vm.tab {
         PickerTab::Emoji => emojis(&vm),
-        PickerTab::Gifs => gifs(&vm, theme),
+        PickerTab::Gifs => gifs(vm, theme),
         PickerTab::Stickers => stickers(state, vm, theme),
     };
-    let head = Head {
-        title: t!("gui-picker").to_owned(),
-        subtitle: String::new(),
-        height: f64::from(state.settings.theme.panels.get(Panel::Header).size),
-        on_back: None,
-    };
-    let all = flex_col((tabs, body))
+    let body = sized_box(body).height(Length::px(HEIGHT));
+    let tabs = flex_col((tabs, h_divider(theme)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::px(8.0));
-    let style = Some(theme.controls.get(Control::Menu));
-    modal_shell(head, all, theme, style, act(Action::TogglePicker)).boxed()
+        .gap(Length::ZERO);
+    let inside = flex_col((tabs, body))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(6.0));
+    let place = (state.picker_at, state.size);
+    let close = act(Action::TogglePicker);
+    Some(popup(inside, WIDTH, place, theme, close).boxed())
 }

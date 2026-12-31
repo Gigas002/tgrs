@@ -5,10 +5,6 @@
 gui-config-hint = Shared config: ~/.config/tgrs/config.toml
 gui-open = Open
 
-## overlays
-
-gui-picker = Emoji, stickers & GIFs
-
 ## sidebar
 
 gui-search = Search

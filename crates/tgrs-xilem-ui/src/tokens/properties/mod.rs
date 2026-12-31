@@ -111,7 +111,7 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 28] {
     let round = theme.spacing.radius;
     let button = Look::new([14.0, 6.0], round);
     let chip = Look::new(CHIP, theme.spacing.pill);
-    let tab = Look::new([10.0, 6.0], 6.0);
+    let tab = Look::new([8.0, 5.0], 0.0);
     let round_tab = theme.spacing.folder_radius;
     let folder = |rest: Color| {
         // One without a color of its own for that stays as it is

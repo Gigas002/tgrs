@@ -21,7 +21,9 @@ use tgrs_app::{
     theme::watch::Change,
 };
 use tgrs_client::store::Store;
-use tgrs_xilem_ui::{atoms::picture::Logo, icons::Drawing, tokens::Theme};
+use tgrs_xilem_ui::{
+    atoms::picture::Logo, icons::Drawing, molecules::popup::Corner, tokens::Theme,
+};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xilem::{
     ImageBrush, WindowId,
@@ -176,6 +178,8 @@ pub struct AppState {
     typed: Option<Input>,
     /// What the open menu is at, in the window.
     pub menu_at: Rect,
+    /// Where the emoji, stickers and GIFs are.
+    pub picker_at: Corner,
     /// The menu has heard of an `Escape` that is still to come here as a shortcut.
     escaped: bool,
     /// Where the caret goes in a text box whose text the session made another of.
@@ -252,6 +256,7 @@ impl AppState {
             focused: None,
             typed: None,
             menu_at: Rect::ZERO,
+            picker_at: Corner::default(),
             escaped: false,
             caret: None,
             show_secret: false,
@@ -347,6 +352,13 @@ impl AppState {
     pub fn open_menu(&mut self, menu: Menu, at: Rect) {
         self.menu_at = at;
         self.dispatch(Action::OpenMenu(menu));
+    }
+
+    /// Opens the emoji, stickers and GIFs at the button that is `at` this place in the window, or
+    /// closes them.
+    pub fn toggle_picker(&mut self, at: Rect) {
+        self.picker_at = Corner::of(at, self.size);
+        self.dispatch(Action::TogglePicker);
     }
 
     /// The open menu closes by `Escape` if it `closes`, or else only that beside it.

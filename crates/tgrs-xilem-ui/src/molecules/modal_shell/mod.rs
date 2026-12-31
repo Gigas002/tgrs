@@ -13,7 +13,7 @@ use xilem::{
 
 use crate::{
     atoms::{button::svg_icon_button, divider::h_divider, line::line, scrolled::scrolled},
-    tokens::{Style, Theme, sides},
+    tokens::{Theme, sides},
 };
 
 /// An optional boxed callback for a header action such as navigating back.
@@ -31,8 +31,7 @@ pub struct Head<State> {
     pub on_back: Option<HeaderCallback<State>>,
 }
 
-/// `head` over the `body`, which is scrolled where it is too long, looking as `style` says if it
-/// is a menu.
+/// `head` over the `body`, which is scrolled where it is too long.
 pub fn modal_shell<
     State: 'static,
     Body: WidgetView<State> + 'static,
@@ -41,14 +40,8 @@ pub fn modal_shell<
     head: Head<State>,
     body: Body,
     theme: Theme,
-    style: Option<Style>,
     on_close: F,
 ) -> impl WidgetView<State> + use<State, Body, F> {
-    let look = style.map(|style| Style {
-        background: style.background.or(Some(theme.palette.surface)),
-        padding: None,
-        ..style
-    });
     let back = head
         .on_back
         .map(|cb| svg_icon_button(theme.icons.back, false, theme, cb));
@@ -75,9 +68,7 @@ pub fn modal_shell<
     let body = flex_col((body,))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .padding(Length::px(theme.spacing.md));
-    let panel = flex_col((head, scrolled(body).flex(1.0)))
+    flex_col((head, scrolled(body).flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO);
-    look.unwrap_or_default()
-        .frame(panel, [0.0; 2], &theme.palette)
+        .gap(Length::ZERO)
 }
