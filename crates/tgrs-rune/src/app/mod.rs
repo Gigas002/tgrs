@@ -581,12 +581,13 @@ impl TelegramApp {
         self.decorations_shown = vec![false; entries.len()];
     }
 
-    /// Click-through `[[decorations]]` for `(target, layer)`.
+    /// Click-through `[[decorations]]` for `(target, layer)`, wrapped in one keyed inert layer
+    /// so dynamic overlays never shift sibling indices in the parent container.
     pub(crate) fn decorations(
         &self,
         target: tgrs_app::theme::decorations::Target,
         layer: tgrs_app::theme::decorations::Layer,
-    ) -> Vec<El> {
+    ) -> Option<El> {
         use tgrs_app::{
             player::Spot,
             theme::{
@@ -622,6 +623,7 @@ impl TelegramApp {
                 .map(|[w, h]| [w as f32, h as f32]);
             let key = format!("decoration-{target:?}-{layer:?}-{idx}");
 
+            let mut pending_pixels = None;
             if dec.animated
                 && let Some(moving) = &self.moving
             {
@@ -651,28 +653,36 @@ impl TelegramApp {
                     );
                     continue;
                 }
-                // Keep the animation alive while frame 0 decodes, showing the still fallback if any.
-                out.push(unseen(&pixels).key(format!("{key}-pending")));
+                pending_pixels = Some(pixels);
             }
 
+            // Emit at most one keyed element per decoration so node counts never shift when frame 0 arrives.
             if let Some(image) = still
                 && let Some(size) = natural
             {
-                out.push(
-                    decoration(
-                        image.pixels(),
-                        Some(size),
-                        anchor,
-                        fit,
-                        dec.size,
-                        dec.offset,
-                        dec.opacity,
-                    )
-                    .key(key),
+                let shown = decoration(
+                    image.pixels(),
+                    Some(size),
+                    anchor,
+                    fit,
+                    dec.size,
+                    dec.offset,
+                    dec.opacity,
                 );
+                out.push(shown.children(pending_pixels.as_ref().map(unseen)).key(key));
+            } else if let Some(pixels) = pending_pixels {
+                out.push(unseen(&pixels).inert().key(key));
             }
         }
-        out
+        if out.is_empty() {
+            return None;
+        }
+        Some(
+            el().key(format!("decorations-{target:?}-{layer:?}"))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .inert()
+                .children(out),
+        )
     }
 
     /// Loads more when what is in view is near an end of the loaded messages.
@@ -936,6 +946,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
                 app.session.show_narrow_back(width),
                 over_messages.map(|(_, toast)| toast),
             )
+            .key("chat-pane")
         });
         row()
             .children(left.into_iter().map(|beside| beside.panel))

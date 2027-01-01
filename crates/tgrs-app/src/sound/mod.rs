@@ -212,7 +212,10 @@ fn run_worker(rx: mpsc::Receiver<(PathBuf, f32)>) {
         let active_sink = match sink.as_ref() {
             Some(s) => s,
             None => match DeviceSinkBuilder::open_default_sink() {
-                Ok(opened) => sink.insert(opened),
+                Ok(mut opened) => {
+                    opened.log_on_drop(false);
+                    sink.insert(opened)
+                }
                 Err(e) => {
                     tracing::warn!("theme sounds disabled (no audio output device): {e}");
                     failed_device = true;
