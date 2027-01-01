@@ -834,3 +834,36 @@ fn small_pictures_are_told_apart_by_what_they_are() {
     );
     assert!(Arc::ptr_eq(&one, &file("b25l")), "it was read twice");
 }
+
+#[cfg(feature = "media-preview")]
+#[test]
+fn decorations_render_and_stay_click_through() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img_path = tmp.path().join("scanlines.png");
+    std::fs::write(
+        &img_path,
+        [
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99,
+            0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+        ],
+    )
+    .unwrap();
+    let mut app = DemoApp::in_chat("Alice");
+    app.runtime.state.images = Some(ImageCache::new(Arc::new(|| {})));
+    let toml = format!(
+        "[[decorations]]\nimage = '{}'\ntarget = 'window'\nlayer = 'above'\nanchor = 'fill'\nopacity = 0.2\n",
+        img_path.display()
+    );
+    app.theme_is(&toml);
+    assert_eq!(app.runtime.state.decorations.len(), 1);
+    // The full-window overlay is inert, so typing into the composer underneath still works.
+    app.click("Write a message");
+    app.type_text("hi");
+    assert_eq!(app.runtime.state.session.composer.text, "hi");
+    // Clearing the theme evicts decorations cleanly.
+    app.theme_is("");
+    assert!(app.runtime.state.decorations.is_empty());
+}

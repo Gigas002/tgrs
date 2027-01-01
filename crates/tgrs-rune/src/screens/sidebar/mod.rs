@@ -170,9 +170,17 @@ impl TelegramApp {
             .py(10.0)
             .gap(Size::folder_list_gap())
             .items_center()
+            .children(self.decorations(
+                tgrs_app::theme::decorations::Target::Folders,
+                tgrs_app::theme::decorations::Layer::Behind,
+            ))
             .children(above)
             .child(list("folder-list").w_full().child(folders))
             .children(below)
+            .children(self.decorations(
+                tgrs_app::theme::decorations::Target::Folders,
+                tgrs_app::theme::decorations::Layer::Above,
+            ))
     }
 
     fn chat_list(&self, place: El) -> El {
@@ -216,7 +224,17 @@ impl TelegramApp {
             }
             None => filter,
         };
-        place.child(head).child(chats(vm.archive, vm.chats))
+        place
+            .children(self.decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Behind,
+            ))
+            .child(head)
+            .child(chats(vm.archive, vm.chats))
+            .children(self.decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Above,
+            ))
     }
 
     fn avatar_strip(&self, chats: &[ChatRowVm]) -> El {

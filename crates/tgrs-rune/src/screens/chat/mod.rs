@@ -95,8 +95,17 @@ impl TelegramApp {
     pub(crate) fn chat(&self, width: f32, narrow_back: bool, notice: Option<El>) -> El {
         let pane = col().grow(1.0).shrink().h_full().fill(P::bg());
         let Some(vm) = self.session.chat_vm(self.at_bottom) else {
-            let pane = pane.children(self.background());
-            return pane.center().child(date_pill(no_chat()));
+            let pane = pane.children(self.background()).children(self.decorations(
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Behind,
+            ));
+            return pane
+                .center()
+                .child(date_pill(no_chat()))
+                .children(self.decorations(
+                    theme::decorations::Target::Chat,
+                    theme::decorations::Layer::Above,
+                ));
         };
         self.open_chat(pane, vm, width, narrow_back, notice)
     }
@@ -172,7 +181,15 @@ impl TelegramApp {
         let lines = bars.filter_map(|(side, _)| outer_line(side));
         let space = space
             .children(self.background())
+            .children(self.decorations(
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Behind,
+            ))
             .child(list)
+            .children(self.decorations(
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Above,
+            ))
             .children(lines)
             .children(corner(&vm.corner, self.settings.theme.chat.corner_buttons))
             .children(notice);

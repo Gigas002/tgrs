@@ -126,6 +126,10 @@ pub struct TelegramApp {
     pub(crate) background: Option<Image>,
     /// It is decoded and drawn.
     background_shown: bool,
+    /// Decoded still images for `[[decorations]]`, indexed alongside `settings.theme.decorations`.
+    pub(crate) decorations: Vec<Option<Image>>,
+    /// Whether each decoration image has been seen decoded once.
+    decorations_shown: Vec<bool>,
     /// The timeline shows its last message.
     pub(crate) at_bottom: bool,
     /// The rows of the timeline in view.
@@ -216,6 +220,8 @@ impl TelegramApp {
             logo: None,
             background: None,
             background_shown: false,
+            decorations: Vec::new(),
+            decorations_shown: Vec::new(),
             at_bottom: true,
             rows: 0..0,
             menu_at: [0.0; 4],
@@ -517,6 +523,7 @@ impl TelegramApp {
         self.settings.theme = theme;
         self.load_background();
         self.load_logo();
+        self.load_decorations();
     }
 
     /// Reads the theme's picture behind the messages, again if it was read before: another
@@ -545,6 +552,127 @@ impl TelegramApp {
             images.evict(before.id());
         }
         self.logo = Some(images.file(path, LOGO, 2.0));
+    }
+
+    /// Reads the theme's `[[decorations]]` images, evicting any previous ones.
+    fn load_decorations(&mut self) {
+        let before = std::mem::take(&mut self.decorations);
+        self.decorations_shown.clear();
+        let Some(images) = &self.images else {
+            return;
+        };
+        for image in before.into_iter().flatten() {
+            images.evict(image.id());
+        }
+        let entries = &self.settings.theme.decorations;
+        self.decorations = entries
+            .iter()
+            .map(|dec| {
+                // `.tgs` / `.webm` / `.mp4` are decoded solely by `tgrs_app::player`
+                let ext = dec
+                    .image
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(str::to_ascii_lowercase);
+                let player_only = matches!(ext.as_deref(), Some("tgs" | "webm" | "mp4"));
+                (!player_only).then(|| images.file(&dec.image, BACKGROUND, 1.0))
+            })
+            .collect();
+        self.decorations_shown = vec![false; entries.len()];
+    }
+
+    /// Click-through `[[decorations]]` for `(target, layer)`.
+    pub(crate) fn decorations(
+        &self,
+        target: tgrs_app::theme::decorations::Target,
+        layer: tgrs_app::theme::decorations::Layer,
+    ) -> Vec<El> {
+        use tgrs_app::{
+            player::Spot,
+            theme::{
+                self,
+                decorations::{Anchor as ThemeAnchor, Target as ThemeTarget},
+            },
+        };
+        use tgrs_rune_ui::atoms::picture::{Anchor, Fit, decoration, unseen};
+
+        let mut out = Vec::new();
+        for (idx, dec) in self.settings.theme.decorations.iter().enumerate() {
+            if dec.target != target || dec.layer != layer {
+                continue;
+            }
+            let anchor = match dec.anchor {
+                ThemeAnchor::TopLeft => Anchor::TopLeft,
+                ThemeAnchor::TopRight => Anchor::TopRight,
+                ThemeAnchor::BottomLeft => Anchor::BottomLeft,
+                ThemeAnchor::BottomRight => Anchor::BottomRight,
+                ThemeAnchor::Center => Anchor::Center,
+                ThemeAnchor::Fill => Anchor::Fill,
+            };
+            let fit = match dec.fit {
+                theme::Fit::Cover => Fit::Cover,
+                theme::Fit::Contain => Fit::Contain,
+                theme::Fit::Stretch => Fit::Stretch,
+                theme::Fit::Tile => Fit::Tile,
+                theme::Fit::Center => Fit::Center,
+            };
+            let still = self.decorations.get(idx).and_then(Option::as_ref);
+            let natural = still
+                .and_then(Image::size)
+                .map(|[w, h]| [w as f32, h as f32]);
+            let key = format!("decoration-{target:?}-{layer:?}-{idx}");
+
+            if dec.animated
+                && let Some(moving) = &self.moving
+            {
+                let [pw, ph] = dec.size.or(natural).unwrap_or([256.0, 256.0]);
+                let play_size = (
+                    (pw * self.scale).ceil().max(1.0) as u32,
+                    (ph * self.scale).ceil().max(1.0) as u32,
+                );
+                let spot = match target {
+                    ThemeTarget::Chat => Spot::Chat,
+                    ThemeTarget::Chats | ThemeTarget::Folders | ThemeTarget::Window => Spot::Panel,
+                };
+                let (pixels, began) = moving.play(&dec.image, play_size, spot);
+                if began {
+                    let size = dec.size.or(natural).or(Some([pw, ph]));
+                    out.push(
+                        decoration(
+                            &pixels,
+                            size,
+                            anchor,
+                            fit,
+                            dec.size,
+                            dec.offset,
+                            dec.opacity,
+                        )
+                        .key(key),
+                    );
+                    continue;
+                }
+                // Keep the animation alive while frame 0 decodes, showing the still fallback if any.
+                out.push(unseen(&pixels).key(format!("{key}-pending")));
+            }
+
+            if let Some(image) = still
+                && let Some(size) = natural
+            {
+                out.push(
+                    decoration(
+                        image.pixels(),
+                        Some(size),
+                        anchor,
+                        fit,
+                        dec.size,
+                        dec.offset,
+                        dec.opacity,
+                    )
+                    .key(key),
+                );
+            }
+        }
+        out
     }
 
     /// Loads more when what is in view is near an end of the loaded messages.
@@ -651,6 +779,7 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     app.moving = Some(Pictures::new(Arc::clone(&waker)));
     app.load_background();
     app.load_logo();
+    app.load_decorations();
     app.waker = Some(Arc::clone(&waker));
     let (sender, themes) = channel();
     app.themes = themes;
@@ -708,6 +837,12 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     let decoded = app.background.as_ref().is_some_and(|b| b.size().is_some());
     if decoded && !std::mem::replace(&mut app.background_shown, true) {
         changed = true;
+    }
+    for (image, shown) in app.decorations.iter().zip(&mut app.decorations_shown) {
+        if image.as_ref().is_some_and(|img| img.size().is_some()) && !std::mem::replace(shown, true)
+        {
+            changed = true;
+        }
     }
     for action in std::mem::take(&mut app.later) {
         app.dispatch(action);
@@ -830,17 +965,25 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             app.dispatch(Action::DropFiles(files.collect()));
         })
         .on_window_focus(|app: &mut TelegramApp, active, _| app.active = active)
+        .children(app.decorations(
+            tgrs_app::theme::decorations::Target::Window,
+            tgrs_app::theme::decorations::Layer::Behind,
+        ))
         .children(over)
         .children(connection)
         .child(main.key("main").w_full().grow(1.0).min_h(0.0))
         .children(under);
-    root.children(corner)
-        .children(app.country_box(height))
-        .children(app.main_menu())
-        .children(app.modal_overlay(height))
-        .children(app.picker())
-        .children(app.context_menu())
-        .children(toast.map(|(_, toast)| toast))
+    root.children(app.decorations(
+        tgrs_app::theme::decorations::Target::Window,
+        tgrs_app::theme::decorations::Layer::Above,
+    ))
+    .children(corner)
+    .children(app.country_box(height))
+    .children(app.main_menu())
+    .children(app.modal_overlay(height))
+    .children(app.picker())
+    .children(app.context_menu())
+    .children(toast.map(|(_, toast)| toast))
 }
 
 #[cfg(test)]
