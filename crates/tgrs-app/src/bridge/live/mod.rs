@@ -106,7 +106,12 @@ pub fn spawn_backend(settings: SharedSettings, store: Arc<Store>, demo: bool) ->
             runtime.block_on(async move {
                 if demo {
                     tokio::select! {
-                        () = super::demo::run_demo_backend(store, cmd_rx, ev_tx) => {}
+                        () = super::demo::run_demo_backend_with_sounds(
+                            store,
+                            cmd_rx,
+                            ev_tx,
+                            settings.theme.sounds.clone(),
+                        ) => {}
                         _ = quit_rx => {}
                     }
                 } else {

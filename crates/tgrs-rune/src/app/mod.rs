@@ -509,6 +509,11 @@ impl TelegramApp {
             self.families_shown = false;
         }
         design::install(&theme, self.families.as_ref());
+        if self.settings.theme.sounds != theme.sounds {
+            let _ = self
+                .commands
+                .send(BackendCommand::SetThemeSounds(theme.sounds.clone()));
+        }
         self.settings.theme = theme;
         self.load_background();
         self.load_logo();

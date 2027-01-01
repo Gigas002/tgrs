@@ -125,6 +125,13 @@ qrcode = { version = "0.15", default-features = false }
 ratatui = "0.30"
 ratatui-explorer = "0.3"
 ratatui-image = { version = "12", default-features = false }
+rodio = { version = "0.23", default-features = false, features = [
+    "flac",
+    "mp3",
+    "playback",
+    "vorbis",
+    "wav",
+] }
 rusqlite = "0.44"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

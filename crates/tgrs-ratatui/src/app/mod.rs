@@ -31,7 +31,8 @@ use std::{
 use crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use tgrs_app::bridge::{
-    BackendCommand, BackendConfig, BackendEvent, Connection, OwnFiles, run_demo_backend, serve,
+    BackendCommand, BackendConfig, BackendEvent, Connection, OwnFiles,
+    run_demo_backend_with_sounds, serve,
 };
 use tgrs_app::theme::watch::Watch;
 use tgrs_client::store::Store;
@@ -73,7 +74,12 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
     let (commands, mut commands_rx) = tokio::sync::mpsc::unbounded_channel();
     let (events_tx, events) = tokio::sync::mpsc::unbounded_channel();
     if settings.command == Command::Demo {
-        tokio::spawn(run_demo_backend(store, commands_rx, events_tx));
+        tokio::spawn(run_demo_backend_with_sounds(
+            store,
+            commands_rx,
+            events_tx,
+            settings.look.sounds.clone(),
+        ));
         return run_tui(app_context, &settings.theme_file, commands, events).await;
     }
 
@@ -103,6 +109,7 @@ async fn run_telegram(settings: &Settings) -> Result<(), AppError> {
             config: settings.config_dir.join(tgrs_app::config::FILE_NAME),
             theme: settings.theme_file.clone(),
         },
+        sounds: settings.look.sounds.clone(),
     };
     if let Err(e) = connection.sign_in(&mut auth, &config).await {
         connection.close(&mut auth).await;

@@ -29,6 +29,8 @@ use super::{
 use crate::{
     notifier,
     settings::{Media, Notifications, SharedSettings},
+    sound::{AlertSound, SoundPlayer, resolve_alert_sound},
+    theme::sounds::Sounds,
 };
 
 /// The settings the backend reads.
@@ -44,6 +46,8 @@ pub struct BackendConfig {
     pub config_dir: PathBuf,
     /// What tgrs reads its settings from.
     pub files: OwnFiles,
+    /// `[sounds]` from `theme.toml`.
+    pub sounds: Sounds,
 }
 
 impl From<&SharedSettings> for BackendConfig {
@@ -54,6 +58,7 @@ impl From<&SharedSettings> for BackendConfig {
             download_dir: s.app.download_dir.clone(),
             config_dir: s.config_dir.clone(),
             files: s.into(),
+            sounds: s.theme.sounds.clone(),
         }
     }
 }
@@ -88,6 +93,8 @@ pub struct Backend {
     typing: Arc<Mutex<TypingNotice>>,
     /// Every chat of the main list is loaded, and of the archive.
     all_chats: Arc<[AtomicBool; 2]>,
+    /// Plays custom theme sounds (`[sounds]`) when built with `theme-sounds`.
+    sound: SoundPlayer,
 }
 
 impl Backend {
@@ -98,6 +105,7 @@ impl Backend {
         config: BackendConfig,
         events: UnboundedSender<BackendEvent>,
     ) -> Self {
+        let sound = SoundPlayer::new(config.sounds.clone());
         Self {
             requests,
             store,
@@ -110,6 +118,7 @@ impl Backend {
             dialog_open: Arc::default(),
             typing: Arc::default(),
             all_chats: Arc::default(),
+            sound,
         }
     }
 
@@ -197,6 +206,8 @@ impl Backend {
 
             BackendCommand::ViewMessages => self.view_messages(),
             BackendCommand::Typing => self.typing(Instant::now()),
+            BackendCommand::SetThemeSounds(sounds) => self.sound.set_sounds(sounds),
+            BackendCommand::PlaySound(event) => self.sound.play(event),
             command @ (BackendCommand::SendMessage { .. }
             | BackendCommand::SendFiles { .. }
             | BackendCommand::SendSticker { .. }
@@ -299,11 +310,21 @@ impl Backend {
                 // The open chat's messages are on screen already
                 if alert.chat_id == self.store.open_chat_id_i64() {
                     timeline = true;
+                    self.sound.play_open_chat_alert(&alert);
                 } else if settings.enabled
                     && !notifier::is_quiet(settings, jiff::ZonedDateTime::now().time())
                 {
+                    let sounds = self.sound.sounds();
+                    let os_sound = match resolve_alert_sound(&alert, settings, &sounds) {
+                        AlertSound::Theme { path, volume } => {
+                            self.sound.play_file(path, volume);
+                            None
+                        }
+                        AlertSound::Os(name) => Some(name),
+                        AlertSound::Silent => None,
+                    };
                     let events = self.events.clone();
-                    notifier::show(alert, settings, move |chat_id| {
+                    notifier::show_with_sound(alert, settings, os_sound, move |chat_id| {
                         let _ = events.send(BackendEvent::OpenChat(chat_id));
                     });
                 }

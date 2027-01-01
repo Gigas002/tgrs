@@ -18,6 +18,8 @@ pub struct MessageAlert {
     pub text: Option<String>,
     /// The message was sent without sound.
     pub is_silent: bool,
+    /// The message contains a mention span.
+    pub is_mention: bool,
 }
 
 impl MessageAlert {

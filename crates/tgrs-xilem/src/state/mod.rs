@@ -359,7 +359,15 @@ impl AppState {
             } = look(&theme);
             (self.theme, self.properties) = (tokens, properties);
             let _ = self.fonts.send(fonts);
+            let sounds_changed = self.settings.theme.sounds != theme.sounds;
             self.settings.theme = *theme;
+            if sounds_changed {
+                let _ = self
+                    .tx
+                    .send(Outgoing::Command(BackendCommand::SetThemeSounds(
+                        self.settings.theme.sounds.clone(),
+                    )));
+            }
             // Decoded again even if it has the same name: the file may have changed too
             if self.settings.theme.background.image.is_none() {
                 self.background = None;

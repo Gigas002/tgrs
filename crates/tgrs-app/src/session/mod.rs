@@ -207,6 +207,8 @@ pub struct SessionConfig {
     pub profile: InfoProfile,
     /// They don't tell their IDs: the theme's `[panels.info] ids`.
     pub hide_ids: bool,
+    /// `[sounds]` has a `click` sound configured with positive volume.
+    pub has_click_sound: bool,
 }
 
 /// A part of `theme.toml` that changes what the session tells, and not only how it is drawn: a
@@ -295,6 +297,11 @@ impl SessionConfig {
         self.media_max_width = theme.chat.media_max_width;
         self.group_gap = theme.chat.group_window_secs;
         self.status_time = Some(theme.panels.status_time);
+        self.has_click_sound = theme
+            .sounds
+            .get(crate::theme::sounds::SoundEvent::Click)
+            .is_some()
+            && theme.sounds.volume > 0.0;
         for part in self.parts {
             match part {
                 Part::SignIn => self.sign_in = theme.sign_in,
@@ -2610,6 +2617,11 @@ impl Session {
     }
 
     fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {
+        if self.config.has_click_sound && self.sidebar.folder != folder {
+            fx.send(BackendCommand::PlaySound(
+                crate::theme::sounds::SoundEvent::Click,
+            ));
+        }
         self.sidebar.folder = folder;
         self.refresh_sidebar(fx);
     }
@@ -2806,6 +2818,11 @@ impl Session {
     }
 
     fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
+        if self.config.has_click_sound && chat_id != 0 && chat_id != self.open_chat_id() {
+            fx.send(BackendCommand::PlaySound(
+                crate::theme::sounds::SoundEvent::Click,
+            ));
+        }
         if chat_id != 0 {
             self.layout.narrow_pane = NarrowPane::Chat;
             self.sidebar.record_open(chat_id);
@@ -3495,6 +3512,11 @@ impl Session {
     }
 
     fn open(&mut self, open: Open, fx: &mut Effects) {
+        if self.config.has_click_sound {
+            fx.send(BackendCommand::PlaySound(
+                crate::theme::sounds::SoundEvent::Click,
+            ));
+        }
         let chat_id = self.open_chat_id();
         self.menu = None;
         match open {

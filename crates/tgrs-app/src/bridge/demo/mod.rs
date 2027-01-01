@@ -16,7 +16,11 @@ use tgrs_core::model::{
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use super::types::{AuthPrompt, BackendCommand, BackendEvent};
-use crate::clipboard;
+use crate::{
+    clipboard,
+    sound::SoundPlayer,
+    theme::sounds::{SoundEvent, Sounds},
+};
 
 pub(crate) const ME_ID: i64 = 1;
 pub(crate) const CHAT_ALICE: i64 = 101;
@@ -27,9 +31,20 @@ pub(crate) const CHAT_ARCHIVE: i64 = 104;
 /// Runs the in-memory demo backend until the window closes.
 pub async fn run_demo_backend(
     store: Arc<Store>,
-    mut cmd_rx: UnboundedReceiver<BackendCommand>,
+    cmd_rx: UnboundedReceiver<BackendCommand>,
     ev_tx: UnboundedSender<BackendEvent>,
 ) {
+    run_demo_backend_with_sounds(store, cmd_rx, ev_tx, Sounds::default()).await;
+}
+
+/// Runs the in-memory demo backend initialized with `sounds`.
+pub async fn run_demo_backend_with_sounds(
+    store: Arc<Store>,
+    mut cmd_rx: UnboundedReceiver<BackendCommand>,
+    ev_tx: UnboundedSender<BackendEvent>,
+    sounds: Sounds,
+) {
+    let sound = SoundPlayer::new(sounds);
     let mut history = seed_store(&store);
     let mut next_msg_id: i64 = 1000;
 
@@ -104,6 +119,9 @@ pub async fn run_demo_backend(
                         })
                     }));
                     history.entry(cid).or_default().push(sent);
+                    if !silent {
+                        sound.play(SoundEvent::Send);
+                    }
                     let suffix = if silent { " (silently)" } else { "" };
                     let _ = ev_tx.send(BackendEvent::Status(format!("Sent{suffix}"), false));
                 }
@@ -772,6 +790,8 @@ pub async fn run_demo_backend(
                     timeline: true,
                 });
             }
+            BackendCommand::SetThemeSounds(sounds) => sound.set_sounds(sounds),
+            BackendCommand::PlaySound(event) => sound.play(event),
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)
             | BackendCommand::TrimCache

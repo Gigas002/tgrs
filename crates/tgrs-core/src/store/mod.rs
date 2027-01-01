@@ -556,6 +556,11 @@ impl Store {
             .then(|| self.sender_name(entry.sender()))
             .flatten()
             .filter(|name| !name.is_empty() && *name != chat_title);
+        let is_mention = entry
+            .content()
+            .iter()
+            .flatten()
+            .any(|span| span.style.mention);
         MessageAlert {
             chat_id,
             message_id: entry.id(),
@@ -563,6 +568,7 @@ impl Store {
             sender_name,
             text: show_preview.then(|| entry.message_content_to_string()),
             is_silent,
+            is_mention,
         }
     }
 

@@ -48,15 +48,26 @@ pub fn window_title(unread: i32) -> String {
 
 /// Shows a desktop notification in the background; failures are only
 /// logged. `open` is called with the chat when it's clicked.
-#[cfg(feature = "notifications")]
 pub fn show(
     alert: MessageAlert,
     settings: &Notifications,
     open: impl FnOnce(i64) + Send + 'static,
 ) {
+    let sound = sound(&alert, settings).map(str::to_owned);
+    show_with_sound(alert, settings, sound, open);
+}
+
+/// Shows a desktop notification with an explicit OS sound name override (`None` suppresses the
+/// OS notification daemon sound, e.g. when a theme sound is played in-app instead).
+#[cfg(feature = "notifications")]
+pub fn show_with_sound(
+    alert: MessageAlert,
+    settings: &Notifications,
+    sound: Option<String>,
+    open: impl FnOnce(i64) + Send + 'static,
+) {
     let summary = alert.title();
     let body = body(&alert, settings.show_preview);
-    let sound = sound(&alert, settings).map(str::to_owned);
     let chat_id = alert.chat_id;
     let on_click = settings.open_on_click.then_some(move || open(chat_id));
     // Talking to the notification server blocks
@@ -76,9 +87,10 @@ pub fn show(
 
 /// Does nothing: built without the `notifications` feature.
 #[cfg(not(feature = "notifications"))]
-pub fn show(
+pub fn show_with_sound(
     alert: MessageAlert,
     _settings: &Notifications,
+    _sound: Option<String>,
     _open: impl FnOnce(i64) + Send + 'static,
 ) {
     tracing::debug!(

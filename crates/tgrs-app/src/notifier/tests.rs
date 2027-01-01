@@ -8,6 +8,7 @@ fn alert(text: Option<&str>) -> MessageAlert {
         sender_name: Some("Ferris".into()),
         text: text.map(Into::into),
         is_silent: false,
+        is_mention: false,
     }
 }
 

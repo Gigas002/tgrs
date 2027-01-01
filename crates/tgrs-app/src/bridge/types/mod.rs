@@ -556,6 +556,10 @@ pub enum BackendCommand {
         /// Draft text.
         text: String,
     },
+    /// Replace the active theme sound pack (e.g. after `theme.toml` hot-reload).
+    SetThemeSounds(crate::theme::sounds::Sounds),
+    /// Play a custom theme sound event if configured and `theme-sounds` is enabled.
+    PlaySound(crate::theme::sounds::SoundEvent),
     /// Query an inline bot (`@gif cat`, `@pic sunset`).
     QueryInlineBot {
         /// Active chat id.

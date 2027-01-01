@@ -14,7 +14,7 @@ pub mod types;
 
 pub use backend::{Backend, BackendConfig, Changed};
 pub use connect::{ConnectError, Connection};
-pub use demo::run_demo_backend;
+pub use demo::{run_demo_backend, run_demo_backend_with_sounds};
 pub use live::{BackendThread, Ended, RunningBackend, run_logout, serve, spawn_backend};
 pub use outside::OwnFiles;
 pub use types::{

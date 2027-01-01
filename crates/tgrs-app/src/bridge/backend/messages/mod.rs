@@ -10,6 +10,7 @@ use super::Backend;
 use crate::{
     bridge::types::{BackendCommand, BackendEvent, ReportRequest},
     photo,
+    theme::sounds::SoundEvent,
 };
 
 #[cfg(test)]
@@ -136,6 +137,8 @@ impl Backend {
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_message(to, text).await {
                         this.error(t!("messages-message-not-sent", error = e.message));
+                    } else if !silent {
+                        this.sound.play(SoundEvent::Send);
                     }
                     this.changed(true, true);
                 });
@@ -185,6 +188,8 @@ impl Backend {
                             count = files,
                             error = e.message
                         ));
+                    } else if !silent {
+                        this.sound.play(SoundEvent::Send);
                     }
                     this.changed(true, true);
                 });
@@ -201,6 +206,8 @@ impl Backend {
                 self.send.run(async move {
                     if let Err(e) = this.requests.send_sticker(to, &sticker).await {
                         this.error(t!("messages-sticker-not-sent", error = e.message));
+                    } else if !silent {
+                        this.sound.play(SoundEvent::Send);
                     }
                     this.changed(true, true);
                 });

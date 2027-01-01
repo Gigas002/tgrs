@@ -422,7 +422,13 @@ impl TelegramApp {
             for path in [&theme.background.image, &theme.logo].into_iter().flatten() {
                 picture::forget(path, cx);
             }
+            let sounds_changed = self.settings.theme.sounds != theme.sounds;
             self.settings.theme = *theme;
+            if sounds_changed {
+                let _ = self.cmd_tx.send(BackendCommand::SetThemeSounds(
+                    self.settings.theme.sounds.clone(),
+                ));
+            }
             if let Some(before) = self.logo.take() {
                 cx.drop_image(before, Some(window));
             }

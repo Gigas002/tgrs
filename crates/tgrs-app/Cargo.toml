@@ -61,6 +61,8 @@ bot-keyboards = ["tgrs-client/bot-keyboards"]
 extended-profile = ["tgrs-client/extended-profile"]
 # Opt-in Telegram Desktop (.tdesktop-theme/.tdesktop-palette) converter and Cloud Theme editor (#75).
 tdesktop-theme = ["dep:tgrs-tdesktop-theme", "tgrs-client/tdesktop-theme"]
+# Opt-in custom theme sound packs ([sounds] in theme.toml) played via rodio.
+theme-sounds = ["dep:rodio"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.5" }
@@ -78,6 +80,7 @@ jxl = { workspace = true, optional = true }
 keyring = { workspace = true, optional = true }
 nucleo-matcher.workspace = true
 qrcode.workspace = true
+rodio = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
