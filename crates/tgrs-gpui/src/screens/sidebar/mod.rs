@@ -97,9 +97,10 @@ impl TelegramApp {
             } else {
                 beside(width, side)
             };
+            let scale = window.scale_factor();
             let rendered = match panel {
-                Panel::Folders => Some(self.render_folders(place, cx)),
-                Panel::Chats => Some(self.render_chats(place, cx)),
+                Panel::Folders => Some(self.render_folders(place, scale, cx)),
+                Panel::Chats => Some(self.render_chats(place, scale, cx)),
                 Panel::Info => self.render_overlay_drawer(place, window, cx),
                 Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => None,
             };
@@ -165,7 +166,7 @@ impl TelegramApp {
             .collect()
     }
 
-    fn render_folders(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+    fn render_folders(&mut self, place: Div, scale: f32, cx: &mut Context<Self>) -> Div {
         let (above, below) = self.buttons(Panel::Folders, cx);
         let vm = self.session.chat_list_vm();
         let folders = vm.folders.into_iter().map(|f| {
@@ -185,6 +186,7 @@ impl TelegramApp {
             .gap(Size::folder_gap())
             .children(folders);
         place
+            .relative()
             .bg(NightPalette::bg())
             .flex()
             .flex_col()
@@ -192,12 +194,22 @@ impl TelegramApp {
             .px(Size::folder_x())
             .py(px(10.0))
             .gap(Size::folder_list_gap())
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Folders,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
             .children(above)
             .child(list)
             .children(below)
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Folders,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            ))
     }
 
-    fn render_chats(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+    fn render_chats(&mut self, place: Div, scale: f32, cx: &mut Context<Self>) -> Div {
         let vm = self.session.chat_list_vm();
         if let Some(topics) = vm.topics {
             if self.settings.theme.panels.topics_avatar_strip && !vm.chats.is_empty() {
@@ -259,7 +271,22 @@ impl TelegramApp {
         .track_scroll(&self.sidebar_scroll)
         .flex_1();
 
-        place.flex().flex_col().child(head).child(chat_list)
+        place
+            .relative()
+            .flex()
+            .flex_col()
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
+            .child(head)
+            .child(chat_list)
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            ))
     }
 
     fn render_avatar_strip(

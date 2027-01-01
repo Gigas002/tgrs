@@ -419,7 +419,11 @@ impl TelegramApp {
             design::install(&theme, cx);
             design::install_rems(&theme, window);
             // Drawn again from the files, which may have changed too
-            for path in [&theme.background.image, &theme.logo].into_iter().flatten() {
+            for path in [&theme.background.image, &theme.logo]
+                .into_iter()
+                .flatten()
+                .chain(theme.decorations.iter().map(|dec| &dec.image))
+            {
                 picture::forget(path, cx);
             }
             let sounds_changed = self.settings.theme.sounds != theme.sounds;
@@ -716,6 +720,86 @@ impl TelegramApp {
     }
 
     /// What tgrs is doing, or what went wrong.
+    /// Click-through `[[decorations]]` for `(target, layer)`.
+    pub(crate) fn render_decorations(
+        &self,
+        target: tgrs_app::theme::decorations::Target,
+        layer: tgrs_app::theme::decorations::Layer,
+        scale: f32,
+    ) -> Vec<Div> {
+        use tgrs_app::theme::{
+            self,
+            decorations::{Anchor as ThemeAnchor, Target as ThemeTarget},
+        };
+        use tgrs_gpui_ui::atoms::picture::{Anchor, Fit};
+
+        let mut out = Vec::new();
+        for dec in &self.settings.theme.decorations {
+            if dec.target != target || dec.layer != layer {
+                continue;
+            }
+            let anchor = match dec.anchor {
+                ThemeAnchor::TopLeft => Anchor::TopLeft,
+                ThemeAnchor::TopRight => Anchor::TopRight,
+                ThemeAnchor::BottomLeft => Anchor::BottomLeft,
+                ThemeAnchor::BottomRight => Anchor::BottomRight,
+                ThemeAnchor::Center => Anchor::Center,
+                ThemeAnchor::Fill => Anchor::Fill,
+            };
+            let fit = match dec.fit {
+                theme::Fit::Cover => Fit::Cover,
+                theme::Fit::Contain => Fit::Contain,
+                theme::Fit::Stretch => Fit::Stretch,
+                theme::Fit::Tile => Fit::Tile,
+                theme::Fit::Center => Fit::Center,
+            };
+            if dec.animated {
+                let [pw, ph] = dec.size.unwrap_or([256.0, 256.0]);
+                let play_size = (
+                    (pw * scale).ceil().max(1.0) as u32,
+                    (ph * scale).ceil().max(1.0) as u32,
+                );
+                let spot = match target {
+                    ThemeTarget::Chat => Spot::Chat,
+                    ThemeTarget::Chats | ThemeTarget::Folders | ThemeTarget::Window => Spot::Panel,
+                };
+                if let Some(frame) = self
+                    .moving
+                    .play(&dec.image, play_size, spot)
+                    .screen()
+                    .frame()
+                {
+                    out.push(picture::decoration_frame(
+                        frame,
+                        anchor,
+                        fit,
+                        dec.size,
+                        dec.offset,
+                        dec.opacity,
+                    ));
+                    continue;
+                }
+                let ext = dec
+                    .image
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(str::to_ascii_lowercase);
+                if matches!(ext.as_deref(), Some("tgs" | "webm" | "mp4")) {
+                    continue;
+                }
+            }
+            out.push(picture::decoration(
+                &dec.image,
+                anchor,
+                fit,
+                dec.size,
+                dec.offset,
+                dec.opacity,
+            ));
+        }
+        out
+    }
+
     fn render_status(&self) -> Option<Div> {
         let panels = &self.settings.theme.panels;
         let status = self.session.status_shown(panels)?;
@@ -838,7 +922,9 @@ impl Render for TelegramApp {
         };
         let font_family = cx.theme().font_family.clone();
 
+        let scale = window.scale_factor();
         div()
+            .relative()
             .track_focus(&self.focus_handle(cx))
             .size_full()
             .flex()
@@ -879,10 +965,20 @@ impl Render for TelegramApp {
                     .collect();
                 this.dispatch(Action::DropFiles(paths), cx);
             }))
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Window,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
             .children(over)
             .children(connection)
             .child(main_body)
             .children(under)
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Window,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            ))
             .children(corner)
             .children(countries)
             .children(main_menu)

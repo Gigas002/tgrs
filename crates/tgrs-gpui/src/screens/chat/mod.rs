@@ -154,6 +154,7 @@ impl TelegramApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        let scale = window.scale_factor();
         let at_bottom = self.timeline_list.is_scrolled_to_end().unwrap_or(true);
         let Some(vm) = self.session.chat_vm(at_bottom) else {
             return div()
@@ -165,7 +166,17 @@ impl TelegramApp {
                 .items_center()
                 .justify_center()
                 .children(self.background())
-                .child(date_pill(no_chat()));
+                .children(self.render_decorations(
+                    theme::decorations::Target::Chat,
+                    theme::decorations::Layer::Behind,
+                    scale,
+                ))
+                .child(date_pill(no_chat()))
+                .children(self.render_decorations(
+                    theme::decorations::Target::Chat,
+                    theme::decorations::Layer::Above,
+                    scale,
+                ));
         };
         let ChatVm {
             header: h,
@@ -286,8 +297,18 @@ impl TelegramApp {
             .flex()
             .flex_col()
             .children(self.background())
+            .children(self.render_decorations(
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Behind,
+                scale,
+            ))
             .children(self.render_status_toast(ToastAt::Messages, viewport_width))
             .child(timeline)
+            .children(self.render_decorations(
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Above,
+                scale,
+            ))
             .vertical_scrollbar(&self.timeline_list)
             .children(lines)
             .children(corner_buttons);

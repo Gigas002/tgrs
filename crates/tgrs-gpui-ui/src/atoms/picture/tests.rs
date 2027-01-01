@@ -55,3 +55,19 @@ fn pixels_keep_their_colors() {
     assert_eq!(picture.as_bytes(0), Some(bytes));
     assert!(of_pixels(2, 2, vec![0; 8]).is_none(), "too few");
 }
+
+#[test]
+fn decorations_anchor_and_offset_inside_their_pane() {
+    let pic = size(px(20.0), px(20.0));
+    let (_, boxes) = placed_in(
+        pic,
+        area(),
+        Anchor::BottomRight,
+        Fit::Contain,
+        Some([30.0, 20.0]),
+        [-4.0, -6.0],
+    );
+    assert_eq!(boxes.len(), 1);
+    assert_eq!(boxes[0].origin, point(px(81.0), px(24.0)));
+    assert_eq!(boxes[0].size, size(px(20.0), px(20.0)));
+}

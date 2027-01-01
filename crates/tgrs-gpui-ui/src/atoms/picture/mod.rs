@@ -31,6 +31,76 @@ pub enum Fit {
     Center,
 }
 
+/// Where inside its parent a [`decoration`] sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    /// Upper-left corner.
+    TopLeft,
+    /// Upper-right corner.
+    TopRight,
+    /// Lower-left corner.
+    BottomLeft,
+    /// Lower-right corner.
+    BottomRight,
+    /// Centered horizontally and vertically.
+    Center,
+    /// Stretches across the entire parent.
+    Fill,
+}
+
+/// Computes the clip bounds and painted tiles for a decoration inside `area`.
+fn placed_in(
+    picture: Size<Pixels>,
+    area: Bounds<Pixels>,
+    anchor: Anchor,
+    fit: Fit,
+    box_size: Option<[f32; 2]>,
+    offset: [f32; 2],
+) -> (Bounds<Pixels>, Vec<Bounds<Pixels>>) {
+    let shift = point(px(offset[0]), px(offset[1]));
+    let rect = match anchor {
+        Anchor::Fill => Bounds::new(area.origin + shift, area.size),
+        _ => {
+            let dims = match box_size {
+                Some([w, h]) => size(px(w), px(h)),
+                None => picture,
+            };
+            let origin = match anchor {
+                Anchor::TopLeft => area.origin + shift,
+                Anchor::TopRight => {
+                    point(area.origin.x + area.size.width - dims.width, area.origin.y) + shift
+                }
+                Anchor::BottomLeft => {
+                    point(
+                        area.origin.x,
+                        area.origin.y + area.size.height - dims.height,
+                    ) + shift
+                }
+                Anchor::BottomRight => {
+                    point(
+                        area.origin.x + area.size.width - dims.width,
+                        area.origin.y + area.size.height - dims.height,
+                    ) + shift
+                }
+                Anchor::Center => {
+                    point(
+                        area.origin.x + (area.size.width - dims.width) / 2.0,
+                        area.origin.y + (area.size.height - dims.height) / 2.0,
+                    ) + shift
+                }
+                Anchor::Fill => unreachable!(),
+            };
+            Bounds::new(origin, dims)
+        }
+    };
+    let tile_picture = match (anchor, fit, box_size) {
+        (Anchor::Fill, Fit::Tile, Some([w, h])) => size(px(w), px(h)),
+        _ => picture,
+    };
+    let clip = rect.intersect(&area);
+    (clip, placed(tile_picture, rect, fit))
+}
+
 /// Where a picture of size `picture` is drawn to fill `area`: once, but for [`Fit::Tile`].
 fn placed(picture: Size<Pixels>, area: Bounds<Pixels>, fit: Fit) -> Vec<Bounds<Pixels>> {
     let none = |size: Size<Pixels>| size.width <= px(0.0) || size.height <= px(0.0);
@@ -81,6 +151,65 @@ pub fn background(path: &Path, fit: Fit, opacity: f32) -> Div {
             for at in placed(pixels, area, fit) {
                 // Fails only for a picture the graphics card can't take
                 let _ = window.paint_image(area, at, Corners::default(), image.clone(), 0, false);
+            }
+        },
+    );
+    div()
+        .absolute()
+        .inset_0()
+        .opacity(opacity)
+        .child(picture.size_full())
+}
+
+/// Click-through decoration loaded from `path`, anchored inside its `relative` parent.
+pub fn decoration(
+    path: &Path,
+    anchor: Anchor,
+    fit: Fit,
+    box_size: Option<[f32; 2]>,
+    offset: [f32; 2],
+    opacity: f32,
+) -> Div {
+    let source = Resource::Path(Arc::from(path));
+    let picture = canvas(
+        |_, _, _| {},
+        move |area, (), window, cx| {
+            let Some(Ok(image)) = window.use_asset::<ImgResourceLoader>(&source, cx) else {
+                return;
+            };
+            let pixels = image.size(0);
+            let pixels = size(px(pixels.width.0 as f32), px(pixels.height.0 as f32));
+            let (clip, boxes) = placed_in(pixels, area, anchor, fit, box_size, offset);
+            for at in boxes {
+                let _ = window.paint_image(clip, at, Corners::default(), image.clone(), 0, false);
+            }
+        },
+    );
+    div()
+        .absolute()
+        .inset_0()
+        .opacity(opacity)
+        .child(picture.size_full())
+}
+
+/// Click-through decoration drawn from an already-decoded [`RenderImage`] frame (e.g. from
+/// `tgrs_app::player`).
+pub fn decoration_frame(
+    image: Arc<RenderImage>,
+    anchor: Anchor,
+    fit: Fit,
+    box_size: Option<[f32; 2]>,
+    offset: [f32; 2],
+    opacity: f32,
+) -> Div {
+    let picture = canvas(
+        |_, _, _| {},
+        move |area, (), window, _cx| {
+            let pixels = image.size(0);
+            let pixels = size(px(pixels.width.0 as f32), px(pixels.height.0 as f32));
+            let (clip, boxes) = placed_in(pixels, area, anchor, fit, box_size, offset);
+            for at in boxes {
+                let _ = window.paint_image(clip, at, Corners::default(), image.clone(), 0, false);
             }
         },
     );
