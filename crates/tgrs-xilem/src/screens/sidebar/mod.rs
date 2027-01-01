@@ -212,6 +212,85 @@ pub fn sidebar_view(state: &mut AppState, theme: Theme) -> Any {
     .boxed()
 }
 
+/// Horizontal chats/contacts bar when `[panels.chats] side` is `top` or `bottom`.
+pub fn chats_bar_view(
+    state: &mut AppState,
+    side: tgrs_app::theme::panels::Side,
+    theme: Theme,
+) -> Option<Any> {
+    let place = state.settings.theme.panels.get(Panel::Chats).clone();
+    let topics = state.session.sidebar.forum_chat_id.is_some();
+    if place.side != side || (!place.visible && !topics) {
+        return None;
+    }
+    let chats = state.chat_list.as_ref()?.chats.clone();
+    let search = sized_box(search_view(state, theme)).width(Length::px(220.0));
+    let show_avatars = state.settings.theme.chat.avatars;
+    let items: Vec<Any> = chats
+        .iter()
+        .map(|chat| {
+            let cid = chat.chat_id;
+            let av = show_avatars.then(|| {
+                let pic = chat.avatar.as_deref().and_then(|path| state.photo(path));
+                avatar(
+                    Avatar {
+                        face: match pic {
+                            Some(p) => Face::Picture(p),
+                            None => Face::Text(chat.initials.clone()),
+                        },
+                        colors: theme.palette.picture(chat.avatar_seed),
+                        dot: dot(chat.online, theme),
+                    },
+                    34.0,
+                    theme,
+                )
+            });
+            let fg = if chat.selected {
+                theme.palette.accent_fg
+            } else {
+                theme.palette.text_primary
+            };
+            let bg = if chat.selected {
+                theme.palette.surface_selected
+            } else {
+                theme.palette.surface_elevated
+            };
+            let inner = flex_row((av, line(&chat.name, theme.faces.chat_name, fg)))
+                .cross_axis_alignment(CrossAxisAlignment::Center)
+                .gap(Length::px(8.0))
+                .padding(Padding::from_vh(Length::px(6.0), Length::px(10.0)));
+            button(inner, act(Action::OpenChat(cid)))
+                .background_color(bg)
+                .corner_radius(Length::px(theme.spacing.radius))
+                .boxed()
+        })
+        .collect();
+    let strip = xilem::view::portal(
+        flex_row(items)
+            .cross_axis_alignment(CrossAxisAlignment::Center)
+            .gap(Length::px(8.0)),
+    )
+    .must_fill(false);
+    let content = flex_row((search, strip.flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(8.0))
+        .padding(Padding::horizontal(Length::px(8.0)));
+    let layered = zstack((
+        super::decorations(
+            state,
+            tgrs_app::theme::decorations::Target::Chats,
+            tgrs_app::theme::decorations::Layer::Behind,
+        ),
+        content,
+        super::decorations(
+            state,
+            tgrs_app::theme::decorations::Target::Chats,
+            tgrs_app::theme::decorations::Layer::Above,
+        ),
+    ));
+    Some(super::across(layered, Some(place.size), side, theme).boxed())
+}
+
 /// The height of what is over the chats.
 const HEAD: f64 = 54.0;
 

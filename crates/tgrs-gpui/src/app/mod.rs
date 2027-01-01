@@ -891,7 +891,10 @@ impl Render for TelegramApp {
                 .then(|| self.render_chat_pane(viewport_width, width, window, cx));
             let mut lines = self.lines_beside(Side::Left, viewport_width, &left);
             lines.extend(self.lines_beside(Side::Right, viewport_width, &right));
-            div()
+            let scale = window.scale_factor();
+            let chats_top = self.render_chats_bar(Side::Top, scale, cx);
+            let chats_bottom = self.render_chats_bar(Side::Bottom, scale, cx);
+            let main_row = div()
                 .relative()
                 .flex_1()
                 .min_h_0()
@@ -899,7 +902,15 @@ impl Render for TelegramApp {
                 .children(left.into_iter().map(|beside| beside.panel))
                 .children(chat)
                 .children(right.into_iter().rev().map(|beside| beside.panel))
-                .children(lines)
+                .children(lines);
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .children(chats_top)
+                .child(main_row)
+                .children(chats_bottom)
         } else {
             self.render_auth_screen(window, cx)
         };

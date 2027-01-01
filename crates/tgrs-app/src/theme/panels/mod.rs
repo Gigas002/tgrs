@@ -27,6 +27,15 @@ pub enum Side {
 const BESIDE: &[(&str, Side)] = &[("left", Side::Left), ("right", Side::Right)];
 /// The sides of a panel as wide as the chat.
 const ACROSS: &[(&str, Side)] = &[("top", Side::Top), ("bottom", Side::Bottom)];
+/// Any edge of the window (used by [`Panel::Chats`], which can be vertical or horizontal).
+const ANY_SIDE: &[(&str, Side)] = &[
+    ("left", Side::Left),
+    ("right", Side::Right),
+    ("top", Side::Top),
+    ("bottom", Side::Bottom),
+];
+/// Minimum, default, and maximum height of a horizontal [`Panel::Chats`] strip.
+const CHATS_ACROSS_SIZES: [f32; 3] = [48.0, 76.0, 400.0];
 
 macro_rules! panels {
     ($($(#[$doc:meta])* $panel:ident = $name:literal, $side:ident, $sizes:expr;)*) => {
@@ -313,9 +322,30 @@ impl Panels {
 
 impl Place {
     fn read(&mut self, reader: &mut Reader, panel: Panel, fields: &toml::Table, all: &Buttons) {
+        // Read `side` first so `size` bounds and horizontal default height match the chosen axis.
+        if let Some(value) = fields.get("side") {
+            let entry = format!("[panels.{}] side", panel.name());
+            let sides = match panel {
+                Panel::Chats => ANY_SIDE,
+                _ => match panel.side() {
+                    Side::Left | Side::Right => BESIDE,
+                    Side::Top | Side::Bottom => ACROSS,
+                },
+            };
+            let before = self.side;
+            self.side = reader.choice(&entry, value, sides).unwrap_or(self.side);
+            if panel == Panel::Chats
+                && matches!(before, Side::Left | Side::Right)
+                && matches!(self.side, Side::Top | Side::Bottom)
+                && !fields.contains_key("size")
+            {
+                self.size = CHATS_ACROSS_SIZES[1];
+            }
+        }
         for (name, value) in fields {
             let entry = format!("[panels.{}] {name}", panel.name());
             match name.as_str() {
+                "side" => continue,
                 // It is there only while something was opened in it
                 "visible" if panel == Panel::Info => {
                     reader.skip(&entry, "does nothing: it is hidden until it is needed");
@@ -326,15 +356,11 @@ impl Place {
                 "visible" => {
                     self.visible = reader.flag(&entry, value).unwrap_or(self.visible);
                 }
-                "side" => {
-                    let sides = match panel.side() {
-                        Side::Left | Side::Right => BESIDE,
-                        Side::Top | Side::Bottom => ACROSS,
-                    };
-                    self.side = reader.choice(&entry, value, sides).unwrap_or(self.side);
-                }
                 "size" => {
-                    let [min, _, max] = panel.sizes();
+                    let [min, _, max] = match (panel, self.side) {
+                        (Panel::Chats, Side::Top | Side::Bottom) => CHATS_ACROSS_SIZES,
+                        _ => panel.sizes(),
+                    };
                     self.size = reader.number(&entry, value, min, max).unwrap_or(self.size);
                 }
                 "order" => match value.as_integer().and_then(|n| i32::try_from(n).ok()) {

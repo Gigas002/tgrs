@@ -21,7 +21,7 @@ use tgrs_gpui_ui::{
         avatar::{Avatar, Face, avatar, dot},
         button::{icon, icon_button},
         label::titles,
-        tag::badge,
+        tag::{badge, unread_colors},
         text_box::search_box,
     },
     molecules::row::{ChatRow, Sign, chat_row},
@@ -287,6 +287,168 @@ impl TelegramApp {
                 tgrs_app::theme::decorations::Layer::Above,
                 scale,
             ))
+    }
+
+    /// Horizontal chats/contacts bar when `[panels.chats] side` is `top` or `bottom`.
+    pub(crate) fn render_chats_bar(
+        &mut self,
+        side: Side,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let place = self.settings.theme.panels.get(Panel::Chats).clone();
+        let topics = self.session.sidebar.forum_chat_id.is_some();
+        if place.side != side || (!place.visible && !topics) {
+            return None;
+        }
+        let vm = self.session.chat_list_vm();
+        let (left_btns, right_btns) = self.buttons(Panel::Chats, cx);
+        let lead = match (&vm.topics, vm.inside) {
+            (Some(topics), _) => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    icon_button("h-forum-back", Icon::Back.path(), false, cx).on_click(
+                        cx.listener(|this, _, _, cx| this.dispatch(Action::CloseForumTopics, cx)),
+                    ),
+                )
+                .child(titles(
+                    topics.title.clone(),
+                    "",
+                    NightPalette::text_primary(),
+                )),
+            (None, Some(title)) => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    icon_button("h-archive-back", Icon::Back.path(), false, cx).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.dispatch(Action::ToggleArchiveFolder, cx);
+                        }),
+                    ),
+                )
+                .child(titles(title, "", NightPalette::text_secondary())),
+            (None, None) => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(Size::search_gap())
+                .children(left_btns)
+                .child(
+                    div()
+                        .w(px(180.0))
+                        .child(search_box(&self.inputs.chat_filter)),
+                )
+                .children(right_btns),
+        };
+        let avatars = self.settings.theme.chat.avatars;
+        let pills: Vec<Stateful<Div>> = vm
+            .chats
+            .iter()
+            .enumerate()
+            .map(|(idx, chat)| {
+                let cid = chat.chat_id;
+                let bg = if chat.selected {
+                    NightPalette::surface_selected()
+                } else {
+                    NightPalette::surface_elevated()
+                };
+                let fg = if chat.selected {
+                    NightPalette::on_accent()
+                } else {
+                    NightPalette::text_primary()
+                };
+                let av = avatars.then(|| {
+                    avatar(
+                        Avatar {
+                            face: Face::of(chat.avatar.clone(), chat.initials.clone()),
+                            colors: NightPalette::picture(chat.avatar_seed),
+                            dot: dot(chat.online),
+                        },
+                        34.0,
+                    )
+                });
+                let unread = (chat.unread > 0).then(|| {
+                    badge(
+                        chat.unread.to_string(),
+                        unread_colors(chat.selected, chat.muted),
+                    )
+                });
+                div()
+                    .id(("h-chat", idx))
+                    .flex_shrink_0()
+                    .h(px(48.0))
+                    .px(px(10.0))
+                    .gap(px(8.0))
+                    .rounded(Size::radius())
+                    .bg(bg)
+                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .children(av)
+                    .child(
+                        div()
+                            .text_color(fg)
+                            .text_size(Typeface::chat_name().size)
+                            .child(chat.name.clone()),
+                    )
+                    .children(unread)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.dispatch(Action::OpenChat(cid), cx);
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.open_menu(Menu::Chat { chat_id: cid }, ev.position, window, cx);
+                        }),
+                    )
+            })
+            .collect();
+
+        let mut bar = div()
+            .relative()
+            .w_full()
+            .h(px(place.size))
+            .flex_shrink_0()
+            .bg(NightPalette::surface())
+            .px(px(10.0))
+            .gap(px(10.0))
+            .flex()
+            .items_center();
+        bar = match side {
+            Side::Top => bar.border_b_1().border_color(NightPalette::border()),
+            _ => bar.border_t_1().border_color(NightPalette::border()),
+        };
+        Some(
+            bar.children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
+            .child(lead)
+            .child(
+                div()
+                    .id("horizontal-chats-strip")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .overflow_x_scroll()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .children(pills),
+            )
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            )),
+        )
     }
 
     fn render_avatar_strip(

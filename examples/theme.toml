@@ -723,9 +723,10 @@
 # open_chat = ["profile", "mute_for", "auto_delete", "mute", "archive", "pin", "move_pinned",
 # "read", "block", "report", "clear_history", "clear_history_for_everyone", "remove"]
 
-# The panels. side is left or right for folders, chats and info, and top or bottom for the
-# others, which are over or under the messages; status is over or under everything. Of the
-# panels at a side, the one with the lowest order is at the edge. size is the width or the height.
+# The panels. side is left or right for folders and info, any of left/right/top/bottom for
+# chats (top or bottom renders a horizontal strip), and top or bottom for the others, which are
+# over or under the messages; status is over or under everything. Of the panels at a side, the
+# one with the lowest order is at the edge. size is the width or the height.
 # left and right list the panel's buttons in order: one that isn't listed isn't shown.
 # [panels.folders]  # left is above the folders, right below them
 # visible = true

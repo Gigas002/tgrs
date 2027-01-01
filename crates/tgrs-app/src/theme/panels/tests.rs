@@ -70,12 +70,25 @@ fn a_panel_shows_the_buttons_it_lists() {
 #[test]
 fn a_wrong_place_is_skipped() {
     let (panels, warnings) = read(
-        "[panels.dock]\n[panels.chats]\nside = 'top'\nsize = 3\norder = 1.5\n\
+        "[panels.dock]\n[panels.folders]\nside = 'top'\n[panels.chats]\nsize = 3\norder = 1.5\n\
          [panels.pinned]\nleft = ['send']\n[panels.header]\nleft = ['no_such']\n\
          [panels.info]\nvisible = false\n[panels.status]\norder = 1",
     );
     assert_eq!(panels, read("").0);
     assert_eq!(warnings.len(), 8, "{warnings:?}");
+}
+
+#[test]
+fn chats_panel_can_be_horizontal_at_top_or_bottom() {
+    let (panels, warnings) = read("[panels.chats]\nside = 'top'");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(panels.get(Panel::Chats).side, Side::Top);
+    assert_eq!(panels.get(Panel::Chats).size, 76.0);
+
+    let (panels, warnings) = read("[panels.chats]\nside = 'bottom'\nsize = 92");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(panels.get(Panel::Chats).side, Side::Bottom);
+    assert_eq!(panels.get(Panel::Chats).size, 92.0);
 }
 
 #[test]

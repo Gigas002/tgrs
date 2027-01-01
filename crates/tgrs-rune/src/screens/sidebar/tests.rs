@@ -130,3 +130,18 @@ fn a_theme_shows_the_media_of_a_last_message() {
     let told = "sea.pdf, the sea".to_owned();
     assert_eq!(last(file), (3.0 + 18.0 + 3.0, told));
 }
+
+#[test]
+fn chats_panel_renders_horizontally_when_placed_at_top() {
+    let mut app = themed("[panels.chats]\nside = 'top'\nsize = 76");
+    let bar = app.rect_of("chats Top");
+    assert_eq!((bar[1], bar[3]), (0.0, 76.0));
+    let first = app.rect_of("chat-h-101");
+    let second = app.rect_of("chat-h-102");
+    assert!(
+        second[0] > first[0],
+        "chats should lay out left-to-right: {first:?} vs {second:?}"
+    );
+    app.click_at((second[0] + second[2] / 2.0, second[1] + second[3] / 2.0));
+    assert_eq!(app.runtime.state.session.open_chat_id(), 102);
+}

@@ -310,7 +310,12 @@ fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppStat
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO);
     let [left, right] = lines;
-    zstack((panels, left, right))
+    let middle = zstack((panels, left, right));
+    let chats_top = sidebar::chats_bar_view(state, Side::Top, theme);
+    let chats_bottom = sidebar::chats_bar_view(state, Side::Bottom, theme);
+    flex_col((chats_top, middle.flex(1.0), chats_bottom))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO)
 }
 
 /// The panels at the left or right `side` of the window, from its edge inwards.

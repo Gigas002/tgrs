@@ -18,7 +18,7 @@ use tgrs_rune_ui::{
         avatar::{Avatar, Face, dot},
         button::{icon_button, pressable},
         label::{strong, text, titles},
-        tag::badge,
+        tag::{badge, unread_colors},
         text_box::Look,
     },
     icons::icon,
@@ -26,7 +26,7 @@ use tgrs_rune_ui::{
     tokens::{NightPalette as P, Size, Typeface},
 };
 
-use super::{beside, marks};
+use super::{across, beside, marks};
 use crate::app::{TelegramApp, run};
 
 /// A list that scrolls in what is left of a column.
@@ -235,6 +235,223 @@ impl TelegramApp {
                 tgrs_app::theme::decorations::Target::Chats,
                 tgrs_app::theme::decorations::Layer::Above,
             ))
+    }
+
+    /// Horizontal chats/contacts bar when `[panels.chats] side` is `top` or `bottom`.
+    pub(crate) fn chats_bar(&self, side: Side) -> Option<El> {
+        let place = self.settings.theme.panels.get(Panel::Chats);
+        let topics = self.session.sidebar.forum_chat_id.is_some();
+        if place.side != side || (!place.visible && !topics) {
+            return None;
+        }
+        let vm = self.session.chat_list_vm();
+        let [before, after] = self.buttons(Panel::Chats);
+        let filter = self.text_box(Input::ChatFilter, t!("gui-search"), Look::Search);
+        let lead = match (&vm.topics, vm.inside) {
+            (Some(topics), _) => row()
+                .shrink_by(0.0)
+                .gap(6.0)
+                .items_center()
+                .child(
+                    icon_button(Icon::Back.path(), false).on_press(run(Action::CloseForumTopics)),
+                )
+                .child(strong(
+                    &topics.title,
+                    Typeface::panel_title(),
+                    P::text_primary(),
+                )),
+            (None, Some(title)) => row()
+                .shrink_by(0.0)
+                .gap(6.0)
+                .items_center()
+                .child(
+                    icon_button(Icon::Back.path(), false)
+                        .on_press(run(Action::ToggleArchiveFolder)),
+                )
+                .child(strong(title, Typeface::panel_title(), P::text_secondary())),
+            (None, None) => row()
+                .shrink_by(0.0)
+                .gap(Size::search_gap())
+                .items_center()
+                .children(before)
+                .child(el().w(180.0).shrink_by(0.0).child(filter))
+                .children(after),
+        };
+        let show_avatars = self.settings.theme.chat.avatars;
+        let strip_items: Vec<El> = if let Some(topics) = vm.topics {
+            let mut items = Vec::with_capacity(topics.topics.len() + 1);
+            items.push(
+                pressable(
+                    row()
+                        .key("topic-all-h")
+                        .h(44.0)
+                        .px(10.0)
+                        .gap(6.0)
+                        .items_center()
+                        .radius(Size::radius()),
+                )
+                .label(t!("gui-all-messages"))
+                .fill(if topics.all_selected {
+                    P::surface_selected()
+                } else {
+                    P::surface_elevated()
+                })
+                .hover_fill(P::surface_hover())
+                .child(text(
+                    t!("gui-all-messages"),
+                    Typeface::chat_name(),
+                    P::text_primary(),
+                ))
+                .on_press(run(Action::SelectTopic(None))),
+            );
+            for topic in topics.topics {
+                let tid = topic.topic_id;
+                let (bg_c, fg_c) = unread_colors(topic.selected, topic.muted);
+                let count = (topic.unread > 0).then(|| badge(topic.unread.to_string(), bg_c, fg_c));
+                items.push(
+                    pressable(
+                        row()
+                            .key(format!("topic-h-{tid}"))
+                            .h(44.0)
+                            .px(10.0)
+                            .gap(6.0)
+                            .items_center()
+                            .radius(Size::radius()),
+                    )
+                    .label(&topic.name)
+                    .fill(if topic.selected {
+                        P::surface_selected()
+                    } else {
+                        P::surface_elevated()
+                    })
+                    .hover_fill(P::surface_hover())
+                    .child(text(&topic.name, Typeface::chat_name(), P::text_primary()))
+                    .children(count)
+                    .on_press(run(Action::SelectTopic(Some(tid)))),
+                );
+            }
+            items
+        } else {
+            let mut items = Vec::with_capacity(vm.chats.len() + usize::from(vm.archive.is_some()));
+            if let Some(archive) = vm.archive {
+                let (bg_c, fg_c) = unread_colors(false, true);
+                let count =
+                    (archive.unread > 0).then(|| badge(archive.unread.to_string(), bg_c, fg_c));
+                items.push(
+                    pressable(
+                        row()
+                            .key("archive-h")
+                            .h(48.0)
+                            .px(10.0)
+                            .gap(8.0)
+                            .items_center()
+                            .radius(Size::radius()),
+                    )
+                    .label(archive.name)
+                    .fill(P::surface_elevated())
+                    .hover_fill(P::surface_hover())
+                    .child(icon(Icon::FolderArchive.path(), 18.0, P::text_secondary()))
+                    .child(text(archive.name, Typeface::chat_name(), P::text_primary()))
+                    .children(count)
+                    .on_press(run(Action::ToggleArchiveFolder)),
+                );
+            }
+            for chat in &vm.chats {
+                let chat_id = chat.chat_id;
+                let picture = chat
+                    .avatar
+                    .as_deref()
+                    .filter(|_| show_avatars)
+                    .and_then(|path| self.picture(path, 34.0));
+                let av = show_avatars.then(|| {
+                    tgrs_rune_ui::atoms::avatar::avatar(
+                        Avatar {
+                            face: match &picture {
+                                Some(p) => Face::Picture(p.pixels()),
+                                None => Face::Text(&chat.initials),
+                            },
+                            colors: P::picture(chat.avatar_seed),
+                            dot: dot(chat.online),
+                        },
+                        34.0,
+                    )
+                });
+                let fg = if chat.selected {
+                    P::on_accent()
+                } else {
+                    P::text_primary()
+                };
+                let bg = if chat.selected {
+                    P::surface_selected()
+                } else {
+                    P::surface_elevated()
+                };
+                let (bg_c, fg_c) = unread_colors(chat.selected, chat.muted);
+                let unread = (chat.unread > 0).then(|| badge(chat.unread.to_string(), bg_c, fg_c));
+                items.push(
+                    pressable(
+                        row()
+                            .key(format!("chat-h-{chat_id}"))
+                            .h(48.0)
+                            .px(10.0)
+                            .gap(8.0)
+                            .items_center()
+                            .shrink_by(0.0)
+                            .radius(Size::radius()),
+                    )
+                    .label(&chat.name)
+                    .fill(bg)
+                    .hover_fill(if chat.selected {
+                        P::surface_selected_hover()
+                    } else {
+                        P::surface_hover()
+                    })
+                    .children(av)
+                    .child(text(&chat.name, Typeface::chat_name(), fg))
+                    .children(unread)
+                    .on_press(run(Action::OpenChat(chat_id)))
+                    .on_secondary_press(
+                        move |app: &mut Self, at: PointerPress, _: &mut Tx| {
+                            app.open_menu(Menu::Chat { chat_id }, [at.x, at.y, 0.0, 0.0]);
+                        },
+                    ),
+                );
+            }
+            items
+        };
+
+        let strip = row()
+            .key("horizontal-chats-strip")
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .items_center()
+            .scroll_x()
+            .child(
+                row()
+                    .h_full()
+                    .items_center()
+                    .gap(8.0)
+                    .px(6.0)
+                    .children(strip_items),
+            );
+
+        Some(
+            across(place.size, side)
+                .key(format!("chats {side:?}"))
+                .px(10.0)
+                .gap(10.0)
+                .children(self.decorations(
+                    tgrs_app::theme::decorations::Target::Chats,
+                    tgrs_app::theme::decorations::Layer::Behind,
+                ))
+                .child(lead)
+                .child(strip)
+                .children(self.decorations(
+                    tgrs_app::theme::decorations::Target::Chats,
+                    tgrs_app::theme::decorations::Layer::Above,
+                )),
+        )
     }
 
     fn avatar_strip(&self, chats: &[ChatRowVm]) -> El {

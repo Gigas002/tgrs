@@ -948,11 +948,21 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
             )
             .key("chat-pane")
         });
-        row()
+        let main_row = row()
+            .key("main-row")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
             .children(left.into_iter().map(|beside| beside.panel))
             .children(chat)
             .children(right.into_iter().rev().map(|beside| beside.panel))
-            .children(lines)
+            .children(lines);
+        col()
+            .w_full()
+            .h_full()
+            .children(app.chats_bar(Side::Top))
+            .child(main_row)
+            .children(app.chats_bar(Side::Bottom))
     } else {
         app.sign_in((width, height))
     };
