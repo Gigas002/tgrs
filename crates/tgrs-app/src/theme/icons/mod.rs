@@ -1,6 +1,11 @@
 //! `[icons]`: other pictures for the icons.
 
-use std::{borrow::Cow, collections::HashMap, path::Path, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use tgrs_assets::Icon;
 
@@ -16,6 +21,8 @@ const MAX_SVG: u64 = 64 * 1024;
 /// `[icons]`: the drawing of each icon.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Icons {
+    /// Directory scanned for `<name>.svg` drop-ins, if set.
+    pub dir: Option<PathBuf>,
     /// The icons drawn in another way.
     drawings: HashMap<Icon, Drawing>,
     /// `own`: in menus and drawers each thing has an icon of its own; without it, some share
@@ -46,6 +53,9 @@ impl Icons {
     }
 
     /// Lays `[icons]` over these. A file's path is from `dir` or, with `~`, from `home`.
+    ///
+    /// `dir` is scanned before explicit icon keys so per-icon entries always win regardless of
+    /// TOML key order.
     pub(super) fn read(
         &mut self,
         reader: &mut Reader,
@@ -53,10 +63,38 @@ impl Icons {
         dir: &Path,
         home: &Path,
     ) {
+        if let Some(value) = fields.get("dir")
+            && let Some(raw) = reader.text("[icons] dir", value)
+        {
+            let icon_dir = dir.join(expand_tilde(Path::new(&raw), home));
+            if icon_dir.is_dir() {
+                self.dir = Some(icon_dir.clone());
+                for &icon in Icon::ALL {
+                    let candidate = icon_dir.join(format!("{}.svg", icon.name()));
+                    if candidate.exists() {
+                        match read_svg(&candidate) {
+                            Ok(svg) => {
+                                self.drawings.insert(icon, Drawing::Own(svg));
+                            }
+                            Err(why) => {
+                                reader.skip(&format!("[icons] dir ({}.svg)", icon.name()), &why);
+                            }
+                        }
+                    }
+                }
+            } else {
+                reader.skip(
+                    "[icons] dir",
+                    &format!("{} is not a directory", icon_dir.display()),
+                );
+            }
+        }
+
         let named = |name: &str| Icon::ALL.iter().copied().find(|icon| icon.name() == name);
         for (name, value) in fields {
             let entry = format!("[icons] {name}");
             match name.as_str() {
+                "dir" => continue,
                 "own" => {
                     self.own = reader.flag(&entry, value).unwrap_or(self.own);
                     continue;

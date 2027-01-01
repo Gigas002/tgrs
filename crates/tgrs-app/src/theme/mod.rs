@@ -5,6 +5,7 @@ pub mod buttons;
 pub mod chat;
 pub mod chat_list;
 pub mod controls;
+pub mod decorations;
 pub mod fonts;
 pub mod forms;
 pub mod icons;
@@ -14,6 +15,7 @@ pub mod panels;
 pub mod qr;
 pub mod reader;
 pub mod sign_in;
+pub mod sounds;
 pub mod watch;
 
 use std::{
@@ -31,6 +33,7 @@ use buttons::Buttons;
 use chat::Chat;
 use chat_list::ChatList;
 use controls::Controls;
+use decorations::Decoration;
 use fonts::Fonts;
 use forms::Forms;
 use icons::Icons;
@@ -40,6 +43,7 @@ use panels::Panels;
 use qr::QrCodes;
 use reader::Reader;
 use sign_in::SignIn;
+use sounds::Sounds;
 
 #[cfg(test)]
 mod tests;
@@ -51,7 +55,7 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 16] = [
+const SECTIONS: [&str; 18] = [
     "palette",
     "colors",
     "sizes",
@@ -63,6 +67,8 @@ const SECTIONS: [&str; 16] = [
     "qr",
     "motion",
     "background",
+    "decorations",
+    "sounds",
     "chat",
     "chat_list",
     "menus",
@@ -115,6 +121,10 @@ pub struct Theme {
     pub motion: Motion,
     /// Behind the messages.
     pub background: Background,
+    /// Click-through static or animated overlays behind or over panes (`[[decorations]]`).
+    pub decorations: Vec<Decoration>,
+    /// Custom sound pack overrides (`[sounds]`, played when built with `theme-sounds`).
+    pub sounds: Sounds,
     /// What the chats show.
     pub chat: Chat,
     /// What the rows of the chat list tell.
@@ -179,6 +189,8 @@ impl Default for Theme {
                 fit: Fit::Cover,
                 opacity: 1.0,
             },
+            decorations: Vec::new(),
+            sounds: Sounds::default(),
             chat: Chat::default(),
             chat_list: ChatList::default(),
             menus: Menus::default(),
@@ -273,6 +285,14 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     for fields in section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);
+    }
+    for layer in &layers {
+        if let Some(value) = layer.get("decorations") {
+            decorations::read(&mut reader, value, dir, home, &mut theme.decorations);
+        }
+    }
+    for fields in section(&mut reader, "sounds") {
+        theme.sounds.read(&mut reader, fields, dir, home);
     }
     for fields in section(&mut reader, "menus") {
         theme.menus.read(&mut reader, fields);

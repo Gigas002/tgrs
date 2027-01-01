@@ -53,3 +53,32 @@ fn a_shared_icon_stands_for_itself() {
         assert_eq!(shared(shared(*icon)), shared(*icon), "{icon:?}");
     }
 }
+
+#[test]
+fn icons_dir_loads_matching_svgs_and_per_icon_entries_win() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let pack = dir.join("pack");
+    std::fs::create_dir(&pack).unwrap();
+    std::fs::write(pack.join("send.svg"), "<svg id='dir-send'/>").unwrap();
+    std::fs::write(pack.join("pin.svg"), "<svg id='dir-pin'/>").unwrap();
+    std::fs::write(pack.join("unused_extra.svg"), "<svg/>").unwrap();
+    std::fs::write(dir.join("override_send.svg"), "<svg id='override-send'/>").unwrap();
+
+    let file = "[icons]\nsend = 'override_send.svg'\ndir = 'pack'";
+    let (theme, warnings) = read(file, dir);
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(theme.icons.dir, Some(pack));
+    assert_eq!(theme.icons.svg(Icon::Pin), "<svg id='dir-pin'/>");
+    assert_eq!(theme.icons.svg(Icon::Send), "<svg id='override-send'/>");
+    assert_eq!(theme.icons.svg(Icon::Back), Icon::Back.svg());
+}
+
+#[test]
+fn icons_dir_warns_when_missing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (theme, warnings) = read("[icons]\ndir = 'no_such_dir'", tmp.path());
+    assert_eq!(theme.icons.dir, None);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("is not a directory"), "{warnings:?}");
+}
