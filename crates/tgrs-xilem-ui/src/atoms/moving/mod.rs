@@ -48,6 +48,14 @@ impl Shown {
         shown.now().is_some().then_some(shown)
     }
 
+    /// Like [`Self::new`], but keeps waiting for the first frame even when `still` is `None`.
+    pub fn pending(
+        still: Option<ImageBrush>,
+        frames: Option<watch::Receiver<Option<ImageBrush>>>,
+    ) -> Option<Self> {
+        (still.is_some() || frames.is_some()).then_some(Self { still, frames })
+    }
+
     /// What is seen at this moment.
     pub(crate) fn now(&self) -> Option<ImageBrush> {
         let frame = self

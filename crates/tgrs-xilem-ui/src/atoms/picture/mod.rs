@@ -41,6 +41,77 @@ pub enum Fit {
     Center,
 }
 
+/// Where inside its parent a [`decoration`] sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    /// Upper-left corner.
+    TopLeft,
+    /// Upper-right corner.
+    TopRight,
+    /// Lower-left corner.
+    BottomLeft,
+    /// Lower-right corner.
+    BottomRight,
+    /// Centered horizontally and vertically.
+    Center,
+    /// Stretches across the entire parent.
+    Fill,
+}
+
+/// Computes the painted clip rectangle and image transform for a decoration inside `area`.
+pub(crate) fn placed_in(
+    picture: Size,
+    area: Size,
+    anchor: Anchor,
+    fit: Fit,
+    box_size: Option<[f32; 2]>,
+    offset: [f32; 2],
+) -> Option<(Rect, Affine)> {
+    if picture.is_zero_area() || area.is_zero_area() {
+        return None;
+    }
+    let shift = Vec2::new(f64::from(offset[0]), f64::from(offset[1]));
+    let target = match anchor {
+        Anchor::Fill => Rect::from_origin_size((shift.x, shift.y), area),
+        _ => {
+            let dims = match box_size {
+                Some([w, h]) => Size::new(f64::from(w), f64::from(h)),
+                None => picture,
+            };
+            let origin = match anchor {
+                Anchor::TopLeft => shift,
+                Anchor::TopRight => Vec2::new(area.width - dims.width, 0.0) + shift,
+                Anchor::BottomLeft => Vec2::new(0.0, area.height - dims.height) + shift,
+                Anchor::BottomRight => {
+                    Vec2::new(area.width - dims.width, area.height - dims.height) + shift
+                }
+                Anchor::Center => {
+                    Vec2::new(
+                        (area.width - dims.width) / 2.0,
+                        (area.height - dims.height) / 2.0,
+                    ) + shift
+                }
+                Anchor::Fill => unreachable!(),
+            };
+            Rect::from_origin_size((origin.x, origin.y), dims)
+        }
+    };
+    let (local_seen, local_tx) = placed(picture, target.size(), fit)?;
+    let origin_shift = Vec2::new(target.x0, target.y0);
+    let seen = (local_seen + origin_shift).intersect(area.to_rect());
+    if seen.is_zero_area() {
+        return None;
+    }
+    let tx = match (anchor, fit, box_size) {
+        (Anchor::Fill, Fit::Tile, Some([w, h])) if w > 0.0 && h > 0.0 => {
+            Affine::scale_non_uniform(f64::from(w) / picture.width, f64::from(h) / picture.height)
+                .then_translate(origin_shift)
+        }
+        _ => local_tx.then_translate(origin_shift),
+    };
+    Some((seen, tx))
+}
+
 /// The picture of a [`logo`].
 #[derive(Debug, Clone)]
 pub enum Logo {
@@ -275,6 +346,177 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Backgroun
             element.widget.picture = self.picture.clone();
             element.widget.over = self.over;
             (element.widget.fit, element.widget.corners) = (self.fit, self.corners);
+            element.ctx.request_render();
+        }
+    }
+
+    fn teardown(&self, follows: &mut Self::ViewState, _: &mut ViewCtx, _: Mut<'_, Self::Element>) {
+        *follows = Follows::default();
+    }
+
+    fn message(
+        &self,
+        _: &mut Self::ViewState,
+        message: &mut MessageCtx,
+        mut element: Mut<'_, Self::Element>,
+        _: &mut State,
+    ) -> MessageResult<Action> {
+        if Follows::hears(message, &mut element) {
+            MessageResult::Nop
+        } else {
+            MessageResult::Stale
+        }
+    }
+}
+
+/// Click-through widget of [`decoration`].
+pub struct DecorationWidget {
+    picture: Shown,
+    anchor: Anchor,
+    fit: Fit,
+    size: Option<[f32; 2]>,
+    offset: [f32; 2],
+    opacity: f32,
+}
+
+impl Widget for DecorationWidget {
+    type Action = NoAction;
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
+
+    fn property_changed(&mut self, _ctx: &mut UpdateCtx<'_>, _property_type: TypeId) {}
+
+    fn measure(
+        &mut self,
+        _ctx: &mut MeasureCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        _axis: Axis,
+        _len_req: LenReq,
+        _cross_length: Option<Length>,
+    ) -> Length {
+        Length::ZERO
+    }
+
+    fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
+
+    fn paint(
+        &mut self,
+        ctx: &mut PaintCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        painter: &mut Painter<'_>,
+    ) {
+        let Some(mut shown) = self.picture.now() else {
+            return;
+        };
+        if self.fit == Fit::Tile {
+            shown = shown.with_extend(Extend::Repeat);
+        }
+        shown = shown.multiply_alpha(self.opacity);
+        let image = &shown.image;
+        let picture = Size::new(f64::from(image.width), f64::from(image.height));
+        if let Some((seen, tx)) = placed_in(
+            picture,
+            ctx.content_box().size(),
+            self.anchor,
+            self.fit,
+            self.size,
+            self.offset,
+        ) {
+            painter.fill(seen, &shown).brush_transform(Some(tx)).draw();
+        }
+    }
+
+    fn accessibility_role(&self) -> Role {
+        Role::GenericContainer
+    }
+
+    fn accessibility(
+        &mut self,
+        _ctx: &mut AccessCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        _node: &mut Node,
+    ) {
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::new()
+    }
+}
+
+struct Decoration<State> {
+    picture: Shown,
+    anchor: Anchor,
+    fit: Fit,
+    size: Option<[f32; 2]>,
+    offset: [f32; 2],
+    opacity: f32,
+    phantom: PhantomData<fn() -> State>,
+}
+
+/// Click-through static or animated decoration anchored inside a `zstack`.
+pub fn decoration<State: 'static>(
+    picture: Shown,
+    anchor: Anchor,
+    fit: Fit,
+    size: Option<[f32; 2]>,
+    offset: [f32; 2],
+    opacity: f32,
+) -> impl WidgetView<State> + use<State> {
+    Decoration {
+        picture,
+        anchor,
+        fit,
+        size,
+        offset,
+        opacity,
+        phantom: PhantomData,
+    }
+    .dims(Dimensions::new(Dim::Stretch, Dim::Stretch))
+}
+
+impl<State: 'static> ViewMarker for Decoration<State> {}
+
+impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for Decoration<State> {
+    type Element = Pod<DecorationWidget>;
+    type ViewState = Follows;
+
+    fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
+        let widget = DecorationWidget {
+            picture: self.picture.clone(),
+            anchor: self.anchor,
+            fit: self.fit,
+            size: self.size,
+            offset: self.offset,
+            opacity: self.opacity,
+        };
+        let follows = Follows::new(Some(&self.picture), ctx);
+        (ctx.create_pod(widget), follows)
+    }
+
+    fn rebuild(
+        &self,
+        prev: &Self,
+        follows: &mut Self::ViewState,
+        ctx: &mut ViewCtx,
+        mut element: Mut<'_, Self::Element>,
+        _: &mut State,
+    ) {
+        let is_same = self.picture == prev.picture;
+        let look = |of: &Self| (of.anchor, of.fit, of.size, of.offset, of.opacity);
+        if !is_same {
+            *follows = Follows::new(Some(&self.picture), ctx);
+        }
+        if !is_same || look(self) != look(prev) {
+            element.widget.picture = self.picture.clone();
+            element.widget.anchor = self.anchor;
+            element.widget.fit = self.fit;
+            element.widget.size = self.size;
+            element.widget.offset = self.offset;
+            element.widget.opacity = self.opacity;
             element.ctx.request_render();
         }
     }

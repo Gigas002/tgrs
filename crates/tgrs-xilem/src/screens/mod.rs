@@ -250,6 +250,16 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
         .background_color(theme.palette.bg);
+    let win_behind = decorations(
+        state,
+        tgrs_app::theme::decorations::Target::Window,
+        tgrs_app::theme::decorations::Layer::Behind,
+    );
+    let win_above = decorations(
+        state,
+        tgrs_app::theme::decorations::Target::Window,
+        tgrs_app::theme::decorations::Layer::Above,
+    );
     let toast = status_toast(state, ToastAt::Window, theme);
     let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
     let middle = status_toast(state, ToastAt::Middle, theme);
@@ -257,7 +267,7 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let main_menu = main_menu::main_menu(state);
     let picker = overlays::picker::picker(state);
     let layered = zstack((
-        main_col, countries, picker, modal, main_menu, menu, toast, middle,
+        win_behind, main_col, win_above, countries, picker, modal, main_menu, menu, toast, middle,
     ));
     let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
     let ui = focus_scope(sized);
@@ -318,4 +328,43 @@ fn panels_beside(state: &mut AppState, side: Side, theme: Theme) -> Vec<Beside> 
         drawn.extend(view.map(|view| beside(state, view, panel, side, theme)));
     }
     drawn
+}
+
+/// Click-through `[[decorations]]` for `(target, layer)`.
+pub(crate) fn decorations(
+    state: &AppState,
+    target: tgrs_app::theme::decorations::Target,
+    layer: tgrs_app::theme::decorations::Layer,
+) -> Vec<Any> {
+    use tgrs_app::theme::{self, decorations::Anchor as ThemeAnchor};
+    use tgrs_xilem_ui::atoms::picture::{self, Anchor, Fit};
+
+    let mut out = Vec::new();
+    for dec in &state.settings.theme.decorations {
+        if dec.target != target || dec.layer != layer {
+            continue;
+        }
+        let Some(shown) = state.decoration_shown(dec) else {
+            continue;
+        };
+        let anchor = match dec.anchor {
+            ThemeAnchor::TopLeft => Anchor::TopLeft,
+            ThemeAnchor::TopRight => Anchor::TopRight,
+            ThemeAnchor::BottomLeft => Anchor::BottomLeft,
+            ThemeAnchor::BottomRight => Anchor::BottomRight,
+            ThemeAnchor::Center => Anchor::Center,
+            ThemeAnchor::Fill => Anchor::Fill,
+        };
+        let fit = match dec.fit {
+            theme::Fit::Cover => Fit::Cover,
+            theme::Fit::Contain => Fit::Contain,
+            theme::Fit::Stretch => Fit::Stretch,
+            theme::Fit::Tile => Fit::Tile,
+            theme::Fit::Center => Fit::Center,
+        };
+        out.push(
+            picture::decoration(shown, anchor, fit, dec.size, dec.offset, dec.opacity).boxed(),
+        );
+    }
+    out
 }

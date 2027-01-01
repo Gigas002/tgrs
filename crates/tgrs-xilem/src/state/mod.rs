@@ -99,6 +99,8 @@ pub enum Outgoing {
     DecodePhoto(PathBuf),
     /// Decode this one as it is, for the background.
     DecodeBackground(PathBuf),
+    /// Decode a static `[[decorations]]` image.
+    DecodeDecoration(PathBuf),
     /// Decode this one instead of the app's mark.
     DecodeLogo(PathBuf),
 }
@@ -126,6 +128,12 @@ pub enum XEvent {
         expect(dead_code, reason = "only media-preview decodes pictures")
     )]
     Background(PathBuf, ImageBrush),
+    /// A static `[[decorations]]` picture decoded.
+    #[cfg_attr(
+        not(feature = "media-preview"),
+        expect(dead_code, reason = "only media-preview decodes pictures")
+    )]
+    Decoration(PathBuf, ImageBrush),
     /// The theme's logo decoded.
     Logo(PathBuf, Logo),
     /// A keyboard shortcut was pressed.
@@ -216,6 +224,8 @@ pub struct AppState {
     minithumbnails: HashMap<String, ImageBrush>,
     /// The picture behind the messages, once it is decoded.
     pub background: Option<ImageBrush>,
+    /// Decoded still pictures for `[[decorations]]`, keyed by path.
+    pub decorations: HashMap<PathBuf, ImageBrush>,
     /// The picture instead of the app's mark, once it is decoded.
     pub logo: Option<Logo>,
     qr: Option<(Qr, Arc<Drawing>)>,
@@ -287,6 +297,7 @@ impl AppState {
             photos: HashMap::new(),
             minithumbnails: HashMap::new(),
             background: None,
+            decorations: HashMap::new(),
             logo: None,
             qr: None,
         };
@@ -301,6 +312,16 @@ impl AppState {
         }
         if let Some(path) = &self.settings.theme.background.image {
             let _ = self.tx.send(Outgoing::DecodeBackground(path.clone()));
+        }
+        for dec in &self.settings.theme.decorations {
+            let ext = dec
+                .image
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
+            if !matches!(ext.as_deref(), Some("tgs" | "webm" | "mp4")) {
+                let _ = self.tx.send(Outgoing::DecodeDecoration(dec.image.clone()));
+            }
         }
     }
 
@@ -375,6 +396,7 @@ impl AppState {
             if self.settings.theme.logo.is_none() {
                 self.logo = None;
             }
+            self.decorations.clear();
             self.ask_for_pictures();
         }
     }
@@ -474,6 +496,17 @@ impl AppState {
                     self.logo = Some(picture);
                 }
             }
+            XEvent::Decoration(path, picture) => {
+                if self
+                    .settings
+                    .theme
+                    .decorations
+                    .iter()
+                    .any(|dec| dec.image == path)
+                {
+                    self.decorations.insert(path, picture);
+                }
+            }
             XEvent::Shortcut(KeyPress::Shortcut(Action::Dismiss)) if self.escaped => {
                 self.escaped = false;
             }
@@ -510,6 +543,33 @@ impl AppState {
         let still = !self.seen.is_active();
         self.moving
             .pause(still || self.session.is_chat_covered(), still);
+    }
+
+    /// Plays a moving decoration image via [`Stage`] and returns a [`Shown`] stream.
+    pub fn decoration_shown(
+        &self,
+        dec: &tgrs_app::theme::decorations::Decoration,
+    ) -> Option<Shown> {
+        let still = self.decorations.get(&dec.image).cloned();
+        let frames = dec.animated.then(|| {
+            let [pw, ph] = dec.size.unwrap_or([256.0, 256.0]);
+            let scale = self.seen.scale();
+            let play_size = (
+                (pw * scale).ceil().max(1.0) as u32,
+                (ph * scale).ceil().max(1.0) as u32,
+            );
+            let spot = match dec.target {
+                tgrs_app::theme::decorations::Target::Chat => Spot::Chat,
+                tgrs_app::theme::decorations::Target::Chats
+                | tgrs_app::theme::decorations::Target::Folders
+                | tgrs_app::theme::decorations::Target::Window => Spot::Panel,
+            };
+            self.moving
+                .play(&dec.image, play_size, spot)
+                .screen()
+                .frames()
+        });
+        Shown::pending(still, frames)
     }
 
     /// What `still`, a picture in a box of this `size`, is seen as: the sticker or GIF at

@@ -79,7 +79,21 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(theme.spacing.sm))
         .dims(Dimensions::new(Dim::Stretch, Dim::Stretch));
-        return zstack((background(state), hint)).boxed();
+        return zstack((
+            background(state),
+            super::decorations(
+                state,
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Behind,
+            ),
+            hint,
+            super::decorations(
+                state,
+                theme::decorations::Target::Chat,
+                theme::decorations::Layer::Above,
+            ),
+        ))
+        .boxed();
     };
     let ChatVm {
         header: h,
@@ -193,7 +207,17 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let look = state.settings.theme.chat.corner_buttons;
     let messages = zstack((
         background(state),
+        super::decorations(
+            state,
+            theme::decorations::Target::Chat,
+            theme::decorations::Layer::Behind,
+        ),
         timeline,
+        super::decorations(
+            state,
+            theme::decorations::Target::Chat,
+            theme::decorations::Layer::Above,
+        ),
         corner_buttons(&corner, look, theme),
         lines,
         notice,

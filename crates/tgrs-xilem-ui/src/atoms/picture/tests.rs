@@ -21,3 +21,18 @@ fn an_empty_picture_or_space_draws_nothing() {
     assert_eq!(placed(Size::ZERO, some, Fit::Cover), None);
     assert_eq!(placed(some, Size::ZERO, Fit::Tile), None);
 }
+
+#[test]
+fn decorations_anchor_and_offset_inside_their_pane() {
+    let area = Size::new(100.0, 50.0);
+    let (seen, _) = placed_in(
+        Size::new(20.0, 20.0),
+        area,
+        Anchor::BottomRight,
+        Fit::Contain,
+        Some([30.0, 20.0]),
+        [-4.0, -6.0],
+    )
+    .unwrap();
+    assert_eq!(seen, Rect::new(71.0, 24.0, 91.0, 44.0));
+}

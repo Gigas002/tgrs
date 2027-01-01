@@ -53,14 +53,27 @@ pub fn folders_rail_view(state: &AppState, theme: Theme) -> impl WidgetView<AppS
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::px(theme.spacing.folder_gap));
     let (above, below) = buttons(state, Panel::Folders, theme);
-    flex_col((above, scrolled(items).dims(Dim::Stretch).flex(1.0), below))
+    let content = flex_col((above, scrolled(items).dims(Dim::Stretch).flex(1.0), below))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(theme.spacing.folder_list_gap))
         .padding(Padding::from_vh(
             Length::px(10.0),
             Length::px(theme.spacing.folder_x),
-        ))
-        .background_color(theme.palette.bg)
+        ));
+    zstack((
+        super::decorations(
+            state,
+            tgrs_app::theme::decorations::Target::Folders,
+            tgrs_app::theme::decorations::Layer::Behind,
+        ),
+        content,
+        super::decorations(
+            state,
+            tgrs_app::theme::decorations::Target::Folders,
+            tgrs_app::theme::decorations::Layer::Above,
+        ),
+    ))
+    .background_color(theme.palette.bg)
 }
 
 /// A folder in the rail: its icon over its name, and how many of its chats are unread.
@@ -179,11 +192,24 @@ pub fn sidebar_view(state: &mut AppState, theme: Theme) -> Any {
         .boxed(),
         None => search_view(state, theme).boxed(),
     };
-    flex_col((head, chats.flex(1.0)))
+    let content = flex_col((head, chats.flex(1.0)))
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .gap(Length::ZERO)
-        .background_color(theme.palette.surface)
-        .boxed()
+        .gap(Length::ZERO);
+    zstack((
+        super::decorations(
+            state,
+            tgrs_app::theme::decorations::Target::Chats,
+            tgrs_app::theme::decorations::Layer::Behind,
+        ),
+        content,
+        super::decorations(
+            state,
+            tgrs_app::theme::decorations::Target::Chats,
+            tgrs_app::theme::decorations::Layer::Above,
+        ),
+    ))
+    .background_color(theme.palette.surface)
+    .boxed()
 }
 
 /// The height of what is over the chats.

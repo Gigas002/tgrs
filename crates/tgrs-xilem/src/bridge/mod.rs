@@ -48,6 +48,7 @@ pub async fn run_backend(
             Outgoing::Decode(path) => decode_in_background(path, proxy.clone()),
             Outgoing::DecodePhoto(path) => decode_photo(path, proxy.clone()),
             Outgoing::DecodeBackground(path) => decode_whole(path, proxy.clone()),
+            Outgoing::DecodeDecoration(path) => decode_decoration(path, proxy.clone()),
             Outgoing::DecodeLogo(path) => decode_logo(path, proxy.clone()),
         }
     }
@@ -120,6 +121,19 @@ fn decode_whole(path: PathBuf, proxy: MessageProxy<XEvent>) {
 
 #[cfg(not(feature = "media-preview"))]
 fn decode_whole(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
+
+#[cfg(feature = "media-preview")]
+fn decode_decoration(path: PathBuf, proxy: MessageProxy<XEvent>) {
+    tokio::task::spawn_blocking(move || {
+        if let Ok(picture) = image::open(&path) {
+            let picture = rgba_to_brush(picture.to_rgba8());
+            let _ = proxy.message(XEvent::Decoration(path, picture));
+        }
+    });
+}
+
+#[cfg(not(feature = "media-preview"))]
+fn decode_decoration(_path: PathBuf, _proxy: MessageProxy<XEvent>) {}
 
 /// Decodes the theme's logo: an SVG, or with `media-preview` any picture.
 fn decode_logo(path: PathBuf, proxy: MessageProxy<XEvent>) {

@@ -622,7 +622,7 @@ Decided with the user (QA selector, 2026-12-30 & 2027-01-01):
 
 - [x] 36.1 Theme schema (`tgrs-app::theme::{decorations, icons, sounds}`): layered `base`-aware parsing, bounds validation, and unit tests for `[[decorations]]`, `[icons] dir`, and `[sounds]`.
 - [x] 36.2 Opt-in `theme-sounds` (`tgrs-app::sound` on `rodio` + `notifier` suppression + `Backend`/`Session` triggers wired across all 4 frontends).
-- [ ] 36.3 `[[decorations]]` rendered across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem` with animated playback via `tgrs-app::player`.
+- [x] 36.3 `[[decorations]]` rendered across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem` with animated playback via `tgrs-app::player`.
 - [ ] 36.4 Docs (`examples/theme.toml`, `docs/USAGE.md`, `README.md`), `.github/workflows/deploy.yml` (`theme-sounds`), `CHANGELOG.md`, and full `scripts/gates.sh`.
 
 ## Progress
