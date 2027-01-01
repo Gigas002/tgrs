@@ -481,6 +481,8 @@
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
 # own = false
+# Directory scanned for <icon_name>.svg drop-ins; per-icon keys below take precedence over it.
+#   dir = "./icons"
 # How wide the lines of the icons without an entry here are, in one 24 wide (drawn: about 1.9).
 #   line_width = 1.5
 #   pin = "pin_filled"
@@ -495,6 +497,29 @@
 # fit = "cover"
 # How much of the picture is seen, from 0 to 1.
 # opacity = 1
+
+# Up to 16 click-through static or animated overlays (PNG, JPEG, WebP, GIF, TGS, WebM, MP4)
+# drawn behind or above panes in the graphical frontends; animated files use tgrs's player.
+#   [[decorations]]
+#   image = "./bust.gif"
+#   target = "chat"            # chat, chats, folders, or window
+#   layer = "behind"           # behind or above
+#   anchor = "bottom-right"    # top-left, top-right, bottom-left, bottom-right, center, or fill
+#   fit = "contain"            # cover, contain, stretch, tile, or center
+#   size = 140                 # number or [width, height] in logical pixels
+#   offset = [-16, -16]        # [x, y] in logical pixels
+#   opacity = 0.9
+
+# Custom sound pack (WAV, OGG, FLAC, MP3) played when tgrs is built with `--features theme-sounds`.
+# When receive or mention is set here, the OS notification daemon sound is suppressed for that
+# alert; silent messages and muted chats stay silent. Set an event to "none" to mute it from dir.
+#   [sounds]
+#   dir = "./sounds"           # scans receive, send, mention, click (.wav/.ogg/.flac/.mp3)
+#   volume = 0.8               # 0 to 1
+#   receive = "./chime.ogg"
+#   send = "./send.wav"
+#   mention = "./mention.ogg"
+#   click = "none"
 
 # [chat]
 # Round pictures of people and chats.

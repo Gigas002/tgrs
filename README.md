@@ -67,6 +67,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 | `bot-keyboards`      | Enabled by default: bot inline keyboards (callback answers, URL, copy text, switch-inline), custom reply keyboards, and `/start` button (`#52`).                                |
 | `extended-profile`   | Enabled by default: connected Login Widget websites, scannable `t.me` profile QR codes, birthday/personal-channel/accent-color editor, and phone privacy mask (`#53`).          |
 | `tdesktop-theme`     | Opt-in (off by default, included in release binaries): `tgrs-tdesktop-theme` converter (`.tdesktop-theme` / `.tdesktop-palette` ↔ `theme.toml`) plus Telegram Cloud Themes & Cloud Theme Editor (`#75`). |
+| `theme-sounds`       | Opt-in (off by default, included in release binaries): custom `[sounds]` WAV/OGG/FLAC/MP3 sound packs in `theme.toml` played via `rodio` (`receive`, `send`, `mention`, `click`). |
 
 ## Documentation
 
