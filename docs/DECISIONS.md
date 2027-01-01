@@ -1196,3 +1196,31 @@ plugins, each of which may be missing).
   around the sticker. An `ffmpeg` built without it leaves video stickers still.
 - As in Telegram Desktop, nothing moves in a window that isn't active, nor in the chat while a
   panel is over it.
+
+## 2027-01-01 Theme extras: `[[decorations]]` via `player`, `[icons] dir`, and opt-in `theme-sounds` (`rodio`)
+
+**Decision** (the user, QA selector):
+- Merge and complete the theme extras on `feat/m9-ui-parity` matching the layered `base`-theme
+  and `tgrs_app::player` architecture:
+  1. `[[decorations]]`: up to 16 click-through overlays per theme (`target`: `chat`/`chats`/
+     `folders`/`window`; `layer`: `behind`/`above`; `anchor`: corners/`center`/`fill`; `fit`;
+     `size`; `offset`; `opacity`) drawn across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem`.
+     Animated files (`.gif`, `.tgs`, `.webm`, `.mp4`) reuse `tgrs_app::player` (`Stage`) so they
+     animate identically across all three GUIs, with static decoding for still pictures or when
+     `playback` is disabled.
+  2. `[icons] dir = "./icons"`: extends `[icons]` to auto-load any `<name>.svg` matching a
+     built-in `Icon` name from a directory before applying explicit per-icon overrides, keeping
+     `own`, `line_width`, and icon aliasing intact across all three GUIs.
+  3. `[sounds]`: directory (`dir = "./sounds"`) and/or per-event audio overrides (`receive`,
+     `send`, `mention`, `click`, or `"none"` to mute an event from `dir`, bounded to 4 MiB,
+     WAV/OGG/FLAC/MP3) with `volume` (`0.0..=1.0`), played behind opt-in Cargo feature
+     `theme-sounds` (off in `default`, enabled in `.github/workflows/deploy.yml`) using `rodio`
+     (MIT OR Apache-2.0, restricted to `tgrs-app`). When `[sounds]` plays a `receive` or
+     `mention` sound, the OS notification daemon sound is suppressed for that alert to avoid
+     double-chimes; silent messages and muted chats stay silent.
+
+**Why**: reuses the shared frame player already wired into all three GUIs, keeps minimal and
+default builds free of audio dependencies, and lets themes ship drop-in icon/sound packs and
+animated overlays (e.g. spinning busts or tiled scanlines) purely from `theme.toml`.
+**Alternatives**: toolkit-specific GIF playback (inconsistent across GPUI/Xilem), raster icon
+packs (diverges from monochrome tinted SVG pipeline), or spawning OS CLI audio players.

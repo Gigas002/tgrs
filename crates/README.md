@@ -109,7 +109,7 @@ flowchart TD
 | `tgrs-client` | `tgrs-i18n`, `tgrs-core`, `tgrs-tdlib`, `tgrs-engine` |  |  |
 | `tgrs-linux` | `tgrs-i18n` |  | `ashpd`, `wl-clipboard-rs` |
 | `tgrs-windows` |  |  | `clipboard-win`, `image`, `open`, `rfd`, `rusqlite` |
-| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-lottie`, `tgrs-client`, `tgrs-linux`, `tgrs-windows` |  | `image`, `serde_json`, `toml`, `tracing-subscriber` |
+| `tgrs-app` | `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `tgrs-lottie`, `tgrs-client`, `tgrs-linux`, `tgrs-windows` |  | `image`, `rodio`, `serde_json`, `toml`, `tracing-subscriber` |
 | `tgrs-ratatui-ui` |  |  | `image`, `ratatui`, `ratatui-explorer`, `ratatui-image` |
 | `tgrs-xilem-ui` |  |  | `image`, `masonry`, `xilem` |
 | `tgrs-gpui-ui` |  |  | `gpui`, `gpui-component`, `image` |
@@ -128,7 +128,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `ashpd`, `clap`, `clipboard-win`, `crossterm`, `dirs`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `grammers-client`, `grammers-crypto`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `open`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rfd`, `rune`, `rusqlite`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `turso`, `wl-clipboard-rs`, `xilem`
+  `ashpd`, `clap`, `clipboard-win`, `crossterm`, `dirs`, `fluent-bundle`, `gpui`, `gpui-component`, `gpui_platform`, `grammers-client`, `grammers-crypto`, `grammers-mtsender`, `grammers-session`, `grammers-tl-types`, `image`, `imaging_vello_gpu`, `masonry`, `masonry_winit`, `open`, `ratatui`, `ratatui-explorer`, `ratatui-image`, `rfd`, `rodio`, `rune`, `rusqlite`, `serde_json`, `tdlib-rs`, `toml`, `tracing-subscriber`, `turso`, `wl-clipboard-rs`, `xilem`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.

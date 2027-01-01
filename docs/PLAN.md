@@ -602,6 +602,29 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
 - [ ] 35.12 A box over the window asks before something is deleted, left or pinned.
 
+### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)
+
+Decided with the user (QA selector, 2026-12-30 & 2027-01-01):
+- `[[decorations]]` in `theme.toml`: click-through image or animated overlays (`.png`, `.jpg`,
+  `.webp`, `.gif`, `.tgs`, `.webm`, `.mp4`, bounded to max 16 per theme) anchored or tiled behind
+  or above `chat`, `chats`, `folders`, or `window` panes, reusing `tgrs-app::player` (`Stage`)
+  so animated decorations play uniformly across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem` (with
+  static fallback when `playback` is off or for still images).
+- `[icons] dir = "./icons"` extending `[icons]` in `theme.toml` to scan a folder for `<name>.svg`
+  drop-ins (bounded to 64 KiB per SVG) while keeping per-icon overrides, `own`, and `line_width`
+  intact across all three GUI frontends.
+- `[sounds]` in `theme.toml`: directory (`dir = "./sounds"`) and/or per-event sound overrides
+  (`receive`, `send`, `mention`, `click`, `"none"` to mute) plus `volume`, played behind opt-in
+  Cargo feature `theme-sounds` (using `rodio`, off in `default`, enabled in
+  `.github/workflows/deploy.yml`). When `[sounds]` supplies `receive`/`mention` and
+  `theme-sounds` is enabled, it plays in-app and suppresses the OS notification daemon sound for
+  that alert (muted chats and silent messages stay silent).
+
+- [ ] 36.1 Theme schema (`tgrs-app::theme::{decorations, icons, sounds}`): layered `base`-aware parsing, bounds validation, and unit tests for `[[decorations]]`, `[icons] dir`, and `[sounds]`.
+- [ ] 36.2 Opt-in `theme-sounds` (`tgrs-app::sound` on `rodio` + `notifier` suppression + `Backend`/`Session` triggers wired across all 4 frontends).
+- [ ] 36.3 `[[decorations]]` rendered across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem` with animated playback via `tgrs-app::player`.
+- [ ] 36.4 Docs (`examples/theme.toml`, `docs/USAGE.md`, `README.md`), `.github/workflows/deploy.yml` (`theme-sounds`), `CHANGELOG.md`, and full `scripts/gates.sh`.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
