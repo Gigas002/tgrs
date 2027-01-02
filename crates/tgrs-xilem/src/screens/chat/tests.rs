@@ -3,9 +3,8 @@ use tgrs_app::{
     session::{Action, MessageOp, Open, timeline::TimelineRow, view_model::chat::RowVm},
 };
 #[cfg(feature = "bot-keyboards")]
-use tgrs_client::model::{
-    InlineButton, InlineButtonAction, MessageEntry, ReplyMarkup, TdMessageSender,
-};
+use tgrs_client::model::{InlineButton, InlineButtonAction, ReplyMarkup};
+use tgrs_client::model::{MessageEntry, TdMessageSender};
 use xilem::masonry::kurbo::{Point, Rect};
 
 use crate::test_support::Window;
