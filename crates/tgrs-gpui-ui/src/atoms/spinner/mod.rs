@@ -6,7 +6,10 @@ use gpui::{
     AnyElement, Div, Rgba, Role, Svg, TimedTransformation, Transformation, div, prelude::*, px, svg,
 };
 
-use crate::tokens::{NightPalette as P, Size};
+use self::breathing::breathing;
+use crate::tokens::{Motion, NightPalette as P, Size};
+
+mod breathing;
 
 #[cfg(test)]
 mod tests;
@@ -20,8 +23,12 @@ const PERIOD: Duration = Duration::from_secs(1);
 const LOADED_PERIOD: Duration = Duration::from_secs(3);
 
 /// A part of a ring, `size` wide, that turns; its line is `line` wide.
-pub fn spinner(size: f32, line: f32, color: Rgba) -> Svg {
-    turning(ring(size, line, LENGTH), size, PERIOD).text_color(color)
+pub fn spinner(size: f32, line: f32, color: Rgba) -> AnyElement {
+    if Motion::get().breathing_spinner {
+        return breathing(size, line, color).into_any_element();
+    }
+    let ring = turning(ring(size, line, LENGTH), size, PERIOD);
+    ring.text_color(color).into_any_element()
 }
 
 /// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a

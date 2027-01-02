@@ -13,11 +13,12 @@ fn another_theme_replaces_the_tokens_and_the_text_size() {
     install_tokens(&night, &mut fonts);
     assert_eq!(Typeface::sender().size, px(12.5));
     assert_eq!(Form::get(), Form::default());
+    assert!(!Motion::get().breathing_spinner);
     let before = NightPalette::bg();
     assert_ne!(NightPalette::peer(1), NightPalette::peer(2));
     assert_eq!(rem_size(&night), px(16.0));
 
-    let text = "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21\n[fonts.sender]\nsize = 9\nbold = false\n[forms]\nfields = \"underlined\"\ntext_size = 16";
+    let text = "[colors]\n\"surface.bg\" = \"#010203\"\n[sizes]\n\"space.md\" = 30\n[fonts]\nsize = 21\n[fonts.sender]\nsize = 9\nbold = false\n[forms]\nfields = \"underlined\"\ntext_size = 16\n[motion]\nspinner = \"breathing\"";
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
     std::fs::write(&path, text).unwrap();
@@ -34,6 +35,7 @@ fn another_theme_replaces_the_tokens_and_the_text_size() {
         text_size: Some(px(16.0)),
     };
     assert_eq!(Form::get(), form);
+    assert!(Motion::get().breathing_spinner);
 }
 
 #[test]

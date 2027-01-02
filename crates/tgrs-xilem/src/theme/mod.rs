@@ -2,7 +2,9 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use tgrs_app::theme::{Theme as Shared, controls::Control, fonts::Element, forms::Fields};
+use tgrs_app::theme::{
+    Theme as Shared, controls::Control, fonts::Element, forms::Fields, motion::Spinner,
+};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
     icons::{Icons, install_icons},
@@ -76,7 +78,10 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             close: Icon::Close.path(),
             check: Icon::Check.path(),
         },
-        motion: Motion::default(),
+        motion: Motion {
+            still: false,
+            breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+        },
         show_avatars: theme.chat.avatars,
         in_selected: false,
     }

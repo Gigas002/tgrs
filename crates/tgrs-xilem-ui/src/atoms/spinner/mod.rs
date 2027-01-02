@@ -1,5 +1,6 @@
 //! Something is being waited for, and nobody knows how long; or how much of it is there.
 
+mod breathing;
 mod ring;
 
 use xilem::{
@@ -28,7 +29,11 @@ pub fn spinner<State: 'static>(
         radius: (size - line) / 2.0,
         line,
         color,
-        turning: Turning::Steady,
+        turning: if motion.breathing_spinner && !motion.still {
+            Turning::Breathing
+        } else {
+            Turning::Steady
+        },
         still: motion.still,
     })
 }

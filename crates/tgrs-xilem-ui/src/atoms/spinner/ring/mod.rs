@@ -21,6 +21,8 @@ use xilem::{
     },
 };
 
+use super::breathing;
+
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +31,8 @@ mod tests;
 pub enum Turning {
     /// It is always as long.
     Steady,
+    /// It grows and shrinks.
+    Breathing,
     /// As long as this much of something is there, from 0 to 1.
     Loaded(f32),
 }
@@ -38,6 +42,7 @@ impl Turning {
     fn period(self) -> f64 {
         match self {
             Self::Steady => 1.0,
+            Self::Breathing => breathing::PERIOD,
             Self::Loaded(_) => 3.0,
         }
     }
@@ -49,6 +54,7 @@ impl Turning {
         let turned = seconds / self.period() * TAU;
         match self {
             Self::Steady => [turned, STEADY],
+            Self::Breathing => breathing::arc(seconds).map(|turns| turns * TAU),
             Self::Loaded(part) => [turned - FRAC_PI_2, length(part)],
         }
     }

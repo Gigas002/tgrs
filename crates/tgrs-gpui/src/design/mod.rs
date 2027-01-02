@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 
 use gpui::{App, Pixels, SvgRenderer, Window, px, rgba};
-use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields};
+use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields, motion::Spinner};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_gpui_ui::{
     icons::install_icons,
     tokens::{
-        Control, Face, Form, NightPalette, Size, Style, Typeface, install_fallback, install_theme,
+        Control, Face, Form, Motion, NightPalette, Size, Style, Typeface, install_fallback,
+        install_theme,
     },
 };
 
@@ -22,7 +23,7 @@ mod tests;
 /// The size of a message's text in rems (`text_sm`).
 const BODY_REMS: f32 = 0.875;
 
-/// The colors, sizes, fonts, control styles and form fields of `theme` from now on.
+/// The colors, sizes, fonts, control styles, form fields and motion of `theme` from now on.
 fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
@@ -63,6 +64,10 @@ fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
         text_size: theme.forms.text_size.map(px),
     };
     form.install();
+    let motion = Motion {
+        breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+    };
+    motion.install();
 }
 
 /// The icons of `theme` from now on; `renderer` tells which can be drawn.

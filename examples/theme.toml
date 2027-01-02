@@ -567,7 +567,7 @@
 # bar beside them, which has the color of who a reply is to.
 # quotes = "plain"
 # In the place of a hidden spoiler: bar (the color message.spoiler) or dust, dots in the color of
-# the text that come and go; in tgrs-rune they stand still when the system asks for less motion.
+# the text that come and go; they stand still when the system asks for less motion.
 # spoilers = "bar"
 # Reactions to a message: chips, small buttons like others ([controls.chip]), or pills, with
 # larger emoji and the colors and sizes reaction.*.
@@ -693,7 +693,7 @@
 #   margin = 12
 # radius = 12
 
-# What moves (tgrs-rune only).
+# What moves. Only tgrs-rune has all of it, the others the spinner.
 # [motion]
 # How a page of signing in takes the place of another: fade or slide (from the side, and the
 # start page's cover goes up).
