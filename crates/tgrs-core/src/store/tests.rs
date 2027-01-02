@@ -76,6 +76,14 @@ fn chat_list_orders_by_position_and_separates_archive() {
 fn topic_updates_and_file_progress_work_without_tdlib() {
     let store = Store::default();
     store.set_open_chat_id_i64(50);
+    assert!(!store.is_last(3));
+    let last_message = MessageEntry::plain(3, TdMessageSender::User(1), "hi", 0);
+    store.upsert_chat(ChatRecord {
+        id: 50,
+        last_message: Some(last_message),
+        ..ChatRecord::default()
+    });
+    assert!(store.is_last(3) && !store.is_last(2));
     store.set_open_chat_is_forum(true);
     store.set_open_chat_topics(vec![TopicEntry {
         chat_id: 50,

@@ -592,7 +592,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.1 Albums: the tiles are laid out by the rules of Telegram Desktop.
 - [x] 35.2 Reactions to choose from are in a strip over the message's menu.
 - [x] 35.3 A ring shows how much of a file or a picture is loaded.
-- [ ] 35.4 The time of a sticker or a large emoji is seen under the pointer only.
+- [x] 35.4 The time on a picture, a sticker or a large emoji is seen under the pointer only.
 - [ ] 35.5 The chat list shows up to three pictures of an album.
 - [ ] 35.6 `[motion]` in GPUI and Xilem; marks, bars, notices and corner buttons fade in and out.
 - [ ] 35.7 Selected stickers and large emoji are colored.

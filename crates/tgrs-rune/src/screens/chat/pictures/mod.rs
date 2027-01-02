@@ -19,7 +19,7 @@ use tgrs_app::{
 use tgrs_core::model::MediaKind;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
-    atoms::{button::pressable, message_time::time_on_picture},
+    atoms::{button::pressable, message_time::time_on_picture, reveal::hidden},
     molecules::{
         bubble::Bubble,
         floating::{Floating, floating, large_emoji},
@@ -105,7 +105,10 @@ impl TelegramApp {
             round(bottom_right, last),
             round(bottom_left, last),
         ];
-        let time = last.then(|| time_on_picture(&m.time, marks(m.read)).0.key("meta"));
+        let time = last.then(|| {
+            let time = time_on_picture(&m.time, marks(m.read)).0.key("meta");
+            if m.time_waits { hidden(time) } else { time }
+        });
         let shown = match &m.media {
             Some(media) => self.shown(Shown {
                 message_id: m.id,
@@ -151,6 +154,7 @@ impl TelegramApp {
             outgoing: m.outgoing,
             length,
             time: &m.time,
+            time_waits: m.time_waits,
             marks: marks(m.read),
             forwarded: m.forwarded.as_deref(),
             reply: m.reply.as_ref().map(|reply| self.reply_quote(m, reply)),

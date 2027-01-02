@@ -41,6 +41,7 @@ use tgrs_rune_ui::{
         message_time::{message_time, time_at_end},
         picture::{Fit, background, contain, cover, selected_over},
         reaction::{Reaction, reaction},
+        reveal::reveals,
         tag::{date_pill, unread_bar},
     },
     icons::icon,
@@ -367,6 +368,11 @@ impl TelegramApp {
         let bubble = P::in_message(m.has_selected_colors(selection), || {
             bubble(look, self.message(m, &look, pictures))
         });
+        let bubble = if m.time_waits {
+            reveals(bubble)
+        } else {
+            bubble
+        };
         #[cfg(feature = "bot-keyboards")]
         let (bubble, under) = if m.buttons_below {
             bot_buttons::under_message(bubble, m, &look)

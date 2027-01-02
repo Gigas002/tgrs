@@ -10,6 +10,7 @@ pub mod notice;
 pub mod picture;
 pub mod qr_code;
 pub mod reaction;
+pub mod reveal;
 pub mod selectable_text;
 pub mod spinner;
 pub mod switch;

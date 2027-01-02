@@ -589,6 +589,10 @@
 # large as sticker.size, round video messages of roundVideo.size and messages that are one to three
 # emoji, of largeEmoji.*, with the time at their corner).
 # bare = "stickers"
+# When the time is seen that is on a picture, or beside what has no bubble: always, or pointed, while
+# the pointer is over the message (and always for the last message of a chat if it is your own, for
+# your own large emoji and for stickers in channels).
+# picture_time = "always"
 # Where the buttons of bots are: chips, small buttons like others ([controls.chip]) in the bubble of
 # a message and over the text to send, or wide, rows from side to side under the bubble and under
 # the text to send, with the colors and sizes botButton.* and answerButton.*. tgrs-gpui has rows for

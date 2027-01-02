@@ -7,6 +7,7 @@ use crate::{
     atoms::{
         label::{strong_line, text},
         message_time::{Marks, on_chat, time_on_chat},
+        reveal::hidden,
     },
     tokens::{NightPalette as P, Size, Typeface},
 };
@@ -37,6 +38,10 @@ pub struct Floating<'a> {
     pub length: Option<&'a str>,
     /// The time of the message.
     pub time: &'a str,
+    /// That is seen only while the pointer is over an area that [`reveals`] it.
+    ///
+    /// [`reveals`]: crate::atoms::reveal::reveals
+    pub time_waits: bool,
     /// The check marks after that.
     pub marks: Option<Marks<'a>>,
     /// Who the message is forwarded from.
@@ -48,6 +53,7 @@ pub struct Floating<'a> {
 /// `picture` with that at its corners.
 pub fn floating(picture: El, of: Floating<'_>) -> El {
     let time = time_on_chat(of.time, of.marks).key("meta");
+    let time = if of.time_waits { hidden(time) } else { time };
     let length = of.length.map(|length| {
         let mut font = Typeface::time();
         font.line_height = font.size * Size::time_line();

@@ -28,6 +28,7 @@ use tgrs_gpui_ui::{
         message_time::{message_time, time_at_end},
         picture::{cover, selected_over},
         reaction::{Reaction, reaction, reaction_chip},
+        reveal::reveals,
         selectable_text::{End, MessageText, SelectableText, StyledRun},
     },
     molecules::{
@@ -196,6 +197,11 @@ impl TelegramApp {
         let bubble = P::in_message(m.has_selected_colors(selection), || {
             bubble(look, self.message_parts(m, &look, pictures, window, cx))
         });
+        let bubble = if m.time_waits {
+            reveals(bubble)
+        } else {
+            bubble
+        };
         #[cfg(feature = "bot-keyboards")]
         let (bubble, under) = if m.buttons_below {
             bot_buttons::under_message(bubble, m, &look, cx)

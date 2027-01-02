@@ -50,6 +50,8 @@ pub struct Floating<'a, State: 'static> {
     pub length: Option<&'a str>,
     /// The time of the message.
     pub time: &'a str,
+    /// That is seen; its room is there without that, too.
+    pub shows_time: bool,
     /// The check marks after that.
     pub marks: Option<Marks>,
     /// Who the message is forwarded from, and in which font that is.
@@ -69,7 +71,7 @@ pub fn floating<State: 'static, V: WidgetView<State>>(
     of: Floating<'_, State>,
     theme: Theme,
 ) -> Box<AnyWidgetView<State>> {
-    let time = time_on_chat(of.time, of.marks, theme);
+    let time = time_on_chat(of.time, of.marks, of.shows_time, theme);
     let (beside, under) = match of.length {
         Some(_) => (-OVER, MARGIN),
         None => (BESIDE, 0.0),

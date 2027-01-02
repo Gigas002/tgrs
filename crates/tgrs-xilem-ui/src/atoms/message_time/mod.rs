@@ -58,12 +58,14 @@ pub fn message_time<State: 'static>(
         .dims((Dim::MaxContent, Dim::MaxContent))
 }
 
-/// The same on a picture.
+/// The same on a picture. Only its room is there if it isn't `seen`.
 pub fn time_on_picture<State: 'static>(
     time: &str,
     marks: Option<Marks>,
+    seen: bool,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
+    let theme = if seen { theme } else { without_time(theme) };
     let color = theme.palette.picture_time;
     on_picture(message_time(time, marks, [color; 2], theme), theme)
 }
@@ -72,10 +74,26 @@ pub fn time_on_picture<State: 'static>(
 pub fn time_on_chat<State: 'static>(
     time: &str,
     marks: Option<Marks>,
+    seen: bool,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
+    let theme = if seen { theme } else { without_time(theme) };
     let color = theme.palette.service_color;
     on_chat(message_time(time, marks, [color; 2], theme), theme)
+}
+
+/// `theme` in which nothing of these is drawn.
+fn without_time(mut theme: Theme) -> Theme {
+    let palette = &mut theme.palette;
+    for color in [
+        &mut palette.picture_time,
+        &mut palette.picture_time_bg,
+        &mut palette.service_color,
+        &mut palette.date_pill,
+    ] {
+        *color = Color::TRANSPARENT;
+    }
+    theme
 }
 
 /// How long a round video message is, on it.

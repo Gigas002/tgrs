@@ -12,7 +12,7 @@ use tgrs_app::{
 };
 use tgrs_core::model::MediaKind;
 use tgrs_gpui_ui::{
-    atoms::{label::width_of, message_time::time_on_picture},
+    atoms::{label::width_of, message_time::time_on_picture, reveal::hidden},
     molecules::{
         bubble::Bubble,
         floating::{Floating, floating, large_emoji},
@@ -102,7 +102,10 @@ impl TelegramApp {
             round(bottom_right, last),
             round(bottom_left, last),
         ];
-        let time = last.then(|| time_on_picture(m.time.clone(), marks(m.read)));
+        let time = last.then(|| {
+            let time = time_on_picture(m.time.clone(), marks(m.read));
+            if m.time_waits { hidden(time) } else { time }
+        });
         let shown = match &m.media {
             Some(media) => div().child(self.shown(
                 Shown {
@@ -162,6 +165,7 @@ impl TelegramApp {
             outgoing: m.outgoing,
             length: length.map(Into::into),
             time: m.time.clone().into(),
+            time_waits: m.time_waits,
             marks: marks(m.read),
             forwarded: m.forwarded.clone().map(Into::into),
             reply: reply.map(|reply| self.reply_quote(m, reply, cx)),

@@ -58,6 +58,8 @@ pub struct Chat {
     pub loading: Loading,
     /// What has no bubble.
     pub bare: Bare,
+    /// When the time on a picture is seen.
+    pub picture_time: PictureTime,
     /// Where the buttons of bots are.
     pub bot_buttons: BotButtons,
     /// The buttons over the corner of the messages.
@@ -159,6 +161,22 @@ pub enum Loading {
 }
 
 const LOADING: [(&str, Loading); 2] = [("list", Loading::List), ("ring", Loading::Ring)];
+
+/// When the time of a message is seen that is on its picture, or beside that if it has no bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PictureTime {
+    /// Always.
+    #[default]
+    Always,
+    /// While the pointer is over the message, and always for the last of a chat that is the
+    /// user's own.
+    Pointed,
+}
+
+const PICTURE_TIMES: [(&str, PictureTime); 2] = [
+    ("always", PictureTime::Always),
+    ("pointed", PictureTime::Pointed),
+];
 
 /// How long something takes and how large it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -414,6 +432,7 @@ impl Default for Chat {
             amounts: Amounts::default(),
             files: Files::default(),
             loading: Loading::default(),
+            picture_time: PictureTime::default(),
             bare: Bare::default(),
             bot_buttons: BotButtons::default(),
             corner_buttons: CornerButtons::default(),
@@ -501,6 +520,10 @@ impl Chat {
                 }
                 "files" => {
                     self.files = reader.choice(&entry, value, &FILES).unwrap_or(self.files);
+                }
+                "picture_time" => {
+                    let when = reader.choice(&entry, value, &PICTURE_TIMES);
+                    self.picture_time = when.unwrap_or(self.picture_time);
                 }
                 "loading" => {
                     let loading = reader.choice(&entry, value, &LOADING);

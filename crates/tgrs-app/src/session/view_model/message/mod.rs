@@ -5,6 +5,7 @@ pub mod album;
 mod emoji;
 pub mod file;
 pub mod picture;
+mod time;
 
 use std::{ops::Range, path::PathBuf};
 use tgrs_assets::Icon;
@@ -303,6 +304,9 @@ pub struct MessageVm {
     pub inline_keyboard: Vec<Vec<tgrs_core::model::InlineButton>>,
     /// These are under its bubble, and not in it.
     pub buttons_below: bool,
+    /// Its time, where that is on its picture or beside it, is seen only while the pointer is over
+    /// the message.
+    pub time_waits: bool,
     /// `edited 12:30 ✓✓`.
     pub meta: String,
     /// `edited 12:30`, with the time of day however old it is.
@@ -754,7 +758,7 @@ impl Session {
             .text_selection
             .as_ref()
             .filter(|s| s.message_id == id);
-        MessageVm {
+        let shown = MessageVm {
             id,
             outgoing,
             initials: initials(&sender, self.config.initials),
@@ -869,10 +873,15 @@ impl Session {
                     msg.reply_markup(),
                     Some(ReplyMarkup::InlineKeyboard(rows)) if !rows.is_empty()
                 ),
+            time_waits: false,
             meta,
             time: clock,
             read,
             reply_quote: msg.pinned_strip_preview(64),
+        };
+        MessageVm {
+            time_waits: self.time_waits(msg, &shown),
+            ..shown
         }
     }
 }

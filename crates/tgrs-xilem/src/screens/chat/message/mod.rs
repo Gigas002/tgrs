@@ -207,7 +207,12 @@ pub(super) fn message_row(
     let bubble = {
         let theme = theme.in_message(m.has_selected_colors(selection));
         let parts = parts(s, m, &covered.unwrap_or(look), covered.is_some(), theme);
-        message_bubble(covered.unwrap_or(look), parts, theme).boxed()
+        let bubble = message_bubble(covered.unwrap_or(look), parts, theme);
+        if m.time_waits {
+            pointed(bubble, m.id).boxed()
+        } else {
+            bubble.boxed()
+        }
     };
     #[cfg(feature = "bot-keyboards")]
     let (bubble, under) = if m.buttons_below {
@@ -266,6 +271,20 @@ pub(super) fn message_row(
             AreaEvent::Hover(_) | AreaEvent::Button(_) => return,
         });
     })
+}
+
+/// `bubble` of this message, which is told apart while the pointer is over it.
+fn pointed<V: WidgetView<AppState>>(
+    bubble: V,
+    message_id: i64,
+) -> impl WidgetView<AppState> + use<V> {
+    pointer_area(bubble, move |s: &mut AppState, event| match event {
+        AreaEvent::Hover(true) => s.pointed = Some(message_id),
+        AreaEvent::Hover(false) if s.pointed == Some(message_id) => s.pointed = None,
+        // The row hears of the others, too
+        _ => {}
+    })
+    .with_hover()
 }
 
 /// The link of `m` that is there once more under its text.

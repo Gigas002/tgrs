@@ -132,7 +132,7 @@ pub(super) fn pictures(
         round(bottom_right, last),
         round(bottom_left, last),
     ];
-    let time = last.then(|| time_on_picture(&m.time, marks(m.read), theme));
+    let time = last.then(|| time_on_picture(&m.time, marks(m.read), shows_time(s, m), theme));
     let shown = match &m.media {
         Some(media) => {
             let most = look.max_width as f32;
@@ -176,6 +176,11 @@ pub(super) fn pictures(
     Item::new(Place::Whole, shown).around(around)
 }
 
+/// The time on the picture of `m`, or beside that, is seen.
+fn shows_time(s: &AppState, m: &MessageVm) -> bool {
+    !m.time_waits || s.pointed == Some(m.id)
+}
+
 /// `m` has no bubble, and its time is at the corner of its picture.
 pub(super) fn floats(s: &AppState, m: &MessageVm) -> bool {
     m.bare && s.settings.theme.chat.bare == Bare::Floating
@@ -198,6 +203,7 @@ pub(super) fn floating(s: &mut AppState, m: &MessageVm, widest: f64, theme: Them
         outgoing: m.outgoing,
         length: m.media.as_ref().and_then(|media| media.length.as_deref()),
         time: &m.time,
+        shows_time: shows_time(s, m),
         marks: marks(m.read),
         forwarded: from.map(|from| (from, small(theme.spacing.quote_text).bold())),
         reply: reply.map(|reply| reply_quote(s, m, reply, theme)),

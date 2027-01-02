@@ -70,6 +70,7 @@ const PARTS: &[Part] = &[
     Part::Files,
     Part::Loading,
     Part::Bare,
+    Part::PictureTime,
     Part::BotButtons,
     Part::Menus,
     Part::Profile,
@@ -223,6 +224,8 @@ pub struct AppState {
     pub code_at: usize,
     /// The pointer is over what tells of the connection while somebody signs in.
     pub connection_pointed: bool,
+    /// The message under the pointer, if something of that is seen only then.
+    pub pointed: Option<i64>,
     /// Where the fonts of a theme go.
     fonts: Sender<FontContext>,
     tx: UnboundedSender<Outgoing>,
@@ -299,6 +302,7 @@ impl AppState {
             show_secret: false,
             code_at: 0,
             connection_pointed: false,
+            pointed: None,
             fonts,
             tx,
             previews: HashMap::new(),

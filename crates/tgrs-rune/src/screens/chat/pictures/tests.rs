@@ -199,6 +199,29 @@ fn stickers_and_round_videos_have_the_time_at_their_corner() {
     assert_eq!(keys(&app, "picture-90"), 0);
 }
 
+#[test]
+fn the_time_on_a_picture_is_seen_under_the_pointer() {
+    let time = |app: &DemoApp| {
+        let elements = app.runtime.elements().into_iter();
+        let mut metas = elements.filter(|e| e.key.as_deref() == Some("meta"));
+        metas.next_back().unwrap().opacity
+    };
+    for kind in [MediaKind::Photo, MediaKind::Video, MediaKind::Sticker] {
+        let shown = |theme| DemoApp::showing(theme, vec![picture(90, kind, ALICE, "")]);
+        let mut app = shown(EDGES);
+        assert_eq!(time(&app), 0.0, "{kind:?}");
+        let [x, y, width, height] = app.rect_of("picture-90");
+        app.point_at((x + width / 2.0, y + height / 2.0));
+        assert_eq!(time(&app), 1.0, "{kind:?}");
+        // Beside it, in the same row
+        app.point_at((x + 700.0, y + height / 2.0));
+        assert_eq!(time(&app), 0.0, "{kind:?}");
+
+        let app = shown("base = 'tdesktop'\n[chat]\npicture_time = 'always'");
+        assert_eq!(time(&app), 1.0, "{kind:?}");
+    }
+}
+
 /// The numbers are those of `maxAnimatedEmojiSize`, `largeEmojiSize`, its outline and its skip.
 #[test]
 fn a_few_emoji_are_large() {

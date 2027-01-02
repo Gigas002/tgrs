@@ -3,7 +3,7 @@ use tgrs_client::model::{
     ForwardOrigin, Media, MediaFile, MessageContentType, MessageEntry, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageSender, TextSpan,
 };
-use xilem::masonry::kurbo::Rect;
+use xilem::masonry::kurbo::{Point, Rect};
 
 use super::*;
 use crate::test_support::Window;
@@ -178,6 +178,33 @@ fn stickers_and_round_videos_have_the_time_at_their_corner() {
     // A file, as it was
     let window = Window::showing("", picture(MediaKind::VideoNote, ALICE, ""));
     assert!(window.as_wide_as(240.0).is_none());
+}
+
+#[test]
+fn the_time_on_a_picture_is_seen_under_the_pointer() {
+    // What is drawn where the time is
+    let time = |window: &mut Window, place: Rect| {
+        let texts = window.texts().into_iter();
+        let near = |at: &Rect| at.y0 > place.center().y && at.x0 > place.center().x;
+        let mut times = texts.filter(|(_, at)| near(at) && at.y1 <= place.y1);
+        let at = times.next_back().unwrap().1;
+        window.row(at)
+    };
+    for (kind, wide) in [(MediaKind::Photo, 430.0), (MediaKind::Sticker, 224.0)] {
+        let shown = |theme| Window::showing(theme, picture(kind, ALICE, ""));
+        let mut window = shown(EDGES);
+        let place = window.as_wide_as(wide).unwrap();
+        let without = time(&mut window, place);
+        window.points_at(place.center());
+        let with = time(&mut window, place);
+        assert_ne!(with, without, "{kind:?}");
+        // Beside it, in the same row
+        window.points_at(Point::new(place.x1 + 200.0, place.center().y));
+        assert_eq!(time(&mut window, place), without, "{kind:?}");
+
+        let mut window = shown("base = 'tdesktop'\n[chat]\npicture_time = 'always'");
+        assert_eq!(time(&mut window, place), with, "{kind:?}");
+    }
 }
 
 /// The numbers are those of `maxAnimatedEmojiSize`, `largeEmojiSize`, its outline and its skip.

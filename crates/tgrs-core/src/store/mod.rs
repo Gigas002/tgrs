@@ -477,6 +477,14 @@ impl Store {
         self.chats().get(&chat_id).map(|chat| chat.title.clone())
     }
 
+    /// No message of the open chat is after this one.
+    pub fn is_last(&self, message_id: i64) -> bool {
+        let chats = self.chats();
+        let chat = chats.get(&self.open_chat_id().as_i64());
+        let last = chat.and_then(|chat| chat.last_message.as_ref());
+        last.is_some_and(|last| last.id() == message_id)
+    }
+
     /// What kind the open chat is, for its icon.
     pub fn open_chat_kind(&self) -> Option<ChatKind> {
         let chats = self.chats();
