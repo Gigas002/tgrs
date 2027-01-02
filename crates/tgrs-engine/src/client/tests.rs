@@ -1216,3 +1216,47 @@ async fn the_shared_media_of_a_chat_are_counted_by_their_kind() {
     assert_eq!(counts.len(), SharedMediaFilter::ALL.len());
     assert_eq!(there, [&(SharedMediaFilter::Photos, 2)]);
 }
+
+/// Regression: a chat that was pinned here stayed where it was, as did those whose order was
+/// changed here, and after a start the chats of the last time were over all others.
+#[tokio::test]
+async fn a_chat_that_is_pinned_goes_to_the_top() {
+    let dir = tempfile::tempdir().unwrap();
+    let (client, transport) = live_client(dir.path(), RequestScheduler::new());
+    let sent = |id: i64, timestamp: i32| {
+        let sender = TdMessageSender::User(id);
+        MessageEntry::plain(i64::from(timestamp), sender, "hi", timestamp)
+    };
+    for id in 10..14 {
+        let mut chat = chat_of(id, "");
+        let newest = 1_700_000_000 - id as i32;
+        // As the versions up to 0.5.0 saved them: with seconds, or with more for a new message
+        chat.positions[0].order = i64::from(newest) << (32 * (id % 2));
+        chat.last_message = Some(sent(id, newest));
+        client.shared.db.upsert_chat(&chat, 0).await.unwrap();
+        transport.state().chats.insert(id, chat);
+    }
+    client.hydrate_from_db().await.unwrap();
+    let store = &client.shared.store;
+    let listed = || {
+        let chats = store.chat_list().into_iter();
+        chats.map(|chat| chat.chat_id).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(), [10, 11, 12, 13]);
+
+    let requests = client.requests();
+    requests.set_chat_pinned(12, true).await.unwrap();
+    requests.set_chat_pinned(13, true).await.unwrap();
+    assert_eq!(listed(), [13, 12, 10, 11]);
+    requests
+        .set_pinned_chats(false, vec![12, 13])
+        .await
+        .unwrap();
+    assert_eq!(listed(), [12, 13, 10, 11]);
+    requests.set_chat_pinned(12, false).await.unwrap();
+    assert_eq!(listed(), [13, 10, 11, 12]);
+    requests.set_chat_archived(13, true).await.unwrap();
+    assert_eq!(listed(), [10, 11, 12]);
+    requests.set_chat_archived(13, false).await.unwrap();
+    assert_eq!(listed(), [10, 11, 12, 13]);
+}

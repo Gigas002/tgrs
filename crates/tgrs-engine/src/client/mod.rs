@@ -28,6 +28,7 @@ use crate::db::{
     EngineDb, QueuedSend, SCHEMA_VERSION, SCHEMA_VERSION_KEY, SendQueueState, UpdateState,
 };
 use crate::files::FileManager;
+use crate::order;
 use crate::scheduler::{RequestLane, RequestScheduler, RpcFailureKind, classify_error};
 use crate::transport::grammers::GrammersTransport;
 use crate::transport::{AuthChallenge, MtprotoTransport};
@@ -419,7 +420,8 @@ impl Client {
         for user in self.shared.db.load_users().await? {
             self.shared.store.users().insert(user.id, user);
         }
-        for chat in self.shared.db.load_chats().await? {
+        for mut chat in self.shared.db.load_chats().await? {
+            order::renew(&mut chat);
             self.shared.store.upsert_chat(chat);
         }
         let files = self.shared.db.load_all_files().await?.into_iter();
@@ -870,6 +872,15 @@ impl Client {
     }
 }
 
+/// The list a chat is in, `archived` or not.
+fn chat_list(archived: bool) -> TdChatList {
+    if archived {
+        TdChatList::Archive
+    } else {
+        TdChatList::Main
+    }
+}
+
 /// Cheaply cloneable request handle for `tgrs-engine`.
 #[derive(Debug, Clone)]
 pub struct Requests {
@@ -924,7 +935,8 @@ impl Requests {
             }
             Err(_) => {
                 if let Ok(chats) = self.shared.db.load_chats().await {
-                    for chat in chats {
+                    for mut chat in chats {
+                        order::renew(&mut chat);
                         self.shared.store.upsert_chat(chat);
                     }
                     self.shared.emit(vec![Notification::ChatListChanged]);
@@ -1110,35 +1122,13 @@ impl Requests {
                 async move { t.set_chat_archived(chat_id, archived).await }
             })
             .await?;
-        let positions = self
+        let list = chat_list(archived);
+        let outcome = self
             .shared
-            .store
-            .chats()
-            .get(&chat_id)
-            .map(|c| {
-                let target = if archived {
-                    TdChatList::Archive
-                } else {
-                    TdChatList::Main
-                };
-                c.positions
-                    .iter()
-                    .map(|p| tgrs_core::model::ChatPosition {
-                        list: target,
-                        order: p.order.max(1),
-                        is_pinned: p.is_pinned,
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        if !positions.is_empty() {
-            let outcome = self
-                .shared
-                .applier
-                .apply(EngineUpdate::ChatPositions { chat_id, positions })
-                .await?;
-            self.shared.emit(outcome.notifications);
-        }
+            .applier
+            .apply(EngineUpdate::ChatFolderMoved { chat_id, list })
+            .await?;
+        self.shared.emit(outcome.notifications);
         Ok(())
     }
 
@@ -1152,30 +1142,17 @@ impl Requests {
                 async move { t.set_chat_pinned(chat_id, pinned).await }
             })
             .await?;
-        let positions = self
+        let list = chat_list(self.shared.store.is_archived(chat_id));
+        let outcome = self
             .shared
-            .store
-            .chats()
-            .get(&chat_id)
-            .map(|c| {
-                c.positions
-                    .iter()
-                    .map(|p| tgrs_core::model::ChatPosition {
-                        list: p.list,
-                        order: p.order.max(1),
-                        is_pinned: pinned,
-                    })
-                    .collect::<Vec<_>>()
+            .applier
+            .apply(EngineUpdate::ChatPinned {
+                chat_id,
+                list,
+                is_pinned: pinned,
             })
-            .unwrap_or_default();
-        if !positions.is_empty() {
-            let outcome = self
-                .shared
-                .applier
-                .apply(EngineUpdate::ChatPositions { chat_id, positions })
-                .await?;
-            self.shared.emit(outcome.notifications);
-        }
+            .await?;
+        self.shared.emit(outcome.notifications);
         Ok(())
     }
 
@@ -1227,7 +1204,15 @@ impl Requests {
                     async move { t.set_pinned_chats(archived, ids).await }
                 },
             )
-            .await
+            .await?;
+        let list = chat_list(archived);
+        let outcome = self
+            .shared
+            .applier
+            .apply(EngineUpdate::PinnedChatsReordered { list, chat_ids })
+            .await?;
+        self.shared.emit(outcome.notifications);
+        Ok(())
     }
 
     /// Marks a chat read or unread.

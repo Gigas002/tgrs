@@ -349,3 +349,71 @@ async fn a_message_that_was_played_is_heard_everywhere() {
     let again = applier.apply(heard(Some(10))).await.unwrap();
     assert_eq!(again.notifications, []);
 }
+
+/// Regression: each new message put its chat over the pinned ones, which were out of sight soon.
+#[tokio::test]
+async fn pinned_chats_stay_over_those_with_new_messages() {
+    let store = Arc::new(Store::default());
+    let db = EngineDb::memory();
+    let applier = UpdateApplier::new(store.clone(), db, UpdateState::default());
+    let message = |chat: i64, timestamp: i32| {
+        let sender = TdMessageSender::User(chat);
+        MessageEntry::plain(i64::from(timestamp), sender, "hi", timestamp)
+    };
+    let list = TdChatList::Main;
+    let mut updates = Vec::new();
+    for id in 10..14 {
+        // The one with the lowest number has the newest message
+        let chat = private_chat(id, message(id, 1_700_000_000 - id as i32), 0);
+        updates.push(EngineUpdate::Chat(chat));
+    }
+    let news = |chat_id, timestamp| EngineUpdate::NewMessage {
+        chat_id,
+        topic: None,
+        message: message(chat_id, timestamp),
+        pts: None,
+        pts_count: 0,
+        silent: false,
+        chat_order: None,
+    };
+    updates.push(news(13, 1_700_000_001));
+    let chat_ids = vec![12, 11];
+    updates.push(EngineUpdate::PinnedChatsReordered { list, chat_ids });
+    updates.push(news(10, 1_700_000_002));
+    updates.push(news(11, 1_700_000_003));
+    for update in updates {
+        applier.apply(update).await.unwrap();
+    }
+    let listed = || {
+        let chats = store.chat_list().into_iter();
+        chats
+            .map(|chat| (chat.chat_id, chat.is_pinned))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed(), [(12, true), (11, true), (10, false), (13, false)]);
+
+    // Another one is over those that were there, and one that is there stays
+    let pin = |chat_id, is_pinned| EngineUpdate::ChatPinned {
+        chat_id,
+        list,
+        is_pinned,
+    };
+    applier.apply(pin(13, true)).await.unwrap();
+    applier.apply(pin(11, true)).await.unwrap();
+    assert_eq!(listed(), [(13, true), (12, true), (11, true), (10, false)]);
+    // Without its pin a chat is where its message has it
+    applier.apply(pin(12, false)).await.unwrap();
+    applier.apply(pin(11, false)).await.unwrap();
+    assert_eq!(
+        listed(),
+        [(13, true), (11, false), (10, false), (12, false)]
+    );
+    let archive = EngineUpdate::ChatFolderMoved {
+        chat_id: 13,
+        list: TdChatList::Archive,
+    };
+    applier.apply(archive).await.unwrap();
+    applier.apply(news(10, 1_700_000_004)).await.unwrap();
+    assert_eq!(listed(), [(10, false), (11, false), (12, false)]);
+    assert!(!store.archived_chat_list()[0].is_pinned);
+}

@@ -14,6 +14,7 @@ use tgrs_core::model::{
 use tgrs_core::store::Store;
 
 use crate::db::{DbError, EngineDb, HistoryGap, MAX_CHANNEL_CHAT_ID, UpdateState};
+use crate::order;
 
 #[cfg(test)]
 mod tests;
@@ -691,19 +692,25 @@ impl UpdateApplier {
             } => {
                 let updated = {
                     let mut chats = self.store.chats();
+                    let others = chats.values().filter(|chat| chat.id != chat_id);
+                    let places = others.flat_map(|chat| &chat.positions);
+                    let first = order::pinned_over(places.filter(|p| p.list == list));
                     chats.get_mut(&chat_id).map(|chat| {
                         let mut positions = chat.positions.clone();
+                        let order = if is_pinned {
+                            first
+                        } else {
+                            order::unpinned(chat)
+                        };
                         if let Some(pos) = positions.iter_mut().find(|p| p.list == list) {
-                            pos.is_pinned = is_pinned;
-                            if is_pinned && pos.order < (1i64 << 40) {
-                                pos.order += 1i64 << 40;
-                            } else if !is_pinned && pos.order >= (1i64 << 40) {
-                                pos.order -= 1i64 << 40;
+                            // One that is pinned already stays where it is among the others
+                            if pos.is_pinned != is_pinned {
+                                (pos.order, pos.is_pinned) = (order, is_pinned);
                             }
                         } else {
                             positions.push(ChatPosition {
                                 list,
-                                order: if is_pinned { 1i64 << 40 } else { 1 },
+                                order,
                                 is_pinned,
                             });
                         }
@@ -722,7 +729,7 @@ impl UpdateApplier {
                     let mut chats = self.store.chats();
                     for (idx, &cid) in chat_ids.iter().enumerate() {
                         if let Some(chat) = chats.get_mut(&cid) {
-                            let rank = (1i64 << 40) + (chat_ids.len() - idx) as i64;
+                            let rank = order::pinned(chat_ids.len() - 1 - idx);
                             let mut positions = chat.positions.clone();
                             if let Some(pos) = positions.iter_mut().find(|p| p.list == list) {
                                 pos.is_pinned = true;
@@ -748,7 +755,6 @@ impl UpdateApplier {
                 let updated = {
                     let mut chats = self.store.chats();
                     chats.get_mut(&chat_id).map(|chat| {
-                        let base_order = chat.positions.iter().map(|p| p.order).max().unwrap_or(1);
                         let mut positions: Vec<ChatPosition> = chat
                             .positions
                             .iter()
@@ -757,7 +763,7 @@ impl UpdateApplier {
                             .collect();
                         positions.push(ChatPosition {
                             list,
-                            order: base_order,
+                            order: order::unpinned(chat),
                             is_pinned: false,
                         });
                         self.store.set_chat_positions(chat, positions);
@@ -930,6 +936,7 @@ impl UpdateApplier {
                 let me = self.store.me();
                 let is_incoming = message.sender_id() != me;
                 let msg_id = message.id();
+                let next_order = chat_order.unwrap_or_else(|| order::by_message(&message));
                 // The chat list, or a request of ours, may have brought it before
                 let is_known = !self
                     .db
@@ -951,9 +958,6 @@ impl UpdateApplier {
                                 chat.unread_count += 1;
                             }
                         }
-                        let next_order = chat_order.unwrap_or_else(|| {
-                            (i64::from(message.timestamp()) << 32) | (msg_id & 0xFFFF_FFFF)
-                        });
                         let mut positions = chat.positions.clone();
                         if let Some(pos) = positions
                             .iter_mut()

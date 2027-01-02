@@ -58,6 +58,7 @@ use tgrs_core::model::{
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
+use crate::order;
 use crate::updates::EngineUpdate;
 
 use super::{AuthChallenge, BoxFuture, FileChunk, LoadedProfile, MtprotoTransport};
@@ -1656,7 +1657,9 @@ impl MtprotoTransport for GrammersTransport {
             }
 
             let mut out_chats = Vec::with_capacity(dialogs.len());
-            for (idx, dlg) in dialogs.into_iter().enumerate() {
+            let is_pinned = |dlg: &_| matches!(dlg, tl::enums::Dialog::Dialog(d) if d.pinned);
+            let mut pinned = dialogs.iter().filter(|dlg| is_pinned(dlg)).count();
+            for dlg in dialogs {
                 if let tl::enums::Dialog::Dialog(d) = dlg {
                     let chat_id = peer_to_chat_id(&d.peer);
                     let (title, peer) = if let Some((t, p)) = chat_meta.get(&chat_id) {
@@ -1670,11 +1673,6 @@ impl MtprotoTransport for GrammersTransport {
                         )
                     };
                     let last_message = msg_by_key.get(&(chat_id, d.top_message)).cloned();
-                    let order = last_message
-                        .as_ref()
-                        .map_or((1_000_000 - idx as i64).max(1), |m| {
-                            i64::from(m.timestamp()).max(1)
-                        });
                     let is_muted = match d.notify_settings {
                         tl::enums::PeerNotifySettings::Settings(ref s) => is_muted(s),
                     };
@@ -1688,7 +1686,7 @@ impl MtprotoTransport for GrammersTransport {
                         Some(id) => TdChatList::Folder(id),
                         None => chat_list,
                     };
-                    out_chats.push(ChatRecord {
+                    let mut chat = ChatRecord {
                         id: chat_id,
                         title,
                         peer,
@@ -1696,11 +1694,7 @@ impl MtprotoTransport for GrammersTransport {
                         last_message,
                         positions: vec![ChatPosition {
                             list: actual_list,
-                            order: if d.pinned {
-                                (1i64 << 40) + (1_000_000 - idx as i64).max(1)
-                            } else {
-                                order
-                            },
+                            order: 0,
                             is_pinned: d.pinned,
                         }],
                         last_read_inbox_message_id: i64::from(d.read_inbox_max_id),
@@ -1714,7 +1708,14 @@ impl MtprotoTransport for GrammersTransport {
                         can_be_deleted_only_for_self: true,
                         can_be_deleted_for_all_users: matches!(peer, ChatPeerKind::Private { .. }),
                         draft,
-                    });
+                    };
+                    chat.positions[0].order = if d.pinned {
+                        pinned -= 1;
+                        order::pinned(pinned)
+                    } else {
+                        order::unpinned(&chat)
+                    };
+                    out_chats.push(chat);
                 }
             }
 

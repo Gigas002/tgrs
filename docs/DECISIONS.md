@@ -1273,3 +1273,12 @@ comes and goes is told by the session, not by a toolkit.
 **Cost**: playing stickers and GIFs that are in view takes, in milliseconds of one core per
 second (release without LTO, no window that is seen): Rune 48 to 220, GPUI 110 to 302, Xilem 166 to
 326, and 0 to 4 when nothing moves.
+
+## 2027-01-03 Where chats are in their list
+
+**Decision**: `tgrs-engine` numbers the places of chats as TDLib does (`order`): the time of the
+last message times 2^32, and for a pinned chat a time that no message has.
+**Why**: there were two ways before. A chat that came with the list had the seconds of its last
+message, one with a new message 2^32 times that, and a pinned one 2^40, so every new message went
+over the pinned chats, and after a start the chats of the last time over those of today.
+**Price**: a place that an older version saved is counted anew when it is read from the database.
