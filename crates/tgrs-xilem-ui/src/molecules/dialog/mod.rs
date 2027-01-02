@@ -1,7 +1,7 @@
 //! A box over everything else in the window, for something to choose or to answer.
 
 use xilem::{
-    AnyWidgetView, WidgetView,
+    AnyWidgetView, TextAlign, WidgetView,
     masonry::{
         kurbo::Size,
         layout::{Dim, Length, UnitPoint},
@@ -16,9 +16,11 @@ use xilem::{
 
 use crate::{
     atoms::{
-        label::{label, lettered},
+        label::{label, lettered, paragraph},
+        pressable::{Fill, pressable},
         scrolled::scrolled,
     },
+    icons::svg_icon,
     pointer_area::{AreaEvent, keep_clicks, pointer_area},
     tokens::Theme,
 };
@@ -80,6 +82,75 @@ pub fn dialog<State: 'static>(
         .dims((Length::px(size.width), Length::px(size.height)))
         .background_color(theme.palette.surface)
         .corner_radius(Length::px(RADIUS))
+}
+
+/// A question in a box: the `text` of it, `check` under that if there is something to choose,
+/// and `buttons`, the last of which says yes.
+pub fn question<State: 'static>(
+    text: &str,
+    check: Option<Any<State>>,
+    buttons: Vec<Any<State>>,
+    theme: Theme,
+) -> impl WidgetView<State> + use<State> {
+    /// How wide it is.
+    const WIDTH: f64 = 320.0;
+    /// Between the text and what is to be checked.
+    const GAP: f64 = 20.0;
+
+    let words = paragraph(
+        text,
+        theme.scaled(14.0, 22.0),
+        theme.palette.text_primary,
+        TextAlign::Start,
+    );
+    let words = flex_col((words, check))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::px(GAP))
+        .padding(Padding {
+            top: Length::px(22.0),
+            bottom: Length::px(8.0),
+            ..Padding::horizontal(Length::px(24.0))
+        });
+    let buttons = flex_row(buttons)
+        .main_axis_alignment(MainAxisAlignment::End)
+        .cross_axis_alignment(CrossAxisAlignment::Center)
+        .gap(Length::px(6.0))
+        .padding(Padding::horizontal(Length::px(10.0)))
+        .dims((Dim::Stretch, Length::px(BUTTONS)));
+    let all = flex_col((words, buttons))
+        .cross_axis_alignment(CrossAxisAlignment::Stretch)
+        .gap(Length::ZERO);
+    sized_box(all)
+        .dims((Length::px(WIDTH), Dim::MaxContent))
+        .background_color(theme.palette.surface)
+        .corner_radius(Length::px(RADIUS))
+}
+
+/// Something to check in a [`question`], with the SVG `mark` in it if it is.
+pub fn checkbox<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    label: &str,
+    mark: Option<&'static str>,
+    theme: Theme,
+    on_press: F,
+) -> impl WidgetView<State> + use<State, F> {
+    const SIZE: f64 = 22.0;
+
+    let palette = theme.palette;
+    let square = zstack((mark.map(|path| svg_icon(path, palette.accent_fg, 18.0)),))
+        .alignment(UnitPoint::CENTER)
+        .corner_radius(Length::px(3.0));
+    let square = match mark {
+        Some(_) => square.background_color(palette.accent).boxed(),
+        None => square.border(palette.dialog_check, Length::px(2.0)).boxed(),
+    };
+    let square = sized_box(square).dims((Length::px(SIZE), Length::px(SIZE)));
+    let face = theme.scaled(14.0, SIZE as f32);
+    let label = paragraph(label, face, palette.text_primary, TextAlign::Start);
+    let line = flex_row((square, label.flex(1.0)))
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .gap(Length::px(12.0))
+        .width(Dim::Stretch);
+    pressable(line, Fill::NONE, Some(on_press))
 }
 
 /// `dialog` in the middle of the window, over all of it, which is darker behind it; a press

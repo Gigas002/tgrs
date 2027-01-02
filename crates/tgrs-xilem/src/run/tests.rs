@@ -47,6 +47,24 @@ fn some_keys_choose_a_suggestion() {
 }
 
 #[test]
+fn a_question_has_keys_of_its_own() {
+    let none = ModifiersState::empty();
+    let does = |key| question_press(none, &Key::Named(key));
+    assert!(matches!(
+        does(NamedKey::Enter),
+        Some(Action::AnswerQuestion)
+    ));
+    assert!(matches!(does(NamedKey::Space), Some(Action::CheckQuestion)));
+    assert!(matches!(
+        does(NamedKey::Escape),
+        Some(Action::CloseQuestion)
+    ));
+    assert!(does(NamedKey::Tab).is_none());
+    let search = question_press(ModifiersState::CONTROL, &Key::Character("f".into()));
+    assert!(search.is_none());
+}
+
+#[test]
 fn every_key_a_shortcut_uses_is_known() {
     for (chord, _) in tgrs_app::session::shortcuts::shortcuts() {
         let key = chord.rsplit('-').next().unwrap();

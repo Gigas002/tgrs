@@ -92,7 +92,7 @@ fn caret(palette: &Palette) -> CaretColor {
 }
 
 /// The looks of the buttons, by class. A class with others in it goes after them.
-fn looks(theme: &Theme) -> [(&'static str, Look); 28] {
+fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
     let p = &theme.palette;
     let style = |control| theme.controls.get(control);
     let raised = [
@@ -158,7 +158,15 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 28] {
         ),
         (
             "button-quiet",
-            Look::new([15.0, 0.0], round).filled([clear, p.surface_elevated, p.surface_elevated]),
+            Look::new([15.0, 0.0], round).filled([clear, p.dialog_hover, p.dialog_hover]),
+        ),
+        (
+            "button-danger",
+            Look::new([15.0, 0.0], round).filled([
+                clear,
+                p.dialog_danger_hover,
+                p.dialog_danger_hover,
+            ]),
         ),
         ("select", Look::new([0.0; 2], 0.0)),
         (

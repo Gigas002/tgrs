@@ -50,7 +50,7 @@ use tgrs_gpui_ui::{
         spinner::{spinner_around, waiting},
         text_box::{Look, composer_state, text_box},
     },
-    molecules::menu,
+    molecules::{dialog, menu},
     tokens::{NightPalette, Size, text_font, text_line},
 };
 use tokio::sync::{
@@ -61,7 +61,7 @@ use tokio::sync::{
 use self::moving::Moving;
 use crate::{
     design,
-    screens::{across, context_menu::OpenMenu},
+    screens::{across, context_menu::OpenMenu, question::Asked},
 };
 
 /// The shortcut at this place in the session's list was pressed.
@@ -103,7 +103,8 @@ fn app_keys() -> impl Iterator<Item = KeyBinding> {
             ComposerKey::EditLast | ComposerKey::Paste => None,
             other => Some(KeyBinding::new(chord, FormatText(other), TEXT_BOX)),
         });
-    shortcuts.chain([link]).chain(format).chain(menu::keys())
+    let shortcuts = shortcuts.chain([link]).chain(format);
+    shortcuts.chain(menu::keys()).chain(dialog::keys())
 }
 
 /// What a click on something that does `action` does.
@@ -234,6 +235,8 @@ pub struct TelegramApp {
     pub(crate) inline_scroll: UniformListScrollHandle,
     pub(crate) timeline_list: ListState,
     pub(crate) menu: Option<OpenMenu>,
+    /// What is asked in a box over the window.
+    pub(crate) asked: Option<Asked>,
     /// Active drag splitter resize `(panel, side, start_x, start_width)`.
     pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
     minithumbnails: HashMap<String, Arc<Image>>,
@@ -406,6 +409,7 @@ impl TelegramApp {
             inline_scroll: UniformListScrollHandle::new(),
             timeline_list: ListState::new(0, ListAlignment::Bottom, px(300.)),
             menu: None,
+            asked: None,
             resizing: None,
             minithumbnails: HashMap::new(),
             window_title: String::new(),
@@ -845,7 +849,8 @@ impl TelegramApp {
     }
 
     fn run_shortcut(&mut self, run: &RunShortcut, cx: &mut Context<Self>) {
-        if let Some((_, action)) = shortcuts().into_iter().nth(run.0) {
+        let (chord, _) = shortcuts()[run.0];
+        if let Some(action) = self.session.shortcut(chord) {
             self.dispatch(action, cx);
         }
     }
@@ -865,6 +870,7 @@ impl Render for TelegramApp {
             };
             window.focus(&handle, cx);
         }
+        self.follow_question(window, cx);
         let ctrl_enter = self.session.send_with_ctrl_enter();
         if self.ctrl_enter_send != ctrl_enter {
             self.ctrl_enter_send = ctrl_enter;
@@ -920,6 +926,7 @@ impl Render for TelegramApp {
         let toasts = [ToastAt::Window, ToastAt::Middle]
             .map(|there| self.render_status_toast(there, viewport_width));
         let ctx_menu = self.render_context_menu(cx);
+        let question = self.render_question(cx);
         let early = !self.session.auth.is_ready() && self.settings.theme.sign_in.start_at_once;
         let (connection, corner) = if early {
             (None, self.render_connection_corner(cx))
@@ -996,6 +1003,7 @@ impl Render for TelegramApp {
             .children(modal)
             .children(toasts.into_iter().flatten())
             .children(ctx_menu)
+            .children(question)
     }
 }
 

@@ -600,7 +600,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
 - [ ] 35.10 Dots over spoilers stand still in GPUI and Xilem when the system asks for less motion.
 - [x] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
-- [ ] 35.12 A box over the window asks before something is deleted, left or pinned.
+- [x] 35.12 A box over the window asks before something is deleted, left or pinned.
 
 ### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)
 

@@ -161,9 +161,30 @@ pub fn dialog_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     theme: Theme,
     on_click: F,
 ) -> impl WidgetView<State> + use<State, F> {
-    let text = lettered(text, theme.scaled(14.0, 20.0).bold()).color(theme.palette.accent_text);
+    let look = ("button-quiet", theme.palette.accent_text);
+    sized_button(text, look, theme, on_click)
+}
+
+/// One of a box that destroys something.
+pub fn danger_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    text: &str,
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let look = ("button-danger", theme.palette.danger);
+    sized_button(text, look, theme, on_click)
+}
+
+/// A button of a box, of this class and with its text in this color.
+fn sized_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
+    text: &str,
+    (class, color): (&'static str, Color),
+    theme: Theme,
+    on_click: F,
+) -> impl WidgetView<State> + use<State, F> {
+    let text = lettered(text, theme.scaled(14.0, 20.0).bold()).color(color);
     button(text, on_click)
-        .with_class("button-quiet")
+        .with_class(class)
         .height(Length::px(34.0))
 }
 

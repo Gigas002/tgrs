@@ -1004,6 +1004,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     .children(app.modal_overlay(height))
     .children(app.picker())
     .children(app.context_menu())
+    .children(app.question())
     .children(toast.map(|(_, toast)| toast))
 }
 

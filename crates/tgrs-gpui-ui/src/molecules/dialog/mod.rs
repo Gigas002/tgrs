@@ -1,10 +1,13 @@
 //! A box over everything else in the window, for something to choose or to answer.
 
-use gpui::{AnyElement, App, Div, ElementId, SharedString, Stateful, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, Div, ElementId, KeyBinding, Rgba, Role, SharedString, Stateful, Toggled, div,
+    prelude::*, px,
+};
 use gpui_component::{button::Button, scroll::ScrollableElement};
 
 use crate::{
-    atoms::button::quiet_button,
+    atoms::button::{icon, quiet_button},
     tokens::{Lettered, NightPalette as P, Typeface},
 };
 
@@ -66,10 +69,131 @@ pub fn dialog(
         .child(buttons)
 }
 
+/// The key context of a [`question`], which has the focus.
+pub const QUESTION: &str = "Question";
+
+/// What a key does in a [`question`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, gpui::Action)]
+#[action(namespace = tgrs_question, no_json)]
+pub enum Answer {
+    /// Says yes.
+    Yes,
+    /// Checks what there is to check, or unchecks it.
+    Check,
+    /// Nothing: it would go to what is behind the box.
+    Nothing,
+}
+
+/// The keys of a question.
+pub fn keys() -> impl Iterator<Item = KeyBinding> {
+    const KEYS: [(&str, Answer); 4] = [
+        ("enter", Answer::Yes),
+        ("space", Answer::Check),
+        ("tab", Answer::Nothing),
+        ("shift-tab", Answer::Nothing),
+    ];
+    let bind = |(chord, answer)| KeyBinding::new(chord, answer, Some(QUESTION));
+    KEYS.into_iter().map(bind)
+}
+
+/// A question in a box: the `text` of it, `check` under that if there is something to choose,
+/// and `buttons`, the last of which says yes.
+pub fn question(
+    text: &str,
+    check: Option<Stateful<Div>>,
+    buttons: impl IntoIterator<Item = Button>,
+) -> Div {
+    /// How wide it is.
+    const WIDTH: f32 = 320.0;
+    /// Between the text and what is to be checked.
+    const GAP: f32 = 20.0;
+
+    let words = div()
+        .w_full()
+        .px(px(24.0))
+        .pt(px(22.0))
+        .pb(px(8.0))
+        .flex()
+        .flex_col()
+        .gap(px(GAP))
+        .face(Typeface::scaled(14.0, 22.0))
+        .text_color(P::text_primary())
+        .child(div().child(SharedString::from(text.to_owned())))
+        .children(check);
+    let buttons = div()
+        .w_full()
+        .h(px(BUTTONS))
+        .flex()
+        .items_center()
+        .justify_end()
+        .px(px(10.0))
+        .gap(px(6.0))
+        .children(buttons);
+    div()
+        .w(px(WIDTH))
+        .rounded(px(RADIUS))
+        .bg(P::surface())
+        .occlude()
+        .key_context(QUESTION)
+        .child(words)
+        .child(buttons)
+}
+
+/// Something to check in a [`question`], with the SVG `mark` in it if it is.
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    label: &str,
+    mark: Option<&'static str>,
+) -> Stateful<Div> {
+    const SIZE: f32 = 22.0;
+
+    let square = div()
+        .size(px(SIZE))
+        .flex_shrink_0()
+        .rounded(px(3.0))
+        .flex()
+        .items_center()
+        .justify_center();
+    let square = match mark {
+        Some(path) => square
+            .bg(P::accent())
+            .child(icon(path, 18.0, P::on_accent())),
+        None => square.border_2().border_color(P::dialog_check()),
+    };
+    let label = SharedString::from(label.to_owned());
+    let words = div().flex_1().min_w_0().child(label.clone());
+    div()
+        .id(id)
+        .role(Role::CheckBox)
+        .aria_label(label)
+        .aria_toggled(Toggled::from(mark.is_some()))
+        .w_full()
+        .flex()
+        .gap(px(12.0))
+        .cursor_pointer()
+        .child(square)
+        .child(words)
+}
+
 /// A button of a [`dialog`], and of a page where Telegram Desktop has the same one.
 pub fn dialog_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
+    sized(id, label, [P::accent_text(), P::dialog_hover()], cx)
+}
+
+/// A button of a [`question`] that destroys something.
+pub fn danger_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
+    sized(id, label, [P::danger(), P::dialog_danger_hover()], cx)
+}
+
+/// A button of a box, in these `colors`: of its label, and behind that under the pointer.
+fn sized(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colors: [Rgba; 2],
+    cx: &App,
+) -> Button {
     let font = Typeface::scaled(14.0, 20.0).bold();
-    quiet_button(id, label, font, px(15.0), cx).h(px(34.0))
+    quiet_button(id, label, font, colors, px(15.0), cx).h(px(34.0))
 }
 
 /// `dialog` in the middle of the window, over all of it, which is darker behind it.

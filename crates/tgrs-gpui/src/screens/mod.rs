@@ -9,6 +9,7 @@ pub mod composer;
 pub mod context_menu;
 pub mod main_menu;
 pub mod overlays;
+pub(crate) mod question;
 pub mod sidebar;
 
 use gpui::{Context, Div, MouseButton, Stateful, div, prelude::*, px};

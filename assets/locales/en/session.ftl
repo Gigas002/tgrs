@@ -466,3 +466,54 @@ bubble-message-number = Message #{ $id }
 bubble-story = Story
 bubble-replied-to-story = Replied to story
 bubble-forwarded-from = Forwarded from { $name }
+
+## question
+
+question-sure = Are you sure?
+question-continue = Continue
+question-no = Cancel
+question-no-undo = This action cannot be undone.
+question-delete =
+    { $count ->
+        [one] Do you want to delete this message?
+       *[other] Do you want to delete { $count } messages?
+    }
+question-delete-yes = Delete
+question-delete-for-other = Also delete for { $person }
+question-delete-for-everyone = Delete for everyone
+question-delete-hint-everyone =
+    { $count ->
+        [one] This will delete it for everyone in this chat.
+       *[other] This will delete them for everyone in this chat.
+    }
+question-delete-hint-me =
+    { $count ->
+        [one] This will delete it just for you.
+       *[other] This will delete them just for you.
+    }
+question-delete-hint-me-in-chat =
+    { $count ->
+        [one] This will delete it just for you, not for other participants of the chat.
+       *[other] This will delete them just for you, not for other participants of the chat.
+    }
+question-delete-contact = Are you sure you want to delete { $contact } from your contact list?
+question-pin = Would you like to pin this message?
+question-pin-in-group = Pin this message in the group?
+question-pin-for-other = Also pin for { $person }
+question-notify = Notify all members
+question-unpin = Would you like to unpin this message?
+question-clear = Are you sure you want to delete all message history with { $contact }?
+question-clear-group = Are you sure you want to delete all messages in "{ $group }"?
+question-clear-saved = Are you sure you want to delete all your saved messages?
+question-clear-hint-me = This will clear history just for you, not for other participants of the chat.
+question-leave-channel = Are you sure you want to leave this channel?
+question-leave-group = Are you sure you want to leave this group?
+question-leave-yes = Leave
+question-log-out = Are you sure you want to log out?
+question-terminate = Do you want to terminate this session?
+question-terminate-others = Are you sure you want to terminate all other sessions?
+question-terminate-yes = Terminate
+question-disconnect = Are you sure you want to disconnect all websites where you logged in with Telegram?
+question-disconnect-yes = Disconnect
+question-clear-cache = Do you want to clear the cache? What was in it is loaded again when it is needed.
+question-clear-cache-yes = Clear

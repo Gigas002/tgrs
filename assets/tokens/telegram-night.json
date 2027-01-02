@@ -252,6 +252,11 @@
       "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "behind the reactions over a menu ([menus] reactions)" },
       "moreBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind the arrow for more of them" },
       "more": { "$type": "color", "$value": "{color.text.secondary}", "$description": "that arrow" }
+    },
+    "dialog": {
+      "buttonHover": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a button of a box under the pointer" },
+      "dangerHover": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "one that destroys something" },
+      "check": { "$type": "color", "$value": "{color.text.secondary}", "$description": "around what can be checked in a box" }
     }
   },
   "dimension": {

@@ -1,5 +1,8 @@
 use gpui::{KeyContext, Keymap, Keystroke};
-use tgrs_gpui_ui::molecules::menu::{Key, MENU};
+use tgrs_gpui_ui::molecules::{
+    dialog::{Answer, QUESTION},
+    menu::{Key, MENU},
+};
 
 use super::{RunShortcut, app_keys};
 
@@ -18,4 +21,18 @@ fn escape_is_for_the_menu_that_is_open() {
     assert_eq!(done.as_any().downcast_ref::<Key>(), Some(&Key::Close));
     let elsewhere = action("escape", "Chat");
     assert!(elsewhere.as_any().is::<RunShortcut>());
+}
+
+#[test]
+fn a_question_takes_the_keys_of_a_button() {
+    for (chord, answer) in [
+        ("enter", Answer::Yes),
+        ("space", Answer::Check),
+        ("tab", Answer::Nothing),
+    ] {
+        let done = action(chord, QUESTION);
+        assert_eq!(done.as_any().downcast_ref::<Answer>(), Some(&answer));
+    }
+    // It closes what is open
+    assert!(action("escape", QUESTION).as_any().is::<RunShortcut>());
 }

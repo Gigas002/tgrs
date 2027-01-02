@@ -32,7 +32,7 @@ fn a_text_goes_on_with_what_is_picked() {
 #[test]
 fn the_keys_choose_only_while_there_is_something_to_choose() {
     let mut window = typing(":fir");
-    let suggests = |window: &Window| window.state.suggests.load(Ordering::Relaxed);
+    let suggests = |window: &Window| window.state.keys.suggestions.load(Ordering::Relaxed);
     assert!(suggests(&window));
     window.act(Action::AcceptAutocomplete(None));
     assert_eq!(window.state.session.composer.text, "🔥 ");

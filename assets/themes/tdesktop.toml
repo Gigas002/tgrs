@@ -43,6 +43,9 @@
 "cornerButton.border" = "#00000000"
 "cornerButton.hoverBg" = "#243446"    # historyToDownBgOver
 "cornerButton.icon" = "#adb4ba"       # historyToDownFg
+"dialog.buttonHover" = "#1d2a39"      # lightButtonBgOver
+"dialog.check" = "#4f6276"            # checkboxFg
+"dialog.dangerHover" = "#592a2a64"    # attentionButtonBgOver
 "drawer.border" = "#00000000"
 "field.cellActive" = "#6ab3f3"        # windowActiveTextFg
 "field.cellLine" = "#24303d"          # windowBgRipple
@@ -349,6 +352,7 @@ archive = "row"                       # Data::Folder
 main = "drawer"                       # Window::MainMenu
 mute = "together"                     # MuteMenu::FillMuteMenu
 reactions = "strip"                   # HistoryView::Reactions::AttachSelectorToMenu
+confirm = "box"                       # DeleteMessagesBox, PinMessageBox, Ui::MakeConfirmBox
 words = "telegram"                    # lang.strings: lng_context_, lng_profile_
 fitting = true                        # HistoryItem::hasDirectLink, suggestReport
 albums = "whole"                      # HistoryInner::forwardAsGroup, deleteAsGroup
@@ -356,7 +360,7 @@ albums = "whole"                      # HistoryInner::forwardAsGroup, deleteAsGr
 message = [
   "reply", "quote", "copy_selected", "edit", "pin",
   "show_in_folder", "save_media", "copy_image", "copy_filename", "copy_phone",
-  "copy_text", "copy_link", "forward", "delete_for_me", "delete_for_everyone", "report", "select",
+  "copy_text", "copy_link", "forward", "delete", "report", "select",
   "line", "seen_by",
 ]
 # Filler::fillContextMenuActions and fillHistoryActions

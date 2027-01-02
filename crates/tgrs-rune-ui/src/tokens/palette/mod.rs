@@ -393,6 +393,12 @@ palette! {
     reactions_more_bg = "reactionStrip.moreBg",
     /// That arrow.
     reactions_more = "reactionStrip.more",
+    /// A button of a box under the pointer.
+    dialog_hover = "dialog.buttonHover",
+    /// One that destroys something.
+    dialog_danger_hover = "dialog.dangerHover",
+    /// Around what can be checked in a box.
+    dialog_check = "dialog.check",
 }
 
 impl NightPalette {

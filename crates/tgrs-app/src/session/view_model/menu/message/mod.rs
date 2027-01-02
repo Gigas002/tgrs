@@ -187,6 +187,12 @@ impl Session {
                 let copy = op(MessageOp::CopyText(phone));
                 item(Some(Icon::Copy), t!("menu-copy-phone-number"), copy)
             }
+            // It asks first
+            MessageItem::Delete => item(
+                Some(Icon::Delete),
+                t!("question-delete-yes"),
+                op(MessageOp::DeletePrompt),
+            ),
             MessageItem::DeleteForMe => danger(
                 Some(Icon::Delete),
                 t!("menu-delete-for-me"),

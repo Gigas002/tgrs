@@ -52,6 +52,17 @@ pub fn shortcut(chord: &str) -> Option<Action> {
         .find_map(|(keys, action)| (keys == chord).then_some(action))
 }
 
+/// What `chord` does while something is asked in a box over the window: it says yes, checks what
+/// there is to check, or closes the box or tgrs. Every other key does nothing then.
+pub fn question_key(chord: &str) -> Option<Action> {
+    match chord {
+        "enter" => Some(Action::AnswerQuestion),
+        "space" => Some(Action::CheckQuestion),
+        "escape" => Some(Action::CloseQuestion),
+        _ => shortcut(chord).filter(|action| matches!(action, Action::Quit)),
+    }
+}
+
 /// The chord of `key` (a character, or a name such as `escape` or `pageup`) with the
 /// modifiers held, e.g. `ctrl-shift-up`.
 pub fn chord(ctrl: bool, alt: bool, shift: bool, key: &str) -> String {

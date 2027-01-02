@@ -32,6 +32,9 @@
 # "text.primary" = "#f5f5f5"                # windowFg / dialogsNameFg
 # "text.secondary" = "#7f91a4"              # dialogsTextFg
 # "text.caret" = "#00000000"                # the caret of a text box; if transparent, as the text in
+# "dialog.buttonHover" = "#232e3c"          # a button of a box under the pointer; surface.elevated unless set
+# "dialog.dangerHover" = "#232e3c"          # one that destroys something; surface.elevated unless set
+# "dialog.check" = "#7f91a4"                # around what can be checked in a box; text.secondary unless set
 #                                            # tgrs-rune and accent.text elsewhere
 # "text.placeholder" = "#7f91a4"            # in an empty text box; text.secondary unless set
 # "text.date" = "#8696a8"                   # dialogsDateFg
@@ -703,6 +706,9 @@
 # The reactions to choose from in the menu of a message: inside, over its entries, or strip, on
 # their own over the menu, with an arrow for more in place of an entry.
 # reactions = "inside"
+# What can't be undone, in Settings too: again (a second press does it) or box (a question over
+# the window, which asks for whom to delete or to pin as well).
+# confirm = "again"
 # What the entries say: own words, or those of telegram (Desktop).
 # words = "own"
 # Only entries that fit the message are in its menu: no link where messages have none, no file

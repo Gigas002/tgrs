@@ -236,18 +236,20 @@ pub fn wide_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx:
         .child(words(label, Typeface::scaled(14.0, 20.0).bold()))
 }
 
-/// A button saying `label` in `face`, with nothing around it until the pointer is over it.
+/// A button saying `label` in `face` and the first of `colors`, with nothing around it until the
+/// pointer is over it: then the second is behind it.
 pub(crate) fn quiet_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     face: Face,
+    [fg, hovered]: [Rgba; 2],
     padding: Pixels,
     cx: &App,
 ) -> Button {
     let look = Look {
-        fg: P::accent_text(),
+        fg,
         fill: clear(),
-        hovered: P::surface_elevated(),
+        hovered,
         padding: [padding, px(0.0)],
         radius: Size::radius(),
         style: Style::default(),

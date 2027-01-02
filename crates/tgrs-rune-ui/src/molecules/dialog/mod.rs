@@ -1,12 +1,13 @@
 //! A box over everything else in the window, for something to choose or to answer.
 
-use rune::{El, ScrollSpec, col, el, row};
+use rune::{Color, El, ScrollSpec, col, el, row};
 
 use crate::{
     atoms::{
         button::pressable,
-        label::{strong, strong_line},
+        label::{paragraph, strong, strong_line},
     },
+    icons::icon,
     tokens::{NightPalette as P, Size, Typeface},
 };
 
@@ -58,12 +59,69 @@ pub fn dialog(
         )
 }
 
+/// A question in a box: the `text` of it, `check` under that if there is something to choose,
+/// and `buttons`, the last of which says yes.
+pub fn question(
+    text: impl Into<String>,
+    check: Option<El>,
+    buttons: impl IntoIterator<Item = El>,
+) -> El {
+    /// How wide it is.
+    const WIDTH: f32 = 320.0;
+    /// Between the text and what is to be checked.
+    const GAP: f32 = 20.0;
+
+    let text = paragraph(text, Typeface::scaled(14.0, 22.0), P::text_primary());
+    let words = col().w_full().px(24.0).pt(22.0).pb(8.0).gap(GAP);
+    let buttons = row()
+        .w_full()
+        .h(BUTTONS)
+        .items_center()
+        .justify_end()
+        .px(10.0)
+        .gap(6.0)
+        .children(buttons);
+    col()
+        .w(WIDTH)
+        .radius(RADIUS)
+        .fill(P::surface())
+        .child(words.child(text).children(check))
+        .child(buttons)
+}
+
+/// Something to check in a [`question`], with the SVG `mark` in it if it is.
+pub fn checkbox(label: impl Into<String>, mark: Option<&'static str>) -> El {
+    const SIZE: f32 = 22.0;
+
+    let square = el().size(SIZE, SIZE).shrink_by(0.0).radius(3.0).center();
+    let square = match mark {
+        Some(path) => square
+            .fill(P::accent())
+            .child(icon(path, 18.0, P::on_accent())),
+        None => square.border(2.0, P::dialog_check()),
+    };
+    let label = paragraph(label, Typeface::scaled(14.0, SIZE), P::text_primary());
+    pressable(row().w_full().gap(12.0))
+        .child(square)
+        .child(label.shrink())
+}
+
 /// A button of a [`dialog`], and of a page where Telegram Desktop has the same one.
 pub fn dialog_button(label: impl Into<String>) -> El {
-    let label = strong(label, Typeface::scaled(14.0, 20.0), P::accent_text());
+    quiet(label, P::accent_text(), P::dialog_hover())
+}
+
+/// A button of a [`question`] that destroys something.
+pub fn danger_button(label: impl Into<String>) -> El {
+    quiet(label, P::danger(), P::dialog_danger_hover())
+}
+
+/// A button saying `label` in `color`, filled with `hovered` only under the pointer.
+fn quiet(label: impl Into<String>, color: Color, hovered: Color) -> El {
+    let label = strong(label, Typeface::scaled(14.0, 20.0), color);
     pressable(row().h(34.0).px(15.0).radius(Size::radius()).center())
-        .fill(P::surface_elevated().alpha(0.0))
-        .hover_fill(P::surface_elevated())
+        .fill(hovered.alpha(0.0))
+        .hover_fill(hovered)
         .child(label)
 }
 

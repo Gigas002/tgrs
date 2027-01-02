@@ -15,6 +15,7 @@ pub mod auth;
 pub mod composer;
 pub mod media;
 pub mod overlay;
+pub mod question;
 pub mod shortcuts;
 pub mod sidebar;
 #[cfg(test)]
@@ -45,6 +46,7 @@ use self::{
     composer::{ComposerState, PickerTab},
     media::MediaState,
     overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
+    question::{Ask, Question},
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
@@ -66,7 +68,7 @@ use crate::{
             SenderNames, Statuses,
         },
         chat_list::ChatList,
-        menus::{Albums, Menus},
+        menus::{Albums, Confirm, Menus},
         panels::{InfoProfile, Panel as ThemePanel},
         sign_in::SignIn,
         watch::Change,
@@ -467,6 +469,8 @@ pub enum MessageOp {
     Report,
     /// Delete it, for everyone too when `true`.
     Delete(bool),
+    /// Delete it, and ask for whom.
+    DeletePrompt,
     /// Inspect members who read this outgoing message.
     #[cfg(feature = "timed-ttl")]
     SeenBy,
@@ -864,6 +868,12 @@ pub enum Action {
     CloseOverlay,
     /// `Esc`: close the innermost open thing.
     Dismiss,
+    /// Check the box in the open question, or uncheck it.
+    CheckQuestion,
+    /// Say yes to the open question.
+    AnswerQuestion,
+    /// Say no to it.
+    CloseQuestion,
     /// The overlay's text box changed.
     SetOverlayInput(String),
     /// Submit the overlay's text box.
@@ -981,6 +991,9 @@ pub struct Session {
     hidden_pins: HashMap<i64, i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
+    /// What is asked in a box over the window, which takes everything somebody does until it is
+    /// answered.
+    pub question: Option<Question>,
     /// Locally stashed drafts for quick recall (`Ctrl+S`).
     #[cfg(feature = "scheduled-messages")]
     pub stashed: Vec<tgrs_core::model::StashedMessage>,
@@ -1055,6 +1068,7 @@ impl Session {
             pending_replace_media: None,
             hidden_pins: HashMap::new(),
             armed: None,
+            question: None,
             #[cfg(feature = "scheduled-messages")]
             stashed: Vec::new(),
             #[cfg(feature = "bot-keyboards")]
@@ -1250,7 +1264,10 @@ impl Session {
                 if armed.as_ref() == Some(&key) {
                     return self.update(*action);
                 }
-                self.armed = Some(key);
+                match self.config.menus.confirm {
+                    Confirm::Again => self.armed = Some(key),
+                    Confirm::Box => self.ask(Ask::Do(action)),
+                }
             }
             Action::Command(cmd) => {
                 // The link was picked
@@ -1693,6 +1710,10 @@ impl Session {
             Action::DeleteSelected(revoke) => {
                 let chat_id = self.open_chat_id();
                 let message_ids = self.timeline.selected_ids();
+                if self.config.menus.confirm == Confirm::Box {
+                    self.ask_to_delete(message_ids);
+                    return fx;
+                }
                 self.timeline.selected.clear();
                 if chat_id != 0 && !message_ids.is_empty() {
                     fx.send(BackendCommand::DeleteMessages {
@@ -1961,6 +1982,13 @@ impl Session {
             }
             Action::Open(open) => self.open(open, &mut fx),
             Action::CloseOverlay => self.overlay = Overlay::None,
+            Action::CheckQuestion => {
+                if let Some(question) = &mut self.question {
+                    question.checked = !question.checked;
+                }
+            }
+            Action::AnswerQuestion => self.answer(&mut fx),
+            Action::CloseQuestion => self.question = None,
             Action::Dismiss => self.dismiss(&mut fx),
             Action::SetOverlayInput(text) => {
                 self.overlay.set_input(text);
@@ -2181,6 +2209,7 @@ impl Session {
             BackendEvent::LoggedOut => {
                 self.overlay = Overlay::None;
                 self.menu = None;
+                self.question = None;
                 self.auth = AuthState::new(self.config.sign_in);
                 self.timeline.clear_for_chat_switch();
                 self.sidebar = SidebarState::default();
@@ -3287,6 +3316,21 @@ impl Session {
                 }
                 None => self.set_status(t!("notice-not-a-reply"), true),
             },
+            MessageOp::TogglePin | MessageOp::PinPrompt
+                if chat_id != 0 && self.config.menus.confirm == Confirm::Box =>
+            {
+                self.ask(if msg.is_some_and(|m| m.is_pinned()) {
+                    Ask::Unpin {
+                        chat_id,
+                        message_id,
+                    }
+                } else {
+                    Ask::Pin {
+                        chat_id,
+                        message_id,
+                    }
+                });
+            }
             MessageOp::TogglePin => {
                 if chat_id != 0 {
                     let pinned = msg.is_some_and(|m| m.is_pinned());
@@ -3404,6 +3448,7 @@ impl Session {
                     });
                 }
             }
+            MessageOp::DeletePrompt => self.ask_to_delete(self.meant(message_id)),
             #[cfg(feature = "timed-ttl")]
             MessageOp::SeenBy => {
                 if chat_id != 0 {
@@ -3743,7 +3788,7 @@ impl Session {
 
     fn dismiss(&mut self, fx: &mut Effects) {
         self.pending_replace_media = None;
-        if self.menu.take().is_some() {
+        if self.question.take().is_some() || self.menu.take().is_some() {
         } else if self.auth.country_picker_open {
             self.update_into(Action::ToggleAuthCountryPicker, fx);
         } else if !self.overlay.is_none() {

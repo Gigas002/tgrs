@@ -9,6 +9,7 @@ mod composer;
 mod context_menu;
 mod main_menu;
 mod overlays;
+pub(crate) mod question;
 mod sidebar;
 
 pub(crate) use sidebar::Beside;

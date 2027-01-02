@@ -17,6 +17,8 @@ pub struct Menus {
     pub mute: Mute,
     /// Where the reactions to choose from are in the menu of a message.
     pub reactions: Reactions,
+    /// How what can't be undone is asked about, in Settings too.
+    pub confirm: Confirm,
     /// What the entries say.
     pub words: Words,
     /// Only entries that fit the message are in its menu: none that can't work with it, or has
@@ -40,6 +42,7 @@ impl Default for Menus {
             main: Main::default(),
             mute: Mute::default(),
             reactions: Reactions::default(),
+            confirm: Confirm::default(),
             words: Words::default(),
             fitting: false,
             albums: Albums::default(),
@@ -91,6 +94,18 @@ pub enum Reactions {
 const REACTIONS: [(&str, Reactions); 2] =
     [("inside", Reactions::Inside), ("strip", Reactions::Strip)];
 
+/// How what can't be undone is asked about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Confirm {
+    /// It is to be pressed again.
+    #[default]
+    Again,
+    /// In a box over the window.
+    Box,
+}
+
+const CONFIRMS: [(&str, Confirm); 2] = [("again", Confirm::Again), ("box", Confirm::Box)];
+
 /// What the entries of the menus say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Words {
@@ -126,6 +141,10 @@ impl Menus {
                 "reactions" => {
                     let reactions = reader.choice(&entry, value, &REACTIONS);
                     self.reactions = reactions.unwrap_or(self.reactions);
+                }
+                "confirm" => {
+                    let confirm = reader.choice(&entry, value, &CONFIRMS);
+                    self.confirm = confirm.unwrap_or(self.confirm);
                 }
                 "words" => {
                     self.words = reader.choice(&entry, value, &WORDS).unwrap_or(self.words);

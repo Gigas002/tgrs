@@ -9,6 +9,7 @@ mod fields;
 mod main_menu;
 pub mod overlays;
 mod qr;
+mod question;
 pub mod sidebar;
 
 use tgrs_app::{
@@ -267,8 +268,12 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let menu = context_menu::context_menu(state);
     let main_menu = main_menu::main_menu(state);
     let picker = overlays::picker::picker(state);
+    let question = question::question_box(state);
     let layered = zstack((
-        win_behind, main_col, win_above, countries, picker, modal, main_menu, menu, toast, middle,
+        (win_behind, main_col, win_above),
+        (countries, picker, modal, main_menu, menu),
+        question,
+        (toast, middle),
     ));
     let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
     let ui = focus_scope(sized);

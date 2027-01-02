@@ -80,7 +80,7 @@ fn main() -> ExitCode {
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
     let (fonts, for_text) = std::sync::mpsc::channel();
     let state = AppState::new(settings, store, (commands, events), pressed, themes, fonts);
-    let suggests = Arc::clone(&state.suggests);
+    let keys = Arc::clone(&state.keys);
     let seen = Arc::clone(&state.seen);
     // Those of the window count from the first change on
     let properties = default_properties(state.theme);
@@ -98,7 +98,7 @@ fn main() -> ExitCode {
         )
     });
 
-    let ran = run::run(app, properties, for_text, (suggests, seen), shortcuts);
+    let ran = run::run(app, properties, for_text, (keys, seen), shortcuts);
     thread.stop();
     if let Err(e) = ran {
         eprintln!("tgrs-xilem: {e}");

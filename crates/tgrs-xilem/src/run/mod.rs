@@ -3,16 +3,12 @@
 //! letter of `Ctrl+F`. Files dropped on the window are taken here too (winit tells of them
 //! on X11 only).
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-    mpsc::Receiver,
-};
+use std::sync::{Arc, atomic::Ordering, mpsc::Receiver};
 
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use tgrs_app::session::{
     Action,
-    shortcuts::{ComposerKey, also_for_text, chord, composer_key, shortcut},
+    shortcuts::{ComposerKey, also_for_text, chord, composer_key, question_key, shortcut},
 };
 use tokio::sync::mpsc::UnboundedSender;
 use xilem::{
@@ -30,7 +26,7 @@ use xilem::{
 
 use crate::{
     emoji::Renderer,
-    state::{KeyPress, Seen},
+    state::{KeyPress, KeysFor, Seen},
 };
 
 /// Runs `app` until its window closes, with text in the last `fonts` it got, sending what the
@@ -39,7 +35,7 @@ pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
     default_properties: DefaultProperties,
     fonts: Receiver<FontContext>,
-    (suggests, seen): (Arc<AtomicBool>, Arc<Seen>),
+    (keys, seen): (Arc<KeysFor>, Arc<Seen>),
     shortcuts: UnboundedSender<KeyPress>,
 ) -> Result<(), EventLoopError>
 where
@@ -61,7 +57,8 @@ where
         driver: Box::new(driver),
         fonts,
         modifiers: ModifiersState::empty(),
-        suggests,
+        keys,
+        held: None,
         seen,
         shortcuts,
         dropped: Vec::new(),
@@ -76,8 +73,10 @@ struct Main {
     /// The fonts to draw text with from now on.
     fonts: Receiver<FontContext>,
     modifiers: ModifiersState,
-    /// Some keys choose what the composer's text goes on with.
-    suggests: Arc<AtomicBool>,
+    /// What the keys are for besides the widget with the focus.
+    keys: Arc<KeysFor>,
+    /// The key that a question took, until it is up again.
+    held: Option<Key>,
     /// What the app looks at of the window.
     seen: Arc<Seen>,
     shortcuts: UnboundedSender<KeyPress>,
@@ -99,7 +98,26 @@ impl Main {
     }
 
     /// Runs the shortcut `event` is, if any; whether Masonry shouldn't see it.
-    fn take_shortcut(&self, event: &KeyEvent) -> bool {
+    fn take_shortcut(&mut self, event: &KeyEvent) -> bool {
+        // A button is pressed when the key is up, and one can have the focus then
+        if event.state == ElementState::Released
+            && self
+                .held
+                .take_if(|held| *held == event.logical_key)
+                .is_some()
+        {
+            return true;
+        }
+        if self.keys.question.load(Ordering::Relaxed) {
+            if event.state == ElementState::Pressed {
+                self.held = Some(event.logical_key.clone());
+                let does = question_press(self.modifiers, &event.logical_key);
+                if let Some(action) = does.filter(|_| !event.repeat) {
+                    let _ = self.shortcuts.send(KeyPress::Shortcut(action));
+                }
+            }
+            return true;
+        }
         if self.modifiers.control_key()
             && !self.modifiers.alt_key()
             && !self.modifiers.shift_key()
@@ -113,7 +131,8 @@ impl Main {
         let Some(chord) = pressed(self.modifiers, &event.logical_key) else {
             return false;
         };
-        let chooses = suggestion_key(&chord).filter(|_| self.suggests.load(Ordering::Relaxed));
+        let chooses =
+            suggestion_key(&chord).filter(|_| self.keys.suggestions.load(Ordering::Relaxed));
         if let Some(action) = chooses {
             if event.state == ElementState::Pressed {
                 let _ = self.shortcuts.send(KeyPress::Shortcut(action));
@@ -149,6 +168,15 @@ fn suggestion_key(chord: &str) -> Option<Action> {
         "tab" => Action::AcceptAutocomplete(None),
         _ => return None,
     })
+}
+
+/// What `key` does with the `modifiers` held while something is asked.
+fn question_press(modifiers: ModifiersState, key: &Key) -> Option<Action> {
+    match key {
+        Key::Named(NamedKey::Enter) => question_key("enter"),
+        Key::Named(NamedKey::Space) => question_key("space"),
+        key => question_key(&pressed(modifiers, key)?),
+    }
 }
 
 /// The chord of `key` with the `modifiers` held; none for a key no shortcut uses.
