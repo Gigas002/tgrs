@@ -135,6 +135,35 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
 }
 
 #[test]
+fn a_cancelled_download_starts_from_nothing() {
+    let store = Store::default();
+    let media = Media {
+        file: MediaFile {
+            id: 7,
+            size: 1000,
+            ..MediaFile::default()
+        },
+        ..Media::default()
+    };
+    let half = FileProgress {
+        file_id: 7,
+        downloaded_size: 500,
+        size: 1000,
+        expected_size: 1000,
+        local_path: String::new(),
+        is_downloading_completed: false,
+    };
+    // A paused one goes on from where it was
+    for (stopped, left) in [(TransferState::Paused, 500), (TransferState::Cancelled, 0)] {
+        store.start_transfer(&media, TransferPurpose::Save);
+        store.apply_file_progress(&half);
+        store.set_transfer_state(7, stopped);
+        store.start_transfer(&media, TransferPurpose::Save);
+        assert_eq!(store.transfer(7).unwrap().downloaded, left);
+    }
+}
+
+#[test]
 fn ordered_chat_eq_is_consistent_with_ord() {
     // Regression: `OrderedChat` derived `Eq` on `position.is_pinned` while `Ord` ignored it,
     // violating `BTreeSet`'s `a.cmp(b) == Equal <=> a == b` contract.

@@ -880,6 +880,13 @@ impl Store {
         let transfer = transfers
             .entry(media.file.id)
             .or_insert_with(|| Transfer::new(media.clone(), purpose, started));
+        if matches!(
+            transfer.state,
+            TransferState::Cancelled | TransferState::Done
+        ) {
+            // Nothing of it was kept, or it was removed since
+            transfer.downloaded = 0;
+        }
         transfer.purpose = purpose;
         transfer.state = TransferState::Downloading;
         transfer.started = started;
