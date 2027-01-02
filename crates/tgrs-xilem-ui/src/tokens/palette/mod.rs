@@ -270,6 +270,20 @@ palette! {
     answer_ripple = "ripple.answerButton",
     /// That in a round button over the messages.
     corner_ripple = "ripple.cornerButton",
+    /// The bar at the top of a window with a frame of its own.
+    title = "windowTitle.bg",
+    /// That while another window is used.
+    title_inactive = "windowTitle.inactiveBg",
+    /// Its buttons.
+    title_icon = "windowTitle.icon",
+    /// One under the pointer.
+    title_icon_hover = "windowTitle.hoverIcon",
+    /// Behind it.
+    title_hover = "windowTitle.hoverBg",
+    /// That to close the window under the pointer.
+    title_close_icon = "windowTitle.closeIcon",
+    /// Behind it.
+    title_close = "windowTitle.closeBg",
     /// The button that sends.
     send = "composer.send",
     /// What a message says in the line over the text being written, and in that of pinned ones.

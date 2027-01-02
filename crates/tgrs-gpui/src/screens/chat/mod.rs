@@ -349,6 +349,7 @@ impl TelegramApp {
             .children(lines)
             .children(corner_buttons);
 
+        let [at_left, at_right] = self.corners;
         div()
             .flex_1()
             .h_full()
@@ -356,6 +357,8 @@ impl TelegramApp {
             .flex()
             .flex_col()
             .bg(NightPalette::bg())
+            .rounded_bl(at_left)
+            .rounded_br(at_right)
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {

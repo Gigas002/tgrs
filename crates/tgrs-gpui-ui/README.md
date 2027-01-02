@@ -14,4 +14,4 @@ popovers, tabs and scrollbars.
     `text_box/`
   - `molecules/`: `beside/`, `bot_buttons/`, `bubble/`, `cells/`, `corner_button/`, `cover/`, `dialog/`,
     `file/`, `floating/`, `menu/`, `option_row/`, `pages/`, `photo/`, `profile/`, `reaction_strip/`,
-    `row/`, `selection/`, `sliding/`, `steps/`, `strip/`
+    `row/`, `selection/`, `sliding/`, `steps/`, `strip/`, `title_bar/`

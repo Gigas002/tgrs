@@ -10,7 +10,7 @@ mod screens;
 use std::{process::ExitCode, sync::Arc};
 
 use clap::Parser;
-use rune::{App, AppSpec, Waker};
+use rune::{App, AppSpec, Titlebar, Waker};
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
     session::SystemClock,
@@ -33,7 +33,13 @@ fn window(
 ) -> App<TelegramApp> {
     let gui = &app.settings.gui;
     let size = (gui.window_width as f32, gui.window_height as f32);
-    AppSpec {
+    let theme = &app.settings.theme;
+    // Rune asks the desktop for one or the other once, when it opens the window
+    let own_frame = theme.window.is_framed_here().then(|| {
+        let height = theme.tokens.size("windowTitle.height");
+        Titlebar::new(height).own_frame(true).controls(false)
+    });
+    let window = AppSpec {
         setup,
         poll: Some(poll),
         fonts,
@@ -41,7 +47,11 @@ fn window(
     }
     .with_state(app)
     .app_id("tgrs-rune")
-    .on_key_capture(keys::take)
+    .on_key_capture(keys::take);
+    match own_frame {
+        Some(titlebar) => window.titlebar(titlebar),
+        None => window,
+    }
 }
 
 fn main() -> ExitCode {

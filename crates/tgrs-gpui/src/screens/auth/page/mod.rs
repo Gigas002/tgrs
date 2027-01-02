@@ -140,11 +140,14 @@ impl TelegramApp {
             let place = div().absolute().top(px(11.0)).left(px(11.0));
             place.child(back)
         });
+        let [left, right] = self.corners;
         div()
             .w_full()
             .flex()
             .flex_col()
             .bg(P::surface())
+            .rounded_bl(left)
+            .rounded_br(right)
             .child(
                 div()
                     .id("auth-page")

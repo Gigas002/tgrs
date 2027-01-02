@@ -3,9 +3,11 @@
 //! letter of `Ctrl+F`. Files dropped on the window are taken here too (winit tells of them
 //! on X11 only).
 
+mod driver;
+
 use std::sync::{Arc, atomic::Ordering, mpsc::Receiver};
 
-use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
+use masonry_winit::app::{MasonryState, MasonryUserEvent, WindowId as MasonryWindowId};
 use tgrs_app::session::{
     Action,
     shortcuts::{ComposerKey, also_for_text, chord, composer_key, question_key, shortcut},
@@ -24,15 +26,17 @@ use xilem::{
     },
 };
 
+use self::driver::{Driver, Look};
 use crate::{
     emoji::Renderer,
     state::{KeyPress, KeysFor, Seen},
 };
 
-/// Runs `app` until its window closes, with text in the last `fonts` it got, sending what the
+/// Runs `app` until its `window` closes, with text in the last `fonts` it got, sending what the
 /// shortcuts pressed do to `shortcuts`.
 pub fn run<State, Logic, Windows>(
     app: Xilem<State, Logic>,
+    window: MasonryWindowId,
     default_properties: DefaultProperties,
     fonts: Receiver<FontContext>,
     (keys, seen): (Arc<KeysFor>, Arc<Seen>),
@@ -54,7 +58,8 @@ where
             windows,
             default_properties,
         ),
-        driver: Box::new(driver),
+        driver: Driver::new(Box::new(driver), shortcuts.clone()),
+        window,
         fonts,
         modifiers: ModifiersState::empty(),
         keys,
@@ -69,7 +74,8 @@ where
 /// What the event loop calls.
 struct Main {
     masonry: MasonryState,
-    driver: Box<dyn AppDriver>,
+    driver: Driver,
+    window: MasonryWindowId,
     /// The fonts to draw text with from now on.
     fonts: Receiver<FontContext>,
     modifiers: ModifiersState,
@@ -203,7 +209,7 @@ fn pressed(modifiers: ModifiersState, key: &Key) -> Option<String> {
 
 impl ApplicationHandler<MasonryUserEvent> for Main {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        self.masonry.handle_resumed(event_loop, &mut *self.driver);
+        self.masonry.handle_resumed(event_loop, &mut self.driver);
         self.take_fonts();
     }
 
@@ -219,20 +225,30 @@ impl ApplicationHandler<MasonryUserEvent> for Main {
             WindowEvent::KeyboardInput { event, .. } if self.take_shortcut(event) => return,
             _ => {}
         }
+        let look = match &event {
+            WindowEvent::Resized(_) | WindowEvent::Focused(_) => Some(Look::Whole),
+            WindowEvent::RedrawRequested => Some(Look::Frame),
+            _ => None,
+        };
         self.masonry
-            .handle_window_event(event_loop, id, event, &mut *self.driver);
+            .handle_window_event(event_loop, id, event, &mut self.driver);
+        if let Some(look) = look {
+            let look = MasonryUserEvent::AsyncAction(self.window, Box::new(look));
+            self.masonry
+                .handle_user_event(event_loop, look, &mut self.driver);
+        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: MasonryUserEvent) {
         self.masonry
-            .handle_user_event(event_loop, event, &mut *self.driver);
+            .handle_user_event(event_loop, event, &mut self.driver);
         // A theme may have come with it
         self.take_fonts();
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         self.masonry
-            .handle_new_events(event_loop, cause, &mut *self.driver);
+            .handle_new_events(event_loop, cause, &mut self.driver);
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {

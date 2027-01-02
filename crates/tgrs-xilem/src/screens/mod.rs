@@ -11,6 +11,7 @@ pub mod overlays;
 mod qr;
 mod question;
 pub mod sidebar;
+mod window;
 
 use tgrs_app::{
     session::{
@@ -275,7 +276,7 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         (toast, middle),
     ));
     let sized = resize_observer(|state: &mut AppState, size| state.size = size, layered);
-    let ui = focus_scope(sized);
+    let ui = focus_scope(window::framed(sized, state));
     xilem::core::fork(ui, backend_task)
 }
 

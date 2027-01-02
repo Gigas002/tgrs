@@ -10,6 +10,8 @@ use super::{Control, NightPalette as P};
 
 /// Corners of menus and popovers.
 const RADIUS_LARGE: f32 = 10.0;
+/// Corners of a window without a frame by the system, as in Telegram Desktop.
+const WINDOW_RADIUS: f32 = 6.0;
 
 thread_local! {
     /// GPUI draws on one thread.
@@ -55,6 +57,7 @@ pub fn install_theme(
         // Of menus and popovers; the atoms set their own
         theme.radius = menu.radius.unwrap_or(px(RADIUS_LARGE));
         theme.radius_lg = theme.radius;
+        theme.window_radius = px(WINDOW_RADIUS);
         theme.scrollbar_mode = ScrollbarMode::Scrolling;
 
         let caret = Some(P::caret()).filter(|caret| caret.a > 0.0);
@@ -63,6 +66,7 @@ pub fn install_theme(
             (&mut c.background, P::bg()),
             (&mut c.foreground, P::text_primary()),
             (&mut c.border, P::separator()),
+            (&mut c.window_border, P::title()),
             (&mut c.input, P::surface_elevated()),
             (&mut c.ring, P::accent()),
             (&mut c.caret, caret.unwrap_or_else(P::accent_text)),

@@ -396,7 +396,7 @@ impl TelegramApp {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let ready = self.session.auth.is_ready();
-        let window_height = window.viewport_size().height;
+        let window_height = self.room(window).height;
         let card = match height(Size::drawer_height(), top, window_height, ready) {
             Height::Always(height) => card.h(height),
             Height::AtMost(height) => card.max_h(height),

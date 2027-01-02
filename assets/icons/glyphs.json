@@ -119,5 +119,9 @@
   "unread": "✓✓",
   "username": "🔗",
   "video": "▶",
-  "voice": "🎤"
+  "voice": "🎤",
+  "window_close": "✗",
+  "window_maximize": "▫",
+  "window_minimize": "_",
+  "window_restore": "❐"
 }

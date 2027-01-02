@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, Context, Div, MouseButton, Role, deferred, div,
+    Animation, AnimationExt, AnyElement, Context, Div, MouseButton, Pixels, Role, deferred, div,
     prelude::*, px, quadratic,
 };
 use tgrs_app::{
@@ -49,8 +49,13 @@ fn slowing(time: f32) -> f32 {
 }
 
 impl TelegramApp {
-    /// The main menu over the window, if the theme has it there and it is open.
-    pub(crate) fn render_main_menu(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    /// The main menu over the window, if the theme has it there and it is open; `corner` is the
+    /// round one of the window at its left and bottom.
+    pub(crate) fn render_main_menu(
+        &self,
+        corner: Pixels,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
         let vm = self.session.main_menu_vm()?;
         let small = || Typeface::scaled(13.0, 18.0);
         let place = |words: Div, top| {
@@ -124,6 +129,7 @@ impl TelegramApp {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .bg(P::surface())
+            .rounded_bl(corner)
             .flex()
             .flex_col()
             .child(cover)

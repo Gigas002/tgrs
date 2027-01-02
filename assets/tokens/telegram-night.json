@@ -182,6 +182,15 @@
       "answerButton": { "$type": "color", "$value": "{color.ripple.botButton}", "$description": "that in a button to answer a bot with" },
       "cornerButton": { "$type": "color", "$value": "{color.ripple.plain}", "$description": "that in a round button over the messages" }
     },
+    "windowTitle": {
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "the bar at the top of the window ([window] frame = \"own\")" },
+      "inactiveBg": { "$type": "color", "$value": "{color.windowTitle.bg}", "$description": "that while another window is used" },
+      "icon": { "$type": "color", "$value": "{color.text.secondary}", "$description": "its buttons" },
+      "hoverIcon": { "$type": "color", "$value": "{color.text.primary}", "$description": "one under the pointer" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "behind it" },
+      "closeIcon": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "that to close the window under the pointer" },
+      "closeBg": { "$type": "color", "$value": "{color.accent.danger}", "$description": "behind it" }
+    },
     "composer": {
       "send": { "$type": "color", "$value": "{color.text.accent}", "$description": "the button that sends" }
     },
@@ -418,6 +427,10 @@
       "countUp": { "$type": "dimension", "$value": "5px", "$description": "how far how many are unread stands out over it" },
       "countHeight": { "$type": "dimension", "$value": "22px", "$description": "how high that is with [chat] corner_buttons = \"icons\"" },
       "countTextSize": { "$type": "dimension", "$value": "13px", "$description": "its text there" }
+    },
+    "windowTitle": {
+      "height": { "$type": "dimension", "$value": "24px", "$description": "the bar at the top of the window ([window] frame = \"own\")" },
+      "buttonWidth": { "$type": "dimension", "$value": "36px", "$description": "one of its buttons" }
     },
     "iconButton": {
       "ripple": { "$type": "dimension", "$value": "0px", "$description": "the circle a press fills in a button with an icon alone ([motion] press = \"ripple\"); 0 for all of the button" }

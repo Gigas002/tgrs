@@ -17,6 +17,7 @@ pub mod reader;
 pub mod sign_in;
 pub mod sounds;
 pub mod watch;
+pub mod window;
 
 use std::{
     path::{Path, PathBuf},
@@ -44,6 +45,7 @@ use qr::QrCodes;
 use reader::Reader;
 use sign_in::SignIn;
 use sounds::Sounds;
+use window::Window;
 
 #[cfg(test)]
 mod tests;
@@ -55,7 +57,7 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 18] = [
+const SECTIONS: [&str; 19] = [
     "palette",
     "colors",
     "sizes",
@@ -66,6 +68,7 @@ const SECTIONS: [&str; 18] = [
     "forms",
     "qr",
     "motion",
+    "window",
     "background",
     "decorations",
     "sounds",
@@ -119,6 +122,8 @@ pub struct Theme {
     pub qr: QrCodes,
     /// What moves.
     pub motion: Motion,
+    /// The window itself.
+    pub window: Window,
     /// Behind the messages.
     pub background: Background,
     /// Click-through static or animated overlays behind or over panes (`[[decorations]]`).
@@ -184,6 +189,7 @@ impl Default for Theme {
             forms: Forms::default(),
             qr: QrCodes::default(),
             motion: Motion::default(),
+            window: Window::default(),
             background: Background {
                 image: None,
                 fit: Fit::Cover,
@@ -282,6 +288,9 @@ pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>
     }
     for fields in section(&mut reader, "motion") {
         theme.motion.read(&mut reader, fields);
+    }
+    for fields in section(&mut reader, "window") {
+        theme.window.read(&mut reader, fields);
     }
     for fields in section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);

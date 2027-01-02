@@ -181,6 +181,7 @@ fn the_example_shows_every_default() {
     assert_eq!(theme.forms, night.forms);
     assert_eq!(theme.qr, night.qr);
     assert_eq!(theme.motion, night.motion);
+    assert_eq!(theme.window, night.window);
     assert_eq!(theme.menus, night.menus);
     assert_eq!(theme.panels, night.panels);
     // Every token is there, with its value
@@ -192,7 +193,7 @@ fn the_example_shows_every_default() {
         }
     }
     let count = |section: &str| file[section].as_table().unwrap().len();
-    assert_eq!((count("colors"), count("sizes")), (199, 206));
+    assert_eq!((count("colors"), count("sizes")), (206, 208));
     for name in [
         "fonts",
         "chat_list",
@@ -200,6 +201,7 @@ fn the_example_shows_every_default() {
         "forms",
         "qr",
         "motion",
+        "window",
         "menus",
         "panels",
     ] {

@@ -83,12 +83,14 @@ fn main() -> ExitCode {
     let backend = (commands, events);
     let clock = Arc::new(SystemClock);
     let state = AppState::new(settings, store, backend, pressed, themes, fonts, clock);
+    let window_id = state.window;
     let keys = Arc::clone(&state.keys);
     let seen = Arc::clone(&state.seen);
     // Those of the window count from the first change on
     let properties = default_properties(state.theme);
     let app = Xilem::new(state, move |state: &mut AppState| {
         let title = state.session.window_title();
+        let framed_here = state.settings.theme.window.is_framed_here();
         std::iter::once(
             window(state.window, title, app_logic(state))
                 .with_base_color(state.theme.palette.bg)
@@ -96,12 +98,21 @@ fn main() -> ExitCode {
                 .with_options(|options| {
                     options
                         .with_initial_inner_size(size)
+                        .with_decorations(!framed_here)
+                        .with_transparent(state.rounds)
                         .on_close(|state: &mut AppState| state.running = false)
                 }),
         )
     });
 
-    let ran = run::run(app, properties, for_text, (keys, seen), shortcuts);
+    let ran = run::run(
+        app,
+        window_id,
+        properties,
+        for_text,
+        (keys, seen),
+        shortcuts,
+    );
     thread.stop();
     if let Err(e) = ran {
         eprintln!("tgrs-xilem: {e}");

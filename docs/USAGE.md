@@ -331,6 +331,10 @@ password; without a network it goes on as soon as there is one. `[sign_in]`, `[f
 move; Settings is grouped into categories with back navigation; and right-clicking the Send
 button offers **Send without sound**.
 
+The desktop draws the frame of their window. With `[window] frame = "own"`, a part of
+`base = "tdesktop"`, tgrs draws it as Telegram Desktop does: drag the bar at the top to move the
+window, click it twice to maximize, and drag the edges to size it.
+
 `Ctrl` and a click on a message select it, as **Select** in its menu does. While messages are
 selected, a click on another one, also on its text or its picture, selects that as well or takes
 it back, an album as a whole; `Ctrl+C` copies their texts, and `Esc` ends it.

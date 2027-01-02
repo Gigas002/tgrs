@@ -23,6 +23,7 @@ use tgrs_gpui_ui::icons::Icons;
 use crate::{
     app::{TelegramApp, bind_app_keys},
     cli::{Cli, Command},
+    screens::window::{decorations, titlebar},
 };
 
 fn main() -> ExitCode {
@@ -85,6 +86,8 @@ fn main() -> ExitCode {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: Some("tgrs-gpui".into()),
+                    titlebar: Some(titlebar(&settings.theme)),
+                    window_decorations: Some(decorations(&settings.theme)),
                     ..Default::default()
                 },
                 move |window, cx| {

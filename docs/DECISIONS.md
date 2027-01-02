@@ -1333,3 +1333,30 @@ Each design system has an atom for it, `ripple`, for none of the three has one:
 
 **Left out**: links, emoji and reactions to choose from, pictures and files have no wave.
 Telegram Desktop's have none either, or it wasn't found in its sources.
+
+## 2027-01-03 The frame of the window
+
+**Decision**: `[window] frame = "own"` lets the three GUIs draw the bar at the top of the window,
+as Telegram Desktop does (`Ui::Platform::DefaultTitleWidget`): 24 pixels high, with buttons to
+minimize, maximize and close at its right, and another color while another window is used. It is
+part of `base = "tdesktop"`; by default the desktop draws the frame, as before. An entry of the
+theme and no Cargo feature, for the theme alone says what tgrs looks like.
+
+- **Who decides**: on Linux the program can only ask. A desktop that draws the frame all the same
+  (a tiled window in Sway) leaves no bar by tgrs, and there never are two. macOS keeps its own
+  frame, as Telegram Desktop does there.
+- **Rune** takes it when the window opens, so a change of the theme needs a new start. It draws
+  corners of 10 points and no shadow.
+- **GPUI** changes it at once, but on Windows with a new start. The shadow, the line around the
+  window and the edges to size it by are gpui-component's. GPUI clips only to rectangles, so the
+  panels at the bottom have round corners of their own. Where the desktop leaves the frame to
+  the programs (GNOME), the bar is there in any case, for the window had none before.
+- **Xilem** changes it at once. winit has no shadows, so there is none, and the edges to size it by
+  are 5 pixels inside of the window. The corners are round, 6 pixels as in Telegram Desktop, if
+  the theme had that when the window opened: only then may it be transparent. Masonry tells its
+  widgets nothing of the window, so the event loop asks winit after each change and sends that
+  to the app.
+
+**Left different**: the buttons are always at the right, where Telegram Desktop follows the
+desktop's settings, and their drawings are tgrs's own. Tried in Sway
+and COSMIC on Wayland, and not on GNOME, X11 or Windows.

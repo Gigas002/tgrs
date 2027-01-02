@@ -86,6 +86,7 @@ impl TelegramApp {
         let panels =
             self.session
                 .adaptive_panels_at(&self.settings.theme.panels, side, viewport_width);
+        let [left, right] = self.corners;
         let mut drawn = Vec::new();
         for panel in panels {
             let width = self.session.panel_width(&self.settings.theme.panels, panel);
@@ -95,8 +96,15 @@ impl TelegramApp {
                     .min_w_0()
                     .h_full()
                     .bg(NightPalette::surface())
+                    .rounded_br(right)
             } else {
                 beside(width, side)
+            };
+            // The first is at the edge of the window
+            let place = match side {
+                Side::Left if drawn.is_empty() => place.rounded_bl(left),
+                Side::Right if drawn.is_empty() => place.rounded_br(right),
+                _ => place,
             };
             let scale = window.scale_factor();
             let rendered = match panel {

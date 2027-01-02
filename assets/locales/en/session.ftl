@@ -519,3 +519,9 @@ question-disconnect = Are you sure you want to disconnect all websites where you
 question-disconnect-yes = Disconnect
 question-clear-cache = Do you want to clear the cache? What was in it is loaded again when it is needed.
 question-clear-cache-yes = Clear
+
+## The buttons of the window, where tgrs draws its frame
+window-minimize = Minimize
+window-maximize = Maximize
+window-restore = Restore
+window-close = Close

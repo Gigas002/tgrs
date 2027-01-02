@@ -4,8 +4,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, Bounds, Context, Div, FocusHandle, MouseButton, MouseDownEvent, Pixels,
-    Point, Stateful, Window, anchored, canvas, deferred, div, point, prelude::*, px,
+    Anchor, AnyElement, Bounds, Context, Div, Edges, FocusHandle, MouseButton, MouseDownEvent,
+    Pixels, Point, Stateful, Window, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 use tgrs_app::session::{
     Action, Menu,
@@ -21,6 +21,7 @@ use tgrs_gpui_ui::molecules::{
 };
 use tgrs_i18n::t;
 
+use super::window::beside_shadows;
 use crate::app::TelegramApp;
 
 /// Between a menu and what it is at.
@@ -131,7 +132,11 @@ impl TelegramApp {
         }
     }
 
-    pub(crate) fn render_context_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_context_menu(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let vm = self.session.menu_vm()?;
         let open = self.menu.as_ref()?;
         let walk = open.walk;
@@ -145,7 +150,7 @@ impl TelegramApp {
                 shown.into_any_element()
             });
             let submenu = menu("submenu", entries).child(watch(&open.beside));
-            Some(beside_entry(open.entries.get(at)?.get(), submenu))
+            Some(beside_entry(open.entries.get(at)?.get(), submenu, window))
         });
         let strip = vm.more_reactions.as_ref().map(|more| {
             let reactions = vm.reactions.iter().enumerate();
@@ -193,11 +198,17 @@ impl TelegramApp {
                     this.choose(Action::CloseMenu, window, cx);
                 }
             }));
+        let (shadows, margin) = beside_shadows(px(MARGIN), window);
         let place = anchored()
             .anchor(Anchor::TopLeft)
             .attach(open.at, Anchor::BottomLeft)
-            .offset(point(-corner.x, px(GAP) - corner.y))
-            .snap_to_window_with_margin(px(MARGIN));
+            .offset(point(-corner.x - shadows.left, px(GAP) - corner.y))
+            .snap_to_window_with_margin(Edges {
+                left: margin,
+                right: margin,
+                ..Edges::all(px(MARGIN))
+            });
+        let shown = div().pl(shadows.left).pr(shadows.right).child(shown);
         let both = div().child(place.child(shown)).children(submenu);
         Some(deferred(both).priority(3).into_any_element())
     }
@@ -240,11 +251,18 @@ impl TelegramApp {
 }
 
 /// `submenu` beside its entry, on the side where there is space.
-fn beside_entry(entry: Bounds<Pixels>, submenu: Stateful<Div>) -> AnyElement {
+fn beside_entry(entry: Bounds<Pixels>, submenu: Stateful<Div>, window: &Window) -> AnyElement {
+    let (shadows, margin) = beside_shadows(px(MARGIN), window);
     let place = anchored()
         .anchor(Anchor::TopLeft)
         .attach(entry, Anchor::TopRight)
-        .snap_to_window_with_margin(px(MARGIN));
+        .offset(point(px(0.0), -shadows.top))
+        .snap_to_window_with_margin(Edges {
+            top: margin,
+            bottom: margin,
+            ..Edges::all(px(MARGIN))
+        });
+    let submenu = div().pt(shadows.top).pb(shadows.bottom).child(submenu);
     // Over the menu, where there is little of it
     deferred(place.child(submenu))
         .priority(4)

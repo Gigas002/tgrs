@@ -413,6 +413,10 @@ sizes! {
     check_bottom = "check.marginBottom",
     /// Beside the user's own messages for it, the least there is.
     check_room = "check.room",
+    /// The bar at the top of a window with a frame of its own.
+    title_bar = "windowTitle.height",
+    /// One of its buttons.
+    title_button = "windowTitle.buttonWidth",
     /// A button for the selected messages.
     selection_height = "selectionBar.height",
     /// Between those, and at the sides of all of them.

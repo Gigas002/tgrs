@@ -11,6 +11,7 @@ pub mod main_menu;
 pub mod overlays;
 pub(crate) mod question;
 pub mod sidebar;
+pub(crate) mod window;
 
 use gpui::{Context, Div, MouseButton, Stateful, div, prelude::*, px};
 use tgrs_app::{

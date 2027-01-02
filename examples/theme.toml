@@ -181,6 +181,13 @@
 # "ripple.botButton" = "#ffffff14"          # that in a button of a bot under its message
 # "ripple.answerButton" = "#ffffff14"       # that in a button to answer a bot with; ripple.botButton unless set
 # "ripple.cornerButton" = "#2d3b4d"         # that in a round button over the messages; ripple.plain unless set
+# "windowTitle.bg" = "#17212b"              # the bar at the top of the window ([window] frame = "own"); surface.window unless set
+# "windowTitle.inactiveBg" = "#17212b"      # that while another window is used; windowTitle.bg unless set
+# "windowTitle.icon" = "#7f91a4"            # its buttons; text.secondary unless set
+# "windowTitle.hoverIcon" = "#f5f5f5"       # one under the pointer; text.primary unless set
+# "windowTitle.hoverBg" = "#2d3b4d"         # behind it; surface.elevatedHover unless set
+# "windowTitle.closeIcon" = "#ffffff"       # that to close the window under the pointer; text.onAccent unless set
+# "windowTitle.closeBg" = "#ec3942"         # behind it; accent.danger unless set
 # "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
 # "menu.icon" = "#00000000"                 # the icons in a menu; as the text if transparent
 # "reactionStrip.bg" = "#17212b"            # behind the reactions over a menu ([menus] reactions); surface.window unless set
@@ -325,6 +332,8 @@
 # "cornerButton.countUp" = 5      # how far how many are unread stands out over it
 # "cornerButton.countHeight" = 22 # how high that is with [chat] corner_buttons = "icons"
 # "cornerButton.countTextSize" = 13 # its text there
+# "windowTitle.height" = 24       # the bar at the top of the window ([window] frame = "own")
+# "windowTitle.buttonWidth" = 36  # one of its buttons
 # "iconButton.ripple" = 0         # the circle a press fills in a button with an icon alone ([motion] press = "ripple"); 0 for all of the button
 # "check.size" = 20               # the circle at the right of the messages while some are selected
 # "check.lineWidth" = 2           # the line around it
@@ -493,7 +502,8 @@
 # more_large, move_down, move_up, music, mute_for, night, online, palette, paste, pause, photo,
 # pin, pin_filled, pinned_list, play, profile, qr_code, question, quote, read, replace, reply,
 # reply_filled, report, return, saved, schedule, search, search_light, select, send, settings,
-# star, stash, storage, submenu, timer, topics, unpin, unread, username, video, voice.
+# star, stash, storage, submenu, timer, topics, unpin, unread, username, video, voice,
+# window_close, window_maximize, window_minimize, window_restore.
 # [icons]
 # Each thing in a menu has an icon of its own; without it some share one, such as the pin for
 # saved messages.
@@ -729,6 +739,13 @@
 # What a press does in a button or a line: plain (nothing more than the pointer over it does)
 # or ripple (a wave of another color goes from there over all of it).
 # press = "plain"
+
+# The window itself.
+# [window]
+# What is around it: system (the title bar and the edges of the desktop, as of other programs) or
+# own (a bar with buttons by tgrs; a desktop that insists keeps its own, and so does macOS).
+# tgrs-rune, and tgrs-gpui on Windows, heed a change when they are started again.
+# frame = "system"
 
 # What is in the menus.
 # [menus]

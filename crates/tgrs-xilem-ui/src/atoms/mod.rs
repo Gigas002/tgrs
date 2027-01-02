@@ -32,6 +32,9 @@ pub mod switch;
 pub mod tab;
 pub mod text_box;
 pub mod unread_bar;
+pub mod window_corners;
+pub mod window_edges;
+pub mod window_part;
 
 pub use avatar::avatar;
 pub use badge::badge;

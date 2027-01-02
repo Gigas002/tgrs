@@ -23,6 +23,7 @@ pub mod profile;
 pub mod selection;
 pub mod steps;
 pub mod strip;
+pub mod title_bar;
 
 pub use action_row::action_row;
 pub use chat_row::{ChatRow, chat_row};

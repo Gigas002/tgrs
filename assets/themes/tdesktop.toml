@@ -130,6 +130,13 @@
 "toast.text" = "#ffffff"              # toastFg
 "unreadBar.bg" = "#182433"            # historyUnreadBarBg
 "unreadBar.text" = "#ffffff"          # historyUnreadBarFg
+"windowTitle.bg" = "#242f3d"          # titleBgActive
+"windowTitle.closeBg" = "#e92539"     # titleButtonCloseBgActiveOver
+"windowTitle.closeIcon" = "#ffffff"   # titleButtonCloseFgActiveOver
+"windowTitle.hoverBg" = "#2c3847"     # titleButtonBgActiveOver
+"windowTitle.hoverIcon" = "#e0e0e0"   # titleButtonFgActiveOver
+"windowTitle.icon" = "#576673"        # titleButtonFgActive
+"windowTitle.inactiveBg" = "#1f2936"  # titleBg
 
 [sizes]
 "avatar.letters" = 0.394              # fsize of 33 (ui/empty_userpic.cpp)
@@ -441,3 +448,6 @@ spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.
 notices = "fade"                      # defaultToast (widgets.style)
 chat = "slide"                        # TopBarWidget, CornerButtons, Message::draw
 press = "ripple"                      # Ui::RippleAnimation
+
+[window]
+frame = "own"                         # Ui::Platform::DefaultWindowHelper

@@ -40,7 +40,7 @@ impl TelegramApp {
     ) -> Div {
         let vm = self.session.auth_vm();
         self.set_auth_secret(vm.secret, window, cx);
-        let size = window.viewport_size();
+        let size = self.room(window);
         let turned = self.turned(window);
         let settings = self.settings_button(&vm, cx);
         let screen = match self.settings.theme.sign_in.layout {

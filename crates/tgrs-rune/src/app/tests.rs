@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use rune::ImageCache;
+use rune::{ChromeInsets, ImageCache, Shell};
 use tgrs_app::{
     bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, OwnFile},
     session::{Action, Input},
@@ -866,4 +866,52 @@ fn decorations_render_and_stay_click_through() {
     // Clearing the theme evicts decorations cleanly.
     app.theme_is("");
     assert!(app.runtime.state.decorations.is_empty());
+}
+
+/// The app in a window whose frame the desktop leaves to it.
+fn framed(title: &str) -> DemoApp {
+    let mut app = DemoApp::in_chat(title);
+    let mut own = ChromeInsets::default();
+    own.height = Size::title_bar();
+    app.runtime.set_chrome_insets(own);
+    app.settle();
+    app
+}
+
+#[test]
+fn the_window_has_a_bar_over_everything_if_the_frame_is_tgrs_s() {
+    let app = DemoApp::in_chat("Alice");
+    app.hides("Minimize");
+    let before = app.rect_of("chat-pane");
+    let app = framed("Alice");
+    let bar = app.rect_of("window-title");
+    assert_eq!(bar, [0.0, 0.0, 1100.0, 24.0]);
+    assert_eq!(app.rect("Close"), [1100.0 - 36.0, 0.0, 36.0, 24.0]);
+    assert!(app.place("Minimize").0 < app.place("Maximize").0);
+    let [x, y, w, h] = app.rect_of("chat-pane");
+    assert_eq!([x, y - 24.0, w, h + 24.0], before);
+}
+
+#[test]
+fn the_bar_fills_the_screen_and_closes_the_window_whatever_is_open() {
+    let mut app = framed("Alice");
+    app.right_click("Hey! Testing the new GPUI frontend for tgrs?");
+    app.shows(&["Reply"]);
+    app.click("Maximize");
+    assert!(app.runtime.take_toggle_maximized());
+    app.runtime.set_maximized(true);
+    app.settle();
+    app.hides("Maximize");
+    app.click("Restore");
+    assert!(app.runtime.take_toggle_maximized());
+    app.click("Close");
+    assert_eq!(app.runtime.take_shell_request(), Some(Shell::Close));
+}
+
+#[test]
+fn there_is_no_bar_over_the_whole_screen() {
+    let mut app = framed("Alice");
+    app.runtime.set_full_screen(true);
+    app.settle();
+    app.hides("Minimize");
 }

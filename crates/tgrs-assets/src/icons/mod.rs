@@ -290,6 +290,14 @@ icons! {
     Video = "video",
     /// A voice message.
     Voice = "voice",
+    /// Closes the window.
+    WindowClose = "window_close",
+    /// Lets the window fill the screen.
+    WindowMaximize = "window_maximize",
+    /// Puts the window away.
+    WindowMinimize = "window_minimize",
+    /// Gives the window back the size it had.
+    WindowRestore = "window_restore",
 }
 
 impl Icon {

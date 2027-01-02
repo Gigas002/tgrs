@@ -106,6 +106,32 @@ pub enum KeyPress {
     CtrlK,
     /// `Ctrl+Enter`: sends when `[app] send_with_ctrl_enter` is enabled.
     CtrlEnter,
+    /// No key: the window is like this now.
+    Window(WindowLook),
+}
+
+/// How the window is, which the desktop has a say in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowLook {
+    /// Somebody works in it.
+    pub active: bool,
+    /// It is as large as the screen, with a frame.
+    pub maximized: bool,
+    /// It is all of the screen.
+    pub full_screen: bool,
+    /// The desktop draws the frame.
+    pub decorated: bool,
+}
+
+impl Default for WindowLook {
+    fn default() -> Self {
+        Self {
+            active: true,
+            maximized: false,
+            full_screen: false,
+            decorated: false,
+        }
+    }
 }
 
 /// What the app asks of its backend task.
@@ -195,7 +221,11 @@ pub struct AppState {
     pub session: Session,
     /// The window.
     pub window: WindowId,
-    /// The size of what is drawn in it.
+    /// How it is.
+    pub window_look: WindowLook,
+    /// It was opened as one that may be transparent, as only then its corners can be round.
+    pub rounds: bool,
+    /// The size of what is drawn in it, without the bar at its top.
     pub size: Size,
     /// How wide the chat is.
     pub chat_width: f64,
@@ -294,12 +324,15 @@ impl AppState {
         let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
         let session = Session::new(store, config, clock);
         let size = Size::new(settings.gui.window_width, settings.gui.window_height);
+        let rounds = settings.theme.window.is_framed_here();
         let state = Self {
             settings,
             theme: look.theme,
             properties: look.properties,
             session,
             window: WindowId::next(),
+            window_look: WindowLook::default(),
+            rounds,
             size,
             chat_width: 0.0,
             panel_was: 0.0,
@@ -581,6 +614,7 @@ impl AppState {
                     self.dispatch(Action::SendComposer);
                 }
             }
+            XEvent::Shortcut(KeyPress::Window(look)) => self.window_look = look,
             XEvent::Theme(change) => self.follow_theme(change),
             XEvent::LessMotion(less) => self.theme.motion.still = less,
             XEvent::Tick => {
@@ -589,6 +623,13 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// Whether the bar at the top of the window is tgrs's. That is up to the desktop, which the
+    /// theme only asks for it.
+    pub fn has_title(&self) -> bool {
+        let look = self.window_look;
+        self.settings.theme.window.is_framed_here() && !look.decorated && !look.full_screen
     }
 
     /// The window is about to be drawn: stops what moved and isn't seen any more, and lets the

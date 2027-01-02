@@ -50,7 +50,10 @@ use tgrs_rune_ui::{
         spinner::{spinner_around, waiting},
         text_box::{Look, composer, text_box, underlined},
     },
-    molecules::pages::Turn,
+    molecules::{
+        pages::Turn,
+        title_bar::{title_bar, title_button},
+    },
     tokens::{Motion, NightPalette, Size},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -976,13 +979,44 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// The whole app.
+/// The bar at the top of the window, if it has a frame by tgrs. Whether it has is up to the
+/// desktop, which the theme only asks for it when the window opens.
+fn window_bar(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> Option<El> {
+    if cx.chrome_insets().height <= 0.0 || cx.is_full_screen() {
+        return None;
+    }
+    cx.titlebar_height(Size::title_bar());
+    let button = |icon: Icon, label: &str| title_button(icon.path(), label, false);
+    let minimize = button(Icon::WindowMinimize, t!("window-minimize"))
+        .on_press(|_: &mut TelegramApp, tx: &mut Tx| tx.minimize());
+    let maximize = if cx.is_maximized() {
+        button(Icon::WindowRestore, t!("window-restore"))
+    } else {
+        button(Icon::WindowMaximize, t!("window-maximize"))
+    };
+    let maximize = maximize.on_press(|_: &mut TelegramApp, tx: &mut Tx| tx.toggle_maximized());
+    let close = title_button(Icon::WindowClose.path(), t!("window-close"), true)
+        .on_press(|_: &mut TelegramApp, tx: &mut Tx| tx.close_window());
+    Some(title_bar(app.active, [minimize, maximize, close]))
+}
+
+/// The window: the bar at its top, if that is tgrs's, and the whole app.
 pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
+    let (width, height) = cx.window_size();
+    let Some(bar) = window_bar(app, cx) else {
+        return content(app, cx, (width, height));
+    };
+    let room = (width, (height - Size::title_bar()).max(0.0));
+    let content = content(app, cx, room).h(room.1).key("window");
+    col().w_full().h_full().child(bar).child(content)
+}
+
+/// The whole app, in this much space.
+fn content(app: &TelegramApp, cx: &mut Cx<TelegramApp>, (width, height): (f32, f32)) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
     app.still.set(cx.is_reduced_motion());
     Motion::keep_still(cx.is_reduced_motion());
-    let (width, height) = cx.window_size();
     let mut toast = app.status_toast(width);
     let over_messages = toast.take_if(|(at, _)| *at == ToastAt::Messages);
     let main = if app.session.auth.is_ready() {

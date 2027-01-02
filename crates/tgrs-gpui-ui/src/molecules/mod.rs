@@ -20,3 +20,4 @@ pub mod selection;
 pub mod sliding;
 pub mod steps;
 pub mod strip;
+pub mod title_bar;

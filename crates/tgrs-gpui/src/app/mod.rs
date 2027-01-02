@@ -17,8 +17,8 @@ use std::{
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat,
-    ImageSource, KeyBinding, ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful,
-    UniformListScrollHandle, Window, div, img, prelude::*, px,
+    ImageSource, KeyBinding, ListAlignment, ListState, ObjectFit, Pixels, RenderImage, Role,
+    Stateful, UniformListScrollHandle, Window, div, img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
 use gpui_component::input::{InputEvent, InputState, TextareaState};
@@ -55,7 +55,7 @@ use tgrs_gpui_ui::{
         text_box::{Look, composer_state, text_box},
         tint::Tints,
     },
-    molecules::{dialog, menu},
+    molecules::{dialog, menu, title_bar::inner_corners},
     tokens::{NightPalette, Size, text_font, text_line},
 };
 use tokio::sync::{
@@ -68,6 +68,7 @@ use crate::{
     design,
     screens::{
         across, auth::turning::Turning, chat::Reacting, context_menu::OpenMenu, question::Asked,
+        window::decorations,
     },
 };
 
@@ -261,6 +262,13 @@ pub struct TelegramApp {
     pub(crate) reactions: Reacting,
     /// The pages of signing in that turn.
     pub(crate) turning: Option<Turning>,
+    /// That Windows was told at the start to leave the top of the window to tgrs.
+    pub(crate) hides_title: bool,
+    /// Whether the bar at the top is held, which moves the window once the pointer moves.
+    pub(crate) title_held: bool,
+    /// The round corners of the window at the left and the right of its bottom, for the panels
+    /// that are there.
+    pub(crate) corners: [Pixels; 2],
 }
 
 impl Focusable for TelegramApp {
@@ -404,6 +412,7 @@ impl TelegramApp {
         .detach();
 
         let logo = drawn_logo(&settings.theme, cx);
+        let hides_title = cfg!(windows) && settings.theme.window.is_framed_here();
         let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
         let session = Session::new(store, config, Arc::new(SystemClock));
         Self {
@@ -438,6 +447,9 @@ impl TelegramApp {
             sliding: Sliding::default(),
             reactions: Reacting::default(),
             turning: None,
+            hides_title,
+            title_held: false,
+            corners: [px(0.0); 2],
         }
     }
 
@@ -454,6 +466,9 @@ impl TelegramApp {
                 .chain(theme.decorations.iter().map(|dec| &dec.image))
             {
                 picture::forget(path, cx);
+            }
+            if self.settings.theme.window != theme.window {
+                window.request_decorations(decorations(&theme));
             }
             let sounds_changed = self.settings.theme.sounds != theme.sounds;
             self.settings.theme = *theme;
@@ -931,18 +946,40 @@ impl Render for TelegramApp {
                 .update(cx, |state, cx| state.set_submit_on_enter(!ctrl_enter, cx));
         }
         self.see_what_moves(window, cx);
-        self.follow_notice(f32::from(window.viewport_size().width), window, cx);
+        let room = self.room(window);
+        let viewport_width = f32::from(room.width);
+        self.follow_notice(viewport_width, window, cx);
         let title = self.session.window_title();
         if self.window_title != title {
             window.set_window_title(&title);
             self.window_title = title;
         }
 
-        let viewport_width = f32::from(window.viewport_size().width);
-        let main_body = if self.session.auth.is_ready() {
+        let status = self.render_status();
+        let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
+            Side::Top => (status, None),
+            _ => (None, status),
+        };
+        let ready = self.session.auth.is_ready();
+        let scale = window.scale_factor();
+        let chats_bottom = ready.then(|| self.render_chats_bar(Side::Bottom, scale, cx));
+        let chats_bottom = chats_bottom.flatten();
+        let corners = inner_corners(window, cx);
+        self.corners = if under.is_some() || chats_bottom.is_some() {
+            [px(0.0); 2]
+        } else {
+            [corners.bottom_left, corners.bottom_right]
+        };
+        let main_body = if ready {
             let left = self.render_beside(Side::Left, viewport_width, window, cx);
             let right = self.render_beside(Side::Right, viewport_width, window, cx);
-            let taken: gpui::Pixels = left.iter().chain(&right).map(|beside| beside.width).sum();
+            // The chat is only at the edges where no panel is
+            for (corner, panels) in self.corners.iter_mut().zip([&left, &right]) {
+                if !panels.is_empty() {
+                    *corner = px(0.0);
+                }
+            }
+            let taken: Pixels = left.iter().chain(&right).map(|beside| beside.width).sum();
             let width = (viewport_width - f32::from(taken)).max(200.0);
             let chat = self
                 .session
@@ -950,9 +987,7 @@ impl Render for TelegramApp {
                 .then(|| self.render_chat_pane(viewport_width, width, window, cx));
             let mut lines = self.lines_beside(Side::Left, viewport_width, &left);
             lines.extend(self.lines_beside(Side::Right, viewport_width, &right));
-            let scale = window.scale_factor();
             let chats_top = self.render_chats_bar(Side::Top, scale, cx);
-            let chats_bottom = self.render_chats_bar(Side::Bottom, scale, cx);
             let main_row = div()
                 .relative()
                 .flex_1()
@@ -973,12 +1008,12 @@ impl Render for TelegramApp {
         } else {
             self.render_auth_screen(window, cx)
         };
-        let countries = self.country_box(window.viewport_size().height, window, cx);
-        let main_menu = self.render_main_menu(cx);
+        let countries = self.country_box(room.height, window, cx);
+        let main_menu = self.render_main_menu(corners.bottom_left, cx);
         let modal = self.render_modal_overlay(window, cx);
         let toasts =
             [ToastAt::Window, ToastAt::Middle].map(|there| self.render_status_toast(there));
-        let ctx_menu = self.render_context_menu(cx);
+        let ctx_menu = self.render_context_menu(window, cx);
         let question = self.render_question(cx);
         let early = !self.session.auth.is_ready() && self.settings.theme.sign_in.start_at_once;
         let (connection, corner) = if early {
@@ -986,18 +1021,15 @@ impl Render for TelegramApp {
         } else {
             (self.render_connection_banner(), None)
         };
-        let status = self.render_status();
-        let (over, under) = match self.settings.theme.panels.get(Panel::Status).side {
-            Side::Top => (status, None),
-            _ => (None, status),
-        };
         let font_family = cx.theme().font_family.clone();
 
-        let scale = window.scale_factor();
-        div()
+        let title = self.render_title(window, cx);
+        let app = div()
             .relative()
             .track_focus(&self.focus_handle(cx))
-            .size_full()
+            .w_full()
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
             .font(text_font(font_family))
@@ -1005,6 +1037,8 @@ impl Render for TelegramApp {
                 window.line_height(text_line())
             })
             .bg(NightPalette::bg())
+            .rounded_bl(corners.bottom_left)
+            .rounded_br(corners.bottom_right)
             .text_color(NightPalette::text_primary())
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 if this.resizing.is_some() && event.pressed_button != Some(gpui::MouseButton::Left)
@@ -1056,7 +1090,9 @@ impl Render for TelegramApp {
             .children(modal)
             .children(toasts.into_iter().flatten())
             .children(ctx_menu)
-            .children(question)
+            .children(question);
+        let all = div().size_full().flex().flex_col();
+        all.children(title).child(app)
     }
 }
 

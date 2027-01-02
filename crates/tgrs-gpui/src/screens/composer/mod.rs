@@ -21,7 +21,7 @@ use tgrs_app::{
         composer::PickerTab,
         view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm, StickerVm},
     },
-    theme::panels::Panel,
+    theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
@@ -269,8 +269,14 @@ impl TelegramApp {
                 .gap(Size::composer_gap())
                 .children(buttons)
         };
+        let [left_corner, right_corner] = match side {
+            Side::Bottom => self.corners,
+            _ => [px(0.0); 2],
+        };
         let wrapper = wrapper.children(banner).child(
             chat_bar(div(), side)
+                .rounded_bl(left_corner)
+                .rounded_br(right_corner)
                 .px(Size::composer_x())
                 .py(Size::composer_y())
                 .flex()

@@ -23,7 +23,7 @@ use tgrs_client::{model::MessageEntry, store::Store};
 use tgrs_xilem_ui::{
     atoms::{
         line::LineWidget, message_text::MessageTextWidget, notice::NoticeWidget,
-        push_button::PushButton,
+        push_button::PushButton, window_part::WindowPartWidget,
     },
     icons::DrawingWidget,
     tokens::{default_properties, font::DOTS_FILE},
@@ -41,7 +41,7 @@ use xilem::{
     dpi::LogicalSize,
     masonry::{
         core::{
-            PointerButton, TextEvent, Widget, WidgetRef,
+            CursorIcon, PointerButton, TextEvent, Widget, WidgetRef,
             keyboard::{Key, NamedKey},
         },
         kurbo::{Point, Rect, Vec2},
@@ -195,6 +195,8 @@ impl Window {
         let time = Arc::clone(&clock) as Arc<dyn Clock>;
         let mut state = AppState::new(settings, shared, backend, pressed, themes, fonts, time);
         let asked = state.backend.take().unwrap().requests;
+        // The frame isn't tgrs's, whatever the theme asks for, unless a test says so
+        state.window_look.decorated = true;
         // Or else Masonry writes a log to a file; the first test has set it for all
         let _ = tracing::subscriber::set_global_default(tracing::subscriber::NoSubscriber::new());
         let runtime = Arc::new(Runtime::new().unwrap());
@@ -428,6 +430,11 @@ impl Window {
         self.settle();
     }
 
+    /// What the pointer looks like.
+    pub(crate) fn cursor(&self) -> CursorIcon {
+        self.harness.cursor_icon()
+    }
+
     /// What the window looks like, pixel after pixel.
     pub(crate) fn picture(&mut self) -> Vec<u8> {
         self.harness.render().into_raw()
@@ -451,7 +458,8 @@ impl Window {
                 || widget.downcast::<LineWidget>().is_some()
                 || widget.downcast::<NoticeWidget>().is_some()
                 || widget.downcast::<MessageTextWidget>().is_some()
-                || widget.downcast::<TextArea<true>>().is_some();
+                || widget.downcast::<TextArea<true>>().is_some()
+                || widget.downcast::<WindowPartWidget>().is_some();
             if reads && let Some(text) = widget.get_debug_text() {
                 texts.push((text, place_of(widget)));
             }
